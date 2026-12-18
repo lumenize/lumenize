@@ -189,10 +189,10 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // The Gateway keeps an answer for a dropped Client only through its grace period, so an answer
-    // to a write sent just before the drop is lost when the Client comes back later than that. The
-    // reconnect is told so, and the Client sends the write again, which the host recognizes as a
-    // repeat of one that committed (ADR-005).
-    // Mutation: drop `resendInFlight` from `onSubscriptionRequired` → one send, and a TimeoutError.
+    // to a write sent just before the drop is lost when the Client comes back later than that. Every
+    // new connection sends the write again, which the host recognizes as a repeat of one that
+    // committed (ADR-005).
+    // Mutation: drop `resendInFlight` from `onConnectionStateChange` → one send, and a TimeoutError.
     // Mutation: send the transaction with `callAsync`'s default timeout → it rejects while away.
     await limb('a write whose answer is lost with its socket is sent again and commits', async () => {
       const log: SocketLog = { statuses: [], holdMs: 0 };

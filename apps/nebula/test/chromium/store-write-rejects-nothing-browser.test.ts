@@ -26,7 +26,7 @@ function engineAnswering(answer: (subs: QueueSubmission[]) => Promise<ServerBatc
   const copies = scriptedCopies();
   const engine = createConflictOutcomeEngine({
     submitBatch: async (subs) => copies.split(await answer(subs), subs.map((s) => s.rid)),
-    catchUp: copies.catchUp,
+    serverCopies: copies.serverCopies,
     readResource: (rt, rid) => store.get(`${rt}:${rid}`) ?? { value: undefined },
     applyServer: (rt, rid, snap) => store.set(`${rt}:${rid}`, { value: snap.value, validFrom: snap.meta.validFrom }),
     applyFanout: (rt, rid, snap) => store.set(`${rt}:${rid}`, { value: snap.value, validFrom: snap.meta.validFrom }),

@@ -102,16 +102,16 @@ const ROWS: Row[] = [
     writeError: 'Error',
   },
   {
-    name: 'a catch-up that brought no copy',
+    name: 'a batch that brought no copy',
     script: answer({ result: 'conflict' }),
     toast: { message: 'A change could not be checked against the latest copy, so it was not saved.', color: 'error' },
     writeError: 'Error',
   },
   {
-    name: 'a catch-up that failed',
+    name: 'a batch that failed',
     script: (c) => {
       c.txnResponder = () => ({ result: 'conflict', snapshot: SERVER });
-      c.catchUpResponder = async () => { throw new Error('the catch-up failed'); };
+      c.serverCopiesResponder = async () => { throw new Error('the batch failed'); };
     },
     toast: { message: 'A change could not be checked against the latest copy, so it was not saved.', color: 'error' },
     writeError: 'Error',

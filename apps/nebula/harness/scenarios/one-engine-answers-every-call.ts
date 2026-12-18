@@ -18,8 +18,9 @@
  *     *Reds if the row as it stood keeps the stored `validTo` of the version the update closed, or if
  *     the second pass finds the version the read began with by reading only what was written
  *     before the moment, not at it.*
- *  2. **Tab B holds `u`'s new title, by catching up.** *Reds if the Client's catch-up names its query
- *     as the page gave it, without its clause, which the host refuses.*
+ *  2. **Tab B holds `u`'s new title, through the batch the update's message starts.** *Reds if the
+ *     Client's batch names its query as the page gave it, without its clause, which the host
+ *     refuses.*
  *  3. **A Chat deleted between two pages is in the later page, as it stood**. *Reds if the
  *     second pass skips a resource whose latest row is a tombstone.*
  *  4. **A Chat created between two pages is in no page of the read.** *Reds if a page carries a
@@ -53,9 +54,9 @@
  *     the move, and `{ resourceId }` with no `allowScan` answers every snapshot of it once.** Each
  *     snapshot fills a page of its own. *Reds if the engine tests a row against its resource's
  *     latest node, or if the cursor leaves out `validFrom`.*
- * 16. **Tab B, holding `subscribeLatest`, hears a delete with the tombstone's `validTo`.** The
- *     Chat's title is short, so the push carries its patch. *Reds if `patchOf` diffs from the
- *     replaced row as stored, whose `validTo` is already the delete's moment.*
+ * 16. **Tab B, holding `subscribeLatest`, hears a delete with the tombstone's `validTo`,** through
+ *     the batch the delete's message starts. *Reds if `patchOf` diffs from the replaced row as
+ *     stored, whose `validTo` is already the delete's moment.*
  * 17. **A Chat undeleted between two pages of `queryDeleted` is in the later page, as its
  *     tombstone**, with `meta.validTo` at its `meta.validFrom` and `meta.latest` `true`. *Reds if the
  *     second pass skips a resource whose latest row an undelete wrote.*
@@ -96,7 +97,7 @@ const HALF_PAGE = QUERY_PAGE_BYTES / 2 + 100;
 assert.ok(HALF_PAGE > PUSH_BYTES, 'fixture guard: a push about a big Chat must carry moments alone');
 
 /** One frame tab B sent: a call, with what it calls. */
-interface Sent { at: number; kind: 'catchUp' | 'other'; text: string }
+interface Sent { at: number; kind: 'sync' | 'other'; text: string }
 /** One frame tab B received, when it reached the Client. */
 interface Received { at: number; text: string }
 type Settled<T> = { value: T } | { error: Error };
@@ -163,7 +164,7 @@ export async function run(stack: DevStack): Promise<void> {
     log.onSend = (text) => {
       const frame = parse(text);
       if (frame?.type !== GatewayMessageType.CALL) return;
-      sent.push({ at: Date.now(), kind: JSON.stringify(frame.chain).includes('"catchUp"') ? 'catchUp' : 'other', text });
+      sent.push({ at: Date.now(), kind: JSON.stringify(frame.chain).includes('"sync"') ? 'sync' : 'other', text });
     };
     log.onReceive = (text) => { received.push({ at: Date.now(), text }); };
     const ctx = owner.browser.context(scopeUrlOf(stack, SCOPE));
@@ -238,7 +239,7 @@ export async function run(stack: DevStack): Promise<void> {
         updatedAt = Date.now();
         await commit({ [u]: { op: 'update', typeName: 'Chat', ifUnchangedSince: vu, value: { title: big(`u2-${tag}`) } } });
         await commit({ [d]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: vd } });
-        // B catches up before `n` is written, so no catch-up of B's carries two big Chats.
+        // B's batch runs before `n` is written, so no batch of B's carries two big Chats.
         await until(15_000, () => tagOf(bChats()[u]?.value?.title) === `u2-${tag}`, "tab B to hold u's new title").catch(() => {});
         await create(n, listNode, big(`n-${tag}`));
       });
@@ -246,7 +247,7 @@ export async function run(stack: DevStack): Promise<void> {
         pages, vu,
         later: pages.slice(1).flatMap((p) => p.snapshots),
         bHeld: tagOf(bChats()[u]?.value?.title),
-        bCatchUps: sent.filter((s) => s.kind === 'catchUp' && s.at >= updatedAt).length,
+        bBatches: sent.filter((s) => s.kind === 'sync' && s.at >= updatedAt).length,
       };
     });
     const read = () => {
@@ -270,12 +271,12 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(got[0].meta.latest, true, `u must arrive as the latest snapshot as the read began, and arrived with latest ${got[0].meta.latest}`);
     });
 
-    // ── LIMB 2: a second tab catches up to the update ────────────────────────────────────────
-    // Mutation: the Client's catch-up names the query as the page gave it, without its clause.
-    await limb('limb 2 — tab B holds the updated title, by catching up', async () => {
+    // ── LIMB 2: a second tab's batch brings the update ───────────────────────────────────────
+    // Mutation: the Client's batch names the query as the page gave it, without its clause.
+    await limb('limb 2 — tab B holds the updated title, through its batch', async () => {
       const r = read();
-      assert.ok(r.bCatchUps > 0, "fixture guard: B must catch up after the update, whose push carries moments alone");
-      assert.equal(r.bHeld, `u2-${tag}`, `B must hold u's new title after catching up, and holds ${r.bHeld}`);
+      assert.ok(r.bBatches > 0, 'fixture guard: B must send a batch after the update');
+      assert.equal(r.bHeld, `u2-${tag}`, `B must hold u's new title after its batch, and holds ${r.bHeld}`);
     });
 
     // ── LIMB 3: a delete between two pages leaves the resource in the later page ─────────────
@@ -490,7 +491,7 @@ export async function run(stack: DevStack): Promise<void> {
       const deletedAt = Date.now();
       const moment = validFromOf(await commit({ [ids[1]]: { op: 'delete', typeName: 'Chat', ifUnchangedSince: created } }), ids[1]);
       await until(15_000, () => bChats()[ids[1]]?.meta?.deleted === true, "tab B to hold the Chat's tombstone");
-      assert.equal(sent.filter((s) => s.kind === 'catchUp' && s.at >= deletedAt).length, 0, 'fixture guard: the push must carry its patch, so B catches up for nothing');
+      assert.ok(sent.filter((s) => s.kind === 'sync' && s.at >= deletedAt).length > 0, 'fixture guard: B must hear the delete through a batch');
       assert.equal(bChats()[ids[1]]?.meta?.validTo, moment, `B's copy must carry the tombstone's validTo, the delete's moment, and carries ${bChats()[ids[1]]?.meta?.validTo}`);
     });
 

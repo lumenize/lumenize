@@ -25,9 +25,11 @@ type SinkEntry = { namespace: string; message: string; data?: Record<string, any
 let sink: SinkEntry[] = [];
 beforeEach(() => { sink = []; setDebugSink((e) => sink.push(e as unknown as SinkEntry)); });
 afterEach(() => clearDebugSink());
-/** The resource subscribes the Galaxy's plane ran for `address`, counted from the marker it stamps. */
-const subscribesFrom = (address: string) => sink.filter((e) =>
-  e.namespace === 'nebula.Resources.subscribers' && e.message === 'subscribe-resource' && e.data?.clientAddress === address).length;
+/** How many of the Galaxy plane's batches for `address` read `resourceId` whole, counted from the
+ *  line it logs for each page it answers. */
+const wholeReadsFrom = (address: string, resourceId: string) => sink.filter((e) =>
+  e.namespace === 'nebula.Resources.sync' && e.message === 'sync answered' && e.data?.clientAddress === address
+  && (e.data?.subscriptions as Record<string, string> | undefined)?.[resourceId] === 'readWhole').length;
 
 /** One Galaxy for the file: many apps claimed under one owner fail the later claims. */
 let shared: Promise<{ scope: string; accessToken: string; sub: string; owner: StudioClientTest }> | undefined;
@@ -103,10 +105,9 @@ describe('a call made before the connection is accepted', () => {
       await vi.waitFor(async () => expect(await count(scope,
         `SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`, ROOT_NODE_ID, address)).toBe(1));
       expect(client.connectionState).toBe('connected');
-      // One, sent once the address was known. The first connection's restore subscribes to nothing
-      // again: this subscribe was still waiting at the restore, and it goes out on this connection.
-      // The wait adds none.
-      expect(subscribesFrom(address)).toBe(1);
+      // One whole read, by the batch sent once the address was known. The wait sends nothing of its
+      // own, and the first connection's batch names the subscription once.
+      expect(wholeReadsFrom(address, ROOT_NODE_ID)).toBe(1);
       expect(await count(scope, `SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?`, messageId)).toBe(1);
       subscription[Symbol.dispose]();
     } finally {

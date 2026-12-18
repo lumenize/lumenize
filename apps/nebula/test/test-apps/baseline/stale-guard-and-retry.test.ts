@@ -130,12 +130,9 @@ describe('the reload guard', () => {
 describe('a `checking` answer', () => {
   const holdAnswers = (c: NebulaClientTest, star: string, hold: boolean) =>
     c.lmz.callAsync('STAR', star, c.ctn<StarTest>().holdOntologyAnswersForTest(hold));
-  const arrivals = (star: string, topic: string) => sink.filter((e) =>
-    e.namespace === 'nebula.Resources.subscribe' && e.message === 'arrived'
-    && e.data?.instanceName === star && e.data?.topic === topic).length;
-  /** The catch-ups that reached the Star naming `id`, and of those the ones it admitted. */
-  const catchUps = (star: string, id: string, admittedOnly = false) => sink.filter((e) =>
-    e.namespace === 'nebula.Resources.catchUp' && e.message === 'arrived'
+  /** The batch pages that reached the Star naming `id`, and of those the ones it admitted. */
+  const batches = (star: string, id: string, admittedOnly = false) => sink.filter((e) =>
+    e.namespace === 'nebula.Resources.sync' && e.message === 'arrived'
     && e.data?.instanceName === star && (e.data?.resources as string[] | undefined)?.includes(id)
     && (!admittedOnly || e.data?.stale === false)).length;
 
@@ -163,32 +160,35 @@ describe('a `checking` answer', () => {
     return { star, client, installer, ids, calls };
   }
 
-  // Mutation: decide a `checking` answer on a channel nothing holds as any other stale answer;
-  // it names v0, the version being replaced, so the page reloads.
-  it('on a subscription let go reloads nothing', async () => {
+  // Mutation: name in a batch every subscription the tab ever made, held or not, and the let-go
+  // one is sent with the other.
+  it('on a batch is sent again without a reload, and names no subscription let go before it', async () => {
     const { star, client, installer, ids, calls } = await starAtAnotherVersion();
     const letGo = client.resources.subscribe('TestResource', ids[0]);
     letGo.snapshot.catch(() => { /* abandoned with its handle */ });
     letGo[Symbol.dispose]();
-    // Sent after, so answered after: once it has been sent again, the first answer has been read.
     client.resources.subscribe('TestResource', ids[1]).snapshot.catch(() => { /* not awaited */ });
-    await vi.waitFor(() => expect(arrivals(star, ids[1])).toBeGreaterThanOrEqual(2));
-    expect(arrivals(star, ids[0])).toBe(1);
+    // Mutation: decide the first `checking` answer as spent, and the batch is not sent again.
+    await vi.waitFor(() => expect(batches(star, ids[1])).toBeGreaterThanOrEqual(2));
+    expect(batches(star, ids[0])).toBe(0);
     expect(calls).toEqual([]);
     for (const c of [installer, client]) c[Symbol.dispose]();
   });
 
-  // Mutation: have the catch-up's `#versioned` call say the op is no longer wanted, so its first
-  // `checking` answer is not sent again, and the Star never admits it.
-  it('on the catch-up a restore sends for established subscriptions, sends it again', async () => {
+  // Mutation: end the batch at its first `checking` answer, so it is not sent again, and the Star
+  // never admits it.
+  it('on the batch a new connection sends for established subscriptions, sends it again until the Star admits it', async () => {
     const { star, client, installer, ids } = await starAtAnotherVersion(true);
+    const admittedBefore = [batches(star, ids[0], true), batches(star, ids[1], true)];
+    const sentBefore = batches(star, ids[1]);
     // Both were admitted at v1 before the Star moved, and the move closed the client's connection.
-    // Its restore on the next one names both in one catch-up and subscribes to neither again, and
-    // the held ask answers the catch-up `checking`.
-    await vi.waitFor(() => expect(catchUps(star, ids[1])).toBeGreaterThanOrEqual(2));
-    expect(arrivals(star, ids[1])).toBe(1);
+    // The batch on the next one names both, and the held ask answers it `checking`.
+    await vi.waitFor(() => expect(batches(star, ids[1]) - sentBefore).toBeGreaterThanOrEqual(2));
     await install(installer, star, 'v1');
-    await vi.waitFor(() => expect([catchUps(star, ids[0], true), catchUps(star, ids[1], true)]).toEqual([1, 1]));
+    await vi.waitFor(() => {
+      expect(batches(star, ids[0], true)).toBeGreaterThan(admittedBefore[0]!);
+      expect(batches(star, ids[1], true)).toBeGreaterThan(admittedBefore[1]!);
+    });
     for (const c of [installer, client]) c[Symbol.dispose]();
   });
 

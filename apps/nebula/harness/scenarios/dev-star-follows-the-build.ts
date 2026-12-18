@@ -36,15 +36,15 @@
  *  6. **A page current at the new version waits out the change without reloading.** A build adds
  *     `Pipeline`, and its `onNewOntologyVersion` holds the install `.dev` is handed at the landing
  *     until the page adds a node. The first page on the new version sends a list subscription
- *     while the Star still holds the old one. It is answered `checking` and sent again until its
- *     retries are spent, and its first read ends stale. The page then adds the node, and the
- *     install closes its connection, since the Star answered it `checking`. The restore on its next
- *     connection reads the list, and two row subscriptions follow. The page never calls
+ *     while the Star still holds the old one. Its batch is answered `checking` and sent again until
+ *     its retries are spent, and its first read ends stale. The page then adds the node, and the
+ *     install closes its connection, since the Star answered it `checking`. The batch on its next
+ *     connection reads the list, and a batch naming two rows follows. The page never calls
  *     `onShouldRefreshUI` and sees a `Deal` another client writes afterwards. Locally the Star
- *     refuses the list at least twice and admits none of the page's subscribes before its
- *     `installed` line. *Reds when the install closes only the tabs whose rows it removed, when
- *     the page's restore is refused, when a spent `checking` refusal reloads the page, and when a
- *     list subscription carries no version.*
+ *     refuses the page's batch at least twice, and admits none before its `installed` line, as
+ *     its `nebula.Resources.sync` `arrived` lines show. *Reds when the install closes only the tabs
+ *     whose rows it removed, when the page's batch on its new connection is refused, when a spent
+ *     `checking` refusal reloads the page, and when a batch carries no version.*
  *  7. **A wipe drops the page's subscriptions, and the page takes them again.** The page holds
  *     two rows and two lists. Two wipes; after each, the wipe closes the page's connection, the
  *     page calls no `onShouldRefreshUI`, and both lists see `Deal`s written afterwards. The
@@ -101,7 +101,7 @@ import { createNebulaStore } from '../../../../packages/resources/src/frontend/c
 export const needsContainer = true;
 /** It builds in its own Galaxy, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
-export const bootVars = { DEBUG: 'nebula.Resources.ontology,nebula.Resources.source,nebula.Resources.subscribe,nebula.Galaxy.ontology' };
+export const bootVars = { DEBUG: 'nebula.Resources.ontology,nebula.Resources.source,nebula.Resources.sync,nebula.Galaxy.ontology' };
 
 const BUILD_TIMEOUT_MS = 240_000;
 const DEAL = `
@@ -575,24 +575,27 @@ export async function run(stack: DevStack): Promise<void> {
       taken === 'ok' && wrotePiped === 'committed' && sawPiped && refreshes === 0,
       `its rows ${taken}; another client's Deal ${wrotePiped}, ${sawPiped ? 'seen' : 'NOT seen'} on its list; ` +
       `onShouldRefreshUI calls ${refreshes}`);
-    await logHalf("limb 6 — the Star refused the list until its install, and admitted every subscribe after it", async () => {
+    await logHalf("limb 6 — the Star refused the page's batch until its install, and admitted every batch after it", async () => {
       const id = current.lmz.instanceName;
-      const mine = (all: ReturnType<typeof debugLines>) => all.filter((l) =>
-        l.namespace === 'nebula.Resources.subscribe' && l.message === 'arrived' && clientIdIn(l.data) === id);
-      // The install is logged by another invocation than the subscribes, which a deployed capture
-      // can deliver later, so the wait is for both.
+      const rowIds = createdDeals.slice(-2);
+      // Each batch's first page, refused or not.
+      const mine = (all: ReturnType<typeof debugLines>) => all.filter((l) => l.namespace === 'nebula.Resources.sync'
+        && l.message === 'arrived' && l.data.page === 'first' && clientIdIn(l.data) === id);
+      const namesRows = (l: DebugLine) => rowIds.every((r) => ((l.data.resources as string[] | undefined) ?? []).includes(r));
+      // The install is logged by another invocation than the batches, which a deployed capture can
+      // deliver later, so the wait is for both.
       const isInstall = (l: DebugLine) => l.message === 'installed' && l.data.instanceName === dev && l.data.version === vP;
-      const lines = await waitForDebugLines(stack, (all) => mine(all).filter((l) => l.data.stale === false).length >= 3
-        && all.some(isInstall), "the page's three admitted subscribes and the install").catch(() => debugLines(stack.logs()));
+      const lines = await waitForDebugLines(stack, (all) => mine(all).some((l) => l.data.stale === false && namesRows(l))
+        && all.some(isInstall), "the page's admitted batch naming its rows, and the install").catch(() => debugLines(stack.logs()));
       const install = lines.find(isInstall);
       const admitted = mine(lines).filter((l) => l.data.stale === false);
       const refused = mine(lines).filter((l) => l.data.stale === true);
-      const rowsRefused = refused.filter((l) => l.data.kind === 'resource').length;
       const after = install !== undefined && admitted.every((l) => loggedAfter(l, install));
+      const rows = admitted.some(namesRows);
       // Twice at least, so the Client sent the list again after a `checking` answer.
-      return [install !== undefined && admitted.length >= 3 && refused.length - rowsRefused >= 2 && after,
-        `installed ${install ? 'logged' : 'NOT logged'}; the list subscription refused ${refused.length - rowsRefused}×, ` +
-        `the rows ${rowsRefused}×; ${admitted.length} admitted, ${after ? 'all after the install' : 'SOME BEFORE the install'}`];
+      return [install !== undefined && admitted.length >= 1 && rows && refused.length >= 2 && after,
+        `installed ${install ? 'logged' : 'NOT logged'}; the page's batch refused ${refused.length}×; ` +
+        `${admitted.length} admitted, ${after ? 'all after the install' : 'SOME BEFORE the install'}, ${rows ? 'one naming both rows' : 'NONE naming both rows'}`];
     });
     // ── LIMB 7: a wipe drops the page's subscriptions, and the page takes them again ─────────
     // The page holds the two rows from limb 6, its list, and a second list with a Deal in it, so a
@@ -687,10 +690,10 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 9: on a tenant Star the wait ends, and nothing keeps asking ────────────────────
     const quiet = await openPage(tenant, builtFor8.at(-1)!);
-    /** A subscribe with no version: the tenant logs its arrival and asks nobody, so it fences the log. */
+    /** A batch with no version, reading one id once: the tenant logs its arrival and asks nobody, so it fences the log. */
     const fence = () => {
       const topic = crypto.randomUUID();
-      quiet.lmz.call('STAR', tenant, quiet.ctn<Star>().resources.subscribe('', 'Deal', topic),
+      quiet.lmz.call('STAR', tenant, quiet.ctn<Star>().resources.sync('', { subscriptions: [{ resourceId: topic, readOnce: true }] }),
         quiet.ctn().logRefusal('fence'), { onErrorOnly: true });
       return topic;
     };
@@ -713,7 +716,7 @@ export async function run(stack: DevStack): Promise<void> {
     fences.push(fence());
     await logHalf('limb 9 — the tenant asked while the ops retried, and not once in the six seconds after', async () => {
       const fenceIn = (all: ReturnType<typeof debugLines>, topic: string) => all.find((l) =>
-        l.namespace === 'nebula.Resources.subscribe' && l.message === 'arrived' && l.data.topic === topic);
+        l.namespace === 'nebula.Resources.sync' && l.message === 'arrived' && ((l.data.resources as string[] | undefined) ?? []).includes(topic));
       // Each fence is its own invocation, so a deployed capture can deliver them out of order: wait for
       // all three, then settle, since "not once after" is a count of lines that must be absent.
       await waitForDebugLines(stack, (all) => fences.every((t) => fenceIn(all, t) !== undefined), 'all three fences')

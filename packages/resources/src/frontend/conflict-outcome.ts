@@ -88,7 +88,7 @@ export type ResourceHandler = (
 ) => ConflictResolverVerdict | undefined | void | Promise<ConflictResolverVerdict | undefined | void>;
 
 /** What the server answers per submitted resource. A `conflict` or `deleted` refusal names the
- *  resource alone: the engine asks {@link ConflictOutcomeEngineConfig.catchUp} for its copy. */
+ *  resource alone: the engine asks {@link ConflictOutcomeEngineConfig.serverCopies} for its copy. */
 export type ServerResourceResult = (
   | { result: 'committed'; validFrom: string }
   | { result: 'conflict' }
@@ -98,9 +98,8 @@ export type ServerResourceResult = (
   | { result: 'sibling-refused' }
   | { result: 'deleted' }
 ) & {
-  /** The moment a batch the conflict check refused was refused at: the host's latest moment, or
-   *  the tab's where the tab decided the batch unsent. The queue keeps nothing of a batch's answer
-   *  but its ops' results, so it rides each one. */
+  /** The moment a batch the conflict check refused was refused at: the host's latest moment. The
+   *  queue keeps nothing of a batch's answer but its ops' results, so it rides each one. */
   latestMoment?: string;
 };
 
@@ -128,7 +127,7 @@ export type EngineOp =
  * an undelete's when it names one, and none for a move or a delete. An undelete that names none
  * writes its tombstone's value.
  */
-export function valueSentBy(op: { op: EngineOp['op']; value?: unknown }): { value: unknown } | undefined {
+function valueSentBy(op: { op: EngineOp['op']; value?: unknown }): { value: unknown } | undefined {
   return op.op === 'create' || op.op === 'update' || (op.op === 'undelete' && op.value !== undefined)
     ? { value: op.value } : undefined;
 }
@@ -168,7 +167,7 @@ export interface ConflictOutcomeEngineConfig {
    * batch, so the batch's keys stay occupied and no in-flight timeout runs. A rejection, or a
    * resource it brings no copy of, fails the transaction as a failed send does.
    */
-  catchUp: (refused: RefusedResource[], latestMoment: string | undefined) => Promise<Map<string, ServerCopy>>;
+  serverCopies: (refused: RefusedResource[], latestMoment: string | undefined) => Promise<Map<string, ServerCopy>>;
   /** Read the CURRENT (optimistic) resource state from the store. */
   readResource: (rt: string, rid: string) => { value: unknown; validFrom?: string };
   /** Store effects (the factory writes through 'remote'/'rollback' contexts in v3). */
@@ -329,12 +328,12 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
       const r = outcome as ServerResourceResult;
       if (r.result === 'conflict' || r.result === 'deleted') {
         // The copy decides, not the refusal's kind: a resource deleted since and undeleted by the
-        // time the catch-up read it is a conflict, and one deleted since a conflict is deleted.
+        // time the batch read it is a conflict, and one deleted since a conflict is deleted.
         const copy = copies.get(e.submission.rid);
         if (!copy) {
-          // A catch-up that fails is tried again until the Client stops, so this one succeeded and
+          // A batch that fails is sent again until the Client stops, so this one succeeded and
           // its host held nothing at the id it refused: an answer no handler can merge against.
-          endWithSignal(e, { queueSignal: 'infrastructure-error', error: new Error(`The catch-up after a refused write brought no copy of ${e.submission.rid}`) }, ctx, 'no-copy');
+          endWithSignal(e, { queueSignal: 'infrastructure-error', error: new Error(`The batch after a refused write brought no copy of ${e.submission.rid}`) }, ctx, 'no-copy');
           continue;
         }
         if ('deniedNodes' in copy) {
@@ -404,7 +403,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
 
   /**
    * The server's copy of each resource the conflict check refused in `entries`, from the Client's
-   * catch-up, or the Error it failed with. Nothing is asked when none was refused that way.
+   * batch, or the Error it failed with. Nothing is asked when none was refused that way.
    */
   async function serverCopies(entries: NonCommitEntry[], latestMoment: string | undefined): Promise<Map<string, ServerCopy> | Error> {
     const refused: RefusedResource[] = [];
@@ -415,7 +414,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     }
     if (refused.length === 0) return new Map();
     try {
-      return await config.catchUp(refused, latestMoment);
+      return await config.serverCopies(refused, latestMoment);
     } catch (error) {
       return error instanceof Error ? error : new Error(String(error));
     }
@@ -474,7 +473,7 @@ export function createConflictOutcomeEngine(config: ConflictOutcomeEngineConfig)
     }
   }
 
-  /** A resource deleted by the time the catch-up read it: a refusal, never a conflict, so no
+  /** A resource deleted by the time the batch read it: a refusal, never a conflict, so no
    *  resolver runs and nothing is sent again. The store takes the tombstone, which is what a read
    *  by id answers. */
   async function endDeleted(e: NonCommitEntry, tombstone: Snapshot, ctx: TxContext | undefined, latestMoment: string | undefined): Promise<void> {

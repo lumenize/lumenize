@@ -134,10 +134,15 @@ class ProbeClient extends NebulaClient {
     return super.handleResourceUpdate(resourceType, resourceId, result);
   }
 
-  /** The one path a real resource update takes, a pushed one or a subscribe's answer. */
-  override applyResourceUpdate(resourceType: string, resourceId: string, result: any, from?: Parameters<NebulaClient['applyResourceUpdate']>[3]): void {
-    if (resourceId === this.chatId && !(result instanceof Error)) this.chatPushes += 1;
-    return super.applyResourceUpdate(resourceType, resourceId, result, from);
+  /**
+   * The one path every message from a host takes. A message names the Chat for each row the
+   * host's fan-out reached, and the forging tab's row was made by a raw call its own store does
+   * not know of, so the tab hears its message here and never applies the Chat it carries.
+   */
+  override applyPush(...[message, from]: Parameters<NebulaClient['applyPush']>): void {
+    const entry = message.resources[this.chatId];
+    if (entry && !('deniedNodes' in entry)) this.chatPushes += 1;
+    return super.applyPush(message, from);
   }
 
   override handleProfileUpdate(profileId: string, result: any): void {
@@ -331,9 +336,7 @@ export async function run(stack: DevStack): Promise<void> {
     let from = forger.client.profilePushes;
     const controlSubs = [await outcomeOf(subscribeProfile)];
     await moved(() => forger.client.profilePushes, from);
-    from = forger.client.chatPushes;
     controlSubs.push(await outcomeOf(subscribeChat));
-    await moved(() => forger.client.chatPushes, from);
     const controlProfile = await writeAndHear('control: profile write', patchProfile, profileCounters);
     const controlChat = await writeAndHear('control: chat rename', renameChat, chatCounters);
     record('control: with the rewrite off, every delivery below can happen',
@@ -358,9 +361,7 @@ export async function run(stack: DevStack): Promise<void> {
       `the write ${profileAfter.outcome}; forger ${saw(profileAfter.heard, 'forger')}, honest ${saw(profileAfter.heard, 'honest')}`);
 
     // ── LIMB 2: data-plane host — the same hop on a Chat subscribe ───────────────────────────
-    from = forger.client.chatPushes;
     const chatForged = await forging(forge, ABSENT_BINDING_HOP, subscribeChat);
-    await moved(() => forger.client.chatPushes, from);
     const chatAfter = await writeAndHear('chat rename after the forged subscribe', renameChat, chatCounters);
     record('data-plane host: a forged hop leaves a commit whole and heard',
       chatForged.rewrote > 0 && chatAfter.outcome === 'committed'

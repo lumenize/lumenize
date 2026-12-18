@@ -72,7 +72,7 @@ interface ArmedStall {
  * the one before it, started or not. A replaced stall that holds frames keeps them until its own
  * timer, and a frame the new one lets pass meanwhile arrives ahead of them. A limb that sets a
  * stall while another holds accepts that order: `catch-up-keeps-failing` does, since each answer
- * it holds is for a catch-up the Client has already timed out. The stall follows whichever
+ * it holds is for a batch the Client has already timed out. The stall follows whichever
  * stand-in is current, so it survives no reconnect: a socket that closes drops what it held, as a
  * network does.
  */
@@ -210,3 +210,27 @@ export function recordingSocket(frames: string[]): typeof WebSocket {
     }
   };
 }
+
+/** The end moment of the batch page an answer frame carries: the object holding `queries` beside it. */
+export function pageMomentOf(text: string): string | undefined {
+  const find = (value: unknown): string | undefined => {
+    if (typeof value === 'string') {
+      if (!value.startsWith('{') && !value.startsWith('[')) return undefined;
+      try { return find(JSON.parse(value)); } catch { return undefined; }
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) { const found = find(item); if (found) return found; }
+      return undefined;
+    }
+    if (value && typeof value === 'object') {
+      const o = value as Record<string, unknown>;
+      if (typeof o.endMoment === 'string' && 'queries' in o) return o.endMoment;
+      for (const item of Object.values(o)) { const found = find(item); if (found) return found; }
+    }
+    return undefined;
+  };
+  return find(text);
+}
+
+/** The moments a frame names, in order: a batch's first page names the tab's moment alone. */
+export const momentsIn = (text: string): string[] => text.match(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g) ?? [];

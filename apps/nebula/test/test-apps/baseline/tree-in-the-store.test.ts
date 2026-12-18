@@ -52,14 +52,15 @@ const nodesOf = (store: { resources: Record<string, unknown> }) => store.resourc
 
 describe('a page holds the tree in its store', () => {
   // MUTATION: open no tree query in the factory, and no page's store ever holds a node.
-  // The factory opens the tree's query before the page's first connection, whose restore must
-  // not then start that read again.
-  // MUTATION: start every read again on the first connection, and each page reads its tree twice.
+  // The factory opens the tree's query before the page's first connection, and the batch that
+  // connection sends reads it whole once.
+  // MUTATION: name every query whole in each batch, and each page reads its tree whole again.
   it('with no call of its own, read from the start once, and a node one page makes reaches both, the page that made it included', async () => {
     const s = await star();
     const reads: string[] = [];
     setDebugSink((e) => {
-      if (e.message === 'subscribe' && e.data?.event === 'subscribe' && e.data.queryHash === storedHashOf('current', ORG_TREE_QUERY)) reads.push(String(e.data.clientAddress));
+      const answers = e.data?.subscriptions as Record<string, string> | undefined;
+      if (e.message === 'sync answered' && answers?.[storedHashOf('current', ORG_TREE_QUERY)] === 'readWhole') reads.push(String(e.data!.clientAddress));
     });
     const [a, b] = [await page(s.name), await page(s.name)];
     await vi.waitFor(() => expect(Object.keys(nodesOf(a.store) ?? {}).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort()));

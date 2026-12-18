@@ -1,11 +1,10 @@
 /**
- * `ClientResources` restores what a Client subscribed to when its host may have lost it: on the
- * reconnect after the host reports a loss, and on the reconnect after a token whose admin verdict
- * changed.
+ * `ClientResources` restores what a Client subscribed to when its host may have lost it: on every
+ * new connection, and on the reconnect after a token whose admin verdict changed.
  *
  * vitest-plugin rather than `/live`, for what each limb has to do that no running system lets a
- * scenario do on demand. The first evicts the host node and deletes its subscription rows, standing
- * in for the reapers a failed push would have run, then reads the rows back from the host's storage.
+ * scenario do on demand. The first deletes the host's subscription rows, standing in for the
+ * reapers a failed push would have run, then reads the rows back from the host's storage.
  * The second demotes an admin, which no product path does yet, and lets the token lapse on a clock
  * the Worker and every Durable Object follow (`vi.setSystemTime`). `resubscribe-when-lost` drives the
  * losses a scenario can cause, through Nebula's pages.
@@ -18,8 +17,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { NebulaClient, ROOT_NODE_ID, ORG_TREE_QUERY } from '@lumenize/resources/client';
-import { storedHashOf } from '@lumenize/resources';
+import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
 import { loginAt, uniqueScope, type Login } from '../../mesh/test/support/login';
@@ -61,9 +59,9 @@ async function boardWithNote(client: NebulaClient): Promise<{ boardId: string; n
 }
 
 describe('ClientResources restores its subscriptions', { timeout: 60000 }, () => {
-  // MUTATIONS, each a loop of `#restoreSubscriptions` skipped in turn: the resource subscriptions,
-  // the queries, the rosters, the org tree. Each leaves its kind's row missing after the reconnect.
-  it('on the reconnect after the host reports them lost: resources, queries, rosters and the org tree', async () => {
+  // MUTATIONS: send no batch on a new connection, and the resource and query rows stay missing.
+  // Send no roster again, and the roster's row stays missing.
+  it('on every new connection: resources, queries, rosters and the org tree', async () => {
     const universe = uniqueScope('r');
     const login = await loginAt(universe); // the universe's first login, its admin
     // The tree's query is opened before the first connection, as the factory opens it.
@@ -82,15 +80,15 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     const every = ['query', 'query', 'resource', 'roster'];
     await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => r.kind)).toEqual(every));
 
-    // What the host's reapers would have dropped after failed pushes, then an evicted host, whose
-    // reconnecting Clients it has no record of, so each is told `subscriptionRequired: true`.
+    // What the host's reapers would have dropped after failed pushes. Nothing tells the Client so,
+    // and the socket closes and comes back inside the grace period.
     await runInDurableObject(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) => {
       ctx.storage.sql.exec('DELETE FROM Subscriptions WHERE clientAddress = ?', address);
     });
     expect(await rowsOf(universe, address)).toEqual([]);
     await runInDurableObject(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) => {
-      ctx.abort('a host evicted, in a test');
-    }).catch(() => { /* the abort rejects the call that ordered it */ });
+      for (const ws of ctx.getWebSockets()) ws.close(4000, 'the network dropped');
+    });
     await vi.waitFor(() => expect(client.connectionState).toBe('reconnecting'), { timeout: 5000 });
     await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
 
@@ -98,13 +96,11 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
       { timeout: 10000 });
   });
 
-  // The admin keeps a grant at one node and none at the other, so the catch-up after the
-  // demotion keeps one Board with the plain verdict and is refused the other.
-  // MUTATIONS: never mark the verdict changed in `onClaimsChange` → every row keeps the admin's.
-  // Leave a denied resource subscriber's old row → the hidden Board's row stays at 1. The same for
-  // a denied query subscriber → the row of the query sent by hand stays at 1. The Client's own
-  // query is answered by its catch-up, which removes a denied row too, so the hand-sent one is the
-  // limb that only the subscribe's answer can satisfy.
+  // The admin keeps a grant at one node and none at the other, so the batch the demoted token's
+  // new connection sends keeps one Board with the plain verdict and is refused the other.
+  // MUTATIONS: let `registerResource` keep a row whose verdict differs → the granted Board's row
+  // stays at 1. Leave a denied resource subscriber's row → the hidden Board's row stays. The query
+  // sent by hand is in no batch, so the first page of the batch drops its row.
   it('on the reconnect after a token whose admin verdict changed', async () => {
     const universe = uniqueScope('r');
     const login = await loginAt(universe);
@@ -119,7 +115,7 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
     using lostList = client.resources.subscribeCurrent(hiddenList);
     await Promise.all([kept.snapshot, lost.snapshot, lostList.ready]);
     // A query the Client holds no entry for, as a page calling the host itself would send: no
-    // catch-up of the Client's names it, so only the host's answer to its subscribe removes it.
+    // batch of the Client's names it, so the next batch's first page removes its row.
     const other = await boardOnNode(client, 'other');
     const byHand = () => client.lmz.callAsync('STAR', universe,
       (client.ctn() as any).resources.subscribeCurrent(ONTOLOGY_VERSION, { typeName: 'Board', nodeId: other.nodeId, filter: {} }));
@@ -137,7 +133,7 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
       vi.setSystemTime(Date.now() + 20 * 60_000);
       // The org tree, which every member may read (ADR-008), so the call itself succeeds demoted.
       await client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.orgTree().getState());
-      await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['query', 1], ['resource', 0]]),
+      await vi.waitFor(async () => expect((await rowsOf(universe, address)).map((r) => [r.kind, r.dominion])).toEqual([['resource', 0]]),
         { timeout: 10000 });
       expect(await byHand()).toEqual({ snapshots: [], deniedNodes: [other.nodeId] });
       expect((await rowsOf(universe, address)).map((r) => [r.topic, r.dominion])).toEqual([[granted.boardId, 0]]);
@@ -153,23 +149,25 @@ describe('ClientResources restores its subscriptions', { timeout: 60000 }, () =>
  * refuses holds nothing (ADR-026). In this lane because a Client with no ontology version, and a
  * count of the calls a Client sent, are states of the Client alone.
  */
-describe('a query whose first read was refused', { timeout: 60000 }, () => {
-  const firstReads: string[] = [];
+describe('a batch that times out while connected', { timeout: 60000 }, () => {
+  const failed: unknown[] = [];
+  const answered: string[] = [];
   beforeEach(() => {
-    firstReads.length = 0;
+    failed.length = 0;
+    answered.length = 0;
     setDebugSink((entry) => {
-      if (entry.namespace === 'lumenize.nebula-client' && entry.message === 'first read') firstReads.push((entry.data as { queryHash: string }).queryHash);
+      if (entry.namespace === 'lumenize.nebula-client' && entry.message === 'a batch failed, so it is sent again') failed.push(entry.data);
+      if (entry.namespace === 'nebula.Resources.sync' && entry.message === 'sync answered') answered.push((entry.data as { clientAddress: string }).clientAddress);
     });
   });
   afterEach(() => clearDebugSink());
 
-  // In-lane rather than `/live`: the refusal is a read that outlasts the Client's wait, which only
-  // holding the host's input gate from inside it arranges. `ontology-hook.test.ts` drives the other
-  // refusal, a slow hook's stale answer.
-  // Mutations: let `#readyFor` hand back the refused `ready`, and the second `getState` rejects with
-  // the first's TimeoutError. Let it start no read, and the second `getState` never settles. Leave
-  // `refusal` set once a later read resolves, and the calls after it read the tree again.
-  it('reads the tree again for a call made after the refusal, and once read, reads it no more', async () => {
+  // In-lane rather than `/live`: the timeout is a batch that outlasts the Client's wait while the
+  // socket stays up, which only holding the host's input gate from inside it arranges.
+  // `catch-up-keeps-failing` drives the failure limit on the running system.
+  // Mutations: reject the batch's handles on a failed batch, and `getState` rejects with the
+  // TimeoutError. Send nothing after a failed batch, and `getState` never settles.
+  it('sends the batch again at once, and the tree read waits for it rather than failing', async () => {
     const universe = uniqueScope('rr');
     const login = await loginAt(universe);
     const browser = new Browser();
@@ -177,34 +175,28 @@ describe('a query whose first read was refused', { timeout: 60000 }, () => {
     const page = browser.context(login.baseUrl);
     using client = new NebulaClient({
       instanceName: `${login.sub}.tab1`, baseUrl: login.baseUrl, platformOrigin: PLATFORM,
-      ontologyVersion: ONTOLOGY_VERSION, fetch: page.fetch, WebSocket: page.WebSocket, subscribeTimeoutMs: 500,
+      ontologyVersion: ONTOLOGY_VERSION, fetch: page.fetch, WebSocket: page.WebSocket, subscribeTimeoutMs: 1500,
     });
     await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
     // A versioned read first, so the host has installed its version before it is held.
     expect(await client.resources.read('Board', crypto.randomUUID())).toBeNull();
 
-    // Hold the host past the Client's 500 ms wait, so the tree's first read times out while the
-    // socket stays up. The call into the host answers only once the hold ends.
+    // Hold the host past the Client's 1500 ms wait, and less than twice it, so the first batch
+    // times out while the socket stays up and the one sent after it is answered.
     let holding = false;
     const held = runInDurableObject(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) => {
       holding = true;
-      void ctx.blockConcurrencyWhile(() => new Promise((r) => setTimeout(r, 2000)));
+      void ctx.blockConcurrencyWhile(() => new Promise((r) => setTimeout(r, 2200)));
     });
     await vi.waitFor(() => expect(holding).toBe(true));
-    const first = await client.orgTree.getState().then(() => undefined, (e: Error) => e);
-    expect(first?.name).toBe('TimeoutError');
+    expect(Object.keys(await client.orgTree.getState())).toContain(ROOT_NODE_ID);
+    expect(failed).toHaveLength(1);
     expect(client.connectionState).toBe('connected');
     await held;
-
-    expect(Object.keys(await client.orgTree.getState())).toContain(ROOT_NODE_ID);
-    const tree = storedHashOf('current', ORG_TREE_QUERY);
-    const reads = firstReads.filter((h) => h === tree).length;
-    expect(reads).toBe(2);
-    expect(await client.orgTree.checkPermission(ROOT_NODE_ID, 'read', login.sub)).toBeTypeOf('boolean');
-    using again = client.resources.subscribeCurrent(ORG_TREE_QUERY);
-    await again.ready;
-    expect(again.resourceIds).toContain(ROOT_NODE_ID);
-    expect(firstReads.filter((h) => h === tree).length).toBe(reads);
+    // The timed-out batch was answered too, once the hold ended, and the Client dropped that
+    // answer: the host logs both batches.
+    const address = `STAR/${universe}/${client.lmz.instanceName}`;
+    await vi.waitFor(() => expect(answered.filter((a) => a === address).length).toBeGreaterThanOrEqual(2));
   });
 });
 
@@ -349,7 +341,7 @@ describe('a method refuses through what it returns, never by throwing', { timeou
   });
 
   // Mutation: take the hold in `createAndSubscribe` before its check → the later subscribe's one
-  // dispose leaves the resource held, and no unsubscribe is sent.
+  // dispose leaves the resource held.
   it('a refused subscribe holds nothing and sends nothing, so a sound one and one dispose release it fully', async () => {
     using client = await pageClient(await loginAt(uniqueScope('t')));
     const { boardId } = await boardWithNote(client);
@@ -371,7 +363,8 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     expect(await sound.snapshot).not.toBeNull();
     sound[Symbol.dispose]();
     expect(client.isSubscribed('Board', boardId)).toBe(false);
-    expect(sent.length).toBe(2); // the subscribe and its unsubscribe
+    // The subscribe's batch, and the batch the dispose starts, which drops the host's row.
+    await vi.waitFor(() => expect(sent.length).toBe(2));
   });
 });
 

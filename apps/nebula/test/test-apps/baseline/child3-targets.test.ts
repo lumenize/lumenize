@@ -91,6 +91,10 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     await galaxy((g) => g.holdModelCallForTest(1));
     admin.callGalaxyChatScripted(scope, 'build it', BUILD_THEN_COMPLETE);
     await vi.waitFor(async () => expect(await galaxy((g) => g.modelCallsForTest())).toBe(1));
+    // The post's message starts a batch on `denied`, and a batch writes its rows again under the
+    // tab's own claims, so a row planted before that batch lands is undone. The batch is what
+    // brings the post, so the plant waits until `denied` holds it.
+    await vi.waitFor(() => expect(sd.resourceIds?.length, 'fixture guard: denied holds the post').toBe(1));
     await plantRowThatReadsNothing(scope, denied);
     const deniedUpdates = denied.queryUpdateCount;
     await galaxy((g) => g.releaseForTest());

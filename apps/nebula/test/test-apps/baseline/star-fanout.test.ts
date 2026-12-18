@@ -1,10 +1,10 @@
 /**
- * Star fanout on mutation — Phase 5.3.2
+ * A commit on a Star reaches every tab subscribed to what it changed, the writer's own included: the
+ * host sends each a message naming the commit's moment, and the batch that message starts brings the
+ * change. An ontology version's install clears the resource rows in the Subscriptions table.
  *
- * Tests that mutations on a Star fan out to non-originator subscribers via
- * `handleResourceUpdate`, that originators are excluded (BroadcastChannel
- * semantics), and that ontology-version installs clear the resource rows in the Subscriptions
- * table.
+ * Each tab subscribes through `resources.subscribe`, so its subscription is on the list its batches
+ * name: a row no batch names is dropped by the tab's next batch.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -65,9 +65,8 @@ async function createResource(
   return result.validFrom;
 }
 
-// Wait until the count reaches at least `n`. Used to assert that fanout
-// from another client has arrived (subscribe delivers the initial push,
-// then each fanout increments).
+// Wait until the count reaches at least `n`. The subscribe's batch applies the first version, and
+// each batch a commit's message starts applies one more.
 async function waitForUpdateCount(client: NebulaClientTest, n: number) {
   await vi.waitFor(() => {
     expect(client.resourceUpdateCount).toBeGreaterThanOrEqual(n);
@@ -82,9 +81,8 @@ describe('star-fanout', () => {
     const resourceId = crypto.randomUUID();
     const version = await createResource(a.client, star, resourceId, 'Initial');
 
-    // b subscribes
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
-    await waitForUpdateCount(b.client, 1); // initial push from subscribe
+    using _b = b.client.resources.subscribe('TestResource', resourceId);
+    await waitForUpdateCount(b.client, 1);
     expect(b.client.lastResourceUpdate?.snapshot?.value.title).toBe('Initial');
 
     // a mutates
@@ -112,7 +110,7 @@ describe('star-fanout', () => {
     const { a, b } = await twoAdminClients(star);
     const resourceId = crypto.randomUUID();
 
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    using _b = b.client.resources.subscribe('TestResource', resourceId);
     await waitForUpdateCount(b.client, 1);
     expect(b.client.lastResourceUpdate).toEqual({ resourceType: 'TestResource', resourceId, snapshot: null });
 
@@ -127,33 +125,27 @@ describe('star-fanout', () => {
     b.client[Symbol.dispose]();
   });
 
-  it('originator excluded from own mutation fanout (BroadcastChannel)', async () => {
+  // MUTATION: skip the writer in the host's fan-out → a never applies its own commit.
+  it('the writer\'s tab hears its own commit through its batch, as every other subscriber does', async () => {
     const star = uniqueStar();
     const { a, b } = await twoAdminClients(star);
     const resourceId = crypto.randomUUID();
     const version = await createResource(a.client, star, resourceId, 'Initial');
 
-    // Both a and b subscribe to the same resource
-    a.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    using _a = a.client.resources.subscribe('TestResource', resourceId);
     await waitForUpdateCount(a.client, 1);
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    using _b = b.client.resources.subscribe('TestResource', resourceId);
     await waitForUpdateCount(b.client, 1);
 
-    // a mutates — a's transaction resolves via callAsync; fanout should reach b
-    // but NOT a (originator). callStarTransaction's resetResults() zeroes
-    // a's resourceUpdateCount, so the assertion is: a.count stays 0
-    // through the entire mutation cycle while b's count climbs to 2.
+    // callStarTransaction's resetResults() zeroes a's count, so a's own commit takes it to 1.
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
       [resourceId]: { op: 'update', ifUnchangedSince: version, value: { title: 'Self-mutation' } },
     });
-    await waitForSuccess(a.client); // a's transaction callAsync resolves
-    await waitForUpdateCount(b.client, 2); // proves fanout completed
-
-    // If originator-exclusion is working, a never got fanout for its own write.
-    // (callStarTransaction did reset a's count to 0, and only a non-self-fanout
-    // would push it back above 0.)
-    expect(a.client.resourceUpdateCount).toBe(0);
+    const committed = await waitForSuccess(a.client) as TransactionResult & { ok: true };
+    await waitForUpdateCount(b.client, 2);
     expect(b.client.lastResourceUpdate?.snapshot?.value.title).toBe('Self-mutation');
+    await waitForUpdateCount(a.client, 1);
+    expect(a.client.lastResourceUpdate?.snapshot?.meta.validFrom, 'the writer must apply its own commit').toBe(committed.validFrom);
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -168,9 +160,9 @@ describe('star-fanout', () => {
     const resourceId = crypto.randomUUID();
     const version = await createResource(a.client, star, resourceId, 'Initial');
 
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    using _b = b.client.resources.subscribe('TestResource', resourceId);
     await waitForUpdateCount(b.client, 1);
-    c.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    using _c = c.client.resources.subscribe('TestResource', resourceId);
     await waitForUpdateCount(c.client, 1);
 
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
@@ -195,22 +187,24 @@ describe('star-fanout', () => {
     const r1 = crypto.randomUUID();
     const r2 = crypto.randomUUID();
     const eTag2 = await createResource(a.client, star, r2, 'R2 initial');
-    await createResource(a.client, star, r1, 'R1 initial');
+    const eTag1 = await createResource(a.client, star, r1, 'R1 initial');
 
     // b subscribes to r1 only
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', r1);
+    using _b = b.client.resources.subscribe('TestResource', r1);
     await waitForUpdateCount(b.client, 1);
     const countAfterSub = b.client.resourceUpdateCount;
 
-    // a mutates r2 (not r1)
+    // a mutates r2 (not r1), then r1, whose change is the barrier.
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
       [r2]: { op: 'update', ifUnchangedSince: eTag2, value: { title: 'R2 updated' } },
     });
     await waitForSuccess(a.client);
-
-    // Brief wait for any (unwanted) fanout to settle; b's count should not move.
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(b.client.resourceUpdateCount).toBe(countAfterSub);
+    a.client.callStarTransaction(star, ONTOLOGY_VERSION, {
+      [r1]: { op: 'update', ifUnchangedSince: eTag1, value: { title: 'R1 updated' } },
+    });
+    await waitForSuccess(a.client);
+    await vi.waitFor(() => expect(b.client.lastResourceUpdate?.snapshot?.value.title).toBe('R1 updated'));
+    expect(b.client.resourceUpdateCount, 'b must apply r1\'s change alone').toBe(countAfterSub + 1);
 
     a.client[Symbol.dispose]();
     b.client[Symbol.dispose]();
@@ -222,7 +216,7 @@ describe('star-fanout', () => {
     const resourceId = crypto.randomUUID();
     const version = await createResource(a.client, star, resourceId, 'About to be deleted');
 
-    b.client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
+    using _b = b.client.resources.subscribe('TestResource', resourceId);
     await waitForUpdateCount(b.client, 1);
 
     a.client.callStarTransaction(star, ONTOLOGY_VERSION, {

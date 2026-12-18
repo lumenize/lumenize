@@ -35,31 +35,27 @@
  *     form was filled from, and the first Save writes over the admin's; read no conflict from the
  *     refusal, and the form does not say why.
  *
- *  8. **An admin whose tree reaches the page after its `_About` is still shown the form.** The
- *     owner's fresh page on the account, still unnamed, has its tree's frames held until the
- *     account's `_About` has arrived (`holdFrames`). It runs after limb 2, while the account has no
- *     name. Mutation: work out the permission once, when the entry first arrives, and the form never
- *     opens.
- *  9. **A named account never asks while its `_About` loads.** A fresh page on the named account has
+ *  8. **A named account never asks while its `_About` loads.** A fresh page on the named account has
  *     its `_About` frames held until its tree has arrived, so for a few seconds the owner may write
  *     and the entry is not in. The page shows no URL with `?about`. Mutation: ask while the entry
  *     loads, and the page goes to `?about`.
- * 10. **A list of apps that has not loaded shows a skeleton.** A fresh page on the account has the
+ *  9. **A list of apps that has not loaded shows a skeleton.** A fresh page on the account has the
  *     answer to its list held back. It shows the skeleton, never "No apps yet", and opens no create
  *     form. Mutation: start the list as an empty array, and the page says the account has no apps.
- * 11. **A closed form is not in the page.** A settled account page and a settled Studio each hold no
+ * 10. **A closed form is not in the page.** A settled account page and a settled Studio each hold no
  *     `dialog` element. Mutation: bind a dialog's `open` attribute on a mounted element again, and
  *     that page holds one.
- * 12. **Of two of the owner's tabs, the second's Save after the first's is refused, says so and keeps
+ * 11. **Of two of the owner's tabs, the second's Save after the first's is refused, says so and keeps
  *     what was typed, and its next Save lands.** Both tabs open the app's form, the first saves a
  *     name, and the second, which shows that name, then saves its own. The first tab and the store
  *     read the second's name back. Mutation: keep naming the version the form was filled from after
- *     a refusal, and the second Save is refused again. It runs last, after limb 11 reads the name
+ *     a refusal, and the second Save is refused again. It runs last, after limb 10 reads the name
  *     limb 7 saved, and starts from whatever name is stored.
  *
- * Unsteered, every load here read the permission `admin` only once the `_About` had arrived, so
- * limbs 8 and 9 steer the order with the frames the server sent. `about-form.test.ts` holds the same
- * orders as a table, and a form opened before its entry arrived.
+ * The store factory opens a page's tree when it is made, before the page asks for its `_About`,
+ * and a batch's answer is applied in one step. So a page holds its tree no later than its
+ * `_About`, and limb 8 holds the `_About` back to steer the one order a page can meet.
+ * `about-form.test.ts` feeds both orders by hand, and a form opened before its entry arrived.
  *
  * Each limb keeps its failure under its name, so a red one hides none after it.
  *
@@ -260,22 +256,6 @@ export async function run(stack: DevStack): Promise<void> {
       await answerAboutForm(o.page, 'later');
     });
 
-    // Limb 8 runs here, while the account still has no name.
-    await limb('limb 8 — with its tree held until the account\'s _About had arrived, the owner\'s fresh page still opened the form', async () => {
-      const fresh = await o.page.context().newPage();
-      try {
-        // The account's page also reads each app's `_About`, whose frames name the app.
-        const hold = await holdFrames(fresh, { hold: (f) => f.includes('_OrgNode'), until: (f) => f.includes('_About') && !f.includes(APP), settleMs: 2_000 });
-        await fresh.goto(accountUrl, { waitUntil: 'domcontentloaded' });
-        await released(hold);
-        await fresh.getByTestId('about-name').waitFor({ state: 'visible', timeout: 30_000 });
-        assert.ok(new URL(fresh.url()).searchParams.has('about'), `the page must be at ?about, is ${fresh.url()}`);
-        await answerAboutForm(fresh, 'later');
-      } finally {
-        await fresh.close();
-      }
-    });
-
     let adminSub = '';
     await limb('limb 3 — the Galaxy admin\'s Save recorded the app\'s name, picture and description under them, and Studio showed them without a reload', async () => {
       const adminCookie = (await g.page.context().cookies()).find((k) => k.name === `__Host-refresh-token.${APP}`);
@@ -383,7 +363,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(about?.meta.recordedClaims?.sub, ownerOnApp.sub, 'the record must name the owner who saved');
     });
 
-    await limb('limb 9 — with its _About held until its tree had arrived, a fresh page on the named account showed no URL with ?about', async () => {
+    await limb('limb 8 — with its _About held until its tree had arrived, a fresh page on the named account showed no URL with ?about', async () => {
       const fresh = await o.page.context().newPage();
       try {
         const hold = await holdFrames(fresh, { hold: (f) => f.includes('_About'), until: (f) => f.includes('_OrgNode'), settleMs: 3_000 });
@@ -398,7 +378,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
     });
 
-    await limb('limb 10 — while its list of apps was held back, the account\'s page showed a skeleton, never "No apps yet", and opened no create form', async () => {
+    await limb('limb 9 — while its list of apps was held back, the account\'s page showed a skeleton, never "No apps yet", and opened no create form', async () => {
       const fresh = await o.page.context().newPage();
       try {
         // The list is the answer to `scopes.expand`, the one frame that carries a `children` array.
@@ -417,7 +397,7 @@ export async function run(stack: DevStack): Promise<void> {
       }
     });
 
-    await limb('limb 11 — a closed form is not in the page: a settled account page and a settled Studio each hold no dialog', async () => {
+    await limb('limb 10 — a closed form is not in the page: a settled account page and a settled Studio each hold no dialog', async () => {
       const fresh = await o.page.context().newPage();
       try {
         await fresh.goto(accountUrl, { waitUntil: 'domcontentloaded' });
@@ -430,7 +410,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await o.page.locator('dialog').count(), 0, 'Studio must mount no dialog while none is open');
     });
 
-    await limb('limb 12 — of two of the owner\'s tabs, the second\'s Save after the first\'s was refused and said why, and its next Save landed', async () => {
+    await limb('limb 11 — of two of the owner\'s tabs, the second\'s Save after the first\'s was refused and said why, and its next Save landed', async () => {
       // Whatever name the limbs before left, so this limb fails only for its own reason.
       const stored = ((await aboutOf(ownerOnApp))?.value as { name?: string } | undefined)?.name ?? '';
       const second = await o.page.context().newPage();

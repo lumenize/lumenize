@@ -1,20 +1,18 @@
 /**
- * Reconnect re-subscribe: what a reconnect restores, and what it leaves alone.
+ * What a reconnect restores. Every new connection sends a batch naming what the tab holds, so a
+ * row the host dropped comes back, and a row the host kept stays as it was. Two angles:
  *
- * A Client re-subscribes exactly when its host node says it lost something, never on a network blip
- * or a token rotation inside the grace period. Two angles:
- *
- *   - **The walk itself**: a test-only `_restoreSubscriptionsForTest()` hook runs the resources half
- *     of the walk `onSubscriptionRequired` runs, so the test can assert what one re-subscribe does — registry →
- *     Star → snapshot push → a fresh row — without first losing a subscription.
+ *   - **The batch itself**: a test-only `_batchForTest()` hook sends one batch as a new connection
+ *     does, so the test can assert what it restores — registry → Star → a fresh row — without
+ *     first dropping the socket.
  *
  *   - **A supersede**: a second client with the same `instanceName` and `accessToken` makes the
- *     host node close the first one's socket with 4409. The first reconnects while the second is still
- *     connected, so it supersedes in turn and is told `subscriptionRequired: false` — this project's
- *     grace period is 100 ms, so a supersede is how a reconnect here keeps its record. It
- *     re-subscribes nothing, and its row keeps delivering.
+ *     host node close the first one's socket with 4409. The first reconnects while the second is
+ *     still connected, so it supersedes in turn — this project's grace period is 100 ms, so a
+ *     supersede is how a reconnect here keeps its record. Its batch leaves the one row as it was,
+ *     and the row keeps delivering.
  *
- * The 4408 and grace-expiry paths that DO re-subscribe are driven live by `resubscribe-when-lost`.
+ * The 4408 and grace-expiry paths are driven live by `resubscribe-when-lost`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
@@ -64,9 +62,9 @@ async function setupSubscribedClient(star: string) {
   const resourceId = crypto.randomUUID();
   await createResource(a.client, star, resourceId);
 
-  // Subscribe via the public API so #subscriptionRegistry is populated —
-  // that's what #restoreSubscriptions() walks. (The test-initiator
-  // `callStarSubscribe` bypasses the registry by calling lmz directly.)
+  // Subscribe via the public API so the tab's list holds the resource —
+  // that's what a batch names. (The test-initiator `callStarSubscribe`
+  // bypasses the list by calling lmz directly.)
   await a.client.resources.subscribe('TestResource', resourceId).snapshot;
   // resourceUpdateCount is incremented inside the NebulaClientTest override
   // of handleResourceUpdate, which fires once on the initial-snapshot push.
@@ -75,9 +73,9 @@ async function setupSubscribedClient(star: string) {
   return { a, resourceId };
 }
 
-describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
+describe('nebula-client reconnect re-subscribe', () => {
 
-  it('_restoreSubscriptionsForTest writes again the row the host dropped, by its catch-up', async () => {
+  it('_batchForTest writes again the row the host dropped, by its batch', async () => {
     const star = uniqueStar();
     const { a, resourceId } = await setupSubscribedClient(star);
 
@@ -87,7 +85,7 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     expect(rowsBefore).toHaveLength(1);
     expect(rowsBefore[0].resourceId).toBe(resourceId);
 
-    // Delete the resource rows — without our resubscribe walk, the row
+    // Delete the resource rows — without a batch, the row
     // stays gone and no fanouts would reach a.client.
     a.client.callStarClearSubscribersForTest(star);
     await waitForResult(a.client);
@@ -96,10 +94,10 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     const rowsAfterClear = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsAfterClear).toHaveLength(0);
 
-    // Invoke the walk — the same one `onSubscriptionRequired` runs. It names the resource in one
-    // catch-up, with the version the tab holds, and the Star writes the row it no longer has. The
-    // resource did not change, so no snapshot comes back: the row is the signal.
-    a.client._restoreSubscriptionsForTest();
+    // Send a batch, as a new connection does. It names the resource with the version the tab
+    // holds, and the Star writes the row it no longer has. The resource did not change, so no
+    // snapshot comes back: the row is the signal.
+    a.client._batchForTest();
 
     let rowsAfter: SubscriberRow[] = [];
     await vi.waitFor(async () => {
@@ -110,7 +108,7 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     expect(rowsAfter[0].resourceId).toBe(resourceId);
   });
 
-  it('a reconnect that supersedes an open socket re-subscribes nothing, and the row keeps delivering', async () => {
+  it('a reconnect that supersedes an open socket leaves the one row as it was, and the row keeps delivering', async () => {
     const star = uniqueStar();
     const { a, resourceId } = await setupSubscribedClient(star);
     a.client.callStarInspectSubscribers(star);
@@ -134,14 +132,13 @@ describe('nebula-client reconnect re-subscribe (5.3.4a)', () => {
     // a.client should observe the supersede close and enter 'reconnecting'.
     await vi.waitFor(() => { expect(a.client.connectionState).toBe('reconnecting'); });
 
-    // a.client's reconnect timer (1s backoff) fires while b is still connected, so a supersedes b
-    // and is told `subscriptionRequired: false`. Then b is disposed, before its own reconnect timer
-    // can ping-pong: disconnect() clears it and nulls b's handlers.
+    // a.client's reconnect timer (1s backoff) fires while b is still connected, so a supersedes b.
+    // Then b is disposed, before its own reconnect timer can ping-pong: disconnect() clears it and
+    // nulls b's handlers.
     await vi.waitFor(() => { expect(a.client.connectionState).toBe('connected'); });
     b.disconnect();
 
-    // A round trip on the reconnected socket, so a re-subscribe the reconnect sent has landed by
-    // its answer. MUTATION: restore the blanket re-subscribe on reconnect, and the row is rewritten.
+    // The reconnect's batch names the row the host kept, and leaves it as it was, with no second row.
     a.client.callStarInspectSubscribers(star);
     const rowsAfter = await waitForSuccess(a.client) as SubscriberRow[];
     expect(rowsAfter).toEqual([rowBefore]);

@@ -57,7 +57,7 @@ function makeHarness(opts: { quietMs?: number } = {}) {
       submitted.push(...subs.map((s) => ({ ...s })));
       return copies.split(await respond(subs), subs.map((s) => s.rid));
     },
-    catchUp: copies.catchUp,
+    serverCopies: copies.serverCopies,
     readResource: (rt, rid) => store.get(keyOf(rt, rid)) ?? { value: undefined, validFrom: undefined },
     applyServer: (rt, rid, snap) => store.set(keyOf(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),
     applyFanout: (rt, rid, snap) => store.set(keyOf(rt, rid), { value: snap.value, validFrom: snap.meta.validFrom }),

@@ -100,7 +100,7 @@ export type OperationDescriptor =
 
 /**
  * A `conflict` or `deleted` refusal names the resource alone. The caller's copy of the resource
- * comes from a catch-up to the refusal's `latestMoment`, the way every other copy it holds does, so
+ * comes from a batch reaching the refusal's `latestMoment`, the way every other copy it holds does, so
  * the refusal discloses nothing a read under the caller's grant would not.
  */
 export type TransactionError =

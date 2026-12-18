@@ -227,8 +227,8 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
   });
 
   // Mutations: skip the notice to the Clients answered `checking`, and the page never reads the
-  // tree. Let `#readyFor` hand back a refused `ready`, and `getState` rejects with the stale error
-  // the tree's first read met, though the store holds the node.
+  // tree. End a batch's queries on a `checking` answer as on any other stale one, and `ready`
+  // rejects with the stale error, though the store holds the node.
   it('brings a page at the new version its data once a slow hook finishes, and its tree reads resolve', async () => {
     const { universe, login, page } = await fresh('hk');
     page[Symbol.dispose]();
@@ -252,8 +252,10 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
     void tree.ready.catch(() => {});
     await vi.waitFor(async () => expect(await installed(universe)).toBe(version), { timeout: 15000 });
     await vi.waitFor(() => expect(tree.resourceIds).toContain(made), { timeout: 10000 });
-    // The first read met the stale answer that ran out the retries, before the hook finished.
-    expect((await rejection(tree.ready))?.name).toBe('OntologyStaleError');
+    // The first batch met `checking` answers that ran out its retries before the hook finished.
+    // That refuses nothing: the batch the install's close starts fills the list, and `ready`
+    // resolves on it.
+    expect(await rejection(tree.ready)).toBeUndefined();
     expect(Object.keys(await next.orgTree.getState())).toContain(made);
   });
 

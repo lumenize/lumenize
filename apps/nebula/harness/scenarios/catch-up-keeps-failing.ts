@@ -1,28 +1,31 @@
 /**
- * **A catch-up that fails is tried again, and after three failures in a row the Client stops** —
+ * **A batch that fails is sent again at once, and after three failures in a row the Client stops** —
  * on a running Galaxy, with a real owner.
  *
  * Each limb opens a tab A of the owner's, the client a generated app builds, holding a list of the
  * app's `Chat` resources on one node. Its Client sets `subscribeTimeoutMs` to 5 s, an option any
- * app may set, so a catch-up whose answer is held past that times out in seconds, and
- * `random: () => 0`, so a retry goes at once. Tab B is a second client of the owner, which writes.
+ * app may set, so a batch whose answer is held past that times out in seconds, and
+ * `random: () => 0`, so a dropped socket reconnects at once. Tab B is a second client of the
+ * owner, which writes.
  *
  * **The cause.** A reads a Chat `d` once, on a node no list of A's queries. B changes `d`, and A
- * updates `d` naming the version it read. A Chat read once always gets a catch-up, so each such update
- * starts one. **The stall.** A's socket holds what it receives from each catch-up's answer on, for
- * 6 s, one stall after another, so each catch-up times out while A is connected.
+ * updates `d` naming the version it read. A Chat read once is always read in a batch, so each such
+ * update starts one. **The stall.** A's socket holds what it receives from each batch's answer on,
+ * for 6 s, one stall after another, so each batch times out while A is connected. A batch here
+ * has one page, so each `sync` frame is one batch.
  *
- *  1. **The stop.** Three catch-ups time out in a row, and the Client stops with an
+ *  1. **The stop.** Three batches time out in a row, and the Client stops with an
  *     `OutOfSyncError`. The config's `onStopped` hears it, the refused write and a write queued
- *     meanwhile reject with it, the socket is closed, and no socket opens in the next 10 s. No query
- *     is read after a failure. *Reds if each try resets the count, if a failure reads the run's
- *     queries again, or if the stop leaves the socket open.*
+ *     meanwhile reject with it, the socket is closed, and no socket opens in the next 10 s. No
+ *     batch after a failure reads the list whole. *Reds if each try resets the count, if a failure
+ *     reads the list again, or if the stop leaves the socket open.*
  *  2. **The count carries across a reconnect.** Two failures, then a drop inside the grace period,
- *     then one more failure stops the Client. *Reds if a reconnect resets the count.*
- *  3. **A success resets the count.** Two failures, then a catch-up answered in time. A second
- *     stale update starts the next catch-up, and two failures leave the Client running; a third stops
- *     it. *Reds if a success leaves the count.*
- *  4. **The stop adds one toast.** While a catch-up holds A's writes, A's store writes two Chats in
+ *     then one more failure stops the Client. A drop is no failure. *Reds if a reconnect resets
+ *     the count.*
+ *  3. **A success resets the count.** Two failures, then a batch answered in time. A second stale
+ *     update starts the next batch, and two failures leave the Client running; a third stops it.
+ *     *Reds if a success leaves the count.*
+ *  4. **The stop adds one toast.** While a batch holds A's writes, A's store writes two Chats in
  *     its list. The stop leaves one toast with a reload button, and each Chat's entry holds the
  *     `OutOfSyncError` as its `writeError`. A store write after the stop sets its own entry's
  *     `writeError` and adds no toast. *Reds if the stop adds no toast, or if each waiting write
@@ -30,7 +33,7 @@
  *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. `needsContainer = false`: the chat's types arrive with the Galaxy. The
- * baseline lane's `catch-up-failures.test.ts` counts a page the host refuses, which no host of ours
+ * baseline lane's `batch-failures.test.ts` counts a page the host refuses, which no host of ours
  * does on demand.
  */
 import assert from 'node:assert/strict';
@@ -50,16 +53,16 @@ export const needsGalaxy = true;
 
 /** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
 let SCOPE: string;
-/** How long A waits for a catch-up's answer: the option its Client sets. */
+/** How long A waits for a batch's answer: the option its Client sets. */
 const TIMEOUT_MS = 5_000;
-/** How long each stall holds a catch-up's answer, past the timeout. */
+/** How long each stall holds a batch's answer, past the timeout. */
 const STALL_MS = 6_000;
 
 /** The toast a Client's stop with an `OutOfSyncError` adds. */
 const OUT_OF_SYNC_TOAST = { message: 'This page lost track of the latest changes. Reload it to go on.', color: 'error', reload: true };
 
 /** One frame the Client sent. */
-interface Sent { at: number; callId: string; kind: 'catchUp' | 'queryRead' | 'transaction' | 'other'; text: string }
+interface Sent { at: number; callId: string; kind: 'sync' | 'transaction' | 'other'; text: string }
 
 async function until(ms: number, holds: () => boolean, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -119,20 +122,23 @@ export async function run(stack: DevStack): Promise<void> {
     };
     const create = (id: string, nodeId: string, title: string) => ({ [id]: { op: 'create', typeName: 'Chat', nodeId, value: { title } } });
     const update = (ifUnchangedSince: string, title: string) => ({ op: 'update' as const, typeName: 'Chat', ifUnchangedSince, value: { title } });
-    // A Chat in A's list, so A holds a query whose read a failure must not start again.
+    // A Chat in A's list, so A holds a query that a batch after a failure must not read whole.
     await bWrite(create(crypto.randomUUID(), listNode, `in-list-${tag}`));
 
     /**
-     * A fresh tab A, on a socket that records every frame and stalls the answer to each catch-up it
-     * sends while `stalling` is above zero, one stall after another. The catch-up numbered `dropAt`
-     * gets no stall: the connection is lost as it goes out, before any answer can arrive.
+     * A fresh tab A, on a socket that records every frame. Once `arm` is called it stalls the
+     * answer to each batch it sends while `stalling` is above zero, one stall after another, and
+     * the batch numbered `dropAt` from the arming gets no stall: the connection is lost as it goes
+     * out, before any answer can arrive. A tab's own subscribes and reads are batches too, so the
+     * plan is armed only once the limb's setup has read what it needs.
      */
     const tab = async () => {
       const log: SocketLog = { statuses: [], holdMs: 0 };
       const sent: Sent[] = [];
       const stalls: SocketStall[] = [];
       const stopped: Error[] = [];
-      const plan: { stalling: number; dropAt?: number } = { stalling: Infinity };
+      const plan: { stalling: number; dropAt?: number; seen: number } = { stalling: 0, seen: 0 };
+      const arm = (stalling: number, dropAt?: number) => Object.assign(plan, { stalling, dropAt, seen: 0 });
       let socketsMade = 0;
       /** Each close the Client asked of a socket. */
       const closes: Array<{ code?: number; reason?: string }> = [];
@@ -140,16 +146,11 @@ export async function run(stack: DevStack): Promise<void> {
         const frame = parse(text);
         if (frame?.type !== GatewayMessageType.CALL) return;
         const chain = JSON.stringify(frame.chain);
-        // A query's first page is a subscribe, and each later page a query. A catch-up's own
-        // requests name a `query` too, so it is told apart first.
-        const kind = chain.includes('"catchUp"') ? 'catchUp'
-          : ['"subscribeCurrent"', '"subscribeLatest"', '"subscribeDeleted"', '"queryCurrent"', '"queryLatest"', '"queryDeleted"', '"querySnapshots"']
-            .some((key) => chain.includes(key)) ? 'queryRead'
-            : chain.includes('"transaction"') ? 'transaction' : 'other';
+        const kind = chain.includes('"sync"') ? 'sync' : chain.includes('"transaction"') ? 'transaction' : 'other';
         const callId = frame.callId as string;
         sent.push({ at: Date.now(), callId, kind, text });
-        if (kind !== 'catchUp') return;
-        if (sent.filter((s) => s.kind === 'catchUp').length === plan.dropAt) {
+        if (kind !== 'sync' || (plan.stalling <= 0 && plan.dropAt === undefined)) return;
+        if (++plan.seen === plan.dropAt) {
           // A microtask runs before any frame the socket receives, so no answer gets through. A
           // stall that never starts takes the place of one still holding, so it holds only what
           // the old socket received, and the new socket's frames pass.
@@ -190,7 +191,7 @@ export async function run(stack: DevStack): Promise<void> {
       const list = A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: listNode, filter: {} });
       closers.push(() => list[Symbol.dispose]());
       await list.ready;
-      const catchUps = (from = 0) => sent.filter((s) => s.kind === 'catchUp' && s.at >= from);
+      const batches = (from = 0) => sent.filter((s) => s.kind === 'sync' && s.at >= from);
       /** A Chat on `aside`, read once by A, then changed by B: an update of A's naming `read` is stale. */
       const staleChat = async () => {
         const d = crypto.randomUUID();
@@ -200,42 +201,45 @@ export async function run(stack: DevStack): Promise<void> {
         const vB = validFromOf(await bWrite({ [d]: update(v0, 'B') }), d);
         return { d, v0, vB };
       };
-      /** Each stall let go on its timer, after holding the catch-up's answer at least the timeout. */
+      /** Each stall let go on its timer, after holding the batch's answer at least the timeout. */
       const stallsHeld = async (n: number) => {
         await until(STALL_MS + 2_000, () => stalls.slice(0, n).every((s) => s.releasedBy !== undefined), 'each stall to let go');
         stalls.slice(0, n).forEach((s, i) => {
-          assert.ok(s.held > 0, `stall ${i + 1} must hold the catch-up's answer: held ${s.held}`);
+          assert.ok(s.held > 0, `stall ${i + 1} must hold the batch's answer: held ${s.held}`);
           assert.equal(s.releasedBy, 'timeout', `stall ${i + 1} must let go on its timer`);
           assert.ok((s.heldMs ?? 0) >= TIMEOUT_MS, `stall ${i + 1} must hold past the timeout: held ${s.heldMs} ms`);
         });
       };
       const chats = () => ((A.store.resources as Record<string, Record<string, StoreEntry<{ title: string }>> | undefined>).Chat ?? {});
-      return { A, log, sent, stalls, stopped, plan, closes, list, chats, catchUps, staleChat, stallsHeld, socketsMade: () => socketsMade };
+      return { A, log, sent, stalls, stopped, plan, arm, closes, list, chats, batches, staleChat, stallsHeld, socketsMade: () => socketsMade };
     };
 
     // ── LIMB 1: the stop ────────────────────────────────────────────────────────────────────
     // Mutation: reset the count on each try → the Client never stops.
-    // Mutation: read the run's queries again on a failure, as the fallback did → a query read is sent.
+    // Mutation: name every list whole in a batch sent after a failure → a batch reads the list.
     // Mutation: `stop` calls #stopWith alone → A's socket stays open.
-    await limb('limb 1 — three catch-ups that time out in a row stop the Client', async () => {
+    await limb('limb 1 — three batches that time out in a row stop the Client', async () => {
       const t = await tab();
       const { d, v0 } = await t.staleChat();
+      t.arm(Infinity);
       const from = Date.now();
       const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
-      await until(10_000, () => t.catchUps(from).length >= 1, 'A to send its first catch-up');
-      // Made while the catch-up runs, so the tab holds it.
+      await until(10_000, () => t.batches(from).length >= 1, 'A to send its first batch');
+      // Made while the batch runs, so the tab holds it.
       const e = crypto.randomUUID();
       const queued = rejectionOf(t.A.client.resources.transaction(create(e, aside, `e-${tag}`) as never), "A's queued create of e");
-      await until(4 * TIMEOUT_MS + 5_000, () => t.stopped.length > 0 || t.catchUps(from).length > 3, 'the Client to stop');
+      await until(4 * TIMEOUT_MS + 5_000, () => t.stopped.length > 0 || t.batches(from).length > 3, 'the Client to stop');
       const stoppedAt = Date.now();
-      assert.ok(t.stopped.length > 0, `three failed catch-ups must stop the Client: A sent ${t.catchUps(from).length} and runs on`);
+      assert.ok(t.stopped.length > 0, `three failed batches must stop the Client: A sent ${t.batches(from).length} and runs on`);
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError', `onStopped must hear an OutOfSyncError: ${t.stopped[0]!.name}: ${t.stopped[0]!.message}`);
-      assert.equal(t.catchUps(from).length, 3, `A must send three catch-ups before it stops: sent ${t.catchUps(from).length}`);
+      assert.equal(t.batches(from).length, 3, `A must send three batches before it stops: sent ${t.batches(from).length}`);
       assert.equal((await refused).name, 'OutOfSyncError', "the refused update must reject with the stop's Error");
       assert.equal((await queued).name, 'OutOfSyncError', "the queued create must reject with the stop's Error");
       assert.ok(!t.sent.some((s) => s.kind === 'transaction' && s.text.includes(e)), 'the queued create must never be sent');
-      const queryReads = t.sent.filter((s) => s.kind === 'queryRead' && s.at >= from);
-      assert.equal(queryReads.length, 0, `A must read no query after a failure: read ${queryReads.length}`);
+      // The batch that read the list first named it `whole`, and no batch after names anything so.
+      assert.ok(t.sent.some((s) => s.kind === 'sync' && s.at < from && s.text.includes('"whole"')), "fixture guard: the list's first batch named it whole");
+      const wholeReads = t.batches(from).filter((s) => s.text.includes('"whole"'));
+      assert.equal(wholeReads.length, 0, `A must read no list whole after a failure: read ${wholeReads.length}`);
       // The Client's own close, which is what a stop owes. The host does not answer a close frame
       // today, so the real socket's close event never comes and is not waited for.
       assert.deepEqual(t.closes, [{ code: 1000, reason: 'OutOfSyncError' }], `the stop must close A's socket, naming its Error: ${JSON.stringify(t.closes)}`);
@@ -247,50 +251,50 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // ── LIMB 2: the count carries across a reconnect ────────────────────────────────────────
-    // Mutation: reset the count on a reconnect → A sends three catch-ups after the drop.
+    // Mutation: reset the count on a reconnect → A sends three batches after the drop.
     await limb('limb 2 — the count carries across a reconnect', async () => {
       const t = await tab();
       const { d, v0 } = await t.staleChat();
-      // Two failures, then the connection lost as the third catch-up goes out: a wait a disconnect
+      // Two failures, then the connection lost as the third batch goes out: a wait a disconnect
       // ends is no failure.
-      t.plan.dropAt = 3;
+      t.arm(Infinity, 3);
       const from = Date.now();
       const statuses = t.log.statuses.length;
       const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
-      await until(2 * TIMEOUT_MS + 5_000, () => t.catchUps(from).length >= 3, "A's third catch-up");
-      const dropped = t.catchUps(from)[2]!.at + 1;
+      await until(2 * TIMEOUT_MS + 5_000, () => t.batches(from).length >= 3, "A's third batch");
+      const dropped = t.batches(from)[2]!.at + 1;
       await until(5_000, () => t.log.statuses.length > statuses, 'A to connect again');
       assert.equal(t.log.statuses.at(-1), false, 'fixture guard: the reconnect must come inside the grace period, reported as no loss');
       await until(4 * TIMEOUT_MS, () => t.stopped.length > 0, 'the Client to stop');
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError', `onStopped must hear an OutOfSyncError: ${t.stopped[0]!.name}`);
-      const after = t.catchUps(dropped).length;
-      assert.equal(after, 1, `one catch-up after the reconnect must stop the Client, the count carried: A sent ${after}`);
+      const after = t.batches(dropped).length;
+      assert.equal(after, 1, `one batch after the reconnect must stop the Client, the count carried: A sent ${after}`);
       assert.equal((await refused).name, 'OutOfSyncError', "the refused update must reject with the stop's Error");
       await t.stallsHeld(3);
     });
 
     // ── LIMB 3: a success resets the count ──────────────────────────────────────────────────
     // Mutation: leave the count after a success → the second update's first failure stops the Client.
-    await limb('limb 3 — a catch-up that succeeds resets the count', async () => {
+    await limb('limb 3 — a batch that succeeds resets the count', async () => {
       const t = await tab();
-      t.plan.stalling = 2;
       const { d, v0, vB } = await t.staleChat();
+      t.arm(2);
       const from = Date.now();
       const first = await rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's first update of d");
-      assert.equal(first.name, 'TransactionRefusedError', `the first update must end as a conflict once a catch-up succeeds: ${first.name}: ${first.message}`);
-      assert.equal(t.catchUps(from).length, 3, `fixture guard: two failures, then one answered: sent ${t.catchUps(from).length}`);
+      assert.equal(first.name, 'TransactionRefusedError', `the first update must end as a conflict once a batch succeeds: ${first.name}: ${first.message}`);
+      assert.equal(t.batches(from).length, 3, `fixture guard: two failures, then one answered: sent ${t.batches(from).length}`);
       await t.stallsHeld(2);
       t.plan.stalling = Infinity;
       await bWrite({ [d]: update(vB, 'B again') });
       const second = Date.now();
       const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A again') }), "A's second update of d");
-      await until(10_000, () => t.catchUps(second).length >= 1, 'A to send a catch-up for its second update');
-      await until(2 * TIMEOUT_MS + 5_000, () => t.catchUps(second).length >= 3 || t.stopped.length > 0, 'two more failures');
+      await until(10_000, () => t.batches(second).length >= 1, 'A to send a batch for its second update');
+      await until(2 * TIMEOUT_MS + 5_000, () => t.batches(second).length >= 3 || t.stopped.length > 0, 'two more failures');
       assert.equal(t.stopped.length, 0, `two failures after a success must leave the Client running: it stopped with ${t.stopped[0]?.name}`);
       assert.equal(t.A.client.connectionState, 'connected');
       await until(TIMEOUT_MS + 5_000, () => t.stopped.length > 0, 'the third failure to stop the Client');
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError');
-      assert.equal(t.catchUps(second).length, 3, `A must send three catch-ups for its second update: sent ${t.catchUps(second).length}`);
+      assert.equal(t.batches(second).length, 3, `A must send three batches for its second update: sent ${t.batches(second).length}`);
       assert.equal((await refused).name, 'OutOfSyncError', "the second update must reject with the stop's Error");
       await t.stallsHeld(5);
     });
@@ -304,10 +308,11 @@ export async function run(stack: DevStack): Promise<void> {
       const t = await tab();
       await until(10_000, () => [c1, c2, c3].every((id) => t.chats()[id]?.value), "A's list to hold the three Chats");
       const { d, v0 } = await t.staleChat();
+      t.arm(Infinity);
       const from = Date.now();
       const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
-      await until(10_000, () => t.catchUps(from).length >= 1, 'A to send its first catch-up');
-      // Store writes, as a `v-model` field makes them, held while the catch-up runs.
+      await until(10_000, () => t.batches(from).length >= 1, 'A to send its first batch');
+      // Store writes, as a `v-model` field makes them, held while the batch runs.
       t.chats()[c1]!.value!.title = `c1-edit-${tag}`;
       t.chats()[c2]!.value!.title = `c2-edit-${tag}`;
       await until(4 * TIMEOUT_MS + 5_000, () => t.stopped.length > 0, 'the Client to stop');

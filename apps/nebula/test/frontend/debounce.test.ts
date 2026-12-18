@@ -11,7 +11,7 @@
  * engine owns.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createDebounceQueue, type HeldMember, type QueueSubmission, type NonCommitApi } from '../../../../packages/resources/src/frontend/debounce';
+import { createDebounceQueue, type QueueSubmission, type NonCommitApi } from '../../../../packages/resources/src/frontend/debounce';
 
 // ─── Local mock outcome shape (matches the default interpretCommit) ─────────
 
@@ -733,16 +733,6 @@ describe('the hold while the Client catches up (holdWrites, releaseWrites)', () 
   // the order it sends, so the running system does not build these orders on demand. The
   // stale-write-catches-up scenario drives the hold on a running stack.
 
-  /** A decider that records what it is asked and decides every transaction with `outcome`. */
-  function decider(outcome: unknown) {
-    const asked: HeldMember[][] = [];
-    const decide = (members: HeldMember[]) => {
-      asked.push(members);
-      return members.map(() => outcome);
-    };
-    return { asked, decide };
-  }
-
   // Mutation: the hold is not part of canSend → both leave during the hold → red.
   it('sends no write while held, and sends each it kept once released', async () => {
     const h = makeHarness();
@@ -771,9 +761,9 @@ describe('the hold while the Client catches up (holdWrites, releaseWrites)', () 
     expect(h.nonCommits).toMatchObject([{ outcome: { queueSignal: 'timeout' } }]);
   });
 
-  // Mutation: check sent writes too, deciding each open batch at the release → the sent write ends
-  // with the decision and not its answer → red.
-  it('a write sent before the hold is left to its answer, and never decided', async () => {
+  // Mutation: the release sends each dirty key, one buffered behind a write in flight included → the
+  // edit leaves before the first write's answer, naming the version both started from → red.
+  it('a write sent before the hold is left to its answer, and the edit behind it chains off that answer', async () => {
     const h = makeHarness();
     const d = deferredResponder();
     h.setResponder(d.responder);
@@ -782,60 +772,14 @@ describe('the hold while the Client catches up (holdWrites, releaseWrites)', () 
     await flushMicrotasks();
     h.queue.holdWrites();
     h.type('todo', 't1', { n: 2 }, { quietMs: 0 }); // buffered behind the write sent
-    const { asked, decide } = decider({ resolution: 'decided' });
-    h.queue.releaseWrites(decide);
+    h.queue.releaseWrites();
+    await flushMicrotasks();
+    expect(h.submitted, 'the edit must wait for the write sent before the hold').toHaveLength(1);
     d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
     await flushMicrotasks();
-    expect(asked).toEqual([]);
     expect(h.nonCommits).toEqual([]);
     expect(h.submitted.map((s) => s.value)).toEqual([{ n: 1 }, { n: 2 }]);
     expect(h.submitted[1]!.ifUnchangedSince).toBe('srv-1');
-  });
-
-  // Mutation: releaseWrites ignores `decide` → the batch is sent → red.
-  it('a batch the release decides settles with its outcomes, unsent, and the decider sees each op', async () => {
-    const h = makeHarness();
-    h.seed('todo', 't1', { n: 0 }, 'validFrom-t1');
-    h.seed('todo', 't2', { n: 0 }, 'validFrom-t2');
-    h.queue.holdWrites();
-    h.queue.explicitBatch([
-      { rt: 'todo', rid: 't1', value: { n: 1 } },
-      { rt: 'todo', rid: 't2', op: 'delete' },
-    ]);
-    const { asked, decide } = decider({ resolution: 'decided' });
-    h.queue.releaseWrites(decide);
-    await flushMicrotasks();
-    expect(h.submitted).toEqual([]);
-    expect(asked).toEqual([[
-      { rt: 'todo', rid: 't1', ifUnchangedSince: 'validFrom-t1' },
-      { rt: 'todo', rid: 't2', ifUnchangedSince: 'validFrom-t2', op: 'delete' },
-    ]]);
-    expect(h.nonCommits.map((e) => [e.submission.rid, e.outcome])).toEqual([
-      ['t1', { resolution: 'decided' }],
-      ['t2', { resolution: 'decided' }],
-    ]);
-  });
-
-  // Mutation: a decided batch leaves at once, its keys busy or not → it settles while the write
-  // sent before the hold is still waiting → red.
-  it('a batch parked behind a write sent before the hold is decided at the release, and settles once its key frees', async () => {
-    const h = makeHarness();
-    const d = deferredResponder();
-    h.setResponder(d.responder);
-    h.seed('todo', 't1', { n: 0 }, 'validFrom-v1');
-    h.type('todo', 't1', { n: 1 }, { quietMs: 0 });
-    await flushMicrotasks();
-    h.queue.holdWrites();
-    h.queue.explicitBatch([{ rt: 'todo', rid: 't1', value: { n: 5 } }]);
-    const { asked, decide } = decider({ resolution: 'decided' });
-    h.queue.releaseWrites(decide);
-    await flushMicrotasks();
-    expect(asked).toEqual([[{ rt: 'todo', rid: 't1', ifUnchangedSince: 'validFrom-v1' }]]);
-    expect(h.nonCommits).toEqual([]);
-    d.pending[0]!.resolve([{ resolution: 'committed', validFrom: 'srv-1' }]);
-    await flushMicrotasks();
-    expect(h.submitted.map((s) => s.value)).toEqual([{ n: 1 }]);
-    expect(h.nonCommits.map((e) => [e.submission.value, e.outcome])).toEqual([[{ n: 5 }, { resolution: 'decided' }]]);
   });
 
   // Mutation: the release sends each dirty free key, a parked batch's included, as it did → t2
@@ -943,9 +887,8 @@ describe('the hold while the Client catches up (holdWrites, releaseWrites)', () 
   });
 
   // Mutation: resubmitTogether sends whatever the hold → the resends leave during the hold → red.
-  // Mutation: the release sends a held resend without asking `decide` → the decider hears nothing
-  // of it → red.
-  it('a resend made while held waits for the release, which decides it or sends it', async () => {
+  // Mutation: the release drops the resends it kept → neither is sent → red.
+  it('a resend made while held waits for the release, which sends it', async () => {
     const h = makeHarness();
     const d = deferredResponder();
     h.setResponder(d.responder);
@@ -969,17 +912,10 @@ describe('the hold while the Client catches up (holdWrites, releaseWrites)', () 
     await flushMicrotasks();
     expect(h.submitted.length, 'a resend must not leave while the hold is on').toBe(2);
 
-    const asked: HeldMember[][] = [];
-    h.queue.releaseWrites((members) => {
-      asked.push(members);
-      return members[0]!.rid === 'd1' ? [{ resolution: 'decided' }] : undefined;
-    });
+    h.queue.releaseWrites();
     await flushMicrotasks();
-    expect(asked.map((m) => m.map((x) => [x.rid, x.ifUnchangedSince])), 'the release must ask about each resend it kept')
-      .toEqual([[['d1', 'srv-s1']], [['d2', 'srv-s2']]]);
-    expect(h.submitted.slice(2).map((s) => [s.rid, s.ifUnchangedSince]), 'the resend the release did not decide is sent')
-      .toEqual([['d2', 'srv-s2']]);
-    expect(h.nonCommits.at(-1)!.outcome).toEqual({ resolution: 'decided' });
+    expect(h.submitted.slice(2).map((s) => [s.rid, s.ifUnchangedSince]), 'the release must send each resend it kept')
+      .toEqual([['d1', 'srv-s1'], ['d2', 'srv-s2']]);
   });
 
   // Mutation: dispose leaves parked batches alone → nothing is sent for them → red.

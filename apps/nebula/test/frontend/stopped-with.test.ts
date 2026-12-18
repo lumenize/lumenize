@@ -4,7 +4,7 @@
  *
  * Each case goes through `createNebulaClient` as a page does, with a real `NebulaClient` whose
  * socket and refresh are scripted. jsdom has no host to close a socket with 4410 or to answer a
- * refresh with 401, and catch-ups that keep failing are the `catch-up-keeps-failing` scenario's,
+ * refresh with 401, and batches that keep failing are the `catch-up-keeps-failing` scenario's,
  * so the third stop here is the subclass's own call of the stop that scenario ends in.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -43,7 +43,7 @@ function scriptedSockets() {
       this.readyState = ScriptedSocket.OPEN;
       this.protocol = 'lmz.2';
       this.onopen?.({});
-      this.onmessage?.({ data: JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'STAR/acme.crm.dev/user-123.tab' }) });
+      this.onmessage?.({ data: JSON.stringify({ type: 'connection_status', address: 'STAR/acme.crm.dev/user-123.tab' }) });
     }
     drop(code: number, reason = ''): void {
       this.readyState = ScriptedSocket.CLOSED;
@@ -57,7 +57,7 @@ function scriptedSockets() {
   return { made, WebSocket: ScriptedSocket as unknown as typeof WebSocket };
 }
 
-/** A NebulaClient whose own reason to stop a test can call, as a failing catch-up does. */
+/** A NebulaClient whose own reason to stop a test can call, as a failing batch does. */
 class StoppableClient extends NebulaClient {
   stopFor(error: Error): void {
     this.stop(error);

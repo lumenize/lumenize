@@ -104,6 +104,7 @@ import * as absentReadIsNull from './scenarios/absent-read-is-null';
 import * as queryCatchesUp from './scenarios/query-catches-up';
 import * as staleWriteCatchesUp from './scenarios/stale-write-catches-up';
 import * as tabAtOneMoment from './scenarios/tab-at-one-moment';
+import * as viewOpensInOneBatch from './scenarios/view-opens-in-one-batch';
 import * as oneEngineAnswersEveryCall from './scenarios/one-engine-answers-every-call';
 import * as syncAnswersInPages from './scenarios/sync-answers-in-pages';
 import * as catchUpKeepsFailing from './scenarios/catch-up-keeps-failing';
@@ -268,7 +269,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'absent-read-is-null': absentReadIsNull, // a read of an id nothing holds is undefined, then null; a later create replaces it, and a paint in flight keeps (no Docker)
   'query-catches-up': queryCatchesUp, // a page back past the grace period catches its lists up from its moments, reading nothing from the start (no Docker)
   'stale-write-catches-up': staleWriteCatchesUp, // a write refused as stale brings its tab to the refusal's moment before its handler runs, or skips when it is there (no Docker)
-  'tab-at-one-moment': tabAtOneMoment, // a subscribe by id answered during a catch-up's wait joins in its step, keeps a later version, and never moves the tab's moment back (no Docker)
+  'tab-at-one-moment': tabAtOneMoment, // a save during a batch waits for its step, the writer's tab applies the host's version of its save, and a cut batch starts again from the tab's moment (no Docker)
+  'view-opens-in-one-batch': viewOpensInOneBatch, // a view's subscriptions reach its host as one batch, an added list's batch names the held ones and waits for a running one, and a batch is applied in one step (no Docker)
   'one-engine-answers-every-call': oneEngineAnswersEveryCall, // a read answers each page as of the moment it began, through the tree as it stood; a filter names any path of a row; a catch-up names its query as its subscription stored it (no Docker)
   'sync-answers-in-pages': syncAnswersInPages, // a batch answers in pages that each end under the host's figures, holds each named subscription after its page, removes what it no longer names, and refuses a malformed call whole (no Docker)
   'catch-up-keeps-failing': catchUpKeepsFailing, // a catch-up that fails is tried again, and three failures in a row stop the Client with an OutOfSyncError, the count carried across a reconnect and reset by a success (no Docker)

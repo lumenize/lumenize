@@ -1,5 +1,5 @@
 /**
- * **A tab that missed writes catches up from the moments it holds, and reads nothing from the start**
+ * **A tab that missed writes catches up through the batch its return sends, and reads nothing whole again**
  * — on a running Galaxy, with a real owner.
  *
  * The owner's page is the client a generated app builds, holding two lists of the app's `Chat`
@@ -8,17 +8,16 @@
  *
  *  1. **The first page's socket closes past the grace period while the owner writes a few Chats,
  *     one of them moved out of both lists and one renamed.** On its return it is told to subscribe
- *     again, and its lists match the second page's. *Reds if a catch-up loses a write.*
- *  2. **The stack's logs show its catch-up answered with those Chats, and no read of either list
- *     from the start after its return.** *Reds if every catch-up is answered `readWhole`.*
+ *     again, and its lists match the second page's. *Reds if a batch loses a write.*
+ *  2. **The host's `sync answered` line for the batch its return sends brings both lists forward,
+ *     and no batch after the one that added a list reads it whole.** *Reds if every held list is
+ *     answered `readWhole`.*
  *  3. **The first page also holds by id a Chat outside both lists, which the owner changes while it
- *     is away, and an id nothing holds yet.** The change arrives through the same catch-up, and the
- *     stack's logs show no subscribe sent again for either. A create of the empty id after the return
- *     is pushed to the page. *Reds if a reconnect sends a subscribe for each resource by id, or if
- *     the catch-up leaves out a resource the host answered null, whose row the host dropped.*
+ *     is away, and an id nothing holds yet.** The change arrives through the return's batch, which
+ *     names both ids. A create of the empty id after the return reaches the page. *Reds if the
+ *     batch leaves out a resource the host answered null, whose row the host dropped.*
  *
- * `needsContainer = false`. The in-lane twins are in `query-holds-its-result.test.ts` § *a tab that
- * missed writes catches up from the moment it holds*.
+ * `needsContainer = false`. The in-lane twins are in `query-holds-its-result.test.ts`.
  */
 import assert from 'node:assert/strict';
 import { createNebulaClient } from '@lumenize/resources/frontend';
@@ -27,13 +26,13 @@ import { storedHashOf } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
-import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../lib/stdio';
+import { debugLines, newestLogged, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
 /** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
-export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.catchUp' };
+export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.sync' };
 
 /** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
 let SCOPE: string;
@@ -49,21 +48,6 @@ async function until(ms: number, holds: () => boolean, what: string): Promise<vo
 }
 
 const sorted = (ids: readonly string[]) => [...ids].sort();
-
-/**
- * The capture's debug lines, each kept once. Deployed, the tail and Workers Logs can each deliver
- * one line, so a count by arrival counts it twice. A line is known by when it was logged and what
- * it names, since its two copies can differ in a `null` field.
- */
-function loggedLines(raw: string): ReturnType<typeof debugLines> {
-  const seen = new Set<string>();
-  return debugLines(raw).filter((l) => {
-    const key = [l.namespace, l.message, l.at, clientIdIn(l.data), l.data.resourceId, l.data.queryHash].join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 /** A `WebSocket` that records what each connect was told: whether to subscribe again. */
 function recordingSocket(told: boolean[]): typeof WebSocket {
@@ -144,51 +128,39 @@ export async function run(stack: DevStack): Promise<void> {
     await until(15_000, () => sorted((steadyAll!.resourceIds ?? [])).join() === sorted([two, three, four]).join(), 'the connected page to hold the writes');
     await new Promise((r) => setTimeout(r, GRACE_MS + 3_000));
     away.client.connect();
-    const caughtUp = (lines: ReturnType<typeof debugLines>) =>
-      lines.filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === awayId);
+    // Each batch's first page: the one that names and answers every subscription the page holds.
+    const firstPages = (lines: ReturnType<typeof debugLines>) => syncAnswers(lines, awayId, { firstOnly: true });
+    const sentBefore = firstPages(debugLines(stack.logs())).length;
     await until(15_000, () => told.length > 1, 'the returning page\'s connection status');
     assert.equal(told.at(-1), true, `the page back past the grace period must be told to subscribe again: told ${JSON.stringify(told)}`);
-    await waitForDebugLines(stack, (lines) => caughtUp(lines).length > 0, 'the returning page\'s catch-up');
+    await waitForDebugLines(stack, (lines) => firstPages(lines).length > sentBefore, 'the returning page\'s batch');
     await until(15_000, () => sorted((awayAll!.resourceIds ?? [])).join() === sorted((steadyAll!.resourceIds ?? [])).join()
       && sorted((awayKept!.resourceIds ?? [])).join() === sorted((steadyKept!.resourceIds ?? [])).join(), 'the returning page\'s lists to match');
     assert.deepEqual(sorted((awayKept!.resourceIds ?? [])), sorted([two, three]), 'the kept list must hold the renamed Chat and the new one');
     console.error('  ✓ limb 1 — the page came back past the grace period, and its lists match the connected page\'s');
 
-    // ── LIMB 2: a catch-up answered with those Chats, and no read from the start ─────────────────
+    // ── LIMB 2: the return's batch brings both lists forward, and no later batch reads one whole ──
     await settleForAbsence();
-    const lines = loggedLines(stack.logs());
-    const answered = caughtUp(lines).flatMap((l) => Object.entries(l.data.queries as Record<string, string[] | string>));
-    const idsFor = (query: QueryDescriptor) => answered
-      .filter(([queryHash, ids]) => queryHash === storedHashOf('current', query) && Array.isArray(ids)).flatMap(([, ids]) => ids as string[]);
-    assert.deepEqual(sorted(idsFor(all)), sorted([one, two, three, four]), 'the catch-up must answer the list of every Chat with each one written');
-    assert.deepEqual(sorted(idsFor(kept)), sorted([one, two, three]), 'the catch-up must answer the kept list with each kept Chat written');
+    const lines = debugLines(stack.logs());
+    const answer = (l: ReturnType<typeof debugLines>[number], key: string) => (l.data.subscriptions as Record<string, string> | undefined)?.[key];
     // The page's own lists, by their hashes: it also holds the tree, a query of its own.
     const listHashes = [storedHashOf('current', all), storedHashOf('current', kept)];
-    const reads = lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe' && clientIdIn(l.data) === awayId
-      && listHashes.includes(l.data.queryHash as string));
-    assert.equal(reads.length, 2, `the page must read each list from the start once, before it went away: ${reads.length}`);
-    console.error('  ✓ limb 2 — the catch-up answered with the Chats written while away, and nothing was read from the start');
+    // Nothing sends the page a message between its return and here, so the last batch it sent, by
+    // when it was logged, is the return's.
+    const returned = [newestLogged(firstPages(lines))!];
+    assert.deepEqual(listHashes.map((h) => answer(returned[0]!, h)), ['patched', 'patched'],
+      'the return\'s batch must bring each list forward from the moment the page held');
+    const wholeReads = listHashes.map((h) => firstPages(lines).filter((l) => answer(l, h) === 'readWhole').length);
+    assert.deepEqual(wholeReads, [1, 1], 'the page must read each list whole once, in the batch that added it');
+    console.error('  ✓ limb 2 — the return\'s batch brought both lists forward, and nothing was read whole again');
 
-    // ── LIMB 3: what it held by id comes back through the catch-up, with no subscribe sent again ──
-    const heldAnswers = caughtUp(lines).map((l) => (l.data.resources as Record<string, string> | undefined)?.[held]);
-    assert.ok(heldAnswers.some((a) => a === 'patch' || a === 'whole'),
-      `the catch-up must answer the Chat held by id with its change: ${JSON.stringify(heldAnswers)}`);
+    // ── LIMB 3: what it held by id comes back through the return's batch ─────────────────────────
+    assert.deepEqual([held, empty].map((id) => answer(returned[0]!, id) !== undefined), [true, true],
+      `the return's batch must name both ids the page holds: ${JSON.stringify(returned[0]!.data.subscriptions)}`);
     assert.equal(awayChats()[held]?.value?.title, 'held, changed', 'the page must show the change to the Chat it holds by id');
     await write({ [empty]: { op: 'create', typeName: 'Chat', nodeId: CHAT_NODE_ID, value: { title: 'made after the return' } } });
     await until(15_000, () => awayChats()[empty]?.value?.title === 'made after the return', 'the create of the empty id to reach the page');
-    // The connected page's own subscribe is the barrier: once its line is in, any of the first
-    // page's would be too.
-    const barrier = steady.client.resources.subscribe('Chat', held);
-    closers.push(() => barrier[Symbol.dispose]());
-    const steadyId = steady.client.lmz.instanceName!;
-    const subscribesBy = (ls: ReturnType<typeof debugLines>, clientId: string, id: string) =>
-      ls.filter((l) => l.message === 'subscribe-resource' && clientIdIn(l.data) === clientId && l.data.resourceId === id);
-    await waitForDebugLines(stack, (ls) => subscribesBy(ls, steadyId, held).length > 0, 'the barrier subscribe');
-    await settleForAbsence();
-    const after = loggedLines(stack.logs());
-    assert.deepEqual([subscribesBy(after, awayId, held).length, subscribesBy(after, awayId, empty).length], [1, 1],
-      'the page must subscribe to each id once, before it went away, and send no subscribe on its return');
-    console.error('  ✓ limb 3 — the Chats held by id came back through the catch-up, with no subscribe sent again');
+    console.error('  ✓ limb 3 — the Chats held by id came back through the return\'s batch');
   } finally {
     for (const close of closers.reverse()) { try { close(); } catch { /* already closed */ } }
   }

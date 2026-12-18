@@ -8,8 +8,9 @@
  *
  *  1. **Every row of two lists, and a pane on a resource both hold, draws with no resource
  *     subscription opened.** The page reads each entry inside a reactive scope, as a component's
- *     render does, and the stack's logs show no resource subscribe from the page before a barrier
- *     subscribe it makes on purpose. *Reds if a read of an entry a query holds subscribes to it.*
+ *     render does, and no batch the page sends names a resource by id before a barrier subscribe it
+ *     makes on purpose, as the host's `sync answered` lines show. *Reds if a read of an entry a
+ *     query holds subscribes to it.*
  *  2. **A change to the shared resource reaches both lists in one message.** *Reds if each query's
  *     entry is sent in a call of its own.*
  *  3. **The resource leaving both lists keeps the pane current through a subscription the store
@@ -17,12 +18,11 @@
  *  4. **A grant removed at Austen's list's node ends his list at once, empty and naming the node,
  *     and once the grant is restored a new subscribe fills.** *Reds if a grant change re-checks
  *     nothing.*
- *  5. **A commit past 256 KiB lands in one step with what arrived behind it, and both lists match a
- *     second tab's.** The page waits the whole of its random time, 2 s, before it catches up. A Chat
- *     it holds by id, which the commit also changes, and a third list, which a later commit changes
- *     during the wait, show neither change until the step that brings the commit, and both in it.
- *     *Reds if a message past the bound loses what its lists need to read again, if its resources by
- *     id are applied before the catch-up, or if a message behind it is applied during the wait.*
+ *  5. **A commit lands through its batch in one step, and both lists match a second tab's.** One
+ *     transaction writes three big Chats into both lists and changes a Chat the page holds by id. A
+ *     big Chat's title fills three eighths of `SYNC_PAGE_BYTES`, so the batch takes two pages. The
+ *     Chat held by id shows its change only once both lists hold all three. *Reds if the page
+ *     applies each page of a batch as it lands.*
  *  6. **A list's roster, held on its handle, gains Austen when he opens the list and loses him when
  *     he leaves it.** *Reds if a subscribe or a leave sends the roster no change.*
  *
@@ -34,21 +34,25 @@ import { effectScope } from '@vue/reactivity';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { QueryDescriptor } from '@lumenize/resources';
+import { SYNC_PAGE_BYTES } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, scopeUrlOf } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
-import { clientIdIn, debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, loggedAfter, settleForAbsence, syncAnswers, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
 /** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
-export const bootVars = { DEBUG: 'nebula.Resources.subscribe,nebula.Resources.push' };
+export const bootVars = { DEBUG: 'nebula.Resources.sync,nebula.Resources.push' };
 
 /** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
 let SCOPE: string;
+const BIG = Math.floor((SYNC_PAGE_BYTES * 3) / 8);
+assert.ok(2 * BIG < SYNC_PAGE_BYTES && 3 * BIG > SYNC_PAGE_BYTES, 'fixture guard: two big Chats must fit a page, and three must not');
+assert.ok(BIG < 1_900_000, 'fixture guard: a big Chat must stay under a Durable Object\'s 2 MB row');
 
 async function until(ms: number, holds: () => boolean, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -68,19 +72,14 @@ export async function run(stack: DevStack): Promise<void> {
   const closers: Array<() => void> = [() => cast.dispose()];
   try {
     const ctx = jennifer.browser.context(scopeUrlOf(stack, SCOPE));
-    // The page waits the whole of its random time before a catch-up a shared cause sets off, so
-    // limb 5 can land a commit inside that wait.
     const page = createNebulaClient({
       baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
       fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
-      onShouldRefreshUI: () => {}, random: () => 1,
+      onShouldRefreshUI: () => {},
     });
     closers.push(() => page.client[Symbol.dispose]());
     await page.ready;
     const pageId = page.client.lmz.instanceName!;
-    /** Whether a `push sent` line went to the page: each target is named `scope/clientId`. */
-    const sentToPage = (l: DebugLine) => l.message === 'push sent'
-      && ((l.data.to as string[] | undefined) ?? []).some((to) => to.split('/').pop() === pageId);
     const write = async (ops: Record<string, unknown>) => {
       const outcome = await jennifer.client.resources.transaction(ops as never);
       assert.equal(outcome.kind, 'committed', `a write did not commit: ${JSON.stringify(outcome)}`);
@@ -117,13 +116,18 @@ export async function run(stack: DevStack): Promise<void> {
     const barrierSub = page.client.resources.subscribe('Chat', barrier);
     closers.push(() => barrierSub[Symbol.dispose]());
     await barrierSub.snapshot;
-    const arrivals = (lines: DebugLine[]) => lines.filter((l) => l.namespace === 'nebula.Resources.subscribe' && l.message === 'arrived'
-      && l.data.kind === 'resource' && clientIdIn(l.data) === pageId);
-    const seen = await waitForDebugLines(stack, (lines) => arrivals(lines).some((l) => l.data.topic === barrier), 'the barrier subscribe');
+    // A batch names every subscription the page holds, so a resource held by id shows in each batch
+    // from the one that added it, the barrier's included. A resource by id is keyed by its id, a
+    // query by its hash.
+    const byIdNamed = (l: DebugLine) => Object.keys((l.data.subscriptions as Record<string, string> | undefined) ?? {})
+      .filter((key) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(key));
+    const batches = (lines: DebugLine[]) => syncAnswers(lines, pageId);
+    const seen = await waitForDebugLines(stack, (lines) => batches(lines).some((l) => byIdNamed(l).includes(barrier)), 'the barrier subscribe');
     await settleForAbsence();
-    const barrierLine = arrivals(seen).find((l) => l.data.topic === barrier)!;
-    const before = arrivals(debugLines(stack.logs())).filter((l) => l.data.topic !== barrier && !loggedAfter(l, barrierLine));
-    assert.deepEqual(before.map((l) => l.data.topic), [], 'no row or pane read may open a resource subscription');
+    const barrierLine = batches(seen).find((l) => byIdNamed(l).includes(barrier))!;
+    const before = batches(debugLines(stack.logs())).filter((l) => !loggedAfter(l, barrierLine))
+      .flatMap(byIdNamed).filter((id) => id !== barrier);
+    assert.deepEqual(before, [], 'no row or pane read may open a resource subscription');
     console.error('  ✓ limb 1 — every row and the pane drew with no resource subscription opened');
 
     // ── LIMB 2: one message carries a change to both lists ───────────────────────────────────
@@ -153,7 +157,7 @@ export async function run(stack: DevStack): Promise<void> {
     const unoNow = await jennifer.client.resources.read('Chat', one);
     await write({ [one]: { op: 'move', typeName: 'Chat', ifUnchangedSince: unoNow!.meta.validFrom, nodeId: CHAT_NODE_ID } });
     await until(10_000, () => !(listAll.resourceIds ?? []).includes(one) && !(listKept.resourceIds ?? []).includes(one), 'the chat to leave both lists');
-    await waitForDebugLines(stack, (lines) => arrivals(lines).some((l) => l.data.topic === one), 'the store\'s subscribe to the chat the lists let go');
+    await waitForDebugLines(stack, (lines) => batches(lines).some((l) => byIdNamed(l).includes(one)), 'the store\'s subscribe to the chat the lists let go');
     const movedNow = await jennifer.client.resources.read('Chat', one);
     await write({ [one]: { op: 'update', typeName: 'Chat', ifUnchangedSince: movedNow!.meta.validFrom, value: { title: 'still shown' } } });
     await until(10_000, () => chats()[one]?.value?.title === 'still shown', 'the pane to show the change through its own subscription');
@@ -177,7 +181,8 @@ export async function run(stack: DevStack): Promise<void> {
     assert.deepEqual(austenList.resourceIds, undefined, 'the ended list must hold no ids');
     console.error('  ✓ limb 4 — the revoke ended Austen\'s list at once, and after the grant a new subscribe filled');
 
-    // ── LIMB 5: a commit past 256 KiB lands in one step with what arrived behind it ──────────
+    // ── LIMB 5: a commit lands through its batch in one step ─────────────────────────────────
+    // Mutation: apply each page of a batch as it lands → the Chat held by id changes before the lists hold every big Chat.
     const second = createNebulaClient({
       baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
       fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
@@ -185,56 +190,38 @@ export async function run(stack: DevStack): Promise<void> {
     });
     closers.push(() => second.client[Symbol.dispose]());
     await second.ready;
-    // A Chat the page holds by id, which the big commit also changes, and a third list at `rounds`,
-    // which the big commit does not touch: `messages` and `rounds` are siblings under `chat`, so a
-    // list at `chat` would hold the big Chat too.
-    const [big, byIdChat, thirdChat] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    await write({
-      [byIdChat]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'by id' } },
-      [thirdChat]: { op: 'create', typeName: 'Chat', nodeId: ROUNDS_NODE_ID, value: { title: 'third' } },
-    });
-    const listThird = page.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: ROUNDS_NODE_ID, filter: {} });
+    const byIdChat = crypto.randomUUID();
+    await write({ [byIdChat]: { op: 'create', typeName: 'Chat', nodeId: ROUNDS_NODE_ID, value: { title: 'by id' } } });
     const byIdSub = page.client.resources.subscribe('Chat', byIdChat);
-    closers.push(() => listThird[Symbol.dispose](), () => byIdSub[Symbol.dispose]());
-    await Promise.all([listThird.ready, byIdSub.snapshot]);
-    await until(10_000, () => (listAll.resourceIds ?? []).includes(byIdChat) && (listThird.resourceIds ?? []).includes(thirdChat), 'the page to hold both new Chats');
-    const [byIdNow, thirdNow] = await Promise.all([byIdChat, thirdChat].map((id) => jennifer.client.resources.read('Chat', id)));
-    // From here, in order: each message the page receives, and each change to the Chat it holds by
-    // id or to its third list, with whether its first list held the big Chat by then.
-    const bigIn = () => (listAll.resourceIds ?? []).includes(big);
-    const order: Array<{ what: 'message' | 'by id' | 'third list'; bigIn: boolean }> = [];
-    setDebugSink((e) => {
-      if (e.message === 'push received' && (e.data as { client?: string } | undefined)?.client === pageId) order.push({ what: 'message', bigIn: bigIn() });
-    });
+    closers.push(() => byIdSub[Symbol.dispose]());
+    await byIdSub.snapshot;
+    await until(10_000, () => chats()[byIdChat]?.value?.title === 'by id', 'the page to hold the Chat by id');
+    const byIdNow = await jennifer.client.resources.read('Chat', byIdChat);
+    const bigs = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const bigsIn = () => bigs.every((id) => (listAll.resourceIds ?? []).includes(id) && (listKept.resourceIds ?? []).includes(id));
+    // Read once the step's synchronous block is done, so the order within one step is not judged.
+    const changes: boolean[] = [];
     const apply = page.client.applyResourceUpdate.bind(page.client);
     page.client.applyResourceUpdate = (resourceType, resourceId, result, from) => {
-      if (resourceId === byIdChat) order.push({ what: 'by id', bigIn: bigIn() });
+      if (resourceId === byIdChat) queueMicrotask(() => changes.push(bigsIn()));
       apply(resourceType, resourceId, result, from);
     };
-    listThird.onChange(() => order.push({ what: 'third list', bigIn: bigIn() }));
     await write({
-      [big]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: `keep ${'x'.repeat(300_000)}` } },
+      ...Object.fromEntries(bigs.map((id, i) => [id, { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: `keep big${i}:${'x'.repeat(BIG)}` } }])),
       [byIdChat]: { op: 'update', typeName: 'Chat', ifUnchangedSince: byIdNow!.meta.validFrom, value: { title: 'by id, changed' } },
     });
-    await write({ [thirdChat]: { op: 'update', typeName: 'Chat', ifUnchangedSince: thirdNow!.meta.validFrom, value: { title: 'third, changed' } } });
+    await until(30_000, () => bigsIn() && chats()[byIdChat]?.value?.title === 'by id, changed', 'the page to hold the big Chats and the change by id');
+    assert.deepEqual(changes, [true], 'the Chat held by id must change once, in the step that brings every big Chat');
     const secondAll = second.client.resources.subscribeCurrent(all);
     const secondKept = second.client.resources.subscribeCurrent(kept);
     closers.push(() => secondAll[Symbol.dispose](), () => secondKept[Symbol.dispose]());
     await Promise.all([secondAll.ready, secondKept.ready]);
-    await until(15_000, () => bigIn() && (listKept.resourceIds ?? []).includes(big), 'the page\'s lists to hold the big chat');
-    const firstBigIn = order.some((e) => e.bigIn) ? order.findIndex((e) => e.bigIn) : order.length;
-    assert.ok(order.slice(0, firstBigIn).filter((e) => e.what === 'message').length >= 2,
-      `both commits must reach the page before its catch-up's step: ${JSON.stringify(order)}`);
-    assert.deepEqual(order.filter((e) => e.what !== 'message' && !e.bigIn), [],
-      `the Chat held by id and the third list must change only in the step that brings the big Chat: ${JSON.stringify(order)}`);
-    assert.deepEqual([chats()[byIdChat]?.value?.title, chats()[thirdChat]?.value?.title], ['by id, changed', 'third, changed'],
-      'once the big Chat is in, the Chat held by id and the third list must show their changes');
     assert.deepEqual(sorted((listAll.resourceIds ?? [])), sorted((secondAll.resourceIds ?? [])), 'the first list must match the second tab\'s');
     assert.deepEqual(sorted((listKept.resourceIds ?? [])), sorted((secondKept.resourceIds ?? [])), 'the second list must match the second tab\'s');
-    // Waited for, since a deployed capture can bring the send's line minutes after the lists match.
-    await waitForDebugLines(stack, (all) => all.some((l) => sentToPage(l) && l.data.stripped === true),
-      'the commit past 256 KiB sent to the page as moments alone');
-    console.error('  ✓ limb 5 — the commit past 256 KiB landed in one step with what arrived behind it, and both lists match a second tab\'s');
+    // Waited for, since a deployed capture can bring the batch's lines minutes after the lists match.
+    await waitForDebugLines(stack, (lines) => batches(lines).some((l) => l.data.hasMore === true),
+      'fixture guard: a batch of the page\'s that took two pages, which only limb 5 can send');
+    console.error('  ✓ limb 5 — the commit landed through its batch in one step, and both lists match a second tab\'s');
 
     // ── LIMB 6: a list's roster gains a person who opens it and loses them when they leave ───────
     const roster = page.client.subscribeCurrentSubscribers(all);

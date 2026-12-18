@@ -29,8 +29,8 @@
  *  7. **Roster.** The tree's roster at the Galaxy and at the Star are two lists.
  *  8. **Repair.** A member's query at each mesh node ends when their `read` is revoked there, and
  *     the other's goes on.
- *  9. **Reconnect.** Past the Gateway's grace the Galaxy reaps the tab's row, and the tab
- *     catches its tree query up at the Galaxy, where the next node arrives.
+ *  9. **Reconnect.** Past the Gateway's grace the Galaxy reaps the tab's row, and the batch the
+ *     tab sends the Galaxy on its return brings its tree forward, where the next node arrives.
  * 10. **Reaper.** After the tab closes, the Galaxy's next push is reaped by this tab's id.
  * 11. **Store.** A page built by `createNebulaClient` reads the Galaxy's root through
  *     `store.at('galaxy')`, and a node the owner adds is listed there and not among its own.
@@ -50,12 +50,13 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { provisionAndLogin, refreshAccessToken, acceptInviteAndLogin } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
-import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../lib/stdio';
+import { clientIdIn, debugLines, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
 import { socketFor, type SocketLog } from '../lib/socket-stand-in';
+import { within } from '../lib/within';
 
 export const needsContainer = false;
 export const bootVars = {
-  DEBUG: 'nebula.Resources.subscribers,nebula.Resources.reap,nebula.Resources.catchUp',
+  DEBUG: 'nebula.Resources.subscribers,nebula.Resources.reap,nebula.Resources.sync',
 };
 
 /** A version no host runs. */
@@ -68,13 +69,6 @@ async function until(ready: () => boolean, ms: number, what: string): Promise<vo
     if (Date.now() > deadline) throw new Error(`${what} (after ${ms} ms)`);
     await new Promise((r) => setTimeout(r, 100));
   }
-}
-
-/** `promise`, or a rejection once `ms` pass, so a wait a broken Client never ends fails its limb. */
-function within<T>(promise: Promise<T>, what: string, ms = 30_000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} did not settle (after ${ms} ms)`)), ms); });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 /** How a Promise settled: its value, or the Error it rejected with. */
@@ -150,20 +144,19 @@ export async function run(stack: DevStack): Promise<void> {
     let plainReloads = 0;
     const plain = await openTab(ownerBrowser, dev, starSession, { onShouldRefreshUI: () => { plainReloads += 1; } });
 
-    /** How many times a line was logged: a deployed capture can hold one line twice. */
-    const distinct = (lines: Array<{ at: string | number }>) => new Set(lines.map((l) => l.at)).size;
-    /** The subscribes any plane logged for the made-up-version tab's tree query. */
-    const treeSubscribes = () => distinct(debugLines(stack.logs()).filter((l) => l.message === 'subscribe'
-      && l.data.queryHash === TREE_HASH && clientIdIn(l.data) === versionedId));
-    /** Wait until a later subscribe by `barrier`, on its own mesh node, shows, so every earlier line has arrived. */
+    /** Each batch's first page the made-up-version tab sent, and how its tree query was answered there. */
+    const treeAnswers = () => syncAnswers(debugLines(stack.logs()), versionedId, { firstOnly: true })
+      .filter((l) => TREE_HASH in (l.data.subscriptions ?? {}));
+    /** The batches that read the tab's tree query whole: one for each subscription it opened. */
+    const treeSubscribes = () => treeAnswers().filter((l) => l.data.subscriptions[TREE_HASH] === 'readWhole').length;
+    /** Wait until a later batch by `barrier`, on its own mesh node, shows, so every earlier line has arrived. */
     const afterBarrier = async (barrier: NebulaClient): Promise<void> => {
       const id = barrier.lmz.instanceName!;
       const query = { typeName: '_InviteStatus', nodeId: ROOT_NODE_ID, filter: { 'value.node': crypto.randomUUID() } };
       const hash = storedHashOf('current', query);
       const handle = barrier.resources.subscribeCurrent(query);
       await handle.ready.catch(() => {});
-      await waitForDebugLines(stack, (all) => all.some((l) => l.message === 'subscribe' && clientIdIn(l.data) === id
-        && l.data.queryHash === hash), 'the barrier subscribe');
+      await waitForDebugLines(stack, (all) => syncAnswers(all, id).some((l) => hash in (l.data.subscriptions ?? {})), 'the barrier subscribe');
       handle[Symbol.dispose]();
       await settleForAbsence();
     };
@@ -355,31 +348,35 @@ export async function run(stack: DevStack): Promise<void> {
       second.atStar[Symbol.dispose]();
     }
 
+    /** How many times a line was logged: a deployed capture can hold one line twice. */
+    const distinct = (lines: Array<{ at: string | number }>) => new Set(lines.map((l) => l.at)).size;
     /** The reaps the Galaxy logged for the made-up-version tab's id. */
     const reaps = () => distinct(debugLines(stack.logs()).filter((l) => l.message === 'update not delivered'
       && clientIdIn(l.data) === versionedId && l.data.name === 'ClientDisconnectedError'));
 
     // ── LIMB 9: Reconnect, held past the Gateway's grace ────────────────────────────────────────
     {
-      /** The catch-ups the Galaxy answered this tab for its tree query. */
-      const catchUps = () => distinct(debugLines(stack.logs()).filter((l) => l.message === 'catch-up answered'
-        && l.data.instanceName === galaxy && clientIdIn(l.data) === versionedId && TREE_HASH in (l.data.queries ?? {})));
-      const catchUpsBefore = catchUps();
+      /** The batches the Galaxy answered this tab, each with how it answered the tree query. */
+      const atGalaxy = () => treeAnswers().filter((l) => l.data.instanceName === galaxy);
+      const batchesBefore = new Set(atGalaxy().map((l) => l.at));
       socketLog.holdMs = 8_000;
       socketLog.current!.drop();
       await until(() => versioned.connectionState === 'reconnecting', 5_000, 'limb 9: the tab never saw its socket drop');
       const inGap = await addGalaxyNode('limb 9, in the gap'); // answered ClientDisconnectedError once the grace runs out
       await until(() => versioned.connectionState === 'connected', 20_000, 'limb 9: the tab never came back');
-      // Its tree query catches up from its moment, once, so the gap's node is there with the next one.
+      // The batch on its new connection brings the tree query forward from its moment, so the gap's
+      // node is there with the next one, and nothing reads the tree whole again.
       const next = await addGalaxyNode('limb 9, after the reconnect');
       await until(() => (galaxyOfVersioned.resourceIds ?? []).includes(next), 15_000, '').catch(() => {});
       await waitForDebugLines(stack, () => reaps() > 0, 'limb 9\'s reap').catch(() => {});
-      await waitForDebugLines(stack, () => catchUps() > catchUpsBefore, 'limb 9\'s catch-up at the Galaxy').catch(() => {});
-      const caughtUp = catchUps() - catchUpsBefore;
-      const ok = reaps() > 0 && caughtUp === 1 && (galaxyOfVersioned.resourceIds ?? []).includes(next)
+      const since = () => atGalaxy().filter((l) => !batchesBefore.has(l.at));
+      await waitForDebugLines(stack, () => since().length > 0, 'limb 9\'s batch at the Galaxy').catch(() => {});
+      const answers = [...new Map(since().map((l) => [l.at, l.data.subscriptions[TREE_HASH] as string])).values()];
+      const caughtUp = answers.length > 0 && answers.every((a) => a === 'patched');
+      const ok = reaps() > 0 && caughtUp && (galaxyOfVersioned.resourceIds ?? []).includes(next)
         && (galaxyOfVersioned.resourceIds ?? []).includes(inGap) && galaxyOfVersioned.readError === undefined && reloads === 0;
       limb('limb 9 — reconnect', ok,
-        `the gap's push was ${reaps() > 0 ? 'reaped' : 'NOT reaped'}; catch-ups the Galaxy answered after the reconnect: ${caughtUp} (1 is the tree's); `
+        `the gap's push was ${reaps() > 0 ? 'reaped' : 'NOT reaped'}; the Galaxy answered the tree in the batches after the reconnect: ${JSON.stringify(answers)} (each must be patched); `
         + `the next node ${(galaxyOfVersioned.resourceIds ?? []).includes(next) ? 'arrived' : 'is LOST'}, the gap's ${(galaxyOfVersioned.resourceIds ?? []).includes(inGap) ? 'is held' : 'is LOST'}; `
         + `reloads ${reloads}${galaxyOfVersioned.readError ? `; the query ENDED: ${galaxyOfVersioned.readError.message}` : ''}`);
     }

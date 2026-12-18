@@ -765,7 +765,7 @@ export class Resources {
       // and a change to the tree's shape moves results through the lists over it, in that message.
       const written = this.#snapshots.latestSnapshot(change.nodeId);
       const mutations = written ? new Map([[change.nodeId, written]]) : undefined;
-      if (mutations) this.#fanOut(mutations, '', change.moved ? change.nodeId : undefined);
+      if (mutations) this.#fanOut(mutations, change.moved ? change.nodeId : undefined);
       if (change.grant !== undefined) this.#recheckGrant({ nodeId: change.nodeId, sub: change.grant });
       // The host hears of it too: a Galaxy brings back one of its own nodes that someone deleted.
       if (mutations) this.#onCommitted?.(mutations);
@@ -1021,7 +1021,7 @@ export class Resources {
           ? undefined
           : (typeName) => this.#gateClientOp(ontologyVersion, () => [typeName]));
       },
-      unsubscribeQuery: (queryHash) => this.removeQuerySubscriber(queryHash, this.#caller()),
+      unsubscribeQuery: (queryHash) => { this.removeQuerySubscriber(queryHash, this.#caller()); },
       subscribeCurrentSubscribers: (ontologyVersion, query) => {
         const address = this.#caller();
         const stale = this.#gateClientOp(ontologyVersion, () => [query?.typeName]);
@@ -2015,13 +2015,14 @@ export class Resources {
 
   /** Drop one query-sub row: `unsubscribeQuery`, and a subscriber a push finds shut out. On an
    *  ACTUAL removal (`rowsWritten > 0`) re-push the shrunk roster to the query's WATCHERS; a no-op
-   *  remove emits nothing — the mass-disconnect-storm guard. */
-  removeQuerySubscriber(queryHash: string, clientAddress: string): void {
+   *  remove emits nothing — the mass-disconnect-storm guard. Returns the removal's `rowsWritten`. */
+  removeQuerySubscriber(queryHash: string, clientAddress: string): number {
     const removed = this.#subscriptions.removeQuery(queryHash, clientAddress);
     debug('nebula.Resources.subscribers').debug('remove', {
       event: 'remove', queryHash, clientAddress, mode: removed > 0 ? 'broadcast' : 'noop',
     });
     if (removed > 0) this.#broadcastRoster(queryHash);
+    return removed;
   }
 
   /**
@@ -2053,7 +2054,7 @@ export class Resources {
       {
         fields,
         onMutations: (mutations) => {
-          this.#fanOut(mutations, '');
+          this.#fanOut(mutations);
           this.#onCommitted?.(mutations);
         },
         stillCurrent: () => this.#generation === generation,
@@ -2085,8 +2086,9 @@ export class Resources {
   }
 
   /** Execute a transaction at the host's current ontology version + deliver the
-   *  result. Committed mutations go out as updates to their subscribers (originator excluded).
-   *  Takes no option naming a writer: a write records the claims its call carries. Throws
+   *  result. Each committed mutation's moment goes out to its subscribers, the writer's tab included.
+   *  Takes no option naming a writer: a write records the claims its call carries. `clientAddress`
+   *  names the writer's tab in the log lines, and is empty for the host's own writes. Throws
    *  `StaleMidTransactionError`, having written nothing, when a wipe or an install lands while it
    *  validates, which is logged at `warn` since nothing went wrong. */
   async doTransaction(
@@ -2097,15 +2099,15 @@ export class Resources {
     try {
       const { version, facet, fields } = this.installedOntology();
       // RETURN the result — the framework fires it back to the originating client's `callAsync`
-      // (the return-value pattern). The committed-mutation broadcasts to OTHER subscribers stay a one-way
-      // side effect (originator excluded via `clientAddress`). An infra throw propagates → `callAsync` rejects.
+      // (the return-value pattern). The committed-mutation broadcasts to every subscriber stay a
+      // one-way side effect. An infra throw propagates → `callAsync` rejects.
       return await this.#snapshots.transaction(ops, version, facet, {
         fields,
         onMutations: (mutations) => {
           // The single post-commit hook drives BOTH channels (Flow 2 + Flow 3 A):
           // single-resource content fanout, then the query rerun for touched types —
           // then the host's own post-commit observer (the codegen trigger's seam).
-          this.#fanOut(mutations, clientAddress);
+          this.#fanOut(mutations);
           this.#onCommitted?.(mutations);
         },
         stillCurrent: () => this.#generation === generation,
@@ -2270,12 +2272,7 @@ export class Resources {
    */
   #queryOnce(read: Read, reader: Reader | undefined, cursor?: string): QueryPage {
     const { query, compiled } = read;
-    if (compiled.access === 'scan' && cursor == null) {
-      debug('nebula.Resources.query').info('query scans', {
-        instanceName: this.#lmz().instanceName, typeName: query.typeName, queryHash: canonicalQueryHash(query),
-        allowScan: query.allowScan === true, once: true,
-      });
-    }
+    if (compiled.access === 'scan' && cursor == null) this.#logScan(query, canonicalQueryHash(query), { once: true });
     if (!reader) return { snapshots: [], deniedNodes: [query.nodeId] };
     return this.#pageOf(this.#readPage(query, compiled, cursor, reader));
   }
@@ -2722,23 +2719,36 @@ export class Resources {
       log.warn('query rejected', { clientAddress, typeName: query.typeName, queryHash, error: pastCap });
       throw pastCap;
     }
-    if (compiled.access === 'scan') {
-      log.info('query scans', { instanceName: this.#lmz().instanceName, typeName: query.typeName, queryHash, allowScan: query.allowScan === true });
-    }
-    const { isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
-    // The roster goes to the query's watchers only when this `sub` was not among its subscribers
-    // before. A reconnect or a second tab changes nothing a watcher sees, so it sends nothing.
+    if (compiled.access === 'scan') this.#logScan(query, queryHash);
+    this.#registerQuery(query, queryHash, clientAddress);
+    return this.#pageOf(this.#readPage(query, compiled));
+  }
+
+  /**
+   * Write the caller's row for a query. The roster goes to the query's watchers only when this
+   * `sub` was not among its subscribers before: a reconnect or a second tab changes nothing a
+   * watcher sees, so it sends nothing.
+   */
+  #registerQuery(query: QueryDescriptor, queryHash: string, clientAddress: string): number {
+    const { isNewSub, rowsWritten } = this.#subscriptions.registerQuery(query, clientAddress);
     debug('nebula.Resources.subscribers').debug('subscribe', {
       event: 'subscribe', queryHash, clientAddress, mode: isNewSub ? 'broadcast' : 'noop',
     });
     if (isNewSub) this.#broadcastRoster(queryHash);
-    return this.#pageOf(this.#readPage(query, compiled));
+    return rowsWritten;
+  }
+
+  /** Log a query whose first read scans its type at its node: a filter no index serves. */
+  #logScan(query: QueryDescriptor, queryHash: string, extra?: { once: true }): void {
+    debug('nebula.Resources.query').info('query scans', {
+      instanceName: this.#lmz().instanceName, typeName: query.typeName, queryHash, allowScan: query.allowScan === true, ...extra,
+    });
   }
 
   /** The refusal a query meets when no row holds it yet and its type already has the most
    *  different live queries it may at the query's node; `undefined` otherwise. */
   #pastCap(query: QueryDescriptor, queryHash: string): Error | undefined {
-    if (this.#subscriptions.forQuery(queryHash).length > 0) return undefined;
+    if (this.#subscriptions.hasQuery(queryHash)) return undefined;
     if (this.#subscriptions.distinctQueriesAt(query.typeName, query.nodeId) < MAX_LIVE_QUERIES_PER_TYPE) return undefined;
     // No `retryable`: only the page closing another query at this node helps.
     return createQuotaExceededError(
@@ -2835,8 +2845,7 @@ export class Resources {
         continue;
       }
       if (!row || row.sub !== reader.sub || Boolean(row.dominionOverHostAtSubscribe) !== reader.dominion) {
-        const { isNewSub } = this.#subscriptions.registerQuery(query, clientAddress);
-        if (isNewSub) this.#broadcastRoster(queryHash);
+        this.#registerQuery(query, queryHash, clientAddress);
       }
       behind.push({ queryHash, query, moment, clause });
     }
@@ -3117,8 +3126,10 @@ export class Resources {
     const resources: Record<string, SyncResourceEntry> = {};
     const entered = new Map<string, Set<string>>();
     const left = new Map<string, Set<string>>();
-    const dropQuery = (queryHash: string) => this.removeQuerySubscriber(queryHash, clientAddress);
-    const dropResource = (resourceId: string) => this.#subscriptions.removeResource(resourceId, clientAddress);
+    // The tab's Subscriptions rows this page writes or removes, which `sync answered` logs.
+    let rowsWritten = 0;
+    const dropQuery = (queryHash: string) => { rowsWritten += this.removeQuerySubscriber(queryHash, clientAddress); };
+    const dropResource = (resourceId: string) => { rowsWritten += this.#subscriptions.removeResource(resourceId, clientAddress); };
     // A page runs in one synchronous block, so a node's verdict holds for the whole page.
     const readable = new Map<string, boolean>();
     const reads = (row: Record<string, SqlStorageValue>) => {
@@ -3136,12 +3147,13 @@ export class Resources {
       let compiled: CompiledQuery;
       let clause: CompiledWhere;
       try {
+        // The engine's refusal comes first, so a filter it refuses is answered in its words.
+        compiled = this.#compile(q.query);
         // A batch names a query as its subscription stored it. One that does not would be
         // registered as a query no subscribe call makes.
         if ((q.query.filter as Record<string, unknown> | undefined)?.['meta.latest'] !== true) {
           throw new QueryError("A batch names each query as its subscription stored it, so its filter holds 'meta.latest': true at its top level", 'filter');
         }
-        compiled = this.#compile(q.query);
         clause = { sql: compiled.where, params: compiled.params };
       } catch (error) {
         // A query at a node deleted while its tab was away is denied, as the delete's message
@@ -3194,17 +3206,15 @@ export class Resources {
         const row = queryRows.get(q.queryHash);
         const pastCap = row ? undefined : this.#pastCap(q.query, q.queryHash);
         if (pastCap) { queries[q.queryHash] = { refused: pastCap }; admitted.splice(i--, 1); continue; }
-        if (!row || !this.#subscriptions.holdsCaller(row)) {
-          const { isNewSub } = this.#subscriptions.registerQuery(q.query, clientAddress);
-          if (isNewSub) this.#broadcastRoster(q.queryHash);
-        }
+        if (!row && q.compiled.access === 'scan') this.#logScan(q.query, q.queryHash);
+        if (!row || !this.#subscriptions.holdsCaller(row)) rowsWritten += this.#registerQuery(q.query, q.queryHash, clientAddress);
         if (!q.whole && since === undefined) { q.whole = true; queries[q.queryHash] = { readWhole: true }; }
       }
       for (const [resourceId, { readOnce }] of byId) {
         const no = checkById(resourceId, readOnce);
         if (no) { resources[resourceId] = no; continue; }
         const row = resourceRows.get(resourceId);
-        if (!readOnce && (!row || !this.#subscriptions.holdsCaller(row))) this.#subscriptions.writeResource(resourceId, clientAddress);
+        if (!readOnce && (!row || !this.#subscriptions.holdsCaller(row))) rowsWritten += this.#subscriptions.writeResource(resourceId, clientAddress);
       }
       // A row the batch does not name is one the tab dropped. A resource read once holds none.
       for (const queryHash of queryRows.keys()) if (!named.has(queryHash)) dropQuery(queryHash);
@@ -3429,7 +3439,7 @@ export class Resources {
     ].slice(0, 100));
     debug('nebula.Resources.sync').info('sync answered', {
       instanceName: this.#lmz().instanceName, clientAddress, endMoment, page: from.page,
-      parts: budget.rowsByPart, rowsRead: budget.rowsRead, hasMore: stop !== undefined, subscriptions: answers,
+      parts: budget.rowsByPart, rowsRead: budget.rowsRead, rowsWritten, hasMore: stop !== undefined, subscriptions: answers,
     });
     return {
       ...(endMoment === undefined ? {} : { endMoment }),
@@ -3503,8 +3513,9 @@ export class Resources {
 
   /**
    * After a commit, send each tab one message: an entry for each of its live queries the commit
-   * touched, and each resource it subscribes to alone that was written, the writer's own tab
-   * excepted, since it holds what it wrote. Every touched query's moment is written before any
+   * touched, and each resource it subscribes to alone that was written. The writer's own tab is
+   * sent one too, since what it sent lacks the fields the host's `@default` filled, and the batch
+   * the message starts brings the commit back. Every touched query's moment is written before any
    * patch is built, so a patch that throws leaves its query's tabs told to catch it up, and every
    * other tab patched.
    *
@@ -3512,13 +3523,12 @@ export class Resources {
    * delete or an undelete. The message then also patches each live query whose subtree the change
    * altered, and tells each subscriber at or below the node whom the change shut out.
    */
-  #fanOut(mutations: Map<string, Snapshot>, originatorAddress: string, movedNodeId?: string): void {
+  #fanOut(mutations: Map<string, Snapshot>, movedNodeId?: string): void {
     const moment = mutations.values().next().value?.meta.validFrom;
     if (!moment) return;
     const tabs = new Map<string, TabMessage>();
     for (const [resourceId, snapshot] of mutations) {
       for (const row of this.#subscriptions.forResource(resourceId)) {
-        if (row.clientAddress === originatorAddress) continue;
         const reads = snapshot.meta.typeName === ORG_NODE_TYPE || this.#orgTree.evaluatePermissions(
           [snapshot.meta.nodeId], 'read', row.sub, Boolean(row.dominionOverHostAtSubscribe),
         ).allowed.size > 0;

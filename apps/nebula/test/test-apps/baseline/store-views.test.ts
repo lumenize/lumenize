@@ -15,6 +15,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { effect, effectScope, computed, ref } from '@vue/reactivity';
 import { Browser } from '@lumenize/testing';
+import { getOperationChain } from '@lumenize/mesh';
 import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
@@ -58,13 +59,15 @@ async function createTodo(client: NebulaClientTest, title: string): Promise<stri
   return id;
 }
 
-/** Every call the Client sends from here on. */
-function sentBy(client: { lmz: unknown }): unknown[] {
-  const sent: unknown[] = [];
+/** The calls `client` sends from now on, each as its chain's member names, `resources.sync` say.
+ *  A batch a message starts is one of them. */
+function sentBy(client: { lmz: unknown }): string[] {
+  const sent: string[] = [];
   const lmz = client.lmz as { callAsync: (...args: unknown[]) => unknown; call: (...args: unknown[]) => unknown };
   const { callAsync, call } = lmz;
-  lmz.callAsync = (...args) => { sent.push(args); return callAsync.apply(lmz, args); };
-  lmz.call = (...args) => { sent.push(args); return call.apply(lmz, args); };
+  const named = (remote: unknown) => (getOperationChain(remote) ?? []).flatMap((op) => (op.type === 'get' ? [String(op.key)] : [])).join('.');
+  lmz.callAsync = (...args) => { sent.push(named(args[2])); return callAsync.apply(lmz, args); };
+  lmz.call = (...args) => { sent.push(named(args[2])); return call.apply(lmz, args); };
   return sent;
 }
 
@@ -115,10 +118,12 @@ describe('another mesh node\'s view', () => {
     expect(thrown?.name).toBe('InvalidArgumentError');
     expect(thrown?.message).toMatch(/read-only.*client\.orgTree/);
     expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('The Galaxy');
-    // The barrier: a real relabel reaches the page, so a transaction sent would have by now.
+    // The barrier: a real relabel reaches the page, so a transaction sent would have by now. The
+    // relabel's message starts the batch that brings it, which is all the page sends.
     await a.owner.orgTree.relabelNode(ROOT_NODE_ID, 'Relabelled');
     await vi.waitFor(() => expect(store.at('galaxy')._OrgNode[ROOT_NODE_ID].value.label).toBe('Relabelled'));
-    expect(sent).toEqual([]);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter((names) => names !== 'resources.sync')).toEqual([]);
     scope.stop();
     await p.dispose();
   });

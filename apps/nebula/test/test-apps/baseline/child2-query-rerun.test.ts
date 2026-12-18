@@ -44,50 +44,42 @@ async function nextPush(c: NebulaClientTest, prev: number) {
 }
 
 describe('a commit pushes to the live queries it touched', () => {
-  it('create / reparent-in / reparent-out / delete each re-push the correct ordered membership', async () => {
+  // A list the tab holds through `subscribeCurrent`, so each commit's message starts a batch that
+  // names it: a raw subscribe's row would be dropped by the tab's first batch.
+  it('create / reparent-in / reparent-out / delete each bring the list its new membership', async () => {
     const star = uniqueStar();
     const { client: a } = await admin(star);
     const { client: b } = await adminClientAt(NebulaClientTest, new Browser(), star, star, 'admin@example.com');
     const P = crypto.randomUUID(), Q = crypto.randomUUID();
     const query = { typeName: 'Child', nodeId: ROOT_NODE_ID, filter: { 'value.parent': P } };
-
-    b.callStarSubscribeQuery(star, query);
-    await nextPush(b, 0);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual([]); // empty initially
+    using list = b.resources.subscribeCurrent(query);
+    await list.ready;
+    expect(list.resourceIds).toEqual([]); // empty initially
+    const holds = async (ids: string[]) => vi.waitFor(() => expect(sortedIds(list.resourceIds)).toEqual(sortedIds(ids)));
 
     // create: c1 joins
     const c1 = crypto.randomUUID();
-    let n = b.queryUpdateCount;
     const e1 = await commit(a, star, { [c1]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c1' } } });
-    await nextPush(b, n);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c1]);
+    await holds([c1]);
 
     // create: c2 joins
     const c2 = crypto.randomUUID();
-    n = b.queryUpdateCount;
     await commit(a, star, { [c2]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: P, label: 'c2' } } });
-    await nextPush(b, n);
-    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2]));
+    await holds([c1, c2]);
 
     // reparent-in: c3 starts under Q, then its parent field is edited to P
     const c3 = crypto.randomUUID();
     const e3 = await commit(a, star, { [c3]: { op: 'create', typeName: 'Child', nodeId: ROOT_NODE_ID, value: { parent: Q, label: 'c3' } } });
-    n = b.queryUpdateCount;
     await commit(a, star, { [c3]: { op: 'update', ifUnchangedSince: e3, value: { parent: P, label: 'c3' } } });
-    await nextPush(b, n);
-    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c1, c2, c3]));
+    await holds([c1, c2, c3]);
 
     // reparent-out: c1's parent edited away to Q → leaves membership
-    n = b.queryUpdateCount;
     await commit(a, star, { [c1]: { op: 'update', ifUnchangedSince: e1, value: { parent: Q, label: 'c1' } } });
-    await nextPush(b, n);
-    expect(sortedIds(b.lastQueryUpdate?.result.resourceIds)).toEqual(sortedIds([c2, c3]));
+    await holds([c2, c3]);
 
     // delete: c2 removed → leaves membership
-    n = b.queryUpdateCount;
     await commit(a, star, { [c2]: { op: 'delete', ifUnchangedSince: (await committedVersion(a, star, c2)) } });
-    await nextPush(b, n);
-    expect(b.lastQueryUpdate?.result.resourceIds).toEqual([c3]);
+    await holds([c3]);
 
     a[Symbol.dispose](); b[Symbol.dispose]();
   });

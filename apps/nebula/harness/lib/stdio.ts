@@ -88,6 +88,27 @@ export function clientIdIn(data: Record<string, any>): string | undefined {
   return typeof data.clientAddress === 'string' ? data.clientAddress.split('/').pop() : undefined;
 }
 
+/**
+ * Each `sync answered` line a host logged for the client `clientId`, once each in capture order:
+ * a deployed capture can hold one line twice. With `firstOnly`, only each batch's first page, so
+ * one line for each batch a host answered.
+ */
+export function syncAnswers(lines: DebugLine[], clientId: string | undefined, opts: { firstOnly?: boolean } = {}): DebugLine[] {
+  const seen = new Set<string>();
+  return lines.filter((l) => {
+    if (l.message !== 'sync answered' || clientIdIn(l.data) !== clientId || (opts.firstOnly && l.data.page !== 0)) return false;
+    const key = `${l.at}|${l.data.instanceName}|${l.data.page}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The line of `lines` logged last, by when it was logged, never by where it arrived. */
+export function newestLogged<T extends { at: string | number; idx: number }>(lines: T[]): T | undefined {
+  return lines.reduce<T | undefined>((last, l) => (!last || loggedAfter(l, last) ? l : last), undefined);
+}
+
 /** Every JSON debug block in `raw`, in capture order. Each is printed as a `{`…`}` block. */
 export function debugLines(raw: string): DebugLine[] {
   const out: DebugLine[] = [];

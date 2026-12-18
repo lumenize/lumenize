@@ -12,8 +12,8 @@
  *     lets Bob add the edge from `user-bob` himself. *Reds if an edge change patches no list, since
  *     nothing writes a todo and his list would wait for a reload.*
  *  2. **A second tab of Bob's, asleep past the grace period across that edge, wakes and gains the
- *     todos from its catch-up, reading nothing from the start.** *Reds if a catch-up reads through
- *     today's tree alone, since no todo was written while it slept.*
+ *     todos from the batch it sends on waking, reading nothing whole again.** *Reds if a batch
+ *     reads through today's tree alone, since no todo was written while it slept.*
  *  3. **Alice removes her own edge while that tab sleeps again: her list loses the todos, Bob's
  *     keeps them, and his sleeping tab wakes to the list it held.** *Reds if a subtree is compared
  *     with the removed edge still counted, or if a second path to a node is taken for none.*
@@ -60,14 +60,14 @@ import type { NodeInviteAck, QueryDescriptor } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
-import { clientIdIn, debugLines, settleForAbsence, waitForDebugLines } from '../lib/stdio';
+import { debugLines, loggedAfter, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
 import { recordingSocket } from '../lib/socket-stand-in';
 
 export const needsContainer = true;
 /** It builds in its own Galaxy, so on a deployed target it leases a kept app (`ownApp`). */
 export const needsGalaxy = true;
-export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.catchUp' };
+export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.sync' };
 
 const TODO = `
 /** @title Todo */
@@ -235,22 +235,20 @@ export async function run(stack: DevStack): Promise<void> {
     assert.deepEqual([bobList.resourceIds, asleepList.resourceIds], [[], []], 'Bob\'s list at his own node must begin empty in both tabs');
     assert.deepEqual([bobChores.resourceIds, bobChores.readError], [[dishes], undefined], 'Bob must read chores through the edge from the shared node');
     const asleepId = bobAsleep.client.lmz.instanceName!;
-    /** One per catch-up, keyed by when it was logged, since a deployed capture can hold one line twice. */
-    const caughtUp = (lines: ReturnType<typeof debugLines>) => [...new Map(lines
-      .filter((l) => l.message === 'catch-up answered' && clientIdIn(l.data) === asleepId)
-      .map((l) => [l.at, l] as const)).values()];
+    /** One per batch the sleeping tab sent, by its first page. */
+    const caughtUp = (lines: ReturnType<typeof debugLines>) => syncAnswers(lines, asleepId, { firstOnly: true });
     const distinct = (lines: ReturnType<typeof debugLines>) => caughtUp(lines).length;
-    const catchUps = () => distinct(debugLines(stack.logs()));
+    const batchCount = () => distinct(debugLines(stack.logs()));
     /** Close the sleeping tab's socket and return a wake that waits out the grace period first. */
     const sleep = async () => {
       bobAsleep.client.disconnect();
       assert.ok(await until(10_000, () => bobAsleep.client.connectionState === 'disconnected'), 'the sleeping tab never dropped its socket');
       const since = Date.now();
       return async () => {
-        const answeredBefore = catchUps();
+        const answeredBefore = batchCount();
         await new Promise((r) => setTimeout(r, Math.max(0, GRACE_MS + 3_000 - (Date.now() - since))));
         bobAsleep.client.connect();
-        await waitForDebugLines(stack, (lines) => distinct(lines) > answeredBefore, 'the sleeping tab\'s catch-up');
+        await waitForDebugLines(stack, (lines) => distinct(lines) > answeredBefore, 'the sleeping tab\'s batch');
       };
     };
 
@@ -293,20 +291,21 @@ export async function run(stack: DevStack): Promise<void> {
     await bob.client.orgTree.revokePermission(shopping, bobSub);
 
     await wake();
-    await limb('limb 2 — Bob\'s sleeping tab woke and gained the todos from its catch-up, reading nothing from the start', async () => {
+    await limb('limb 2 — Bob\'s sleeping tab woke and gained the todos from its batch, reading nothing whole again', async () => {
       assert.ok(await until(15_000, () => same((asleepList.resourceIds ?? []), [milk, eggs])),
         `the tab asleep across the edge must wake holding the list's todos: ${JSON.stringify(asleepList.resourceIds)}`);
       await settleForAbsence();
       const lines = debugLines(stack.logs());
-      const answered = caughtUp(lines).flatMap((l) => Object.entries(l.data.queries as Record<string, string[] | string>));
-      const ids = answered.filter(([hash, value]) => hash === storedHashOf('current', todosAt(userBob)) && Array.isArray(value)).flatMap(([, value]) => value as string[]);
-      assert.deepEqual(sorted(ids), sorted([milk, eggs]), 'the catch-up must answer his list with the two todos the edge brought');
-      // Each of the tab's queries, counted by its own hash: its list at `user-bob`, and the tree,
-      // which the page holds as a query too.
-      const reads = (query: QueryDescriptor) => new Set(lines.filter((l) => l.message === 'subscribe' && l.data.event === 'subscribe'
-        && clientIdIn(l.data) === asleepId && l.data.queryHash === storedHashOf('current', query)).map((l) => l.at)).size;
-      assert.deepEqual([reads(todosAt(userBob)), reads(ORG_TREE_QUERY)], [1, 1],
-        `the tab must read its list and its tree from the start once each, before it slept: ${JSON.stringify(caughtUp(lines).map((l) => l.data.queries))}`);
+      // Each of the tab's queries, by its own hash: its list at `user-bob`, and the tree, which the
+      // page holds as a query too.
+      const hashes = [storedHashOf('current', todosAt(userBob)), storedHashOf('current', ORG_TREE_QUERY)];
+      const batches = caughtUp(lines).sort((a, b) => (loggedAfter(a, b) ? 1 : -1));
+      const answerIn = (l: ReturnType<typeof debugLines>[number], hash: string) => (l.data.subscriptions as Record<string, string> | undefined)?.[hash];
+      assert.deepEqual(hashes.map((h) => answerIn(batches.at(-1)!, h)), ['patched', 'patched'],
+        'the batch the tab sent on waking must bring its list and its tree forward');
+      const reads = hashes.map((h) => batches.filter((l) => answerIn(l, h) === 'readWhole').length);
+      assert.deepEqual(reads, [1, 1],
+        `the tab must read its list and its tree whole once each, before it slept: ${JSON.stringify(batches.map((l) => l.data.subscriptions))}`);
     });
 
     // ── LIMB 3: Alice removes her own edge while the tab sleeps again ───────────────────────────

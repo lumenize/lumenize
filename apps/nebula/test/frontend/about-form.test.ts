@@ -51,8 +51,9 @@ describe('mayWriteAbout', () => {
   });
 });
 
-// Which of the entry and the tree reaches a real page first is the network's choice.
-// `pages-ask-for-names` steers each order on a real page (limbs 8 and 9), and this feeds each by hand.
+// A real page holds its tree no later than its entry: the store factory opens the tree first, and
+// a batch's answer lands in one step. `pages-ask-for-names` limb 8 steers the entry late on a real
+// page, and this feeds each order by hand, the late tree included.
 describe('askForNameWhenMissing', () => {
   // Mutation: work out the permission once, when the entry first arrives, and the late tree never asks.
   it('asks an admin whose tree arrives after the entry, once', async () => {

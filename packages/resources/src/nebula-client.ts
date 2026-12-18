@@ -158,7 +158,6 @@ export class NebulaClient extends MeshClient<AuthClaims> {
       subscribeTimeoutMs: config.subscribeTimeoutMs,
       onShouldRefreshUI,
       sessionStorage: config.sessionStorage,
-      random: config.random,
       stop: (error) => this.stop(error),
     });
   }
@@ -278,11 +277,10 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   }
 
   /**
-   * @internal Test-only — runs the resources half of the walk `onSubscriptionRequired` runs (the
-   * Profile channel's restore is `MeshClient`'s and is not run), for tests that exercise what one
-   * restore does without forcing a lost subscription first.
+   * @internal Test-only — sends a batch at every mesh node the page holds anything at, as a new
+   * connection does, for tests that exercise what one batch does without dropping the socket first.
    */
-  _restoreSubscriptionsForTest(): void { this.#resources._restoreSubscriptionsForTest(); }
+  _batchForTest(): void { this.#resources._batchForTest(); }
   /** @internal Test-only — the server's copy of a resource a live query on this page holds. */
   _heldForTest(resourceId: string, from?: MeshNodeAddress): Snapshot | undefined { return this.#resources._heldForTest(resourceId, from); }
 
@@ -315,21 +313,10 @@ export class NebulaClient extends MeshClient<AuthClaims> {
 
   // ─── What the session hands ClientResources ───────────────────────────────
 
-  /** The host node says subscriptions may be gone: Resources restores its own, then the session's. */
-  override onSubscriptionRequired(): void {
-    this.#resources.onSubscriptionRequired();
-    super.onSubscriptionRequired();
-  }
-
   /** The Client stopped for good: Resources ends the writes it held for a later connection. */
   override onStopped(error: Error): void {
     this.#resources.onStopped(error);
     super.onStopped(error);
-  }
-
-  /** A new token: Resources compares its admin verdict. */
-  override onClaimsChange(): void {
-    this.#resources.onClaimsChange();
   }
 
   /**

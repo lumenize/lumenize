@@ -8,15 +8,13 @@
  * nothing on this object is reachable from the wire.
  *
  * It talks through its Client: every call goes out on the Client's `lmz`, every result handler is
- * a continuation rooted at the Client, and the Client hands it three moments it cannot see itself —
- * each new token ({@link ClientResources.onClaimsChange}), each connection state
- * ({@link ClientResources.onConnectionStateChange}), and the host's report that subscriptions may be
- * gone ({@link ClientResources.onSubscriptionRequired}). The session itself (the token, the active
- * scope, logout, impersonation, profiles) is `MeshClient`'s.
+ * a continuation rooted at the Client, and the Client hands it each connection state
+ * ({@link ClientResources.onConnectionStateChange}) and its stop ({@link ClientResources.onStopped}).
+ * The session itself (the token, the active scope, logout, impersonation, profiles) is `MeshClient`'s.
  */
 
 import { debug } from '@lumenize/debug';
-import { hasDominionOver, toRecordedClaims } from '@lumenize/mesh/client';
+import { hasDominionOver } from '@lumenize/mesh/client';
 import type { ClientContinuation, ConnectionState } from '@lumenize/mesh/client';
 import type { AuthClaims } from '@lumenize/mesh/client';
 import { isOntologyStaleError, NodeNotFoundError, OutOfSyncError, PermissionDeniedError, TransactionRefusedError } from './errors';
@@ -39,13 +37,11 @@ import {
   type TransactionOutcome,
   type TransactionResourceResolution,
   type WriteRefusedEnd,
-  valueSentBy,
 } from './frontend/conflict-outcome';
 import type { ConflictResolverVerdict } from './frontend/text-merge';
-import type { HeldMember, QueueSubmission } from './frontend/debounce';
+import type { QueueSubmission } from './frontend/debounce';
 import type { OperationDescriptor as WireOp, TransactionError, TransactionResult, Snapshot } from './snapshots';
-import { END_OF_TIME } from './snapshots';
-import type { CatchUpPage, CatchUpRequest, CatchUpResourceEntry, PushMessage, QueryDescriptor, QueryPage, QueryReadResult, ListCall, ReadCall, SubscribeAnswer, SubscriberEntry, SubscriberRosterPayload } from './query-hash';
+import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, ListCall, ReadCall, SubscriberEntry, SubscriberRosterPayload, SyncPage, SyncRequest, SyncResourceEntry, SyncSubscription } from './query-hash';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, READ_MEMBERS, storedFormOf, storedHashOf } from './query-hash';
 import { writerNote, writerPathIn } from './query/writer-note';
 import { QueryError } from './query/errors';
@@ -205,9 +201,9 @@ function deniedError(deniedNodes: string[]): PermissionDeniedError {
  * A `using`-compatible query-subscription handle returned by each subscribe call, such as
  * {@link NebulaClient.resources.subscribeCurrent}. The tab holds the whole result: each result's
  * snapshot fills its entry at `store.resources.<typeName>[id]`, the entry every other read of a
- * resource uses, and the handle holds the ids. A commit that touches the result arrives as a patch
- * to it. `[Symbol.dispose]()` is per-handle; the server `unsubscribeQuery` fires when the LAST
- * handle releases.
+ * resource uses, and the handle holds the ids. A commit that touches the result arrives in the
+ * batch its message starts. `[Symbol.dispose]()` is per-handle; the query leaves the list when the
+ * LAST handle releases.
  */
 export interface QuerySubscription extends Disposable {
   /** Resolves once the whole result is held. Rejects for a query the host refuses, and with
@@ -259,40 +255,6 @@ function pendingReady(): QueryEntry['ready'] {
   return { promise, resolve, reject, settled: false };
 }
 
-/**
- * What one step changes, worked out before any of it is applied, and then applied at once: the
- * first reads it joins, the messages or catch-up page it applies, and what each sends elsewhere.
- */
-interface Step {
-  /** The server's copy of each resource as the step leaves it, by the resource's key, which every
-   *  later patch in the step is cut against. */
-  latest: Map<string, Snapshot>;
-  snapshots: Array<[typeName: string, resourceId: string, snapshot: Snapshot]>;
-  /** Each entry's result and moment as the step leaves it. */
-  results: Map<QueryEntry, { moment: string; ids: Set<string> }>;
-  denials: Map<QueryEntry, string[]>;
-  readAgain: Set<QueryEntry>;
-  /** A push after one this tab missed: caught up at once. */
-  missed: Set<QueryEntry>;
-  /** Moments alone, which every tab of the query got: caught up after a random wait. */
-  momentsOnly: Set<QueryEntry>;
-  /** Each query its host refused in a catch-up, which ends with the Error. */
-  refused: Map<QueryEntry, Error>;
-  /** What the step writes for each resource subscribed by id, by its id. A snapshot is kept only
-   *  where {@link latest} holds no later version, and a refusal ends the subscription. */
-  resources: Map<string, { typeName: string; update: Snapshot | ResourceDenied | null | { refused: Error } }>;
-  /** The moment of the message that told the tab it lost read of a resource by id, by its id. A
-   *  denial carries no version for {@link latest} to compare, so a subscribe's answer read before
-   *  that moment is kept out by this. */
-  deniedAt: Map<string, string>;
-  /** The first reads it joins, whose `ready` resolves once it is applied. */
-  joined: Set<QueryEntry>;
-  /** The subscribes by id it joins, each settled once it is applied. */
-  answered: SubscribeJoin[];
-  /** The latest moment the step brings what the tab holds to: a message's, a join's, or a catch-up's. */
-  moment?: string;
-}
-
 interface QueryEntry {
   /** The call that opened it, which writes its clause into {@link query} on the host. */
   call: ListCall;
@@ -303,23 +265,46 @@ interface QueryEntry {
   /** The `PermissionDeniedError` the subscription ended with; set only once the entry has left
    *  {@link ClientResources}'s map of live queries. */
   readError?: Error;
-  /** True once the whole first result is held; the handles' `resourceIds` reads `undefined` until then. */
+  /** True once a batch's step brought its whole result; until then each batch reads it whole, and
+   *  the handles' `resourceIds` reads `undefined`. */
   answered?: boolean;
-  /** The moment the held result is as of; absent until the first read's last page, so any entry
-   *  for it then starts a read. `''` is a host nothing had written. A read
-   *  again keeps the moment it held: every message is held while a read runs, so none is compared
-   *  with it before the read sets the new one. */
-  moment?: string;
-  /** The read under way, if any; a newer read replaces it, and the older one's pages are discarded. */
-  read?: object;
-  /** A first read finished and waiting to join, which it does in the next step that runs with no
-   *  read or catch-up under way, together with every message held meanwhile. */
-  joining?: { moment: string; snapshots: Map<string, Snapshot> } | { deniedNodes: string[] };
   refcount: number;
   ready: { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void; settled: boolean };
-  /** What the last first read was refused with, until a `ready` handed out after it resolves. */
+  /** What the last batch that read it whole was refused with, until a `ready` handed out after it resolves. */
   refusal?: unknown;
   listeners: Set<() => void>;
+}
+
+/** What a batch owes the callers that asked for it, which a batch that replaces it inherits. */
+interface BatchOwed {
+  /** The id of each refused resource the batch reads once. */
+  readOnce: Set<string>;
+  /** Resolves with each read-once member's answer, by its id, once the batch's step is applied, and
+   *  rejects with why it could not be. */
+  done: { promise: Promise<Map<string, Snapshot | ResourceDenied | null>>; resolve: (value: Map<string, Snapshot | ResourceDenied | null>) => void; reject: (err: unknown) => void };
+}
+
+function newOwed(): BatchOwed {
+  return { readOnce: new Set(), done: newWait() };
+}
+
+/**
+ * One batch at one host: the list of subscriptions as it stood at the send, each page's answer as
+ * it lands, and what it owes its callers. A batch the Client no longer runs drops every answer it
+ * gets.
+ */
+interface Batch {
+  owed: BatchOwed[];
+}
+
+/** One query's answer, gathered across a batch's pages. */
+interface SyncQueryAnswer {
+  deniedNodes?: string[];
+  refused?: Error;
+  readWhole?: boolean;
+  entered: Set<string>;
+  left: Set<string>;
+  snapshots: QueryReadResult['snapshots'];
 }
 
 export interface OntologyStaleInfo {
@@ -371,18 +356,15 @@ export interface ReadOptions {
 
 /** Bounded retry for a `checking` OntologyStaleError — the host asked its source what is current
  *  inside the refused op's call context; an install typically lands within a round trip, so a few
- *  short retries cover it without masking a genuinely stale client. */
+ *  short retries cover it without masking a genuinely stale client. A batch answered `checking`
+ *  past them sends nothing more, and the close after the install starts the batch that fills it. */
 const CHECKING_RETRY_LIMIT = 4;
 const CHECKING_RETRY_DELAY_MS = 400;
 
-/** The longest a tab waits, at random, before work a cause every tab shares set off: a catch-up
- *  after a message with moments alone, and the subscribe-again after a reconnect that lost them.
- *  A host that restarts is then not asked by every tab at once. */
-const SHARED_CAUSE_SPREAD_MS = 2_000;
-
-/** How many catch-ups with one host may fail in a row before the Client stops with an
- *  `OutOfSyncError`. A refused page and a timeout while connected each count. */
-const CATCH_UP_FAILURE_LIMIT = 3;
+/** How many batches with one host may fail in a row before the Client stops with an
+ *  `OutOfSyncError`. A timeout while connected counts, and so does a refused page that leaves
+ *  something to send again. */
+const BATCH_FAILURE_LIMIT = 3;
 
 type SubscribeKey = string; // `resourceKey(node, resourceId)`
 
@@ -395,22 +377,10 @@ interface ResourceAccess {
   listeners: Set<() => void>;
 }
 
-/** A subscribe by id whose answer arrived, waiting to join a step as a first read does. */
-interface SubscribeJoin {
-  attempt: PendingSubscribe;
-  answer: SubscribeAnswer;
-}
-
-/** A resource subscribe still awaiting its settling: its answer, then the step that answer joins.
- *  A reconnect sends it again only while its answer has not arrived. */
+/** A resource subscribe still awaiting the step of the first batch that names it. */
 interface PendingSubscribe {
-  resourceType: string;
-  resourceId: string;
-  /** The version the subscribe carries: the page's at its own mesh node for an app's type, else none. */
-  version: string | undefined;
   resolve: (snapshot: Snapshot | null) => void;
   reject: (error: unknown) => void;
-  settled: boolean;
 }
 
 /**
@@ -506,10 +476,8 @@ export interface ClientResourcesOptions {
   /** Where the reload guard records the reload it last asked for: the Client's own
    *  `sessionStorage` option, else the page's. */
   sessionStorage?: Storage;
-  /** The Client's random source, which spreads work a shared cause sets off; `Math.random` by default. */
-  random?: () => number;
   /** How the Client stops for good with an Error of the plane's own, an `OutOfSyncError` when its
-   *  catch-ups with a host keep failing. `NebulaClient` passes its protected `stop`. */
+   *  batches with a host keep failing. `NebulaClient` passes its protected `stop`. */
   stop: (error: Error) => void;
 }
 
@@ -554,28 +522,71 @@ function resultOfOp(err: TransactionError | undefined): ServerResourceResult {
   }
 }
 
-/** A refused resource the catch-up reads once, since the tab holds it by no query and no subscribe:
- *  answered whole, and leaving no row at the host. `validFrom` is the moment its op named. */
-interface ReadOnceMember {
-  typeName: string;
-  resourceId: string;
-  validFrom?: string;
+/** The list as a batch's first page sends it. `readOnce` holds the id of each refused resource
+ *  the batch reads once, since the tab holds it by no query and no subscribe: it is answered whole,
+ *  and leaves no row at the host. */
+interface SentList {
+  queries: Array<{ entry: QueryEntry; whole: boolean }>;
+  byId: Array<{ typeName: string; resourceId: string; whole: boolean }>;
+  readOnce: string[];
 }
 
-/** What every caller waiting on a catch-up shares, which a run that replaces it inherits. */
-interface CatchUpOutcome {
-  /** Resolves once the catch-up's step is applied, and rejects with why it could not be. */
-  done: { promise: Promise<void>; resolve: (value: void) => void; reject: (err: unknown) => void };
-  /** Each read-once member's answer, by its id, once the step is applied. */
-  readOnce: Map<string, Snapshot | ResourceDenied | null>;
+/** Whether a batch's entry denies or refuses its subscription. */
+function deniesOrRefuses(answer: object | undefined): boolean {
+  return answer !== undefined && ('deniedNodes' in answer || 'refused' in answer);
 }
 
-/** A resource subscribed by id, as a catch-up names it: `base` is the copy whose version it names,
- *  absent where the tab holds none from the host. */
-interface CaughtUpResource {
-  typeName: string;
-  resourceId: string;
-  base?: Snapshot;
+/**
+ * The subscriptions a batch's page names. The first page names the whole list. With `first`, a
+ * later page names only what that page admitted, and names whole each query it answered
+ * `readWhole`, as the host reads it from then on.
+ */
+function subscriptionsOf(sent: SentList, first?: SyncPage): SyncSubscription[] {
+  const whole = (yes: boolean) => (yes ? { whole: true as const } : {});
+  const subscriptions: SyncSubscription[] = [];
+  for (const { entry, whole: wanted } of sent.queries) {
+    const answer = first?.queries[entry.queryHash];
+    if (deniesOrRefuses(answer)) continue;
+    const readWhole = wanted || (answer !== undefined && 'readWhole' in answer && answer.readWhole === true);
+    subscriptions.push({ query: storedFormOf(entry.call, entry.query), ...whole(readWhole) });
+  }
+  for (const { resourceId, whole: wanted } of sent.byId) {
+    if (!deniesOrRefuses(first?.resources[resourceId])) subscriptions.push({ resourceId, ...whole(wanted) });
+  }
+  for (const resourceId of sent.readOnce) {
+    if (!deniesOrRefuses(first?.resources[resourceId])) subscriptions.push({ resourceId, readOnce: true });
+  }
+  return subscriptions;
+}
+
+/** Each query's entry across a batch's pages, as one answer. */
+function gatherQueries(pages: SyncPage[]): Map<string, SyncQueryAnswer> {
+  const answers = new Map<string, SyncQueryAnswer>();
+  for (const page of pages) {
+    for (const [queryHash, entry] of Object.entries(page.queries)) {
+      let answer = answers.get(queryHash);
+      if (!answer) answers.set(queryHash, answer = { entered: new Set(), left: new Set(), snapshots: [] });
+      if ('deniedNodes' in entry) { answer.deniedNodes = entry.deniedNodes; continue; }
+      if ('refused' in entry) { answer.refused = entry.refused; continue; }
+      if (entry.readWhole) answer.readWhole = true;
+      for (const id of entry.entered ?? []) answer.entered.add(id);
+      for (const id of entry.left ?? []) answer.left.add(id);
+      answer.snapshots.push(...(entry.snapshots ?? []));
+    }
+  }
+  return answers;
+}
+
+/** What a batch read once for each refused resource: its snapshot, `null` where nothing holds the
+ *  id, or the node that denied it. */
+function readOnceAnswers(resources: Record<string, SyncResourceEntry>, readOnce: string[]): Map<string, Snapshot | ResourceDenied | null> {
+  const answers = new Map<string, Snapshot | ResourceDenied | null>();
+  for (const resourceId of readOnce) {
+    const answer = resources[resourceId];
+    if (answer && 'snapshot' in answer) answers.set(resourceId, answer.snapshot);
+    else if (answer && 'deniedNodes' in answer) answers.set(resourceId, { deniedNodes: answer.deniedNodes });
+  }
+  return answers;
 }
 
 /** `snapshot` with the merge patches applied, each cut from its encoding as the host stores it. */
@@ -584,18 +595,6 @@ function patched(snapshot: Snapshot, patches: MergePatch[]): Snapshot {
   for (const patch of patches) encoding = applyMergePatch(encoding, patch);
   const { value, meta } = encoding as unknown as { value: unknown; meta: Snapshot['meta'] };
   return { value: postprocess(value as never), meta };
-}
-
-/** A catch-up under way, or the random wait before one. */
-interface CatchUpRun {
-  /** The queries it brings forward, unless {@link everything}. */
-  entries: Set<QueryEntry>;
-  /** It brings forward every live query, as a stale refusal's does. */
-  everything: boolean;
-  readOnce: Map<string, ReadOnceMember>;
-  /** Whether its first request has gone. */
-  started: boolean;
-  outcome: CatchUpOutcome;
 }
 
 /**
@@ -668,7 +667,7 @@ class OwnAddress {
 
 /**
  * What a Client keeps for one mesh node: its subscriptions and live queries, its tree, its pending
- * writes and per-type registrations, its roster watchers and its catch-up. The Client's own mesh
+ * writes and per-type registrations, its roster watchers and its batches. The Client's own mesh
  * node has one, and each other mesh node a page reaches through `client.at` gets one of its own, so
  * nothing kept for one is ever read for another. {@link ClientResources} holds them all.
  */
@@ -701,17 +700,6 @@ class MeshNodeResources {
    *  connection from every later one. */
   #connectedBefore = false;
 
-  /** The last token's `access.scopeAdmin`. A change under the same `sub` restores every
-   *  subscription, since a host decided what each one may see by the old verdict. */
-  #lastScopeAdmin: boolean | undefined;
-  /** Set when that verdict changed; the next reconnect restores every subscription. */
-  #scopeAdminChanged = false;
-  /** Set by `onSubscriptionRequired` on this connection, so the reconnect handler that runs just
-   *  after it does not restore the subscriptions a second time. Cleared whenever the state leaves
-   *  `connected`. */
-  #restoredOnThisConnection = false;
-  /** How many times the Client has connected, its first connection included. */
-  #connections = 0;
 
   /**
    * Runtime connection-state listener registered by the factory — it mirrors state into
@@ -720,9 +708,8 @@ class MeshNodeResources {
   #connectionStateListener: ((state: ConnectionState) => void) | null = null;
 
   /**
-   * Active subscriptions registry. Every catch-up names each entry no subscribe is still awaiting, so
-   * a reconnect reported as a loss, or after the admin verdict changed, writes its row again. Also
-   * used by refcount-with-grace. The entry is minimal — just enough to know what's subscribed.
+   * The resources the tab subscribes to by id: half of the list every batch names, beside
+   * {@link #queryEntries}. A dispose takes an entry off it, and the next batch drops its row.
    */
   #subscriptionRegistry = new Map<SubscribeKey, { resourceType: string; resourceId: string }>();
 
@@ -730,9 +717,9 @@ class MeshNodeResources {
    * Per-`(rt, rid)` subscription-handle refcount. Both `using` handles from
    * `resources.subscribe(...)` and the factory's auto-subscribe (one held handle
    * per component-bound resource) increment it; each `[Symbol.dispose]()` /
-   * standalone `unsubscribe` decrements. The server-side `Star.resources.unsubscribe`
-   * fires only when the count reaches zero (the last interested party released),
-   * so component bindings and explicit handles both keep the subscription open.
+   * standalone `unsubscribe` decrements. The subscription leaves the list only when the
+   * count reaches zero (the last interested party released), so component bindings and
+   * explicit handles both keep it open.
    */
   #subscribeRefcount = new Map<SubscribeKey, number>();
   /**
@@ -741,9 +728,9 @@ class MeshNodeResources {
    */
   #resourceAccess = new Map<SubscribeKey, ResourceAccess>();
 
-  /** Resource subscribes not yet settled, by key; a reconnect sends again each whose answer has
-   *  not arrived. */
-  #pendingSubscribes = new Map<SubscribeKey, PendingSubscribe>();
+  /** Resource subscribes not yet settled, by key, each settled by the step of the first batch that
+   *  names its key. A batch names a key with any here whole. */
+  #pendingSubscribes = new Map<SubscribeKey, PendingSubscribe[]>();
 
   /**
    * Active query subscriptions, keyed by the locally-computed canonical `queryHash`. Shared across
@@ -755,60 +742,51 @@ class MeshNodeResources {
    * The server's copy of each resource a live query holds or the tab subscribes to by id, by its
    * key: the snapshot a patch is cut from, and what a refused write is given as the server's. The
    * store's entry is not it, since an edit in progress writes the entry first. A patched copy
-   * reaches the store as a resource push does. The tab's own commit of a resource subscribed by id
-   * writes it too, since the host sends the writer no message for that write.
+   * reaches the store as a resource push does. Only a batch's step writes it, so every copy is as of
+   * {@link #moment}.
    */
   #held = new Map<string, Snapshot>();
-  /**
-   * Each copy in {@link #held} the tab built from its own commit rather than received. Its value is
-   * what the tab sent, and the host stored that value with its `@default` fields filled, so the
-   * copy is not the host's. A catch-up names such a resource with no version, so the host answers
-   * it whole, and an update at the copy's own version replaces it.
-   */
-  #ownCommits = new WeakSet<Snapshot>();
-  /** The moment everything the tab holds from this mesh node is as of, but for its own commits and
-   *  its pending edits. A step moves it forward and never back, and only when no entry in the step
-   *  went to catch up or read again. Absent until a step first moves it. */
+  /** The moment everything the tab holds from this mesh node is as of, but for its pending edits:
+   *  the end moment of the last batch whose step was applied. Absent until a step first moves it. */
   #moment: string | undefined;
   /** How many live queries hold each resource, by its key, so the store subscribes to a resource only while none does. */
   #holdCount = new Map<string, { typeName: string; count: number }>();
   #onHoldChange: ((typeName: string, resourceId: string, held: boolean) => void) | null = null;
-  /** Messages not yet applied, in the order they arrived. */
-  #messages: PushMessage[] = [];
-  /** Subscribes by id answered and not yet joined, in the order their answers arrived. Each joins the
-   *  next step that runs with no read or catch-up under way, after that step's messages. */
-  #answers: SubscribeJoin[] = [];
-  /** First reads, catch-ups and waits before them under way, one token each; while any is here,
-   *  the tab applies no message (it holds them). A read or a catch-up replaced lets go of its token
-   *  at once, since the answer it waits for may never come. */
-  #holds = new Set<object>();
-  /** The catch-up under way, or the random wait before one. A newer one replaces it, carrying its
-   *  members and its waiters, and the older one's pages are dropped. */
-  #catchUpRun: CatchUpRun | undefined;
-  /** Whether this mesh node's writes are held ({@link #holdWritesWhileCatchingUp}). */
+  /** The batch running at this host, if any. One runs at a time: a batch asked for meanwhile
+   *  waits for its step, and then names the list as it stands. */
+  #batch: Batch | undefined;
+  /** Whether the list changed, or something else asked for a batch, since the last one started. */
+  #batchOwed = false;
+  /** What the next batch to start owes its callers. */
+  #next: BatchOwed = newOwed();
+  /** What batches a cut-off or a failure ended owed their callers, which the next batch inherits. */
+  #carried: BatchOwed[] = [];
+  /** The latest moment a message named while a batch ran, judged after its step. */
+  #latestHeard: string | undefined;
+  /** Whether the host may hold rows of this tab's: a page of a batch was answered here, or a batch
+   *  was cut off or timed out after its send. A batch then goes even with nothing to name, which
+   *  drops them. A host that only refused holds none. */
+  #mayHoldRows = false;
+  /** Whether this mesh node's writes are held, from a batch's send to its step. */
   #writesHeld = false;
-  /** A restore waits its random while before the catch-up it sends. */
-  #restoreWaiting = false;
-  readonly #random: () => number;
+  /** The Error the Client stopped with, until it connects again: a subscribe made meanwhile rejects
+   *  with it, as a call made then does. */
+  #stoppedWith: Error | undefined;
   /** Stops the Client for good; see `ClientResourcesOptions.stop`. */
   readonly #stopClient: (error: Error) => void;
   /**
-   * How many catch-ups with this host failed in a row. A wait a disconnect ended is no failure, the
-   * count carries across a reconnect, and a catch-up whose step is applied sets it to zero. At
-   * `CATCH_UP_FAILURE_LIMIT` the Client stops, and the stop sets it to zero, so a page that
+   * How many batches with this host failed in a row. A wait a disconnect ended is no failure, nor
+   * is a refusal that leaves nothing to send again. The count carries across a reconnect, and a batch whose step is applied sets it to zero. At
+   * `BATCH_FAILURE_LIMIT` the Client stops, and the stop sets it to zero, so a page that
    * connects again counts afresh.
    */
-  #catchUpFailures = 0;
-  /** Every change to what the tab holds runs here, one at a time: a message applied, a catch-up
-   *  page applied with the first reads that joined, and a catch-up's requests built. None then
-   *  starts from a moment another is part way through changing. */
-  #steps: Promise<void> = Promise.resolve();
+  #batchFailures = 0;
   /** This Client's own handle on the tree's query, once it has needed the tree. */
   #treeHandle: QuerySubscription | undefined;
 
   /**
-   * Active roster subscriptions, keyed by canonical `queryHash` (refcounted, reconnect-walked). Each
-   * holds the latest roster its handles read.
+   * Active roster subscriptions, keyed by canonical `queryHash` (refcounted, and each sent again on
+   * every new connection). Each holds the latest roster its handles read.
    */
   #querySubscriberEntries = new Map<string, QuerySubscriberEntry>();
 
@@ -836,7 +814,6 @@ class MeshNodeResources {
     this.#subscribeTimeoutMs = options.subscribeTimeoutMs;
     this.#onShouldRefreshUI = options.onShouldRefreshUI;
     this.#sessionStorage = options.sessionStorage ?? pageSessionStorage();
-    this.#random = options.random ?? Math.random;
     this.#stopClient = options.stop;
     // The engine over the store adapter and the mesh submit. Store effects delegate to
     // `#storeAdapter`, read fresh each call so `bindStore` can swap it. The engine's structural
@@ -844,7 +821,7 @@ class MeshNodeResources {
     // forwards, so the adapter casts recover the meta.
     this.#engine = createConflictOutcomeEngine({
       submitBatch: (subs, signal) => this.#meshSubmit(subs, signal),
-      catchUp: (refused, latestMoment) => this.#serverCopies(refused, latestMoment),
+      serverCopies: (refused, latestMoment) => this.#serverCopies(refused, latestMoment),
       keyOf: (rid) => this.#key(rid),
       readResource: (rt, rid) => this.#storeAdapter.readResource(rt, this.#at(rid)),
       applyServer: (rt, rid, snap) => this.#storeAdapter.applyServer(rt, this.#at(rid), snap as unknown as Snapshot),
@@ -904,90 +881,53 @@ class MeshNodeResources {
   // ─── What the Client hands over ───────────────────────────────────────────
 
   /**
-   * Every connection state the Client passes through. Each connection after the first restores
-   * only what may be missing: a subscribe whose first snapshot has not arrived, or everything when
-   * the token's admin verdict changed. That covers a reconnect and an explicit `disconnect()` then
-   * `connect()` alike. Everything else comes from {@link onSubscriptionRequired}, which the host
-   * node's report triggers and which runs just after this on the same connection, hence the
-   * microtask. A transaction still waiting for its answer goes on waiting: inside the host's grace
-   * period the answer arrives on the new socket, and past it {@link onSubscriptionRequired} sends
-   * the transaction again.
+   * Every connection state the Client passes through. A drop cuts off the batch running, which
+   * keeps no page, and holds the writes it held until the next batch's step. Every new connection
+   * starts a batch from the tab's moment, with no wait, and sends again each roster the tab watches
+   * and each transaction sent on the connection that dropped: an answer for it may have been one the
+   * host could not deliver, and the host answers a repeat of one that committed with the moment it
+   * committed at (ADR-005). That covers a reconnect and an explicit `disconnect()` then `connect()`
+   * alike, and the list is kept across both.
    */
   onConnectionStateChange(state: ConnectionState): void {
-    if (state !== 'connected') this.#restoredOnThisConnection = false;
-    if (state === 'connected') {
-      if (this.#connectedBefore) queueMicrotask(() => this.#afterReconnect());
-      this.#connectedBefore = true;
-      this.#connections++;
+    if (state === 'connecting') this.#stoppedWith = undefined;
+    if (state !== 'connected' && this.#batch) {
+      this.#mayHoldRows = true;
+      this.#cutOff(this.#batch);
     }
     // Gate the engine's submission queue: not-'connected' suspends flush + timers (a blip never
     // rolls back); 'connected' replays held and in-flight work.
     this.#engine.setConnectionState(state);
+    if (state === 'connected') {
+      if (this.#connectedBefore) {
+        this.#engine.resendInFlight();
+        this.#resendRosters();
+      }
+      this.#connectedBefore = true;
+      this.#batchOwed = true;
+      this.#startBatch();
+    }
     // The factory's listener mirrors state into store.lmz.connection.* (it also replays the
     // current state once at creation, so factory and connect ordering do not matter).
     this.#connectionStateListener?.(state);
   }
 
   /**
-   * The Client stopped for good, its session ended, its host deleted or its catch-ups failing, and
+   * The Client stopped for good, its session ended, its host deleted or its batches failing, and
    * its waiting calls have rejected. A write made offline and still held would wait for a connection that will not come,
    * so the engine sends each now and the Client refuses it, which rolls it back and rejects its
-   * transaction with the Client's reason. A refused write waiting on a catch-up rejects too.
+   * transaction with the Client's reason. A refused write waiting on a batch rejects too, and so
+   * does the `ready` of each subscription still waiting for its first answer, or made before the
+   * Client connects again.
    */
   onStopped(error: Error): void {
-    this.#catchUpFailures = 0;
-    const run = this.#catchUpRun;
-    if (run) {
-      this.#catchUpRun = undefined;
-      this.#holds.delete(run);
-      run.outcome.done.reject(error);
-    }
+    this.#batchFailures = 0;
+    this.#stoppedWith = error;
+    if (this.#batch) this.#cutOff(this.#batch);
+    this.#refuseOwed(error);
     // The engine lifts the hold, and every write it kept is sent and refused with the stop's reason.
     this.#engine.clientStopped();
     this.#writesHeld = false;
-  }
-
-  /**
-   * The host node says this Client's subscriptions may be gone — a first connection, or a reconnect
-   * after a delivery to it failed or past the grace period — so the Client restores every live one
-   * ({@link #restoreSubscriptions}). Every transaction sent on the connection that dropped and still
-   * waiting is sent again: its answer may have
-   * been one the host could not deliver, and the host answers a repeat of one that committed with
-   * the moment it committed at (ADR-005).
-   */
-  onSubscriptionRequired(): void {
-    this.#engine.resendInFlight();
-    this.#restoredOnThisConnection = true;
-    this.#scopeAdminChanged = false;
-    // Every tab a host dropped hears this on its reconnect at once, so each waits a random while
-    // first. A first connection has nothing to send again, and a read it starts must not restart.
-    // Writes wait through the random while too, since the catch-up it ends in holds them.
-    if (this.#connections > 1) {
-      this.#restoreWaiting = true;
-      this.#holdWritesWhileCatchingUp();
-      this.#afterSpread(() => {
-        this.#restoreWaiting = false;
-        this.#restoreSubscriptions();
-        this.#holdWritesWhileCatchingUp();
-      }, true);
-    } else {
-      this.#restoreSubscriptions(true);
-    }
-  }
-
-  /**
-   * A new token. A changed `access.scopeAdmin` under the same `sub` means a host decided what each
-   * subscription may see by the old verdict, so the next reconnect restores them all; the socket
-   * that reconnect opens carries the new token. A changed `sub` needs nothing here: the Client
-   * reconnects under a new id, which its host node has no record of, so it reports
-   * `subscriptionRequired: true`.
-   */
-  onClaimsChange(): void {
-    const claims = this.#client.claims as Readonly<AuthClaims> | null;
-    if (!claims) return;
-    const verdict = claims.access?.scopeAdmin === true;
-    if (this.#lastScopeAdmin !== undefined && verdict !== this.#lastScopeAdmin) this.#scopeAdminChanged = true;
-    this.#lastScopeAdmin = verdict;
   }
 
   /**
@@ -1006,8 +946,8 @@ class MeshNodeResources {
 
   /**
    * A one-way call to this mesh node; one to the Client's own made before its address is known waits
-   * for it. Every one is a roster subscribe or an unsubscribe, so `onRefused` hears only an Error:
-   * a roster subscribe's goes to the push handler a host-reported error uses, and the rest are
+   * for it. Every one is a roster's subscribe or unsubscribe, so `onRefused` hears only an Error:
+   * a subscribe's goes to the push handler a host-reported error uses, and an unsubscribe's is
    * logged.
    */
   #hostCall(remote: unknown, onRefused: ClientContinuation<any>, onUnsendable?: (err: unknown) => void): void {
@@ -1197,7 +1137,6 @@ class MeshNodeResources {
    *  thrown Error rejects the submit promise, and with it the transaction. */
   #mapTransactionResult(result: TransactionResult, subs: QueueSubmission[]): ServerBatchResponse {
     if (result.ok) {
-      for (const s of subs) this.#holdOwnCommit(s, result.validFrom);
       // One moment for the whole transaction: every resource in it committed there.
       return { resources: subs.map(() => ({ result: 'committed', validFrom: result.validFrom })) };
     }
@@ -1208,134 +1147,20 @@ class MeshNodeResources {
     }) };
   }
 
-  /**
-   * The tab's own commit of a resource it subscribes to by id, as the server's copy: the host sends
-   * the writer no message for that write, so nothing else brings it. A resource a live query holds
-   * is left to the query's message, which the writer does get. The snapshot is built from the op
-   * and the copy before it, so its `recordedClaims` are the Client's own claims as it holds them,
-   * and its `ontologyVersion` the page's. Its value lacks any field the host's validator filled, so
-   * it is kept in {@link #ownCommits} until a copy from the host replaces it. Nothing is written
-   * where the copy before it is missing and the op is no create, since the op alone does not name
-   * the resource's node. An undelete with no value holds the value of the tombstone before it.
-   */
-  #holdOwnCommit(s: QueueSubmission, validFrom: string): void {
-    const key = this.#key(s.rid);
-    if (!this.#subscriptionRegistry.has(key) || this.#holdCount.has(key)) return;
-    const before = this.#held.get(key);
-    if (before && before.meta.validFrom >= validFrom) return;
-    const op = (s.op as EngineOp | undefined) ?? { op: 'update' as const, value: s.value };
-    const claims = this.#client.claims as Readonly<AuthClaims> | null;
-    if ((op.op !== 'create' && !before) || !claims) return;
-    const value = (valueSentBy(op) ?? before!).value;
-    const copy: Snapshot = {
-      value: this.#storeAdapter.detach(value),
-      meta: {
-        nodeId: op.op === 'create' || op.op === 'move' ? op.nodeId : before!.meta.nodeId,
-        typeName: op.op === 'create' ? op.typeName : before!.meta.typeName,
-        ontologyVersion: this.#version ?? before?.meta.ontologyVersion ?? '',
-        validFrom,
-        validTo: op.op === 'delete' ? validFrom : END_OF_TIME,
-        recordedClaims: toRecordedClaims(claims as AuthClaims),
-        deleted: op.op === 'delete',
-        latest: true,
-      },
-    };
-    this.#held.set(key, copy);
-    this.#ownCommits.add(copy);
-  }
-
-  /** What a reconnect the host node does not report as a loss still restores. */
-  #afterReconnect(): void {
-    if (this.#restoredOnThisConnection) return;
-    if (this.#scopeAdminChanged) {
-      this.#scopeAdminChanged = false;
-      this.#restoreSubscriptions();
-      return;
-    }
-    this.#resendPendingSubscribes();
-  }
-
-  /**
-   * Restore every live subscription when the host node reports the subscriptions may be gone, or the
-   * token's admin verdict changed: one catch-up names every query and every resource by id from its
-   * own moment, and the host writes each one's row again where it dropped it or where the caller's
-   * admin verdict changed. A query mid-read starts over, and after the first connection every
-   * subscribe still awaiting its first answer is sent again. The org tree is one of the queries, and
-   * the rosters are subscribed again. Profiles are the Client's, and
-   * `MeshClient.onSubscriptionRequired` restores them; a profile's visibility never depends on the
-   * admin verdict (ADR-012).
-   */
-  #restoreSubscriptions(firstConnection = false): void {
-    this.#resendVersioned('all', firstConnection);
-    // The tree is one of the queries, so it is restored with them.
-  }
-
-  /**
-   * Send again every subscribe still awaiting its answer, and the tree's. One sent just as a socket
-   * closed may never have reached its host, and nothing resends a call's frame. A resource subscribe
-   * goes again and its first answer settles it; a query mid-read starts its read over, its pages
-   * so far dropped; a catch-up asking starts over; a roster subscribe goes again until its first
-   * roster.
-   */
-  #resendPendingSubscribes(): void {
-    for (const attempt of this.#pendingSubscribes.values()) {
-      if (!this.#answers.some((join) => join.attempt === attempt)) this.#sendSubscribe(attempt);
-    }
-    for (const entry of this.#queryEntries.values()) if (entry.read) this.#firstRead(entry);
-    // A catch-up asking when the socket closed asks again, its members and waiters carried to the
-    // new run.
-    if (this.#catchUpRun?.started) this.#catchUp([], false);
-    this.#resendVersioned('pending');
-  }
-
-  /**
-   * The query, resource and roster subscriptions, each pinning the page's version at the Client's
-   * own mesh node and carrying none at another. On `all`, one catch-up names every query and every
-   * resource by id from its own moment, a query mid-read reads from the start, and every pending
-   * subscribe and roster is sent again. On `pending`, only the rosters still awaiting their first
-   * answer are.
-   */
-  #resendVersioned(which: 'all' | 'pending', firstConnection = false): void {
-    const version = this.#version;
-    const all = which === 'all';
-    if (all) {
-      // A subscribe still awaiting its first answer is sent again, even one whose answer waits for a
-      // step, since the host may have dropped the row it wrote. At the first connection's own notice
-      // it was asked for before the socket opened, and its call goes out on this connection.
-      if (!firstConnection) for (const attempt of this.#pendingSubscribes.values()) this.#sendSubscribe(attempt);
-      // A query mid-read starts its read over. Every other live query, and every resource by id no
-      // subscribe awaits, is named in one catch-up, which writes each row again where the host lost
-      // it or the caller's admin verdict changed. A query denied before has ended, and is no longer
-      // held. Profiles are not resources by id here: they ride the Client's own channel, on the
-      // PROFILE binding, and `MeshClient.onSubscriptionRequired` restores them.
-      const behind: QueryEntry[] = [];
-      for (const entry of this.#queryEntries.values()) {
-        // At the first connection's own notice a read already under way was asked for before the
-        // socket opened, and its call goes out on this connection: starting it again would read
-        // the list twice, as it would the tree a page's factory opens at its start. Any later
-        // restore, after a wipe or an install say, starts it over, since the host may hold no row.
-        if (entry.read && firstConnection) continue;
-        if (entry.read || entry.moment === undefined) this.#firstRead(entry);
-        else behind.push(entry);
-      }
-      const byId = [...this.#subscriptionRegistry.keys()].some((key) => !this.#pendingSubscribes.has(key));
-      // A catch-up asking when the socket closed is kept, and this one replaces it.
-      if (behind.length > 0 || byId || this.#catchUpRun?.started) this.#catchUp(behind, false, { everything: true });
-      this.#endQueriesTheTreeShutsOut();
-    }
-    // The standalone subscriber-list watchers; the roster re-arrives via handleQuerySubscribersUpdate.
+  /** Send again each roster the tab watches, whose row a host may have dropped: the roster
+   *  arrives again through {@link handleQuerySubscribersUpdate}. */
+  #resendRosters(): void {
     for (const [queryHash, entry] of this.#querySubscriberEntries) {
-      if (!all && entry.ready.settled) continue;
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(version, entry.query),
+      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(this.#version, entry.query),
         this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash));
     }
   }
 
   /**
-   * @internal Test-only — runs the same walk `onSubscriptionRequired` runs, for tests that
-   * exercise what one restore does without forcing a lost subscription first.
+   * @internal Test-only — sends a batch now, as a new connection does, for tests that exercise
+   * what one batch does without dropping the socket first.
    */
-  _restoreSubscriptionsForTest(): void { this.#restoreSubscriptions(); }
+  _batchForTest(): void { this.#owe(); }
 
   // Built before the constructor's body runs: every member is a closure, and none runs until called.
   readonly #resources = this.#buildResources();
@@ -1374,19 +1199,13 @@ class MeshNodeResources {
 
       /**
        * Subscribe to a resource. Returns a `using`-compatible
-       * {@link ResourceSubscription} handle synchronously (the subscriber row is
-       * registered immediately); the initial snapshot arrives asynchronously on
-       * `.snapshot`. The answer joins the tab in a step, as a first read does, so
-       * it waits while a read or a catch-up runs, and `.snapshot` resolves once it
-       * is applied, with the answer or a later version the step brought
-       * (subsequent fanout pushes write through to bound state but do not
-       * re-resolve). Each call increments the per-`(rt, rid)` handle refcount;
-       * `[Symbol.dispose]()` decrements (per-handle, idempotent) and issues
-       * `Star.resources.unsubscribe` only when the last handle releases.
-       *
-       * Each call sends its own subscribe and settles `.snapshot` from its own
-       * answer, so a second call while the first is in flight is answered too.
-       * The host keeps one row per `(rt, rid)` and Client, by `INSERT OR REPLACE`.
+       * {@link ResourceSubscription} handle synchronously; the resource joins the list
+       * at once, and the next batch to start names it. `.snapshot` resolves once that
+       * batch's step is applied, with the copy the step left (later updates write
+       * through to bound state but do not re-resolve). A resource the tab already
+       * holds resolves with its copy. Each call increments the per-`(rt, rid)` handle
+       * refcount; `[Symbol.dispose]()` decrements (per-handle, idempotent), and the
+       * resource leaves the list only when the last handle releases.
        */
       subscribe: (resourceType: string, resourceId: string): ResourceSubscription => {
         const refused = this.#refuseResourceSubscribe('subscribe', resourceType, resourceId);
@@ -1398,10 +1217,10 @@ class MeshNodeResources {
       /**
        * Create a resource and subscribe to it in one call. Returns a `using`-compatible
        * {@link ResourceSubscription} **synchronously** — refcount + `[Symbol.dispose]`
-       * behave exactly as {@link resources.subscribe} — but the underlying
-       * `Star.resources.subscribe` is deferred until the `create` transaction commits, so
-       * `.snapshot` resolves with the freshly-created snapshot, where a plain `subscribe`
-       * sent first would resolve `null` and then hear the create. If the create does
+       * behave exactly as {@link resources.subscribe} — but the resource joins the list
+       * only once the `create` transaction commits, so `.snapshot` resolves with the
+       * freshly-created snapshot, where a plain `subscribe` made first would resolve
+       * `null` and then hear the create. If the create does
        * NOT commit (already exists, permission, validation), `.snapshot` **rejects**
        * with the transaction's Error — use plain `subscribe` for a resource that already exists.
        *
@@ -1538,26 +1357,26 @@ class MeshNodeResources {
       /**
        * Release a subscription. **Equivalent to one `[Symbol.dispose]()`** on a
        * {@link ResourceSubscription} handle — decrements the per-`(rt, rid)` handle
-       * refcount and issues `Star.resources.unsubscribe` only when the last handle releases.
+       * refcount, and the resource leaves the list only when the last handle releases.
        * Use this standalone form when the subscribe and release sites legitimately
        * differ; otherwise prefer the `using` handle.
        */
       unsubscribe: (resourceType: string, resourceId: string): void => {
-        this.#disposeSubscription(resourceType, resourceId);
+        this.#disposeSubscription(resourceId);
       },
 
       /**
        * Subscribe to the current resources of one type under one node that match a filter, such as
        * `{ typeName: 'Deal', nodeId, filter: { 'value.stage': 'open' } }`. Returns a
        * `using`-compatible {@link QuerySubscription} synchronously, keyed by the canonical
-       * `queryHash` the client computes itself. The whole result is read in pages and held, each
-       * snapshot in the store's entry for its resource, and `ready` resolves once it is; a commit
-       * that touches it arrives as a patch. A query the host refuses rejects `ready` with the
-       * host's message, and a subscribe made after that refusal reads the query again under a
-       * `ready` of its own. A person who cannot read the query's node is refused with
-       * `PermissionDeniedError` naming it. One who loses `read` later ends the subscription, with
-       * that Error as the handle's `readError`. Refcounted: `[Symbol.dispose]()` releases
-       * `unsubscribeQuery` on the last handle.
+       * `queryHash` the client computes itself. The query joins the list at once, the next batch
+       * reads its whole result in pages, and `ready` resolves once that batch's step holds it, each
+       * snapshot in the store's entry for its resource. A later batch brings what changed. A query
+       * the host refuses rejects `ready` with the host's message, and a subscribe made after that
+       * refusal reads the query again under a `ready` of its own. A person who cannot read the
+       * query's node is refused with `PermissionDeniedError` naming it. One who loses `read` later
+       * ends the subscription, with that Error as the handle's `readError`. Refcounted: the query
+       * leaves the list when its last handle's `[Symbol.dispose]()` runs.
        */
       subscribeCurrent: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('current', query),
 
@@ -1649,7 +1468,7 @@ class MeshNodeResources {
     if (!entry) {
       entry = { call, query, queryHash, resourceIds: new Set(), refcount: 0, ready: pendingReady(), listeners: new Set() };
       this.#queryEntries.set(queryHash, entry);
-      this.#firstRead(entry);
+      this.#owe();
     }
     entry.refcount++;
     const e = entry;
@@ -1669,14 +1488,14 @@ class MeshNodeResources {
   }
 
   /**
-   * The `ready` a caller asking for a query now waits on. When the query's last first read was
-   * refused, the caller gets a `ready` of its own, and the query is read again unless a read is
-   * already under way. A handle handed out before the refusal keeps its rejection.
+   * The `ready` a caller asking for a query now waits on. When the batch that last read the query
+   * whole was refused, the caller gets a `ready` of its own, and a batch reads it again. A handle
+   * handed out before the refusal keeps its rejection.
    */
   #readyFor(entry: QueryEntry): Promise<void> {
     if (entry.refusal !== undefined && entry.ready.settled) {
       entry.ready = pendingReady();
-      if (!entry.read) this.#firstRead(entry);
+      this.#owe();
     }
     return entry.ready.promise;
   }
@@ -1838,6 +1657,13 @@ class MeshNodeResources {
     }
   }
 
+  /** The subscribes waiting on `key`, taken off the list for the caller to settle. */
+  #takePending(key: SubscribeKey): PendingSubscribe[] {
+    const attempts = this.#pendingSubscribes.get(key) ?? [];
+    this.#pendingSubscribes.delete(key);
+    return attempts;
+  }
+
   /** Count one more handle on `(rt, rid)`, creating the key's subscription state with the first. */
   #holdResource(resourceType: string, resourceId: string): void {
     const key = this.#key(resourceId);
@@ -1876,18 +1702,17 @@ class MeshNodeResources {
         disposed = true;
         onDispose?.();
         for (const cb of mine) access.listeners.delete(cb);
-        if (this.#resourceAccess.get(key) === access) this.#disposeSubscription(resourceType, resourceId);
+        if (this.#resourceAccess.get(key) === access) this.#disposeSubscription(resourceId);
       },
     };
   }
 
   /**
-   * Decrement the per-`(rt, rid)` handle refcount; on the last release, drop the
-   * local registry entry first (a reconnect mid-call can't resurrect it) then
-   * issue `Star.resources.unsubscribe`. Shared by handle `[Symbol.dispose]()` and the
-   * standalone `unsubscribe`.
+   * Decrement the per-`(rt, rid)` handle refcount; on the last release, take the resource off the
+   * list, and the next batch drops its row. A subscribe still waiting resolves `null`, since no
+   * handle holds it. Shared by handle `[Symbol.dispose]()` and the standalone `unsubscribe`.
    */
-  #disposeSubscription(resourceType: string, resourceId: string): void {
+  #disposeSubscription(resourceId: string): void {
     const key = this.#key(resourceId);
     const n = this.#subscribeRefcount.get(key) ?? 0;
     if (n > 1) {
@@ -1898,137 +1723,45 @@ class MeshNodeResources {
     this.#subscriptionRegistry.delete(key);
     this.#resourceAccess.delete(key);
     if (!this.#holdCount.has(key)) this.#held.delete(key);
-    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribe(resourceType, resourceId), this.#client.ctn<NebulaClient>().logRefusal('unsubscribe'));
+    for (const attempt of this.#takePending(key)) attempt.resolve(null);
+    this.#owe();
   }
 
   /**
-   * Decrement a query subscription's refcount; on the last release drop what it holds and issue
-   * `unsubscribeQuery`. Shared by the handle's `[Symbol.dispose]()`. An entry a denial ended is no
-   * longer held, so its handles release nothing, and a newer subscription to the query stays held.
+   * Decrement a query subscription's refcount; on the last release drop what it holds and take it
+   * off the list, and the next batch drops its row. Shared by the handle's `[Symbol.dispose]()`. An
+   * entry a denial ended is no longer held, so its handles release nothing, and a newer
+   * subscription to the query stays held.
    */
   #disposeQuerySubscription(entry: QueryEntry): void {
     const { queryHash } = entry;
     if (this.#queryEntries.get(queryHash) !== entry) return;
     if (entry.refcount > 1) { entry.refcount--; return; }
     this.#queryEntries.delete(queryHash);
-    if (entry.read) this.#holds.delete(entry.read);
-    entry.read = undefined;
-    entry.joining = undefined;
     this.#setResult(entry, new Set());
-    void this.#drain();
-    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(queryHash), this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
+    this.#owe();
   }
 
   /**
-   * Subscribe to one resource, and join its answer in a step, as a first read joins. Refuses
-   * synchronously, before any bookkeeping, an app's type the page holds no version for. Rejects with
-   * `PermissionDeniedError` for a resource its person cannot read, which ends the subscription, for a
-   * refused subscribe and for a stale version, and the registry entry goes, so a reconnect's
-   * catch-up does not name it. One still unanswered when the Client reconnects is sent again, since a
-   * frame sent as a socket closed may never have reached its host, and the first answer settles it.
+   * Subscribe to one resource by id: it joins the list, and the step of the first batch that names
+   * it settles the Promise with the copy the step left. A resource the tab already holds a copy of,
+   * with no subscribe waiting, resolves with that copy, which is as of the tab's moment. Rejects with
+   * `PermissionDeniedError` for a resource its person cannot read, which ends the subscription, and
+   * with the refusal of a batch refused as stale.
    */
   #subscribeResource(resourceType: string, resourceId: string): Promise<Snapshot | null> {
-    const version = this.#versionFor('subscribe', resourceType);
     const key = this.#key(resourceId);
+    const subscribed = this.#subscriptionRegistry.has(key);
     this.#subscriptionRegistry.set(key, { resourceType, resourceId });
+    const held = this.#held.get(key);
+    if (subscribed && held && !this.#pendingSubscribes.has(key)) return Promise.resolve(held);
     return new Promise((resolve, reject) => {
-      const attempt: PendingSubscribe = { resourceType, resourceId, version, resolve, reject, settled: false };
-      this.#pendingSubscribes.set(key, attempt);
-      this.#sendSubscribe(attempt);
-    });
-  }
-
-  /**
-   * Send `attempt`'s subscribe. Its answer waits in {@link #answers} for a step, which keeps it only
-   * where the step holds no later version and moves the tab's moment to the answer's where that is
-   * later, so the resource never shows a moment the tab's lists have not reached. The attempt stays
-   * pending until then, so a catch-up meanwhile does not name it.
-   */
-  #sendSubscribe(attempt: PendingSubscribe): void {
-    const { resourceType, resourceId, version } = attempt;
-    const key = this.#key(resourceId);
-    void this.#versioned(() => this.#hostCallAsync<SubscribeAnswer>(this.#client.ctn<ResourcesHostNode>().resources.subscribe(version, resourceType, resourceId), { timeoutMs: this.#subscribeTimeoutMs },
-    ), () => this.#subscriptionRegistry.has(key)).then((outcome) => {
-      if ('stale' in outcome) throw outcome.stale;
-      this.#answers.push({ attempt, answer: outcome.value });
-      void this.#drain();
-    }).catch((error: unknown) => {
-      if (attempt.settled) return;
-      // A disconnect ends the wait for its answer; the reconnect sends it again.
-      if (this.#client.connectionState !== 'connected') return;
-      attempt.settled = true;
-      if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
-      if (!this.#pendingSubscribes.has(key)) this.#subscriptionRegistry.delete(key);
-      attempt.reject(error);
+      this.#pendingSubscribes.set(key, [...(this.#pendingSubscribes.get(key) ?? []), { resolve, reject }]);
+      this.#owe();
     });
   }
 
   // ─── A live query's result ─────────────────────────────────────────
-
-  /**
-   * Read a query's whole result from the start, a page at a time, apart from the store, and then
-   * hold it. Every page is as of the moment the subscribe's first page names, and the tab holds
-   * every message that arrives meanwhile. After the last page the result waits to join until no
-   * other read or catch-up is under way; it then joins the store in one step with every held
-   * message, an entry already at a later version kept, and `ready` resolves. A read started while
-   * one runs replaces it, and the older read's pages are dropped.
-   */
-  #firstRead(entry: QueryEntry): void {
-    const read = {};
-    if (entry.read) this.#holds.delete(entry.read);
-    entry.read = read;
-    entry.joining = undefined;
-    this.#holds.add(read);
-    void (async () => {
-      try {
-        const joining = await this.#readQueryPages(entry, () => entry.read === read);
-        if (!joining) return;
-        entry.joining = joining;
-        entry.read = undefined;
-      } catch (error) {
-        if (entry.read !== read) return;
-        // A disconnect ends the wait for a page; the reconnect starts the read over.
-        if (this.#client.connectionState !== 'connected') return;
-        entry.read = undefined;
-        if (entry.ready.settled) { this.#refusedWhileReady(entry, error); return; }
-        log.warn('a query read was refused', { typeName: entry.query.typeName, nodeId: entry.query.nodeId, error });
-        entry.refusal = error;
-        entry.ready.settled = true;
-        entry.ready.reject(error);
-      } finally {
-        this.#holds.delete(read);
-        void this.#drain();
-      }
-    })();
-  }
-
-  /**
-   * Read a query's whole result from the start, a page at a time, each page as of the moment the
-   * first names, and subscribe it there. Resolves with the result to join, or the node that refused
-   * it, and with nothing once `stillWanted` says a newer read or a replaced catch-up took its place.
-   */
-  async #readQueryPages(entry: QueryEntry, stillWanted: () => boolean): Promise<NonNullable<QueryEntry['joining']> | undefined> {
-    log.debug('first read', { queryHash: entry.queryHash, typeName: entry.query.typeName, nodeId: entry.query.nodeId });
-    const version = this.#versionFor(READ_MEMBERS[entry.call].subscribe, entry.query.typeName);
-    const pages: QueryPage[] = [];
-    let cursor: string | undefined;
-    do {
-      const door = this.#client.ctn<ResourcesHostNode>().resources;
-      // The first page subscribes, and each later one reads on through the call's query member.
-      const outcome = await this.#versioned(() => this.#hostCallAsync<QueryPage>(cursor === undefined
-        ? door[READ_MEMBERS[entry.call].subscribe](version, entry.query)
-        : door[READ_MEMBERS[entry.call].query](version, entry.query, cursor), { timeoutMs: this.#subscribeTimeoutMs }));
-      if (!stillWanted()) return undefined;
-      if ('stale' in outcome) throw outcome.stale;
-      const page = outcome.value;
-      if (page.deniedNodes) return { deniedNodes: page.deniedNodes };
-      pages.push(page);
-      cursor = page.cursor;
-    } while (cursor);
-    const snapshots = new Map<string, Snapshot>();
-    for (const each of pages) for (const { resourceId, value, meta } of each.snapshots) snapshots.set(resourceId, { value, meta });
-    return { moment: pages[0]?.moment ?? '', snapshots };
-  }
 
   /**
    * A list whose `ready` has resolved, refused by its host when it asked again: it stops updating,
@@ -2046,13 +1779,11 @@ class MeshNodeResources {
    * End a query its person cannot read: it leaves the live queries, holds nothing, and keeps the
    * Error as its handles' `readError`. One whose `ready` has not settled rejects it. One already ready
    * hands back its listeners, to be told once every list in the step has moved, and keeps none.
-   * Nothing asks again: the page subscribes again once its person can read the node. Its callers
-   * never pass an entry mid-read.
+   * It leaves the list, so the next batch drops its row and no later batch names it: the page
+   * subscribes again once its person can read the node.
    */
   #endQuery(entry: QueryEntry, error: Error): Array<() => void> {
     this.#queryEntries.delete(entry.queryHash);
-    entry.joining = undefined;
-    entry.moment = undefined;
     entry.readError = error;
     this.#setResult(entry, new Set(), false);
     const listeners = [...entry.listeners];
@@ -2141,7 +1872,7 @@ class MeshNodeResources {
   /** The tree's nodes this tab holds, keyed by node id, or `undefined` until its query has read. */
   #treeNodes(): OrgNodes | undefined {
     const entry = this.#queryEntries.get(TREE_HASH);
-    if (!entry || entry.moment === undefined) return undefined;
+    if (!entry || !entry.answered) return undefined;
     const nodes: OrgNodes = {};
     for (const nodeId of entry.resourceIds) {
       const held = this.#held.get(this.#key(nodeId));
@@ -2150,579 +1881,356 @@ class MeshNodeResources {
     return nodes;
   }
 
+  // ─── Batches ──────────────────────────────────────────────────────
+
   /**
-   * Apply the messages that arrived, in order, each as one step, unless a read or a catch-up is under
-   * way, which holds them. A message that starts a catch-up is applied in no part, and it and every
-   * message behind it wait for that catch-up. A message that sends a query to read from the start
-   * starts that read, and the messages after it wait for it. The loop ends only on a hold, so
-   * {@link #catchUp} takes its hold at once, before its random wait: a message that stopped at the
-   * head with no hold would be planned again without end, and no timer would fire.
+   * Owe this host a batch, and start it once the task that asked has run, so the subscribes a view
+   * makes in one task go in one batch. A batch already running finishes first, and the batch owed
+   * then names the list as it stands.
    */
-  #drain(): Promise<void> {
-    return this.#step(async () => {
-      while (this.#holds.size === 0) {
-        const joining = [...this.#queryEntries.values()].filter((entry) => entry.joining);
-        if (joining.length === 0 && this.#messages.length === 0 && this.#answers.length === 0) return;
-        const step = this.#newStep();
-        if (joining.length > 0 || this.#answers.length > 0) {
-          // The first reads that finished, every message held while they ran and the subscribes
-          // answered meanwhile, as one step, so no list or resource joins at a moment another has
-          // not reached.
-          for (const entry of joining) this.#planJoin(step, entry);
-          await this.#planQueued(step, this.#messages.length);
-          this.#planAnswers(step);
-        } else {
-          await this.#planQueued(step, 1);
+  #owe(): void {
+    this.#batchOwed = true;
+    queueMicrotask(() => this.#startBatch());
+  }
+
+  /** Start the batch owed, unless one runs or the Client has no socket. Writes are held from here
+   *  until the batch's step. A batch with nothing to do is not sent: it would name no subscription
+   *  and read nothing once, at a host that holds no row of this tab's. */
+  #startBatch(): void {
+    if (this.#batchOwed && this.#stoppedWith) {
+      this.#batchOwed = false;
+      this.#refuseOwed(this.#stoppedWith);
+      return;
+    }
+    if (!this.#batchOwed || this.#batch || this.#client.connectionState !== 'connected') return;
+    this.#batchOwed = false;
+    const owed = [...this.#carried, this.#next];
+    this.#carried = [];
+    this.#next = newOwed();
+    if (!this.#hasWork(owed)) {
+      this.#holdWrites(false);
+      for (const o of owed) o.done.resolve(new Map());
+      return;
+    }
+    const batch: Batch = { owed };
+    this.#batch = batch;
+    this.#holdWrites(true);
+    void this.#runBatch(batch);
+  }
+
+  /** End a batch before its step: the next batch owes what it owed. */
+  #cutOff(batch: Batch): void {
+    this.#batch = undefined;
+    this.#carried.push(...batch.owed);
+    this.#batchOwed = true;
+  }
+
+  /** Whether a batch owing `owed` has anything to do: a subscription to name, a resource to read
+   *  once, or rows the host may hold. A query whose last read was refused is not named until a
+   *  subscribe asks for it again. */
+  #hasWork(owed: BatchOwed[]): boolean {
+    if (this.#mayHoldRows || this.#subscriptionRegistry.size > 0 || owed.some((o) => o.readOnce.size > 0)) return true;
+    for (const entry of this.#queryEntries.values()) if (entry.refusal === undefined || !entry.ready.settled) return true;
+    return false;
+  }
+
+  /**
+   * The list as it stands, in the shape a batch's first page sends. A query the tab holds no whole
+   * result of yet, or one asked for again after a refusal, is read whole, and so is a resource whose
+   * subscribe waits or whose copy the tab lacks. A query whose last read was refused is not named
+   * until a subscribe asks for it again. A resource read once for a stale write is named only where
+   * nothing else names it or holds it.
+   */
+  #listFor(batch: Batch): SentList {
+    const queries: SentList['queries'] = [];
+    for (const entry of this.#queryEntries.values()) {
+      if (entry.refusal !== undefined && entry.ready.settled) continue;
+      queries.push({ entry, whole: !entry.answered });
+    }
+    const byId: SentList['byId'] = [];
+    for (const [key, { resourceType, resourceId }] of this.#subscriptionRegistry) {
+      byId.push({ typeName: resourceType, resourceId, whole: this.#pendingSubscribes.has(key) || !this.#held.has(key) });
+    }
+    const named = new Set(byId.map((member) => member.resourceId));
+    const readOnce = new Set<string>();
+    for (const owed of batch.owed) {
+      for (const resourceId of owed.readOnce) {
+        if (!named.has(resourceId) && !this.#holdCount.has(this.#key(resourceId))) readOnce.add(resourceId);
+      }
+    }
+    return { queries, byId, readOnce: [...readOnce] };
+  }
+
+  /**
+   * Send one batch, page by page, and apply every page in one step after the last. Each page's call
+   * hands the host the cursor the page before it handed back. A page passes no `idempotent`, since
+   * an answer for a batch this tab no longer runs is dropped: a socket that dropped cut the batch
+   * off, and the new connection sends a batch of its own from the tab's moment.
+   */
+  async #runBatch(batch: Batch): Promise<void> {
+    const current = () => this.#batch === batch;
+    const sent = this.#listFor(batch);
+    const version = this.#version;
+    try {
+      const pages: SyncPage[] = [];
+      let request: SyncRequest = { ...(this.#moment === undefined ? {} : { moment: this.#moment }), subscriptions: subscriptionsOf(sent) };
+      for (;;) {
+        log.debug('sync', { page: pages.length + 1, subscriptions: request.subscriptions.length, moment: request.moment });
+        const outcome = await this.#versioned(() => this.#hostCallAsync<SyncPage>(
+          this.#client.ctn<ResourcesHostNode>().resources.sync(version, request), { timeoutMs: this.#subscribeTimeoutMs }));
+        if (!current()) return;
+        if ('stale' in outcome) { this.#endStale(batch, sent, outcome.stale); return; }
+        const page = outcome.value;
+        pages.push(page);
+        this.#mayHoldRows = true;
+        if (page.cursor === undefined) break;
+        // A later page names only what the first page admitted, each as the first page took it.
+        if (pages.length === 1) request = { ...request, subscriptions: subscriptionsOf(sent, page) };
+        request = { ...request, endMoment: pages[0]!.endMoment, cursor: page.cursor };
+      }
+      const resources: Record<string, SyncResourceEntry> = Object.assign({}, ...pages.map((page) => page.resources));
+      this.#applyBatch(sent, pages, resources);
+      this.#batch = undefined;
+      this.#batchFailures = 0;
+      this.#holdWrites(false);
+      const answers = readOnceAnswers(resources, sent.readOnce);
+      for (const owed of batch.owed) owed.done.resolve(answers);
+      // A message that arrived while the batch ran, of a moment later than the batch's end, owes one more.
+      if (this.#latestHeard !== undefined && (this.#moment === undefined || this.#latestHeard > this.#moment)) this.#batchOwed = true;
+      this.#latestHeard = undefined;
+      this.#startBatch();
+    } catch (error) {
+      // A disconnect cut the batch off before its wait could end, so the batch is no longer current.
+      if (!current()) return;
+      // A timeout may have run on the host. A refusal of the call refuses each subscription the
+      // batch added, as a stale version does, and the rest go again. A refusal that leaves nothing
+      // to send is no failure: each subscription it ended has its answer.
+      const retryable = (error as { retryable?: unknown } | undefined)?.retryable === true;
+      if (retryable) this.#mayHoldRows = true;
+      else this.#refuseAdded(sent, error instanceof Error ? error : new Error(String(error)));
+      this.#cutOff(batch);
+      if (!retryable && !this.#hasWork([...this.#carried, this.#next])) {
+        this.#startBatch();
+        return;
+      }
+      this.#batchFailures++;
+      if (this.#batchFailures >= BATCH_FAILURE_LIMIT) {
+        log.warn('batches keep failing, so the Client stops', { error, failures: this.#batchFailures });
+        // The stop ends the batches owed and the writes they hold, through `onStopped`.
+        this.#stopClient(new OutOfSyncError(`${BATCH_FAILURE_LIMIT} batches in a row failed, so this page stopped. Load it again.`));
+        return;
+      }
+      log.warn('a batch failed, so it is sent again', { error, failures: this.#batchFailures });
+      this.#startBatch();
+    }
+  }
+
+  /**
+   * A batch whose call was refused as stale: its host's version is not the page's (ADR-024), which
+   * {@link #handleStale} already decided. The batch applies nothing. A `checking` answer past its
+   * retries that names the page's own version sends nothing more: the host runs that version's hook,
+   * and the close after the install starts the batch that fills the list. Any other rejects the
+   * `ready` of each subscription the batch added, which is the stale signal, and a held
+   * subscription keeps what the tab holds.
+   */
+  #endStale(batch: Batch, sent: SentList, stale: OntologyStaleError): void {
+    this.#batch = undefined;
+    for (const owed of batch.owed) owed.done.reject(stale);
+    this.#holdWrites(false);
+    if (stale.checking && stale.currentVersion === this.#ontologyVersion) return;
+    this.#refuseAdded(sent, stale);
+  }
+
+  /** Reject what every batch owed and each subscription still waiting for its first answer, as a
+   *  stop does: no batch will bring them. */
+  #refuseOwed(refusal: Error): void {
+    const owed = [...this.#carried, this.#next];
+    this.#carried = [];
+    this.#next = newOwed();
+    for (const each of owed) each.done.reject(refusal);
+    this.#refuseWaiting(refusal);
+  }
+
+  /** Reject the `ready` of each subscription still waiting for its first answer, as a stop does:
+   *  no batch will bring one. */
+  #refuseWaiting(refusal: Error): void {
+    for (const entry of this.#queryEntries.values()) {
+      if (entry.ready.settled) continue;
+      entry.refusal = refusal;
+      entry.ready.settled = true;
+      entry.ready.reject(refusal);
+    }
+    for (const [key, { resourceType, resourceId }] of [...this.#subscriptionRegistry]) {
+      if (this.#pendingSubscribes.has(key)) this.#endResource(resourceType, resourceId, refusal);
+    }
+  }
+
+  /**
+   * Reject the `ready` of each subscription a refused batch added, which no later batch names
+   * until a subscribe asks again. A held subscription keeps what the tab holds.
+   */
+  #refuseAdded(sent: SentList, refusal: Error): void {
+    for (const { entry, whole } of sent.queries) {
+      if (!whole || this.#queryEntries.get(entry.queryHash) !== entry || entry.ready.settled) continue;
+      entry.refusal = refusal;
+      entry.ready.settled = true;
+      entry.ready.reject(refusal);
+    }
+    for (const { typeName, resourceId } of sent.byId) {
+      if (this.#pendingSubscribes.has(this.#key(resourceId))) this.#endResource(typeName, resourceId, refusal);
+    }
+  }
+
+  /**
+   * Make every change a batch's pages bring, at once. Each list's listeners are told only after
+   * every list has its new result, so a listener reading two lists never sees one moved and the
+   * other not. A subscription the tab let go or replaced while the batch ran is passed over, and
+   * the batch its change owed drops or reads it.
+   */
+  #applyBatch(sent: SentList, pages: SyncPage[], resources: Record<string, SyncResourceEntry>): void {
+    const queries = gatherQueries(pages);
+    const byIdSent = new Set(sent.byId.map((member) => member.resourceId));
+    const readOnce = new Set(sent.readOnce);
+
+    // Each resource subscribed by id, through the Client's own path for a resource update, the one
+    // every update takes, naming this mesh node so the update comes back here.
+    for (const { typeName, resourceId, whole } of sent.byId) {
+      const key = this.#key(resourceId);
+      if (!this.#subscriptionRegistry.has(key)) continue;
+      const answer = resources[resourceId];
+      if (answer !== undefined) {
+        if ('refused' in answer) { this.#endResource(typeName, resourceId, answer.refused); continue; }
+        if ('deniedNodes' in answer) { this.#client.applyResourceUpdate(typeName, resourceId, { deniedNodes: answer.deniedNodes }, this.#keyNode); continue; }
+        const update = 'patch' in answer ? this.#patchedCopy(resourceId, answer) : answer.snapshot;
+        // An id names one resource, whatever type the subscribe named, and a batch names no type, so
+        // a subscribe naming another type than the one stored is refused here. The refusal is the
+        // caller's bad argument, so it files nothing in the store, and the batch it owes drops the row.
+        if (update && update.meta.typeName !== typeName) {
+          const refused = new InvalidArgumentError(`Resource type mismatch: '${resourceId}' is type '${update.meta.typeName}', requested '${typeName}'`);
+          this.#endResource(typeName, resourceId, refused, { file: false });
+          this.#owe();
+          continue;
         }
-        this.#applyStep(step);
+        if (update !== undefined) this.#client.applyResourceUpdate(typeName, resourceId, update, this.#keyNode);
       }
-    }).catch((error: unknown) => { log.warn('a step could not be applied', { error }); });
-  }
-
-  /** Run `work` after every step already queued, and before any queued after it. */
-  #step(work: () => Promise<void> | void): Promise<void> {
-    const run = this.#steps.then(work);
-    this.#steps = run.catch(() => {});
-    return run;
-  }
-
-  #newStep(): Step {
-    return {
-      latest: new Map(this.#held), snapshots: [], results: new Map(), denials: new Map(), readAgain: new Set(),
-      missed: new Set(), momentsOnly: new Set(), refused: new Map(), resources: new Map(), deniedAt: new Map(), joined: new Set(), answered: [],
-    };
-  }
-
-  /** Move `step`'s moment to `moment` where that is later. */
-  #moveMoment(step: Step, moment: string): void {
-    if (step.moment === undefined || moment > step.moment) step.moment = moment;
-  }
-
-  /**
-   * A resource subscribed by id in `step`: kept only where the step holds no later version of it.
-   * The version a list's patch in the same step brought is kept too, so the update reaches the
-   * Client's path for a resource by id, which every update takes.
-   */
-  #planResource(step: Step, typeName: string, resourceId: string, snapshot: Snapshot): void {
-    const key = this.#key(resourceId);
-    const held = step.latest.get(key);
-    if (held && held.meta.validFrom > snapshot.meta.validFrom) return;
-    step.latest.set(key, snapshot);
-    step.resources.set(resourceId, { typeName, update: snapshot });
-  }
-
-  /**
-   * Each subscribe by id answered since the last step, in `step`, planned after the step's messages
-   * so a later version one brought is kept. A snapshot is kept where the step holds no later
-   * version, and `null` where the step holds no version from after the answer's moment. A message
-   * from after the answer's moment that took the tab's read away keeps its denial.
-   */
-  #planAnswers(step: Step): void {
-    for (const join of this.#answers.splice(0)) {
-      const { attempt: { resourceType, resourceId }, answer } = join;
-      step.answered.push(join);
-      if ('deniedNodes' in answer) {
-        step.resources.set(resourceId, { typeName: resourceType, update: { deniedNodes: answer.deniedNodes } });
-        continue;
-      }
-      const deniedAt = step.deniedAt.get(resourceId);
-      if (deniedAt !== undefined && (answer.moment === undefined || deniedAt > answer.moment)) continue;
-      if (answer.moment !== undefined) this.#moveMoment(step, answer.moment);
-      if (answer.snapshot) { this.#planResource(step, resourceType, resourceId, answer.snapshot); continue; }
-      const held = step.latest.get(this.#key(resourceId));
-      if (held && (answer.moment === undefined || held.meta.validFrom > answer.moment)) continue;
-      step.resources.set(resourceId, { typeName: resourceType, update: null });
+      // A subscribe resolves with the copy the step left, the whole read the batch brought.
+      if (!whole) continue;
+      for (const attempt of this.#takePending(key)) attempt.resolve(this.#held.get(key) ?? null);
     }
-  }
 
-  /** Whether `entry` has already been sent elsewhere in `step`, so a later push for it is not applied. */
-  #settledIn(step: Step, entry: QueryEntry): boolean {
-    return step.denials.has(entry) || step.refused.has(entry) || step.readAgain.has(entry) || step.missed.has(entry) || step.momentsOnly.has(entry);
-  }
-
-  /** A finished first read in `step`: its snapshots, each kept only where no later version is held. */
-  #planJoin(step: Step, entry: QueryEntry): void {
-    const joining = entry.joining!;
-    entry.joining = undefined;
-    if (!('deniedNodes' in joining)) step.joined.add(entry);
-    this.#planRead(step, entry, joining);
-  }
-
-  /** A whole read of `entry` in `step`, a first read's or a catch-up's: its snapshots, each kept only
-   *  where no later version is held, or the node that refused it. */
-  #planRead(step: Step, entry: QueryEntry, read: NonNullable<QueryEntry['joining']>): void {
-    if ('deniedNodes' in read) { step.results.delete(entry); step.denials.set(entry, read.deniedNodes); return; }
-    for (const [resourceId, snapshot] of read.snapshots) {
-      const held = step.latest.get(this.#key(resourceId));
-      if (held && held.meta.validFrom >= snapshot.meta.validFrom) continue;
-      step.latest.set(this.#key(resourceId), snapshot);
-      step.snapshots.push([entry.query.typeName, resourceId, snapshot]);
+    // Each resource a held query took in, or changed in place, with its new version.
+    for (const [resourceId, answer] of Object.entries(resources)) {
+      if (byIdSent.has(resourceId) || readOnce.has(resourceId) || 'refused' in answer || 'deniedNodes' in answer) continue;
+      const snapshot = 'patch' in answer ? this.#patchedCopy(resourceId, answer) : answer.snapshot;
+      if (snapshot) this.#hold(snapshot.meta.typeName, resourceId, snapshot);
     }
-    step.results.set(entry, { moment: read.moment, ids: new Set(read.snapshots.keys()) });
-    this.#moveMoment(step, read.moment);
-  }
 
-  /**
-   * Plan up to `count` queued messages in `step`, in the order they arrived. The first that starts a
-   * catch-up stays at the head of the queue, with every message behind it, until that catch-up's
-   * step plans them.
-   */
-  async #planQueued(step: Step, count: number): Promise<void> {
-    for (let i = 0; i < count && this.#messages.length > 0; i++) {
-      if (!(await this.#planMessage(step, this.#messages[0]!))) return;
-      this.#messages.shift();
-    }
-  }
-
-  /**
-   * Whether `message` starts a catch-up in `step`, judged against the result and moment the step has
-   * brought each query to so far: a push after a lost one, or one carrying a query's moment alone,
-   * which every tab of the query got. Each such query is marked, so the step starts the catch-up.
-   */
-  #startsCatchUp(step: Step, message: PushMessage): boolean {
-    let starts = false;
-    for (const [queryHash, push] of Object.entries(message.pushes)) {
-      const entry = this.#queryEntries.get(queryHash);
-      if (!entry || this.#settledIn(step, entry) || 'deniedNodes' in push) continue;
-      const moment = step.results.get(entry)?.moment ?? entry.moment;
-      if (moment === undefined || message.moment <= moment) continue;
-      if (push.previousMoment > moment) { step.missed.add(entry); starts = true; }
-      else if (!('patch' in push)) { step.momentsOnly.add(entry); starts = true; }
-    }
-    return starts;
-  }
-
-  /**
-   * One message in `step`, each entry against the result and moment the step has brought it to so
-   * far. A message that starts a catch-up ({@link #startsCatchUp}) is planned in no part, and
-   * answers `false`. An entry for a query this tab holds no moment for reads that query from the
-   * start.
-   */
-  async #planMessage(step: Step, message: PushMessage): Promise<boolean> {
-    if (this.#startsCatchUp(step, message)) return false;
-    for (const [queryHash, push] of Object.entries(message.pushes)) {
-      const entry = this.#queryEntries.get(queryHash);
-      if (!entry || this.#settledIn(step, entry)) continue;
-      if ('deniedNodes' in push) { step.results.delete(entry); step.denials.set(entry, push.deniedNodes); continue; }
-      const moment = step.results.get(entry)?.moment ?? entry.moment;
-      if (moment === undefined) { step.readAgain.add(entry); continue; }
-      // A later push with moments alone stopped the message at #startsCatchUp; this narrows the type.
-      if (message.moment <= moment || !('patch' in push)) continue;
-      await this.#planPatch(step, entry, message.moment, push.patch, push.previousValidFrom);
-    }
-    for (const [resourceId, update] of Object.entries(message.resources)) {
-      if ('deniedNodes' in update && !('meta' in update)) {
-        step.resources.set(resourceId, { typeName: update.typeName, update: { deniedNodes: update.deniedNodes } });
-        step.deniedAt.set(resourceId, message.moment);
-      } else {
-        const snapshot = update as Snapshot;
-        this.#planResource(step, snapshot.meta.typeName, resourceId, snapshot);
-      }
-    }
-    this.#moveMoment(step, message.moment);
-    return true;
-  }
-
-  /**
-   * One query's patch in `step`: each resource that entered, changed or left, reading a resource
-   * whole where its patch was cut from a version the tab does not hold. A read refused sends the
-   * query to read from the start.
-   */
-  async #planPatch(
-    step: Step, entry: QueryEntry, moment: string, patch: Record<string, Snapshot | MergePatch[] | null>,
-    previousValidFrom: Record<string, string> | undefined,
-  ): Promise<void> {
-    const ids = new Set(step.results.get(entry)?.ids ?? entry.resourceIds);
-    for (const [resourceId, change] of Object.entries(patch)) {
-      if (change === null) { ids.delete(resourceId); continue; }
-      const now = await this.#resolveChange(entry.query.typeName, resourceId, change, previousValidFrom?.[resourceId], moment, step.latest);
-      if (now === 'read again') { step.results.delete(entry); step.readAgain.add(entry); return; }
-      if (now === null) { ids.delete(resourceId); continue; }
-      ids.add(resourceId);
-      if (now !== 'have') { step.latest.set(this.#key(resourceId), now); step.snapshots.push([entry.query.typeName, resourceId, now]); }
-    }
-    step.results.set(entry, { moment, ids });
-  }
-
-  /**
-   * Make every change `step` worked out, at once, then start what it sent elsewhere. Each list's
-   * listeners are told only after every list has its new result, so a listener reading two lists
-   * never sees one moved and the other not.
-   */
-  #applyStep(step: Step): void {
     const current = (entry: QueryEntry) => this.#queryEntries.get(entry.queryHash) === entry;
     const changed = new Set<QueryEntry>();
-    for (const [typeName, resourceId, snapshot] of step.snapshots) this.#hold(typeName, resourceId, snapshot);
-    for (const [entry, { moment, ids }] of step.results) {
+    const joined: QueryEntry[] = [];
+    const ended: Array<() => void> = [];
+    for (const { entry, whole } of sent.queries) {
       if (!current(entry)) continue;
-      entry.moment = moment;
+      const answer = queries.get(entry.queryHash);
+      if (answer?.deniedNodes) { ended.push(...this.#endQuery(entry, deniedError(answer.deniedNodes))); continue; }
+      if (answer?.refused) {
+        // One held refuses as it stops, and leaves the list. One added keeps a refusal its next
+        // subscribe asks again after, and is named in no batch till then.
+        if (entry.answered) {
+          this.#refusedWhileReady(entry, answer.refused);
+          ended.push(...this.#endQuery(entry, answer.refused));
+        } else if (!entry.ready.settled) {
+          entry.refusal = answer.refused;
+          entry.ready.settled = true;
+          entry.ready.reject(answer.refused);
+        }
+        continue;
+      }
+      let ids: Set<string>;
+      if (whole || answer?.readWhole) {
+        ids = new Set();
+        for (const { resourceId, ...snapshot } of answer?.snapshots ?? []) {
+          this.#hold(entry.query.typeName, resourceId, snapshot);
+          ids.add(resourceId);
+        }
+      } else {
+        // A list the batch moved nothing in, and whose resources it brought no change to, is left
+        // alone, and its listeners hear nothing.
+        if (!answer?.left.size && !answer?.entered.size && ![...entry.resourceIds].some((id) => resources[id] !== undefined)) continue;
+        ids = new Set(entry.resourceIds);
+        for (const id of answer?.left ?? []) ids.delete(id);
+        for (const id of answer?.entered ?? []) ids.add(id);
+      }
       this.#setResult(entry, ids, false);
       changed.add(entry);
+      if (whole) joined.push(entry);
     }
-    const ended: Array<() => void> = [];
-    for (const [entry, deniedNodes] of step.denials) {
-      if (!current(entry)) continue;
-      ended.push(...this.#endQuery(entry, deniedError(deniedNodes)));
-    }
-    // A query its host refused ends with the Error, and its row goes, so no later catch-up names it.
-    for (const [entry, error] of step.refused) {
-      if (!current(entry)) continue;
-      if (entry.ready.settled) this.#refusedWhileReady(entry, error);
-      ended.push(...this.#endQuery(entry, error));
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(entry.queryHash),
-        this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
+    for (const entry of joined) {
+      entry.answered = true;
+      entry.refusal = undefined;
+      if (entry.ready.settled) continue;
+      entry.ready.settled = true;
+      entry.ready.resolve();
     }
     for (const cb of [...[...changed].flatMap((entry) => [...entry.listeners]), ...ended]) {
       try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
-    // Through the Client's own path for a resource update, the one every update takes, naming this
-    // mesh node so the update comes back here. A resource its host refused ends as a denied one
-    // does, and its row goes.
-    for (const [resourceId, { typeName, update }] of step.resources) {
-      if (update !== null && 'refused' in update) {
-        if (!this.#subscriptionRegistry.has(this.#key(resourceId))) continue;
-        this.#endResource(typeName, resourceId, update.refused);
-        this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribe(typeName, resourceId), this.#client.ctn<NebulaClient>().logRefusal('unsubscribe'));
-        continue;
-      }
-      this.#client.applyResourceUpdate(typeName, resourceId, update, this.#keyNode);
-    }
-    // A subscribe resolves with the copy the step left, its answer or a later version. A denied one
-    // was rejected as its denial ended the subscription.
-    for (const { attempt, answer } of step.answered) {
-      if (attempt.settled) continue;
-      attempt.settled = true;
-      const key = this.#key(attempt.resourceId);
-      if (this.#pendingSubscribes.get(key) === attempt) this.#pendingSubscribes.delete(key);
-      if ('deniedNodes' in answer) attempt.reject(deniedError(answer.deniedNodes));
-      else attempt.resolve(this.#held.get(key) ?? answer.snapshot);
-    }
-    // The tab's moment moves only where nothing in the step was left behind its moment.
-    if (step.moment !== undefined && step.missed.size === 0 && step.momentsOnly.size === 0 && step.readAgain.size === 0
-      && (this.#moment === undefined || step.moment > this.#moment)) {
-      this.#moment = step.moment;
-    }
-    for (const entry of step.readAgain) if (current(entry)) this.#firstRead(entry);
-    // A gap or a moment alone catches up the whole tab, so nothing it holds is left at an older moment.
-    const behind = [...step.missed, ...step.momentsOnly].filter(current);
-    if (behind.length > 0) this.#catchUp(behind, step.missed.size === 0, { everything: true });
-    for (const entry of step.joined) {
-      if (entry.read) continue;
-      // A query whose first read was refused as stale holds a whole result once a later read joins.
-      entry.answered = true;
-      if (entry.ready.settled) continue;
-      entry.ready.settled = true;
-      entry.ready.resolve();
-      entry.refusal = undefined;
-    }
-    // The tree's patch and the lists' patches were applied above as one step, so a list the tree
-    // now shuts its person out of is ended on the tree as the step leaves it.
+    const endMoment = pages[0]?.endMoment;
+    if (endMoment !== undefined && (this.#moment === undefined || endMoment > this.#moment)) this.#moment = endMoment;
+    // The tree and the lists moved in one step, so a list the tree now shuts its person out of is
+    // ended on the tree as the step left it.
     for (const entry of changed) if (entry.query.typeName === ORG_NODE_TYPE) { this.#endQueriesTheTreeShutsOut(); break; }
   }
 
-  /** Run `work` after a random wait up to {@link SHARED_CAUSE_SPREAD_MS}, holding every message
-   *  meanwhile when `hold`. */
-  #afterSpread(work: () => void, hold: boolean): void {
-    const wait = this.#random() * SHARED_CAUSE_SPREAD_MS;
-    if (wait <= 0) { work(); return; }
-    const token = {};
-    if (hold) this.#holds.add(token);
-    setTimeout(() => {
-      try {
-        work();
-      } finally {
-        if (hold) {
-          this.#holds.delete(token);
-          void this.#drain();
-        }
-      }
-    }, wait);
+  /** The tab's copy of a resource with a batch's patch applied, or nothing when the copy is not the
+   *  version the patch was cut from. */
+  #patchedCopy(resourceId: string, answer: { patch: MergePatch[]; previousValidFrom: string }): Snapshot | undefined {
+    const base = this.#held.get(this.#key(resourceId));
+    if (!base || base.meta.validFrom !== answer.previousValidFrom) {
+      log.warn('a batch patched a version the tab did not hold', { resourceId, held: base?.meta.validFrom, cutFrom: answer.previousValidFrom });
+      return undefined;
+    }
+    return patched(base, answer.patch);
   }
 
   /**
-   * Hold this mesh node's writes while a catch-up runs or a restore waits to send one, from its
-   * random wait to its step, and lift the hold once neither does. A write already sent waits for its
-   * answer. `decide` has the engine decide each write it kept from where the tab now is, which only
-   * a catch-up whose step was applied may ask: the tab is then at that catch-up's moment.
+   * Hold this mesh node's writes from a batch's send until its step. A write already sent waits for
+   * its answer. Each write the hold kept is sent once the step is applied, and its host decides it.
    */
-  #holdWritesWhileCatchingUp(decide = false): void {
-    const hold = this.#catchUpRun !== undefined || this.#restoreWaiting;
+  #holdWrites(hold: boolean): void {
     if (hold === this.#writesHeld) return;
     this.#writesHeld = hold;
     if (hold) this.#engine.holdWrites();
-    else this.#engine.releaseWrites(decide ? (members) => this.#decideHeld(members) : undefined);
-  }
-
-  /**
-   * A transaction the hold kept, decided as its host would answer it, or nothing to send it. The
-   * tab decides one only when it holds the resource of every op, by a query or by id, no op is a
-   * create, and some op's resource is at a later version than the op names. Each such op is a
-   * conflict, `deleted` where the copy is a tombstone and the op no undelete, and every other op
-   * `sibling-refused`. Each carries the tab's moment as its `latestMoment`, since the tab holds
-   * every op's resource as of it.
-   */
-  #decideHeld(members: HeldMember[]): ServerResourceResult[] | undefined {
-    const moment = this.#moment;
-    if (moment === undefined) return undefined;
-    const copies: Array<{ copy: Snapshot; named: string; undelete: boolean }> = [];
-    for (const member of members) {
-      const op = member.op as EngineOp | undefined;
-      if (op?.op === 'create') return undefined;
-      const copy = this.#copyOf(member.rid);
-      if (!copy) return undefined;
-      copies.push({ copy, named: (op && op.ifUnchangedSince) ?? member.ifUnchangedSince, undelete: op?.op === 'undelete' });
-    }
-    if (!copies.some(({ copy, named }) => copy.meta.validFrom > named)) return undefined;
-    log.debug('a held write is decided in the tab', { resources: members.map((m) => m.rid), moment });
-    return copies.map(({ copy, named, undelete }): ServerResourceResult => {
-      if (copy.meta.validFrom <= named) return { result: 'sibling-refused', latestMoment: moment };
-      // The host answers an undelete of a resource changed since its tombstone as a conflict.
-      return { result: copy.meta.deleted === true && !undelete ? 'deleted' : 'conflict', latestMoment: moment };
-    });
-  }
-
-  /**
-   * Bring the tab forward from the moments it holds, holding every message until the catch-up's
-   * step is applied. One request names each query with the moment it holds, each resource
-   * subscribed by id with the version {@link #held} keeps, and each refused resource the tab reads
-   * once. A page that carries `hasMore` is followed by one naming each query from the moment the
-   * pages so far brought it to. Every page is applied in one step after the last, with each query
-   * the host answered `readWhole` read whole first. Members named while a run waits to start join
-   * it, and a run already asking is replaced by one that carries its members and its waiters.
-   * `spread` waits a random while first, for a cause every tab shares. Answers the run's outcome,
-   * which settles once the step is applied.
-   */
-  #catchUp(entries: Iterable<QueryEntry>, spread: boolean, more?: { everything?: boolean; readOnce?: ReadOnceMember[] }): CatchUpOutcome {
-    const current = this.#catchUpRun;
-    if (current && !current.started) {
-      for (const entry of entries) current.entries.add(entry);
-      if (more?.everything) current.everything = true;
-      for (const member of more?.readOnce ?? []) current.readOnce.set(member.resourceId, member);
-      return current.outcome;
-    }
-    const run: CatchUpRun = {
-      entries: new Set<QueryEntry>([...(current?.entries ?? []), ...entries]),
-      everything: (current?.everything ?? false) || (more?.everything ?? false),
-      readOnce: new Map([...(current?.readOnce ?? []), ...(more?.readOnce ?? []).map((m) => [m.resourceId, m] as const)]),
-      started: false,
-      outcome: current?.outcome ?? { done: newWait<void>(), readOnce: new Map() },
-    };
-    if (current) this.#holds.delete(current);
-    this.#catchUpRun = run;
-    this.#holds.add(run);
-    this.#holdWritesWhileCatchingUp();
-    void this.#runCatchUp(run, spread);
-    return run.outcome;
-  }
-
-  async #runCatchUp(run: CatchUpRun, spread: boolean): Promise<void> {
-    // A run whose page a disconnect cut off keeps its hold and its waiters, and the reconnect
-    // replaces it.
-    let keep = false;
-    // Whether its step was applied, so the writes it held can be decided from where it left the tab.
-    let applied = false;
-    try {
-      const wait = spread ? this.#random() * SHARED_CAUSE_SPREAD_MS : 0;
-      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-      if (this.#catchUpRun !== run) return;
-      run.started = true;
-      const version = this.#version;
-      let asked: QueryEntry[] = [];
-      let byId: CaughtUpResource[] = [];
-      let readOnce: ReadOnceMember[] = [];
-      // Built as a step, so each moment is read after any step already changing it has finished.
-      await this.#step(() => {
-        asked = (run.everything ? [...this.#queryEntries.values()] : [...run.entries]).filter((entry) =>
-          this.#queryEntries.get(entry.queryHash) === entry && !entry.read && !entry.joining && entry.moment !== undefined);
-        byId = [...this.#subscriptionRegistry]
-          .filter(([key]) => !this.#pendingSubscribes.has(key))
-          .map(([key, { resourceType, resourceId }]) => {
-            const held = this.#held.get(key);
-            return { typeName: resourceType, resourceId, base: held && !this.#ownCommits.has(held) ? held : undefined };
-          });
-        const named = new Set(byId.map((member) => member.resourceId));
-        readOnce = [...run.readOnce.values()].filter((member) => !named.has(member.resourceId) && !this.#holdCount.has(this.#key(member.resourceId)));
-      });
-      if (this.#catchUpRun !== run) return;
-      // Each query's moment as the pages so far brought it; a query answered otherwise than by a
-      // patch is named on no later page.
-      const moments = new Map(asked.map((entry) => [entry, entry.moment!] as const));
-      const wholes = new Set<QueryEntry>();
-      const pages: CatchUpPage[] = [];
-      for (let page = 1; moments.size + byId.length + readOnce.length > 0; page++) {
-        const requests: CatchUpRequest[] = [
-          ...[...moments].map(([entry, moment]) => ({ query: storedFormOf(entry.call, entry.query), moment })),
-          ...byId.map(({ resourceId, base }) => (base ? { resourceId, validFrom: base.meta.validFrom } : { resourceId })),
-          ...readOnce.map(({ resourceId, validFrom }) => (validFrom === undefined
-            ? { resourceId, readOnce: true as const } : { resourceId, validFrom, readOnce: true as const })),
-        ];
-        log.debug('catch up', {
-          queries: [...moments.keys()].map((entry) => entry.queryHash), resources: byId.map((m) => m.resourceId),
-          readOnce: readOnce.map((m) => m.resourceId), page,
-        });
-        const outcome = await this.#versioned(() => this.#hostCallAsync<CatchUpPage>(this.#client.ctn<ResourcesHostNode>().resources.catchUp(version, requests), { timeoutMs: this.#subscribeTimeoutMs }));
-        // A page answered after its run was replaced is dropped, since the replacement asks for
-        // every member this run named.
-        if (this.#catchUpRun !== run) return;
-        if ('stale' in outcome) throw outcome.stale;
-        pages.push(outcome.value);
-        for (const [entry] of moments) {
-          const answer = outcome.value.queries[entry.queryHash];
-          if (!answer) continue;
-          if ('patch' in answer) { moments.set(entry, outcome.value.moment); continue; }
-          if ('readWhole' in answer) wholes.add(entry);
-          moments.delete(entry);
-        }
-        if (!outcome.value.hasMore) break;
-      }
-      // A query the host cannot answer from its moment is read whole, and the read joins the step.
-      const reads = new Map<QueryEntry, NonNullable<QueryEntry['joining']>>();
-      for (const entry of wholes) {
-        if (this.#queryEntries.get(entry.queryHash) !== entry || entry.read) continue;
-        log.debug('read whole', { queryHash: entry.queryHash });
-        const read = await this.#readQueryPages(entry, () => this.#catchUpRun === run);
-        if (!read) return;
-        reads.set(entry, read);
-      }
-      const last = pages.at(-1);
-      await this.#step(async () => {
-        const step = this.#newStep();
-        for (const page of pages) await this.#planCatchUp(step, page, asked);
-        for (const [entry, read] of reads) {
-          if (this.#queryEntries.get(entry.queryHash) !== entry || entry.read || entry.joining) continue;
-          this.#planRead(step, entry, read);
-        }
-        if (last) {
-          this.#planCaughtUpResources(step, last.resources ?? {}, byId);
-          for (const { resourceId } of readOnce) {
-            const answer = last.resources?.[resourceId];
-            if (answer && 'snapshot' in answer) run.outcome.readOnce.set(resourceId, answer.snapshot);
-            else if (answer && 'deniedNodes' in answer) run.outcome.readOnce.set(resourceId, { deniedNodes: answer.deniedNodes });
-          }
-          this.#moveMoment(step, last.moment);
-        }
-        // The first reads that finished meanwhile, every message put off and the subscribes answered
-        // meanwhile join this step, unless another read or wait still holds them.
-        if ([...this.#holds].every((hold) => hold === run)) {
-          for (const entry of this.#queryEntries.values()) if (entry.joining) this.#planJoin(step, entry);
-          await this.#planQueued(step, this.#messages.length);
-          this.#planAnswers(step);
-        }
-        this.#applyStep(step);
-      });
-      // A run replaced while its step was worked out leaves its waiters to the run that replaced it.
-      if (this.#catchUpRun !== run) return;
-      this.#catchUpRun = undefined;
-      applied = true;
-      this.#catchUpFailures = 0;
-      run.outcome.done.resolve();
-    } catch (error) {
-      if (this.#catchUpRun !== run) return;
-      // A wait a disconnect ended is no failure: the reconnect replaces the run.
-      if (this.#client.connectionState !== 'connected') { keep = true; return; }
-      // A stale ontology went to the stale handler, which decided whether the page reloads.
-      if (isOntologyStaleError(error)) {
-        this.#catchUpRun = undefined;
-        run.outcome.done.reject(error);
-        return;
-      }
-      this.#catchUpFailures++;
-      if (this.#catchUpFailures >= CATCH_UP_FAILURE_LIMIT) {
-        log.warn('catch-ups keep failing, so the Client stops', { error, failures: this.#catchUpFailures });
-        // The stop ends this run, its waiters and the writes it holds, through `onStopped`.
-        this.#stopClient(new OutOfSyncError(`${CATCH_UP_FAILURE_LIMIT} catch-ups in a row failed, so this page stopped. Load it again.`));
-        return;
-      }
-      // Nothing goes on past a failed catch-up: the same run goes again after the random wait,
-      // keeping its hold and its waiters, and a cause that arrives meanwhile joins it.
-      log.warn('a catch-up failed, so it is tried again', { error, failures: this.#catchUpFailures });
-      keep = true;
-      run.started = false;
-      void this.#runCatchUp(run, true);
-    } finally {
-      if (!keep) this.#holds.delete(run);
-      this.#holdWritesWhileCatchingUp(applied);
-      void this.#drain();
-    }
-  }
-
-  /**
-   * One catch-up page in `step`, as {@link #planMessage} plans a message. A query denied or refused
-   * ends, one answered `readWhole` is planned with its read, and one ended, reading or waiting to
-   * join since the request is left as it is.
-   */
-  async #planCatchUp(step: Step, page: CatchUpPage, asked: QueryEntry[]): Promise<void> {
-    for (const entry of asked) {
-      const answer = page.queries[entry.queryHash];
-      if (!answer || entry.read || entry.joining || this.#queryEntries.get(entry.queryHash) !== entry || this.#settledIn(step, entry)) continue;
-      if ('deniedNodes' in answer) { step.results.delete(entry); step.denials.set(entry, answer.deniedNodes); continue; }
-      if ('refused' in answer) { step.results.delete(entry); step.refused.set(entry, answer.refused); continue; }
-      if ('readWhole' in answer) continue;
-      const moment = step.results.get(entry)?.moment ?? entry.moment;
-      if (moment !== undefined && page.moment <= moment) continue;
-      await this.#planPatch(step, entry, page.moment, answer.patch, answer.previousValidFrom);
-    }
-  }
-
-  /**
-   * The last page's answer for each resource subscribed by id, in `step`. A member it leaves out is
-   * unchanged. A patch applies to the copy the request named, so a copy that moved since, the tab's
-   * own commit say, is kept where it is later.
-   */
-  #planCaughtUpResources(step: Step, answers: Record<string, CatchUpResourceEntry>, byId: CaughtUpResource[]): void {
-    for (const { typeName, resourceId, base } of byId) {
-      const answer = answers[resourceId];
-      if (answer === undefined) continue;
-      if ('refused' in answer) { step.resources.set(resourceId, { typeName, update: { refused: answer.refused } }); continue; }
-      if ('deniedNodes' in answer) { step.resources.set(resourceId, { typeName, update: { deniedNodes: answer.deniedNodes } }); continue; }
-      if ('patch' in answer) {
-        if (!base || base.meta.validFrom !== answer.previousValidFrom) {
-          log.warn('a catch-up patched a version the tab did not name', { resourceId, named: base?.meta.validFrom, cutFrom: answer.previousValidFrom });
-          continue;
-        }
-        this.#planResource(step, typeName, resourceId, patched(base, answer.patch));
-        continue;
-      }
-      if (answer.snapshot === null) { step.resources.set(resourceId, { typeName, update: null }); continue; }
-      this.#planResource(step, typeName, resourceId, answer.snapshot);
-    }
+    else this.#engine.releaseWrites();
   }
 
   /**
    * The server's copy of each resource a write's conflict check refused, for the conflict path to
-   * run against: the engine's `catchUp`. The tab is first brought to `latestMoment`, unless it is
-   * there already: its moment is that or later, and its copy of each refused resource is later
-   * than the moment the op named. A refused resource the tab keeps no copy of is read once. A
-   * refusal joins a catch-up waiting to start. One that had started before the refusal is waited
-   * on, and the test made again. A resource a query held at the refusal can leave the query in the
-   * catch-up's step, so a resource left with no copy is read once by one more catch-up.
+   * run against: the engine's `serverCopies`. The tab is first brought to `latestMoment` by a batch,
+   * unless it is there already: its moment is that or later, and its copy of each refused resource
+   * is later than the moment the op named. A refused resource the tab keeps no copy of is read once
+   * in that batch. A refusal that arrives while a batch runs is judged after that batch's step, as
+   * a message is, since the step can bring the tab to the refusal's moment. A resource a query held
+   * at the refusal can leave the query in a step, so a resource left with no copy is read once by
+   * one more batch.
    */
   async #serverCopies(refused: RefusedResource[], latestMoment: string | undefined): Promise<Map<string, ServerCopy>> {
     const readAsked = new Set<string>();
-    let catchUpsAsked = 0;
-    for (let round = 0; ; round++) {
-      const decided: { waitOn?: CatchUpOutcome; startedBefore?: true } = {};
-      await this.#step(() => {
-        if (this.#canSkip(refused, latestMoment)) return;
-        const current = this.#catchUpRun;
-        if (current?.started && round === 0) {
-          decided.waitOn = current.outcome;
-          decided.startedBefore = true;
-          return;
-        }
-        const readOnce = refused.filter(({ rid }) => this.#copyOf(rid) === undefined)
-          .map(({ rt, rid, ifUnchangedSince }) => ({ typeName: rt, resourceId: rid, validFrom: ifUnchangedSince }));
-        for (const { resourceId } of readOnce) readAsked.add(resourceId);
-        catchUpsAsked++;
-        log.debug('a stale write catches up', { latestMoment, moment: this.#moment, readOnce: readOnce.map((m) => m.resourceId) });
-        decided.waitOn = this.#catchUp([], false, { everything: true, readOnce });
-      });
-      if (!decided.waitOn) return this.#copiesOf(refused);
-      await decided.waitOn.done.promise;
-      if (decided.startedBefore) continue;
-      const copies = this.#copiesOf(refused, decided.waitOn.readOnce);
+    for (let batches = 1; ; batches++) {
+      const running = this.#batch;
+      if (running && !this.#canSkip(refused, latestMoment)) await running.owed.at(-1)!.done.promise;
+      if (this.#canSkip(refused, latestMoment)) return this.#copiesOf(refused);
+      const owed = this.#next;
+      for (const { rid } of refused) {
+        if (this.#copyOf(rid) !== undefined) continue;
+        readAsked.add(rid);
+        owed.readOnce.add(rid);
+      }
+      log.debug('a stale write asks for a batch', { latestMoment, moment: this.#moment, readOnce: [...owed.readOnce] });
+      this.#owe();
+      const copies = this.#copiesOf(refused, await owed.done.promise);
       // A resource read once and still without a copy ends with none: its host held nothing.
-      if (catchUpsAsked >= 2 || refused.every(({ rid }) => copies.has(rid) || readAsked.has(rid))) return copies;
+      if (batches >= 2 || refused.every(({ rid }) => copies.has(rid) || readAsked.has(rid))) return copies;
     }
   }
 
@@ -2741,7 +2249,7 @@ class MeshNodeResources {
     return this.#holdCount.has(key) || this.#subscriptionRegistry.has(key) ? this.#held.get(key) : undefined;
   }
 
-  /** Each refused resource's copy: what the catch-up read once, else what the tab holds. */
+  /** Each refused resource's copy: what a batch read once, else what the tab holds. */
   #copiesOf(refused: RefusedResource[], readOnce?: Map<string, Snapshot | ResourceDenied | null>): Map<string, ServerCopy> {
     const copies = new Map<string, ServerCopy>();
     for (const { rid } of refused) {
@@ -2749,29 +2257,6 @@ class MeshNodeResources {
       if (copy) copies.set(rid, copy as unknown as ServerCopy);
     }
     return copies;
-  }
-
-  /**
-   * One resource's new version in a patch: the whole snapshot it carries, its server copy patched
-   * when the copy is at the version the patch was cut from, `'have'` when the copy is at the
-   * patch's version or later, and otherwise the resource read whole. `null` for a resource the read
-   * finds gone, and `'read again'` when the read is refused, so the check at the node decides.
-   */
-  async #resolveChange(
-    typeName: string, resourceId: string, change: Snapshot | MergePatch[], cutFrom: string | undefined, moment: string,
-    latest: Map<string, Snapshot>,
-  ): Promise<Snapshot | 'have' | null | 'read again'> {
-    const held = latest.get(this.#key(resourceId));
-    if (!Array.isArray(change)) return held && held.meta.validFrom >= change.meta.validFrom ? 'have' : change;
-    if (held && held.meta.validFrom >= moment) return 'have';
-    if (held && held.meta.validFrom === cutFrom) return patched(held, change);
-    try {
-      log.debug('read whole', { typeName, resourceId });
-      return await this.#readResource(typeName, resourceId);
-    } catch (error) {
-      log.warn('a resource read for a patch was refused, so its query reads again', { typeName, resourceId, error });
-      return 'read again';
-    }
   }
 
   /**
@@ -2896,7 +2381,7 @@ class MeshNodeResources {
   #handleStale(err: OntologyStaleError, retriesLeft: boolean): StaleAction {
     // Another mesh node never reloads the page: its install is its own business, and a new build
     // of this page could not change what it answers. Its install closes this tab's connection, and
-    // the restore on the next one writes each row again.
+    // the batch on the next one writes each row again.
     if (this.#node !== OWN) return err.checking === true && retriesLeft ? 'retry' : 'resolve';
     const action = decideStale({
       checking: err.checking === true,
@@ -2997,8 +2482,8 @@ class MeshNodeResources {
    * snapshot clears the entry's `readError` and is written to the store via the engine's
    * `notifyFanout`, which implements the hold-pending-fanouts contract — a push that lands while
    * the resource has pending optimistic state is held (not clobbering the user's in-progress edit)
-   * until the next submit's conflict resolution. A subscribe's own answer does not come here: it
-   * joins a step, and the subscribe settles once that step is applied, with the copy it left.
+   * until the next submit's conflict resolution. A batch's step brings each resource subscribed by
+   * id here, and a subscribe settles once that step is applied, with the copy it left.
    *
    * `null` says nothing holds the id yet: the entry reads `null`, unless a write of this client's
    * is pending there, and the create that makes it is pushed here. A refused subscribe never
@@ -3012,8 +2497,8 @@ class MeshNodeResources {
     }
     const key = this.#key(resourceId);
     // Nothing holds the id yet: the store's entry reads `null`, and the host kept the row, so the
-    // create that makes it is pushed here. A copy held for the subscription alone goes, so a
-    // catch-up names the resource with no version.
+    // batch after the create brings it. A copy held for the subscription alone goes, so the next
+    // batch reads the resource whole.
     if (result === null) {
       if (!this.#holdCount.has(key)) this.#held.delete(key);
       this.#engine.notifyAbsent(resourceType, resourceId);
@@ -3026,23 +2511,28 @@ class MeshNodeResources {
     this.#streamingMessages.delete(resourceId);
     if (this.#holdCount.has(key) || this.#subscriptionRegistry.has(key)) {
       const held = this.#held.get(key);
-      if (!held || held.meta.validFrom < result.meta.validFrom
-        || (held.meta.validFrom === result.meta.validFrom && this.#ownCommits.has(held))) this.#held.set(key, result);
+      if (!held || held.meta.validFrom < result.meta.validFrom) this.#held.set(key, result);
     }
   }
 
   /**
-   * One message from the host: what a commit or a grant change sends this tab. Answered as soon
-   * as it arrives, since the host's node waits only so long for the answer before taking the tab
-   * for gone, and applied after, in order, each as one step.
+   * One message from the host: the moment of a commit or a grant change that touched what this tab
+   * holds. A moment later than the tab's starts a batch, which brings what changed. One that
+   * arrives while a batch runs is judged after that batch's step, since the step may already have
+   * brought the tab past it. Only the moment is read.
    */
   handlePush(message: PushMessage): void {
+    const { moment } = message;
     log.debug('push received', {
-      client: this.#client.lmz.instanceName, moment: message.moment,
-      queries: Object.keys(message.pushes).length, resources: Object.keys(message.resources).length,
+      client: this.#client.lmz.instanceName, moment,
+      queries: Object.keys(message.pushes ?? {}).length, resources: Object.keys(message.resources ?? {}).length,
     });
-    this.#messages.push(message);
-    queueMicrotask(() => { void this.#drain(); });
+    if (typeof moment !== 'string') return;
+    if (this.#batch) {
+      if (this.#latestHeard === undefined || moment > this.#latestHeard) this.#latestHeard = moment;
+      return;
+    }
+    if (this.#moment === undefined || moment > this.#moment) this.#owe();
   }
 
   /** A snapshot of `(rt, rid)` reached this tab: the store entry's `readError` clears, and a live
@@ -3056,20 +2546,16 @@ class MeshNodeResources {
 
   /**
    * End `(rt, rid)`'s subscription for a person who cannot read it. The store entry holds the
-   * Error in place of its value, and the Client holds nothing for the key, so a reconnect sends
-   * nothing and a later grant brings nothing back. A subscribe still waiting rejects with the
-   * Error. Handles that had a readable answer hold it as `readError`, and their `onChange` fires once.
-   * The host keeps no row for it, so no unsubscribe is sent.
+   * Error in place of its value, and the subscription leaves the list, so no later batch names it
+   * and a later grant brings nothing back. A subscribe still waiting rejects with the Error.
+   * Handles that had a readable answer hold it as `readError`, and their `onChange` fires once.
+   * The host keeps no row for it. `file: false` leaves the store entry alone, for a refusal of the
+   * type a subscribe named, since the id holds no resource of that type to file it under.
    */
-  #endResource(resourceType: string, resourceId: string, error: Error): void {
+  #endResource(resourceType: string, resourceId: string, error: Error, { file = true } = {}): void {
     const key = this.#key(resourceId);
-    this.#storeAdapter.applyError(resourceType, this.#at(resourceId), error);
-    const attempt = this.#pendingSubscribes.get(key);
-    if (attempt && !attempt.settled) {
-      attempt.settled = true;
-      this.#pendingSubscribes.delete(key);
-      attempt.reject(error);
-    }
+    if (file) this.#storeAdapter.applyError(resourceType, this.#at(resourceId), error);
+    for (const attempt of this.#takePending(key)) attempt.reject(error);
     this.#subscriptionRegistry.delete(key);
     this.#subscribeRefcount.delete(key);
     if (!this.#holdCount.has(key)) this.#held.delete(key);
@@ -3098,28 +2584,28 @@ class MeshNodeResources {
   }
 
   /**
-   * End each live query the tree this tab holds says its person no longer reads, which repairs a
-   * denial that failed to arrive. It runs at the end of each step that changed the tree, on the
-   * tree as that step left it, and after a reconnect. The host may still hold the row, so each
-   * ended query sends `unsubscribeQuery`. A holder of dominion over this mesh node's scope reads
+   * End each live query the tree this tab holds says its person no longer reads. It runs at the end
+   * of each step that changed the tree, on the tree as that step left it. An ended query leaves the
+   * list, so the next batch drops its row. A holder of dominion over this mesh node's scope reads
    * every node.
    */
   #endQueriesTheTreeShutsOut(): void {
     const claims = this.#client.claims as Readonly<AuthClaims> | null;
+    if (!claims?.sub || this.#holdsDominionHere(claims as AuthClaims)) return;
     const nodes = this.#treeNodes();
     // A tree not yet held holds no node, and says nothing of who reads what.
-    if (!nodes || !claims?.sub) return;
-    if (this.#holdsDominionHere(claims as AuthClaims)) return;
+    if (!nodes) return;
     const view = buildOrgTreeView(nodes);
     const ended: Array<() => void> = [];
+    let any = false;
     for (const entry of [...this.#queryEntries.values()]) {
       // The tree's own query asks no grant, so nothing in the tree denies it.
-      if (entry.read || entry.query.typeName === ORG_NODE_TYPE || entry.moment === undefined) continue;
+      if (entry.query.typeName === ORG_NODE_TYPE || !entry.answered) continue;
       if (resolvePermission(view, claims.sub, entry.query.nodeId, 'read')) continue;
       ended.push(...this.#endQuery(entry, deniedError([entry.query.nodeId])));
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.unsubscribeQuery(entry.queryHash),
-        this.#client.ctn<NebulaClient>().logRefusal('unsubscribeQuery'));
+      any = true;
     }
+    if (any) this.#owe();
     for (const cb of ended) {
       try { cb(); } catch { /* a listener throw must not break the push channel */ }
     }
@@ -3300,6 +2786,9 @@ export class ClientResources {
   readonly #options: ClientResourcesOptions;
   readonly #tierBindings: Record<MeshNodeTier, string>;
   #lastState: ConnectionState | undefined;
+  /** The Error the Client stopped with, until it connects again, handed to a mesh node first
+   *  reached meanwhile. */
+  #stoppedWith: Error | undefined;
 
   constructor(client: NebulaClient, options: ClientResourcesOptions) {
     this.#client = client;
@@ -3379,11 +2868,12 @@ export class ClientResources {
     if (!instance) {
       // No version and no reload hook: the page's version says nothing at another mesh node.
       instance = new MeshNodeResources(this.#client, address, this.#ownAddress, this.#storeAdapter, {
-        subscribeTimeoutMs: this.#options.subscribeTimeoutMs, random: this.#options.random, stop: this.#options.stop,
+        subscribeTimeoutMs: this.#options.subscribeTimeoutMs, stop: this.#options.stop,
       });
       this.#others.set(key, instance);
       if (this.#onHoldChange) instance.setQueryHoldListener(this.#holdListenerFor(address));
       if (this.#lastState !== undefined) instance.onConnectionStateChange(this.#lastState);
+      if (this.#stoppedWith) instance.onStopped(this.#stoppedWith);
     }
     return instance;
   }
@@ -3403,21 +2893,15 @@ export class ClientResources {
 
   onConnectionStateChange(state: ConnectionState): void {
     this.#lastState = state;
+    if (state === 'connecting') this.#stoppedWith = undefined;
     this.#ownAddress.onConnectionStateChange(state);
     for (const instance of this.#each()) instance.onConnectionStateChange(state);
   }
 
   onStopped(error: Error): void {
+    this.#stoppedWith = error;
     this.#ownAddress.onStopped(error);
     for (const instance of this.#each()) instance.onStopped(error);
-  }
-
-  onSubscriptionRequired(): void {
-    for (const instance of this.#each()) instance.onSubscriptionRequired();
-  }
-
-  onClaimsChange(): void {
-    for (const instance of this.#each()) instance.onClaimsChange();
   }
 
   async dispose(): Promise<void> {
@@ -3461,7 +2945,7 @@ export class ClientResources {
   }
 
   /** @internal Test-only. */
-  _restoreSubscriptionsForTest(): void { for (const instance of this.#each()) instance._restoreSubscriptionsForTest(); }
+  _batchForTest(): void { for (const instance of this.#each()) instance._batchForTest(); }
   /** @internal Test-only. */
   _heldForTest(resourceId: string, from?: MeshNodeAddress): Snapshot | undefined { return this.#instanceFor(from)?._heldForTest(resourceId); }
 

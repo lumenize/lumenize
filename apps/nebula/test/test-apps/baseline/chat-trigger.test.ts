@@ -429,7 +429,7 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     // query loop) the next post never reaches A.
     a.callGalaxyClearQuerySubscribers(scope);
     await vi.waitFor(() => expect(a.callCompleted).toBe(true));
-    a._restoreSubscriptionsForTest();
+    a._batchForTest();
 
     const m2 = crypto.randomUUID();
     out = await b.resources.transaction({

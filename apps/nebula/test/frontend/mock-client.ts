@@ -32,7 +32,7 @@ import { InvalidArgumentError } from '@lumenize/mesh/client';
 import { scriptedCopies } from './scripted-copies';
 
 /** Per-resource server fact (what `Star.resources.transaction` resolves to per op), with the copy a
- *  refusal's catch-up brings written beside it (`scripted-copies.ts`). */
+ *  refusal's batch brings written beside it (`scripted-copies.ts`). */
 export type MockServerResult = ServerResourceResult & { snapshot?: Snapshot; tombstone?: Snapshot };
 
 let versionCounter = 0;
@@ -65,8 +65,8 @@ export class MockClient implements StoreClient {
   /** Answers a whole batch in place of `txnResponder`: one that never settles, throws, or says the
    *  page's ontology is stale. */
   batchResponder: ((subs: QueueSubmission[]) => Promise<ServerBatchResponse>) | undefined;
-  /** Answers the catch-up after a refused write in place of the copies the script wrote. */
-  catchUpResponder: ((refused: RefusedResource[], latestMoment: string | undefined) => Promise<Map<string, ServerCopy>>) | undefined;
+  /** Answers the batch after a refused write in place of the copies the script wrote. */
+  serverCopiesResponder: ((refused: RefusedResource[], latestMoment: string | undefined) => Promise<Map<string, ServerCopy>>) | undefined;
 
   connectionState: ConnectionState = 'disconnected';
 
@@ -93,7 +93,7 @@ export class MockClient implements StoreClient {
       maxWaitMs: opts.maxWaitMs,
       timeoutMs: opts.timeoutMs,
       submitBatch: (subs) => this.#submit(subs),
-      catchUp: (refused, latestMoment) => (this.catchUpResponder ?? this.#copies.catchUp)(refused, latestMoment),
+      serverCopies: (refused, latestMoment) => (this.serverCopiesResponder ?? this.#copies.serverCopies)(refused, latestMoment),
       readResource: (rt, rid) => this.#adapter!.readResource(rt, resourceKeyOf(undefined, rid)),
       // The engine's structural Snapshot is satisfied at runtime by the wire
       // Snapshot the adapter expects (same cast NebulaClient uses).

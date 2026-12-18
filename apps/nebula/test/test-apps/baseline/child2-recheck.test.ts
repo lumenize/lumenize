@@ -4,11 +4,11 @@
  * capability code is identical on both hosts — Galaxy composition is proven by
  * devstudio-resources-e2e).
  *
- * Two pinned behaviors:
- *   1. A subscriber whose read grant is REVOKED is told so — the next update carries
- *      `{ deniedNodes: [nodeId] }`, never the content (ADR-008) — and its row goes, since the
- *      Client ends the subscription on that answer (ADR-026). Asserted on the RAW frame, since
- *      the client drops keys it does not read.
+ * Each tab subscribes through `resources.subscribe`, so each commit's message starts a batch that
+ * names its subscription. Two pinned behaviors:
+ *   1. A subscriber whose read grant is REVOKED is told so — the batch the next commit starts
+ *      answers `{ deniedNodes: [nodeId] }`, never the content (ADR-008) — and its row goes, since
+ *      the Client ends the subscription on that answer (ADR-026).
  *   2. A `claims.access.scopeAdmin` subscriber with NO DAG grant still receives pushes
  *      (the stored-dominionOverHostAtSubscribe bypass).
  */
@@ -70,15 +70,15 @@ describe('per-push read recheck', () => {
     admin.callStarSetPermission(star, nodeId, userPayload.sub, 'read');
     await waitForSuccess(admin);
 
-    user.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', rid);
-    await waitForUpdateCount(user, 1); // initial push
+    using _user = user.resources.subscribe('TestResource', rid);
+    await waitForUpdateCount(user, 1); // the subscribe's batch
 
     // A second always-granted subscriber (admin → dominionOverHostAtSubscribe bypass) acts as the
     // deterministic anchor: once IT receives a push, the broadcast loop for that
     // mutation has run, so the user's (non-)push has been decided — no setTimeout.
     const { client: anchor } = await adminClientAt(
       NebulaClientTest, new Browser(), star, star, 'admin@example.com');
-    anchor.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', rid);
+    using _anchor = anchor.resources.subscribe('TestResource', rid);
     await waitForUpdateCount(anchor, 1);
 
     // Baseline: while granted, the user RECEIVES the fanout.
@@ -146,7 +146,7 @@ describe('per-push read recheck', () => {
     expect(uniPayload.access?.authScope).toBe('_platform');
     admin.callStarGetEffectivePermission(star, ROOT_NODE_ID, uniPayload.sub);
     expect(await waitForSuccess(admin)).toBeNull(); // no DAG grant of its own
-    uni.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', rid);
+    using _uni = uni.resources.subscribe('TestResource', rid);
     await waitForUpdateCount(uni, 1);
 
     // The star-scoped admin mutates → the universe admin RECEIVES the push purely via the stored

@@ -82,7 +82,7 @@ describe('Profile channel — a dev-user `Profile` type does NOT collide with th
     // The re-subscribe walk MUST re-fire `Star.resources.subscribe(v, 'Profile', rid)` to the STAR. The shipped bug
     // routed any `resourceType === 'Profile'` entry to the global PROFILE DO instead — which would leave
     // the STAR row absent (silently losing this resource's updates).
-    (client as any)._restoreSubscriptionsForTest();
+    (client as any)._batchForTest();
     await vi.waitFor(async () => expect(await starSubRows(star, rid)).toBe(1));
   });
 });

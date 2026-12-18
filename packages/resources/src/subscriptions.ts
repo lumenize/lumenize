@@ -96,9 +96,9 @@ export type SubscriberRow = {
    * path never re-reads the JWT, so confining only the live claim would leave this bypass
    * unconfined. The stored value is **monotonically narrowing** — a strict conjunct-subset of the
    * raw bit, and the host instance name is immutable for the DO's lifetime, so drift can only go
-   * 1→0 (under-privilege), never 0→1 (ADR-013). **It converges on a changed claim by a catch-up**:
-   * once a new token's `scopeAdmin` differs from the last one's, `NebulaClient` catches up everything
-   * it holds on the socket that token opens, and the catch-up rewrites each row whose verdict changed.
+   * 1→0 (under-privilege), never 0→1 (ADR-013). **It converges on a changed claim by a batch**:
+   * every new connection sends one naming everything the tab holds, the socket a new token opens
+   * included, and its first page writes again each row whose verdict differs from its call's.
    */
   dominionOverHostAtSubscribe: number;
 };
@@ -225,16 +225,16 @@ export class Subscriptions {
   /**
    * Write a resource row for the caller, whatever the client held before: `INSERT OR REPLACE`,
    * one billed write. A batch calls it for a resource it names by id, once it has found the row
-   * absent or held under other claims ({@link holdsCaller}).
+   * absent or held under other claims ({@link holdsCaller}). Returns the cursor's `rowsWritten`.
    */
-  writeResource(resourceId: string, clientAddress: string): void {
+  writeResource(resourceId: string, clientAddress: string): number {
     const { sub, profileId, dominion } = this.#identity();
-    this.#ctx.storage.sql.exec(
+    return this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
          (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe)
        VALUES ('resource', ?, ?, ?, ?, ?)`,
       resourceId, clientAddress, sub, profileId, dominion,
-    );
+    ).rowsWritten;
   }
 
   /**
@@ -251,11 +251,12 @@ export class Subscriptions {
     this.writeResource(resourceId, clientAddress);
   }
 
-  /** Drop one resource row, on an unsubscribe. PK-targeted: one billed write. */
-  removeResource(resourceId: string, clientAddress: string): void {
-    this.#ctx.storage.sql.exec(
+  /** Drop one resource row, on an unsubscribe. PK-targeted: one billed write. Returns the
+   *  cursor's `rowsWritten`, 0 where the client held no row. */
+  removeResource(resourceId: string, clientAddress: string): number {
+    return this.#ctx.storage.sql.exec(
       `DELETE FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`, resourceId, clientAddress,
-    );
+    ).rowsWritten;
   }
 
   /** Every subscriber to one Resource — the update's audience. PK-prefix scan. */
@@ -277,16 +278,19 @@ export class Subscriptions {
    * `isNewSub` says whether this `sub` was ABSENT from the query's subscribers before — a
    * distinct-by-`sub` gain. The roster goes to watchers only on one: a subscribe call is
    * idempotent, so the insert cannot tell a genuine join from a reconnect or a second tab.
+   * `rowsWritten` is the insert's cursor's.
    */
   registerQuery(
     query: QueryDescriptor,
     clientAddress: string,
-  ): { queryHash: string; row: QuerySubscriberRow; isNewSub: boolean } {
+  ): { queryHash: string; row: QuerySubscriberRow; isNewSub: boolean; rowsWritten: number } {
     const { sub, profileId, dominion } = this.#identity();
     const queryHash = canonicalQueryHash(query);
     const queryBlob = stringify(query);
-    const isNewSub = !this.forQuery(queryHash).some((r) => r.sub === sub);
-    this.#ctx.storage.sql.exec(
+    const isNewSub = this.#ctx.storage.sql.exec(
+      `SELECT 1 FROM Subscriptions WHERE kind = 'query' AND topic = ? AND sub = ? LIMIT 1`, queryHash, sub,
+    ).toArray().length === 0;
+    const { rowsWritten } = this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions
          (kind, topic, clientAddress, sub, profileId, dominionOverHostAtSubscribe, query, typeName, nodeId)
        VALUES ('query', ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -296,6 +300,7 @@ export class Subscriptions {
       queryHash,
       row: { queryHash, query: queryBlob, clientAddress, sub, profileId, dominionOverHostAtSubscribe: dominion },
       isNewSub,
+      rowsWritten,
     };
   }
 
@@ -352,6 +357,13 @@ export class Subscriptions {
        FROM Subscriptions WHERE kind = 'query' AND topic = ?`,
       queryHash,
     ).toArray();
+  }
+
+  /** Whether any tab holds a row for the query. */
+  hasQuery(queryHash: string): boolean {
+    return this.#ctx.storage.sql.exec(
+      `SELECT 1 FROM Subscriptions WHERE kind = 'query' AND topic = ? LIMIT 1`, queryHash,
+    ).toArray().length > 0;
   }
 
   /** The query rows of `sub` whose node is one of `nodeIds`: the rows a grant there can change. */
@@ -441,8 +453,12 @@ export class Subscriptions {
 
   // ─── roster ────────────────────────────────────────────────────────
 
-  /** Register a watcher of a query's roster. Idempotent per `(queryHash, clientAddress)`. */
+  /** Register a watcher of a query's roster. Idempotent per `(queryHash, clientAddress)`, and
+   *  writes nothing where the watcher's row is already held, as on a Client's every reconnect. */
   registerRoster(queryHash: string, clientAddress: string): void {
+    if (this.#ctx.storage.sql.exec(
+      `SELECT 1 FROM Subscriptions WHERE kind = 'roster' AND topic = ? AND clientAddress = ?`, queryHash, clientAddress,
+    ).toArray().length > 0) return;
     this.#ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO Subscriptions (kind, topic, clientAddress)
        VALUES ('roster', ?, ?)`,

@@ -25,7 +25,7 @@ import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 import { NEVER_WRITTEN_ETAG, type ProfileChannelSnapshot } from '@lumenize/mesh/client';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
 import { NebulaClientTest } from './index';
-import { ORIGIN, pageOf } from '../../test-helpers';
+import { ORIGIN, pageOf, addressOfClient } from '../../test-helpers';
 
 function uuid(): string { return crypto.randomUUID(); }
 
@@ -212,7 +212,7 @@ describe('Profile DO — subscribe + cross-scope delivery + fanout', () => {
     expect((client.lastProfileUpdate?.snapshot as ProfileSnapshot | null)?.value).toEqual({ name: 'Grace' });
   });
 
-  it('the re-subscribe walk sends a Profile entry to PROFILE, not STAR — the binding-agnostic branch (#5)', async () => {
+  it('a new socket sends a held profile\'s subscribe to PROFILE, not STAR — the binding-agnostic branch', async () => {
     const pid = uuid();
     const owner = await meshClient({ profileId: pid, activeScope: 'universe-y.app.tenant' });
     await patchProfile(owner, pid, { name: 'Ada' });
@@ -225,11 +225,14 @@ describe('Profile DO — subscribe + cross-scope delivery + fanout', () => {
     await (runInDurableObject as any)(stub, (_i: any, c: any) => c.storage.sql.exec('DELETE FROM Subscribers'));
     expect(await subscriberCount(pid)).toBe(0);
 
-    // The restore the host's loss report triggers must re-fire the subscribe to PROFILE/pid: the
-    // Profile channel is the session's, so `MeshClient.onSubscriptionRequired` restores it. A regression
-    // routing it to STAR/pid instead would throw (pid is not a parseId-valid scope) and never re-add the row.
-    client.onSubscriptionRequired();
-    await vi.waitFor(async () => expect(await subscriberCount(pid)).toBe(1));
+    // The new socket's restore must re-fire the subscribe to PROFILE/pid: the Profile channel is the
+    // session's, so `MeshClient` restores it on every new connection. A regression routing it to
+    // STAR/pid instead would throw (pid is not a parseId-valid scope) and never re-add the row.
+    const [binding, scope] = addressOfClient(client).split('/');
+    await (runInDurableObject as any)((env as any)[binding].getByName(scope), (_i: unknown, c: DurableObjectState) => {
+      for (const ws of c.getWebSockets(`${scope}/${client.lmz.instanceName}`)) ws.close(4000, 'closed by the test');
+    });
+    await vi.waitFor(async () => expect(await subscriberCount(pid)).toBe(1), { timeout: 10_000 });
   });
 
   it('subscribeProfile is refcounted — 2 handles share ONE server sub; Profile.unsubscribe fires only on the LAST dispose', async () => {
@@ -265,9 +268,6 @@ describe('Profile DO — subscribe + cross-scope delivery + fanout', () => {
     const x = await healingClient({ activeScope: 'universe-x.app.tenant' });
     const heard: ProfileChannelSnapshot[] = [];
     x.onProfileUpdate((id, snapshot) => { if (id === pid) heard.push(snapshot); });
-    let required = 0;
-    const restore = x.onSubscriptionRequired.bind(x);
-    x.onSubscriptionRequired = () => { required += 1; restore(); };
     using handle = x.subscribeProfile(pid);
     expect((await handle.snapshot).meta.eTag).toBe(NEVER_WRITTEN_ETAG);
 
@@ -279,8 +279,8 @@ describe('Profile DO — subscribe + cross-scope delivery + fanout', () => {
     const owner = await nebulaClient({ activeScope: 'universe-y.app.tenant', profileId: pid });
     await owner.patchMyProfile({ name: 'Sydney' });
 
-    // A token rotation opens a new socket that supersedes the old one, which its host reports as
-    // nothing lost. The re-send of the never-written subscribe there is what heals the byline.
+    // A token rotation opens a new socket that supersedes the old one. Every new socket sends each
+    // live profile subscribe again, the never-written one included, and that is what heals the byline.
     // MUTATION: drop that re-send in `#handleConnectionStatus`, and the name never arrives.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -290,7 +290,6 @@ describe('Profile DO — subscribe + cross-scope delivery + fanout', () => {
       vi.useRealTimers();
     }
     await vi.waitFor(() => expect(heard.map((s) => (s.value as { name?: string }).name)).toContain('Sydney'));
-    expect(required).toBe(0);
   });
 
   it('an UPDATE carries none of the writer\'s claims — the Profile starts each push\'s chain afresh', async () => {

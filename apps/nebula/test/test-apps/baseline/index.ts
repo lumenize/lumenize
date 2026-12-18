@@ -134,9 +134,9 @@ export class ParserValidator extends HeldParserValidator {
 
 /** Set by {@link StarTest.refuseInstallForTest}. */
 const KV_REFUSE_INSTALL = 'test:refuseInstall';
-/** How many of the next catch-ups {@link StarTest} refuses. A test writes it in the Star with
- *  `runInDurableObject`: no host of ours refuses a well-formed catch-up on demand. */
-export const KV_REFUSE_CATCH_UPS = 'test:refuseCatchUps';
+/** How many of the next batches {@link StarTest} refuses. A test writes it in the Star with
+ *  `runInDurableObject`: no host of ours refuses a well-formed batch on demand. */
+export const KV_REFUSE_BATCHES = 'test:refuseBatches';
 /** The figures a batch's pages use at {@link StarTest}. A test writes them in the Star with
  *  `runInDurableObject`, so a page ends on a handful of rows: no running system does. */
 export const KV_SYNC_PAGE = 'test:syncPage';
@@ -159,13 +159,13 @@ export class StarTest extends Star {
   }
 
   /** The Star's door, but for an install {@link refuseInstallForTest} asked to refuse, and for the
-   *  catch-ups `KV_REFUSE_CATCH_UPS` counts. */
+   *  batches `KV_REFUSE_BATCHES` counts. */
   @mesh() // any member with passage: each member behind the door checks itself
   override get resources(): ResourcesRequests {
     const requests = super.resources;
     const refuseInstall = this.ctx.storage.kv.get<boolean>(KV_REFUSE_INSTALL);
-    const refuseCatchUps = this.ctx.storage.kv.get<number>(KV_REFUSE_CATCH_UPS) ?? 0;
-    if (!refuseInstall && refuseCatchUps === 0) return requests;
+    const refuseBatches = this.ctx.storage.kv.get<number>(KV_REFUSE_BATCHES) ?? 0;
+    if (!refuseInstall && refuseBatches === 0) return requests;
     return {
       ...requests,
       ...(refuseInstall ? {
@@ -174,10 +174,10 @@ export class StarTest extends Star {
           throw new InstallerRequiredError();
         },
       } : {}),
-      ...(refuseCatchUps > 0 ? {
-        catchUp: () => {
-          this.ctx.storage.kv.put(KV_REFUSE_CATCH_UPS, refuseCatchUps - 1);
-          throw new Error('catch-up refused for the test');
+      ...(refuseBatches > 0 ? {
+        sync: () => {
+          this.ctx.storage.kv.put(KV_REFUSE_BATCHES, refuseBatches - 1);
+          throw new Error('batch refused for the test');
         },
       } : {}),
     };

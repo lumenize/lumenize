@@ -244,9 +244,9 @@ export interface MeshClientConfig {
   subscribeTimeoutMs?: number;
 
   /**
-   * The random source, a number in [0, 1), `Math.random` by default. It spreads the reconnects and
-   * catch-ups a cause every tab shares sets off, so a host that restarts is not asked by every tab
-   * in one instant. A test stubs it to make a delay exact.
+   * The random source, a number in [0, 1), `Math.random` by default. It spreads the reconnects a
+   * cause every tab shares sets off, so a host that restarts is not asked by every tab in one
+   * instant. A test stubs it to make a delay exact.
    */
   random?: () => number;
 

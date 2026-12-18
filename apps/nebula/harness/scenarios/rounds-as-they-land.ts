@@ -7,10 +7,11 @@
  * Galaxy stores it. The model is the real one, so what it calls is its own choice: each limb gates
  * only on what holds whatever it calls, and says when there was nothing to check.
  *
- *  1. **Every round arrives before the message.** Each push is stamped as it lands, the rounds' and
- *     the thread's alike, and both ride one socket, so they land in the order the Galaxy sent them.
- *     No one-line edit makes the Galaxy write its rounds after the message, so this limb has no
- *     mutation of its own.
+ *  1. **Every round arrives no later than the message.** The rounds and the thread ride one socket,
+ *     so they land in the order the Galaxy sent them. A tab applies a batch's whole answer in one
+ *     step, so the last round and the message can land together. The limb records the rounds the tab
+ *     holds when the message first shows, and each stored round must be among them. No one-line edit
+ *     makes the Galaxy write its rounds after the message, so this limb has no mutation of its own.
  *  2. **Each round is the agent's, and the indexes run from 1 with no gap.**
  *  3. **Each call that ran ends with the message snapshot it acted for, its claims, and a result or an error.** A call
  *     refused before it ran, for its shape, has only its error. A turn that called no tool is
@@ -60,7 +61,6 @@ export async function run(stack: DevStack): Promise<void> {
   const { jennifer, austen } = cast;
   try {
     using thread = austen.client.resources.subscribeCurrent(chatQuery); await thread.ready;
-    const seen = new Map<string, number>(); // round id → when Austen first saw it
     let messageId: string | undefined;
     let rounds: ReturnType<typeof austen.client.resources.subscribeCurrent> | undefined;
     const chunk = new Promise<string>((resolve) => {
@@ -71,13 +71,17 @@ export async function run(stack: DevStack): Promise<void> {
 
     messageId = await Promise.race([chunk, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no progress chunk arrived for the turn')), TURN_TIMEOUT_MS))]);
     rounds = austen.client.resources.subscribeCurrent(roundsOf(messageId));
-    rounds.onChange(() => { for (const id of (rounds!.resourceIds ?? [])) if (!seen.has(id)) seen.set(id, performance.now()); });
     await rounds.ready;
-    for (const id of (rounds.resourceIds ?? [])) if (!seen.has(id)) seen.set(id, performance.now());
 
-    // The message is committed when the turn ends, stamped as its push lands.
+    // The message is committed when the turn ends. When it first shows, the rounds the tab holds are
+    // recorded: a step fires its listeners once everything in it is applied.
     let messageAt: number | undefined;
-    const stampMessage = (): void => { if (messageAt === undefined && (thread.resourceIds ?? []).includes(messageId!)) messageAt = performance.now(); };
+    let heldAtMessage = new Set<string>();
+    const stampMessage = (): void => {
+      if (messageAt !== undefined || !(thread.resourceIds ?? []).includes(messageId!)) return;
+      messageAt = performance.now();
+      heldAtMessage = new Set(rounds?.resourceIds ?? []);
+    };
     thread.onChange(stampMessage);
     stampMessage();
     for (const until = Date.now() + TURN_TIMEOUT_MS; messageAt === undefined;) {
@@ -87,14 +91,13 @@ export async function run(stack: DevStack): Promise<void> {
     const message = await austen.client.resources.read('Message', messageId) as Snapshot;
     assert.equal((message.value as { replyTo?: string }).replyTo, posted, 'the message must reply to the post its turn took up');
 
-    // ── LIMB 1: every round arrives before the message ──
+    // ── LIMB 1: every round arrives no later than the message ──
     const { snapshots } = await austen.client.resources.queryCurrent(roundsOf(messageId));
     assert.ok(snapshots.length > 0, 'a turn must store at least one round');
     for (const s of snapshots) {
-      const at = seen.get(s.resourceId);
-      assert.ok(at !== undefined && at < messageAt, `round ${(s.value as StoredRound).index} must arrive before the message`);
+      assert.ok(heldAtMessage.has(s.resourceId), `round ${(s.value as StoredRound).index} must arrive no later than the message`);
     }
-    console.error(`  ✓ limb 1 — all ${snapshots.length} round(s) arrived before the message`);
+    console.error(`  ✓ limb 1 — all ${snapshots.length} round(s) arrived no later than the message`);
 
     // ── LIMB 2: each is the agent's, indexes from 1 with no gap ──
     const indexes = snapshots.map((s) => (s.value as StoredRound).index).sort((a, b) => a - b);
