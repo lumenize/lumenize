@@ -5,7 +5,7 @@
  *
  * Why vitest-plugin rather than `/live`: the rows are server-internal state no client can read, and
  * the order this covers, a reaper that lands after the tab's restore, is one no lane arranges on
- * demand (`tasks/roadmap-backlog.md`, row RM326). So each limb runs the reaper itself, by the
+ * demand. So each limb runs the reaper itself, by the
  * fire-back the tab's host node sends when a push fails, as `reaper-wiring.test.ts` does. The
  * close, the reconnect and the restore are the real ones. Each login is a test-mode login (ADR-009
  * rung 2).

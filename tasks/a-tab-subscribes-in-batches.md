@@ -1173,3 +1173,26 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
 - `RESULTS.md` is new prose in an experiment, outside the prose gate's paths. The task file and `conditions-to-watch.md` pass it.
 
 **No suite or scenario ran.** The phase changed no source a suite or a scenario runs: the driver is an experiment, and the root `package.json` gains its workspace. No mutation ran, since the phase adds no test.
+
+### Phase 8
+
+**For Larry.**
+
+- **Row RM325 leaves the backlog, where the phase said it records the answer (Claude).** Its first half asked that `resubscribe-when-lost` limb 6 compare lines with `loggedAfter`, and Phase 3's rewrite does. Its second half asked whether a reconnect subscribes again, and so whether the scenario's name fits. Each new connection's batch names every subscription the tab holds, and the host writes each row again, so the name fits. With both halves answered, the row holds nothing more. The task file's Context says this build takes it in.
+
+**Rows this build closes or changes.** Each was checked against the code at `HEAD` before the edit.
+
+- **Row RM326 goes, since none of its windows is left.**
+  - A step that skips a by-id answer, because the tab holds a later version, no longer leaves the subscription unanswered. `handleResourceUpdate` calls `#applyReadable` before it compares versions.
+  - The tab decides no held write any more (D41), so `#decideHeld` and `readAgain` are gone. A refusal carries the host's `latestMoment`, and `#serverCopies` brings the copy of each refused resource there by a batch. A batch's step always moves the tab's moment to the batch's end.
+  - A resource no longer runs ahead of the lists. A batch's step applies its resources and its lists at one moment (D24). A one-time `read` returns its snapshot, and the store makes no such read.
+  - `#restoreWaiting` is gone. A restore is the batch every new connection sends, and no wait spreads it (D38).
+  - A drop no longer counts as a failure. It cuts the running batch off, and a page call that rejects afterwards finds its batch no longer current and returns before the count. The cut-off counts toward `batchesCutOff` instead (D29).
+- **Rows RM206 and RM226 go.** A `connect()` after a `disconnect()` sends a batch, which Phase 3's criterion checks with a mutation of its own. A send that throws is logged, and the write and its observer go on (Phase 5).
+- **Row RM81 narrows to the reply stream (D39).** A query's row keeps the verdict as `dominionOverHost`, and `streamProgress` reads it through `#targetsForQuery`, its one reader. A Client that sends no batch keeps an old verdict there.
+- **`reaper-closes-the-connection.test.ts` cited row RM326** for an order no lane arranges. The citation goes with the row, and the sentence stays.
+- **Row RM329 leaves `roadmap-pre-alpha.md`'s table at the close-out**, with its line in § *Shipped*, once the deployed pass has run.
+
+**The sweep and the deployed pass run at the close.** `/build-task` runs the closing sweep and the deployed pass after the panel and the decisions, since an answer that changes source makes an earlier result stale. This phase's sweep and its deployed pass are met there, and the close-out records their results in this section.
+
+**No suite or scenario ran for this phase.** It changed task files and one comment in a test.
