@@ -1142,3 +1142,34 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
   - The install closes only the tabs whose rows it removed → limb 6, the page on the new version misses its list.
   - A spent `checking` naming the page's own version reloads it → limb 6.
   - A spent `checking` naming the page's own version refuses the list → the list must wait out the install once its checking retries are spent.
+
+### Phase 7
+
+**For Larry.**
+
+- **What a batch after every commit costs, measured once (D20).** [experiments/batch-cost/RESULTS.md](../experiments/batch-cost/RESULTS.md) has every figure, each beside its commit.
+  - Another tab shows a change 128 ms after the writer sent it, at the median, against 63 ms before the build. A message no longer carries the change, so the tab sends a batch for it first.
+  - 50 tabs on one list, at a commit a second, sent the host 49 batches a second. Each read 6 rows and wrote none. That is about a twentieth of what ADR-018 measures one Durable Object to answer.
+  - A second save waited 125 ms at the median, against 61 ms (D22). A small list asked for during a large batch showed at 250 ms, against 142 ms (D28).
+  - When all 50 sockets dropped at once, each tab's batch was answered within 0.9 s of the drop. Before the build those tabs sent nothing.
+- **The rows each batch wrote were read from Workers Logs after the run (Claude).** The driver kept only the rows read. A script ran the driver's own query again over the `HEAD` run's window, and all 2,950 `sync answered` lines wrote 0 rows. `RESULTS.md` says how that figure was read.
+
+**Retro notes.**
+
+- **The base commit had every call the driver makes.** Before the base run, each of these was read at `6ceb83a`:
+  - the socket stand-in's drop and frame hooks;
+  - `scenarioApp`, its lease, and `connectDriver`;
+  - `hostOrigin` and the message types in Mesh's client index;
+  - the chat ontology's version;
+  - the test deploy's origin and persona domain.
+- **The first draft of `RESULTS.md` stated figures the driver had not measured.** It said the large list came in two pages, and its comparison with ADR-018 assumed a batch writes nothing. The page rule in `resources.ts` gives two pages at `HEAD` and three at the base commit, whose first read cut at 2 MB. The window read again gave the rows written. A results file's prose is a claim about code, as a JSDoc is, and 2b's first read applies to it.
+- **Each run took about 11 minutes, 6 of them waiting for Workers Logs to hold the window.** The `HEAD` run also waited for `kept-v5-0`'s pack, which this run ordered.
+
+**Certificates.** The `HEAD` run claimed `kept-v5-0`, the first app of the generation Phase 5 set, and ordered one pack. The base run leased `kept-v3-0`, whose pack it already had. Neither run deleted a retired generation, since only a deployed sweep's start does.
+
+**Close-out notes.**
+
+- **Rows W10 and W11 of `conditions-to-watch.md` both said "Not built yet", which this build made false.** W10's line and toast arrived in Phase 6. Phase 6's walk of its diff read the docs and the platform guidance, and not that file, though D29 names the row. W10 now says it is built, and that a page reads the count as `store.lmz.connection.batchesCutOff`. W11 now says it is built, and gives the figures this phase measured.
+- `RESULTS.md` is new prose in an experiment, outside the prose gate's paths. The task file and `conditions-to-watch.md` pass it.
+
+**No suite or scenario ran.** The phase changed no source a suite or a scenario runs: the driver is an experiment, and the root `package.json` gains its workspace. No mutation ran, since the phase adds no test.

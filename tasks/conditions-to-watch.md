@@ -77,14 +77,14 @@ reading_mode: register
 
 ## A tab that never catches up
 
-- **W10. A tab whose batch is cut off again and again.** Not built yet: it arrives with [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) (Larry, 2026-12-15).
+- **W10. A tab whose batch is cut off again and again.** Built by [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) (Larry, 2026-12-15).
   - **Why:** a tab applies a batch only after its last page, and a batch cut off by a dropped socket starts again from the tab's moment. A tab whose connection never lasts as long as its batch takes stays at its old moment with its writes held, and looks connected.
-  - **How to read it:** the Client logs at `error` from the third cut-off in a row at a host, with the count and the pages it discarded. That line is in the page's console, and the person sees a toast. Nothing sends it to us yet, so today it is read from a person's report or a turn record.
+  - **How to read it:** the Client logs at `error` from the third cut-off in a row at a host, with the count and the pages it discarded. That line is in the page's console, and the person sees a toast. A page can read the count itself, as `store.lmz.connection.batchesCutOff`. Nothing sends it to us yet, so today it is read from a person's report or a turn record.
   - **The line:** any report of it from a person who was not on a failing connection, or the same person reporting it twice.
   - **What we do:** measure how large their batch is. Then choose between smaller pages, a resume from the pages already read, and a whole read of fewer subscriptions at a time. The task file's row D29 has why none was built first.
-- **W11. A save or a small list that waits behind a large batch.** Not built yet: it arrives with [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
+- **W11. A save or a small list that waits behind a large batch.** Built by [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md).
   - **Why:** a tab's writes at a host are held while a batch to that host runs, and a batch asked for meanwhile waits for the running one. Both were chosen as the simpler rule, on the view that a large batch is rare.
-  - **How to read it:** nothing measures it. It is read from a person's report that a save was slow, or that a list stayed empty while another loaded.
+  - **How to read it:** nothing measures it in a running app. It is read from a person's report that a save was slow, or that a list stayed empty while another loaded. [experiments/batch-cost/RESULTS.md](../experiments/batch-cost/RESULTS.md) measured it once on the test target. There a save sent as the save before it answered waited 125 ms at the median, against 61 ms before the build. A small list asked for 21 ms after a large one showed at 250 ms, against 142 ms.
   - **The line:** the same report twice.
   - **What we do:** the task file's rows D22 and D28 each name the alternative that was turned down. They are holding no write for a batch that an add started, and letting a small batch go ahead of a large one.
 

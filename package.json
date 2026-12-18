@@ -25,7 +25,8 @@
     "experiments/do-alarm-retry",
     "experiments/merge-patch-sql",
     "experiments/query-subtree-and-catchup",
-    "experiments/asof-index-cost"
+    "experiments/asof-index-cost",
+    "experiments/batch-cost"
   ],
   "scripts": {
     "prepare": "chmod +x scripts/*.sh",
