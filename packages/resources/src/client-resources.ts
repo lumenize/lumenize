@@ -706,10 +706,6 @@ class MeshNodeResources {
   /** Conflict-outcome engine (debounce queue + resolution). */
   #engine: ConflictOutcomeEngine;
 
-  /** Whether the Client has connected before, so the connection-state hook can tell a first
-   *  connection from every later one. */
-  #connectedBefore = false;
-
 
   /**
    * Runtime connection-state listener registered by the factory — it mirrors state into
@@ -905,12 +901,13 @@ class MeshNodeResources {
 
   /**
    * Every connection state the Client passes through. A drop cuts off the batch running, which
-   * keeps no page, and holds the writes it held until the next batch's step. Every new connection
-   * starts a batch from the tab's moment, with no wait, and sends again each roster the tab watches
-   * and each transaction sent on the connection that dropped: an answer for it may have been one the
-   * host could not deliver, and the host answers a repeat of one that committed with the moment it
-   * committed at (ADR-005). That covers a reconnect and an explicit `disconnect()` then `connect()`
-   * alike, and the list is kept across both.
+   * keeps no page, and holds the writes it held until the next batch's step. Every connection, the
+   * first included, starts a batch from the tab's moment with no wait, and sends each roster the tab
+   * watches, since no roster is sent while the Client is away. It also sends again each transaction
+   * sent on the connection that dropped: an answer for it may have been one the host could not
+   * deliver, and the host answers a repeat of one that committed with the moment it committed at
+   * (ADR-005). That covers a reconnect and an explicit `disconnect()` then `connect()` alike, and the
+   * list is kept across both.
    */
   onConnectionStateChange(state: ConnectionState): void {
     if (state === 'connecting') this.#stoppedWith = undefined;
@@ -923,11 +920,10 @@ class MeshNodeResources {
     // rolls back); 'connected' replays held and in-flight work.
     this.#engine.setConnectionState(state);
     if (state === 'connected') {
-      if (this.#connectedBefore) {
-        this.#engine.resendInFlight();
-        this.#resendRosters();
-      }
-      this.#connectedBefore = true;
+      this.#engine.resendInFlight();
+      // On a microtask, so after the Client sends what it queued while away, as `MeshClient` restores
+      // a profile: an unsubscribe queued then reaches the host ahead of a subscribe of the same query.
+      queueMicrotask(() => this.#sendRosters());
       this.#batchOwed = true;
       this.#startBatch();
     }
@@ -975,15 +971,16 @@ class MeshNodeResources {
    * a subscribe's goes to the push handler a host-reported error uses, and an unsubscribe's is
    * logged.
    */
-  #hostCall(remote: unknown, onRefused: ClientContinuation<any>, onUnsendable?: (err: unknown) => void): void {
+  #hostCall(remote: unknown, onRefused: ClientContinuation<any>, onUnsendable?: (err: Error) => void): void {
     // `lmz.call` throws for a continuation it cannot send, a function in an argument say, and a
-    // caller with something to undo hears it through `onUnsendable`.
+    // caller with something to undo hears it through `onUnsendable`, as the argument's refusal.
     const send = (to: MeshNodeAddress): void => {
       try {
         this.#client.lmz.call(to.bindingName, to.instanceName, remote as never, onRefused, { onErrorOnly: true });
       } catch (err) {
         if (!onUnsendable) throw err;
-        onUnsendable(err);
+        onUnsendable(err instanceof Error && err.name === 'InvalidArgumentError'
+          ? err : new InvalidArgumentError((err as Error).message, { cause: err }));
       }
     };
     const to = this.#addressOf();
@@ -991,8 +988,9 @@ class MeshNodeResources {
       send(to);
       return;
     }
-    // The Client went away before its address was known, so nothing is sent.
-    to.then(send, (err) => {
+    // The Client went away before its address was known, so nothing is sent, and the caller hears
+    // why: the stop's own Error, or the disconnect's.
+    to.then(send, (err: Error) => {
       if (onUnsendable) onUnsendable(err);
       else log.debug('call not sent', { error: err });
     });
@@ -1177,13 +1175,28 @@ class MeshNodeResources {
     }) };
   }
 
-  /** Send again each roster the tab watches, whose row a host may have dropped: the roster
-   *  arrives again through {@link handleQuerySubscribersUpdate}. */
-  #resendRosters(): void {
-    for (const [queryHash, entry] of this.#querySubscriberEntries) {
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(this.#version, entry.query),
-        this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash));
-    }
+  /** Send each roster the tab watches, on a connection whose host may hold none of their rows:
+   *  each roster arrives again through {@link handleQuerySubscribersUpdate}. */
+  #sendRosters(): void {
+    for (const [queryHash, entry] of this.#querySubscriberEntries) this.#sendRoster(queryHash, entry);
+  }
+
+  /**
+   * Send a roster's subscribe, once the Client is connected. The next connection sends every roster
+   * the tab watches, so a copy queued while away would go twice. A stopped Client sends it on, and
+   * its queue refuses it at once.
+   */
+  #sendRoster(queryHash: string, entry: QuerySubscriberEntry): void {
+    if (this.#client.connectionState !== 'connected' && !this.#stoppedWith) return;
+    this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(this.#version, entry.query),
+      this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash),
+      (err) => {
+        // A query that cannot be sent holds nothing: no later subscribe joins it, and no
+        // connection sends it again.
+        if (this.#querySubscriberEntries.get(queryHash) === entry) this.#querySubscriberEntries.delete(queryHash);
+        entry.ready.settled = true;
+        entry.ready.reject(err);
+      });
   }
 
   /**
@@ -2119,11 +2132,17 @@ class MeshNodeResources {
   }
 
   /** Reject the `ready` of each subscription still waiting for its first answer, as a stop does:
-   *  no batch will bring one. */
+   *  no batch will bring one. A roster waiting for its first answer rejects too, since one made
+   *  while away was never sent, and one sent has no socket left to answer it. */
   #refuseWaiting(refusal: Error): void {
     for (const entry of this.#queryEntries.values()) {
       if (entry.ready.settled) continue;
       entry.refusal = refusal;
+      entry.ready.settled = true;
+      entry.ready.reject(refusal);
+    }
+    for (const entry of this.#querySubscriberEntries.values()) {
+      if (entry.ready.settled) continue;
       entry.ready.settled = true;
       entry.ready.reject(refusal);
     }
@@ -2337,11 +2356,11 @@ class MeshNodeResources {
    * node this instance holds resources for.
    */
   subscribeCurrentSubscribers(query: QueryDescriptor): SubscriberListSubscription {
-    let version: string | undefined;
     let queryHash: string;
     try {
       queryHash = this.#hashOf('current', query);
-      version = this.#versionFor('subscribeCurrentSubscribers', query.typeName);
+      // Refuses a type of the app's when this Client holds no version, before anything is kept.
+      this.#versionFor('subscribeCurrentSubscribers', query.typeName);
     } catch (err) {
       return refusedRosterHandle(err);
     }
@@ -2350,19 +2369,9 @@ class MeshNodeResources {
       let resolve!: () => void;
       let reject!: (e: unknown) => void;
       const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-      const made: QuerySubscriberEntry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
-      entry = made;
-      this.#querySubscriberEntries.set(queryHash, made);
-      this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(version, query),
-        this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash),
-        (err) => {
-          // A query that cannot be sent holds nothing: no later subscribe joins it, and no resend
-          // sends it again.
-          if (this.#querySubscriberEntries.get(queryHash) === made) this.#querySubscriberEntries.delete(queryHash);
-          made.ready.settled = true;
-          made.ready.reject(err instanceof Error && err.name === 'InvalidArgumentError'
-            ? err : new InvalidArgumentError((err as Error).message, { cause: err }));
-        });
+      entry = { query, subscribers: [], listeners: new Set(), refcount: 0, ready: { promise, resolve, reject, settled: false } };
+      this.#querySubscriberEntries.set(queryHash, entry);
+      this.#sendRoster(queryHash, entry);
     }
     entry.refcount++;
     const e = entry;
@@ -2665,10 +2674,8 @@ class MeshNodeResources {
       if (isOntologyStaleError(result)) {
         this.#onPushStale(`roster:${queryHash}`, result, () => {
           const live = this.#querySubscriberEntries.get(queryHash);
-          const version = this.#version;
           if (!live) return false;
-          this.#hostCall(this.#client.ctn<ResourcesHostNode>().resources.subscribeCurrentSubscribers(version, live.query),
-            this.#client.ctn<NebulaClient>().onRosterSubscribeRefused(this.#nodeKey, queryHash));
+          this.#sendRoster(queryHash, live);
           return true;
         }, settle);
         return;

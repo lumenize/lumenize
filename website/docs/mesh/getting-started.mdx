@@ -219,20 +219,16 @@ export interface DocumentHandle {
 export class EditorClient extends LumenizeClient {
   // Registry of open documents by documentId
   readonly #documents = new Map<string, DocumentCallbacks>();
-  #connectedBefore = false;
 
   constructor(config: LumenizeClientConfig) {
     super({
       ...config,
       onConnectionStateChange: (state) => {
-        // Each connection after the first subscribes every open document again
+        // Every connection, the first included, subscribes every open document
         if (state === 'connected') {
-          if (this.#connectedBefore) {
-            for (const [documentId, callbacks] of this.#documents) {
-              this.#subscribe(documentId, callbacks);
-            }
+          for (const [documentId, callbacks] of this.#documents) {
+            this.#subscribe(documentId, callbacks);
           }
-          this.#connectedBefore = true;
         }
         config.onConnectionStateChange?.(state);
       },
@@ -249,8 +245,8 @@ export class EditorClient extends LumenizeClient {
     // Register callbacks
     this.#documents.set(documentId, callbacks);
 
-    // Subscribe to document updates
-    this.#subscribe(documentId, callbacks);
+    // Subscribe now if connected; otherwise the next connection subscribes it
+    if (this.connectionState === 'connected') this.#subscribe(documentId, callbacks);
 
     // Return handle for interacting with this document
     return {
@@ -316,7 +312,8 @@ export class EditorClient extends LumenizeClient {
 
 **Key patterns:**
 - Unlike for DOs, instance variables are fine
-- `onConnectionStateChange` restores the subscriptions. Each new connection after the first subscribes every open document again, since the client is not told what a reconnect lost
+- `onConnectionStateChange` subscribes every open document on every connection, the first included, since the client is not told what a reconnect lost
+- `openDocument` subscribes at once only while the client is connected, so no subscribe goes twice
 - The client can call any mesh node its app declares with `defineRoutes`, using the same `this.lmz.call()` API; a binding left out of that declaration is refused at the client's host
 - Results can be `Error` — always check before using
 

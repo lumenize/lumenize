@@ -47,20 +47,16 @@ export class EditorClient extends MeshClient {
   shareDocument(documentId: string, sub: string): Promise<void> {
     return this.lmz.callAsync('DOCUMENT_DO', documentId, this.ctn<DocumentDO>().share(sub));
   }
-  #connectedBefore = false;
 
   constructor(config: MeshClientConfig) {
     super({
       ...config,
       onConnectionStateChange: (state) => {
-        // Each connection after the first subscribes every open document again
+        // Every connection, the first included, subscribes every open document
         if (state === 'connected') {
-          if (this.#connectedBefore) {
-            for (const [documentId, callbacks] of this.#documents) {
-              this.#subscribe(documentId, callbacks);
-            }
+          for (const [documentId, callbacks] of this.#documents) {
+            this.#subscribe(documentId, callbacks);
           }
-          this.#connectedBefore = true;
         }
         config.onConnectionStateChange?.(state);
       },
@@ -77,8 +73,8 @@ export class EditorClient extends MeshClient {
     // Register callbacks
     this.#documents.set(documentId, callbacks);
 
-    // Subscribe to document updates
-    this.#subscribe(documentId, callbacks);
+    // Subscribe now if connected; otherwise the next connection subscribes it
+    if (this.connectionState === 'connected') this.#subscribe(documentId, callbacks);
 
     // Return handle for interacting with this document
     return {

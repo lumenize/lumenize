@@ -421,6 +421,7 @@ F7 closes in Phase 1, and F8 in Phase 3. The rest were settled in Pass 1. F9 to 
 | D40 | This build carries nothing from before its deploy (Larry, 2026-12-17, from Stage 2's review). No app exists but our own test apps, which are rebuilt and thrown away, so wiping production harms no one. A page built before the deploy holds the old Client, which throws on `{ moment }` and calls the entries Phase 5 removes, and nothing rebuilds it. A `Subscriptions` table made before the deploy keeps its old shape, since `CREATE TABLE IF NOT EXISTS` changes no table that exists. So the table is edited in place, with no migration, and production is wiped at this build's deploy, as row RM50 wipes it, unless that wipe comes after. If an invited person's app exists when this build deploys, this row is decided again before the deploy. | Rebuild each app at the deploy: no person's app exists to rebuild. Keep the old calls and message beside the new until no served build holds the old Client: it keeps what Phase 5 exists to delete. Load the Client from the platform rather than from each build: a change to building and serving, for when an app someone keeps would break. A migration that drops and creates the table again: there is no data to carry. |
 | D41 | A write held during a batch is sent once the batch's step is applied, and only its host decides it (Larry, 2026-12-17, during the build). The tab decides no write it holds, so D22's second sentence no longer stands. A later version of a resource may be the tab's own commit, which only the host can tell apart: a repeat of a committed transaction is answered with the moment it committed at (ADR-005). | Decide a held write in the tab from the batch's end moment, as built from 2026-12-09: once every commit started a batch, a repeat of the tab's own commit made during that batch was told `conflict` where its host answers `committed`. Skip the tab's own commits when deciding: the tab would have to know which versions are its own. A field on the wire marking the tab's own commit: more to build, to keep a decision the host already makes. |
 | D42 | `NebulaClient.handleResourceUpdate` goes (Larry, 2026-12-18, at the hand-off). No mesh node sends it once the notice's branch is gone, since a batch's step applies each resource through `applyResourceUpdate`, which has no `@mesh()`. `gateway-stamps-the-chain` forges its push into a co-member's tab through `handlePush`, the method a host calls. | Keep it, with a comment saying why. Any host the tab holds something at could still push a whole snapshot into its store, and no test covered that path. |
+| D43 | A Client sends a subscribe only while it is connected, and every connection, the first included, subscribes everything the page holds (Larry, 2026-12-18, at the hand-off). `MeshClient` restores a profile this way, so `ClientResources`' rosters and the docs' `EditorClient` now do the same, and no Mesh API changes. The flag that kept the first connection from sending a subscribe again is gone. So is the second copy that a subscribe made while away used to send. | A Mesh hook that tells a Client when a connection is new. Every Client and node would carry it, and the connection state the Client already reports says enough. |
 
 ## Phases
 
@@ -1222,7 +1223,7 @@ The panel read each phase against the tree at `a817140`. Phases 1, 2, 5 and 6 co
 **Left as found.**
 
 - **A page at the cap whose stale write refuses a resource with no copy names one more id in its batch.** The resource is read once and holds no subscription, so the Client's count does not see it. The host refuses that batch whole. A page holding 1,000 subscriptions at one mesh node is not one anyone builds today.
-- **A subscribe opened while the Client reconnects goes out twice:** once from the restore in `onConnectionStateChange`, and again when the queue flushes. A profile subscribed from inside that handler goes out twice the same way. Both are harmless repeats. The docs teach the restore as the one path that sends a subscribe again.
+- **A subscribe opened while the Client reconnects went out twice:** once queued, and again from the restore. D43 settles it for rosters and for the docs' `EditorClient`, which now send nothing while away. A profile subscribed from inside the connection-state handler still goes out twice, since the state is already `connected` there and `MeshClient`'s profile loop runs after the handler. It is a harmless repeat. The docs teach the restore as the one path that sends a subscribe again.
 - **The addresses answered `checking` live only in the hook run's memory.** A hook that throws, a run another version replaces, or an eviction during the hook closes none of those tabs. A tab whose retries are spent then keeps an unfilled list until its next connection. The old notice had the same gap.
 - **`gateway.mdx` still describes a Gateway per Client in places**, where every scope's node composes one. That page is Mesh's, and its rewrite is a row of its own.
 
@@ -1247,3 +1248,23 @@ The panel read each phase against the tree at `a817140`. Phases 1, 2, 5 and 6 co
 
 - The honest tab's guard off: the forged push resolved instead of carrying the tab's refusal.
 - The Gateway copying the frame's chain after the verified origin, as before the fix: the honest tab ran the forged push once. Limbs 1 and 2 held, since the Profile and the plane read the chain's first element.
+
+**D43: a roster is sent only while the Client is connected, and every connection sends each one.** Before this, the first connection sent nothing again, and a roster made while away was queued and then sent a second time by the restore.
+
+- **The restore runs on a microtask after the connection's state change (Claude).** `MeshClient` reports `connected` before it sends what it queued while away. Run inside the state change, a roster dropped and watched again while away reached the host as a subscribe and then an unsubscribe, and the host dropped the row. A set of unsubscribes owed while away, sent ahead of the restore, would also work. The microtask keeps no state of its own, and `MeshClient` orders its profile restore the same way.
+- **A stop now rejects a roster still waiting for its first answer.** A roster made while away was never sent, so before this its `ready` never settled.
+- **A roster made after a stop, before any connection was accepted, now rejects with the stop's own Error.** It had rejected with an `InvalidArgumentError` wrapping it. Only an Error that `lmz.call` throws is wrapped now, since it comes from what the caller passed.
+- **`#resendRosters` is now `#sendRosters`**, since the first connection sends each roster too.
+- **Tests.** `apps/nebula/test/frontend/roster-restore.test.ts` holds the roster cases on a scripted socket. A running host answers a repeated subscribe by replacing its row, so it cannot show a frame sent twice. `client-resources.test.ts` keeps the reconnect against a real host. `resend-subscribe.test.ts` adds the docs' `EditorClient` opening a document before its first connection.
+- **Docs.** `lumenize-client.mdx` § *Setting Up Subscriptions* and `getting-started.mdx`'s key patterns now teach the pattern, and both fixtures follow it.
+
+**The mutations run for D43, each CAUGHT by its assertion's own message.**
+
+- A roster sent while away: the new socket carried it twice.
+- No roster sent while stopped: a roster made after a stop never settled.
+- The restore run inside the state change: the subscribe reached the host ahead of the queued unsubscribe.
+- No restore: a roster made before the first connection was never sent.
+- A stop that leaves rosters alone: a roster made while away never settled.
+- Every Error the roster's call hears wrapped as the argument's refusal: a roster made after a stop before any connection rejected with an `InvalidArgumentError`, not the stop's Error.
+- `EditorClient.openDocument` subscribing whatever the state: the document got its snapshot twice.
+- `EditorClient` skipping the restore on its first connection: a document opened before it got none.

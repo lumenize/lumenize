@@ -213,26 +213,31 @@ The client is not told which of these happened, so it restores its subscriptions
 
 ### Setting Up Subscriptions
 
-Subscribe where the page opens something, and subscribe everything open again on each new connection. Every `connected` after the first is a new connection, whatever closed the last one: a drop, a token rotation, or `disconnect()` then `connect()`. The same loop sends again a subscribe whose frame was lost with its socket:
+Subscribe everything open on every connection, the first included. Every `connected` is a new connection, whatever closed the last one: a drop, a token rotation, or `disconnect()` then `connect()`. The same loop sends again a subscribe whose frame was lost with its socket. Where the page opens something, subscribe at once only while the client is connected. A subscribe made while the client is away would wait in its queue, and the next connection's loop would send it a second time:
 
 ```typescript @check-example('packages/mesh/test/for-docs/calls/editor-client.ts')
   constructor(config: LumenizeClientConfig) {
     super({
       ...config,
       onConnectionStateChange: (state) => {
-        // Each connection after the first subscribes every open document again
+        // Every connection, the first included, subscribes every open document
         if (state === 'connected') {
-          if (this.#connectedBefore) {
-            for (const [documentId, callbacks] of this.#documents) {
-              this.#subscribe(documentId, callbacks);
-            }
+          for (const [documentId, callbacks] of this.#documents) {
+            this.#subscribe(documentId, callbacks);
           }
-          this.#connectedBefore = true;
         }
         config.onConnectionStateChange?.(state);
       },
     });
   }
+
+  // ...
+  openDocument(documentId: string, callbacks: DocumentCallbacks): DocumentHandle {
+    // Register callbacks
+    this.#documents.set(documentId, callbacks);
+
+    // Subscribe now if connected; otherwise the next connection subscribes it
+    if (this.connectionState === 'connected') this.#subscribe(documentId, callbacks);
 ```
 
 ## Handling Relogin

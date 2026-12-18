@@ -9,6 +9,8 @@
  *   whose frame never reached the host would have no answer, ever. The Client's `WebSocket` drops
  *   the subscribe's frame and its host then closes the socket, which is what a socket dying under a
  *   just-sent frame looks like.
+ * - **A document opened before the first connection is subscribed once, by that connection.** A
+ *   subscribe sent while away would be queued, and the connection's own loop would send it again.
  *
  * Each user logs in on its workspace's page through Mesh's Registry (ADR-009 rung 2).
  */
@@ -90,4 +92,27 @@ it('every reconnect re-subscribes an open document, one already answered include
   // MUTATION: send again only the documents still waiting for their snapshot, and no second
   // snapshot arrives.
   await vi.waitFor(() => expect(seen).toEqual(['', '']), { timeout: 10000 });
+}, 20_000);
+
+it('a document opened before the first connection gets one snapshot, from that connection', async () => {
+  const workspace = uniqueScope('acme');
+  const login = await loginAt(workspace);
+  const browser = new Browser();
+  const config = { baseUrl: login.baseUrl, refresh: login.refresh, fetch: browser.fetch, WebSocket: browser.WebSocket };
+  using creator = new EditorClient({ ...config, instanceName: `${login.sub}.tab1` });
+  const documentId = crypto.randomUUID();
+  await creator.createDocument(documentId);
+
+  // A second tab opens the document before its socket is accepted.
+  using editor = new EditorClient({ ...config, instanceName: `${login.sub}.tab2` });
+  const seen: string[] = [];
+  editor.openDocument(documentId, { onContentUpdate: (content) => seen.push(content) });
+  expect(editor.connectionState).not.toBe('connected');
+
+  // MUTATIONS: subscribe in `openDocument` whatever the state, and the queued subscribe and the
+  // connection's own both answer. Skip the loop on the first connection, and none does.
+  await vi.waitFor(() => expect(seen.length, 'the first connection must subscribe a document opened before it').toBeGreaterThan(0),
+    { timeout: 10000 });
+  await editor.fetchContent(documentId); // a round trip sent after both subscribes would have been
+  expect(seen, 'a document opened before the first connection must be subscribed once').toEqual(['']);
 }, 20_000);
