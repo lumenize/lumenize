@@ -10,7 +10,7 @@ import type { BrowserContext } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { hearContext, pageCheck, type PageCapture } from '../../harness/lib/page-check';
 
-const capture = (c: Partial<PageCapture>): PageCapture => ({ errors: [], toasts: [], unshownReads: [], ...c });
+const capture = (c: Partial<PageCapture>): PageCapture => ({ errors: [], toasts: [], ...c });
 
 describe('pageCheck', () => {
   // Mutation: let an undeclared line through → the first case answers [].
@@ -44,14 +44,6 @@ describe('pageCheck', () => {
       .toEqual(['a declared page error never arrived: /You cannot edit/', 'an undeclared toast: You cannot edit this.']);
   });
 
-  // Mutation: drop the lines that follow an undeclared toast → the finding names no read.
-  it('names the reads the store logged as unshown beside an undeclared toast, and only then', () => {
-    const line = 'lumenize.nebula-frontend refused read not shown {"key":"ShoppingList:abc"}';
-    expect(pageCheck(capture({ toasts: ['You cannot see part of this page.'], unshownReads: [line] }), {}))
-      .toEqual(['an undeclared toast: You cannot see part of this page.', `  the store logged: ${line}`]);
-    expect(pageCheck(capture({ toasts: ['You cannot see part of this page.'], unshownReads: [line] }), { expectedToasts: [/cannot see/] })).toEqual([]);
-  });
-
   it('lets one pattern cover every line it matches', () => {
     expect(pageCheck(capture({ errors: ['pageerror: boom 1', 'pageerror: boom 2'] }), { expectedPageErrors: [/boom/] })).toEqual([]);
   });
@@ -81,7 +73,7 @@ describe('hearContext', () => {
     say('error', 'Failed to load resource: the server responded with a status of 404 (Not Found)');
     say('error', 'Failed to load resource: the server responded with a status of 401 (Unauthorized)');
     say('warning', '[Vue warn]: something');
-    expect(c).toEqual({ errors: [], toasts: [], unshownReads: [] });
+    expect(c).toEqual({ errors: [], toasts: [] });
   });
 
   // Mutation: drop the `[lumenize] uncaught` branch → the line is not kept.
@@ -95,15 +87,7 @@ describe('hearContext', () => {
   // Mutation: keep the toast line whole → the message carries the prefix.
   it("keeps a platform toast's message without its prefix", () => {
     const { c, say } = heard();
-    say('warning', '[lumenize] toast You cannot see part of this page.');
-    expect(c.toasts).toEqual(['You cannot see part of this page.']);
-  });
-
-  // Mutation: drop the unshown-read branch → the store's line is not kept.
-  it('keeps the line the store logs for a refused read the page did not show', () => {
-    const { c, say } = heard();
-    const line = JSON.stringify({ namespace: 'lumenize.nebula-frontend', level: 'error', message: 'refused read not shown', data: { key: 'ShoppingList:abc' } });
-    say('debug', line);
-    expect(c.unshownReads).toEqual([`a page: ${line}`]);
+    say('warning', '[lumenize] toast You do not have permission to make this change.');
+    expect(c.toasts).toEqual(['You do not have permission to make this change.']);
   });
 });

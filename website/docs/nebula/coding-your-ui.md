@@ -122,7 +122,7 @@ editing (Google-Docs-style) needs a CRDT, which is out of scope for now.
 
 ## Loading and first paint
 
-A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. An entry the person cannot read holds the refusal as `readError` and no `value`, so a page that tests only `value` shows it as loading for good. The `readError` branch goes first, ahead of the skeleton. A page that reads no refusal's `readError` by the next render gets a toast from the store: "You cannot see part of this page.", or "Part of this page could not load." for a refusal that is not a permission. The toast names no read, so the store also logs `refused read not shown` to the console at `error`, with the key of the read the page left unshown. A page that shows it in place gets none. Four patterns:
+A resource's entry is `undefined` until the host answers its first read (typically tens of ms; longer on cold connect). Once the host answers, the entry holds the resource, or `null` when nothing holds the id, as `read` resolves `null` for it. A later create of that id replaces the `null`. An entry the person cannot read holds the refusal as `readError` and no `value`, so a page that tests only `value` shows it as loading for good. The `readError` branch goes first, ahead of the skeleton. The store adds no toast for a refused read, so the page is the only place a person learns of it. Four patterns:
 
 **1. Inline placeholder via `??`** — simplest; works for any one-way text binding.
 
@@ -240,7 +240,7 @@ store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
 - **A lost conflict adds neither.** The field shows the other person's value, which is what the store now holds.
 - **An awaited `client.resources.transaction(...)` adds neither.** It rejects to its caller, which decides what to show.
 - **A stop of the Client sets `writeError` and adds no toast for the write.** The stop says so once for the page: the platform adds a toast with a reload button for an `OutOfSyncError`.
-- **A refused read the page does not show adds one toast**, as [Loading and first paint](#loading-and-first-paint) says.
+- **A refused read adds no toast.** The page shows it, as [Loading and first paint](#loading-and-first-paint) says.
 - **A page adds no toast of its own for such a write.** The same message and color is not added twice while one shows.
 
 **A connection that keeps dropping adds one toast**, from the third batch in a row it cut off: *"Your connection keeps dropping. Recent changes are not saved yet."* The page's writes wait while a batch runs, so they are sent only once one lands, and the toast goes then. A stop refuses them, and the toast goes then too. A page adds no toast of its own for it.

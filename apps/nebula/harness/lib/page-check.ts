@@ -23,8 +23,6 @@ export interface PageCapture {
   errors: string[];
   /** Each toast's message, without the line's prefix. */
   toasts: string[];
-  /** Each line the store logs naming a refused read the page did not show, after the page's origin and path. */
-  unshownReads: string[];
 }
 
 /** What a scenario declares it causes on purpose. A pattern with the `g` flag is refused. */
@@ -34,11 +32,10 @@ export interface PageExpectations {
 }
 
 /** The capture of the one scenario this process runs. */
-export const pageCapture: PageCapture = { errors: [], toasts: [], unshownReads: [] };
+export const pageCapture: PageCapture = { errors: [], toasts: [] };
 
 const UNCAUGHT = '[lumenize] uncaught';
 const TOAST = '[lumenize] toast ';
-const UNSHOWN_READ = 'refused read not shown';
 const heard = new WeakSet<BrowserContext>();
 
 /** Hear `context`'s pages into `capture`. Hearing one context twice adds nothing. */
@@ -50,12 +47,6 @@ export function hearContext(context: BrowserContext, capture: PageCapture = page
     const text = m.text();
     if (text.startsWith(UNCAUGHT)) capture.errors.push(text);
     else if (text.startsWith(TOAST)) capture.toasts.push(text.slice(TOAST.length));
-    else if (text.includes(UNSHOWN_READ)) {
-      // The page's origin and path, never its query, which can carry a secret.
-      const url = m.page?.()?.url();
-      const where = url ? (({ origin, pathname }) => origin + pathname)(new URL(url)) : 'a page';
-      capture.unshownReads.push(`${where}: ${text.length > 400 ? `${text.slice(0, 400)}…` : text}`);
-    }
   });
 }
 
@@ -91,9 +82,5 @@ export function pageCheck(capture: PageCapture, expected: PageExpectations): str
   };
   judge('page error', capture.errors, expected.expectedPageErrors);
   judge('toast', capture.toasts, expected.expectedToasts);
-  // Which reads the refused-read toasts were for, since a toast names none.
-  if (findings.some((f) => f.startsWith('an undeclared toast'))) {
-    for (const line of capture.unshownReads) findings.push(`  the store logged: ${line}`);
-  }
   return findings;
 }

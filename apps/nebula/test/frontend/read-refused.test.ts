@@ -1,30 +1,24 @@
 /**
- * A refused read that nothing on the page shows adds a toast; one the page shows adds none.
+ * A refused read reaches the page as `readError`, on the entry or on the query, and the store adds
+ * no toast for it: the page shows the refusal where the data would be (`AGENTS.md`).
  *
- * The store decides from what a render read: a read of `readError` through the store marks the
- * entry or query as shown. These tests mount real Vue templates over the factory, because the
- * decision turns on what a render reads after the refusal lands, which only a render can say.
- * `toasts-in-an-app` drives the same pair of pages on a running stack, refused by a real host.
+ * These tests mount real Vue templates over the factory, because what a page shows after a refusal
+ * lands is decided by a render. The last one is the page a built app wrote on 2026-12-18, where a
+ * revoke refused a list and the query of its items, and the items' query was no longer rendered.
  */
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
+import { describe, it, expect, afterEach } from 'vitest';
 import { setupVueStore, loadVue } from './vue-harness';
 import { PermissionDeniedError } from '../../../../packages/resources/src/errors';
 
-const CANNOT_SEE = { message: 'You cannot see part of this page.', color: 'warning' };
 const SETTLE_MS = 50;
 const settle = () => new Promise((r) => setTimeout(r, SETTLE_MS));
 const DESCRIPTOR = { typeName: 'Doc', nodeId: 'deals', filter: {} };
 
-const entries: DebugLogOutput[] = [];
-beforeEach(() => { entries.length = 0; setDebugSink((e) => entries.push(e)); });
-afterEach(() => { document.body.innerHTML = ''; clearDebugSink(); });
-/** What the store logged for a refused read no render showed. */
-const unshown = () => entries.filter((e) => e.message === 'refused read not shown')
-  .map((e) => ({ level: e.level, key: (e.data as { key?: string } | undefined)?.key }));
+afterEach(() => { document.body.innerHTML = ''; });
 
-async function mount(template: string, setup: (store: any) => Record<string, unknown>) {
+async function mount(template: string, setup: (store: any) => Record<string, unknown>, before?: (client: any) => void) {
   const harness = setupVueStore();
+  before?.(harness.client);
   const { createApp } = await loadVue();
   document.body.innerHTML = `<div id="app">${template}</div>`;
   const app = createApp({ setup: () => ({ store: harness.store, ...setup(harness.store) }) });
@@ -33,93 +27,69 @@ async function mount(template: string, setup: (store: any) => Record<string, unk
   return { ...harness, app };
 }
 
-const text = () => document.getElementById('app')!.textContent!.trim();
+const text = () => document.getElementById('app')!.textContent!.replace(/\s+/g, ' ').trim();
 
-describe('a refused read of an entry', () => {
-  const SKELETON = `<span>{{ store.resources.Doc['r1']?.value?.title ?? 'loading' }}</span>`;
-  const SHOWN = `<span v-if="store.resources.Doc['r1']?.readError">refused</span>${SKELETON.replace('<span>', '<span v-else>')}`;
+describe('a refused read', () => {
+  it("of an entry reaches the page as its readError, and adds no toast", async () => {
+    const { client, store } = await mount(
+      `<span v-if="store.resources.Doc['r1']?.readError">refused</span><span v-else>{{ store.resources.Doc['r1']?.value?.title ?? 'loading' }}</span>`,
+      () => ({}));
+    client.simulateReadRefused('Doc', 'r1', new PermissionDeniedError('read', 'deals'));
+    await settle();
+    expect(text(), 'the page must see the refusal as the entry\'s readError').toBe('refused');
+    expect(store.lmz.toasts, 'a refused read must add no toast').toEqual([]);
+  });
 
-  it('shown only as a skeleton adds one toast', async () => {
-    const { client, store } = await mount(SKELETON, () => ({}));
+  it("of a query reaches the page as its readError, and adds no toast", async () => {
+    const { store } = await mount(
+      `<span v-if="q.readError">refused</span><span v-else>{{ q.ids?.length ?? 'loading' }}</span>`,
+      (s) => ({ q: s.queryCurrent(DESCRIPTOR) }),
+      (client) => { client.queryResponder = () => Promise.reject(new PermissionDeniedError('read', 'deals')); });
+    expect(text(), "the page must see the refusal as the query's readError").toBe('refused');
+    expect(store.lmz.toasts, 'a refused read must add no toast').toEqual([]);
+  });
+
+  it('a page that shows a refused read only as a skeleton gets no toast', async () => {
+    const { client, store } = await mount(`<span>{{ store.resources.Doc['r1']?.value?.title ?? 'loading' }}</span>`, () => ({}));
     client.simulateReadRefused('Doc', 'r1', new PermissionDeniedError('read', 'deals'));
     await settle();
     expect(text(), 'fixture guard: the page shows the skeleton').toBe('loading');
-    expect(store.lmz.toasts, 'a refusal the page does not show must add one toast').toEqual([CANNOT_SEE]);
-    expect(unshown(), 'the store names the read the toast is for').toEqual([{ level: 'error', key: '//r1' }]);
+    expect(store.lmz.toasts, 'a refused read must add no toast, shown or not').toEqual([]);
   });
 
-  it('shown in a readError branch adds none', async () => {
-    const { client, store } = await mount(SHOWN, () => ({}));
-    client.simulateReadRefused('Doc', 'r1', new PermissionDeniedError('read', 'deals'));
+  it.each(['list first', 'items first', 'together'])('a revoke that refuses an open list and its items, %s, shows the list refused and adds no toast', async (order) => {
+    const harness = setupVueStore();
+    let rejectItems!: (e: Error) => void;
+    harness.client.queryResponder = () => new Promise<void>((_, rej) => { rejectItems = rej; });
+    const { createApp, computed } = await loadVue();
+    document.body.innerHTML = `<div id="app">
+      <div v-if="entry?.readError">You cannot see this list.</div>
+      <div v-else-if="!entry?.value">loading</div>
+      <div v-else>{{ entry.value.name }} <span v-if="items?.readError">items refused</span><span v-else>{{ items?.ids?.length ?? 'items loading' }}</span></div>
+    </div>`;
+    createApp({ setup: () => {
+      // The built app's shape: the items' query hangs off the list's node, in a computed only
+      // the list's own branch renders.
+      const entry = computed(() => harness.store.resources.ShoppingList['l1']);
+      const nodeId = computed(() => entry.value?.meta?.nodeId);
+      const items = computed(() => nodeId.value ? harness.store.queryCurrent({ typeName: 'ShoppingItem', nodeId: nodeId.value }) : undefined);
+      return { entry, items };
+    } }).mount('#app');
     await settle();
-    expect(text(), 'fixture guard: the page shows the refusal').toBe('refused');
-    expect(store.lmz.toasts, 'a refusal the page shows must add no toast').toEqual([]);
-  });
-
-  it('the Error it already holds, written again, adds none', async () => {
-    const { client, store } = await mount(SHOWN, () => ({}));
-    const error = new PermissionDeniedError('read', 'deals');
-    client.simulateReadRefused('Doc', 'r1', error);
+    harness.client.simulateFanout('ShoppingList', 'l1', { value: { name: 'Groceries' }, meta: { nodeId: 'n1', validFrom: '2026-12-18T00:00:00.000Z' } } as never);
     await settle();
-    client.simulateReadRefused('Doc', 'r1', error);
+    expect(text(), 'fixture guard: the list and its items are open').toBe('Groceries items loading');
+    const refused = () => new PermissionDeniedError('read', 'n1');
+    if (order === 'list first') { harness.client.simulateReadRefused('ShoppingList', 'l1', refused()); await settle(); rejectItems(refused()); }
+    else if (order === 'items first') { rejectItems(refused()); await settle(); harness.client.simulateReadRefused('ShoppingList', 'l1', refused()); }
+    else { rejectItems(refused()); harness.client.simulateReadRefused('ShoppingList', 'l1', refused()); }
     await settle();
-    expect(store.lmz.toasts, 'the same Error again renders nothing, so it must add no toast').toEqual([]);
-  });
-
-  it('refused once nothing reads it adds none', async () => {
-    const { client, store } = await mount('<span>empty</span>', () => ({}));
-    client.simulateReadRefused('Doc', 'r1', new PermissionDeniedError('read', 'deals'));
-    await settle();
-    expect(store.lmz.toasts, 'an entry nothing reads is not on the page, so it must add no toast').toEqual([]);
-  });
-
-  it('twenty refused at two nodes add one toast, naming no node', async () => {
-    const ids = Array.from({ length: 20 }, (_, i) => `r${i}`);
-    const { client, store } = await mount(
-      `<span v-for="id in ids" :key="id">{{ store.resources.Doc[id]?.value?.title ?? '.' }}</span>`,
-      () => ({ ids }),
-    );
-    ids.forEach((id, i) => client.simulateReadRefused('Doc', id, new PermissionDeniedError('read', i % 2 ? 'deals' : 'leads')));
-    await settle();
-    expect(store.lmz.toasts, 'twenty refusals must add one toast').toEqual([CANNOT_SEE]);
-    expect(JSON.stringify(store.lmz.toasts)).not.toMatch(/deals|leads/);
-  });
-
-  it('a refusal that is not a permission says part of the page could not load', async () => {
-    const { client, store } = await mount(SKELETON, () => ({}));
-    client.simulateReadRefused('Doc', 'r1', new Error('the host could not read it'));
-    await settle();
-    expect(store.lmz.toasts, 'another refusal must name no permission').toEqual([{ message: 'Part of this page could not load.', color: 'warning' }]);
+    expect(text(), 'the page must show the list refused').toBe('You cannot see this list.');
+    expect(harness.store.lmz.toasts, 'a page that shows the refusal must get no toast').toEqual([]);
   });
 });
 
-describe("a refused read of a query's object", () => {
-  const refuse = (client: any) => { client.queryResponder = () => Promise.reject(new PermissionDeniedError('read', 'deals')); };
-
-  it('shown only as a skeleton adds one toast', async () => {
-    const harness = setupVueStore();
-    refuse(harness.client);
-    const { createApp } = await loadVue();
-    document.body.innerHTML = `<div id="app"><span>{{ q.ids?.length ?? 'loading' }}</span></div>`;
-    createApp({ setup: () => ({ q: harness.store.queryCurrent(DESCRIPTOR) }) }).mount('#app');
-    await settle();
-    expect(text(), 'fixture guard: the page shows the skeleton').toBe('loading');
-    expect(harness.store.lmz.toasts, "a query's refusal the page does not show must add one toast").toEqual([CANNOT_SEE]);
-  });
-
-  it('shown in a readError branch adds none', async () => {
-    const harness = setupVueStore();
-    refuse(harness.client);
-    const { createApp } = await loadVue();
-    document.body.innerHTML = `<div id="app"><span v-if="q.readError">refused</span><span v-else>{{ q.ids?.length ?? 'loading' }}</span></div>`;
-    createApp({ setup: () => ({ q: harness.store.queryCurrent(DESCRIPTOR) }) }).mount('#app');
-    await settle();
-    expect(text(), 'fixture guard: the page shows the refusal').toBe('refused');
-    expect(harness.store.lmz.toasts, "a query's refusal the page shows must add no toast").toEqual([]);
-  });
-
-  it('one descriptor read twice is one object', async () => {
-    const { store } = setupVueStore();
-    expect(store.queryCurrent(DESCRIPTOR), 'store.queryCurrent must hand back one object per query').toBe(store.queryCurrent(DESCRIPTOR));
-  });
+it('one descriptor read twice is one object', () => {
+  const { store } = setupVueStore();
+  expect(store.queryCurrent(DESCRIPTOR), 'store.queryCurrent must hand back one object per query').toBe(store.queryCurrent(DESCRIPTOR));
 });
