@@ -54,7 +54,7 @@ import { canonicalQueryHash, READ_MEMBERS, storedHashOf, type ListCall, type Que
 import { NebulaClient } from '../nebula-client';
 import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
-import { addPlatformToast, type Toast } from './toasts';
+import { addPlatformToast, removePlatformToast, type Toast } from './toasts';
 import type { WriteRefusedEnd } from './conflict-outcome';
 import { resourceKey, resourceKeyOf } from '../resource-key';
 import type { MeshNodeAddress, MeshNodeTarget, ResourceKey } from '../resource-key';
@@ -62,6 +62,7 @@ import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, Build
 import { decideReloadRequest } from './reload-request';
 import { clientMayTransact } from '../platform-types';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
+import { BATCHES_CUT_OFF_NOTICE } from '../client-resources';
 
 /** What the factory holds and disposes for a read: a resource's or a profile's subscription, whose
  *  `.snapshot` rejects when the subscribe fails. */
@@ -78,6 +79,9 @@ const log = debug('lumenize.nebula-frontend');
 const STOP_ERRORS = new Set(['OutOfSyncError', 'LoginRequiredError', 'HostDeletedError', 'AbortError']);
 
 const OUT_OF_SYNC_TOAST = 'This page lost track of the latest changes. Reload it to go on.';
+/** The toast a connection that keeps dropping adds. It offers no reload, which would lose the
+ *  writes the Client holds. */
+const CUT_OFF_TOAST: Toast = { message: 'Your connection keeps dropping. Recent changes are not saved yet.', color: 'warning' };
 
 /**
  * The key a store list holds its value under: the hash of the query as `call` stores it on its
@@ -251,7 +255,7 @@ export function createNebulaStore(
   // no init (api-reference § Reserved state paths).
   const seed: Record<string, any> = {
     resources: {},
-    lmz: { connection: { state: 'disconnected', connected: false }, profiles: {}, toasts: [] },
+    lmz: { connection: { state: 'disconnected', connected: false, batchesCutOff: 0 }, profiles: {}, toasts: [] },
     ui: {},
     app: {},
   };
@@ -1325,6 +1329,16 @@ export function createNebulaStore(
       if (STOP_ERRORS.has(error.name)) return;
       addPlatformToast(store, refusedWriteToast(error, end));
     },
+    // A drop cuts off the batch running, and its writes stay held, though the store shows them. The
+    // count reaching the third cut-off in a row adds the toast, so one the person cleared comes back
+    // only after the count was below it again. The hold's end sends or refuses the writes, and the
+    // count back at zero takes the toast away.
+    onBatchesCutOff(count) {
+      const before = store.lmz.connection.batchesCutOff;
+      withContext({ source: 'remote' }, () => internalDeepWrite(['lmz', 'connection', 'batchesCutOff'], count));
+      if (before < BATCHES_CUT_OFF_NOTICE && count >= BATCHES_CUT_OFF_NOTICE) addPlatformToast(store, { ...CUT_OFF_TOAST });
+      if (count === 0) removePlatformToast(store, CUT_OFF_TOAST);
+    },
   };
   client.bindStore(adapter);
 
@@ -1356,6 +1370,7 @@ export function createNebulaStore(
     // A login page or a deleted-app page replaces this one, so only falling out of step adds a toast.
     if (error.name === 'OutOfSyncError') addPlatformToast(store, { message: OUT_OF_SYNC_TOAST, color: 'error', reload: true });
   }
+
 
   // ─── The org tree ─────────────────────────────────────────────────────────
   // A page holds the tree as one live query of `_OrgNode`, opened here, so its nodes sit at

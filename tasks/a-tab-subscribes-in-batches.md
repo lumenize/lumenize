@@ -1087,3 +1087,58 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
   - `anyone-reads` limb 5: the grant's lookup reads rows by the grant's `sub` alone → Bo's Client that holds no tree is sent nothing. It survived its first run, before the limb held the list on such a Client.
   - `tree-change-moves-lists`: the moved lists' lookup sends nothing → Bob's Client that holds no tree is sent nothing (limb 4, which survived its first run as `anyone-reads` did); every query is read whole → limb 8's page names more than the relabelled node; each touched row gets a message of its own → limb 9's message and page split. The first run of limb 4's mutation was refused when its login mail never arrived.
   - Dropped: `query-by-filter` limb 6's message for each list, which survived, since every message carries the same moment.
+
+### Phase 6
+
+**For Larry.**
+
+- **The count goes back to zero wherever the hold on writes ends, and at a stop (Claude, from `/simplify`).** The phase says a step sets it back to zero. The toast says recent changes are not saved yet, which stays true until the writes the hold kept are sent. So `#holdWrites(false)` sets the count to zero, which covers a step, a batch with no work and a stale end. A stop sets it to zero too, since a stop refuses every held write and adds the `OutOfSyncError` toast of its own. `catch-up-keeps-failing` limb 2 now checks the count before and after its stop.
+- **The toast is a `warning`, with no reload button (Claude).** D35 names neither. Reloading does not help a connection that keeps dropping, and the writes are still held, not lost.
+- **The store shows the most batches cut off in a row at any one mesh node the page talks to (Claude).** The Client keeps a count for each mesh node, and `store.lmz.connection` has one field.
+- **The toast is added as the count reaches 3, and not again until it has fallen below 3 (Claude).** D35 says "one toast". A person who clears it while the count stays at 3 or more does not see it come back. It is taken away when the count reads 0.
+- **The store hears the count through its adapter, `NebulaStoreAdapter.onBatchesCutOff`, beside the adapter's other effects (Claude, from `/simplify`).** The phase's first cut had the Client hold a listener the store set, which `NebulaClient` and `StoreClient` both had to carry.
+
+**Retro notes.**
+
+- **Limb 5 needs a batch of two pages, so it writes big Chats.** Three scenarios already wrote them, each with its own copy of the title's size and guards. `harness/lib/big-chats.ts` now holds `BIG` and `bigTitle`, and the four scenarios import them.
+- **The frontend test that the store removes only its own toast first passed under a mutation that removes the last toast.** The app's toast was added before the platform's, so the last toast was the platform's. The app's toast now comes after it.
+- **`dev-star-follows-the-build` limb 6 still asserted what a spent `checking` did before Phase 3, and no run reached it until this phase.** Phase 3's batch leaves a list waiting once its `checking` retries are spent, and the close after the install fills it. The limb asserted that the list's first read ends `OntologyStaleError`, as a subscribe's did. Phases 3 to 5 ran `drive.ts all --fast` and only the container scenarios they edited. A grep of the scenarios for `checking`, which `/build-task`'s 2d asks for, would have named this one at Phase 3. The Star's log showed five refused batches 400 ms apart, the install, then the batch that filled the list, so the code did what Phase 3 says. The limb now asserts that the list has not settled 3 s after it subscribed, and that it fills once the go node ends the hold. Its log half requires five refusals, where it required two, so a hold that ended inside the retries fails it. Limbs 7 to 10, which the failure hid, ran again after the fix.
+- **A store whose count falls from 4 to 3 cannot be built on demand on the running stack.** It needs one mesh node to take a step while another stays cut off. `batches-cut-off.test.ts` drives the store's adapter over `MockClient`, and its header says why it needs no running system.
+
+**The suites and the sweep.** `packages/resources` passed 430 tests with 1 skipped, as in Phase 5. `apps/nebula` passed 1768 with 2 skipped: the three tests more than Phase 5 are `batches-cut-off.test.ts`'s. The phase changes the Client and the store factory, so it ran `drive.ts all --fast`. 80 of 80 passed, with `redeploy-strands-no-client` parked, in 35.7 minutes, and none failed first. It then ran by name the two container scenarios that read toasts. `toasts-in-an-app` passed. `dev-star-follows-the-build` failed at limb 6 (Retro notes), and passed every limb after the fix. Three other container scenarios read a stale answer and had not run since Phase 3: `app-creates-its-nodes`, `node-invite-roundtrip` and `star-serves-current-ontology`. All three passed.
+
+**Edits outside the phase's diff, from `/simplify`.**
+
+- **Kept:**
+  - `toasts.ts`'s `removePlatformToast`, and the predicate it shares with `addPlatformToast`.
+  - `harness/lib/big-chats.ts`. It moved the copies out of `sync-answers-in-pages`, `tab-at-one-moment` and `view-opens-in-one-batch`.
+  - `impersonation-lifecycle`'s recording adapter, which gains the new effect.
+  - `Batch.pages` holds the pages, where it held a count.
+  - One `toasts()` in `catch-up-keeps-failing`'s tab, and `DebugLogOutput` for limb 5's captured lines.
+- **Skipped:** handing the store's callback to `MeshNodeResources` in an options object, not as a sixth argument to its constructor; asking the composite on each per-node change rather than only when the count moves, since a step would then call it each time; a getter for the Client's known address.
+
+**The untouched file, `packages/resources/src/platform-types.ts`.** Both mutations of the meta type's name were caught by `platform-types.test.ts`. The entry's `name` now reads `SNAPSHOT_META_TYPE`, defined above the list, so the name has one spelling. It is committed on its own, before the phase.
+
+**Close-out notes.** No backlog row closes. A candidate row, from `/simplify`: `MeshNodeResources`' constructor takes six positional arguments, and an options object would name them.
+
+**Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message or a scenario limb's `✗` line, and CAUGHT unless marked).
+
+- From `apps/nebula`, on `batches-cut-off.test.ts`:
+  - The store does not mirror the count → the store must mirror the count.
+  - The toast is added at every count of 3 or more → a fall back to three must not add back a toast the person cleared.
+  - The toast is added only past 3 → the third cut-off in a row must add one toast.
+  - The toast stays at 0 → the count back at zero must take the toast away.
+  - `removePlatformToast` removes the last toast → the count back at zero must leave the app's toast. It SURVIVED until the app's toast came after the platform's.
+- From `packages/resources`, on the untouched file: the entry's name changed, and the constant changed. Each reddened `platform-types.test.ts`.
+- From the repo root, on `catch-up-keeps-failing`, which passed every limb unmutated first:
+  - A new connection sets the count back to zero → three cut-offs in a row must add one toast. This is the criterion's mutation.
+  - The line is not logged → the third cut-off, and only it, must be logged.
+  - The line is logged at `warn` → the line must be logged at error.
+  - Releasing the hold leaves the count → a batch's step must set the count back to zero.
+  - A stop leaves the count → the stop must set the count of batches cut off back to 0.
+  - The store does not mirror the count → the count must read 3 as the fourth batch goes out.
+  - The toast stays at 0 → a batch's step must take the toast away.
+- From the repo root, on `dev-star-follows-the-build` limb 6 as rewritten, which passed every limb unmutated first:
+  - The install closes only the tabs whose rows it removed → limb 6, the page on the new version misses its list.
+  - A spent `checking` naming the page's own version reloads it → limb 6.
+  - A spent `checking` naming the page's own version refuses the list → the list must wait out the install once its checking retries are spent.

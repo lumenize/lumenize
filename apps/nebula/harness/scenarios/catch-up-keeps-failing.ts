@@ -20,8 +20,9 @@
  *     batch after a failure reads the list whole. *Reds if each try resets the count, if a failure
  *     reads the list again, or if the stop leaves the socket open.*
  *  2. **The count carries across a reconnect.** Two failures, then a drop inside the grace period,
- *     then one more failure stops the Client. A drop is no failure. *Reds if a reconnect resets
- *     the count.*
+ *     then one more failure stops the Client. A drop is no failure. The drop cut off a batch, so the
+ *     store's `lmz.connection.batchesCutOff` reads 1 until the stop, which sets it back to 0.
+ *     *Reds if a reconnect resets the count, or if the stop leaves the count of batches cut off.*
  *  3. **A success resets the count.** Two failures, then a batch answered in time. A second stale
  *     update starts the next batch, and two failures leave the Client running; a third stops it.
  *     *Reds if a success leaves the count.*
@@ -30,6 +31,14 @@
  *     `OutOfSyncError` as its `writeError`. A store write after the stop sets its own entry's
  *     `writeError` and adds no toast. *Reds if the stop adds no toast, or if each waiting write
  *     adds one of its own with another sentence.*
+ *  5. **A connection that keeps dropping is shown, and a step clears it.** A second list of A's
+ *     holds three big Chats, each title three eighths of `SYNC_PAGE_BYTES`, so the batch that
+ *     reads it takes two pages. A's socket drops as each of three such batches sends its second
+ *     page. When the fourth goes out, the store's `lmz.connection.batchesCutOff` reads 3, one toast
+ *     says the connection keeps dropping, and the Client has logged one `batch cut off again` line
+ *     at `error`, for the third. The fourth lands, and the count reads 0 and the toast is gone.
+ *     *Reds if a new connection sets the count back to zero, if no line is logged, or if a step
+ *     leaves the count.*
  *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. `needsContainer = false`: the chat's types arrive with the Galaxy. The
@@ -40,11 +49,13 @@ import assert from 'node:assert/strict';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { StoreEntry, TransactionOutcome } from '@lumenize/resources/frontend';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { clearDebugSink, setDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { socketFor, stallSocket, type SocketLog, type SocketStall } from '../lib/socket-stand-in';
+import { bigTitle } from '../lib/big-chats';
 import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
@@ -57,6 +68,9 @@ let SCOPE: string;
 const TIMEOUT_MS = 5_000;
 /** How long each stall holds a batch's answer, past the timeout. */
 const STALL_MS = 6_000;
+
+/** The toast a connection that keeps dropping adds. */
+const CUT_OFF_TOAST = { message: 'Your connection keeps dropping. Recent changes are not saved yet.', color: 'warning', reload: false };
 
 /** The toast a Client's stop with an `OutOfSyncError` adds. */
 const OUT_OF_SYNC_TOAST = { message: 'This page lost track of the latest changes. Reload it to go on.', color: 'error', reload: true };
@@ -130,14 +144,17 @@ export async function run(stack: DevStack): Promise<void> {
      * answer to each batch it sends while `stalling` is above zero, one stall after another, and
      * the batch numbered `dropAt` from the arming gets no stall: the connection is lost as it goes
      * out, before any answer can arrive. A tab's own subscribes and reads are batches too, so the
-     * plan is armed only once the limb's setup has read what it needs.
+     * plan is armed only once the limb's setup has read what it needs. While `dropAtCursor` is
+     * above zero, the connection is lost as each batch's second page goes out, and `atNextBatch`
+     * runs as the first page of the batch after the last such drop goes out.
      */
     const tab = async () => {
       const log: SocketLog = { connectedAt: [], holdMs: 0 };
       const sent: Sent[] = [];
       const stalls: SocketStall[] = [];
       const stopped: Error[] = [];
-      const plan: { stalling: number; dropAt?: number; seen: number } = { stalling: 0, seen: 0 };
+      const plan: { stalling: number; dropAt?: number; seen: number; dropAtCursor: number; atNextBatch?: () => void } =
+        { stalling: 0, seen: 0, dropAtCursor: 0 };
       const arm = (stalling: number, dropAt?: number) => Object.assign(plan, { stalling, dropAt, seen: 0 });
       let socketsMade = 0;
       /** Each close the Client asked of a socket. */
@@ -149,6 +166,17 @@ export async function run(stack: DevStack): Promise<void> {
         const kind = chain.includes('"sync"') ? 'sync' : chain.includes('"transaction"') ? 'transaction' : 'other';
         const callId = frame.callId as string;
         sent.push({ at: Date.now(), callId, kind, text });
+        // A batch's later page carries the cursor the page before handed back; its first carries none.
+        const laterPage = kind === 'sync' && text.includes('cursor');
+        if (laterPage && plan.dropAtCursor > 0) {
+          plan.dropAtCursor--;
+          queueMicrotask(() => log.current!.drop());
+          return;
+        }
+        if (kind === 'sync' && !laterPage && plan.dropAtCursor === 0 && plan.atNextBatch) {
+          plan.atNextBatch();
+          plan.atNextBatch = undefined;
+        }
         if (kind !== 'sync' || (plan.stalling <= 0 && plan.dropAt === undefined)) return;
         if (++plan.seen === plan.dropAt) {
           // A microtask runs before any frame the socket receives, so no answer gets through. A
@@ -211,7 +239,9 @@ export async function run(stack: DevStack): Promise<void> {
         });
       };
       const chats = () => ((A.store.resources as Record<string, Record<string, StoreEntry<{ title: string }>> | undefined>).Chat ?? {});
-      return { A, log, sent, stalls, stopped, plan, arm, closes, list, chats, batches, staleChat, stallsHeld, socketsMade: () => socketsMade };
+      /** A's toasts, each with `reload` as a boolean. */
+      const toasts = () => A.store.lmz.toasts.map(({ message, color, reload }) => ({ message, color, reload: reload ?? false }));
+      return { A, log, sent, stalls, stopped, plan, arm, closes, list, chats, toasts, batches, staleChat, stallsHeld, socketsMade: () => socketsMade };
     };
 
     // ── LIMB 1: the stop ────────────────────────────────────────────────────────────────────
@@ -252,6 +282,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 2: the count carries across a reconnect ────────────────────────────────────────
     // Mutation: reset the count on a reconnect → A sends three batches after the drop.
+    // Mutation: leave the count of batches cut off at a stop → it still reads 1.
     await limb('limb 2 — the count carries across a reconnect', async () => {
       const t = await tab();
       const { d, v0 } = await t.staleChat();
@@ -265,8 +296,12 @@ export async function run(stack: DevStack): Promise<void> {
       const dropped = t.batches(from)[2]!.at + 1;
       // The 5 s bound is the grace period's: past it, a reap and a 4408 close would add a batch.
       await until(5_000, () => t.log.connectedAt.length > connections, 'A to connect again inside the grace period');
+      const cutOff = t.A.store.lmz.connection.batchesCutOff;
+      assert.equal(cutOff, 1, `fixture guard: the drop must cut off A's third batch: the count reads ${cutOff}`);
       await until(4 * TIMEOUT_MS, () => t.stopped.length > 0, 'the Client to stop');
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError', `onStopped must hear an OutOfSyncError: ${t.stopped[0]!.name}`);
+      const afterStop = t.A.store.lmz.connection.batchesCutOff;
+      assert.equal(afterStop, 0, `the stop must set the count of batches cut off back to 0: it reads ${afterStop}`);
       const after = t.batches(dropped).length;
       assert.equal(after, 1, `one batch after the reconnect must stop the Client, the count carried: A sent ${after}`);
       assert.equal((await refused).name, 'OutOfSyncError', "the refused update must reject with the stop's Error");
@@ -317,8 +352,7 @@ export async function run(stack: DevStack): Promise<void> {
       t.chats()[c2]!.value!.title = `c2-edit-${tag}`;
       await until(4 * TIMEOUT_MS + 5_000, () => t.stopped.length > 0, 'the Client to stop');
       assert.equal((await refused).name, 'OutOfSyncError', 'fixture guard: the stop is an OutOfSyncError');
-      const toasts = () => (t.A.store.lmz.toasts as Array<{ message: string; color: string; reload?: boolean }>)
-        .map(({ message, color, reload }) => ({ message, color, reload }));
+      const toasts = t.toasts;
       await until(2_000, () => [c1, c2].every((id) => t.chats()[id]?.writeError), "both Chats' writeError");
       assert.deepEqual(toasts(), [OUT_OF_SYNC_TOAST], `the stop must add one toast with a reload button: ${JSON.stringify(toasts())}`);
       for (const id of [c1, c2]) {
@@ -331,6 +365,48 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(t.chats()[c3]!.writeError!.name, 'OutOfSyncError', `a store write after the stop must hold the stop's Error: ${t.chats()[c3]!.writeError!.name}`);
       assert.deepEqual(toasts(), [OUT_OF_SYNC_TOAST], `a store write after the stop must add no toast: ${JSON.stringify(toasts())}`);
       await t.stallsHeld(3);
+    });
+
+    // ── LIMB 5: a connection that keeps dropping is shown, and a step clears it ──────────────
+    // Mutation: set the count back to zero on each new connection → no toast appears.
+    // Mutation: log nothing for a cut-off → the log holds no line.
+    // Mutation: leave the count at a batch's step → it still reads 3.
+    await limb('limb 5 — three batches in a row cut off by a drop are logged and shown, and a step clears them', async () => {
+      const bigNode = crypto.randomUUID();
+      await owner.client.orgTree.ensureNode(bigNode, ROOT_NODE_ID, `cukf-big-${tag}`, 'Big');
+      const bigs = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+      await bWrite(Object.assign({}, ...bigs.map((id, i) => create(id, bigNode, bigTitle(`big${i}-${tag}`)))));
+      const t = await tab();
+      const lines: DebugLogOutput[] = [];
+      setDebugSink((e) => { if (e.namespace === 'lumenize.nebula-client') lines.push(e); });
+      const toasts = t.toasts;
+      try {
+        let atFourth: { count: unknown; toasts: unknown } | undefined;
+        t.plan.dropAtCursor = 3;
+        t.plan.atNextBatch = () => {
+          atFourth = { count: t.A.store.lmz.connection.batchesCutOff, toasts: toasts() };
+        };
+        const connections = t.log.connectedAt.length;
+        const big = t.A.client.resources.subscribeCurrent({ typeName: 'Chat', nodeId: bigNode, filter: {} });
+        closers.push(() => big[Symbol.dispose]());
+        await big.ready;
+        assert.equal(t.plan.dropAtCursor, 0, `fixture guard: three batches must send a second page, and ${t.plan.dropAtCursor} did not`);
+        assert.ok(t.log.connectedAt.length >= connections + 3, `fixture guard: A must connect again after each drop: ${t.log.connectedAt.length - connections}`);
+        assert.ok(atFourth, 'fixture guard: the batch after the third drop must be recorded as it goes out');
+        assert.deepEqual(atFourth.toasts, [CUT_OFF_TOAST], `three cut-offs in a row must add one toast: ${JSON.stringify(atFourth.toasts)}`);
+        assert.equal(atFourth.count, 3, `the count must read 3 as the fourth batch goes out: ${atFourth.count}`);
+        const cutOff = lines.filter((l) => l.message === 'batch cut off again');
+        assert.equal(cutOff.length, 1, `the third cut-off, and only it, must be logged: ${cutOff.length} lines`);
+        assert.equal(cutOff[0]!.level, 'error', `the line must be logged at error: ${cutOff[0]!.level}`);
+        const data = cutOff[0]!.data as { host?: { instanceName?: string }; count?: number; pagesDiscarded?: number };
+        assert.deepEqual([data.host?.instanceName, data.count, data.pagesDiscarded], [SCOPE, 3, 1],
+          `the line must name the host, the count and the one page discarded: ${JSON.stringify(data)}`);
+        assert.equal(t.A.store.lmz.connection.batchesCutOff, 0, `a batch's step must set the count back to zero: ${t.A.store.lmz.connection.batchesCutOff}`);
+        assert.deepEqual(toasts(), [], `a batch's step must take the toast away: ${JSON.stringify(toasts())}`);
+        assert.deepEqual([...(big.resourceIds ?? [])].sort(), [...bigs].sort(), 'fixture guard: the list holds the three big Chats');
+      } finally {
+        clearDebugSink();
+      }
     });
   } finally {
     for (const close of closers.reverse()) {

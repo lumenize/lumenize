@@ -190,13 +190,14 @@ Here `todos` is `store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID })`
 
 ## Connection state
 
-The factory mirrors `NebulaClient`'s connection state onto the store under `store.lmz.connection.*`. UI binds declaratively; no event listeners. Initial seeds (`'disconnected'` / `false` / `undefined`) mean first-paint reads never need `?.` guards.
+The factory mirrors `NebulaClient`'s connection state onto the store under `store.lmz.connection.*`. UI binds declaratively; no event listeners. Initial seeds (`'disconnected'` / `false` / `undefined` / `0`) mean first-paint reads never need `?.` guards.
 
 | Path | Type | Description |
 | --- | --- | --- |
 | `store.lmz.connection.state` | `'connecting'` / `'connected'` / `'reconnecting'` / `'disconnected'` | Current state. |
 | `store.lmz.connection.connected` | `boolean` | `true` iff `state === 'connected'`. |
 | `store.lmz.connection.lastConnectedAt` | `number \| undefined` | `Date.now()` from the most recent `'connected'` transition. |
+| `store.lmz.connection.batchesCutOff` | `number` | How many batches in a row a dropped connection cut off, the most at any one mesh node the page talks to. It reads `0` again once a batch lands or the Client stops. From `3` the platform adds a toast ([Toasts](#toasts)), so a page need not show one. |
 | `store.lmz.connection.stoppedWith` | `Error \| undefined` | The Error the Client stopped with, absent while it runs: `LoginRequiredError`, `HostDeletedError`, or `OutOfSyncError` when batches keep failing. For an `OutOfSyncError` the platform adds a toast with a reload button, so a page need not show one. |
 
 ```html @skip-check
@@ -241,6 +242,8 @@ store.lmz.toasts.push({ message: 'Saved.', color: 'success', timeoutMs: 3000 });
 - **A stop of the Client sets `writeError` and adds no toast for the write.** The stop says so once for the page: the platform adds a toast with a reload button for an `OutOfSyncError`.
 - **A refused read the page does not show adds one toast**, as [Loading and first paint](#loading-and-first-paint) says.
 - **A page adds no toast of its own for such a write.** The same message and color is not added twice while one shows.
+
+**A connection that keeps dropping adds one toast**, from the third batch in a row it cut off: *"Your connection keeps dropping. Recent changes are not saved yet."* The page's writes wait while a batch runs, so they are sent only once one lands, and the toast goes then. A stop refuses them, and the toast goes then too. A page adds no toast of its own for it.
 
 `src/main.ts` installs `createLumenizeUi({ store })` from `@lumenize/ui`, which shows the list in daisyUI's `toast` container. It also turns an error the page throws into a toast that offers a reload, and logs the error with `console.error`. `src/style.css` holds an `@source` line for the package, so Tailwind finds the classes the list writes. Keep both lines.
 

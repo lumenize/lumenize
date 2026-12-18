@@ -37,14 +37,15 @@
  *     `Pipeline`, and its `onNewOntologyVersion` holds the install `.dev` is handed at the landing
  *     until the page adds a node. The first page on the new version sends a list subscription
  *     while the Star still holds the old one. Its batch is answered `checking` and sent again until
- *     its retries are spent, and its first read ends stale. The page then adds the node, and the
- *     install closes its connection, since the Star answered it `checking`. The batch on its next
- *     connection reads the list, and a batch naming two rows follows. The page never calls
- *     `onShouldRefreshUI` and sees a `Deal` another client writes afterwards. Locally the Star
- *     refuses the page's batch at least twice, and admits none before its `installed` line, as
- *     its `nebula.Resources.sync` `arrived` lines show. *Reds when the install closes only the tabs
- *     whose rows it removed, when the page's batch on its new connection is refused, when a spent
- *     `checking` refusal reloads the page, and when a batch carries no version.*
+ *     its retries are spent, and the list waits: 3 s after the subscribe, its `ready` has not
+ *     settled. The page then adds the node, and the install closes its connection, since the Star
+ *     answered it `checking`. The batch on its next connection fills the list, and a batch naming
+ *     two rows follows. The page never calls `onShouldRefreshUI` and sees a `Deal` another client
+ *     writes afterwards. The Star refuses the page's batch five times, its first try and its four
+ *     retries, and admits none before its `installed` line, as its `nebula.Resources.sync`
+ *     `arrived` lines show. *Reds when the install closes only the tabs whose rows it removed,
+ *     when the page's batch on its new connection is refused, when a spent `checking` refusal
+ *     reloads the page or refuses the list, and when a batch carries no version.*
  *  7. **A wipe drops the page's subscriptions, and the page takes them again.** The page holds
  *     two rows and two lists. Two wipes; after each, the wipe closes the page's connection, the
  *     page calls no `onShouldRefreshUI`, and both lists see `Deal`s written afterwards. The
@@ -152,9 +153,9 @@ const GO_SLUG = 'limb-six-go';
 /**
  * Limb 6's `src/ontology/index.ts`: a hook that holds its install until the page adds a node.
  * The landing hands `.dev` its row at once, so with no hold the install ends before the page's
- * first subscribe arrives, and the Star refuses nothing. The page adds the node once its list's
- * `checking` retries are spent, about 2 s, and the hook ends 300 ms after it sees the node, so
- * only the install's close can fill the list. The loop stops at 8 s, inside the hook's 10 s bound.
+ * first subscribe arrives, and the Star refuses nothing. The page adds the node 3 s after it
+ * subscribes, once its list's `checking` retries are spent, which takes about 2 s. The hook ends
+ * 300 ms after it sees the node, so only the install's close can fill the list. The loop stops at 8 s, inside the hook's 10 s bound.
  */
 const INDEX_TS_HOLDING = `import type { NewOntologyVersionContext } from '@lumenize/resources/client';
 
@@ -552,19 +553,20 @@ export async function run(stack: DevStack): Promise<void> {
     let refreshes = 0;
     const current = await openPage(dev, vP, () => { refreshes++; });
     // The landing handed `.dev` the new row, and its hook holds the install until the go node
-    // exists, so the list subscription arrives while the Star still holds the old version. It is
-    // answered `checking`, sent again until its retries are spent, and its first read ends stale.
+    // exists, so the list's batch arrives while the Star still holds the old version. It is
+    // answered `checking` and sent again until its retries are spent, and the list then waits for
+    // the install. A hold that ended inside the retries would fill the list by a retry, and the
+    // close would prove nothing, so the second half below counts the refusals.
     const list = current.resources.subscribeCurrent(pipelineQuery);
-    const listSettled = await within(45_000, list.ready);
-    // A hold that ended inside the retries would fill the list by a retry, and the close would
-    // prove nothing.
-    assert.match(listSettled, /^OntologyStaleError/, `the hook must hold past the list's checking retries: its first read ended ${listSettled}`);
+    const waiting = await within(3_000, list.ready);
+    assert.equal(waiting, 'no answer in 3 s', `the list must wait out the install once its checking retries are spent: its first read ended ${waiting}`);
     // Sent from Studio's client, whose call to the Star carries no version, so it runs during the
     // install. The page's own tree write carries its version and would wait for the install it is
     // meant to end. The install then closes the page's connection, since the Star answered it
     // `checking`, and the restore on its next connection reads the list.
     await studio.client.lmz.callAsync('STAR', dev, studio.client.ctn<Star>().resources.orgTree().ensureNode(
       crypto.randomUUID(), ROOT_NODE_ID, GO_SLUG, 'Limb 6 lets its install end'), { timeoutMs: 30_000 });
+    const filled = await within(30_000, list.ready);
     const rows = createdDeals.slice(-2).map((id) => current.resources.subscribe('Deal', id));
     const rowsTaken = await within(30_000, Promise.all(rows.map((r) => r.snapshot)));
     const taken = rowsTaken !== 'ok' ? `the rows: ${rowsTaken}` : 'ok';
@@ -572,8 +574,8 @@ export async function run(stack: DevStack): Promise<void> {
     const [piped, wrotePiped] = await writePiped(writer);
     const sawPiped = await until(15_000, () => (list.resourceIds ?? []).includes(piped));
     record('limb 6 — a page on the new version takes its list after the install, with no reload',
-      taken === 'ok' && wrotePiped === 'committed' && sawPiped && refreshes === 0,
-      `its rows ${taken}; another client's Deal ${wrotePiped}, ${sawPiped ? 'seen' : 'NOT seen'} on its list; ` +
+      filled === 'ok' && taken === 'ok' && wrotePiped === 'committed' && sawPiped && refreshes === 0,
+      `its list ${filled}; its rows ${taken}; another client's Deal ${wrotePiped}, ${sawPiped ? 'seen' : 'NOT seen'} on its list; ` +
       `onShouldRefreshUI calls ${refreshes}`);
     await logHalf("limb 6 — the Star refused the page's batch until its install, and admitted every batch after it", async () => {
       const id = current.lmz.instanceName;
@@ -589,12 +591,14 @@ export async function run(stack: DevStack): Promise<void> {
         && all.some(isInstall), "the page's admitted batch naming its rows, and the install").catch(() => debugLines(stack.logs()));
       const install = lines.find(isInstall);
       const admitted = mine(lines).filter((l) => l.data.stale === false);
-      const refused = mine(lines).filter((l) => l.data.stale === true);
+      // Counted by when each was logged, since a deployed capture can hold one line twice.
+      const refused = new Set(mine(lines).filter((l) => l.data.stale === true).map((l) => l.at));
       const after = install !== undefined && admitted.every((l) => loggedAfter(l, install));
       const rows = admitted.some(namesRows);
-      // Twice at least, so the Client sent the list again after a `checking` answer.
-      return [install !== undefined && admitted.length >= 1 && rows && refused.length >= 2 && after,
-        `installed ${install ? 'logged' : 'NOT logged'}; the page's batch refused ${refused.length}×; ` +
+      // The first try and each of the Client's four `checking` retries (`CHECKING_RETRY_LIMIT`), so
+      // the hold outlasted the retries.
+      return [install !== undefined && admitted.length >= 1 && rows && refused.size >= 5 && after,
+        `installed ${install ? 'logged' : 'NOT logged'}; the page's batch refused ${refused.size}×; ` +
         `${admitted.length} admitted, ${after ? 'all after the install' : 'SOME BEFORE the install'}, ${rows ? 'one naming both rows' : 'NONE naming both rows'}`];
     });
     // ── LIMB 7: a wipe drops the page's subscriptions, and the page takes them again ─────────

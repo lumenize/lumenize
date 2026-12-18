@@ -295,6 +295,8 @@ function newOwed(): BatchOwed {
  */
 interface Batch {
   owed: BatchOwed[];
+  /** Each page the host has answered, in order. */
+  pages: SyncPage[];
 }
 
 /** One query's answer, gathered across a batch's pages. */
@@ -366,6 +368,10 @@ const CHECKING_RETRY_DELAY_MS = 400;
  *  something to send again. */
 const BATCH_FAILURE_LIMIT = 3;
 
+/** From how many batches in a row a dropped connection cut off at one host the Client logs each
+ *  cut-off at `error`, and the store adds its toast. A cut-off counts toward no stop. */
+export const BATCHES_CUT_OFF_NOTICE = 3;
+
 type SubscribeKey = string; // `resourceKey(node, resourceId)`
 
 /** One live resource subscription, which each of its handles reads and holds on to. */
@@ -388,8 +394,8 @@ interface PendingSubscribe {
  * (`@lumenize/resources/frontend`) injects a Vue-reactive implementation via
  * {@link NebulaClient.bindStore}; headless NebulaClient (Node tests, admin
  * scripting) uses the default in-memory one so transactions resolve without a
- * UI store. Every effect names the resource by its {@link ResourceKey}, which carries the mesh
- * node that holds it, absent for the Client's own. `rt` is the resource's `typeName`, and the
+ * UI store. Every effect but `onBatchesCutOff` names the resource by its {@link ResourceKey}, which
+ * carries the mesh node that holds it, absent for the Client's own. `rt` is the resource's `typeName`, and the
  * Client's own entries sit at the store path `resources.{typeName}.{rid}`.
  */
 export interface NebulaStoreAdapter {
@@ -423,6 +429,9 @@ export interface NebulaStoreAdapter {
    *  as `writeError` until a write to it commits, and the store may tell the person. `end` names
    *  how it ended. Never called for a write the page awaited through `transaction()`. */
   onWriteRefused(rt: string, at: ResourceKey, error: Error, end: WriteRefusedEnd): void;
+  /** The most batches in a row a dropped connection cut off at any one mesh node, each time that
+   *  changes. It names no resource, and the store mirrors it to `lmz.connection.batchesCutOff`. */
+  onBatchesCutOff(count: number): void;
 }
 
 /**
@@ -457,6 +466,7 @@ function createInMemoryStoreAdapter(): NebulaStoreAdapter {
     applyOptimistic: (_rt, at, value, validFrom) => m.set(at.key, { value, validFrom }),
     detach: (value) => value,
     onWriteRefused: () => {},
+    onBatchesCutOff: () => {},
   };
 }
 
@@ -781,6 +791,15 @@ class MeshNodeResources {
    * connects again counts afresh.
    */
   #batchFailures = 0;
+  /**
+   * How many batches with this host a dropped connection cut off in a row. Whatever ends the hold
+   * on writes sets it back to zero, a batch's step or a stop, since the store's toast says writes
+   * are held. It counts toward no stop, since a reload reads everything whole, more than the batch
+   * that kept being cut off. A new connection leaves it, and a reload starts it afresh.
+   */
+  #batchesCutOff = 0;
+  /** Tells the Client's composite that {@link #batchesCutOff} changed. */
+  readonly #onCutOffsChange: () => void;
   /** This Client's own handle on the tree's query, once it has needed the tree. */
   #treeHandle: QuerySubscription | undefined;
 
@@ -805,8 +824,12 @@ class MeshNodeResources {
    *  before reading the chunk as liveness for its own turn. */
   #onStreamChunk?: (messageId: string, progress: string, replyTo?: string) => void;
 
-  constructor(client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter, options: ClientResourcesOptions) {
+  constructor(
+    client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter,
+    options: ClientResourcesOptions, onCutOffsChange: () => void,
+  ) {
     this.#client = client;
+    this.#onCutOffsChange = onCutOffsChange;
     this.#node = node;
     this.#ownAddress = ownAddress;
     this.#storeAdapter = storeAdapter;
@@ -893,6 +916,7 @@ class MeshNodeResources {
     if (state === 'connecting') this.#stoppedWith = undefined;
     if (state !== 'connected' && this.#batch) {
       this.#mayHoldRows = true;
+      this.#countCutOff(this.#batch);
       this.#cutOff(this.#batch);
     }
     // Gate the engine's submission queue: not-'connected' suspends flush + timers (a blip never
@@ -922,6 +946,7 @@ class MeshNodeResources {
    */
   onStopped(error: Error): void {
     this.#batchFailures = 0;
+    this.#setCutOffs(0);
     this.#stoppedWith = error;
     if (this.#batch) this.#cutOff(this.#batch);
     this.#refuseOwed(error);
@@ -1912,10 +1937,30 @@ class MeshNodeResources {
       for (const o of owed) o.done.resolve(new Map());
       return;
     }
-    const batch: Batch = { owed };
+    const batch: Batch = { owed, pages: [] };
     this.#batch = batch;
     this.#holdWrites(true);
     void this.#runBatch(batch);
+  }
+
+  /** How many batches with this host a dropped connection cut off in a row. */
+  get batchesCutOff(): number {
+    return this.#batchesCutOff;
+  }
+
+  /** Count a batch a dropped connection cut off. From the {@link BATCHES_CUT_OFF_NOTICE}th in a
+   *  row each is logged at `error`, which the debug package prints whatever `DEBUG` selects. */
+  #countCutOff(batch: Batch): void {
+    this.#setCutOffs(this.#batchesCutOff + 1);
+    if (this.#batchesCutOff < BATCHES_CUT_OFF_NOTICE) return;
+    const host = this.#node === OWN ? this.#ownAddress.known() : this.#node;
+    log.error('batch cut off again', { host, count: this.#batchesCutOff, pagesDiscarded: batch.pages.length });
+  }
+
+  #setCutOffs(count: number): void {
+    if (count === this.#batchesCutOff) return;
+    this.#batchesCutOff = count;
+    this.#onCutOffsChange();
   }
 
   /** End a batch before its step: the next batch owes what it owed. */
@@ -1972,7 +2017,7 @@ class MeshNodeResources {
     const sent = this.#listFor(batch);
     const version = this.#version;
     try {
-      const pages: SyncPage[] = [];
+      const pages = batch.pages;
       let request: SyncRequest = { ...(this.#moment === undefined ? {} : { moment: this.#moment }), subscriptions: subscriptionsOf(sent) };
       for (;;) {
         log.debug('sync', { page: pages.length + 1, subscriptions: request.subscriptions.length, moment: request.moment });
@@ -2193,12 +2238,16 @@ class MeshNodeResources {
   /**
    * Hold this mesh node's writes from a batch's send until its step. A write already sent waits for
    * its answer. Each write the hold kept is sent once the step is applied, and its host decides it.
+   * Releasing the hold sets the count of batches cut off back to zero.
    */
   #holdWrites(hold: boolean): void {
     if (hold === this.#writesHeld) return;
     this.#writesHeld = hold;
     if (hold) this.#engine.holdWrites();
-    else this.#engine.releaseWrites();
+    else {
+      this.#engine.releaseWrites();
+      this.#setCutOffs(0);
+    }
   }
 
   /**
@@ -2755,13 +2804,15 @@ export class ClientResources {
   /** The Error the Client stopped with, until it connects again, handed to a mesh node first
    *  reached meanwhile. */
   #stoppedWith: Error | undefined;
+  /** The count the store adapter last heard from {@link #cutOffsChanged}. */
+  #batchesCutOff = 0;
 
   constructor(client: NebulaClient, options: ClientResourcesOptions) {
     this.#client = client;
     this.#options = options;
     this.#tierBindings = { ...DEFAULT_TIER_BINDINGS, ...options.tierBindings };
     this.#ownAddress = new OwnAddress(client);
-    this.#own = new MeshNodeResources(client, OWN, this.#ownAddress, this.#storeAdapter, options);
+    this.#own = new MeshNodeResources(client, OWN, this.#ownAddress, this.#storeAdapter, options, () => this.#cutOffsChanged());
   }
 
   /** The app version every call to the Client's own mesh node carries, or `undefined` before a build lands an ontology. */
@@ -2835,7 +2886,7 @@ export class ClientResources {
       // No version and no reload hook: the page's version says nothing at another mesh node.
       instance = new MeshNodeResources(this.#client, address, this.#ownAddress, this.#storeAdapter, {
         subscribeTimeoutMs: this.#options.subscribeTimeoutMs, stop: this.#options.stop,
-      });
+      }, () => this.#cutOffsChanged());
       this.#others.set(key, instance);
       if (this.#onHoldChange) instance.setQueryHoldListener(this.#holdListenerFor(address));
       if (this.#lastState !== undefined) instance.onConnectionStateChange(this.#lastState);
@@ -2884,6 +2935,15 @@ export class ClientResources {
   }
 
   setConnectionStateListener(handler: ((state: ConnectionState) => void) | null): void { this.#own.setConnectionStateListener(handler); }
+
+  /** Tell the store adapter the most batches in a row a dropped connection cut off at any one
+   *  host, when that changes. One socket carries every host's batch, so a drop cuts each off. */
+  #cutOffsChanged(): void {
+    const count = Math.max(...this.#each().map((instance) => instance.batchesCutOff));
+    if (count === this.#batchesCutOff) return;
+    this.#batchesCutOff = count;
+    this.#storeAdapter.onBatchesCutOff(count);
+  }
   setTreeSource(source: (() => OrgNodes | undefined) | null): void { this.#own.setTreeSource(source); }
   /** The store's listener hears a hold at any mesh node, with that mesh node's address; the Client's own passes none. */
   setQueryHoldListener(handler: ((typeName: string, resourceId: string, held: boolean, node?: MeshNodeAddress) => void) | null): void {

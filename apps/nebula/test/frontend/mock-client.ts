@@ -117,6 +117,11 @@ export class MockClient implements StoreClient {
     this.#connHandler = handler;
   }
 
+  /** Test helper: the Client's count of batches cut off changed, as `ClientResources` tells the store. */
+  cutOff(count: number): void {
+    this.#adapter!.onBatchesCutOff(count);
+  }
+
   readonly orgTree = { open: (): Promise<void> => { this.treeOpens++; return this.treeReady; } };
 
   setTreeSource(source: (() => unknown) | null): void {

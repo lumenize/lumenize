@@ -21,7 +21,19 @@ export interface Toast {
  */
 export function addPlatformToast(store: { lmz: { toasts: Toast[] } }, toast: Toast): void {
   const toasts = store.lmz.toasts;
-  if (toasts.some((t) => t.message === toast.message && t.color === toast.color)) return;
+  if (toasts.some((t) => samePlatformToast(t, toast))) return;
   toasts.push(toast);
   console.warn(`[lumenize] toast ${toast.message}`);
+}
+
+/** Take away the toast {@link addPlatformToast} added for `toast`, when the person has not cleared it already. */
+export function removePlatformToast(store: { lmz: { toasts: Toast[] } }, toast: Toast): void {
+  const toasts = store.lmz.toasts;
+  const at = toasts.findIndex((t) => samePlatformToast(t, toast));
+  if (at >= 0) toasts.splice(at, 1);
+}
+
+/** A platform source's toast is known by its `message` and `color`. */
+function samePlatformToast(a: Toast, b: Toast): boolean {
+  return a.message === b.message && a.color === b.color;
 }

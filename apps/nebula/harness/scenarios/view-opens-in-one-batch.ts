@@ -51,7 +51,7 @@ import { effectScope } from '@vue/reactivity';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { TransactionOutcome } from '@lumenize/resources/frontend';
 import type { QueryDescriptor } from '@lumenize/resources';
-import { ABOUT_ID, ROOT_NODE_ID, storedHashOf, SYNC_PAGE_BYTES } from '@lumenize/resources/client';
+import { ABOUT_ID, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { Snapshot } from '@lumenize/resources/client';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
@@ -59,6 +59,7 @@ import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { debugLines, loggedAfter, newestLogged, settleForAbsence, syncAnswers, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { momentsIn, pageMomentOf, socketFor, type SocketLog } from '../lib/socket-stand-in';
+import { bigTitle } from '../lib/big-chats';
 import { scenarioApp } from '../lib/kept-apps';
 import { within } from '../lib/within';
 
@@ -71,9 +72,6 @@ export const bootVars = { DEBUG: 'nebula.Resources.sync' };
 let SCOPE: string;
 /** The store's grace period before it lets go of a list nothing reads, the factory's default. */
 const GRACE_MS = 2_000;
-const BIG = Math.floor((SYNC_PAGE_BYTES * 3) / 8);
-assert.ok(2 * BIG < SYNC_PAGE_BYTES && 3 * BIG > SYNC_PAGE_BYTES, 'fixture guard: two big Chats must fit a page, and three must not');
-assert.ok(BIG < 1_900_000, 'fixture guard: a big Chat must stay under a Durable Object\'s 2 MB row');
 
 /** One frame the Client sent: a call, with what it calls, and what the limb noted as it went. */
 interface Sent { at: number; callId: string; kind: 'sync' | 'other'; text: string; note?: string }
@@ -141,7 +139,7 @@ export async function run(stack: DevStack): Promise<void> {
     /** Three big Chats B writes at `nodeId`, in one transaction. */
     const threeBig = async (nodeId: string) => {
       const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-      await bWrite(Object.assign({}, ...ids.map((id, i) => create(id, nodeId, `big${i}-${tag}:${'x'.repeat(BIG)}`))));
+      await bWrite(Object.assign({}, ...ids.map((id, i) => create(id, nodeId, bigTitle(`big${i}-${tag}`)))));
       return ids;
     };
 

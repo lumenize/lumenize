@@ -65,7 +65,7 @@
  */
 import assert from 'node:assert/strict';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
-import { canonicalQueryHash, ROOT_NODE_ID, storedFormOf, SYNC_PAGE_BYTES } from '@lumenize/resources/client';
+import { canonicalQueryHash, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
 import type { QueryDescriptor, SyncPage, SyncRequest, SyncSubscription } from '@lumenize/resources/client';
 import type { TransactionOutcome } from '@lumenize/resources/frontend';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
@@ -75,16 +75,13 @@ import { connectDriver, readDevVar } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
 import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
 import { recordingSocket } from '../lib/socket-stand-in';
+import { bigTitle as big } from '../lib/big-chats';
 import { clientIdIn, debugLines, waitForDebugLines } from '../lib/stdio';
 
 export const needsContainer = false;
 export const bootVars = { DEBUG: 'nebula.Resources.sync' };
 
 const VERSION = CHAT_MESSAGE_ONTOLOGY_VERSION;
-/** A title three eighths of a page long, so two big Chats share a page and a third passes it. */
-const BIG = Math.floor((SYNC_PAGE_BYTES * 3) / 8);
-assert.ok(2 * BIG < SYNC_PAGE_BYTES && 3 * BIG > SYNC_PAGE_BYTES, 'fixture guard: two big Chats must fit a page, and three must not');
-assert.ok(BIG < 1_900_000, 'fixture guard: a big Chat must stay under a Durable Object\'s 2 MB row');
 /** A cursor written by hand, which a later call carries in place of one a page handed back. */
 const FORGED_CURSOR = JSON.stringify({ page: 1, part: 'byId' });
 /** A moment no host has reached. */
@@ -94,8 +91,6 @@ type Uuid = ReturnType<typeof crypto.randomUUID>;
 type Entry = SyncPage['resources'][string];
 type QueryEntry = SyncPage['queries'][string];
 
-/** A title of `BIG` characters after its tag, so a failure prints the tag alone. */
-const big = (tag: string): string => `${tag}:${'x'.repeat(BIG)}`;
 const tagOf = (title: unknown): string => (typeof title === 'string' && title.includes(':') ? title.slice(0, title.indexOf(':')) : String(title));
 const sortedIds = (count: number): Uuid[] => Array.from({ length: count }, () => crypto.randomUUID()).sort();
 /** What a failure prints of a page, with each value's title cut to its tag. */

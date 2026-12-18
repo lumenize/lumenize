@@ -42,7 +42,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `store.at(target)` (another mesh node's entries, live) | new-in-v3 | [store.at](#storeat) |
 | `ROOT_NODE_ID` (sentinel UUID) constant | new-in-v3 | [The tree's nodes](#orgnode) |
 | The store's own top-level names (`resources`, `at`, `queryCurrent`, `queryLatest`, `queryDeleted`, `lmz`) | implemented-in-spike | [Reserved state paths](#reserved-state-paths) |
-| `store.lmz.connection.{state, connected, lastConnectedAt}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
+| `store.lmz.connection.{state, connected, lastConnectedAt, batchesCutOff}` | implemented-in-spike | [lmz.connection](#lmzconnection) |
 | `client.resources.invite(invitees)` (a person onto one node or several, at a permission each) | new-in-v3 | [resources.invite](#resourcesinvite) |
 | `client.invite(scope, invitees)` (a person into a scope) | inherited from `MeshClient` | [client.invite](#clientinvite) |
 | `client.subscribeProfile(id)` (+ auto-subscribe on read) | new-in-v3 | [subscribeProfile](#subscribeprofile) |
@@ -1143,13 +1143,14 @@ The view `store.at(target)` hands back also sits in the store under the mesh nod
 
 **Tag**: `implemented-in-spike`
 
-The factory mirrors the underlying `MeshClient` connection state to three reserved paths so the UI can bind declaratively without event listeners:
+The factory mirrors the underlying `MeshClient` connection state to reserved paths so the UI can bind declaratively without event listeners:
 
 | Path | Type | Description |
 | --- | --- | --- |
 | `store.lmz.connection.state` | `'connecting' \| 'connected' \| 'reconnecting' \| 'disconnected'` | Initialized to `'disconnected'`. Updated on every connection-state transition. |
 | `store.lmz.connection.connected` | `boolean` | Initialized to `false`. `true` iff `state === 'connected'`. |
 | `store.lmz.connection.lastConnectedAt` | `number \| undefined` | Set on each `'connected'` transition (`Date.now()`). Unset before first connect. |
+| `store.lmz.connection.batchesCutOff` | `number` | Initialized to `0`. How many batches in a row a dropped connection cut off, the most at any one mesh node. Set back to `0` when a batch lands or the Client stops. From `3`, the Client logs each cut-off at `error` and the platform adds one toast ([Coding your UI § Toasts](./coding-your-ui.md#toasts)). A cut-off counts toward no `OutOfSyncError`. |
 
 The factory writes to these paths on every transition; user code never registers a connection-state listener. The initial seed values are intentional so first-paint reads never return `undefined`.
 

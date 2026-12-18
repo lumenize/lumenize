@@ -30,13 +30,14 @@
 import assert from 'node:assert/strict';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { TransactionOutcome } from '@lumenize/resources/frontend';
-import { ROOT_NODE_ID, SYNC_PAGE_BYTES } from '@lumenize/resources/client';
+import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { Snapshot } from '@lumenize/resources/client';
 import { GatewayMessageType } from '@lumenize/mesh/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { momentsIn, socketFor, stallSocket, type SocketLog, type SocketStall } from '../lib/socket-stand-in';
+import { bigTitle } from '../lib/big-chats';
 import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
@@ -47,9 +48,6 @@ export const needsGalaxy = true;
 let SCOPE: string;
 /** How long limb 1 holds the answer to A's batch, so A saves while the batch runs. */
 const BATCH_HOLD_MS = 2_000;
-const BIG = Math.floor((SYNC_PAGE_BYTES * 3) / 8);
-assert.ok(2 * BIG < SYNC_PAGE_BYTES && 3 * BIG > SYNC_PAGE_BYTES, 'fixture guard: two big Chats must fit a page, and three must not');
-assert.ok(BIG < 1_900_000, 'fixture guard: a big Chat must stay under a Durable Object\'s 2 MB row');
 
 /** One frame the Client sent: a call, with what it calls, and what the limb noted as it went. */
 interface Sent { at: number; callId: string; kind: 'sync' | 'transaction' | 'other'; text: string; note?: string }
@@ -221,7 +219,7 @@ export async function run(stack: DevStack): Promise<void> {
         // After the Client's own send returns, as a network loses a connection.
         queueMicrotask(() => log.current!.drop());
       };
-      await bWrite(Object.assign({}, ...bigs.map((id, i) => create(id, pagesNode, `big${i}-${tag}:${'x'.repeat(BIG)}`))));
+      await bWrite(Object.assign({}, ...bigs.map((id, i) => create(id, pagesNode, bigTitle(`big${i}-${tag}`)))));
       await until(30_000, () => bigs.every((id) => (pages.resourceIds ?? []).includes(id)), 'A\'s second list to show the three big Chats');
       assert.ok(cut, 'fixture guard: the batch must take a second page, on which the socket dropped');
       const batches = sent.filter((s) => s.kind === 'sync' && s.at >= from);
