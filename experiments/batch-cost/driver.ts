@@ -1,5 +1,5 @@
 /**
- * DI10's one measurement, from `tasks/a-tab-subscribes-in-batches.md`: what a batch after every
+ * DI10's one measurement, from `tasks/archive/a-tab-subscribes-in-batches.md`: what a batch after every
  * commit costs, on the deployed test target. It gates nothing and runs once on each of two commits:
  * the one before the build, and the build's last. `RESULTS.md` beside it holds both runs.
  *

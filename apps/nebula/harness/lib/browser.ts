@@ -318,6 +318,9 @@ export interface FrameHold {
   held: number;
   /** Whether a frame matching `until` let them go, the give-up timer did, or a stall's own timer did. */
   releasedBy?: 'until' | 'timeout' | 'timer';
+  /** Whether a hold has sent on what it held. It goes on holding for `settleMs` after `releasedBy`
+   *  is set, so a count of what it held is final only once this is true. */
+  letGo?: boolean;
   /** For a stall: how long it held, from the frame that started it to the release. */
   heldMs?: number;
   /** The start of each frame it held, and of the frame that let them go, to read when a limb fails. */
@@ -351,6 +354,7 @@ export async function holdFrames(
       setTimeout(() => {
         holding = false;
         for (const frame of held.splice(0)) ws.send(frame);
+        result.letGo = true;
       }, by === 'until' ? opts.settleMs : 0);
     };
     const giveUp = setTimeout(() => release('timeout'), opts.giveUpMs ?? 20_000);

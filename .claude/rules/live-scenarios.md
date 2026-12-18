@@ -162,6 +162,8 @@ under `nebula.Galaxy.model` was added to capture a Workers AI 400 seen only in `
 whose `bootVars` named six other namespaces. With `nebula.Galaxy.model` added, a boot of
 `studio-codegen-rest` with an invalid `WORKERS_AI_TOKEN` printed the line.
 
+**A limb that picks its own Client's line out of the logs MUST match that Client's own id, and MUST NOT match any id the scenario did not open.** A deployed target is shared, so its logs carry other runs' Clients. A page keeps its tab id under `lmz_tab` in `sessionStorage`, and a line's `clientAddress` ends in that id. Bit 2026-12-18: `resubscribe-when-lost` limb 1b took another scenario's reap on the shared app for its paused Studio's, and counted that Client's batches.
+
 ## Timing a limb against the code it drives
 
 **A limb's page MUST act only after its connection is up, as an app waits on the factory's `ready`.** A page that acts sooner has its first ops sent twice, once queued and once by the first connection's restore, and the second copy can answer what the code under test was holding. Bit 2026-10-11: a gate's resend survived its mutation for exactly that reason.
@@ -176,6 +178,8 @@ limb MUST wait for the frame's own origin first, and SHOULD count loads per tab 
 where a reload can come before the mark.
 
 **A limb's wait MUST sit well inside any bound the code under test has.** A backstop that fires within the limb's wait rescues the mutation it exists to catch. Bit 2026-10-12: a version gate's 30 s bound reopened a stranded gate inside a 30 s wait, so a real wedge passed; the wait is now 15 s, and the correct path answers in about half a second.
+
+**Every wait a scenario makes MUST be bounded, so a mutation that leaves it unsettled ends in the limb's `✗` line.** A subscribe, a `ready` or a read the code under test never settles otherwise holds the run until someone stops it, and the run reports nothing. `within` in `harness/lib` bounds a Promise. Bit 2026-12-17, twice in one phase: a mutated refusal path stopped the Client, and a mutated batch left a list unrejected, and both runs hung with no verdict.
 
 ## What the harness constructs, and what each limb proves
 

@@ -132,10 +132,12 @@ async function aboutUrls(page: Page): Promise<string[]> {
 /** Whether the form is showing on `page` now. */
 const formShows = (page: Page) => page.getByTestId('about-name').isVisible();
 
-/** Wait for `hold` to let its frames go, and check a frame it waited for did, after it held some. */
+/** Wait for `hold` to let its frames go, and check a frame it waited for did, after it held some.
+ *  The count is read once the frames are let go: deployed, a page's `_About` arrives one round trip
+ *  after its tree, inside the hold's settle but after the frame that ends the hold. */
 async function released(hold: FrameHold): Promise<void> {
   const deadline = Date.now() + 30_000;
-  while (hold.releasedBy === undefined && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  while (!hold.letGo && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
   assert.equal(hold.releasedBy, 'until', `the frames must be held until the one waited for arrived: ${hold.seen.join(' | ')}`);
   assert.ok(hold.held > 0, `the hold must hold at least one frame: ${hold.seen.join(' | ')}`);
 }

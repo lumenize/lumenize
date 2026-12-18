@@ -208,7 +208,9 @@ export async function run(stack: DevStack): Promise<void> {
       const isBarrier = (l: DebugLine) => [h1, h2, held].every((k) => answersIn(l)[k] === 'patched');
       await waitForDebugLines(stack, (all) => since(all).some(isBarrier), 'the barrier\'s batch');
       await settleForAbsence();
-      const view = since(debugLines(stack.logs())).filter((l) => Object.values(answersIn(l)).includes('readWhole'));
+      // Only a batch naming what the view opened counts. The store's own first batch, its tree read
+      // whole, can arrive after `prior` was taken, since a deployed line arrives late.
+      const view = since(debugLines(stack.logs())).filter((l) => [h1, h2, held].some((k) => answersIn(l)[k] === 'readWhole'));
       assert.equal(view.length, 1, `the view must open in one batch, and the host logged ${view.length} first pages that read for it`);
       assert.deepEqual([h1, h2, held].map((k) => answersIn(view[0]!)[k]), ['readWhole', 'readWhole', 'readWhole'],
         'the view\'s one batch must read both lists and the Chat by id whole');

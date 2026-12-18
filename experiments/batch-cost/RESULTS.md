@@ -1,6 +1,6 @@
 # What a batch after every commit costs
 
-DI10 of the task file `a-tab-subscribes-in-batches.md` asked for one measurement of what the build changes, taken after the build. Nothing gates on it (D20 there). `driver.ts` beside this file took it on the deployed test target, `https://platform.lumenize-test.dev`, on 2026-12-18, once on each of two commits:
+DI10 of the task file `tasks/archive/a-tab-subscribes-in-batches.md` asked for one measurement of what the build changes, taken after the build. Nothing gates on it (D20 there). `driver.ts` beside this file took it on the deployed test target, `https://platform.lumenize-test.dev`, on 2026-12-18, once on each of two commits:
 
 | Run | Commit | App | Started (UTC) |
 |---|---|---|---|
