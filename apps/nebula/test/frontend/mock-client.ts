@@ -275,7 +275,7 @@ export class MockClient implements StoreClient {
 
   /**
    * Test helper: simulate a server-side fanout push (drives hold-pending-fanouts). Unlike the real
-   * client's `handleResourceUpdate`, it clears no `readError` first (`applyError`), which an entry the
+   * client's `applyResourceUpdate`, it clears no `readError` first (`applyError`), which an entry the
    * mock writes never holds.
    */
   simulateFanout(rt: string, rid: string, snapshot: Snapshot): void {

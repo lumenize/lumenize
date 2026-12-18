@@ -1397,7 +1397,7 @@ export function createNebulaStore(
 
   // ─── Profile surfacing ────────────────────────────────────────────────────
   // Mirror each pushed global-Profile snapshot into store.lmz.profiles[profileId].value/meta — the
-  // DEDICATED profile channel (never handleResourceUpdate, so a dev-user `Profile` type can't collide).
+  // DEDICATED profile channel (never a batch's resource updates, so a dev-user `Profile` type can't collide).
   // Reads of store.lmz.profiles[id] auto-subscribe via `subscribeProfile`, from the root proxy's `get`;
   // this is the write-back. The synced-state middleware acts only under `resources`, so it never sees `lmz.*`.
   client.onProfileUpdate((profileId, snapshot) => {

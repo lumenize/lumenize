@@ -33,9 +33,9 @@
  *   just-submitted value), on accept-server, and on conflict re-submission;
  * - connection gate: while not `'connected'`, flush + all timers (quiet,
  *   maxWait, in-flight timeout) suspend, so a disconnect rolls nothing back by
- *   itself; on reconnect held writes flush, and a submission already sent goes
- *   on waiting for its answer, or is sent again by `resendInFlight` when the host
- *   reports that answers may be lost. A write therefore stays pending while the
+ *   itself; on reconnect held writes flush, and a submission sent on a socket
+ *   that dropped is sent again by `resendInFlight`, which the Client calls on each
+ *   new connection. A write therefore stays pending while the
  *   Client is offline, sent or not, with no timeout running (ADR-026 § *A write
  *   waits while the Client is offline*). A Client that stopped for good, its
  *   session ended, its host deleted or its batches failing, opens the gate
@@ -696,10 +696,9 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
       }
       return;
     }
-    // Reconnected. Inside the host's grace period the answer to a send still waiting arrives on
-    // the new socket, so the same attempt goes on waiting and its timeout re-arms. Past it, the
-    // host reports that answers may be lost and `resendInFlight` sends it again. A send queued
-    // while offline leaves on this connection. Then held writes flush.
+    // Reconnected. A send that waited on the dropped socket re-arms its timeout here, and
+    // `resendInFlight`, which the Client calls on each new connection, sends it again. A send
+    // queued while offline leaves on this connection. Then held writes flush.
     // Nothing above armed a timer for a write made while offline: it waited, pending by design
     // (ADR-026 § *A write waits while the Client is offline*), and its timeout starts now.
     for (const batch of [...openBatches]) {
@@ -745,10 +744,10 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
 
   /**
    * Send again, as a new attempt with the same submissions, every batch whose send went out on a
-   * connection that dropped before its answer came. For a reconnect whose host reports that answers
-   * to this Client may be lost: the Gateway keeps them only through a short grace period. The host
-   * recognizes a repeat of a transaction that committed and answers the moment it committed at
-   * (ADR-005), so the batch settles as its first attempt did. The first attempt's send is aborted,
+   * connection that dropped before its answer came. The Client calls it on each new connection,
+   * since the Gateway keeps an answer only through a short grace period and says nothing of one it
+   * dropped. The host recognizes a repeat of a transaction that committed and answers the moment
+   * it committed at (ADR-005), so the batch settles as its first attempt did. The first attempt's send is aborted,
    * and an answer to it that arrives anyway is stale.
    */
   function resendInFlight(): void {

@@ -11,7 +11,7 @@
  * `NebulaClientGateway` DOs → WS push to each subscriber's client. The loop
  * is already fire-and-forget; each subscriber lands on its own Gateway DO.
  *
- * **Instrumentation**: `HarnessNebulaClient.handleResourceUpdate` records
+ * **Instrumentation**: `HarnessNebulaClient.applyResourceUpdate` records
  * `performance.now()` per arriving Snapshot keyed by `meta.validFrom`. The
  * server mints each commit's moment, and the originator reads it off the
  * outcome; a push that arrived first is still found, since arrivals are kept
@@ -208,7 +208,7 @@ describe('fanout latency — Phase 1 (single-subscriber baseline)', () => {
       console.log(`[fanout-bench Phase 1] resource created — id=${resourceId} version=${createVersion.slice(0, 8)}`);
 
       // Step 2: subscriber subscribes. Initial snapshot arrives via
-      // handleResourceUpdate with the create-time version — captured but not the
+      // applyResourceUpdate with the create-time version — captured but not the
       // measurement target.
       const initialSnapshot = await subscriber.resources.subscribe('TestResource', resourceId).snapshot;
       if (!initialSnapshot) throw new Error('subscriber received null initial snapshot');
@@ -640,7 +640,7 @@ describe('fanout latency — Phase 3 (N-subscriber ramp, Lumenize Gateway 1:1)',
         ``,
         `\`commit p50\` = \`t_after_commit − t_before_commit\` median across commits — the originator's transaction round-trip time, independent of the fanout shape downstream. Useful for separating "what the originator pays" from "what the fanout costs."`,
         ``,
-        `\`e2e\` = \`t_arrived − t_before_commit\` per subscriber per commit — wall-clock from "originator called \`transaction()\`" to "subscriber's \`handleResourceUpdate\` fired." \`p50\` is the median subscriber's wait; \`p99\` is the 99th-percentile subscriber's wait; \`max\` is the worst observed subscriber across all commits at this N.`,
+        `\`e2e\` = \`t_arrived − t_before_commit\` per subscriber per commit — wall-clock from "originator called \`transaction()\`" to "subscriber's \`applyResourceUpdate\` fired." \`p50\` is the median subscriber's wait; \`p99\` is the 99th-percentile subscriber's wait; \`max\` is the worst observed subscriber across all commits at this N.`,
         ``,
         `\`errors > 0\` means at least one subscriber didn't receive the push within \`FANOUT_TIMEOUT_MS\`.`,
         ``,

@@ -115,7 +115,7 @@ describe('rich-type round-trip (ADR-002, real Star)', () => {
       },
     });
 
-    // B receives the snapshot over the fanout/subscribe path (handleResourceUpdate),
+    // B receives the snapshot in a batch's page (applyResourceUpdate),
     // a different wire write-through than read() — assert it preserves types too.
     const sub = b.client.resources.subscribe('RichResource', resourceId);
     const snap = await sub.snapshot;

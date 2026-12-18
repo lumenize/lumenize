@@ -82,8 +82,8 @@ const PLACEHOLDER_ORIGIN: NodeIdentity = {
   type: 'LumenizeClient', bindingName: 'GALAXY', instanceName: 'placeholder/forged.tab',
 };
 
-/** The title the forged push carries, so the honest tab can tell it from a real update. */
-const FORGED_TITLE = 'forged-by-a-co-member';
+/** The moment the forged push carries, so the honest tab can tell it from a host's message. */
+const FORGED_MOMENT = 'forged-by-a-co-member';
 
 /** The hop the forging tab writes after its placeholder origin, and how many frames it has rewritten. */
 interface Forge {
@@ -121,18 +121,9 @@ function forgingWebSocket(forge: Forge): typeof WebSocket {
  * socket.
  */
 class ProbeClient extends NebulaClient {
-  chatId = '';
   chatPushes = 0;
   profilePushes = 0;
   forgedArrivals = 0;
-
-  override handleResourceUpdate(resourceType: string, resourceId: string, result: any): void {
-    if (result?.value?.title === FORGED_TITLE) {
-      this.forgedArrivals += 1;
-      return;
-    }
-    return super.handleResourceUpdate(resourceType, resourceId, result);
-  }
 
   /**
    * The one path every message from a host takes. A message carries its commit's moment alone, and
@@ -141,6 +132,10 @@ class ProbeClient extends NebulaClient {
    * its store names nothing and sends no batch.
    */
   override applyPush(...[message, from]: Parameters<NebulaClient['applyPush']>): void {
+    if (message.moment === FORGED_MOMENT) {
+      this.forgedArrivals += 1;
+      return;
+    }
     if (from?.instanceName === SCOPE) this.chatPushes += 1;
     return super.applyPush(message, from);
   }
@@ -157,7 +152,6 @@ class ProbeClient extends NebulaClient {
  * transform TC39 decorators, so it sets the same flag the decorator sets. Without it the host
  * node's push is refused at the client and no subscription ever delivers.
  */
-(ProbeClient.prototype.handleResourceUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
 (ProbeClient.prototype.handleProfileUpdate as any)[Symbol.for('lumenize.mesh.callable')] = true;
 
 /**
@@ -294,8 +288,6 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── one Chat; the writer subscribes so its `update` versions derive, the honest tab as any tab does ──
     const chatId = crypto.randomUUID();
-    forger.client.chatId = chatId;
-    honest.client.chatId = chatId;
     await step('create the chat', 30_000, () => writer.client.resources.transaction({
       [chatId]: { op: 'create', typeName: 'Chat', nodeId: ROOT_NODE_ID, value: { title: 'chain-0' } },
     }));
@@ -373,8 +365,7 @@ export async function run(stack: DevStack): Promise<void> {
     //    The refusal is matched on its MESSAGE: a host node's refusal, a timeout and the tab's own
     //    refusal are indistinguishable as booleans, and only the last one is the guard working.
     const pushed = await forging(forge, doHop(), () => forger.client.lmz.callAsync('GALAXY', `${SCOPE}/${honest.clientId}`,
-      forger.client.ctn<NebulaClient>().handleResourceUpdate('Chat', chatId,
-        { value: { title: FORGED_TITLE }, meta: { typeName: 'Chat', validFrom: 'forged' } } as any),
+      forger.client.ctn<NebulaClient>().handlePush({ moment: FORGED_MOMENT }),
       { timeoutMs: PUSH_TIMEOUT_MS }));
     record("tab guard: a forged DO hop does not get a push into a co-member's tab",
       pushed.rewrote > 0 && honest.client.forgedArrivals === 0

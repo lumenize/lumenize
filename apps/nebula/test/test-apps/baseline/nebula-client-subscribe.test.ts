@@ -3,8 +3,8 @@
  *
  * Tests the foundational client-side surface:
  *   - `client.resources.subscribe(rt, rid)` returns a `using`-compatible
- *     {@link ResourceSubscription} handle whose `.snapshot` resolves on the first
- *     `handleResourceUpdate` for `(rt, rid)` (v3 reshape — was a bare Promise)
+ *     {@link ResourceSubscription} handle whose `.snapshot` resolves once a batch's step
+ *     brings `(rt, rid)` (v3 reshape — was a bare Promise)
  *   - per-`(rt, rid)` handle refcount: `[Symbol.dispose]()` / standalone
  *     `unsubscribe()` release the server subscription only on the LAST handle
  *   - Coalescing: concurrent subscribe(rt, rid) calls share a single first-snapshot settlement

@@ -815,7 +815,7 @@ class MeshNodeResources {
    * in-flight reply — a **deliberate ephemeral cache** (client-side, not a DO, so
    * mutable instance state is fine): loss on reload/disconnect just drops the live
    * animation; the durable `Message` arrives via the query sub regardless. Reconciled
-   * (dropped) when the durable Message lands in `handleResourceUpdate` — so the UI
+   * (dropped) when the durable Message lands in `applyResourceUpdate` — so the UI
    * renders the durable content, never a duplicate. No pending-Promise dependency.
    */
   #streamingMessages = new Map<string, string>();
@@ -2543,22 +2543,22 @@ class MeshNodeResources {
   }
 
   /**
-   * Receive a resource update from the host — the answer to a subscribe, or a later broadcast.
+   * Apply one resource that a batch's step names by id.
    *
    * A {@link ResourceDenied} ends the subscription with a `PermissionDeniedError` naming the node:
    * the store entry holds it in place of its value, and a live handle holds it as `readError`. A
    * snapshot clears the entry's `readError` and is written to the store via the engine's
-   * `notifyFanout`, which implements the hold-pending-fanouts contract — a push that lands while
+   * `notifyFanout`, which implements the hold-pending-fanouts contract — an update that lands while
    * the resource has pending optimistic state is held (not clobbering the user's in-progress edit)
-   * until the next submit's conflict resolution. A batch's step brings each resource subscribed by
-   * id here, and a subscribe settles once that step is applied, with the copy it left.
+   * until the next submit's conflict resolution. A subscribe settles once its batch's step is
+   * applied, with the copy it left.
    *
    * `null` says nothing holds the id yet: the entry reads `null`, unless a write of this client's
-   * is pending there, and the create that makes it is pushed here. A refused subscribe never
+   * is pending there, and the batch after the create brings it. A refused subscribe never
    * comes here, since it rejects its own call. Soft-deleted resources arrive as a real Snapshot
-   * with `meta.deleted: true` and flow through `notifyFanout` like any other push.
+   * with `meta.deleted: true` and flow through `notifyFanout` like any other update.
    */
-  handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
+  applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
     if (isResourceDenied(result)) {
       this.#endResource(resourceType, resourceId, deniedError(result.deniedNodes));
       return;
@@ -2688,7 +2688,7 @@ class MeshNodeResources {
    * Server→client direct delivery (`lmz.broadcast` from the Galaxy, addressed to this
    * client's stable `instanceName`) as the codegen loop makes progress. Accumulates
    * into the ephemeral {@link #streamingMessages} cache + fires the optional live hook.
-   * NOT durable: reconciled away when the durable `Message` lands ({@link handleResourceUpdate}),
+   * NOT durable: reconciled away when the durable `Message` lands ({@link applyResourceUpdate}),
    * or lost on reload (the durable Message restores via the query sub). Reached through
    * `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
    */
@@ -2998,10 +2998,10 @@ export class ClientResources {
   /** @internal Test-only. */
   _heldForTest(resourceId: string, from?: MeshNodeAddress): Snapshot | undefined { return this.#instanceFor(from)?._heldForTest(resourceId); }
 
-  // ─── The host's pushes, each handed to the mesh node that sent it ─────────
+  // ─── What a mesh node sends, each handed to the plane of the mesh node it came from ─────────
 
-  handleResourceUpdate(from: MeshNodeAddress | undefined, resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
-    this.#instanceFor(from)?.handleResourceUpdate(resourceType, resourceId, result);
+  applyResourceUpdate(from: MeshNodeAddress | undefined, resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
+    this.#instanceFor(from)?.applyResourceUpdate(resourceType, resourceId, result);
   }
 
   handlePush(from: MeshNodeAddress | undefined, message: PushMessage): void {

@@ -113,7 +113,7 @@ export interface ProfileSnapshot {
  * fanout can type `ctn<ProfileUpdateReceiver>()` WITHOUT importing `MeshClient`, so this server node names no client class (a type-only import
  * would silently pass tests on). Matches `MeshClient.handleProfileUpdate`.
  *
- * A **dedicated** profile channel (NOT `handleResourceUpdate('Profile', …)`): the platform profile must
+ * A **dedicated** profile channel, apart from the batches that bring a tab its resources: the platform profile must
  * not share the client's resource-type keyspace/routing with a dev-user ontology type named `Profile`
  * (that collision was a footgun AND a shipped reconnect mis-route — tasks/archive/nebula-subscriber-lists.md).
  */

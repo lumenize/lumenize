@@ -420,6 +420,7 @@ F7 closes in Phase 1, and F8 in Phase 3. The rest were settled in Pass 1. F9 to 
 | D39 | A query's row keeps the subscriber's admin verdict, for the agent's reply stream alone (Larry, 2026-12-17, from Stage 2's review). `streamProgress` sends each chunk of the reply text only to a row whose subscriber reads the node now, by the live grant or by the verdict, as `#targetsForQuery` does today. Each batch writes the verdict from its call's claims, and writes the row again where it differs. A new token reaches the host on the socket it opens, and that connection's batch carries it (D38). The column is renamed `dominionOverHost`, since no subscribe writes it now (Claude). A resource's row loses the verdict and its `sub`. Row RM81 narrows to the stream: a Client that sends no batch keeps an old verdict there. | Filter on `sub` alone, with dominion off: an admin who reads by dominion and holds no grant would see no reply until its Message lands. Drop the filter (Larry's first lean): every app page and Studio drop a revoked reader's row within a round trip, since the removal's message starts a batch, but a Client written by hand that sends no batch would get the reply text for as long as it stays connected. A grant is not in the token, so its refresh bounds nothing. |
 | D40 | This build carries nothing from before its deploy (Larry, 2026-12-17, from Stage 2's review). No app exists but our own test apps, which are rebuilt and thrown away, so wiping production harms no one. A page built before the deploy holds the old Client, which throws on `{ moment }` and calls the entries Phase 5 removes, and nothing rebuilds it. A `Subscriptions` table made before the deploy keeps its old shape, since `CREATE TABLE IF NOT EXISTS` changes no table that exists. So the table is edited in place, with no migration, and production is wiped at this build's deploy, as row RM50 wipes it, unless that wipe comes after. If an invited person's app exists when this build deploys, this row is decided again before the deploy. | Rebuild each app at the deploy: no person's app exists to rebuild. Keep the old calls and message beside the new until no served build holds the old Client: it keeps what Phase 5 exists to delete. Load the Client from the platform rather than from each build: a change to building and serving, for when an app someone keeps would break. A migration that drops and creates the table again: there is no data to carry. |
 | D41 | A write held during a batch is sent once the batch's step is applied, and only its host decides it (Larry, 2026-12-17, during the build). The tab decides no write it holds, so D22's second sentence no longer stands. A later version of a resource may be the tab's own commit, which only the host can tell apart: a repeat of a committed transaction is answered with the moment it committed at (ADR-005). | Decide a held write in the tab from the batch's end moment, as built from 2026-12-09: once every commit started a batch, a repeat of the tab's own commit made during that batch was told `conflict` where its host answers `committed`. Skip the tab's own commits when deciding: the tab would have to know which versions are its own. A field on the wire marking the tab's own commit: more to build, to keep a decision the host already makes. |
+| D42 | `NebulaClient.handleResourceUpdate` goes (Larry, 2026-12-18, at the hand-off). No mesh node sends it once the notice's branch is gone, since a batch's step applies each resource through `applyResourceUpdate`, which has no `@mesh()`. `gateway-stamps-the-chain` forges its push into a co-member's tab through `handlePush`, the method a host calls. | Keep it, with a comment saying why. Any host the tab holds something at could still push a whole snapshot into its store, and no test covered that path. |
 
 ## Phases
 
@@ -644,7 +645,7 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
 **For Larry.**
 
 - **A `checking` answer now names the version whose hook runs, not the installed one (Claude).** The file did not say which version such an answer names. `#checkingFor` named the installed version, so a page already on the new version read its own spent `checking` as naming another version and reloaded. That broke the criterion that such a page keeps its lists without reloading. Naming `run.row.version` lets `decideStale`'s existing rule settle it: a page on that version resolves, and a page on an older one reloads. An earlier draft added an `installing` field to `OntologyStaleError` and a branch in `decideStale`. The field always equalled the op's pinned version, so `/simplify` removed it. A call that carries no version never reaches `#settle`, so the account page cannot reload on such an answer.
-- **`NebulaClient.handleResourceUpdate` has no production sender now.** The phase retires only the notice's branch of it, as the file says. Only test code still calls it: `index.ts`'s overrides, `harness-client.ts` and the scenario `gateway-stamps-the-chain`. `website/docs/nebula/api-reference.md` § *subscribe* still says the first snapshot arrives through it. Its removal is proposed for the hand-off, and not done here.
+- **`NebulaClient.handleResourceUpdate` had no production sender after this phase, and went at the hand-off (D42).** The phase retired only the notice's branch of it, as the file says. Only test code still called it: `index.ts`'s overrides, `harness-client.ts` and the scenario `gateway-stamps-the-chain`.
 - **One of the four per-limb mutations on `dev-star-follows-the-build` differs from the file's wording.** The file says to refuse the new-version page's restore as stale. No edit refuses only a restore, so the mutation has a spent `checking` that names the page's own version reload the page. The scenario's header already names that as a red of limb 6.
 
 **Retro notes.**
@@ -862,7 +863,6 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
 **Close-out notes (candidate rows for `tasks/roadmap-backlog.md`).**
 
 - `deep-equals.ts` compares `{ b: undefined }` and `{ c: undefined }` as equal under that mutation, and no test would notice.
-- `handleResourceUpdate` has no production sender (Phase 1's note), and its removal is still proposed for the hand-off.
 - `sync-answers-in-pages` could read its `sync answered` lines through `syncAnswers`.
 
 **Mutations run** (`scripts/mutate.mjs`, each against the assertion's own line or a scenario limb's `✗` line, and CAUGHT unless marked).
@@ -1042,7 +1042,6 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
 - **`lmz.broadcast` has no catch for each target**, so one unroutable row stops every target after it. The plane now catches the throw, but the row stays and throws again at every commit it covers.
 - **The `sync answered` line could name what each resource entry was**, a patch, a snapshot or a denial. Several tests send a batch again from a second, empty tab to learn it.
 - **The efficiency findings above**, each measured before it is changed.
-- **`NebulaClient.handleResourceUpdate` has no sender**, as Phase 1's note says; its removal is still the hand-off's to propose.
 
 **Mutations run** (`scripts/mutate.mjs`, each against the assertion's own message or a scenario limb's `✗` line, and CAUGHT unless marked).
 
@@ -1182,7 +1181,7 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
 **Rows this build closes or changes.** Each was checked against the code at `HEAD` before the edit.
 
 - **Row RM326 goes, since none of its windows is left.**
-  - A step that skips a by-id answer, because the tab holds a later version, no longer leaves the subscription unanswered. `handleResourceUpdate` calls `#applyReadable` before it compares versions.
+  - A step that skips a by-id answer, because the tab holds a later version, no longer leaves the subscription unanswered. `applyResourceUpdate`, named `handleResourceUpdate` until the hand-off, calls `#applyReadable` before it compares versions.
   - The tab decides no held write any more (D41), so `#decideHeld` and `readAgain` are gone. A refusal carries the host's `latestMoment`, and `#serverCopies` brings the copy of each refused resource there by a batch. A batch's step always moves the tab's moment to the batch's end.
   - A resource no longer runs ahead of the lists. A batch's step applies its resources and its lists at one moment (D24). A one-time `read` returns its snapshot, and the store makes no such read.
   - `#restoreWaiting` is gone. A restore is the batch every new connection sends, and no wait spreads it (D38).
@@ -1235,3 +1234,16 @@ The panel read each phase against the tree at `a817140`. Phases 1, 2, 5 and 6 co
 - `store-views.test.ts`, two mesh nodes: the sum of the counts; the changing node's own count.
 - `query-holds-its-result.test.ts`, a send that throws: the throw escapes `#announce`.
 - `query-holds-its-result.test.ts`, a grant removed between pages: no check on a later page; a check only of the ids a later page reads.
+
+### Hand-off
+
+**D42: `NebulaClient.handleResourceUpdate` went.** A batch's step applies each resource through `applyResourceUpdate`, which has no `@mesh()`. `ClientResources`' own two methods of the old name are now `applyResourceUpdate` too, so one name runs from the Client to each mesh node's plane. Test code that nothing read went with it: `SubscriberProbe.handleResourceUpdate` and its `updates` in `profile-subscribe.test.ts`, and `ProbeClient.chatId` in `gateway-stamps-the-chain`.
+
+- **`gateway-stamps-the-chain` limb 3 now forges a `handlePush` into the honest tab**, and the probe counts the forged moment in `applyPush`. The scenario passed.
+- **The fanout benchmark had counted arrivals in `handleResourceUpdate`, which no host called after Phase 3.** Its arrival map stayed empty, so `waitForFanoutArrival` would have timed out on every commit. `HarnessNebulaClient` now counts in `applyResourceUpdate`. The `browser-bench` project is in no run, and was not run here.
+- **`debounce.ts` still described the Gateway's report that answers may be lost**, which D38 removed. Its header, the reconnect branch and `resendInFlight`'s JSDoc now say the Client calls `resendInFlight` on each new connection.
+
+**The mutations run for limb 3, each CAUGHT by the limb's own line.**
+
+- The honest tab's guard off: the forged push resolved instead of carrying the tab's refusal.
+- The Gateway copying the frame's chain after the verified origin, as before the fix: the honest tab ran the forged push once. Limbs 1 and 2 held, since the Profile and the plane read the chain's first element.

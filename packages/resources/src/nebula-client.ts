@@ -346,7 +346,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   // ─── The host's pushes, each `@mesh()`-decorated and forwarded ─────────────
   //
   // Top-level methods, so the wire names them as it always has (`ctn<NebulaClient>()
-  // .handleResourceUpdate(…)`); the bodies are `ClientResources`'.
+  // .handlePush(…)`); the bodies are `ClientResources`'.
 
   /**
    * The mesh node whose push this is, read from the call's chain before anything is awaited, or
@@ -363,22 +363,15 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return { bindingName: last.bindingName, instanceName: last.instanceName };
   }
 
-  /** A resource update a mesh node sends on its own, outside a batch. */
-  @mesh()
-  handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
-    const from = this.#sender();
-    if (!from) { log.warn('a resource update named no sender, and was dropped'); return; }
-    this.applyResourceUpdate(resourceType, resourceId, result, from);
-  }
-
   /**
    * Apply one resource update to the store and the resource's handles, as a batch's step brings
    * each resource it names by id. The one path every resource update takes. `from` is
    * the mesh node that holds the resource, absent for the Client's own; an update from a mesh
-   * node this Client holds nothing at is dropped.
+   * node this Client holds nothing at is dropped. It has no `@mesh()`: a resource's value reaches
+   * the store only in a batch's page, which the tab asked for, so no mesh node can push one in.
    */
   applyResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null, from?: MeshNodeAddress): void {
-    this.#resources.handleResourceUpdate(from, resourceType, resourceId, result);
+    this.#resources.applyResourceUpdate(from, resourceType, resourceId, result);
   }
 
   /**

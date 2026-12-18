@@ -30,12 +30,10 @@ import { ORIGIN, pageOf, addressOfClient } from '../../test-helpers';
 function uuid(): string { return crypto.randomUUID(); }
 
 /** Receive side: captures pushes on the DEDICATED global-Profile channel (`handleProfileUpdate`, the
- *  production path); ALSO captures `handleResourceUpdate`. Profiles ride their own channel now
- *  (tasks/archive/nebula-subscriber-lists.md). */
+ *  production path). Profiles ride their own channel (tasks/archive/nebula-subscriber-lists.md). */
 class SubscriberProbe extends MeshClient {
   /** Each push on the profile channel, with the `originAuth` it arrived carrying. */
   profileUpdates: Array<{ profileId: string; snapshot: ProfileSnapshot; originAuth?: OriginAuth }> = [];
-  updates: Array<{ resourceType: string; resourceId: string; snapshot: ProfileSnapshot }> = [];
   // No onBeforeCall override — the DEFAULT MeshClient guard accepts the fanned-out UPDATE because
   // its immediate caller is the PROFILE DO (not another client); the Profile starts each update's
   // chain afresh, so it is the origin too. The host node's onBeforeCallToClient lets it through because
@@ -43,10 +41,6 @@ class SubscriberProbe extends MeshClient {
   @mesh()
   handleProfileUpdate(profileId: string, snapshot: ProfileSnapshot): void {
     this.profileUpdates.push({ profileId, snapshot, originAuth: this.lmz.callContext.originAuth });
-  }
-  @mesh()
-  handleResourceUpdate(resourceType: string, resourceId: string, snapshot: ProfileSnapshot): void {
-    this.updates.push({ resourceType, resourceId, snapshot });
   }
 }
 
@@ -97,7 +91,7 @@ async function healingClient(opts: { activeScope: string }): Promise<PlainClient
 
 /**
  * A connected REAL `NebulaClient` (via `NebulaClientTest`, which inherits the corrected caller-based
- * default `onBeforeCall` + captures `handleResourceUpdate`) using a PRE-MINTED accessToken (skips the
+ * default `onBeforeCall` + captures each resource update it applies) using a PRE-MINTED accessToken (skips the
  * baked cookie refresh). This is the production receive-side — NOT a hand-rolled probe.
  */
 async function nebulaClient(opts: { activeScope: string; profileId?: string }): Promise<NebulaClientTest> {

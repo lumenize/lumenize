@@ -1207,7 +1207,7 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   lastEchoMessage: string | undefined = undefined;
   lastAdminEchoMessage: string | undefined = undefined;
 
-  // --- handleResourceUpdate capture (separate from lastResult so multi-arg
+  // --- applyResourceUpdate capture (separate from lastResult so multi-arg
   //     payload remains inspectable in subscribe tests) ---
   lastResourceUpdate: { resourceType: string; resourceId: string; snapshot: Snapshot | null } | undefined = undefined;
   /** The raw `result` of the latest resource update — a snapshot, the denied answer or `null` —
@@ -1636,14 +1636,6 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   }
 
   // --- Resource result handlers (override base class) ---
-
-  @mesh()
-  override handleResourceUpdate(resourceType: string, resourceId: string, result: Snapshot | ResourceDenied | null): void {
-    // Delegate to base for state write-through. The base no-ops state write when no StateManager
-    // is bound, so tests that don't call bindToState still work.
-    super.handleResourceUpdate(resourceType, resourceId, result);
-    this.recordPush('handleResourceUpdate');
-  }
 
   /** Every resource update the client applies is counted: a batch step makes one for each
    *  resource its batch names by id. */

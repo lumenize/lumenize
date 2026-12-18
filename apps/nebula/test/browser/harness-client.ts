@@ -42,7 +42,7 @@ export class HarnessNebulaClient extends NebulaClient {
   /** Map<callId, markerArrival ms>. Entries are deleted by the helper that consumed them. */
   #markersByCallId = new Map<string, number>();
   /**
-   * Map<version, t_arrived ms> — populated by every `handleResourceUpdate` carrying
+   * Map<version, t_arrived ms> — populated by every `applyResourceUpdate` carrying
    * a non-error Snapshot. Used by the fanout bench (`tasks/fanout-scaling-benchmark.md`)
    * to capture per-subscriber push delivery time, correlated by the version the
    * server minted for the commit, which the originator reads off its outcome.
@@ -71,20 +71,22 @@ export class HarnessNebulaClient extends NebulaClient {
   }
 
   /**
-   * Override `handleResourceUpdate` to record the Node-side arrival time for
-   * every snapshot delivery, keyed by `snapshot.meta.validFrom`. Initial-subscribe
-   * snapshots and fanout pushes both flow through here — the fanout bench
-   * filters by the originator-generated version so initial-snapshot deliveries
-   * don't pollute the measurement.
+   * Override `applyResourceUpdate` to record the Node-side arrival time for
+   * every snapshot a batch's step applies, keyed by `snapshot.meta.validFrom`.
+   * A subscribe's first snapshot and each later change both flow through here —
+   * the fanout bench filters by the originator-generated version so
+   * initial-snapshot deliveries don't pollute the measurement. A change arrives
+   * as a message carrying its moment, and the batch that message starts brings
+   * the snapshot, so the measurement covers both.
    *
    * Calls super to preserve normal subscribe-Promise settlement and bound-state
    * write-through.
    */
-  @mesh()
-  override handleResourceUpdate(
+  override applyResourceUpdate(
     resourceType: string,
     resourceId: string,
-    result: Parameters<NebulaClient['handleResourceUpdate']>[2],
+    result: Parameters<NebulaClient['applyResourceUpdate']>[2],
+    from?: Parameters<NebulaClient['applyResourceUpdate']>[3],
   ): void {
     if (result && 'meta' in result) {
       const version = result.meta.validFrom;
@@ -96,12 +98,12 @@ export class HarnessNebulaClient extends NebulaClient {
         waiter(t);
       }
     }
-    super.handleResourceUpdate(resourceType, resourceId, result);
+    super.applyResourceUpdate(resourceType, resourceId, result, from);
   }
 
   /**
    * Resolve with the `performance.now()` timestamp captured when this client's
-   * `handleResourceUpdate` fired for `version`. If already received, resolves
+   * `applyResourceUpdate` fired for `version`. If already received, resolves
    * immediately; otherwise waits until the matching delivery arrives.
    *
    * The version is the moment the commit's outcome carries; a push that arrived
