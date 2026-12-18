@@ -208,7 +208,7 @@ export async function run(stack: DevStack): Promise<void> {
     for (const tc of calls) {
       if (tc.name === 'run_in_tab') {
         console.error(`  · run_in_tab ${String(tc.args?.tab)}: ${String(tc.args?.code).replace(/\s+/g, ' ').slice(0, 260)}`);
-        console.error(`      → ${(tc.error ? `TOOL ERROR ${tc.error}` : JSON.stringify(tc.result)).slice(0, 300)}`);
+        console.error(`      → ${(tc.error ? `TOOL ERROR ${tc.error}` : JSON.stringify(tc.result) ?? 'no answer').slice(0, 300)}`);
       } else {
         const findingsOf = tc.name === 'build' ? ` preview=${JSON.stringify(tc.args?.preview)} findings=${JSON.stringify(tc.result?.typeCheck?.findings ?? null).slice(0, 300)} landed=${tc.result?.preview?.refreshed}` : '';
         console.error(`  · ${tc.name} ${JSON.stringify(tc.args?.path ?? '')}${findingsOf}${tc.error ? ` ERROR ${tc.error.slice(0, 200)}` : ''}`);

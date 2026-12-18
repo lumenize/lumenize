@@ -6,7 +6,8 @@
  * decision turns on what a render reads after the refusal lands, which only a render can say.
  * `toasts-in-an-app` drives the same pair of pages on a running stack, refused by a real host.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { setupVueStore, loadVue } from './vue-harness';
 import { PermissionDeniedError } from '../../../../packages/resources/src/errors';
 
@@ -15,7 +16,12 @@ const SETTLE_MS = 50;
 const settle = () => new Promise((r) => setTimeout(r, SETTLE_MS));
 const DESCRIPTOR = { typeName: 'Doc', nodeId: 'deals', filter: {} };
 
-afterEach(() => { document.body.innerHTML = ''; });
+const entries: DebugLogOutput[] = [];
+beforeEach(() => { entries.length = 0; setDebugSink((e) => entries.push(e)); });
+afterEach(() => { document.body.innerHTML = ''; clearDebugSink(); });
+/** What the store logged for a refused read no render showed. */
+const unshown = () => entries.filter((e) => e.message === 'refused read not shown')
+  .map((e) => ({ level: e.level, key: (e.data as { key?: string } | undefined)?.key }));
 
 async function mount(template: string, setup: (store: any) => Record<string, unknown>) {
   const harness = setupVueStore();
@@ -39,6 +45,7 @@ describe('a refused read of an entry', () => {
     await settle();
     expect(text(), 'fixture guard: the page shows the skeleton').toBe('loading');
     expect(store.lmz.toasts, 'a refusal the page does not show must add one toast').toEqual([CANNOT_SEE]);
+    expect(unshown(), 'the store names the read the toast is for').toEqual([{ level: 'error', key: '//r1' }]);
   });
 
   it('shown in a readError branch adds none', async () => {

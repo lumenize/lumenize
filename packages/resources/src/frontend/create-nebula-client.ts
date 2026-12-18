@@ -344,12 +344,14 @@ export function createNebulaStore(
   // `readError` through the store records its key as shown, and a refusal clears that. Once the
   // render the refusal causes has run, a key still read and not shown adds the toast. The check
   // waits a macrotask, which follows Vue's flush however the Client's writes reached it. A key
-  // nothing reads any more is not on the page, so it adds none.
+  // nothing reads any more is not on the page, so it adds none. The toast names no read, so the
+  // key goes to the console at `error`, where the page's developer looks for which read to show.
   const readErrorShown = new Set<string>();
   function noteRefusal(key: string, error: Error): void {
     readErrorShown.delete(key);
     setTimeout(() => {
       if (readErrorShown.has(key) || (refcount.get(key) ?? 0) === 0) return;
+      log.error('refused read not shown', { key, error });
       addPlatformToast(store, refusedReadToast(error));
     }, 0);
   }
