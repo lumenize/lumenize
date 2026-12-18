@@ -55,7 +55,7 @@ import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInvit
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { STUDIO_ALT_MODEL, STUDIO_ALT_MODEL_GATEWAY, STUDIO_MODEL, STUDIO_MODEL_OPTIONS, STUDIO_OPENAI_MODEL } from './studio-model';
+import { STUDIO_ALT_MODEL, STUDIO_ALT_MODEL_GATEWAY, STUDIO_FABLE_MODEL, STUDIO_FABLE_MODEL_GATEWAY, STUDIO_MODEL, STUDIO_MODEL_OPTIONS, STUDIO_OPENAI_MODEL } from './studio-model';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -3153,7 +3153,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       this.#freehandMeters.set(offered.meterFor, m);
       meter = m;
       meterRound = messages.filter((msg) => msg.role === 'assistant').length + 1;
-      const prices = pricesFor(this.env.STUDIO_OPENAI_EFFORT ? 'openai' : this.env.STUDIO_ALT_MODEL_EFFORT ? 'opus' : 'deepseek');
+      const prices = pricesFor(this.env.STUDIO_OPENAI_EFFORT ? 'openai' : this.env.STUDIO_FABLE_EFFORT ? 'fable' : this.env.STUDIO_ALT_MODEL_EFFORT ? 'opus' : 'deepseek');
       messages = withMeterLines(messages, (n) => {
         if (m.lines[n - 1] !== undefined) return m.lines[n - 1];
         if (m.usages[n - 1] === undefined) return undefined;
@@ -3166,12 +3166,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       tools: tools.map((tool) => tool.function.name),
     });
     const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
-    // EXPERIMENT (experiments/freehand-studio): an OpenAI boot wins over an Opus one.
+    // EXPERIMENT (experiments/freehand-studio): an OpenAI boot wins over a Fable one, and a Fable
+    // boot over an Opus one.
     const openaiEffort = this.env.STUDIO_OPENAI_EFFORT;
+    const fableEffort = this.env.STUDIO_FABLE_EFFORT;
     const reply = openaiEffort
       ? await this.#callOpenAiModel(messages, tools, params, openaiEffort, onDelta)
+      : fableEffort
+      ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, fableEffort, { direct: STUDIO_FABLE_MODEL, gateway: STUDIO_FABLE_MODEL_GATEWAY }, onDelta)
       : altEffort
-      ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
+      ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, { direct: STUDIO_ALT_MODEL, gateway: STUDIO_ALT_MODEL_GATEWAY }, onDelta)
       : await this.runModel(STUDIO_MODEL, {
         ...STUDIO_MODEL_OPTIONS,
         messages,
@@ -3187,7 +3191,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const choice = r?.choices?.[0];
     debug('nebula.Galaxy.model').info('reply', {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', finish: choice?.finish_reason ?? null,
-      model: openaiEffort ? `${STUDIO_OPENAI_MODEL}@${openaiEffort}` : altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
+      model: openaiEffort ? `${STUDIO_OPENAI_MODEL}@${openaiEffort}` : fableEffort ? `${STUDIO_FABLE_MODEL}@${fableEffort}` : altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
       toolCalls: choice?.message?.tool_calls?.length ?? 0, contentChars: choice?.message?.content?.length ?? 0,
       reasoningChars: choice?.message?.reasoning_content?.length ?? 0,
       promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,
@@ -3333,8 +3337,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * One call to `STUDIO_ALT_MODEL` over the Messages API, at the effort the boot's
-   * `STUDIO_ALT_MODEL_EFFORT` names. It always streams, so a long reply is held to no single
+   * One call over the Messages API to the model the boot chose, `STUDIO_ALT_MODEL` or, on the
+   * experiment's branch, `STUDIO_FABLE_MODEL`, at the effort the boot names. It always streams, so a long reply is held to no single
    * response's timeout, and `onDelta` hears the thinking summary and the text as they arrive. It
    * sends no temperature, which the model refuses, and asks the provider to cache the prefix, so a
    * round reads back what the round before it sent. The reply comes back in the chat-completions
@@ -3350,20 +3354,20 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   async #callMessagesModel(
     messages: ChatMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
-    onDelta?: (text: string) => void,
+    model: { direct: string; gateway: string }, onDelta?: (text: string) => void,
   ): Promise<unknown> {
     const key = this.env.ANTHROPIC_API_KEY;
     const token = this.env.WORKERS_AI_TOKEN;
     const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
     if (!key && !(token && accountId)) {
-      throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and neither ANTHROPIC_API_KEY nor WORKERS_AI_TOKEN with CLOUDFLARE_ACCOUNT_ID is');
+      throw new Error('A Messages API model is chosen, and neither ANTHROPIC_API_KEY nor WORKERS_AI_TOKEN with CLOUDFLARE_ACCOUNT_ID is set');
     }
     const url = key
       ? 'https://api.anthropic.com/v1/messages'
       : `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/messages`;
     const request = toMessagesRequest(messages, tools);
     const payload = JSON.stringify({
-      model: key ? STUDIO_ALT_MODEL : STUDIO_ALT_MODEL_GATEWAY,
+      model: key ? model.direct : model.gateway,
       max_tokens: params.max_tokens,
       stream: true,
       thinking: { type: 'adaptive', display: 'summarized' },

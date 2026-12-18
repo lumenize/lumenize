@@ -42,3 +42,15 @@ export const STUDIO_ALT_MODEL_GATEWAY = 'anthropic/claude-opus-5.5';
  * speaks. It wins over `STUDIO_ALT_MODEL_EFFORT` when both are set. Unset, nothing reads it.
  */
 export const STUDIO_OPENAI_MODEL = 'openai/gpt-6.3-astra';
+
+/**
+ * EXPERIMENT (experiments/freehand-studio): Claude Fable 5.2, which a local boot may choose by setting
+ * `STUDIO_FABLE_EFFORT` to an effort. Every model call then goes over the Messages API as
+ * {@link STUDIO_ALT_MODEL}'s do, naming this model. It asks for no server-side fallback, so a refusal
+ * ends its round as `content_filter` instead of switching models in the middle of a measurement. It
+ * wins over `STUDIO_ALT_MODEL_EFFORT`, and `STUDIO_OPENAI_EFFORT` wins over it. Unset, nothing reads it.
+ */
+export const STUDIO_FABLE_MODEL = 'claude-fable-5-2';
+
+/** {@link STUDIO_FABLE_MODEL} by the name Cloudflare's model catalog gives it, for a call through AI Gateway. */
+export const STUDIO_FABLE_MODEL_GATEWAY = 'anthropic/claude-fable-5.2';

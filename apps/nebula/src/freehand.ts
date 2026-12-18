@@ -236,10 +236,12 @@ export function globRegExp(glob: string): RegExp {
 /** List prices per million tokens, as `experiments/freehand-studio/RESULTS.md` records them. */
 export interface Prices { input: number; cacheRead: number; cacheWrite: number; output: number }
 
-/** The prices of the model a boot calls: the OpenAI model when `STUDIO_OPENAI_EFFORT` is set, Opus 5.5
- *  when `STUDIO_ALT_MODEL_EFFORT` is, else DeepSeek. The OpenAI rates are GPT-6.3 Astra's short-context ones. */
-export function pricesFor(model: 'deepseek' | 'opus' | 'openai'): Prices {
+/** The prices of the model a boot calls: the OpenAI model when `STUDIO_OPENAI_EFFORT` is set, Fable 5.2
+ *  when `STUDIO_FABLE_EFFORT` is, Opus 5.5 when `STUDIO_ALT_MODEL_EFFORT` is, else DeepSeek. The OpenAI
+ *  rates are GPT-6.3 Astra's short-context ones. */
+export function pricesFor(model: 'deepseek' | 'opus' | 'fable' | 'openai'): Prices {
   if (model === 'openai') return { input: 8, cacheRead: 0.4, cacheWrite: 10, output: 40 };
+  if (model === 'fable') return { input: 8, cacheRead: 0.2, cacheWrite: 10, output: 40 };
   return model === 'opus'
     ? { input: 4, cacheRead: 0.2, cacheWrite: 5, output: 20 }
     : { input: 0.3, cacheRead: 0.006, cacheWrite: 0.3, output: 1.2 };

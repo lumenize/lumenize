@@ -186,3 +186,8 @@ STUDIO_ARM=
 # at that reasoning effort, through AI Gateway with WORKERS_AI_TOKEN. Set with
 # HARNESS_BOOT_VARS=STUDIO_OPENAI_EFFORT:medium.
 STUDIO_OPENAI_EFFORT=
+# STUDIO_FABLE_EFFORT: LEAVE EMPTY. EXPERIMENT (experiments/freehand-studio, its branch only): a boot
+# that sets it (`low`, `medium`, `high`, `xhigh`, `max`) sends every Studio model call to
+# STUDIO_FABLE_MODEL over the Messages API at that effort, through AI Gateway with WORKERS_AI_TOKEN
+# when ANTHROPIC_API_KEY is unset. Set with HARNESS_BOOT_VARS=STUDIO_FABLE_EFFORT:medium.
+STUDIO_FABLE_EFFORT=
