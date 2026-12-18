@@ -23,13 +23,33 @@ import { connectDriver, readDevVar } from '../lib/harness';
 import { sharedApp } from '../lib/shared-app';
 import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
 import { socketFor, type SocketLog } from '../lib/socket-stand-in';
+import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 
 export const needsContainer = false;
+/** The Gateway's line for a Client's socket closing, which the limbs that lose an answer read. */
+export const bootVars = { DEBUG: 'lmz.mesh.ClientGateway.socketClosed' };
 
 /** How long `callAsync` waits by default before its own timeout, which an offline write outlasts. */
 const CALLASYNC_DEFAULT_TIMEOUT_MS = 30_000;
 /** How long the Gateway keeps a Client's answers after its socket drops, in the harness's stack. */
 const GRACE_PERIOD_MS = 5_000;
+
+/**
+ * The premise of each limb that loses an answer: the host started the tab's grace period, and the
+ * tab connected again only once it ran out, so the host held no answer for the new socket. An
+ * answer that came back fast went down the old socket as it closed, and a later one the host
+ * dropped. The reconnect is timed by the harness's clock and the grace period by the Worker's,
+ * which agree well inside each limb's margin.
+ */
+async function awayPastGrace(stack: DevStack, instanceName: string, connectedAt: readonly number[]): Promise<void> {
+  // The Gateway names a Client's socket by its address there, `{host}/{id}`.
+  const isStart = (l: DebugLine) => l.message === 'grace period started' && String(l.data.instanceName).split('/').pop() === instanceName;
+  const all = await waitForDebugLines(stack, (lines) => lines.some(isStart), "fixture guard: the host starting the tab's grace period");
+  const start = all.filter(isStart).at(-1)!;
+  const away = connectedAt.at(-1)! - Date.parse(start.at);
+  assert.ok(away > Number(start.data.gracePeriodMs),
+    `fixture guard: the tab connected again ${away} ms after its socket closed, inside the ${start.data.gracePeriodMs} ms grace period`);
+}
 
 type Refusal = Error & { retryable?: true; resources?: Record<string, { kind: string; [k: string]: unknown }> };
 
@@ -195,7 +215,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: drop `resendInFlight` from `onConnectionStateChange` → one send, and a TimeoutError.
     // Mutation: send the transaction with `callAsync`'s default timeout → it rejects while away.
     await limb('a write whose answer is lost with its socket is sent again and commits', async () => {
-      const log: SocketLog = { statuses: [], holdMs: 0 };
+      const log: SocketLog = { connectedAt: [], holdMs: 0 };
       let sends = 0;
       let armed = false;
       log.onSend = (data) => {
@@ -211,7 +231,7 @@ export async function run(stack: DevStack): Promise<void> {
       const c = create(writable, 'answer lost');
       armed = true;
       const outcome = await dropping.client.resources.transaction(c.op);
-      assert.equal(log.statuses.at(-1), true, `the reconnect was told ${log.statuses.at(-1)}, not that answers may be lost`);
+      await awayPastGrace(stack, dropping.client.lmz.instanceName!, log.connectedAt);
       assert.equal(sends, 2, `the write went out ${sends} time(s)`);
       assert.equal(outcome.kind, 'committed');
       const snap = await read(m, c.id);
@@ -231,7 +251,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('a read, a query and an ensureNode whose answers are lost with their socket are sent again and resolve', async () => {
       const c = create(writable, 'read after the drop');
       await owner.client.resources.transaction(c.op);
-      const log: SocketLog = { statuses: [], holdMs: 0 };
+      const log: SocketLog = { connectedAt: [], holdMs: 0 };
       const sends = new Map<string, number>();
       let armed = false;
       log.onSend = (data) => {
@@ -258,7 +278,7 @@ export async function run(stack: DevStack): Promise<void> {
         reading.client.orgTree.ensureNode(node, writable, `co-lost-${node.slice(0, 8)}`, 'Made across a drop'),
       ]);
       const took = Date.now() - started;
-      assert.equal(log.statuses.at(-1), true, `the reconnect was told ${log.statuses.at(-1)}, not that answers may be lost`);
+      await awayPastGrace(stack, reading.client.lmz.instanceName!, log.connectedAt);
       assert.deepEqual([...sends.values()], [2, 2, 2], 'how many times each call went out');
       assert.equal((snap?.value as { title?: string } | undefined)?.title, 'read after the drop');
       assert.ok(list.snapshots.some((s) => s.resourceId === c.id), 'the query holds the Chat');
@@ -279,7 +299,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('a Client whose session ended rejects what waits on it, and each later call, with LoginRequiredError', async () => {
       const seen = create(writable, 'seen');
       await owner.client.resources.transaction(seen.op);
-      const log: SocketLog = { statuses: [], holdMs: 0 };
+      const log: SocketLog = { connectedAt: [], holdMs: 0 };
       const { accessToken, sub } = memberSession!;
       ending = await connectDriver(stack, { scope: app.galaxy, session: { accessToken, sub }, WebSocket: socketFor(log) });
       const c = create(writable, 'never lands');
@@ -318,7 +338,7 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('a Client handed its session renews when its reconnect is refused, and its read resolves', async () => {
       const seen = create(writable, 'seen again');
       await owner.client.resources.transaction(seen.op);
-      const log: SocketLog = { statuses: [], holdMs: 0 };
+      const log: SocketLog = { connectedAt: [], holdMs: 0 };
       renewing = await connectDriver(stack, { scope: app.galaxy, session: memberSession!, WebSocket: socketFor(log) });
       log.refuseNext = true;
       log.current!.drop();

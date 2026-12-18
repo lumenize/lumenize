@@ -6,8 +6,8 @@
  */
 /** What a scenario-local socket recorded, and what it will do next. */
 export interface SocketLog {
-  /** Every `connection_status` the Client was told, in order. */
-  statuses: boolean[];
+  /** When each `connection_status` reached the Client, by `Date.now()`, in order. */
+  connectedAt: number[];
   /** Hold the next socket's opening by this long, as a network slow to come back would. */
   holdMs: number;
   /**
@@ -157,7 +157,7 @@ export function socketFor(log: SocketLog): typeof WebSocket {
             if (this.#ws !== ws) return;
             try {
               const frame = JSON.parse(data);
-              if (frame.type === 'connection_status') log.statuses.push(frame.subscriptionRequired);
+              if (frame.type === 'connection_status') log.connectedAt.push(Date.now());
             } catch { /* a heartbeat pong is not JSON */ }
             log.onReceive?.(data);
             this.onmessage?.(e);

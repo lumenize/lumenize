@@ -206,25 +206,25 @@ describe('a new token reaches the socket', () => {
       if (String(input).endsWith('/slow')) await new Promise((r) => setTimeout(r, 500));
       return browser.fetch(input, init);
     };
-    let required = 0;
+    let connected = 0;
     using client = new FetchingClient({
       instanceName: `${first.sub}.tab1`,
       baseUrl: first.baseUrl,
       refresh: (() => who.refresh()) as MeshClientConfig['refresh'],
       WebSocket: Opening,
       fetch: slowFetch,
-      onSubscriptionRequired: () => { required += 1; },
+      onConnectionStateChange: (state) => { if (state === 'connected') connected += 1; },
     });
     await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
-    expect(required).toBe(1);
+    expect(connected).toBe(1);
     const before = Opening.opened;
 
     who = second;
     await (await client.fetchAuthed(`${first.baseUrl}/slow`)).text();
     await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10_000 });
     expect(client.lmz.instanceName).toBe(`${second.sub}.tab1`);
-    // The new name has no record on the host, so it reports a loss.
-    await vi.waitFor(() => expect(required).toBe(2), { timeout: 10_000 });
+    // The socket under the new name is the second this Client connected.
+    await vi.waitFor(() => expect(connected).toBe(2), { timeout: 10_000 });
     // MUTATION: compare the token with the one held before the request, and the request rotates a
     // second time, opening a third socket.
     expect(Opening.opened - before).toBe(1);

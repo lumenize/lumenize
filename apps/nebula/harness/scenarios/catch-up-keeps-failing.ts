@@ -133,7 +133,7 @@ export async function run(stack: DevStack): Promise<void> {
      * plan is armed only once the limb's setup has read what it needs.
      */
     const tab = async () => {
-      const log: SocketLog = { statuses: [], holdMs: 0 };
+      const log: SocketLog = { connectedAt: [], holdMs: 0 };
       const sent: Sent[] = [];
       const stalls: SocketStall[] = [];
       const stopped: Error[] = [];
@@ -259,12 +259,12 @@ export async function run(stack: DevStack): Promise<void> {
       // ends is no failure.
       t.arm(Infinity, 3);
       const from = Date.now();
-      const statuses = t.log.statuses.length;
+      const connections = t.log.connectedAt.length;
       const refused = rejectionOf(t.A.client.resources.transaction({ [d]: update(v0, 'A') }), "A's update of d");
       await until(2 * TIMEOUT_MS + 5_000, () => t.batches(from).length >= 3, "A's third batch");
       const dropped = t.batches(from)[2]!.at + 1;
-      await until(5_000, () => t.log.statuses.length > statuses, 'A to connect again');
-      assert.equal(t.log.statuses.at(-1), false, 'fixture guard: the reconnect must come inside the grace period, reported as no loss');
+      // The 5 s bound is the grace period's: past it, a reap and a 4408 close would add a batch.
+      await until(5_000, () => t.log.connectedAt.length > connections, 'A to connect again inside the grace period');
       await until(4 * TIMEOUT_MS, () => t.stopped.length > 0, 'the Client to stop');
       assert.equal(t.stopped[0]!.name, 'OutOfSyncError', `onStopped must hear an OutOfSyncError: ${t.stopped[0]!.name}`);
       const after = t.batches(dropped).length;

@@ -136,7 +136,7 @@ export async function run(stack: DevStack): Promise<void> {
     const ownerBrowser = new Browser();
     const starSession = await provisionAndLogin({ baseUrl: origin, scope: dev, email: app.ownerEmail, testToken, fetchImpl: ownerBrowser.fetch });
     let reloads = 0;
-    const socketLog: SocketLog = { statuses: [], holdMs: 0 };
+    const socketLog: SocketLog = { connectedAt: [], holdMs: 0 };
     const versioned = await openTab(ownerBrowser, dev, starSession, {
       ontologyVersion: MADE_UP_VERSION, onShouldRefreshUI: () => { reloads += 1; }, WebSocket: socketFor(socketLog),
     });

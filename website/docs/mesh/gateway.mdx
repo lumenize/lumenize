@@ -113,13 +113,9 @@ The Gateway checks the client's token against `claims.exp` from the WebSocket at
 
 ### Resubscribing
 
-When a caller receives `ClientDisconnectedError`, it is expected to clean up any subscriptions associated with that client. The client learns it must restore them from `connection_status`, which reports `subscriptionRequired: true` when:
+When a caller receives `ClientDisconnectedError`, it is expected to clean up any subscriptions associated with that client. A call to the client that failed also closes the client's socket with 4408, if one is open, so a paused tab reconnects when it wakes.
 
-- **A call to the client failed since its last connection.** The Gateway records the failure in memory and on the client's socket, never in storage, and closes a socket still open with 4408 so a paused tab reconnects when it wakes.
-- **The client was away past its grace period.**
-- **The Gateway has no record of the client**, as after an eviction.
-
-A reconnect inside the grace period, a supersede or a token rotation restores nothing. See [Reconnection & Subscription Loss](./lumenize-client#reconnection--subscription-loss) for the client-side pattern.
+The Gateway does not tell the client what it lost. `connection_status` carries only the client's address, and the client restores its subscriptions on every new connection. See [Reconnection & Subscription Loss](./lumenize-client#reconnection--subscription-loss) for the client-side pattern.
 
 ## Trust Demilitarized Zone (DMZ)
 

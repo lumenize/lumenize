@@ -107,7 +107,7 @@ export async function run(stack: DevStack): Promise<void> {
     await owner.client.orgTree.ensureNode(aside, ROOT_NODE_ID, `tom-aside-${tag}`, 'Aside');
 
     // ── Tab A, on a socket that records every frame, can stall and can drop ──────────────────
-    const log: SocketLog = { statuses: [], holdMs: 0 };
+    const log: SocketLog = { connectedAt: [], holdMs: 0 };
     const sent: Sent[] = [];
     log.onSend = (text) => {
       const frame = parse(text);

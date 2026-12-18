@@ -7,7 +7,7 @@
  * in production (React state updates, DOM manipulation, etc.).
  */
 
-import { MeshClient, mesh } from '../../../src/client-index.js';
+import { MeshClient, mesh, type MeshClientConfig } from '../../../src/client-index.js';
 import type { DocumentDO } from './document-do.js';
 import type { SpellFinding } from './spell-check-worker.js';
 
@@ -32,6 +32,25 @@ export interface DocumentHandle {
 export class EditorClient extends MeshClient {
   // Registry of open documents by documentId
   readonly #documents = new Map<string, DocumentCallbacks>();
+  #connectedBefore = false;
+
+  constructor(config: MeshClientConfig) {
+    super({
+      ...config,
+      onConnectionStateChange: (state) => {
+        // Each connection after the first subscribes every open document again
+        if (state === 'connected') {
+          if (this.#connectedBefore) {
+            for (const [documentId, callbacks] of this.#documents) {
+              this.#subscribe(documentId, callbacks);
+            }
+          }
+          this.#connectedBefore = true;
+        }
+        config.onConnectionStateChange?.(state);
+      },
+    });
+  }
 
   /** Create a document owned by this Client's user, resolving once it exists. */
   createDocument(documentId: string): Promise<void> {
@@ -85,14 +104,6 @@ export class EditorClient extends MeshClient {
       this.ctn<DocumentDO>().subscribe(),
       this.ctn().handleSubscribeResult(documentId, this.ctn().$result)
     );
-  }
-
-  // Called when subscriptions may have been lost; an ordinary reconnect skips it
-  override onSubscriptionRequired(): void {
-    // (Re)subscribe to all open documents
-    for (const [documentId, callbacks] of this.#documents) {
-      this.#subscribe(documentId, callbacks);
-    }
   }
 
   // Response handler for subscribe - receives initial content or Error

@@ -7,7 +7,7 @@
  * in production (React state updates, DOM manipulation, etc.).
  */
 
-import { MeshClient, mesh, type CallContext, type ConnectionState, type MeshClientConfig } from '../../../src/index.js';
+import { MeshClient, mesh, type CallContext, type MeshClientConfig } from '../../../src/index.js';
 import { AdminAccessError, type DocumentDO, type AdminInterface } from './document-do.js';
 import type { SpellCheckWorker, SpellFinding } from './spell-check-worker.js';
 
@@ -47,22 +47,21 @@ export class EditorClient extends MeshClient {
   shareDocument(documentId: string, sub: string): Promise<void> {
     return this.lmz.callAsync('DOCUMENT_DO', documentId, this.ctn<DocumentDO>().share(sub));
   }
-  // Documents whose subscribe has not answered yet. One sent just as a socket closed may never
-  // have arrived, so these are sent again on any reconnect.
-  readonly #awaitingSnapshot = new Set<string>();
-  #lastState: ConnectionState = 'connecting';
+  #connectedBefore = false;
 
   constructor(config: MeshClientConfig) {
     super({
       ...config,
       onConnectionStateChange: (state) => {
-        if (this.#lastState === 'reconnecting' && state === 'connected') {
-          for (const documentId of this.#awaitingSnapshot) {
-            const callbacks = this.#documents.get(documentId);
-            if (callbacks) this.#subscribe(documentId, callbacks);
+        // Each connection after the first subscribes every open document again
+        if (state === 'connected') {
+          if (this.#connectedBefore) {
+            for (const [documentId, callbacks] of this.#documents) {
+              this.#subscribe(documentId, callbacks);
+            }
           }
+          this.#connectedBefore = true;
         }
-        this.#lastState = state;
         config.onConnectionStateChange?.(state);
       },
     });
@@ -100,7 +99,6 @@ export class EditorClient extends MeshClient {
   }
 
   #subscribe(documentId: string, callbacks: DocumentCallbacks) {
-    this.#awaitingSnapshot.add(documentId);
     this.lmz.call(
       'DOCUMENT_DO',
       documentId,
@@ -109,18 +107,9 @@ export class EditorClient extends MeshClient {
     );
   }
 
-  // Called when subscriptions may have been lost; an ordinary reconnect skips it
-  override onSubscriptionRequired(): void {
-    // (Re)subscribe to all open documents
-    for (const [documentId, callbacks] of this.#documents) {
-      this.#subscribe(documentId, callbacks);
-    }
-  }
-
   // Response handler for subscribe - receives initial content or Error
   handleSubscribeResult(documentId: string, result: string | Error, source: string) {
     console.log(`Subscribe from ${source}:`, result);
-    this.#awaitingSnapshot.delete(documentId);
     const callbacks = this.#documents.get(documentId);
     if (!callbacks) return; // Document was closed
 

@@ -316,15 +316,6 @@ export interface MeshClientConfig {
   onStopped?: (error: Error) => void;
 
   /**
-   * Called when subscriptions need to be (re)established: on a first connection, and on a reconnect
-   * the Gateway reports as a loss — a delivery to the client failed, which also closes a socket still
-   * open with 4408, it was away past the 5-second grace period, or the Gateway lost its record of
-   * it. Not on any other reconnect, a token rotation included. Use this as the single place to set up
-   * all subscriptions, or override the client's `onSubscriptionRequired`.
-   */
-  onSubscriptionRequired?: () => void;
-
-  /**
    * Called for low-level WebSocket errors (rarely actionable)
    */
   onConnectionError?: (error: Error) => void;
@@ -649,8 +640,6 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
    * and the name the host holds it under. `undefined` until the first connection is accepted.
    */
   #address: { bindingName: string; instanceName: string } | undefined;
-  /** Whether a `connection_status` has arrived before, so a later one is known as a reconnect. */
-  #connectedBefore = false;
   #ws: WebSocket | null = null;
   /** A connect is waiting on its token or tab id and has not opened its socket yet. */
   #connecting = false;
@@ -741,8 +730,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   #profilePending = new Map<string, PendingPush<ProfileChannelSnapshot>>();
   /**
    * Profiles this Client holds whose last answer was the never-written one: their subscribe
-   * registered nothing at the Profile, so it is sent again on each new socket and after this
-   * Client's own profile write. Only a held profile enters, and releasing it removes it, so a
+   * registered nothing at the Profile, so it is sent again after this Client's own profile write,
+   * as every live one is on each new socket. Only a held profile enters, and releasing it removes it, so a
    * disposed handle is never sent again.
    */
   #profilesNeverWritten = new Set<string>();
@@ -1414,6 +1403,9 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
   }
 
   #sendProfileSubscribe(profileId: string): void {
+    // A connection still to come sends it with every live profile, so a copy queued now would go
+    // twice. A stopped Client sends it on, and the queue refuses it at once.
+    if (this.#connectionState !== 'connected' && !this.#stoppedWith) return;
     this.lmz.call('PROFILE', profileId, this.ctn<ProfileTarget>().subscribe(),
       this.ctn<this>().onProfileSubscribeRefused(profileId), { onErrorOnly: true });
   }
@@ -1472,19 +1464,6 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
         'Override onBeforeCall() to allow them.'
       );
     }
-  }
-
-  /**
-   * Called when this Client must re-establish its subscriptions, because a reaper may have dropped
-   * them: on its first connection, and on a reconnect the Gateway reports `subscriptionRequired:
-   * true`, which it does after any delivery to this Client failed, a 4408 close included. Not on a
-   * network blip or a token rotation inside the grace period. Override it in a subclass, or pass
-   * `onSubscriptionRequired` in the config, which this default calls.
-   */
-  onSubscriptionRequired(): void {
-    // Every live profile, sent again: a Profile whose push to this Client failed dropped its row.
-    for (const profileId of this.#profileRefcount.keys()) this.#sendProfileSubscribe(profileId);
-    this.#config.onSubscriptionRequired?.();
   }
 
   /**
@@ -1671,8 +1650,7 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     this.#reauthAttemptedThisCycle = false; // fresh cycle — re-arm the once-per-cycle re-auth
     this.#startHeartbeat(); // keepalive so a long, quiet turn doesn't idle-drop this socket
 
-    // State will be set to 'connected' when we receive connection_status message
-    // This ensures we don't miss the subscriptionRequired info
+    // The state becomes 'connected' once the host's connection_status names this Client's address.
   }
 
   #handleClose(code: number, reason: string): void {
@@ -1945,8 +1923,8 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
 
   /**
    * Move this Client to a new token's `sub`. A Client's name must start with its `sub`, so a token
-   * resting on a different membership needs `{newSub}.{tabId}`: a fresh Gateway, which reports
-   * `subscriptionRequired: true`. A membership never changes scope, so a token for another scope
+   * resting on a different membership needs `{newSub}.{tabId}`, a name its host has no record of,
+   * and the Client restores what it holds there as on any new connection. A membership never changes scope, so a token for another scope
    * always carries another `sub` (the Registry's `#mintIdentity` JSDoc says so).
    */
   #followSub(previousSub: string | undefined): void {
@@ -2092,9 +2070,6 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     // still on an older version during a rollout, leaves the Client unable to call itself, which
     // the peer check then refuses, but connected: throwing here would leave it short of `connected`.
     this.#address = message.address ? splitAddress(message.address) : undefined;
-    const reconnect = this.#connectedBefore;
-    this.#connectedBefore = true;
-
     // Now connected
     this.#setConnectionState('connected');
 
@@ -2102,21 +2077,11 @@ export abstract class MeshClient<TClaims extends AuthClaims = AuthClaims> {
     this.#resendIdempotentCalls(ws);
     this.#flushMessageQueue();
 
-    // Notify if subscriptions need to be (re)established. For a reconnect the Gateway's report is
-    // the one signal: it records any delivery to this Client that failed, a 4408 close included.
-    // A load's first connection establishes them whatever the report says. A reloaded page keeps
-    // its tab's id, so inside the grace period its host counts it as the same Client back with
-    // nothing lost, while this load holds nothing. What a Client subscribes to on this signal
-    // alone, as Resources does its org tree, would otherwise never be asked for.
-    if (message.subscriptionRequired || !reconnect) {
-      this.onSubscriptionRequired();
-    } else {
-      // Nothing was lost, but a profile subscribe sent just as the last socket closed may never have
-      // reached its Profile: one still waiting for its first push goes again. So does one answered
-      // never-written, which registered nothing: the profile may have been written since.
-      const again = new Set([...this.#profilePending.keys(), ...this.#profilesNeverWritten]);
-      for (const profileId of again) this.#sendProfileSubscribe(profileId);
-    }
+    // Every live profile goes again on each new connection. Nothing tells this Client whether a
+    // Profile's push to it failed while it was away, which drops its row there. A repeat of one the
+    // Profile still holds replaces its row and sends the snapshot again. A subclass restores what it
+    // holds itself in `onConnectionStateChange`, as Resources does.
+    for (const profileId of this.#profileRefcount.keys()) this.#sendProfileSubscribe(profileId);
   }
 
   /**

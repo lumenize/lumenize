@@ -134,7 +134,7 @@ export async function run(stack: DevStack): Promise<void> {
     await owner.client.orgTree.ensureNode(third, ROOT_NODE_ID, `swc-third-${tag}`, 'Third');
 
     // ── Tab A, on a socket that records every frame and can stall ────────────────────────────
-    const log: SocketLog = { statuses: [], holdMs: 0 };
+    const log: SocketLog = { connectedAt: [], holdMs: 0 };
     const sent: Sent[] = [];
     /** What a limb records about the tab at the moment each frame goes out. */
     let noteOnSend: (() => string) | undefined;

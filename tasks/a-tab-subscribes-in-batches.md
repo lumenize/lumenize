@@ -946,3 +946,57 @@ Each phase ends with `npm run type-check` clean and the suites of every workspac
   - A new connection sends no transaction again → limb 10.
   - A new connection sends no roster again → limb 11.
 - From the repo root, on `push-survives-token-lapse`: every list is read whole → limb 3.
+
+### Phase 4
+
+**For Larry.**
+
+- **A Client that restores something of its own still keeps a flag to know a new connection (Claude, a proposal).** The phase restores in `onConnectionStateChange`, as the phase says. Each Client that does keeps its own flag to tell the first connection from a later one: `ClientResources` keeps `#connectedBefore`, and the docs' `EditorClient` now keeps one too. The docs had taught `#lastState === 'reconnecting'`, which misses a `connect()` after a `disconnect()`, since that goes through `disconnected` and `connecting`. `MeshClient` already knows which connection is a new one, since it sends every live profile subscribe there. A hook it calls on each connection after the first, from `#handleConnectionStatus` beside that loop, would let a subclass restore with no flag. That changes Mesh's API, so the phase left it for you.
+
+**Retro notes.**
+
+- **`waiting-posts.test.ts` failed once in a full apps/nebula run, a race that Phase 3's batching exposed.** It read the agent's message from Jennifer's list as soon as the decision's log line arrived. The message reaches her list with the batch its commit's message starts, which can land after that line. The test now waits for the message, and passed 4 runs of 4 alone.
+- **The profile loop's comment claimed a repeat subscribe writes nothing new.** A repeat replaces the Profile's row and sends the snapshot again, and the comment now says so.
+- **A profile subscribe made while no connection was up went twice on the next socket.** The queue sent it, and so did the loop that sends every live profile. `/simplify` found it. `#sendProfileSubscribe` now sends nothing until the Client connects, unless the Client stopped, where the queue still refuses it at once. Two `mesh-client.test.ts` cases hold each branch.
+- **Every limb that read the report now reads what the host did instead.** `resubscribe-when-lost` limb 4 reads the reap and the batch after it, limb 5 the close of the first connection, and limb 8 is the profile limb Phase 4's criterion names. Limb 8 had asserted that the reconnect was told `true`. `client-outcome` and `query-catches-up` had guarded on the reconnect being told `true`. `query-catches-up` now waits for the host's line reaping the away page. `client-outcome` reads the host's `grace period started` line for the tab, and checks that the tab connected again only after that grace period ran out. A hold too short for the grace period then fails the guard by name.
+- **`client-outcome`'s first new guard waited for a line that a fast answer never logs.** It waited for the host to log each lost answer as dropped. A read's answer comes back before the host processes the close, so the host sends it down the old socket, and logs nothing. Limb 2 failed on it in the first run of the phase's scenarios. What the limbs stand on is that the host held no answer for the new socket, which the grace period's start and the reconnect's time show. The guard's next run found nothing, because the Gateway names a socket by the Client's address there, `{host}/{id}`, and the guard compared the bare id.
+- **`query-catches-up` slept past the grace period before a guard that waits for the reap anyway.** A mutation that cut the sleep to 500 ms survived, since the guard's wait for the reap line did the waiting. The sleep is gone, and the guard is now the wait. `catch-up-keeps-failing` limb 2 had guarded on the report being `false`, and now bounds its reconnect by the grace period.
+- **`SocketLog` records when each connection came, as `connectedAt`.** It had held each report's `subscriptionRequired`. Limb 9 measures its batch from that time, as Phase 3's note says it should.
+
+**The suites and the sweep.** `packages/mesh` passed 1168 tests in 86 files, and `apps/nebula` passed 1767 with 2 skipped. `npm run test:doc` and `npm run type-check` were clean. The phase changes the Client and a shared harness helper, `socket-stand-in.ts`, so it ran `drive.ts all --fast`. 80 of 80 passed, with `redeploy-strands-no-client` parked, in 33.3 minutes, and none failed first.
+
+**Edits outside the phase's diff, from `/simplify`.**
+
+- The rename of `SocketLog.statuses` to `connectedAt` reached the scenarios that read it and that the phase did not otherwise change: `stale-write-catches-up`, `galaxy-tree-from-a-star`, `tab-at-one-moment`, `view-opens-in-one-batch` and `one-engine-answers-every-call`.
+- `drive.ts`'s comment on `resubscribe-when-lost` says every new connection restores what a Client holds.
+- `connectAndWait` in `client-gateway.test.ts` and `connect` in `gateway-timing.test.ts` return the socket alone, since no caller read the status they returned.
+- `mesh-client.test.ts` keeps one `STATUS` frame at module scope, in place of the literals each test built.
+- `client-session.test.ts` drops a socket with `closeFromHost`, as the other Mesh tests do.
+
+**Not taken from `/simplify`.**
+
+- Narrowing `#profilesNeverWritten`, which would change what a never-written Profile's first write does.
+- Renaming the scenario `resubscribe-when-lost`, whose name no longer says what the Client is told.
+- A `drops` field in `SocketLog`, and a lookup by name in `#closeOpenSocket`.
+
+**The untouched file, `packages/mesh/src/auth/testing.ts`.** `/simplify` changed one comment, which named a phase of an archived task file. It now says what the local mint is, with ADR-009's rung. A comment has nothing to mutate.
+
+**Close-out notes (candidate rows for `tasks/roadmap-backlog.md`).**
+
+- `scope-hosts-its-clients` limb 7 asserts that the tab reconnects, and not that it restored what it held. The tab's profile subscription cannot show the restore. The Profile keeps its row through the Star's founding, and the tab keeps its address, so a later nickname push reaches the tab either way. A Resources subscription at the Star would show it, if founding wipes the Star's storage.
+- The hook in the For Larry item above, if you take it.
+
+**Mutations run** (`scripts/mutate.mjs`, each against the assertion's own line or a scenario limb's `✗` line, and CAUGHT unless marked).
+
+- From `packages/mesh`:
+  - The handshake carries `subscriptionRequired` again → `client-gateway.test.ts`'s handshake names the address alone. This is the criterion's own mutation.
+  - The loop sends only the profile subscribes still waiting → `mesh-client.test.ts`'s answered profile, and `client-session.test.ts`'s written profile.
+  - A released profile stays in the count → `mesh-client.test.ts`'s released profile goes again.
+  - The new guard is gone → the subscribe made while away goes twice.
+  - The guard ignores a stop → the stopped Client's subscribe does not reject.
+- From the repo root, on the phase's scenarios:
+  - The loop sends only the profile subscribes still waiting → `resubscribe-when-lost` limb 8, the criterion's mutation.
+  - No profile subscribe goes again on a new connection → `unwritten-profile-heals` limb 2.
+  - A second connection under one name leaves the first open → `resubscribe-when-lost` limb 5.
+  - `client-outcome`'s holds end inside the grace period → its guard, in each limb that loses an answer.
+  - `query-catches-up`'s page comes back before its rows are reaped → its guard. The mutation that only shortened the sleep survived, and the sleep went (Retro notes).

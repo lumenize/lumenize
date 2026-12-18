@@ -86,7 +86,6 @@ using client = new EditorClient({
 |----------|-----------|
 | `onConnectionStateChange(state)` | State changes: `connecting`, `connected`, `reconnecting`, `disconnected` |
 | `onLoginRequired(error)` | Re-login required (not routine token refresh). The Client has stopped, and each call waiting on it rejected with `error` |
-| `onSubscriptionRequired()` | Subscriptions may have been lost: a first connection, or a reconnect the Gateway reports as a loss: a delivery to the client failed, it was away past the 5s grace period, or the Gateway lost its record of it. Also an overridable method |
 | `onConnectionError(error)` | Low-level WebSocket errors (rarely actionable) |
 | `onStopped(error)` | The Client stopped for a reason it cannot get past by itself: a `LoginRequiredError`, a `HostDeletedError`, or the Error a subclass passed to its protected `stop(error)`. It runs after the Client rejected its waiting calls, and before `onLoginRequired` or `onHostDeleted`. Also an overridable method, which runs first: a subclass ends there what it held for a later connection. Not called for `disconnect()` |
 
@@ -206,40 +205,30 @@ LumenizeClient handles flaky networks and tab hibernation automatically.
 
 When disconnected, the mesh maintains client state for at least a **5-second grace period**:
 
-- **Within 5 seconds**: Reconnection is seamless. A push the client had not answered is sent again on the new socket, and the client answers a repeat from its record of recent answers without running the handler twice. All subscriptions remain active, unless a push to the client failed in between or the Gateway was evicted, and either way it asks the client to resubscribe.
-- **After 5 seconds**: Mesh nodes may clean up resources. Resubscribing is necessary.
-- **A client that does not answer a push within 30 seconds** — a tab the browser froze, say — is closed with code **4408**. The node that sent the push hears `ClientDisconnectedError` and may drop the client's subscription, so the Gateway tells the client's next connection to resubscribe, however quickly it comes back.
+- **Within 5 seconds**: Reconnection is seamless for calls. A push the client had not answered is sent again on the new socket, and the client answers a repeat from its record of recent answers without running the handler twice.
+- **After 5 seconds**: The Gateway answers each push held for the client with `ClientDisconnectedError`, and the node that sent it may drop the client's subscription.
+- **A client that does not answer a push within 30 seconds** — a tab the browser froze, say — is closed with code **4408**. The node that sent the push hears `ClientDisconnectedError` and may drop the client's subscription.
 
-A token rotation is a reconnect inside the grace period, so it resubscribes nothing.
+The client is not told which of these happened, so it restores its subscriptions on every new connection, a token rotation's included. The client restores its own profile subscriptions itself.
 
 ### Setting Up Subscriptions
 
-`onSubscriptionRequired` fires when the client's subscriptions may have been lost. That is its first connection, and any reconnect the Gateway reports as a loss: a delivery to the client failed, it was away past the grace period, or the Gateway lost its record of it, as after an eviction. Override it, or pass it in the config. Use it as the single place to establish all subscriptions:
-
-```typescript @check-example('packages/mesh/test/for-docs/calls/editor-client.ts')
-  // Called when subscriptions may have been lost; an ordinary reconnect skips it
-  override onSubscriptionRequired(): void {
-    // (Re)subscribe to all open documents
-    for (const [documentId, callbacks] of this.#documents) {
-      this.#subscribe(documentId, callbacks);
-    }
-  }
-```
-
-A subscribe sent just as a socket closes may never reach the Gateway, and a reconnect inside the grace period with nothing failed does not call `onSubscriptionRequired`. So keep the subscribes that have not answered yet, and send them again on any reconnect:
+Subscribe where the page opens something, and subscribe everything open again on each new connection. Every `connected` after the first is a new connection, whatever closed the last one: a drop, a token rotation, or `disconnect()` then `connect()`. The same loop sends again a subscribe whose frame was lost with its socket:
 
 ```typescript @check-example('packages/mesh/test/for-docs/calls/editor-client.ts')
   constructor(config: LumenizeClientConfig) {
     super({
       ...config,
       onConnectionStateChange: (state) => {
-        if (this.#lastState === 'reconnecting' && state === 'connected') {
-          for (const documentId of this.#awaitingSnapshot) {
-            const callbacks = this.#documents.get(documentId);
-            if (callbacks) this.#subscribe(documentId, callbacks);
+        // Each connection after the first subscribes every open document again
+        if (state === 'connected') {
+          if (this.#connectedBefore) {
+            for (const [documentId, callbacks] of this.#documents) {
+              this.#subscribe(documentId, callbacks);
+            }
           }
+          this.#connectedBefore = true;
         }
-        this.#lastState = state;
         config.onConnectionStateChange?.(state);
       },
     });
@@ -266,7 +255,7 @@ Tab ID management is built in. Each tab gets a unique ID stored in `sessionStora
 
 ### Hibernation and Backgrounding
 
-No manual handling needed. `LumenizeClient` automatically detects tab wake-up and reconnects. A tab paused past the Gateway's 30-second wait was closed with 4408, so it reconnects when it wakes, the Gateway reports the loss, and `onSubscriptionRequired` re-establishes subscriptions.
+No manual handling needed. `LumenizeClient` automatically detects tab wake-up and reconnects. A tab paused past the Gateway's 30-second wait was closed with 4408, so it reconnects when it wakes and restores its subscriptions, as every new connection does.
 
 ## Testing
 
@@ -290,7 +279,6 @@ export interface LumenizeClientConfig {
   onLoginRequired?: (error: LoginRequiredError) => void;
   onHostDeleted?: (error: HostDeletedError) => void;
   onStopped?: (error: Error) => void;
-  onSubscriptionRequired?: () => void;
   onConnectionError?: (error: Error) => void;
   // ...
 }

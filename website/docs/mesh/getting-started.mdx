@@ -219,6 +219,25 @@ export interface DocumentHandle {
 export class EditorClient extends LumenizeClient {
   // Registry of open documents by documentId
   readonly #documents = new Map<string, DocumentCallbacks>();
+  #connectedBefore = false;
+
+  constructor(config: LumenizeClientConfig) {
+    super({
+      ...config,
+      onConnectionStateChange: (state) => {
+        // Each connection after the first subscribes every open document again
+        if (state === 'connected') {
+          if (this.#connectedBefore) {
+            for (const [documentId, callbacks] of this.#documents) {
+              this.#subscribe(documentId, callbacks);
+            }
+          }
+          this.#connectedBefore = true;
+        }
+        config.onConnectionStateChange?.(state);
+      },
+    });
+  }
 
   /**
    * Open a document for editing
@@ -260,14 +279,6 @@ export class EditorClient extends LumenizeClient {
     );
   }
 
-  // Called when subscriptions may have been lost; an ordinary reconnect skips it
-  override onSubscriptionRequired(): void {
-    // (Re)subscribe to all open documents
-    for (const [documentId, callbacks] of this.#documents) {
-      this.#subscribe(documentId, callbacks);
-    }
-  }
-
   // Response handler for subscribe - receives initial content or Error
   // No @mesh needed - framework trusts your own continuations
   handleSubscribeResult(documentId: string, result: string | Error) {
@@ -305,7 +316,7 @@ export class EditorClient extends LumenizeClient {
 
 **Key patterns:**
 - Unlike for DOs, instance variables are fine
-- `onSubscriptionRequired` handles (re)subscription. It fires whenever subscriptions may have been lost, and not on an ordinary reconnect within the 5-second grace period
+- `onConnectionStateChange` restores the subscriptions. Each new connection after the first subscribes every open document again, since the client is not told what a reconnect lost
 - The client can call any mesh node its app declares with `defineRoutes`, using the same `this.lmz.call()` API; a binding left out of that declaration is refused at the client's host
 - Results can be `Error` — always check before using
 

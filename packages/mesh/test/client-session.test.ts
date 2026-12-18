@@ -21,6 +21,7 @@ import type { AuthFacade } from '../src/auth/auth-facade';
 import { NEVER_WRITTEN_ETAG } from '../src/auth/types';
 import { PLATFORM } from './auth/test-helpers';
 import { connectClient, loginAt, loginOf, uniqueScope, type Login } from './support/login';
+import { closeFromHost } from './support/client-host';
 
 /** A Client whose one `@mesh()` method reports the context it ran under. */
 class SessionClient extends MeshClient {
@@ -238,7 +239,7 @@ describe('the Profile channel', { timeout: 30000 }, () => {
     await vi.waitFor(() => expect(heard.map((s) => (s?.value as { nickname?: string })?.nickname)).toContain('Ada'));
   });
 
-  // A never-written answer is sent again on each new socket, for a profile the Client still holds.
+  // Each new socket sends every profile the Client still holds again, a never-written one included.
   // The owner writes before the watcher's new socket, so a re-send would now register a row.
   // MUTATION: keep a released profile in `#profilesNeverWritten`, and the disposed handle's
   // subscribe goes again and leaves the watcher's row.
@@ -257,9 +258,8 @@ describe('the Profile channel', { timeout: 30000 }, () => {
     }
     await owner.patchMyProfile({ nickname: 'written after the dispose' });
 
-    // A new socket inside the grace period, which the host reports as nothing lost.
-    watcher.lmz.call('CLIENT_HOST_DO', host, watcher.ctn<ClientHostDO>().closeEveryClient(4000),
-      watcher.ctn().logRefusal('closeEveryClient'), { onErrorOnly: true });
+    // A new socket, which sends every live profile subscribe again.
+    await closeFromHost(host, `${host}/${watcher.lmz.instanceName}`, 4000, 'the network dropped');
     await vi.waitFor(() => expect(watcher.connectionState).toBe('reconnecting'), { timeout: 5000 });
     await vi.waitFor(() => expect(watcher.connectionState).toBe('connected'), { timeout: 10000 });
     // A read on the new socket reaches the Profile after any subscribe sent ahead of it.
@@ -272,11 +272,11 @@ describe('the Profile channel', { timeout: 30000 }, () => {
     expect(heard).toEqual(['(none)']);
   });
 
-  // The loss is real: aborting the host drops its record of the Client, so the reconnect is told
-  // `subscriptionRequired: true`, as an evicted host tells it. What the Profile loses meanwhile, its
-  // reaper's work after a failed push, is done here by deleting the row. MUTATION: skip the Profile
-  // channel in `MeshClient.onSubscriptionRequired`, and the write after the reconnect reaches nobody.
-  it('is subscribed again when the host reports the subscriptions lost', async () => {
+  // What a Profile loses when a push to the Client fails, its reaper's work, is done here by
+  // deleting the row. The socket then closes and comes back inside the grace period, which tells the
+  // Client nothing, and the new socket's restore subscribes again. MUTATION: send again only the
+  // profile subscribes still waiting, and the write after the reconnect reaches nobody.
+  it('is subscribed again on every new socket, a written profile included', async () => {
     const host = uniqueScope('s');
     using client = await connectClient(SessionClient, host);
     const profileId = client.claims!.profileId;
@@ -293,9 +293,7 @@ describe('the Profile channel', { timeout: 30000 }, () => {
     await runInDurableObject(env.PROFILE.getByName(profileId), (_i: unknown, ctx: DurableObjectState) => {
       ctx.storage.sql.exec('DELETE FROM Subscribers');
     });
-    await runInDurableObject(env.CLIENT_HOST_DO.getByName(host), (_i: unknown, ctx: DurableObjectState) => {
-      ctx.abort('a host evicted, in a test');
-    }).catch(() => { /* the abort rejects the call that ordered it */ });
+    await closeFromHost(host, `${host}/${client.lmz.instanceName}`, 4000, 'the network dropped');
     await vi.waitFor(() => expect(client.connectionState).toBe('reconnecting'), { timeout: 5000 });
     await vi.waitFor(() => expect(client.connectionState).toBe('connected'), { timeout: 10000 });
 

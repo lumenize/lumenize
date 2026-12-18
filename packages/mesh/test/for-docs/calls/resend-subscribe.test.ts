@@ -1,14 +1,14 @@
 /**
- * `EditorClient` restores what a reconnect may have lost, as `lumenize-client.mdx` teaches it.
+ * `EditorClient` restores what a reconnect may have lost, as `lumenize-client.mdx` teaches it: each
+ * new connection subscribes every open document again, whatever closed the last one.
  *
- * - **A reconnect the host reports as a loss runs `onSubscriptionRequired`**, which re-subscribes
- *   every open document. The loss here is a host restarted with no record of the Client, as after
- *   a crash: a missed answer needs the 30 s call timeout to run out, which this project keeps.
- * - **A subscribe sent just as a socket closes is sent again on the reconnect.** A reconnect inside
- *   the grace period does not run `onSubscriptionRequired`, so a subscribe whose frame never reached
- *   the host would have no answer, ever. The Client's `WebSocket` drops the subscribe's frame and
- *   its host then closes the socket, which is what a socket dying under a just-sent frame looks
- *   like.
+ * - **A document already answered is subscribed again.** A node whose push to the Client failed
+ *   may have dropped its subscriber, and nothing tells the Client so. The socket here closes inside
+ *   the grace period, with nothing lost, so only a restore on every connection sends it.
+ * - **A subscribe sent just as a socket closes is sent again on the reconnect,** or a subscribe
+ *   whose frame never reached the host would have no answer, ever. The Client's `WebSocket` drops
+ *   the subscribe's frame and its host then closes the socket, which is what a socket dying under a
+ *   just-sent frame looks like.
  *
  * Each user logs in on its workspace's page through Mesh's Registry (ADR-009 rung 2).
  */
@@ -62,7 +62,7 @@ it('a subscribe whose frame was lost with its socket gets its snapshot after the
   await vi.waitFor(() => expect(seen).toEqual(['']), { timeout: 10000 });
 }, 20_000);
 
-it('a reconnect the host reports as a loss re-subscribes an open document', async () => {
+it('every reconnect re-subscribes an open document, one already answered included', async () => {
   const workspace = uniqueScope('acme');
   const login = await loginAt(workspace);
   const browser = new Browser();
@@ -81,14 +81,13 @@ it('a reconnect the host reports as a loss re-subscribes an open document', asyn
   editor.openDocument(documentId, { onContentUpdate: (content) => seen.push(content) });
   await vi.waitFor(() => expect(seen).toEqual(['']), { timeout: 10000 });
 
-  // The socket drops and its host restarts, with no record of this Client. A stub that saw the
-  // abort stays broken, and nothing here uses it again.
+  // The socket drops and comes back inside the grace period.
   const host = env.WORKSPACE_DO.getByName(workspace);
   await runInDurableObject(host, (_instance: unknown, ctx: DurableObjectState) => {
     for (const ws of ctx.getWebSockets()) ws.close(4000, 'the network dropped');
-    ctx.abort();
-  }).catch(() => {});
+  });
 
-  // MUTATION: empty `onSubscriptionRequired`'s loop, and no second snapshot arrives.
+  // MUTATION: send again only the documents still waiting for their snapshot, and no second
+  // snapshot arrives.
   await vi.waitFor(() => expect(seen).toEqual(['', '']), { timeout: 10000 });
 }, 20_000);

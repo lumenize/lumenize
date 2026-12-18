@@ -572,10 +572,15 @@ describe('a decision may pick only a post it was offered', () => {
     await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(1), { timeout: 20_000 });
     expect(turnLines(scope, 'decision').map((l) => [l.postId, l.refusedPick])).toEqual([[null, j1]]);
 
-    // A second decision, which names the agent's own message.
-    const agentMessage = [...(await agentMessages(c.j, sub.resourceIds!)).values()][0]!;
+    // A second decision, which names the agent's own message. Jennifer's list holds it once the
+    // batch its commit's message started is answered, which can come after the decision's line.
+    let agentMessage: (Snapshot & { id: string }) | undefined;
+    await vi.waitFor(async () => {
+      agentMessage = [...(await agentMessages(c.j, sub.resourceIds!)).values()][0];
+      expect(agentMessage).toBeDefined();
+    }, { timeout: 10_000 });
     const agentMessageId = sub.resourceIds!.find((id) => id !== j1 && id !== a1)!;
-    expect(agentMessage.meta.recordedClaims.sub).toBe(NEBULA_SUB);
+    expect(agentMessage!.meta.recordedClaims.sub).toBe(NEBULA_SUB);
     await c.seed([say('Hello again, Austen.'), call('take_up', { postId: agentMessageId })]);
     await post(c.a, a2, 'Hello?');
     await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(2), { timeout: 20_000 });

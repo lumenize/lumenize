@@ -158,7 +158,7 @@ export async function run(stack: DevStack): Promise<void> {
     const tag = crypto.randomUUID().slice(0, 6);
 
     // ── Tab B, on a socket that records every frame ──────────────────────────────────────────
-    const log: SocketLog = { statuses: [], holdMs: 0 };
+    const log: SocketLog = { connectedAt: [], holdMs: 0 };
     const sent: Sent[] = [];
     const received: Received[] = [];
     log.onSend = (text) => {

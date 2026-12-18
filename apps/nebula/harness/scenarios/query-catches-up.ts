@@ -7,8 +7,8 @@
  * page of the owner holds the same lists and stays connected.
  *
  *  1. **The first page's socket closes past the grace period while the owner writes a few Chats,
- *     one of them moved out of both lists and one renamed.** On its return it is told to subscribe
- *     again, and its lists match the second page's. *Reds if a batch loses a write.*
+ *     one of them moved out of both lists and one renamed.** On its return its lists match the
+ *     second page's. *Reds if a batch loses a write.*
  *  2. **The host's `sync answered` line for the batch its return sends brings both lists forward,
  *     and no batch after the one that added a list reads it whole.** *Reds if every held list is
  *     answered `readWhole`.*
@@ -26,18 +26,16 @@ import { storedHashOf } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
-import { debugLines, newestLogged, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
+import { clientIdIn, debugLines, newestLogged, settleForAbsence, syncAnswers, waitForDebugLines } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
 
 export const needsContainer = false;
 /** Its subject is one Galaxy's chat, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
-export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.sync' };
+export const bootVars = { DEBUG: 'nebula.Resources.subscribers,nebula.Resources.sync,nebula.Resources.reap' };
 
 /** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
 let SCOPE: string;
-/** The host node's grace period, after which a tab that comes back is told to subscribe again. */
-const GRACE_MS = 5_000;
 
 async function until(ms: number, holds: () => boolean, what: string): Promise<void> {
   const deadline = Date.now() + ms;
@@ -49,21 +47,6 @@ async function until(ms: number, holds: () => boolean, what: string): Promise<vo
 
 const sorted = (ids: readonly string[]) => [...ids].sort();
 
-/** A `WebSocket` that records what each connect was told: whether to subscribe again. */
-function recordingSocket(told: boolean[]): typeof WebSocket {
-  return class extends WebSocket {
-    constructor(url: string | URL, protocols?: string | string[]) {
-      super(url, protocols);
-      this.addEventListener('message', (e) => {
-        try {
-          const frame = JSON.parse(String(e.data));
-          if (frame.type === 'connection_status') told.push(frame.subscriptionRequired);
-        } catch { /* a heartbeat pong is not JSON */ }
-      });
-    }
-  };
-}
-
 export async function run(stack: DevStack): Promise<void> {
   const app = await scenarioApp(stack, 'catchup', readDevVar('TEST_TOKEN'));
   SCOPE = app.galaxy;
@@ -71,13 +54,12 @@ export async function run(stack: DevStack): Promise<void> {
   const closers: Array<() => void> = [() => owner.client[Symbol.dispose]()];
   try {
     /** A page of the owner's, in a context of its own, so each holds its own tab id. */
-    const open = async (told?: boolean[]) => {
+    const open = async () => {
       const ctx = owner.browser.context(scopeUrlOf(stack, SCOPE));
       const page = createNebulaClient({
         baseUrl: scopeUrlOf(stack, SCOPE), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
         fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
         onShouldRefreshUI: () => {},
-        ...(told ? { WebSocket: recordingSocket(told) } : {}),
       });
       closers.push(() => page.client[Symbol.dispose]());
       await page.ready;
@@ -97,8 +79,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
     const all: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
     const kept: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { 'value.title': { $startsWith: 'keep' } }, allowScan: true };
-    const told: boolean[] = [];
-    const away = await open(told);
+    const away = await open();
     const steady = await open();
     const [awayAll, awayKept, steadyAll, steadyKept] = [away, away, steady, steady].map((page, i) =>
       page.client.resources.subscribeCurrent(i % 2 === 0 ? all : kept));
@@ -126,13 +107,14 @@ export async function run(stack: DevStack): Promise<void> {
     const heldNow = await owner.client.resources.read('Chat', held);
     await write({ [held]: { op: 'update', typeName: 'Chat', ifUnchangedSince: heldNow!.meta.validFrom, value: { title: 'held, changed' } } });
     await until(15_000, () => sorted((steadyAll!.resourceIds ?? [])).join() === sorted([two, three, four]).join(), 'the connected page to hold the writes');
-    await new Promise((r) => setTimeout(r, GRACE_MS + 3_000));
+    // The page comes back once a write's message to it was answered `ClientDisconnectedError`, when
+    // the grace period ran out, and the reaper dropped every row the page held.
+    await waitForDebugLines(stack, (all) => all.some((l) => l.namespace === 'nebula.Resources.reap'
+      && clientIdIn(l.data) === awayId && l.data.name === 'ClientDisconnectedError'), 'fixture guard: the host reaping the away page');
     away.client.connect();
     // Each batch's first page: the one that names and answers every subscription the page holds.
     const firstPages = (lines: ReturnType<typeof debugLines>) => syncAnswers(lines, awayId, { firstOnly: true });
     const sentBefore = firstPages(debugLines(stack.logs())).length;
-    await until(15_000, () => told.length > 1, 'the returning page\'s connection status');
-    assert.equal(told.at(-1), true, `the page back past the grace period must be told to subscribe again: told ${JSON.stringify(told)}`);
     await waitForDebugLines(stack, (lines) => firstPages(lines).length > sentBefore, 'the returning page\'s batch');
     await until(15_000, () => sorted((awayAll!.resourceIds ?? [])).join() === sorted((steadyAll!.resourceIds ?? [])).join()
       && sorted((awayKept!.resourceIds ?? [])).join() === sorted((steadyKept!.resourceIds ?? [])).join(), 'the returning page\'s lists to match');

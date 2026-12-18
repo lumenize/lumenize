@@ -3,12 +3,12 @@
  *
  * A page's Client is held by the node its host names. The task that hosted pages there expected a
  * redeploy to restart that node and drop its sockets, so each Client would reconnect to a fresh
- * object and be told to re-subscribe. Measured on 2026-10-07, it does not: two redeploys of
+ * object and restore what it holds. Measured on 2026-10-07, it does not: two redeploys of
  * `test-nebula`, each a new version, left both tabs' sockets open, since a hibernated host's sockets
  * live in the runtime and the new version picks them up. Whichever happens, what a user feels is
  * whether the next change reaches the page, so that is what this asserts, and it reports what the
  * sockets did. A host reset is `scope-hosts-its-clients` limb 7's: founding a Star resets it, and
- * its tab is told to re-subscribe.
+ * its tab reconnects.
  *
  * One limb. Alice and Dana, two tabs of one login, hold sockets on a tenant Star and watch the
  * person's Profile, whose push reaches a tab through its host's socket. The test Worker is
@@ -41,17 +41,11 @@ export const needsContainer = false;
 /** Parked in every sweep: its redeploy would restart the objects other scenarios are using. */
 export const skip = 'run it directly, deployed, with HARNESS_REDEPLOY=1: it redeploys the test Worker';
 
-/** A tab that counts its re-subscribe reports and the Profile pushes that reach it. */
+/** A tab that counts the Profile pushes that reach it. */
 class CountingTab extends NebulaClient {
-  required = 0;
   profilePushes = 0;
   /** Every connection state the tab passed through, so a failure says whether its socket dropped. */
   states: string[] = [];
-
-  override onSubscriptionRequired(): void {
-    this.required += 1;
-    super.onSubscriptionRequired();
-  }
 
   override handleProfileUpdate(profileId: string, result: any): void {
     this.profilePushes += 1;
@@ -115,7 +109,6 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     const alice = await tab('alice');
     const dana = await tab('dana');
-    const before = [alice.required, dana.required];
     const statesBefore = [alice.states.length, dana.states.length];
 
     // ── The redeploy: a new version, since every deploy stamps its build time ─────────────────
@@ -128,8 +121,7 @@ export async function run(stack: DevStack): Promise<void> {
     await new Promise((r) => setTimeout(r, 60_000));
     for (const [i, [name, t]] of ([['Alice', alice], ['Dana', dana]] as const).entries()) {
       const since = t.states.slice(statesBefore[i]);
-      console.log(`  · ${name}'s socket ${since.length === 0 ? 'stayed open' : `went ${JSON.stringify(since)}`}; ` +
-        `told to re-subscribe ${t.required - before[i]} time(s)`);
+      console.log(`  · ${name}'s socket ${since.length === 0 ? 'stayed open' : `went ${JSON.stringify(since)}`}`);
     }
     assert.ok(alice.connectionState === 'connected' && dana.connectionState === 'connected',
       `after the redeploy Alice is ${alice.connectionState} and Dana ${dana.connectionState}`);

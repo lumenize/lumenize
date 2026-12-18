@@ -100,6 +100,9 @@ class MockWebSocket {
 // Global to track created WebSocket instances
 let createdWebSockets: MockWebSocket[] = [];
 
+/** The `connection_status` frame a host sends `user.tab1` as it accepts its socket. */
+const STATUS = JSON.stringify({ type: 'connection_status', address: 'HOST_DO/host/user.tab1' });
+
 function createMockWebSocketClass(): typeof WebSocket {
   return class extends (MockWebSocket as any) {
     constructor(url: string, protocols?: string | string[]) {
@@ -288,7 +291,7 @@ describe('MeshClient', () => {
       const ws = createdWebSockets[0];
       ws.simulateOpen();
       ws.simulateMessage(JSON.stringify({
-        type: 'connection_status', subscriptionRequired: false, address: 'STAR/acme.crm.tenant1/user.tab1',
+        type: 'connection_status', address: 'STAR/acme.crm.tenant1/user.tab1',
       }));
       expect(client.lmz.bindingName).toBe('STAR');
       expect(client.lmz.instanceName).toBe('user.tab1');
@@ -464,66 +467,13 @@ describe('MeshClient', () => {
       ws.simulateOpen();
 
       // Send connection_status message
-      ws.simulateMessage(JSON.stringify({
-        type: 'connection_status',
-        subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-      }));
+      ws.simulateMessage(STATUS);
 
       expect(client.connectionState).toBe('connected');
       expect(states).toContain('connected');
       client.disconnect();
     });
 
-    it('calls onSubscriptionRequired when subscriptionRequired is true', () => {
-      let subscriptionRequiredCalled = false;
-      const client = new TestClient({
-        instanceName: 'user.tab1',
-        baseUrl: 'wss://example.com',
-        accessToken: 'token',
-        WebSocket: createMockWebSocketClass(),
-        onSubscriptionRequired: () => { subscriptionRequiredCalled = true; },
-      });
-
-      const ws = createdWebSockets[0];
-      ws.simulateOpen();
-
-      ws.simulateMessage(JSON.stringify({
-        type: 'connection_status',
-        subscriptionRequired: true, address: 'HOST_DO/host/user.tab1',
-      }));
-
-      expect(subscriptionRequiredCalled).toBe(true);
-      client.disconnect();
-    });
-
-    it('a load\'s first connection establishes its subscriptions whatever the host reports, and a reconnect goes by the report', async () => {
-      // A reloaded page keeps its tab's id, so inside the grace period its host reports nothing
-      // lost, while the new load holds nothing. Mutation: go by the report on the first connection
-      // too → the first count is 0 → red. Mutation: establish on every connection → the last is 2.
-      let required = 0;
-      const client = new TestClient({
-        instanceName: 'user.tab1',
-        baseUrl: 'wss://example.com',
-        accessToken: 'token',
-        WebSocket: createMockWebSocketClass(),
-        onSubscriptionRequired: () => { required += 1; },
-      });
-      const status = JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' });
-      const ws1 = createdWebSockets[0];
-      ws1.simulateOpen();
-      ws1.simulateMessage(status);
-      expect(required).toBe(1);
-
-      ws1.simulateClose(1006, 'Connection lost');
-      client.connect();
-      await new Promise((r) => setTimeout(r, 20));
-      const ws2 = createdWebSockets[1];
-      ws2.simulateOpen();
-      ws2.simulateMessage(status);
-      expect(client.connectionState).toBe('connected');
-      expect(required).toBe(1);
-      client.disconnect();
-    });
 
     it('transitions to disconnected on disconnect()', () => {
       const client = new TestClient({
@@ -738,10 +688,7 @@ describe('Message Queue', () => {
     ws.simulateOpen();
 
     // Send connection_status
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // Now the queued message should have been sent
     expect(ws.getSentMessages().length).toBe(1);
@@ -772,7 +719,7 @@ describe('A call after the token lapsed', () => {
     expect(mints).toBe(1);
     const stale = createdWebSockets[0];
     stale.simulateOpen();
-    stale.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    stale.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // The lapse: the token is 100 s past its exp, and the socket is still OPEN — exactly the state
@@ -790,7 +737,7 @@ describe('A call after the token lapsed', () => {
     expect(fresh.getSentMessages().length).toBe(0);          // nothing until the Gateway says ready
 
     fresh.simulateOpen();
-    fresh.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    fresh.simulateMessage(STATUS);
     expect(fresh.getSentMessages().length).toBe(1);          // the lapsed call, delivered
     expect(stale.getSentMessages().length).toBe(0);          // and still never on the stale one
     client.disconnect();
@@ -815,10 +762,7 @@ describe('Stale close from superseded socket', () => {
     // First WebSocket connects
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws1.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // Simulate network drop — close fires, triggers reconnect
@@ -833,10 +777,7 @@ describe('Stale close from superseded socket', () => {
     expect(ws2).toBeDefined();
 
     ws2.simulateOpen();
-    ws2.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws2.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // Now the old socket's stale close event arrives (e.g., server sent 4409).
@@ -859,10 +800,7 @@ describe('Stale close from superseded socket', () => {
 
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws1.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // Normal close on the current socket should still work
@@ -966,10 +904,7 @@ describe('Token refresh', () => {
     // With accessToken provided, WS is created synchronously
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws1.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // Simulate token expiry close — should trigger refresh + reconnect
@@ -1003,7 +938,7 @@ describe('Token refresh', () => {
     expect(refreshCount).toBe(1);
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws1.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // Network drop → reconnect with a PRESENT-but-EXPIRED token. The client MUST refresh before the
@@ -1039,7 +974,7 @@ describe('Token refresh', () => {
     expect(refreshCount).toBe(1);
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws1.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     // 1st drop (generic 1006 — the unreadable upgrade-reject the browser gives us): a single drop is
@@ -1086,10 +1021,7 @@ describe('Token refresh', () => {
     // With accessToken provided, WS is created synchronously
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws1.simulateMessage(STATUS);
 
     // Token expiry close triggers refresh, which fails
     ws1.simulateClose(4401, 'Token expired');
@@ -1118,10 +1050,7 @@ describe('Reconnection', () => {
 
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws1.simulateMessage(STATUS);
 
     // Close triggers reconnect scheduling
     ws1.simulateClose(1006, 'Connection lost');
@@ -1145,7 +1074,7 @@ describe('Reconnection', () => {
         });
         const ws = createdWebSockets.at(-1)!;
         ws.simulateOpen();
-        ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: `HOST_DO/host/${instanceName}` }));
+        ws.simulateMessage(JSON.stringify({ type: 'connection_status', address: `HOST_DO/host/${instanceName}` }));
         return { client, ws };
       };
       const a = open('user.a', () => 0);
@@ -1196,10 +1125,7 @@ describe('Reconnection', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // Should not create a new WebSocket
     client.connect();
@@ -1224,10 +1150,7 @@ describe('Incoming calls from mesh', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // Simulate incoming call from gateway
     const { preprocess: pp } = await import('@lumenize/structured-clone');
@@ -1272,7 +1195,7 @@ describe('Incoming calls from mesh', () => {
     });
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     // A chain the decoder cannot read. Decoded first, the answer would be the decoder's TypeError
     // rather than the caller check's refusal.
@@ -1306,10 +1229,7 @@ describe('Incoming calls from mesh', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     const { preprocess: pp } = await import('@lumenize/structured-clone');
     // Call a method that doesn't exist — should fail
@@ -1372,7 +1292,7 @@ describe('Message queue overflow', () => {
   function connect(): MockWebSocket {
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
     return ws;
   }
 
@@ -1489,10 +1409,7 @@ describe('call() is one-way', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // call() should not throw and should return void
     const remote = client.ctn<TestClient>().handleMessage('one-way');
@@ -1513,7 +1430,7 @@ describe('call() is one-way', () => {
     });
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     client.lmz.call('SOME_DO', 'instance1', client.ctn<TestClient>().handleMessage('x'), client.ctn<TestClient>().handleMessage('outcome'));
 
@@ -1548,10 +1465,7 @@ describe('call() is one-way', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     const remote = client.ctn<TestClient>().handleMessage('call-with-handler');
     const handler = client.ctn().handleMessage(remote);
@@ -1582,10 +1496,7 @@ describe('Message handling edge cases', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // Send invalid JSON — should not throw, just log the parse error
     expect(() => ws.simulateMessage('not valid json {{{')).not.toThrow();
@@ -1618,10 +1529,7 @@ describe('Message handling edge cases', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // Send a message with an unknown type
     ws.simulateMessage(JSON.stringify({ type: 'unknown_message_type' }));
@@ -1641,7 +1549,7 @@ describe('Message handling edge cases', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     const remote = (client.ctn() as any).someMethod();
     client.lmz.call('SOME_DO', 'instance1', remote, client.ctn().captureOutcome(remote));
@@ -1670,7 +1578,7 @@ describe('Message handling edge cases', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     // The handler travels in the call frame and comes back filled; nothing is kept here per call.
     const remote = (client.ctn() as any).someMethod();
@@ -1700,7 +1608,7 @@ describe('Message handling edge cases', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     const remote = (client.ctn() as any).someMethod();
     client.lmz.call('SOME_DO', 'instance1', remote, client.ctn().captureOutcome(remote));
@@ -1728,7 +1636,7 @@ describe('Message handling edge cases', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     // The node skips the success fire-back, so the Client only has to say so. Capable-of-failing:
     // drop `onErrorOnly` from the frame and the node would fire every success back.
@@ -1769,7 +1677,7 @@ describe('callAsync (client resilient awaitable)', () => {
     });
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
     return [client, ws];
   }
 
@@ -1957,7 +1865,7 @@ describe('callAsync (client resilient awaitable)', () => {
     });
     const ws1 = createdWebSockets[0];
     ws1.simulateOpen();
-    ws1.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws1.simulateMessage(STATUS);
 
     const p = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).someMethod());
     const sent = JSON.parse(ws1.getSentMessages()[0]);
@@ -1968,7 +1876,7 @@ describe('callAsync (client resilient awaitable)', () => {
     client.connect(); // timers mocked in unit context — trigger the reconnect manually (as elsewhere)
     const ws2 = createdWebSockets[1];
     ws2.simulateOpen();
-    ws2.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws2.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
     expect(client.getPendingAsyncCallCount()).toBe(1); // survived the reconnect
 
@@ -2052,23 +1960,23 @@ describe('callAsync (client resilient awaitable)', () => {
     expect(p).toBeInstanceOf(Promise);
   });
 
-  describe('an idempotent call is sent again on a new socket', () => {
-    // Lose the socket, and let the reconnect come back under fake timers: open, then the host's
-    // report. The 1 s backoff is the longest a first reconnect waits.
-    async function reconnect(ws: MockWebSocket, subscriptionRequired = true): Promise<MockWebSocket> {
-      ws.simulateClose(1006, 'Connection lost');
-      await vi.advanceTimersByTimeAsync(1_000);
-      const next = createdWebSockets.at(-1)!;
-      expect(next).not.toBe(ws);
-      next.simulateOpen();
-      next.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired, address: 'HOST_DO/host/user.tab1' }));
-      return next;
-    }
-    const callsOn = (ws: MockWebSocket) => ws.getSentMessages()
-      .filter((m) => m.startsWith('{'))
-      .map((m) => JSON.parse(m) as { type: string; callId: string; loadId: string; handler: unknown })
-      .filter((m) => m.type === 'call');
+  // Lose the socket, and let the reconnect come back under fake timers: open, then the host's
+  // connection status. The 1 s backoff is the longest a first reconnect waits.
+  async function reconnect(ws: MockWebSocket): Promise<MockWebSocket> {
+    ws.simulateClose(1006, 'Connection lost');
+    await vi.advanceTimersByTimeAsync(1_000);
+    const next = createdWebSockets.at(-1)!;
+    expect(next).not.toBe(ws);
+    next.simulateOpen();
+    next.simulateMessage(STATUS);
+    return next;
+  }
+  const callsOn = (ws: MockWebSocket) => ws.getSentMessages()
+    .filter((m) => m.startsWith('{'))
+    .map((m) => JSON.parse(m) as { type: string; callId: string; loadId: string; handler: unknown; binding: string; instance?: string; chain: unknown })
+    .filter((m) => m.type === 'call');
 
+  describe('an idempotent call is sent again on a new socket', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
@@ -2094,17 +2002,6 @@ describe('callAsync (client resilient awaitable)', () => {
       client.disconnect();
     });
 
-    // A reconnect told nothing was lost goes too: a frame sent as the socket closed may never have
-    // reached the host. Mutation: run the resend only on `subscriptionRequired` → red.
-    it('on a reconnect told nothing was lost', async () => {
-      const [client, ws1] = connectClient();
-      const read = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).read(), { idempotent: true, timeoutMs: 0 });
-      read.catch(() => { /* settled by the disconnect below */ });
-      const ws2 = await reconnect(ws1, false);
-      expect(callsOn(ws2).map((m) => m.callId)).toEqual([callsOn(ws1)[0].callId]);
-      client.disconnect();
-    });
-
     // A call made after the socket opened and before the host's report left on this socket already.
     // Mutation: drop the `sentOn === ws` skip → it goes twice on one socket → red.
     it('only when it left on an earlier socket', async () => {
@@ -2115,7 +2012,7 @@ describe('callAsync (client resilient awaitable)', () => {
       ws2.simulateOpen();
       const read = client.lmz.callAsync('SOME_DO', 'instance1', (client.ctn() as any).read(), { idempotent: true, timeoutMs: 0 });
       read.catch(() => { /* settled by the disconnect below */ });
-      ws2.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: true, address: 'HOST_DO/host/user.tab1' }));
+      ws2.simulateMessage(STATUS);
       expect(callsOn(ws2)).toHaveLength(1);
       client.disconnect();
     });
@@ -2130,11 +2027,73 @@ describe('callAsync (client resilient awaitable)', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       const ws2 = createdWebSockets.at(-1)!;
       ws2.simulateOpen();
-      ws2.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: true, address: 'HOST_DO/host/user.tab1' }));
+      ws2.simulateMessage(STATUS);
       expect(callsOn(ws2)).toHaveLength(1);
       const ws3 = await reconnect(ws2);
       expect(callsOn(ws3).map((m) => m.callId)).toEqual([callsOn(ws2)[0].callId]);
       client.disconnect();
+    });
+  });
+
+  describe('every new connection sends each live profile subscribe again', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    /** The profiles the subscribes on `ws` name, in the order they left. */
+    const profileSubscribesOn = (ws: MockWebSocket) => callsOn(ws)
+      .filter((m) => m.binding === 'PROFILE' && JSON.stringify(m.chain).includes('"subscribe"'))
+      .map((m) => m.instance);
+
+    // A host whose delivery to this Client failed may have dropped its row, and nothing tells the
+    // Client so, so each live subscribe goes again, one answered and written included.
+    // MUTATION: send again only the profile subscribes still waiting → `answered` stays home → red.
+    // MUTATION: keep a released profile in the list → `released` goes again → red.
+    it('one answered or waiting, and never one released', async () => {
+      const [client, ws1] = connectClient();
+      using answered = client.subscribeProfile('answered');
+      using waiting = client.subscribeProfile('waiting');
+      const released = client.subscribeProfile('released');
+      released[Symbol.dispose]();
+      client.handleProfileUpdate('answered', { value: { name: 'Ann' }, meta: { eTag: 'written-1' } });
+      await expect(answered.snapshot).resolves.toMatchObject({ value: { name: 'Ann' } });
+      expect(profileSubscribesOn(ws1)).toEqual(['answered', 'waiting', 'released']);
+      void waiting.snapshot.catch(() => { /* settled by the disconnect below */ });
+
+      const ws2 = await reconnect(ws1);
+      expect(profileSubscribesOn(ws2).sort()).toEqual(['answered', 'waiting']);
+      client.disconnect();
+    });
+
+    // A subscribe made while no connection is up waits for the next one, which sends every live
+    // profile. MUTATION: send it whatever the state → the queued copy goes too → red.
+    it('one made while away goes once on the next socket', async () => {
+      const [client, ws1] = connectClient();
+      ws1.simulateClose(1006, 'Connection lost');
+      using away = client.subscribeProfile('away');
+      void away.snapshot.catch(() => { /* settled by the disconnect below */ });
+      await vi.advanceTimersByTimeAsync(1_000);
+      const ws2 = createdWebSockets.at(-1)!;
+      expect(ws2).not.toBe(ws1);
+      ws2.simulateOpen();
+      ws2.simulateMessage(STATUS);
+      expect(profileSubscribesOn(ws2)).toEqual(['away']);
+      client.disconnect();
+    });
+
+    // A stopped Client has no next connection, so its subscribe is refused at once.
+    // MUTATION: wait for a connection on a stopped Client too → the snapshot times out → red.
+    it('one made on a stopped Client rejects with the stop\'s Error', async () => {
+      class StoppingClient extends TestClient { stopFor(error: Error): void { this.stop(error); } }
+      const client = new StoppingClient({
+        instanceName: 'user.tab1', baseUrl: 'wss://example.com', accessToken: 'token',
+        WebSocket: createMockWebSocketClass(), subscribeTimeoutMs: 60_000,
+      });
+      const gone = new Error('gone for good');
+      client.stopFor(gone);
+      using sub = client.subscribeProfile('after-the-stop');
+      let reason: unknown;
+      void sub.snapshot.catch((e: unknown) => { reason = e; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reason, 'the snapshot must reject on the next task').toBe(gone);
     });
   });
 
@@ -2171,7 +2130,7 @@ describe('A Client\'s own awaitables reject with a named Error (ADR-026)', () =>
     });
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
     return client;
   }
 
@@ -2251,7 +2210,6 @@ describe('A Client\'s own awaitables reject with a named Error (ADR-026)', () =>
 describe('A Client whose session ended, or whose host was deleted, stops (ADR-026)', () => {
   beforeEach(() => { createdWebSockets = []; });
 
-  const STATUS = JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' });
   const REFRESH_URL = 'https://platform.example/auth/refresh-token';
 
   // Records, in order, each callback it hears, and how many calls still waited when onStopped ran.
@@ -2425,7 +2383,7 @@ describe('A Client whose session ended, or whose host was deleted, stops (ADR-02
     client.disconnect();
   });
 
-  // A subclass stops for a reason of its own, as NebulaClient does when its catch-ups keep failing.
+  // A subclass stops for a reason of its own, as NebulaClient does when its batches keep failing.
   // Mutation: `stop` calls #stopWith alone → the socket stays open, and its close schedules a
   // reconnect → red. Mutation: #stopWith leaves out the config's onStopped → red on `told`.
   it('a subclass\'s stop closes the socket and rejects every call with its Error, and the old socket\'s close brings nothing back', async () => {
@@ -2568,7 +2526,7 @@ describe('Disconnect cleanup', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
 
     const remote = (client.ctn() as any).someMethod();
     client.lmz.call('SOME_DO', 'instance1', remote, client.ctn().captureOutcome(remote));
@@ -2591,10 +2549,7 @@ describe('Disconnect cleanup', () => {
 
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({
-      type: 'connection_status',
-      subscriptionRequired: false, address: 'HOST_DO/host/user.tab1',
-    }));
+    ws.simulateMessage(STATUS);
 
     // Trigger reconnect scheduling
     ws.simulateClose(1006, 'Connection lost');
@@ -2619,7 +2574,7 @@ describe('WebSocket heartbeat (keepalive)', () => {
     });
     const ws = createdWebSockets[0];
     ws.simulateOpen();
-    ws.simulateMessage(JSON.stringify({ type: 'connection_status', subscriptionRequired: false, address: 'HOST_DO/host/user.tab1' }));
+    ws.simulateMessage(STATUS);
     expect(client.connectionState).toBe('connected');
 
     await new Promise(r => setTimeout(r, 75)); // a few intervals

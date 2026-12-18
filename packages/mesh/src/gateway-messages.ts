@@ -28,8 +28,8 @@ export const WS_CLOSE_SUPERSEDED = 4409;
  * Close code for a Client whose socket was open when the Gateway gave up on a delivery to it, which
  * in practice means it missed the 30 s wait for an answer (parallel to HTTP 408 Request Timeout).
  * The Gateway answered that call `ClientDisconnectedError`, which a reaper drops a subscriber row
- * on. The close makes a paused tab reconnect when it wakes, and the Gateway tells that connection
- * `subscriptionRequired: true`. A node's `lmz.closeClient` closes with it too, with the reason
+ * on. The close makes a paused tab reconnect when it wakes and restore what it holds. A node's
+ * `lmz.closeClient` closes with it too, with the reason
  * {@link CLOSED_BY_HOST}.
  */
 export const WS_CLOSE_TIMED_OUT = 4408;
@@ -212,7 +212,6 @@ export interface IncomingCallResponseMessage {
 /** Post-handshake status message */
 export interface ConnectionStatusMessage {
   type: typeof GatewayMessageType.CONNECTION_STATUS;
-  subscriptionRequired: boolean;
   /**
    * The Client's address on the node that accepted it, `STAR/acme.crm.tenant1/alice.9f2c41aa`: the
    * host's binding and the name it holds the Client under (`addressOf`). The Client reports it as
@@ -295,10 +294,4 @@ export interface GatewayConnectionInfo {
    * attachment shares with `claims` (a comment, not an enforcement, in v1).
    */
   originRequest?: OriginRequest;
-  /**
-   * Set by the Gateway once a delivery to this Client failed while this socket was its socket, so a
-   * reaper may have dropped the Client's subscriptions. It rides the socket rather than the grace
-   * period, which ends, and is not lost when the Gateway is evicted.
-   */
-  subscriptionsLost?: true;
 }

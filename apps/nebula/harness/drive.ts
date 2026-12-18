@@ -282,7 +282,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'unwritten-profile-heals': unwrittenProfileHeals, // a page subscribed to a Profile nobody wrote hears its first write, at its own write or its next socket (no Docker, ~1 min)
   'forged-continuation': forgedContinuation, // a Client aims its continuation only at itself; only `lmz` offered → 426 (no Docker)
   'late-answer-dropped': lateAnswerDropped, // an answer meant for an earlier load is dropped by the Client that receives it (no Docker)
-  'resubscribe-when-lost': resubscribeWhenLost, // a Client re-subscribes exactly when its host node says it lost something: a 4408, past the grace period, a new admin verdict or sub (no Docker)
+  'resubscribe-when-lost': resubscribeWhenLost, // every new connection restores what a Client holds, after a freeze, a rotation, a drop past the grace period, a new admin verdict or sub (no Docker)
   'galaxy-tree-from-a-star': galaxyTreeFromAStar, // a Star's page holds its Galaxy's tree under the Galaxy's address: subscribe, version, pair, refusals, roster, repair, reconnect, reaper (no Docker)
   'push-survives-token-lapse': pushSurvivesTokenLapse, // a push that meets an expired token waits for the reconnect; a revoked session's never arrives (no Docker, ~3 min)
   'scope-hosts-its-clients': scopeHostsItsClients, // /gateway/{id} on a scope's host lands on that scope's node; refusals wake none; a deletion closes 4410 (no Docker)

@@ -237,7 +237,7 @@ describe('ClientGateway, on a host node', () => {
       expect(response.webSocket).toBeDefined();
     });
 
-    it('sends connection_status message with subscriptionRequired: true on fresh connection', async () => {
+    it('sends a connection_status naming the Client\'s address, and nothing else', async () => {
       const gateway = host();
 
       const token = createFakeJwt({ sub: 'fresh_conn', exp: Math.floor(Date.now() / 1000) + 900 });
@@ -267,9 +267,12 @@ describe('ClientGateway, on a host node', () => {
         });
       });
 
+      // A Client restores what it holds on every new connection, so the host reports no loss.
+      // MUTATION: put the old report of a lost connection back on the handshake → an extra key → red.
       const statusMessage = await messagePromise;
-      expect(statusMessage.type).toBe(GatewayMessageType.CONNECTION_STATUS);
-      expect(statusMessage.subscriptionRequired).toBe(true);
+      expect(statusMessage).toEqual({
+        type: GatewayMessageType.CONNECTION_STATUS, address: `CLIENT_HOST_DO/${clientOn('fresh-conn.tab1')}`,
+      });
 
       ws.close();
     });
@@ -844,8 +847,7 @@ describe('ClientGateway, on a host node', () => {
 
   describe('WebSocket supersession', () => {
     /**
-     * Helper: connect a WebSocket to a gateway and wait for connection_status.
-     * Returns { ws, statusMessage }.
+     * Helper: connect a WebSocket to a gateway, and return it once its connection_status arrives.
      */
     async function connectAndWait(
       gateway: DurableObjectStub,
@@ -867,24 +869,23 @@ describe('ClientGateway, on a host node', () => {
       const ws = response.webSocket!;
       ws.accept();
 
-      const statusMessage = await new Promise<ConnectionStatusMessage>((resolve) => {
+      await new Promise<void>((resolve) => {
         ws.addEventListener('message', function handler(event: MessageEvent) {
-          const msg = JSON.parse(event.data as string);
-          if (msg.type === GatewayMessageType.CONNECTION_STATUS) {
+          if (JSON.parse(event.data as string).type === GatewayMessageType.CONNECTION_STATUS) {
             ws.removeEventListener('message', handler);
-            resolve(msg);
+            resolve();
           }
         });
       });
 
-      return { ws, statusMessage };
+      return ws;
     }
 
     it('closes first connection with 4409 when second connection arrives', async () => {
       const gateway = host();
 
       // First connection
-      const { ws: ws1 } = await connectAndWait(gateway, 'super', 'super.tab1');
+      const ws1 = await connectAndWait(gateway, 'super', 'super.tab1');
 
       // Listen for close on first socket
       const closePromise = new Promise<{ code: number; reason: string }>((resolve) => {
@@ -894,7 +895,7 @@ describe('ClientGateway, on a host node', () => {
       });
 
       // Second connection — should supersede the first
-      const { ws: ws2 } = await connectAndWait(gateway, 'super', 'super.tab1');
+      const ws2 = await connectAndWait(gateway, 'super', 'super.tab1');
 
       // First socket should have been closed with 4409
       const closeEvent = await closePromise;
@@ -908,10 +909,10 @@ describe('ClientGateway, on a host node', () => {
       const gateway = host();
 
       // First connection
-      const { ws: ws1 } = await connectAndWait(gateway, 'route', 'route.tab1');
+      const ws1 = await connectAndWait(gateway, 'route', 'route.tab1');
 
       // Second connection supersedes the first
-      const { ws: ws2 } = await connectAndWait(gateway, 'route', 'route.tab1');
+      const ws2 = await connectAndWait(gateway, 'route', 'route.tab1');
 
       // Send a call through the second socket — verify it routes to EchoDO
       const chain = preprocess([
@@ -948,20 +949,6 @@ describe('ClientGateway, on a host node', () => {
       ws2.close();
     });
 
-    it('reports subscriptionRequired: false on supersession (no grace period elapsed)', async () => {
-      const gateway = host();
-
-      // First connection
-      const { ws: ws1 } = await connectAndWait(gateway, 'subs', 'subs.tab1');
-
-      // Second connection — supersedes first, no grace period involved
-      const { ws: ws2, statusMessage } = await connectAndWait(gateway, 'subs', 'subs.tab1');
-
-      expect(statusMessage.subscriptionRequired).toBe(false);
-
-      ws2.close();
-    });
-
     // RESULT re-resolution — the deterministic core of the "thinking forever" fix.
     // A mesh node fires a client-originated call's RESULT to the Gateway's __handleResponse door;
     // the Gateway must deliver it to whatever socket the client is on NOW, never the socket the
@@ -970,14 +957,14 @@ describe('ClientGateway, on a host node', () => {
       const gateway = host();
 
       // ws1 connects; ws2 then supersedes it (ws1 is closed with 4409).
-      const { ws: ws1 } = await connectAndWait(gateway, 'flowc', 'flowc.tab1');
+      const ws1 = await connectAndWait(gateway, 'flowc', 'flowc.tab1');
       const ws1Received: any[] = [];
       ws1.addEventListener('message', (event: MessageEvent) => {
         const m = JSON.parse(event.data as string);
         if (m.type === GatewayMessageType.RESPONSE) ws1Received.push(m);
       });
 
-      const { ws: ws2 } = await connectAndWait(gateway, 'flowc', 'flowc.tab1');
+      const ws2 = await connectAndWait(gateway, 'flowc', 'flowc.tab1');
       const ws2ResultPromise = new Promise<Answer>((resolve) => {
         ws2.addEventListener('message', function h(event: MessageEvent) {
           const m = JSON.parse(event.data as string);
@@ -1005,7 +992,7 @@ describe('ClientGateway, on a host node', () => {
     // Client's continuation with the callee's early-ack {$error} and sends it down.
     it('Q4: an admission-rejected client call delivers an ERROR RESULT to the client (never stranded)', async () => {
       const gateway = host();
-      const { ws } = await connectAndWait(gateway, 'q4_reject', 'q4-reject.tab1');
+      const ws = await connectAndWait(gateway, 'q4_reject', 'q4-reject.tab1');
 
       const responsePromise = new Promise<Answer>((resolve) => {
         ws.addEventListener('message', function h(event: MessageEvent) {
@@ -1036,7 +1023,7 @@ describe('ClientGateway, on a host node', () => {
     // used to encode it outside any try, so the fire-back never left and the client hung.
     it('delivers an unencodable result to the client as a DataCloneError (never stranded)', async () => {
       const gateway = host();
-      const { ws } = await connectAndWait(gateway, 'unencodable', 'unencodable.tab1');
+      const ws = await connectAndWait(gateway, 'unencodable', 'unencodable.tab1');
 
       const responsePromise = new Promise<Answer>((resolve) => {
         ws.addEventListener('message', function h(event: MessageEvent) {
@@ -1557,7 +1544,7 @@ describe('ClientGateway, on a host node', () => {
     });
     afterEach(() => clearDebugSink());
 
-    it('an evicted Gateway answers a push at once, and tells the reconnect subscriptionRequired: true', async () => {
+    it('an evicted Gateway answers a push at once', async () => {
       const name = 'grace-evicted.tab1';
       const gateway = host() as any;
 
@@ -1586,86 +1573,6 @@ describe('ClientGateway, on a host node', () => {
       const { result: error } = await outcomeAt('grace_evicted_recorder', 'push');
       expect({ name: error.name, message: error.message })
         .toEqual({ name: 'ClientDisconnectedError', message: 'Client is not connected' });
-
-      const response2 = await fresh.fetch(upgradeUrl(name), { headers });
-      expect(response2.status).toBe(101);
-      const ws2 = response2.webSocket!;
-      ws2.accept();
-      const status = await new Promise<ConnectionStatusMessage>((resolve) => {
-        ws2.addEventListener('message', function handler(event: MessageEvent) {
-          const msg = JSON.parse(event.data as string);
-          if (msg.type === GatewayMessageType.CONNECTION_STATUS) {
-            ws2.removeEventListener('message', handler);
-            resolve(msg);
-          }
-        });
-      });
-      expect(status.subscriptionRequired).toBe(true);
-      ws2.close();
-    });
-
-    it('reconnect within grace period reports subscriptionRequired: false', async () => {
-      const gateway = host();
-
-      const token = createFakeJwt({ sub: 'grace', exp: Math.floor(Date.now() / 1000) + 900 });
-      const response = await gateway.fetch(upgradeUrl('grace.tab1', 'CLIENT_HOST_DO'), {
-        headers: {
-          'Upgrade': 'websocket',
-          'Sec-WebSocket-Protocol': 'lmz.2',
-          'Authorization': `Bearer ${token}`,
-          'X-Lumenize-DO-Instance-Name-Or-Id': HOST,
-          'X-Lumenize-DO-Binding-Name': 'CLIENT_HOST_DO',
-        },
-      });
-      expect(response.status).toBe(101);
-      const ws = response.webSocket!;
-      ws.accept();
-
-      await new Promise<void>((resolve) => {
-        ws.addEventListener('message', function handler(event: MessageEvent) {
-          const msg = JSON.parse(event.data as string);
-          if (msg.type === GatewayMessageType.CONNECTION_STATUS) {
-            ws.removeEventListener('message', handler);
-            resolve();
-          }
-        });
-      });
-
-      // Close WebSocket (not superseded) — starts the grace period
-      ws.close(1000, 'Normal close');
-
-      // Wait for webSocketClose to have processed the close frame and started the grace period.
-      // ws.close() only queues the frame; under CPU contention the reconnect fetch
-      // below can race ahead of webSocketClose if we don't wait.
-      await waitForGracePeriod(entries, clientOn('grace.tab1'));
-
-      // Reconnect within grace period
-      const token2 = createFakeJwt({ sub: 'grace', exp: Math.floor(Date.now() / 1000) + 900 });
-      const response2 = await gateway.fetch(upgradeUrl('grace.tab1', 'CLIENT_HOST_DO'), {
-        headers: {
-          'Upgrade': 'websocket',
-          'Sec-WebSocket-Protocol': 'lmz.2',
-          'Authorization': `Bearer ${token2}`,
-          'X-Lumenize-DO-Instance-Name-Or-Id': HOST,
-          'X-Lumenize-DO-Binding-Name': 'CLIENT_HOST_DO',
-        },
-      });
-      expect(response2.status).toBe(101);
-      const ws2 = response2.webSocket!;
-      ws2.accept();
-
-      const statusMessage = await new Promise<ConnectionStatusMessage>((resolve) => {
-        ws2.addEventListener('message', function handler(event: MessageEvent) {
-          const msg = JSON.parse(event.data as string);
-          if (msg.type === GatewayMessageType.CONNECTION_STATUS) {
-            ws2.removeEventListener('message', handler);
-            resolve(msg);
-          }
-        });
-      });
-
-      expect(statusMessage.subscriptionRequired).toBe(false);
-      ws2.close();
     });
 
     it('a call during the grace period is acked at once, and answered once the Client reconnects in time', async () => {

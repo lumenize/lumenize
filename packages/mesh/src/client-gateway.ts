@@ -25,7 +25,7 @@ import {
   type GatewayConnectionInfo,
 } from './gateway-messages.js';
 
-/** Grace period before a Client's subscriptions are treated as lost (5 seconds) */
+/** How long the Gateway holds a call for a Client whose socket closed, waiting for it to reconnect (5 seconds) */
 const PRODUCTION_GRACE_PERIOD_MS = 5000;
 
 /**
@@ -35,8 +35,8 @@ const PRODUCTION_GRACE_PERIOD_MS = 5000;
  * even a mobile-network handoff or a tab wake-up typically completes in < 1 s. In the test
  * environment that breaks: vitest runs every mesh project in parallel, spinning up 10+ miniflare
  * workers at once, and under that contention a synthetic close/reconnect cycle can take >5 s of
- * wall-clock time, which expires the grace period mid-test and flips `subscriptionRequired` to
- * true. 60 s gives the reconnect headroom without changing production behavior.
+ * wall-clock time, which expires the grace period mid-test, and a call to the Client then answers
+ * `ClientDisconnectedError`. 60 s gives the reconnect headroom without changing production behavior.
  */
 const TEST_GRACE_PERIOD_MS = 60_000;
 
@@ -67,15 +67,12 @@ interface ReconnectWaiter {
 /**
  * One Client's grace period: the timer that ends it, and the calls waiting for the Client to come
  * back. It runs exactly while its record exists, so no deadline is compared against a clock that
- * stands still within a request. Held in memory only — an evicted host has no record, so a
- * reconnecting Client is told `subscriptionRequired: true` and a call to it answers
- * `ClientDisconnectedError` at once, both of which are the safe direction.
+ * stands still within a request. Held in memory only — an evicted host has no record, so a call
+ * to a Client whose socket closed answers `ClientDisconnectedError` at once, the safe direction.
  */
 interface GracePeriod {
   timer: ReturnType<typeof setTimeout>;
   waiters: ReconnectWaiter[];
-  /** A delivery to the Client failed while it was away, so its next connection must re-subscribe. */
-  lost: boolean;
 }
 
 /**
@@ -140,18 +137,17 @@ export interface ClientGatewayHost {
  * each tagged with its Client's `instanceName`, from those sockets' attachments, and from two
  * in-memory records: a grace period per Client, and the node calls waiting for a Client's answer.
  * Both die with the isolate, and each says what that costs where it is declared. Every socket
- * lookup names its Client, so one host holds many. A Client's state, and what its next connection
- * is told:
+ * lookup names its Client, so one host holds many. A Client's state:
  *
- * | Client's socket | Grace period | State | subscriptionRequired on reconnect |
- * |-----------------|--------------|-------|-----------------------------------|
- * | Open | — | Connected | `false` (a supersede) |
- * | None | Running (≤5 s) | Grace Period | `false`, or `true` once a delivery to it failed |
- * | None | None, or ended | Disconnected | `true` |
+ * | Client's socket | Grace period | State |
+ * |-----------------|--------------|-------|
+ * | Open | — | Connected |
+ * | None | Running (≤5 s) | Grace Period |
+ * | None | None, or ended | Disconnected |
  *
- * An evicted host has no record of a grace period, so it reports `true`, the safe direction. A
- * delivery that failed is recorded on the grace period and on every socket the Client still holds,
- * open or closing, and the next connection is told `true` whatever the row says.
+ * The Gateway tells a connecting Client nothing about what happened while it was away. The Client
+ * restores what it holds on each new connection, so a host with no record of it, an evicted one
+ * say, costs it nothing.
  *
  * **It routes each call a Client makes** (`#handleClientCall`). A call to the host, or to another
  * Client the host holds, runs in place. A call to a binding the app declared with `defineRoutes`
@@ -288,9 +284,6 @@ export class ClientGateway {
     // Auto-include all JWT payload fields; hook result (if Record) merges on top
     const claims: Record<string, unknown> = { ...jwtPayload, ...(hookResult ?? {}) };
 
-    // Determine if client needs to (re)establish subscriptions
-    const subscriptionRequired = this.#isSubscriptionRequired(instanceName);
-
     // Accept WebSocket with hibernation support
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -308,13 +301,7 @@ export class ClientGateway {
 
     // Close this Client's existing sockets before accepting the new one: a second socket means the
     // Client reconnected, so the new connection supersedes the old.
-    // This connection has been told about any loss, so the sockets it supersedes stop carrying it.
     for (const sock of this.#ctx.getWebSockets(instanceName)) {
-      const old = sock.deserializeAttachment() as GatewayConnectionInfo | null;
-      if (old?.subscriptionsLost) {
-        const { subscriptionsLost: _told, ...rest } = old;
-        writeAttachment(sock, rest);
-      }
       sock.close(WS_CLOSE_SUPERSEDED, 'Superseded by new connection');
     }
 
@@ -332,7 +319,6 @@ export class ClientGateway {
     // No complex types, use JSON.stringify directly
     const statusMessage: ConnectionStatusMessage = {
       type: GatewayMessageType.CONNECTION_STATUS,
-      subscriptionRequired,
       address: addressOf({ bindingName, instanceName }),
     };
     server.send(JSON.stringify(statusMessage));
@@ -344,11 +330,7 @@ export class ClientGateway {
     // Client answers a repeat from its record of recent answers without running the handler again.
     this.#resendPendingCalls(instanceName, server, attachment);
 
-    log.info('WebSocket connection accepted', {
-      sub,
-      instanceName,
-      subscriptionRequired,
-    });
+    log.info('WebSocket connection accepted', { sub, instanceName });
 
     return new Response(null, {
       status: 101,
@@ -420,9 +402,6 @@ export class ClientGateway {
     }
 
     this.#startGracePeriod(instanceName);
-    if ((ws.deserializeAttachment() as GatewayConnectionInfo | null)?.subscriptionsLost) {
-      this.#gracePeriods.get(instanceName)!.lost = true;
-    }
     // The marker a test waits on to know the close was processed before it reconnects.
     log.debug('grace period started', { instanceName, gracePeriodMs: this.#gracePeriodMs });
   }
@@ -472,7 +451,7 @@ export class ClientGateway {
     } catch (error) {
       return { $error: preprocess(error instanceof Error ? error : new Error(String(error))) };
     }
-    this.#subscriptionLost(instanceName, CLOSED_BY_HOST);
+    this.#closeOpenSocket(instanceName, CLOSED_BY_HOST);
     log.debug('closed', { instanceName, sender: addressOf(sender) });
     return { $ack: true };
   }
@@ -521,7 +500,7 @@ export class ClientGateway {
       outcome = error instanceof Error ? error : new Error(String(error));
       isError = true;
       // Only the Gateway's own verdict carries this name: a Client's is renamed on the way in.
-      if ((outcome as Error).name === 'ClientDisconnectedError') this.#subscriptionLost(instanceName, 'Client did not answer in time');
+      if ((outcome as Error).name === 'ClientDisconnectedError') this.#closeOpenSocket(instanceName, 'Client did not answer in time');
     }
     // `originAuth` and `originRequest` are the envelope's, never the attachment's: the answer goes
     // back on the node's chain, under the node's claims.
@@ -911,9 +890,9 @@ export class ClientGateway {
 
   /**
    * Send a node's call down to its Client and wait for the answer, up to the call timeout. A
-   * Client that misses it is answered `ClientDisconnectedError` and its socket is closed with 4408,
-   * which tells it to re-subscribe: a reaper removes every row of the Client's address on that
-   * error, since the Client subscribes to everything again.
+   * Client that misses it is answered `ClientDisconnectedError` and its socket is closed with 4408.
+   * A reaper removes every row of the Client's address on that error, and the Client's next
+   * connection subscribes to everything again.
    */
   async #forwardToClient(ws: WebSocket, envelope: CallEnvelope, instanceName: string): Promise<any> {
     const callId = crypto.randomUUID();
@@ -948,28 +927,17 @@ export class ClientGateway {
   }
 
   /**
-   * Close the Client's open socket with 4408 and `reason`, and record the loss on the grace period
-   * and on every socket the Client holds. Two callers: `#deliverToClient`, when the Gateway answered
-   * a node `ClientDisconnectedError` for this Client, on which a reaper drops the Client's rows, so a
-   * paused tab reconnects when it wakes; and `closeClient`, when a node had the connection closed.
-   * The Client's next connection is then told `subscriptionRequired: true` however soon or late it
-   * comes back, and whether or not it ever saw the close: its socket may have been gone before the
-   * Gateway gave up, or the close frame lost. That report is the one signal the Client acts on.
+   * Close the Client's open socket with 4408 and `reason`, and start its grace period, so a call to
+   * it waits for its reconnect. Two callers: `#deliverToClient`, when the Gateway answered a node
+   * `ClientDisconnectedError` for this Client, on which a reaper drops the Client's rows, so a paused
+   * tab reconnects when it wakes; and `closeClient`, when a node had the connection closed. A Client
+   * with no open socket is left alone. Either way it restores what it holds on its next connection.
    */
-  #subscriptionLost(instanceName: string, reason: string): void {
-    // The mark also rides each socket the Client still holds, open or closing, so it outlives the
-    // grace period and an eviction, and a late close carries it into the record it starts.
-    for (const sock of this.#ctx.getWebSockets(instanceName)) {
-      const attachment = sock.deserializeAttachment() as GatewayConnectionInfo | null;
-      if (attachment && !attachment.subscriptionsLost) writeAttachment(sock, { ...attachment, subscriptionsLost: true });
-    }
+  #closeOpenSocket(instanceName: string, reason: string): void {
     const ws = this.#activeSocket(instanceName);
-    if (ws) {
-      ws.close(WS_CLOSE_TIMED_OUT, reason);
-      this.#startGracePeriod(instanceName);
-    }
-    const grace = this.#gracePeriods.get(instanceName);
-    if (grace) grace.lost = true;
+    if (!ws) return;
+    ws.close(WS_CLOSE_TIMED_OUT, reason);
+    this.#startGracePeriod(instanceName);
   }
 
   /**
@@ -1001,23 +969,6 @@ export class ClientGateway {
     return this.#ctx.getWebSockets(instanceName).find(s => s.readyState === WebSocket.OPEN) ?? null;
   }
 
-  /**
-   * Whether a connecting Client must (re)establish its subscriptions.
-   *
-   * True when a delivery to the Client failed since its last connection was told, whether the
-   * grace period or a socket it still holds records it. Otherwise false when the connection
-   * supersedes one this Client still holds, or when the Client is back inside its grace period. True in every other case: a first connection, a reconnect after the grace period, and a
-   * reconnect to a host with no record of the Client, such as one evicted since the Client's socket
-   * closed.
-   */
-  #isSubscriptionRequired(instanceName: string): boolean {
-    if (this.#gracePeriods.get(instanceName)?.lost) return true;
-    const sockets = this.#ctx.getWebSockets(instanceName);
-    if (sockets.some((s) => (s.deserializeAttachment() as GatewayConnectionInfo | null)?.subscriptionsLost)) return true;
-    if (sockets.length > 0) return false;
-    return !this.#inGracePeriod(instanceName);
-  }
-
   // ============================================
   // Grace period
   // ============================================
@@ -1035,7 +986,6 @@ export class ClientGateway {
       // whoever started it, so nothing here relies on a timer to keep the host resident.
       timer: setTimeout(() => this.#expireGracePeriod(instanceName), gracePeriodMs),
       waiters: existing?.waiters ?? [],
-      lost: existing?.lost ?? false,
     });
   }
 
@@ -1093,18 +1043,6 @@ function clientNameFromPath(request: Request, hostInstanceName: string): string 
     return new Response(`Bad Request: a client's name is at most ${MAX_TAG_LENGTH} characters`, { status: 400 });
   }
   return name;
-}
-
-/**
- * Rewrite a socket's attachment. A socket already closed may refuse the write, and what it carried
- * no longer matters once it is gone, so a refusal is logged and passed over.
- */
-function writeAttachment(ws: WebSocket, attachment: GatewayConnectionInfo): void {
-  try {
-    ws.serializeAttachment(attachment);
-  } catch (error) {
-    debug('lmz.mesh.ClientGateway.writeAttachment').warn('a closed socket refused its attachment', { error });
-  }
 }
 
 function isNonEmptyString(value: unknown): value is string {

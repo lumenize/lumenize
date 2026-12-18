@@ -5,7 +5,8 @@
  * A Profile nobody has written answers a subscribe with the empty profile, eTag
  * `00000000000000000000000000`, and stores no subscriber, so its first write pushes to no one. A
  * Client remembers each profile whose last answer was never-written, and sends that subscribe again
- * after its own successful `patchMyProfile` and on every new socket. Two pages show it:
+ * after its own successful `patchMyProfile`. Each new socket sends every profile subscribe again.
+ * Two pages show it:
  *
  *  1. **Bob's own page.** Bob founds his Star through the real signup's links, with an Accept that
  *     carries no nickname, which no consent screen sends, so his Profile stays unwritten. His page subscribes to his own profile and is answered never-written; he
@@ -13,10 +14,8 @@
  *     no new socket can have healed it. Mutation: drop the re-send after `patchMyProfile`.
  *  2. **Alice's page.** An admin impersonates Bob with a 45-second token, and that child subscribes
  *     to Bob's profile before he writes. After his write it still hears nothing. Once its token has
- *     really lapsed (calibration §13) it sends a call, which renews the token and opens a new socket
- *     its host reports as `subscriptionRequired: false`, and Bob's nickname arrives. Recording that
- *     `onSubscriptionRequired` did not run is what shows the re-send on the new socket healed it.
- *     Mutation: drop the re-send in `#handleConnectionStatus`.
+ *     really lapsed (calibration §13) it sends a call, which renews the token and opens a new socket,
+ *     and Bob's nickname arrives. Mutation: send no profile subscribe again on a new connection.
  *
  * Every limb runs and the verdict comes at the end (`live-scenarios.md`). Real logins throughout
  * (ADR-009 rung 1): Bob founds a Star under the run's shared app, and its owner signs in by email.
@@ -116,10 +115,6 @@ export async function run(stack: DevStack): Promise<void> {
     clients.push(alice);
     await waitForConnected(alice);
     const aliceHeard = recordPushes(alice);
-    // Counted from here on: her first connection has already run it, as every first connection does.
-    let resubscribesRequired = 0;
-    const required = alice.onSubscriptionRequired.bind(alice);
-    alice.onSubscriptionRequired = () => { resubscribesRequired += 1; required(); };
 
     // ── Both pages subscribe before Bob writes, and are answered never-written ─────────────────
     using bobHandle = bobClient.subscribeProfile(profileId);
@@ -160,8 +155,6 @@ export async function run(stack: DevStack): Promise<void> {
       `heard ${JSON.stringify((aliceHeard.get(profileId) ?? []).map(nicknameOf))}`);
     limb('limb 2 — the token renewed', (alice.claims as unknown as { exp: number }).exp > firstExp,
       'the child kept its first token');
-    limb('limb 2 — its host did not ask it to re-subscribe, so only the re-send healed it',
-      resubscribesRequired === 0, `onSubscriptionRequired ran ${resubscribesRequired} time(s)`);
   } finally {
     for (const c of clients.reverse()) { try { c[Symbol.dispose](); } catch { /* already disposed */ } }
   }

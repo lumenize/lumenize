@@ -146,7 +146,7 @@ export async function run(stack: DevStack): Promise<void> {
     };
 
     // ── Tab A, on a socket that records every frame and can drop ─────────────────────────────
-    const log: SocketLog = { statuses: [], holdMs: 0 };
+    const log: SocketLog = { connectedAt: [], holdMs: 0 };
     const sent: Sent[] = [];
     const received: Received[] = [];
     log.onSend = (text) => {

@@ -34,8 +34,8 @@
  *     answering, as a paused tab does, and Alice reconnects again while a push to Dana waits: no
  *     frame sent to Dana ever reaches Alice. Mutation: close every socket at accept rather than
  *     those holding the tag, and Dana's socket closes too.
- *  7. **Founding `S` drops the tab without 4410, and the tab is told to re-subscribe; deleting `S`
- *     closes it with 4410.** Founding `S` tears down the object the tab is on, as any reset would,
+ *  7. **Founding `S` drops the tab without 4410, and the tab reconnects; deleting `S` closes it
+ *     with 4410.** Founding `S` tears down the object the tab is on, as any reset would,
  *     so the tab reconnects; deleting it tells the tab why. Mutation: drop the close, or send 4410
  *     whatever the cause.
  *
@@ -97,11 +97,10 @@ async function eventually(check: () => boolean, ms = WAIT_MS): Promise<boolean> 
   return true;
 }
 
-/** A tab that records what reaches it: profile and tree pushes, re-subscribe reports, close codes. */
+/** A tab that records the profile and tree pushes that reach it. */
 class HostedTab extends NebulaClient {
   nicknames: Array<string | undefined> = [];
   treePushes = 0;
-  subscriptionRequired = 0;
 
   override handleProfileUpdate(profileId: string, result: any): void {
     if (result && !(result instanceof Error)) this.nicknames.push(result.value?.nickname);
@@ -111,11 +110,6 @@ class HostedTab extends NebulaClient {
   override handlePush(message: PushMessage): void {
     if (message.pushes[storedHashOf('current', ORG_TREE_QUERY)] !== undefined) this.treePushes += 1;
     return super.handlePush(message);
-  }
-
-  override onSubscriptionRequired(): void {
-    this.subscriptionRequired += 1;
-    super.onSubscriptionRequired();
   }
 }
 
@@ -352,15 +346,13 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 7: founding S drops the tab without 4410; deleting S closes it with 4410 ──────────
     const codes = alice.codes;
-    const required = tab.subscriptionRequired;
     const closes = codes.length;
     assert.notEqual(await foundTenantStar({ baseUrl: origin, star, testToken }), null, `${star} was already claimed`);
     const dropped = await eventually(() => codes.length > closes);
     limb('limb 7 — founding the Star drops the tab, without 4410', dropped && !codes.slice(closes).includes(4410),
       dropped ? `closed with ${JSON.stringify(codes.slice(closes))}` : 'the socket was never closed');
-    limb('limb 7 — the tab reconnects and is told to re-subscribe',
-      await eventually(() => tab.subscriptionRequired > required && tab.connectionState === 'connected'),
-      `state=${tab.connectionState}, re-subscribe reports ${tab.subscriptionRequired - required}`);
+    limb('limb 7 — the tab reconnects',
+      dropped && await eventually(() => tab.connectionState === 'connected'), `state=${tab.connectionState}`);
 
     const beforeDelete = codes.length;
     await galaxyOwner.client.scopes.delete(star);
