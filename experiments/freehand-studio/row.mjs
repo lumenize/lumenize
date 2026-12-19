@@ -5,6 +5,8 @@
 //
 // Reads the findings lines the scenario printed, its PASSED/FAILED verdict, the spend `tally.mjs`
 // counts, and from `reply.json` the turn's `run` calls: how many, how many threw, the longest timeout.
+// The last columns are the Dynamic Workers' cost at published rates (`tally.mjs`'s PLATFORM) and, for a
+// shared-lists run, how many values the reads check refused.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -59,8 +61,8 @@ if (scenario === 'cast-from-a-tab') {
   const runLongest = runCalls > 0 ? Math.max(...freehand.map((d) => Number(d.timeout_s))) : 0;
   // The lines between the FAILED verdict and its stack, which name what failed.
   const failure = verdict === 'FAILED' ? (/FAILED after [\d.]+s:\n([\s\S]*?)\n\s+at /.exec(text)?.[1] ?? '').replace(/\s+/g, ' ').slice(0, 200) : '';
-  console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '– | – | –' : `${runCalls} | ${runThrew} | ${runLongest}`} | ${failure} |`);
+  console.log(`| ${n} | ${arm} | ${model} | ${verdict} | ${limb(1)} | ${limb(2)} | ${limb(3)} | ${t.turnRounds} | ${mins} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${arm === 'A' ? '– | – | –' : `${runCalls} | ${runThrew} | ${runLongest}`} | $${t.platform.toFixed(4)} | ${failure} |`);
   process.exit(0);
 }
-console.log(`| ${n} | ${scenario} | ${arm} | ${model} | ${landed} | ${appLanded} | ${['a', 'b', 'c', 'd', 'e', 'g', 'h'].map(finding).join(' | ')} | ${rounds} | ${minutes} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${runs} | ${threw} | ${longest} |`);
+console.log(`| ${n} | ${scenario} | ${arm} | ${model} | ${landed} | ${appLanded} | ${['a', 'b', 'c', 'd', 'e', 'g', 'h'].map(finding).join(' | ')} | ${rounds} | ${minutes} | ${fmt(t.input)} | ${fmt(t.cached)} | ${fmt(t.cacheWrite)} | ${fmt(t.output)} | $${t.cost.toFixed(4)} | ${runs} | ${threw} | ${longest} | $${t.platform.toFixed(4)} | ${t.refused} |`);
 console.error(`verdict ${verdict}; model calls ${t.calls} ${JSON.stringify(t.steps)}; artifacts ${dir ?? 'none'}`);

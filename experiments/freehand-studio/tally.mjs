@@ -21,6 +21,14 @@ export const PRICES = {
   openaiLong: { input: 16.00, cached: 0.80, write: 20.00, output: 60.00 },
 };
 
+/**
+ * Dynamic Workers' published rates (developers.cloudflare.com/dynamic-workers/pricing/), priced, not
+ * billed: the brief forbids a deploy, which is where a bill could measure them. Each `run` call loads
+ * the model's code under a fresh bundle id, so each is one unique Dynamic Worker for the day, past the
+ * 1,000 a month the plan includes. Each is one request, and its CPU is at most its wall time.
+ */
+export const PLATFORM = { perWorker: 0.002, perRequest: 0.30 / 1e6, perCpuMs: 0.02 / 1e6 };
+
 /** The input size above which GPT-6.3 Astra bills the whole request at its long-context rates. */
 export const OPENAI_LONG_CONTEXT = 272_000;
 
@@ -68,6 +76,8 @@ export function costOf(d) {
 
 export function tally(text) {
   const rs = replies(text).map((e) => e.data);
+  const runs = debugEntries(text).filter((e) => e.namespace === 'nebula.Galaxy.model' && e.message === 'freehand run').map((e) => e.data);
+  const runMs = runs.reduce((a, d) => a + (Number(d.ms) || 0), 0);
   const sum = (f) => rs.reduce((a, d) => a + (d[f] ?? 0), 0);
   const steps = {};
   for (const d of rs) steps[d.step] = (steps[d.step] ?? 0) + 1;
@@ -81,6 +91,11 @@ export function tally(text) {
     cacheWrite: sum('cacheWriteTokens'),
     output: sum('completionTokens'),
     cost: rs.reduce((a, d) => a + costOf(d), 0),
+    runs: runs.length,
+    runMs,
+    refused: runs.filter((d) => d.refused === true).length,
+    // An upper bound: CPU is priced at the scripts' whole wall time.
+    platform: runs.length * (PLATFORM.perWorker + PLATFORM.perRequest) + runMs * PLATFORM.perCpuMs,
   };
 }
 
@@ -92,6 +107,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log([
       basename(file), t.model || '-', `calls ${t.calls}`, `turn rounds ${t.turnRounds}`,
       `in ${t.input}`, `cached ${t.cached}`, `write ${t.cacheWrite}`, `out ${t.output}`, `$${t.cost.toFixed(4)}`,
+      `run calls ${t.runs}`, `platform $${t.platform.toFixed(4)}`,
       JSON.stringify(t.steps),
     ].join(' · '));
   }
