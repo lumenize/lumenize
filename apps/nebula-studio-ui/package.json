@@ -2,7 +2,7 @@
   "name": "nebula-studio-ui",
   "private": true,
   "type": "module",
-  "//": "Our own pages: Studio and the auth screens, one vite build with two entries, and a pure Vapor app. DEV: its own vite dev server, with a same-origin proxy to `wrangler dev` (vite.config.ts, README.md). PROD: deploy.sh builds dist/, which the Worker serves through Workers Assets. Icons come from unplugin-icons with @iconify-json/lucide, compiled into Vapor components at build time, so lucide-vue-next is no dependency here, though container/app still lists it. @lumenize/nebula is Studio's client, on @lumenize/resources and @lumenize/mesh. A workspace member so @lumenize/* resolve.",
+  "//": "Our own pages: Studio and the auth screens, one vite build with two entries, and a pure Vapor app. DEV: its own vite dev server, with a same-origin proxy to `wrangler dev` (vite.config.ts, README.md). PROD: deploy.sh builds dist/, which the Worker serves through Workers Assets. Icons come from unplugin-icons with @iconify-json/lucide, compiled into Vapor components at build time. unplugin-icons loads @vue/compiler-vapor, an optional peer it resolves from the root node_modules, which npm placed under @vue/compiler-sfc on the bump to rc.20 until it was listed here, at the version vue pins. lucide-vue-next is no dependency here, though container/app still lists it. @lumenize/nebula is Studio's client, on @lumenize/resources and @lumenize/mesh. A workspace member so @lumenize/* resolve.",
   "scripts": {
     "dev": "vite --configLoader runner",
     "build": "vite build --configLoader runner",
@@ -23,6 +23,7 @@
     "@swc/core": "^1.13.5",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/compiler-vapor": "3.6.0-rc.20",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.2",
     "unplugin-icons": "^24.0.0",

@@ -9,10 +9,12 @@
  * The markers are property names only that renderer reads, which a minifier keeps. They were chosen
  * by building one small app twice on the pinned Vue, once with `createVaporApp` and Vapor-compiled
  * components and once with `createApp`, and keeping the names only the second bundle held. A vnode
- * carries `shapeFlag` and `patchFlag`, and a block carries `dynamicChildren`. Names a vnode's
- * reader shares with Vapor's, such as `onVnodeBeforeMount`, are in both bundles and are no marker.
+ * carries `shapeFlag` and `patchFlag`, and a block carries `dynamicChildren`. Re-derived on
+ * `3.6.0-rc.20`, where about a hundred names were in the second bundle alone, these three among
+ * them; the list keeps three that name the renderer's own structures rather than every name.
  * After a Vue bump, re-derive it the same way: build `apps/nebula-studio-ui` once as it is, and once
- * with `features.vapor` off and `createApp` in both mounts, and keep the names only the second holds.
+ * with `features.vapor` off, the icons compiled for `vue3`, and `createApp` in both mounts, and
+ * keep the names only the second holds.
  *
  * Run: `node scripts/check-vapor-dist.mjs <dist>` from `apps/nebula`; it exits non-zero, naming
  * each file and marker, when any `.js` under `<dist>` holds one. It takes any `dist/`, a generated

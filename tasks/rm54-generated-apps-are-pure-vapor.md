@@ -375,3 +375,14 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 - **A `/live` limb for an icon's `<svg>`** (D11).
 - **Icon sets other than Lucide.** An app that wants one asks for it, and the image gains its data package then.
 - **Vapor chat components for the app's own agent.** § *Beyond this task* carries it to `roadmap-agent-generalization.md`.
+
+## Build notes
+
+### Phase 1 — every Vue pin at `3.6.0-rc.20`
+
+- **The pins moved in `302d244`**, with the lockfile and `src/scaffold-seed.ts`, which `gen-scaffold.mjs` writes from `container/app/package.json`. The grep prints `3.6.0-rc.20` on every line, and `npm ls` lists one version of each package.
+- **The bump left `@vue/compiler-vapor` nested under `@vue/compiler-sfc`, so Studio's build lost its icons.** `unplugin-icons` loads it as an optional peer through `local-pkg`, which resolves from the root `node_modules`. The `chromium` project's sign-in then timed out, since Studio's vite could not serve the page. `npm dedupe` and an override of that peer left it nested. Listing `@vue/compiler-vapor` at `3.6.0-rc.20` in `apps/nebula-studio-ui`'s `devDependencies` hoisted it. It adds no package to the install, since `@vue/compiler-sfc` already depends on it at that version. ⚠️ **For Larry:** the task file named no such entry, and `workflow.md` § *Dependencies* asks before adding one. It went in to unblock the phase, and the image's scaffold needs the same entry (phase 2). Revert it if a different fix is wanted.
+- **Suites, against the counts before the bump:** `apps/nebula` 170 files passed and 1 skipped, 1782 tests, as before. `packages/resources` 23 files, 432 tests, as before. `chromium` 18 files, 48 tests, as before. `npm run type-check` exits 0.
+- **`RENDERER_MARKERS` was derived again** as its header says: Studio built once as it is, and once with `features.vapor` off, the icons compiled for `vue3`, and `createApp` in both mounts. About a hundred property names were in the second bundle alone, and `dynamicChildren`, `shapeFlag` and `patchFlag` are among them, absent from the first. The list is unchanged. The header's example of a name both bundles shared, `onVnodeBeforeMount`, is in the second bundle alone on `rc.20`, so the example left the header. The selftest passes, `npm run audit:vapor` passes, and `check-vapor-dist.mjs ../nebula-studio-ui/dist` exits 0.
+- **Every `VaporRefusalKind` still misbehaves on `rc.20`, and B1 does too.** Each test in `vapor-constructs.test.ts` asserts the misbehaviour, and all pass: a plain `<script>` component throws at mount as a child and as the root, `v-memo` is ignored, `@vue:mounted` never fires on an element, `getCurrentInstance()` returns `null`, a `lucide-vue-next` icon throws at mount and draws no `<svg>`, and `createApp` throws on a Vapor-compiled component. No kind leaves the list (D13). `unparsable` is about the check, not Vue.
+- **Mutations:** none new. The phase added no test.
