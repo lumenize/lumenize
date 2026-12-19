@@ -1,6 +1,6 @@
 # A generated app is a pure Vapor app
 
-**Status:** Pass 1, written 2026-12-06. It was revised on 2026-12-08 from [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) § *What the generated-app file takes*, once that file was built. It has no phases yet (Larry, 2026-12-06). [the-store-answers-in-values.md](archive/the-store-answers-in-values.md) was built between the two, on 2026-12-10. Pass 1 was checked against the code on 2026-12-17, while RM329 built, and RM329 landed on 2026-12-18, so Pass 2 is next. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
+**Status:** Pass 1, written 2026-12-06. It was revised on 2026-12-08 from [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) § *What the generated-app file takes*, once that file was built. It has no phases yet (Larry, 2026-12-06). [the-store-answers-in-values.md](archive/the-store-answers-in-values.md) was built between the two, on 2026-12-10. Pass 1 was checked against the code on 2026-12-17, while RM329 built, and RM329 landed on 2026-12-18, so Pass 2 is next. RM334 and RM23 landed on 2026-12-19, and Pass 1 was checked against both that day. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. Q3 and Q4 are open.
 
 ## Conventions
 
@@ -38,7 +38,7 @@ Items carry IDs, numbered in the order they were raised and never reused. D3 is 
 - **B4. The scaffold is an ordinary app.** `container/app/src/main.ts` calls `createApp`, the seed `App.vue` imports `House` from `lucide-vue-next`, and the image bakes that package in.
 - **B5. The type check compiles a component as an ordinary one.** `checkVueSfc` in `container/compiler/sfc-check.ts` calls `compileScript` and `compileTemplate` with no Vapor option. So it can pass a component the build then compiles differently.
 
-**Vue 3.6.0 has not shipped.** On 2026-12-06 npm's `latest` is a 3.5 release and its `rc` tag is a 3.6.0 release candidate. The repo pins `3.6.0-rc.18` in every workspace that uses Vue. On 2026-12-17 the `rc` tag is `3.6.0-rc.19`, one past the pin, and 3.6.0 has still not shipped. Whether the newer candidate fixes B1 or B2 is unmeasured.
+**Vue 3.6.0 has not shipped.** On 2026-12-06 npm's `latest` is a 3.5 release and its `rc` tag is a 3.6.0 release candidate. The repo pins `3.6.0-rc.18` in every workspace that uses Vue. On 2026-12-17 the `rc` tag is `3.6.0-rc.19`, one past the pin, and 3.6.0 has still not shipped. On 2026-12-19 it is `3.6.0-rc.20`, two past the pin. Whether a newer candidate fixes B1 or B2 is unmeasured.
 
 The design below runs in this order:
 
@@ -59,9 +59,12 @@ The design below runs in this order:
 ## Relationships
 
 - **After [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md)**, which moved Studio, the account's page and the login pages to Vapor first. That build moved the Vue pin, added the icon packages to the repo, and wrote the check of DI4 as a module with an audit over our own source. Its build notes' § *What the generated-app file takes* is what this file's phases are written from, and Pass 1 here is revised from it first.
-- **After [the-store-answers-in-values.md](archive/the-store-answers-in-values.md)**, which was built between the two Vapor files on 2026-12-10, where Larry placed it on 2026-12-07. It edited the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples first, so this build converts examples that are already final. Its seed installs an error handler that shows a toast, and this file's phases owe a criterion for it: under `createVaporApp`, a throw in a component's render still shows that toast. They owe a second for its `Modal` in `@lumenize/ui`, which each app compiles as it compiles its own components: under `createVaporApp`, Escape still closes it.
+- **After [the-store-answers-in-values.md](archive/the-store-answers-in-values.md)**, which was built between the two Vapor files on 2026-12-10, where Larry placed it on 2026-12-07. It edited the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples first, so this build converts examples that are already final. Its seed installs an error handler that shows a toast, and this file's phases owe a criterion for it: under `createVaporApp`, a throw in a component's render still shows that toast. They owe a second for its `Modal` in `@lumenize/ui`, which each app compiles as it compiles its own components: under `createVaporApp`, Escape still closes it. The `chromium` project already holds both at Vue's runtime. `vue-error-handler.test.ts` shows Vue hands an app's handler a throw in a Vapor render, and `modal.test.ts` closes `Modal` with Escape under `createVaporApp`. Neither goes through the scaffold's build, so Pass 2 says what each criterion still needs there.
 - **After the `computed()` fix of 2026-12-04**, commit `adb66fd`. A getter that switches ids subscribes the new id, and `apps/nebula/test/frontend/q-computed-switch.test.ts` holds each case on ordinary components in Node. This file runs them under Vapor in a browser (DI8).
-- **After RM329 and RM334, and before the wipe**, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)'s order since 2026-12-19. RM329's [a-tab-subscribes-in-batches.md](archive/a-tab-subscribes-in-batches.md), built 2026-12-18, touched none of this file's code. Both builds edit `coding-your-ui.md` and `api-reference.md`, so DI10's edits there are written against what RM329 left.
+- **After RM329 and RM334, and before the wipe**, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)'s order since 2026-12-19. RM329's [a-tab-subscribes-in-batches.md](archive/a-tab-subscribes-in-batches.md), built 2026-12-18, touched none of this file's code. RM334 was built on 2026-12-19, in commit `8bd0c9b`. All three builds edit `coding-your-ui.md` and `api-reference.md`, so DI10's edits there are written against what RM334 left. RM334's `raw-handle-release.test.ts` mounts its fixture as a Vapor component and again with `createApp`. Its header gives the second case's reason as how a generated app's components are compiled today, so this build drops the case or gives it another reason.
+- **After RM23**, built 2026-12-19 in commit `1180b2b`. The error handler `createLumenizeUi` sets now also writes the Error into the page's log, which code run by `run_in_tab` reads as `log`. The toast criterion above therefore checks the log too: a throw in a render under `createVaporApp` is an entry there. The log holds nothing for B1 or B2, since neither throws.
+- **Beside RM47**, which logs at error when a turn's last build had findings, so that the turn raises a Workers Issue. A build that DI4 refuses has to count there too (DI11).
+- **Before [anonymous-visitors-read-what-anyone-may.md](anonymous-visitors-read-what-anyone-may.md)**, row RM24, which Larry moved into pre-alpha on 2026-12-19. Neither needs the other's code. RM24 writes its sign-in into the docs DI10 edits, after this build has made them say Vapor.
 - **Beside [roadmap-backlog.md](roadmap-backlog.md), row RM331.** No check reads a generated app's `main.ts`, so the `createVaporApp` line DI1 writes there is checked only by a run: DI7's limbs and the criteria above.
 - **Before the first invite.** [roadmap-pre-alpha.md](roadmap-pre-alpha.md) carries this as row RM54, gated `deploy`.
 - **Before [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)'s first publish.** A published app is then a Vapor app from its first version.
@@ -81,7 +84,7 @@ Built already:
 - **`checkVueSfc` parses each `.vue` and holds its descriptor.** Since `949731a` its module declarations reference Vue's types, so a component that imports nothing from `vue` finds `defineProps`. *Adapted:* it compiles as the build does (DI5), and the same descriptor feeds the check of DI4.
 - **`TOOL_CONTRACT` in `codegen-loop.ts` says "Vue 3 single-file components under src/".** *Adapted:* it says Vapor (DI6).
 - **`first-app-built` builds a real app with the real model and loads it in Studio's preview.** `build-box` builds in the container with no model. *Adapted:* each gains a limb (DI7).
-- **The `chromium` test project runs the store in a real browser** (`apps/nebula/test/chromium/`). *Carried over:* DI8's cases join it.
+- **The `chromium` test project runs the store in a real browser** (`apps/nebula/test/chromium/`). It compiles each `.vue` under its `vapor/` folder as Vapor. Its tests already mount with `createVaporApp` for a store read's release, a raw handle's release, the error handler and `Modal`. *Carried over:* DI8's cases join it, with their fixtures under `vapor/`.
 - **Our own pages**, `apps/nebula-studio-ui/`, are converted by the file before this one, which leaves the Vue pin moved and the check's module in the repo even if its conversion stops (its DI3). *Carried over:* DI3 and DI4 reuse the icon packages and the module.
 - **Workspaces seeded before this lands hold the old scaffold.** Their next build fails at the bundle step, on the `lucide-vue-next` import the new image no longer has. *Left behind:* nobody has been invited, the harness seeds a fresh Workspace for each run, and production's are Larry's test data (C6).
 
@@ -131,7 +134,8 @@ Missing:
 - the reply the `build` tool hands the model, which prints type findings under their own heading (`codegen-loop.ts`);
 - the `build` tool's description, which lists the steps the model will read;
 - the loop's test of whether a build was clean, which decides whether the model is told to fix and build again;
-- the Galaxy's choice of what lands in `.dev` (D2).
+- the Galaxy's choice of what lands in `.dev` (D2);
+- the Galaxy's test of whether a turn ended badly, which RM47 adds and which reads the type findings alone.
 
 A type finding is cut to a length budget, and a long list is cut to a count with "more findings truncated". A refusal is never cut inside its message: *Write instead* and *Why* arrive together or the refusal is not listed, and the reply says how many were left out.
 
@@ -182,7 +186,8 @@ A type finding is cut to a length budget, and a long list is cut to a count with
 
 ## Open questions
 
-None.
+- **Q3. Does `AGENTS.md` name what DI4 refuses?** DI6 says it does, so the model meets each construct in its guidance before it meets it in a refusal. On 2026-12-18 Larry said the next guidance for generated apps belongs in the checker, not in prose: prose costs tokens on every round, and a refusal costs nothing until the model gets a line wrong. Recommended: DI6 keeps the icon import and the one line that says the app is a Vapor app, and DI4's refusals and DI12's page carry the rest.
+- **Q4. What is the job's new step called?** D2 makes a DI4 refusal a step of its own in the job's report, and DI11 lists each place that names a step by hand. Larry's direction of 2026-12-18 grows `vapor-check.ts` past Vapor, into checks of grants, performance and cost. A step named for Vapor is then renamed in each of those places.
 
 ## Decisions
 
