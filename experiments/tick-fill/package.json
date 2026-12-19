@@ -1,0 +1,10 @@
+{
+  "name": "experiment-tick-fill",
+  "private": true,
+  "type": "module",
+  "//": "What it costs to fill a chart's closed ticks from a host's history: one sweep, a seek per resource per tick, or a scan per tick. See RESULTS.md. Deploys with the wrangler another experiment installed, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../asof-index-cost/node_modules/.bin/wrangler deploy",
+    "types": "../asof-index-cost/node_modules/.bin/wrangler types"
+  }
+}

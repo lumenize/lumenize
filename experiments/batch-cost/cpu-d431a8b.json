@@ -1,0 +1,159 @@
+{
+  "commit": "d431a8b",
+  "startedAt": "2026-12-18T21:45:59.611Z",
+  "target": "https://platform.lumenize-test.dev",
+  "phases": [
+    {
+      "name": "bare",
+      "rate": 1,
+      "tabs": 0,
+      "commits": 120,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-18T21:47:01.001Z",
+      "end": "2026-12-18T21:49:01.003Z",
+      "writeMs": {
+        "median": 34,
+        "p95": 57
+      },
+      "hostCpuMs": 392.1,
+      "cpuMsPerCommit": 3.27,
+      "minutes": 3
+    },
+    {
+      "name": "1list-1",
+      "rate": 1,
+      "tabs": 50,
+      "commits": 120,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-18T21:50:00.999Z",
+      "end": "2026-12-18T21:52:00.999Z",
+      "writeMs": {
+        "median": 47,
+        "p95": 71
+      },
+      "hostCpuMs": 6221.5,
+      "cpuMsPerCommit": 51.85,
+      "minutes": 3
+    },
+    {
+      "name": "1list-5",
+      "rate": 5,
+      "tabs": 50,
+      "commits": 600,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-18T21:53:01.001Z",
+      "end": "2026-12-18T21:55:01.003Z",
+      "writeMs": {
+        "median": 44,
+        "p95": 60
+      },
+      "hostCpuMs": 31793,
+      "cpuMsPerCommit": 52.99,
+      "minutes": 3
+    },
+    {
+      "name": "1list-20",
+      "rate": 20,
+      "tabs": 50,
+      "commits": 2400,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-18T21:56:01.002Z",
+      "end": "2026-12-18T21:58:01.043Z",
+      "writeMs": {
+        "median": 90,
+        "p95": 195
+      },
+      "hostCpuMs": 71192.1,
+      "cpuMsPerCommit": 29.66,
+      "minutes": 3
+    },
+    {
+      "name": "20lists-1",
+      "rate": 1,
+      "tabs": 50,
+      "commits": 120,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-18T21:59:01.003Z",
+      "end": "2026-12-18T22:01:01.004Z",
+      "writeMs": {
+        "median": 49,
+        "p95": 77
+      },
+      "hostCpuMs": 13379.2,
+      "cpuMsPerCommit": 111.49,
+      "minutes": 3
+    },
+    {
+      "name": "20lists-5",
+      "rate": 5,
+      "tabs": 50,
+      "commits": 600,
+      "skipped": 0,
+      "caughtUp": true,
+      "start": "2026-12-18T22:02:01.001Z",
+      "end": "2026-12-18T22:04:01.002Z",
+      "writeMs": {
+        "median": 74,
+        "p95": 103
+      },
+      "hostCpuMs": 63317.4,
+      "cpuMsPerCommit": 105.53,
+      "minutes": 3
+    },
+    {
+      "name": "20lists-20",
+      "rate": 20,
+      "tabs": 50,
+      "commits": 2380,
+      "skipped": 20,
+      "caughtUp": true,
+      "start": "2026-12-18T22:05:01.000Z",
+      "end": "2026-12-18T22:07:01.053Z",
+      "writeMs": {
+        "median": 393,
+        "p95": 848
+      },
+      "hostCpuMs": 92973.6,
+      "cpuMsPerCommit": 39.06,
+      "minutes": 3
+    },
+    {
+      "name": "idle-after",
+      "start": "2026-12-18T22:08:01.003Z"
+    }
+  ],
+  "galaxy": "kept-v5-0.app",
+  "host": {
+    "objectId": "8d6a5c00f968dbf0f828515e8c66ce68ef65a304f2acda7ef55071f1547642ec",
+    "minutes": {
+      "2026-12-18T21:47:00.000Z": 113054,
+      "2026-12-18T21:48:00.000Z": 98587,
+      "2026-12-18T21:49:00.000Z": 180425,
+      "2026-12-18T21:50:00.000Z": 3193520,
+      "2026-12-18T21:51:00.000Z": 3027963,
+      "2026-12-18T21:52:00.000Z": 0,
+      "2026-12-18T21:53:00.000Z": 16863373,
+      "2026-12-18T21:54:00.000Z": 14929637,
+      "2026-12-18T21:55:00.000Z": 0,
+      "2026-12-18T21:56:00.000Z": 35735812,
+      "2026-12-18T21:57:00.000Z": 35121280,
+      "2026-12-18T21:58:00.000Z": 335013,
+      "2026-12-18T21:59:00.000Z": 6938118,
+      "2026-12-18T22:00:00.000Z": 6441084,
+      "2026-12-18T22:01:00.000Z": 0,
+      "2026-12-18T22:02:00.000Z": 32425659,
+      "2026-12-18T22:03:00.000Z": 30891746,
+      "2026-12-18T22:04:00.000Z": 0,
+      "2026-12-18T22:05:00.000Z": 46591416,
+      "2026-12-18T22:06:00.000Z": 46382208,
+      "2026-12-18T22:07:00.000Z": 0,
+      "2026-12-18T22:08:00.000Z": 12213
+    }
+  },
+  "joinedAt": "2026-12-18T22:11:31.687Z"
+}

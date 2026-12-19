@@ -1,31 +1,36 @@
 /**
- * Star subscribe machinery — Phase 5.3.1
+ * A Client's subscribe to one resource on a Star, which its batch carries: the first answer, the
+ * Star's resource row, and each refusal.
  *
- * Tests `@mesh() subscribe()` on Star, the Subscriptions class's idempotent
- * row insertion, and error-as-data delivery through `handleResourceUpdate`.
- * Fanout on mutation (Phase 5.3.2) is NOT covered here.
+ * A subscriber who cannot read the resource is answered `{ deniedNodes: [nodeId] }`, the node and
+ * nothing more (ADR-008), which the Client turns into `PermissionDeniedError` (ADR-026). A batch
+ * names no type, so a wrong type is refused by the Client once it holds the snapshot, and the
+ * batch it then sends drops the row. A denial writes no row. A subscribe to an id nothing holds
+ * yet answers `null` and keeps its row, so the create that makes it reaches this tab
+ * (`star-fanout.test.ts`). The denial's exact answer is read from a raw batch call, since the
+ * Client keeps only the node.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { generateUuid } from '@lumenize/auth';
-import { ROOT_NODE_ID } from '@lumenize/nebula';
-import type { Snapshot, TransactionResult, SubscriberRow } from '@lumenize/nebula';
-import { createAuthenticatedClient, browserLogin, createSubject } from '../../test-helpers';
+import { ROOT_NODE_ID } from '@lumenize/resources';
+import type { Snapshot, TransactionResult, SubscriberRow, SyncPage } from '@lumenize/resources';
+import { adminClientAt, createInvitedClient, foundAndLogin, createSubject, ownerOf, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
+import type { StarTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
 const TEST_TYPES = `interface TestResource { title: string; }`;
 
 function uniqueStar(): string {
-  return `acme-${generateUuid().slice(0, 8)}.app.tenant-a`;
+  return `acme-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
 }
 
 async function adminClient(star: string) {
   const browser = new Browser();
-  const result = await createAuthenticatedClient(NebulaClientTest, browser, star, star, 'admin@example.com');
+  const result = await adminClientAt(NebulaClientTest, browser, star, star, 'admin@example.com');
 
   const galaxyName = star.split('.').slice(0, 2).join('.');
-  result.client.callStarApplyOntology(star, {
+  result.client.callStarInstallOntology(star, {
     version: ONTOLOGY_VERSION,
     types: TEST_TYPES,
   });
@@ -36,10 +41,10 @@ async function adminClient(star: string) {
 
 async function userClient(star: string, adminToken: string, email = 'user@example.com') {
   const adminBrowser = new Browser();
-  const { accessToken } = await browserLogin(adminBrowser, star, 'admin@example.com', star);
+  const { accessToken } = await foundAndLogin(adminBrowser, star, ownerOf('admin@example.com'));
   const userBrowser = new Browser();
   await createSubject(adminBrowser, star, accessToken, email);
-  return createAuthenticatedClient(NebulaClientTest, userBrowser, star, star, email);
+  return createInvitedClient(NebulaClientTest, userBrowser, star, star, email);
 }
 
 async function waitForResult(client: NebulaClientTest) {
@@ -54,13 +59,14 @@ async function waitForSuccess(client: NebulaClientTest) {
   return client.lastResult;
 }
 
-async function waitForError(client: NebulaClientTest) {
-  await waitForResult(client);
-  expect(client.lastError).toBeDefined();
-  return client.lastError!;
+/** The client's resource rows at the Star, as `[resourceId, clientAddress]`. */
+async function rowsOf(client: NebulaClientTest, star: string, inspector = client) {
+  inspector.callStarInspectSubscribers(star);
+  const rows = await waitForSuccess(inspector) as SubscriberRow[];
+  return rows.filter((r) => r.clientAddress === addressOfClient(client)).map((r) => [r.resourceId, r.clientAddress]);
 }
 
-// Helper: create a resource at the root node and return its eTag.
+// Helper: create a resource at the root node and return its version.
 async function createResource(
   client: NebulaClientTest,
   star: string,
@@ -73,144 +79,127 @@ async function createResource(
   });
   const result = await waitForSuccess(client) as TransactionResult;
   if (!result.ok) throw new Error('Expected create ok');
-  return result.eTags[resourceId];
+  return result.validFrom;
 }
 
 describe('star-subscribe', () => {
-
-  it('subscribe to existing resource delivers initial snapshot via handleResourceUpdate', async () => {
+  it('a subscribe to an existing resource resolves with its snapshot', async () => {
     const star = uniqueStar();
     const { client } = await adminClient(star);
-    const resourceId = generateUuid();
-    const eTag = await createResource(client, star, resourceId, 'Hello');
+    const resourceId = crypto.randomUUID();
+    const version = await createResource(client, star, resourceId, 'Hello');
 
-    client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
-    await waitForResult(client);
-
-    expect(client.lastError).toBeUndefined();
-    expect(client.lastResourceUpdate).toBeDefined();
-    expect(client.lastResourceUpdate!.resourceType).toBe('TestResource');
-    expect(client.lastResourceUpdate!.resourceId).toBe(resourceId);
-    const snap = client.lastResourceUpdate!.snapshot as Snapshot;
+    using sub = client.resources.subscribe('TestResource', resourceId);
+    const snap = await sub.snapshot as Snapshot;
     expect(snap.value.title).toBe('Hello');
-    expect(snap.meta.eTag).toBe(eTag);
+    expect(snap.meta.validFrom).toBe(version);
     expect(snap.meta.typeName).toBe('TestResource');
     expect(snap.meta.deleted).toBe(false);
+    expect(await rowsOf(client, star)).toEqual([[resourceId, addressOfClient(client)]]);
 
     client[Symbol.dispose]();
   });
 
-  it('subscribe to non-existent resource returns error', async () => {
+  // MUTATION: write no row for an id the batch finds nothing for → no row.
+  it('a subscribe to an id nothing holds answers null and keeps the row', async () => {
     const star = uniqueStar();
     const { client } = await adminClient(star);
-    const missingId = generateUuid();
+    const missingId = crypto.randomUUID();
 
-    client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', missingId);
-    const err = await waitForError(client);
-    expect(err).toContain('not found');
-    expect(err).toContain('subscribe before create');
+    using sub = client.resources.subscribe('TestResource', missingId);
+    expect(await sub.snapshot).toBeNull();
+
+    // The row stays, so the create that makes the id reaches this client.
+    expect(await rowsOf(client, star)).toEqual([[missingId, addressOfClient(client)]]);
 
     client[Symbol.dispose]();
   });
 
-  it('subscribe with stale ontology version returns mismatch error', async () => {
+  it('a subscribe on a stale ontology version is refused as stale', async () => {
     const star = uniqueStar();
     const { client } = await adminClient(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(client, star, resourceId);
 
-    // Register a newer ontology version on Galaxy so v1 becomes stale
-    const galaxyName = star.split('.').slice(0, 2).join('.');
-    client.callStarApplyOntology(star, {
-      version: 'v2',
-      types: TEST_TYPES,
-    });
+    // Install v2, then have the Star learn it with a v2 read, so the client's v1 is stale there.
+    client.callStarInstallOntology(star, { version: 'v2', types: TEST_TYPES });
+    await waitForResult(client);
+    client.callStarRead(star, 'v2', resourceId);
     await waitForResult(client);
 
-    // Force Star to pick up v2 by issuing any v2 operation first (mutates Star's cache)
-    // — then subscribe with the now-stale v1
-    client.callStarRead(star, 'v2', resourceId);
-    await waitForResult(client); // result irrelevant; we just need Star to learn v2
-
-    client.callStarSubscribe(star, ONTOLOGY_VERSION /* 'v1' */, 'TestResource', resourceId);
-    const err = await waitForError(client);
-    expect(err).toContain('Ontology version mismatch');
+    using sub = client.resources.subscribe('TestResource', resourceId);
+    await expect(sub.snapshot).rejects.toThrow('Ontology version mismatch');
+    expect(await rowsOf(client, star)).toEqual([]);
 
     client[Symbol.dispose]();
   });
 
-  it('subscribe without read permission returns permission error', async () => {
+  it('a subscriber without read is answered exactly the node it cannot read, and writes no row', async () => {
     const star = uniqueStar();
     const { client: admin, accessToken } = await adminClient(star);
 
     // Admin creates a private node + resource there
-    admin.callStarCreateNode(star, ROOT_NODE_ID, 'private', 'Private');
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
     await waitForResult(admin);
-    const nodeId = admin.lastResult as number;
-
-    const resourceId = generateUuid();
+    const nodeId = admin.lastResult as string;
+    const resourceId = crypto.randomUUID();
     await createResource(admin, star, resourceId, 'Secret', nodeId);
 
     // Non-admin user with no permission
     const { client: user } = await userClient(star, accessToken);
 
-    user.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
-    const err = await waitForError(user);
-    expect(err).toContain('read permission required');
+    // The page's whole entry, exactly: the node and nothing from the snapshot. Mutations: answer
+    // the denial as a refusal, or attach the snapshot to it → red.
+    const page = await user.lmz.callAsync('STAR', star,
+      user.ctn<StarTest>().resources.sync(ONTOLOGY_VERSION, { subscriptions: [{ resourceId }] })) as SyncPage;
+    expect(page.resources[resourceId]).toEqual({ deniedNodes: [nodeId] });
+
+    using sub = user.resources.subscribe('TestResource', resourceId);
+    await expect(sub.snapshot).rejects.toMatchObject({ name: 'PermissionDeniedError', nodeId });
+
+    // …and holds no row. Mutation: write the row before the permission verdict → red.
+    expect(await rowsOf(user, star, admin)).toEqual([]);
 
     admin[Symbol.dispose]();
     user[Symbol.dispose]();
   });
 
-  it('re-subscribe is idempotent: single row, fresh initial push each call', async () => {
+  it('a no-read subscriber that names the wrong type learns only the node, and writes no row', async () => {
     const star = uniqueStar();
-    const { client } = await adminClient(star);
-    const resourceId = generateUuid();
-    await createResource(client, star, resourceId);
+    const { client: admin, accessToken } = await adminClient(star);
+    admin.callStarEnsureNode(star, ROOT_NODE_ID, 'private', 'Private');
+    await waitForResult(admin);
+    const nodeId = admin.lastResult as string;
+    const resourceId = crypto.randomUUID();
+    await createResource(admin, star, resourceId, 'Secret', nodeId);
+    const { client: user } = await userClient(star, accessToken);
 
-    // First subscribe
-    client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
-    await waitForResult(client);
-    expect(client.lastResourceUpdate).toBeDefined();
-    expect(client.resourceUpdateCount).toBe(1);
+    using sub = user.resources.subscribe('WrongType', resourceId);
+    // A batch names no type, and the Client checks the type only on a snapshot it was sent, so
+    // the denial names the node and nothing of the real type. Mutation: refuse a denied caller's
+    // wrong type naming the stored one → the message names TestResource → red.
+    const err = await sub.snapshot.then(() => undefined, (e: Error & { nodeId?: string }) => e);
+    expect([err?.name, err?.nodeId]).toEqual(['PermissionDeniedError', nodeId]);
+    expect(err?.message).not.toContain('TestResource');
+    expect(await rowsOf(user, star, admin)).toEqual([]);
 
-    // Second subscribe (same clientId, rt, rid)
-    client.callStarSubscribe(star, ONTOLOGY_VERSION, 'TestResource', resourceId);
-    await waitForResult(client);
-    expect(client.lastResourceUpdate).toBeDefined();
-    // resetResults() inside callStarSubscribe zeroes the counter, so each subscribe
-    // surfaces exactly one initial push — assert on the rebuilt counter
-    expect(client.resourceUpdateCount).toBe(1);
-
-    // Inspect the table: single row, not two
-    client.callStarInspectSubscribers(star);
-    const rows = await waitForSuccess(client) as SubscriberRow[];
-    expect(rows).toHaveLength(1);
-    expect(rows[0].resourceId).toBe(resourceId);
-    expect(rows[0].sub).toBeDefined();
-    expect(rows[0].clientId).toBeDefined();
-    expect(rows[0].subscriberBinding).toBe('NEBULA_CLIENT_GATEWAY');
-    expect(rows[0].subscribedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-
-    client[Symbol.dispose]();
+    admin[Symbol.dispose]();
+    user[Symbol.dispose]();
   });
 
-  it('subscribe with mismatched resourceType returns type-mismatch error', async () => {
+  // MUTATION: owe no batch after the Client refuses the type → the row stays → red.
+  it('a subscribe naming the wrong type is refused naming both types, and the next batch drops its row', async () => {
     const star = uniqueStar();
     const { client } = await adminClient(star);
-    const resourceId = generateUuid();
+    const resourceId = crypto.randomUUID();
     await createResource(client, star, resourceId);
 
-    client.callStarSubscribe(star, ONTOLOGY_VERSION, 'WrongType', resourceId);
-    const err = await waitForError(client);
-    expect(err).toContain('type mismatch');
-    expect(err).toContain('TestResource');
-    expect(err).toContain('WrongType');
+    using sub = client.resources.subscribe('WrongType', resourceId);
+    await expect(sub.snapshot).rejects.toThrow(`Resource type mismatch: '${resourceId}' is type 'TestResource', requested 'WrongType'`);
 
-    // No subscriber row should have been written
-    client.callStarInspectSubscribers(star);
-    const rows = await waitForSuccess(client) as SubscriberRow[];
-    expect(rows).toHaveLength(0);
+    // The batch that answered wrote the row, since it names no type; the batch the refusal owes
+    // names the resource no more.
+    await vi.waitFor(async () => expect(await rowsOf(client, star)).toEqual([]));
 
     client[Symbol.dispose]();
   });

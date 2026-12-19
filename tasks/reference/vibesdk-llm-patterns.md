@@ -1,6 +1,6 @@
 # vibesdk — LLM-orchestration patterns (mined for Nebula's codegen engine)
 
-**What this is.** Patterns mined from [`cloudflare/vibesdk`](https://github.com/cloudflare/vibesdk) (MIT, ~a year of production iteration), shallow-cloned 2026-06-22. The output of the **vibesdk study** codegen-engine work item (design ref [`nebula-agentic-engine-design.md`](nebula-agentic-engine-design.md); sequenced in [`../nebula-pre-alpha.md`](../nebula-pre-alpha.md)). **Filter applied:** *talking-to-LLMs* patterns only — NOT what-code-to-generate, NOT vibesdk's sandbox/dev-loop/backend (we have `nebula-dev-flows.md`). Code refs are `path:line` into the repo. vibesdk uses the **Vercel AI SDK / OpenAI SDK over AI Gateway**; Nebula uses the **Workers AI binding** (`env.AI.run`) directly — so "adopt" usually means *port the idea*, not the transport. MIT — excerpts fine; any copied code follows `ATTRIBUTIONS.md` + the <1000-SLOC rule.
+**What this is.** Patterns mined from [`cloudflare/vibesdk`](https://github.com/cloudflare/vibesdk) (MIT, ~a year of production iteration), shallow-cloned 2026-06-22. The output of the **vibesdk study** codegen-engine work item (design ref [`agentic-engine-design.md`](agentic-engine-design.md); sequenced in [`../roadmap-pre-alpha.md`](../roadmap-pre-alpha.md)). **Filter applied:** *talking-to-LLMs* patterns only — NOT what-code-to-generate, NOT vibesdk's sandbox/dev-loop/backend (we have `dev-flows.md`). Code refs are `path:line` into the repo. vibesdk uses the **Vercel AI SDK / OpenAI SDK over AI Gateway**; Nebula uses the **Workers AI binding** (`env.AI.run`) directly — so "adopt" usually means *port the idea*, not the transport. MIT — excerpts fine; any copied code follows `ATTRIBUTIONS.md` + the <1000-SLOC rule.
 
 > **Reproduce:** `git clone --depth 1 https://github.com/cloudflare/vibesdk /tmp/vibesdk`. Line numbers are from the 2026-06-22 HEAD; treat as approximate if the repo has moved.
 
@@ -17,7 +17,7 @@ For the **self-correcting codegen loop** (the next roadmap item) and the future 
 5. **Composable system prompt; live state in the *user* layer.** Base role + modular instruction bundles in the system message (stable); inject files/errors/state in the user message. For us: **pin the ontology `.d.ts` in a stable system block**; keep the codegen prompt separate from the in-app-chat prompt.
 6. **Bounded state machine** (the **outer/macro** loop — vibesdk's `phasic` behavior, distinct from #1's inner tool-loop bound). Decompose into phases with a `MAX_PHASES` cap + per-phase completion signal + errors fed back to the planner. Maps cleanly onto mesh continuations / DO states. A *later/optional* adoption — only when one generation needs splitting into phases.
 7. **Token efficiency for in-app chat:** LLM-powered conversation **compactification** (summarize older turns past a 40-turn / ~100k-token threshold, keep the last 10) — but **pin the ontology outside the windowed history** (it's schema, not conversation).
-8. **AI-Gateway metadata tags** (`cf-aig-metadata`) for per-call cost attribution → directly feeds `nebula-tenant-ai-billing.md`.
+8. **AI-Gateway metadata tags** (`cf-aig-metadata`) for per-call cost attribution → directly feeds `tenant-ai-billing.md`.
 
 ---
 
@@ -55,7 +55,7 @@ Two adaptation axes per pattern: **Think?** (does it pull in `@cloudflare/think`
 
 **Pattern.** Composable, template-based assembly: a base system prompt + reusable instruction *bundles* (`UI_NON_NEGOTIABLES_V3`, `COMMON_PITFALLS`, `COMMON_DEP_DOCUMENTATION`) + `{{variable}}` injection that's **sanitized against prompt injection**. Code-gen ops use a **three-layer message stack**: system (base + blueprint) → user (serialized project context: file tree, phase history, command history) → assistant ack. Live state lives in the *user* layer so the system prompt stays stable/reusable. The conversational agent has its own large static persona prompt, isolated from codegen.
 - **Ref:** `worker/agents/prompts.ts:16–43` (`replaceTemplateVariables` + `sanitizeUserQueryForPrompt`), `:886–933` (`generalSystemPromptBuilder`); `worker/agents/operations/common.ts:17–44` (the three-layer stack); `worker/agents/operations/UserConversationProcessor.ts:74–285` (isolated chat persona).
-- **For Nebula:** Adopt composable bundles + the system/user split. **Pin the current ontology `.d.ts` + Nebula API surface as a stable system block** (it's the spec); inject files/errors/turn state in the user layer. **Separate** the in-app-chat prompt from the codegen prompt — don't mix a conversational persona with the architect/generation rules. The injection-sanitization step matters once user-developer vision docs feed the prompt (ties to the parked `nebula-skills.md`).
+- **For Nebula:** Adopt composable bundles + the system/user split. **Pin the current ontology `.d.ts` + Nebula API surface as a stable system block** (it's the spec); inject files/errors/turn state in the user layer. **Separate** the in-app-chat prompt from the codegen prompt — don't mix a conversational persona with the architect/generation rules. The injection-sanitization step matters once user-developer vision docs feed the prompt (ties to the parked `skills.md`).
 
 ## 3. Tool definitions & the tool-calling loop
 
@@ -85,7 +85,7 @@ Two adaptation axes per pattern: **Think?** (does it pull in `@cloudflare/think`
 
 **Pattern.** All inference routes through a resolved gateway URL (user BYOK → runtime override → platform env → CF binding) with a **`cf-aig-metadata`** JSON header tagging each request `{ chatId, userId, schemaName, actionKey }` for per-request analytics. Token accounting (cached vs uncached) comes back via the Analytics GraphQL API → a cache-hit-rate dashboard.
 - **Ref:** `worker/agents/inferutils/core.ts:255–304` (`buildGatewayUrl`), `:872–878` (metadata header); `worker/services/analytics/AiGatewayAnalyticsService.ts:265–321` (token/cache analytics).
-- **For Nebula:** The **metadata-tag pattern feeds `nebula-tenant-ai-billing.md`** directly — tag Workers AI / AI-Gateway calls with `{ instance, userId, op }` for per-tenant cost attribution. The gateway URL-resolution chain is vibesdk-specific (we call `env.AI.run`); if we later front Workers AI with AI Gateway (for caching/multi-region), the metadata + analytics pattern transfers.
+- **For Nebula:** The **metadata-tag pattern feeds `tenant-ai-billing.md`** directly — tag Workers AI / AI-Gateway calls with `{ instance, userId, op }` for per-tenant cost attribution. The gateway URL-resolution chain is vibesdk-specific (we call `env.AI.run`); if we later front Workers AI with AI Gateway (for caching/multi-region), the metadata + analytics pattern transfers.
 
 ## 8. Structured output & validation
 
@@ -114,7 +114,7 @@ Two adaptation axes per pattern: **Think?** (does it pull in `@cloudflare/think`
 
 - **`@cloudflare/think` is one pluggable *behavior*, not the foundation — grep-verified 2026-06-22.** vibesdk selects a `behaviorType` at runtime among **four interchangeable behaviors** (`base`/`phasic`/`agentic`/`think` — `worker/agents/core/behaviors/`, chosen in `codingAgent.ts:194–206`). Only `behaviors/think.ts` + `worker/agents/think/*` + `space-workspace-ops.ts` import `@cloudflare/think@0.8.6`. **The entire shared orchestration stack is Think-free** — `inferutils/core.ts` (streaming, abort, the tool-calling loop, completion-detection, AI-Gateway, token-efficiency), `inferutils/config.ts` (model routing), `tools/*`, `prompts.ts` + `operations/*`, `schemas.ts` + `output-formats/*`, `conversationCompactifier.ts` all have **zero** Think imports. So **~none of §1–§9 comes from Think**: each is either that shared infrastructure or the **`phasic`** behavior (§4), the Think-free sibling of the `think` behavior. **Our 'no Think' decision costs us nothing here** — the patterns port cleanly; we'd simply pick a non-`think` behavior. (vibesdk keeps Think as a *peer* option, not a deprecation.)
 - **Vercel/OpenAI SDK over AI Gateway** — our transport is the Workers AI binding; port ideas, not the SDK wiring.
-- **Their sandbox/dev-loop/deploy** (containers, preview, git) — out of scope; we have `nebula-dev-flows.md`.
+- **Their sandbox/dev-loop/deploy** (containers, preview, git) — out of scope; we have `dev-flows.md`.
 - **Codemode** — vibesdk doesn't lean on it; our rejection (ADR-002) stands. When we want sandboxed dynamic execution it's the mesh full-type bridge, not codemode's JSON.
 
 A reader can now design DevStudio's self-correcting loop + the in-app chat prompts/tools without re-reading vibesdk.

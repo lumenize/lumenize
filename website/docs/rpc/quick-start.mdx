@@ -1,29 +1,14 @@
 ---
-
-generated_by: doc-testing
-
+frozen: 2026-12-07
 ---
 
 
 
 # Quick Start
 
-<details>
-<summary><strong>📘 Doc-testing</strong> – Why do these examples look like tests?</summary>
-
-This documentation uses **testable code examples** to ensure accuracy and reliability:
-
-- **Guaranteed accuracy**: All examples are real, working code that runs against the actual package(s)
-- **Guaranteed latest comparisons**: Further, our release script won't allow us to release a new
-  version of Lumenize, without prompting us to update any doc-tested comparison package 
-  (e.g. Cap'n Web)
-- **Always up-to-date**: When a package changes, the tests fail and the docs must be updated
-- **Copy-paste confidence**: What you see is what works - no outdated or broken examples
-- **Real-world patterns**: Tests show complete, runnable scenarios, not just snippets
-
-Ignore the test boilerplate (`it()`, `describe()`, etc.) - focus on the code inside.
-
-</details>
+:::note
+The examples on this page are frozen as of 2026-12-07. They were generated from tests that no longer run, so they may lag the current release.
+:::
 
 Here's what minimal use of Lumenize RPC looks like.
 
@@ -49,9 +34,7 @@ import { getWebSocketShim } from '@lumenize/testing';
 
 ## Version(s)
 
-This test asserts the installed version(s) and our release script warns if we 
-aren't using the latest version published to npm, so this living documentation 
-should always be up to date.
+The examples were last tested against these versions:
 
 
 
@@ -59,7 +42,7 @@ should always be up to date.
 ```typescript test
 import lumenizeRpcPackage from '../../../../packages/rpc/package.json';
 it('detects package version', () => {
-  expect(lumenizeRpcPackage.version).toBe('0.24.0');
+  expect(lumenizeRpcPackage.version).toBe('0.26.0');
 });
 ```
 
@@ -242,7 +225,7 @@ First let's install some tools
 ```bash npm2yarn
 npm install --save-dev vitest@3.2
 npm install --save-dev @vitest/coverage-istanbul@3.2
-npm install --save-dev @cloudflare/vitest-pool-workers
+npm install --save-dev @cloudflare/vitest-plugin
 npm install --save-dev @lumenize/rpc
 npm install --save-dev @lumenize/routing
 ```
@@ -297,7 +280,7 @@ Your `wrangler` config should look something like this:
 {
   "name": "rpc-counter",
   "main": "src/index.ts",
-  "compatibility_date": "2026-03-12",
+  "compatibility_date": "2026-10-01",
   "durable_objects": {
     "bindings": [
       {
@@ -306,12 +289,9 @@ Your `wrangler` config should look something like this:
       }
     ]
   },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["Counter"]
-    }
-  ]
+  "exports": {
+    "Counter": { "type": "durable-object", "storage": "sqlite" }
+  }
 }
 
 ```
@@ -322,7 +302,7 @@ Then add to your `vite` config, if applicable, or create a `vitest` config that
 looks something like this:
 
 ```javascript vitest.config.js
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 
 import { defineConfig } from "vitest/config";
 

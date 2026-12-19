@@ -1,0 +1,86 @@
+/**
+ * What the pages a scenario opened said that the scenario did not declare. Every browser a
+ * scenario drives comes from `launchChromium`, which hands each context it makes to
+ * {@link hearContext}, so the check hears every page in every context, a frame's included. Two
+ * kinds of line count:
+ *
+ * - **A page error:** a throw no handler caught (`weberror`), or a console line starting
+ *   `[lumenize] uncaught`, which `@lumenize/ui`'s Vue error handler writes. A console line for a
+ *   401 or a 404 is neither.
+ * - **A platform toast:** a console line starting `[lumenize] toast`, which `addPlatformToast`
+ *   writes for each toast it adds. An app's own toasts write nothing.
+ *
+ * A scenario exports what it causes on purpose, `expectedPageErrors` and `expectedToasts`, and
+ * `drive.ts` runs {@link pageCheck} once it ends, so no scenario calls it. A line no pattern
+ * matches fails the scenario, and so does a pattern no line matched, so a declaration cannot
+ * outlive its cause. `HARNESS_PAGE_CHECK=record` prints the findings and fails nothing, for one
+ * scenario at a time: a sweep refuses it.
+ */
+import type { Browser, BrowserContext } from 'playwright';
+
+/** What the pages said, in arrival order. */
+export interface PageCapture {
+  errors: string[];
+  /** Each toast's message, without the line's prefix. */
+  toasts: string[];
+}
+
+/** What a scenario declares it causes on purpose. A pattern with the `g` flag is refused. */
+export interface PageExpectations {
+  expectedPageErrors?: RegExp[];
+  expectedToasts?: RegExp[];
+}
+
+/** The capture of the one scenario this process runs. */
+export const pageCapture: PageCapture = { errors: [], toasts: [] };
+
+const UNCAUGHT = '[lumenize] uncaught';
+const TOAST = '[lumenize] toast ';
+const heard = new WeakSet<BrowserContext>();
+
+/** Hear `context`'s pages into `capture`. Hearing one context twice adds nothing. */
+export function hearContext(context: BrowserContext, capture: PageCapture = pageCapture): void {
+  if (heard.has(context)) return;
+  heard.add(context);
+  context.on('weberror', (e) => capture.errors.push(`pageerror: ${e.error().message}`));
+  context.on('console', (m) => {
+    const text = m.text();
+    if (text.startsWith(UNCAUGHT)) capture.errors.push(text);
+    else if (text.startsWith(TOAST)) capture.toasts.push(text.slice(TOAST.length));
+  });
+}
+
+/**
+ * Make every context `browser` opens heard. `Browser.newPage` opens its page's context through
+ * `this.newContext`, so this one wrapper covers both.
+ */
+export function hearBrowser(browser: Browser, capture: PageCapture = pageCapture): Browser {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...args: Parameters<Browser['newContext']>) => {
+    const context = await newContext(...args);
+    hearContext(context, capture);
+    return context;
+  };
+  return browser;
+}
+
+/**
+ * One sentence per line no pattern declared, and per declared pattern no line matched; empty when
+ * the capture holds exactly what the scenario declared.
+ */
+export function pageCheck(capture: PageCapture, expected: PageExpectations): string[] {
+  const findings: string[] = [];
+  const judge = (kind: string, lines: string[], patterns: RegExp[] = []) => {
+    for (const p of patterns) if (p.global) throw new Error(`a declared ${kind} pattern carries the g flag, which makes test() stateful: ${p}`);
+    const matched = new Set<RegExp>();
+    for (const line of lines) {
+      const p = patterns.find((q) => q.test(line));
+      if (p) matched.add(p);
+      else findings.push(`an undeclared ${kind}: ${line.length > 300 ? `${line.slice(0, 300)}…` : line}`);
+    }
+    for (const p of patterns) if (!matched.has(p)) findings.push(`a declared ${kind} never arrived: ${p}`);
+  };
+  judge('page error', capture.errors, expected.expectedPageErrors);
+  judge('toast', capture.toasts, expected.expectedToasts);
+  return findings;
+}

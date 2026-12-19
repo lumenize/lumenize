@@ -1,6 +1,6 @@
 # Interim dev-loop — RESULTS
 
-Proves the interim (pre-Artifacts) Studio dev-loop end-to-end and nails the API method names that [`tasks/nebula-dev-flows.md`](../../tasks/nebula-dev-flows.md) references.
+Proves the interim (pre-Artifacts) Studio dev-loop end-to-end and nails the API method names that [`tasks/dev-flows.md`](../../tasks/reference/dev-flows.md) references.
 
 > **Naming note (2026-06-19):** the canonical model since flipped the shell sync from `pull()`/`getSourceTree` to **push** — DevStudio→container `applyChanges` — because Artifacts is optional/maybe-never and push is simpler (one mesh call). This experiment used `pull()`/`getSourceTree` (it proved the *harder* fetch-back direction); push is the **same mesh mechanism**, simpler, so the transport proof here still holds — only the names differ.
 
