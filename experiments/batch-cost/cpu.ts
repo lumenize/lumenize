@@ -65,7 +65,9 @@ const stack: DevStack = {
 const commit = execSync('git rev-parse --short HEAD').toString().trim();
 const results: { commit: string; startedAt: string; target: string; galaxy?: string; phases: unknown[] } =
   { commit, startedAt: new Date().toISOString(), target, phases: [] };
-const out = `experiments/batch-cost/cpu-${commit}.json`;
+/** `BATCH_CPU_ONLY=1list-5,20lists-5` runs only the phases it names, as load for a CPU profile. */
+const only = process.env.BATCH_CPU_ONLY?.split(',');
+const out = `experiments/batch-cost/cpu-${commit}${only ? '-profiled' : ''}.json`;
 const save = () => writeFileSync(out, `${JSON.stringify(results, null, 2)}\n`);
 
 const app = await scenarioApp(stack, 'bcpu', readDevVar('TEST_TOKEN'));
@@ -119,8 +121,10 @@ try {
    * a slow host lowers the rate rather than drawing conflicts; the phase records the commits made.
    */
   async function phase(name: string, rate: number, tabs: Array<ReturnType<typeof tab>>) {
+    if (only && !only.includes(name)) return;
     await toNextMinute();
     const start = Date.now();
+    console.error(`[batch-cpu] phase ${name} started`);
     const inFlight = new Set<string>();
     const latencies: number[] = [];
     let commits = 0, skipped = 0, k = 0;

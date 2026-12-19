@@ -96,5 +96,32 @@ Every phase on both commits ended with every tab showing each Chat's last title.
 **Caveats.**
 
 - **One run of each, from one machine.** The two runs used different kept apps, each reset to a fresh claim by its lease.
-- **The test target logs with broad `DEBUG`,** as production does in pre-alpha. A batch logs more lines than a push did, so part of the difference may be logging. No CPU profile was taken, so how the 0.9 ms of a batch divides is not measured.
+- **The test target logs with broad `DEBUG`,** as production does in pre-alpha. A batch logs more lines than a push did, so part of the difference is logging. § *Where a batch's CPU goes* has the share.
 - **The 20-list phases at 20 commits a second skipped a few writes** whose Chat's last write was still unanswered: 0 before and 20 after.
+
+## Where a batch's CPU goes
+
+On 2026-12-19 the host was profiled under two of the phases above, on `d431a8b`: 50 tabs at 5 commits a second, holding 1 list each and then 20. Cloudflare's on-demand profiling captured 50 s of the Galaxy object's CPU in each, starting 20 s into the phase. `profile-1list-5.pprof.gz` and `profile-20lists-5.pprof.gz` are the captures, and `python3 pprof-top.py <file>` ranks their functions. `BATCH_CPU_ONLY=1list-5,20lists-5` makes `cpu.ts` run only those phases, as the load.
+
+The capture is a `POST` to `/accounts/<id>/workers/workers/test-nebula/versions/latest-deployed/profile` with `duration_ms`, `profile_type: "cpu"`, the Galaxy namespace's `namespace_id` and the object's `actor_id`. `CLOUDFLARE_WORKERS_READ_TOKEN` is accepted. The answer is the pprof itself. Frames carry source names and lines, and time inside SQLite shows as one frame, `exec`, under the function that ran the statement.
+
+**Share of the host's CPU in the capture**
+
+| What | 1 list | 20 lists |
+|---|---|---|
+| The batch handler, `doSync` | 50% | 72% |
+| — the change itself: the timeline read, each changed resource's two versions, the tree at each moment, the patch | 28% | 23% |
+| — checks for each query held: compile, the query's hash, the grant check, the tab's rows | 14% | 41% |
+| — its log line, and the rest | 8% | 8% |
+| Each call outside the handler: the frame in, routing, passage, the answer out | 26% | 16% |
+| The commits themselves, with their messages to the tabs | 8% | 4% |
+| Idle, the runtime and garbage collection | 10% | 6% |
+
+Logging, counted across all of the rows above, is 9% and 10%.
+
+**What it shows.**
+
+- **No one part is over half.** The change itself, which every tab at the same moment works out again, is about a quarter of the host's CPU in both.
+- **The two versions of a changed resource are the largest single item,** 13% and 16% (`#latestBefore`). Each read evaluates every held query's filter on the row, so it grows with the queries a tab holds.
+- **With 20 lists, the checks for each query held are the largest part.** Compiling each query is 15%, its grant check 11%, and its hash 7%.
+- **The patch alone is about 1%.**
