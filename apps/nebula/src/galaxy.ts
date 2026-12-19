@@ -73,7 +73,7 @@ import { deriveKind, waitingPosts, roundsOf, messagesOf } from './participants';
 import { SCAFFOLD_FILES } from './scaffold-seed';
 import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
 // EXPERIMENT (`experiments/freehand-studio`, arm B; its branch only, which never merges).
-import { FREEHAND_CONTRACT, HANDLE_DTS, RUN_DEFAULT_TIMEOUT_S, RUN_MAX_TIMEOUT_S, RUN_TOOL, clipRunValue, globRegExp, meterLine, pricesFor, runModuleSource, studioArm, withMeterLines, type HandleCall, type RoundUsage, type RunCallResult } from './freehand';
+import { FREEHAND_CONTRACT, HANDLE_DTS, NOTES_COACHING, READS_COACHING, jsonLength, RUN_RETURN_LIMIT_CHARS, notesCoach, readsCoach, readsRefusal, RUN_DEFAULT_TIMEOUT_S, RUN_MAX_TIMEOUT_S, RUN_TOOL, clipRunValue, globRegExp, meterLine, pricesFor, runModuleSource, studioArm, withMeterLines, type HandleCall, type RoundUsage, type RunCallResult } from './freehand';
 import { FreehandHandle, type FreehandOps } from './freehand-handle';
 import type { Snapshot } from '@lumenize/resources/client';
 import { TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
@@ -1957,13 +1957,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const bound = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeout_s * 1000); });
     let out: RunCallResult;
+    let valueChars = 0;
     try {
       const ran = await Promise.race([stub.run(handle), bound]);
       if (ran === 'timeout') {
         try { this.ctx.facets.abort(facet, new Error('timed out')); } catch { /* already gone */ }
         out = { ok: false, error: `the script ran past timeout_s (${timeout_s} s) and was stopped`, timeout_s, ms: ms(), calls, timedOut: true };
       } else {
-        out = { ...clipRunValue(ran), timeout_s, ms: ms(), calls };
+        valueChars = jsonLength(ran.value);
+        // EXPERIMENT: `STUDIO_READS_COACH=check` refuses a value past the limit, as a check, instead of coaching it as prose.
+        out = ran.ok && valueChars > RUN_RETURN_LIMIT_CHARS && readsCoach(this.env.STUDIO_READS_COACH) === 'check'
+          ? { ok: false, error: readsRefusal(valueChars), ...(ran.logs ? { logs: clipRunValue({ ok: true, logs: ran.logs }).logs } : {}), timeout_s, ms: ms(), calls, refused: true }
+          : { ...clipRunValue(ran), timeout_s, ms: ms(), calls };
       }
     } catch (e) {
       out = { ok: false, error: e instanceof Error ? (e.stack ?? e.message) : String(e), timeout_s, ms: ms(), calls };
@@ -1971,7 +1976,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       clearTimeout(timer);
     }
     debug('nebula.Galaxy.model').info('freehand run', {
-      instanceName: this.lmz.instanceName, message: row.message, ok: out.ok, timedOut: out.timedOut ?? false,
+      instanceName: this.lmz.instanceName, message: row.message, ok: out.ok, timedOut: out.timedOut ?? false, valueChars, refused: out.refused ?? false,
       timeout_s, ms: out.ms, calls: calls.map((c) => `${c.fn}${c.error ? '!' : ''}`),
     });
     return out;
@@ -3826,13 +3831,19 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   async #guidanceBundles(): Promise<string[]> {
     // EXPERIMENT (arm B): the loop contract is the whole system layer; the rest is read from files.
-    if (studioArm(this.env.STUDIO_ARM) === 'B') return [FREEHAND_CONTRACT];
+    // EXPERIMENT: `STUDIO_READS_COACH=prose` adds the reading coaching to B's contract and to B1's
+    // prompt, and `STUDIO_NOTES_COACH=on` adds the notes coaching to B's contract.
+    const arm = studioArm(this.env.STUDIO_ARM);
+    const readsProse = arm !== 'A' && readsCoach(this.env.STUDIO_READS_COACH) === 'prose';
+    if (arm === 'B') {
+      return [[FREEHAND_CONTRACT, ...(readsProse ? [READS_COACHING] : []), ...(notesCoach(this.env.STUDIO_NOTES_COACH) ? [NOTES_COACHING] : [])].join('\n\n')];
+    }
     // The Galaxy layer — absent on a Workspace seeded before the layer existed, and then
     // the turn simply runs without it.
     let galaxyAgents: string | undefined;
     try { galaxyAgents = await (await this.#workspace()).fs.readFile(wsPath(GALAXY_AGENTS_PATH), 'utf8'); } catch { /* none */ }
     return [
-      TOOL_CONTRACT,
+      readsProse ? `${TOOL_CONTRACT}\n\n${READS_COACHING}` : TOOL_CONTRACT,
       PLATFORM_AGENTS_MD,
       ...(galaxyAgents !== undefined ? [`${GALAXY_LAYER_PREFACE}\n\n${galaxyAgents}`] : []),
     ];

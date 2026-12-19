@@ -185,6 +185,12 @@ STUDIO_ARM=
 # that sets it (`low`, `medium`, `high`, `xhigh`) sends every Studio model call to STUDIO_OPENAI_MODEL
 # at that reasoning effort, through AI Gateway with WORKERS_AI_TOKEN. Set with
 # HARNESS_BOOT_VARS=STUDIO_OPENAI_EFFORT:medium.
+# STUDIO_READS_COACH: LEAVE EMPTY. EXPERIMENT (experiments/freehand-studio, its branch only): `prose`
+# coaches arm B and B1 to return only what they need from a script; `check` refuses a value past
+# 30,000 characters instead. Set with HARNESS_BOOT_VARS=STUDIO_READS_COACH:prose.
+STUDIO_READS_COACH=
+# STUDIO_NOTES_COACH: LEAVE EMPTY. EXPERIMENT: `on` asks arm B to keep its own notes in .agents/notes.md.
+STUDIO_NOTES_COACH=
 STUDIO_OPENAI_EFFORT=
 # STUDIO_FABLE_EFFORT: LEAVE EMPTY. EXPERIMENT (experiments/freehand-studio, its branch only): a boot
 # that sets it (`low`, `medium`, `high`, `xhigh`, `max`) sends every Studio model call to

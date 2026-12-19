@@ -63,6 +63,52 @@ Several people may post in one chat. Everything you do through h runs under the 
 
 A turn ends when you call mark_complete. Its message is all the people in the chat see: what a person can now do, what you checked, and what you know is wrong. Name in answers any other post the message answers. When asked to decide what to take up next, call take_up with one waiting post's id, or answer with mark_complete.`;
 
+/** EXPERIMENT: how a boot coaches the model's reading, set by `STUDIO_READS_COACH`. `prose` adds
+ *  {@link READS_COACHING} to the prompt; `check` adds nothing to it, and refuses a script whose
+ *  value is longer than {@link RUN_RETURN_LIMIT_CHARS} with {@link readsRefusal}. */
+export type ReadsCoach = 'off' | 'prose' | 'check';
+
+export function readsCoach(value: string | undefined): ReadsCoach {
+  return value === 'prose' || value === 'check' ? value : 'off';
+}
+
+/** Whether a boot asks arm B to keep its own notes, set by `STUDIO_NOTES_COACH=on`. */
+export function notesCoach(value: string | undefined): boolean {
+  return value === 'on';
+}
+
+/** Reading coached as prose, for arm B's contract and for B1's prompt. */
+export const READS_COACHING = `Reading: what a run script returns is what you read, and it stays in your context for the rest of the turn. So do the reading inside the script and return only what you need, never a whole file. Find an answer with h.grep and a pattern for the answer itself, not a list of files. For a doc, return its headings first, then the one section you need:
+  const t = await h.readSource(".platform/docs/access-control.md");
+  return t.match(/^#+ .*$/gm);
+and in the next script:
+  const t = await h.readSource(".platform/docs/access-control.md");
+  const s = t.indexOf("## Drawing the tree"), e = t.indexOf("\\n## ", s + 1);
+  return t.slice(s, e < 0 ? undefined : e);
+To change a file, read it, edit it and write it in one script, and return only what you need to check.`;
+
+/** Notes coached as prose, for arm B's contract. */
+export const NOTES_COACHING = `Notes: keep your own notes in .agents/notes.md, which only you read. At the start of each turn, read it if it exists. Before mark_complete, write down what a later turn would otherwise have to read again: which docs and sections answered what, the app's data shape and its org tree, and the decisions you made. For example:
+  - sharing: .platform/docs/access-control.md "Drawing the tree"; a list is a node, invite at its node
+  - data: ShoppingList { name }, ShoppingItem { list, text, done }`;
+
+/** A script value's length as the model would read it, in characters of JSON. */
+export function jsonLength(value: unknown): number {
+  if (value === undefined) return 0;
+  try { return (JSON.stringify(value) ?? '').length; } catch { return String(value).length; }
+}
+
+/** The longest value, as JSON, that a script may return under `STUDIO_READS_COACH=check`. */
+export const RUN_RETURN_LIMIT_CHARS = 30_000;
+
+/** The refusal a script gets for a value past {@link RUN_RETURN_LIMIT_CHARS}, in the where, what,
+ *  write-instead and why shape `container/compiler/vapor-check.ts` uses. */
+export function readsRefusal(chars: number): string {
+  return `run: the script returned ${chars.toLocaleString('en-US')} characters, past the limit of ${RUN_RETURN_LIMIT_CHARS.toLocaleString('en-US')}, so its value was not kept\n` +
+    '  Write instead:  return only what you need. h.grep("<glob>", "<a pattern for the answer>"), or a doc\'s headings, (await h.readSource(path)).match(/^#+ .*$/gm), and then one section by its heading. To change a file, read, edit and write it in one script.\n' +
+    '  Why: what a script returns stays in your context for the rest of the turn, so a whole file is paid for again on every later round.';
+}
+
 /**
  * The handle's description, served at `.platform/handle.d.ts`. A script reads it through
  * `h.readSource`, as it reads the rest of the platform's guidance.
@@ -146,6 +192,8 @@ export interface RunCallResult {
   calls: HandleCall[];
   /** Whether the script ran past its bound and was stopped. */
   timedOut?: boolean;
+  /** EXPERIMENT: whether its value was refused under `STUDIO_READS_COACH=check`. */
+  refused?: boolean;
 }
 
 /** The most of a script's returned value, as JSON, that its record keeps and the model reads. */
