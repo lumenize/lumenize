@@ -1,6 +1,6 @@
 # A generated app is a pure Vapor app
 
-**Status:** Pass 1, written 2026-12-06. It was revised on 2026-12-08 from [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) § *What the generated-app file takes*, once that file was built. It has no phases yet (Larry, 2026-12-06). [the-store-answers-in-values.md](archive/the-store-answers-in-values.md) was built between the two, on 2026-12-10. Pass 1 was checked against the code on 2026-12-17, while RM329 built, and RM329 landed on 2026-12-18, so Pass 2 is next. RM334 and RM23 landed on 2026-12-19, and Pass 1 was checked against both that day. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. Q4 is open.
+**Status:** Pass 1, written 2026-12-06. It was revised on 2026-12-08 from [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) § *What the generated-app file takes*, once that file was built. It has no phases yet (Larry, 2026-12-06). [the-store-answers-in-values.md](archive/the-store-answers-in-values.md) was built between the two, on 2026-12-10. Pass 1 was checked against the code on 2026-12-17, while RM329 built, and RM329 landed on 2026-12-18, so Pass 2 is next. RM334 and RM23 landed on 2026-12-19, and Pass 1 was checked against both that day. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
 
 ## Conventions
 
@@ -80,7 +80,7 @@ Built already:
 - **`scaffold-seed.ts`**, which `scripts/gen-scaffold.mjs` writes from the scaffold, and which the Galaxy seeds into a new Workspace. A drift test reds when the two disagree. *Adapted:* regenerated.
 - **The image bakes the scaffold's dependencies at `/`** (`container/Dockerfile`), and an app can import no other package, since the build installs nothing. *Adapted:* the baked set changes with `package.json` (DI3).
 - **`@vitejs/plugin-vue` 6.1.1 has `features.vapor`.** It compiles every `<script setup>` component and every template-only component as Vapor, whatever the file says. It cannot force a `.vue` file that holds only a plain `<script>`. *Carried over:* DI1 turns it on.
-- **The container job reports its work step by step** (`container/compiler/job.ts`): `ontology`, `typeCheck`, then `bundle`. A `typeCheck` finding never stops the bundle. The Galaxy holds a build with findings back from `.dev` unless the model builds again with `{ "preview": true }`. *Adapted:* the job reports one more step, which fails the build (D2).
+- **The container job reports its work step by step** (`container/compiler/job.ts`): `ontology`, `typeCheck`, then `bundle`. A `typeCheck` finding never stops the bundle. The Galaxy holds a build with findings back from `.dev` unless the model builds again with `{ "preview": true }`. *Adapted:* the job reports one more step, `sourceCheck`, which fails the build (D2, D4).
 - **`checkVueSfc` parses each `.vue` and holds its descriptor.** Since `949731a` its module declarations reference Vue's types, so a component that imports nothing from `vue` finds `defineProps`. *Adapted:* it compiles as the build does (DI5), and the same descriptor feeds the check of DI4.
 - **`TOOL_CONTRACT` in `codegen-loop.ts` says "Vue 3 single-file components under src/".** *Adapted:* it says Vapor (DI6).
 - **`first-app-built` builds a real app with the real model and loads it in Studio's preview.** `build-box` builds in the container with no model. *Adapted:* each gains a limb (DI7).
@@ -126,7 +126,7 @@ Missing:
 
 - **It runs over every file under the app's `src/`**, `main.ts` among them, where the type check runs.
 - **The job runs `check-vapor-dist.mjs` on the bundle**, which catches what the check cannot see.
-- **A refusal fails the build** (D2).
+- **A refusal fails the build** (D2), in a step the job's report names `sourceCheck` (D4).
 - **The refusal reaches Studio's model whole** (DI11).
 
 **DI11. Studio's agent reads every refusal whole, in the build's reply.** The job's report reaches the model through code that names each step by hand, so a new step is unseen until each of these names it:
@@ -190,7 +190,7 @@ Where the platform layer places the page is `studio-guidance.md`'s to say.
 
 ## Open questions
 
-- **Q4. What is the job's new step called?** D2 makes a DI4 refusal a step of its own in the job's report, and DI11 lists each place that names a step by hand. Larry's direction of 2026-12-18 grows `vapor-check.ts` past Vapor, into checks of grants, performance and cost. A step named for Vapor is then renamed in each of those places.
+None.
 
 ## Decisions
 
@@ -199,3 +199,4 @@ Where the platform layer places the page is `studio-guidance.md`'s to say.
 | D1 | `unplugin-icons` (MIT) and `@iconify-json/lucide` (ISC) join the scaffold's `package.json` and so the image (Larry, 2026-12-06; was Q1). They are one icon set in two halves: the first is the vite plugin that compiles an icon import into a Vapor component and holds no icons, and the second is Lucide's SVGs as data and holds no code. | `lucide-static` with a vite plugin of our own — one dependency, but the plugin is a Vapor compile step we would maintain across Vue's release candidates, which `unplugin-icons` already tracks. The model inlining each `<svg>` — it costs tokens per icon and loses Lucide's names. |
 | D2 | A DI4 refusal is a step of its own in the job's report, and a build that fails it never lands, whatever `preview` says (Larry, 2026-12-06: a deterministic check is critical; was Q2). The check reads the parsed source, so the same word in a comment or a string is not refused. | A type finding — the tool contract tells the model a finding is its to judge, and nothing in DI4's list is a judgment, so the model could land a page with a blank where the component belongs. |
 | D3 | `AGENTS.md` names the icon import and says the app is a Vapor app, and names nothing else DI4 refuses. A refusal is the guidance for the rest: it says what to write instead, and its *Why* points at the section of `using-vue.md` that says more (Larry, 2026-12-19; was Q3). We control the build's reply, and the check ships with the pages it points at. | Every refused construct named in `AGENTS.md` — every turn of every app pays for a list most apps never need, against Goal 3, and against Larry's direction of 2026-12-18, which moves guidance into checks. Nothing named, the icon included — nearly every first build then spends a round on the icon refusal. |
+| D4 | The job's new step is `sourceCheck`, and what it reports are refusals (Larry, 2026-12-19; was Q4). The name says what the step reads, so it holds when the checker grows past Vapor into checks of grants, performance and cost. `vapor-check.ts` keeps its name in this build, since it also backs `npm run audit:vapor` over our own pages, and is renamed when its first rule that is not about Vapor lands. | `vaporCheck` — renamed at the first grant check, in each place DI11 lists and in the model's tool description. `check` — vague beside `typeCheck`, whose findings the model may judge. `refusals` — it names the verdict, where each other step is named for what it does. |
