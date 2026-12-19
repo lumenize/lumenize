@@ -167,3 +167,25 @@ Every phase caught up, and none skipped a write.
 - **What is left is mostly the call itself.** Each tab's batch is a message in, a route through the Gateway and an answer out, and the profile put that near 0.3 ms a call. No tuning of the batch's handler removes it.
 
 The caveats of § *CPU per commit* hold here too: one run, one machine, broad `DEBUG` on the target.
+
+## Where the tuned host's CPU goes
+
+On 2026-12-19 the host was profiled again on `0a78447`, under the same two phases as § *Where a batch's CPU goes*: 50 tabs at 5 commits a second, holding 1 list each and then 20. The captures are `profile-tuned-1list-5.pprof.gz` and `profile-tuned-20lists-5.pprof.gz` beside this file.
+
+**Share of host CPU**
+
+| What | 1 list | 20 lists |
+|---|---|---|
+| Log lines, all of them | 10.6% | 18.7% |
+| The `read checked` line, one for each query a batch names | 1.8% | 12.4% |
+| The tab's subscription rows, read by each batch (`rowsOf`) | 6.3% | 11.6% |
+| The host's latest and oldest moment, read from storage by each batch | 6.0% | 4.5% |
+| The Gateway's route of the call in | 20.6% | 18.4% |
+| The answer's way back | 14.5% | 10.4% |
+| Commits with their messages | 10.0% | 6.8% |
+
+**What it shows.**
+
+- **No step of the call itself stands out.** The largest single step in the route in or the way back is under 5%, so the call is many small costs: decode, the envelope, the passage check, encode, the socket send.
+- **What stands out is still in the batch's handler.** The subscription rows and the two moments could be held in memory, as the node's name now is. Together they are about 12% with 1 list and 16% with 20.
+- **The `read checked` line is most of the logging with 20 lists.** It is written for each query, where one line for a batch would say as much. The target logs with broad `DEBUG`, so a host that logs less pays less of the first row.
