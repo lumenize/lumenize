@@ -16,7 +16,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@lumenize/resources": "*",
-    "vue": "3.6.0-rc.18"
+    "vue": "3.6.0-rc.20"
   },
   "devDependencies": {
     "typescript": "^5.9.2",
