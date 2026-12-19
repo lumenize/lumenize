@@ -45,7 +45,7 @@
 **Trigger: not until both cheaper answers have shipped and a gap remains.** Most of the motive is answered more cheaply:
 
 - **Does the permission model behave?** Personas answer it through the data plane, with no work on the page.
-- **Why is the screen blank?** The preview's error channel answers it ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *RM23: The preview's error channel*): the model reads the app's log tail, which probably answers "blank" better than a click driver.
+- **Why is the screen blank?** The preview's error channel answers it ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shipped*, the RM23 line): code the model runs in a tab reads the page's recent log, which probably answers "blank" better than a click driver.
 
 If the model still cannot close a loop it should, real turns will by then say what it needs to address on the page.
 

@@ -24,8 +24,7 @@
 | | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [a-tenant-star-runs-the-published-app.md](a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may | Pass 1 written: [anonymous-visitors-read-what-anyone-may.md](anonymous-visitors-read-what-anyone-may.md) |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
-| When users ask, or a problem shows | RM18 The superuser join scenario | None: it is one scenario, and a gap it finds earns a task file then |
-| | RM25 The build checks templates, after pre-alpha's RM54 | Needed |
+| When users ask, or a problem shows | RM25 The build checks templates, after pre-alpha's RM54 | Needed |
 
 **Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 comes first of Jennifer's items, since an `Entry` in her app needs a photo, so she cannot build without it. The publish items come next, since she needs them only to show her app. RM24 is of use to her once RM5 serves her tenant Star. RM32 and RM25 wait for pre-alpha's RM54, which changes how a generated app mounts and compiles.
 
@@ -218,18 +217,6 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Secrets.** `wrangler secret put --name <worker>` needs no config, and `deploy-test.sh` already passes `--name test-nebula`; only the hint `deploy.sh` prints leaves it out. `cf` writes Worker secrets too, through its generated `workers secrets update` and `bulk` commands (cloudflare/cf#6).
 
 `cf` cannot delete a Durable Object namespace, so `workflow.md` § *Experiments* keeps its rule to delete experiment Workers from the dashboard. That touches experiment cleanup, not adopting `cf`.
-
-## RM18: The superuser join scenario
-
-**Goal:** one `/live` scenario that chains a superuser's login, Home, a pre-alpha user's host, and impersonating that user there. That chain is a coaching session: Larry signs in as himself, opens a user's app, and sees it as they do.
-
-**Trigger:** a coaching session that cannot get from Home to a user's host as that user, or a change that touches both login and impersonation.
-
-**A coach's post runs its tab code in the user's own Studio, never the coach's.** `run_in_tab` finds a tab by the `sub` its post records, which under impersonation is the user's, and the coach's impersonating client shows no preview. So the agent builds a cast or sample data for a coach's post only while the user has Studio open, and is told there is no tab otherwise (`run-in-tab.test.ts`). If the coach should watch it run, this item decides what "Me" is in a coach's Studio and how a post finds the tab that wrote it, which nothing records today.
-
-**Each half is already driven.** `superuser-front-door.ts` drives the front door, where a superuser arrives through the ordinary login with no scope, and `impersonation-lifecycle.ts` drives impersonation. Nothing yet proves the two compose. If the scenario turns up gaps, they earn a task file then.
-
-**Moved here from [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-11-12 (Larry).** Until it lands, the first coaching session is the first run of the whole chain.
 
 ## RM19: The feedback loop
 
