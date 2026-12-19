@@ -1,6 +1,6 @@
 # A generated app is a pure Vapor app
 
-**Status:** Pass 1, through Stage 1's review on 2026-12-19. It has no phases yet. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
+**Status:** Pass 2, written 2026-12-19 after Stage 1's review. Stage 2 is next. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
 
 ## Conventions
 
@@ -53,7 +53,7 @@ The design below runs in this order:
 
 1. **No generated app ships both runtimes.** A component cannot be an ordinary one by omission (B3), and nothing an app may import is one (B1).
 2. **Nothing Vapor drops in silence reaches a person, where a check can see it.** Each of B1 and B2 either cannot be written or is refused by name, with the line it is on. One way round is accepted: `import('vue').then((V) => V.getCurrentInstance())` uses no name the source check reads, and adds no renderer to the bundle.
-3. **The model reads less guidance on every turn.** `AGENTS.md` names only what the model has to choose differently, such as the icon import. It names nothing the build does for the model or refuses.
+3. **The model reads no guidance it does not need on every turn.** `AGENTS.md` names only what the model has to choose differently, such as the icon import. It names nothing the build does for the model or refuses.
 4. **A Vue bump is checked by a run.** The store finds the running getter through Vue's untyped `setActiveSub`, and Vapor is still a release candidate. The cases that would break run in a real browser under Vapor.
 
 ## Relationships
@@ -68,6 +68,7 @@ The design below runs in this order:
 - **Beside [roadmap-backlog.md](roadmap-backlog.md), row RM331.** The job runs no type check over a generated app's `main.ts`, and this build leaves that to RM331 (C9). The source check does read `main.ts`, so a `createApp` there is refused (DI2).
 - **Before the first invite.** [roadmap-pre-alpha.md](roadmap-pre-alpha.md) carries this as row RM54, gated `deploy`.
 - **Before [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)'s first publish.** A published app is then a Vapor app from its first version.
+- **It edits backlog rows and supersedes no file.** Rows RM11 and RM331 of [roadmap-backlog.md](roadmap-backlog.md) change as DI10 says. It owns no skipped test in another lane.
 
 ## Current state
 
@@ -151,7 +152,7 @@ src/components/DealRow.vue:12  v-memo
 - the thought panel's check line, which prints "checked clean" when the type findings are empty;
 - the agent message's stored `codegen.build` record, which the history of every later turn carries.
 
-The rule that covers them all: every reader of `report.typeCheck.findings` reads the refusals too. One module, `apps/nebula/src/build-report.ts`, holds the test of whether a build was clean and the formatter of its findings and refusals, and each reader calls it (D8). The stored record gains an optional `refusals`. `TOOL_CONTRACT` gains one line: a refusal is never the model's to judge.
+The rule that covers them all: every reader of `report.typeCheck.findings` reads the refusals too. `apps/nebula/src/build-report.ts` already holds the report's shape for both sides of the build. It gains the test of whether a build was clean and the formatter of its findings and refusals, and each reader calls them (D8). The stored record gains an optional `refusals`. Each entry is a plain string that starts with its kind, as a stored finding is a plain string. `TOOL_CONTRACT` gains one line: a refusal is never the model's to judge.
 
 A type finding is cut to a length budget, and a long list is cut to a count with "more findings truncated". A refusal is never cut inside its message: *Write instead* and *Why* arrive together or the refusal is not listed, and the reply says how many were left out.
 
@@ -184,7 +185,7 @@ A type finding is cut to a length budget, and a long list is cut to a count with
 
 - **`first-app-built` gates the mode.** Whatever the model wrote, the landed build's report shows `sourceCheck` ran and refused nothing, and the built app renders in the preview. A job that skips the step is the mutation that reds it.
 - **Each known cause of a blank icon is caught somewhere else** (D11). `lucide-vue-next` is refused and is not in the image. A misspelt name fails the bundle (C4). An icon compiled the ordinary way puts the renderer in the bundle (C13). A bump that breaks Vapor icons shows on Studio's own Home icon, which a `/live` scenario asserts.
-- **C13.** With `compiler: 'vue-vapor'` removed from the image's config, a build of the seed is refused as `vdom-in-bundle`. It is measured in the job's own test, with no browser. If the bundle check misses it, a limb in `toasts-in-an-app` asserts the icon's `<svg>` instead.
+- **C13.** With `compiler: 'vue-vapor'` removed from the image's config, a build of the seed is refused as `vdom-in-bundle`. It is measured once during the build, on an image built locally with the option removed, and the build notes record the refusal. The job's own test runs without vite, so it cannot hold this. If the bundle check misses it, a limb in `toasts-in-an-app` asserts the icon's `<svg>` instead.
 
 **DI8. The store's getter cases run under Vapor in a real browser.** Each case of `q-computed-switch.test.ts` runs in the `chromium` project inside a `createVaporApp` app, unless that project's `store-read-release.test.ts` already holds it. A Vue bump that moves `setActiveSub` reds this run, which is Goal 4. The cases are:
 
@@ -235,7 +236,112 @@ None.
 | D5 | The image owns the build's config (Larry, 2026-12-19). `vite.config.ts` and `tsconfig.json` are baked beside `job.cjs`, the job's bundle and type check read those copies, and the seed puts neither in a Workspace. The seed drops `package.json` too, since the build installs nothing and no step reads it. A later change to any of them reaches every app at its next build, as a change to the vendored client factory does. | The Workspace keeps its config and a check reads it — a second guard on a file that need not be there, and a Workspace seeded earlier still holds the old one after the first invite. The Galaxy rewrites the Workspace's copy before each build, as it does `_platform.d.ts` — the file then looks editable and is not. |
 | D6 | The build's first phase bumps Vue from `3.6.0-rc.18` to `3.6.0-rc.20` in every workspace, as its own commit (Larry, 2026-12-19). The refusals, the dist check's markers and the reference page are then measured once, on the version the first invite runs. | Stay on `rc.18` and bump in a row after RM54 — the refusals and the page are checked a second time at that bump, or go stale unseen. Wait for 3.6.0 — it has no date. |
 | D7 | The dist check reports under `sourceCheck`, as a refusal of kind `vdom-in-bundle` (Larry, 2026-12-19). A refusal from the source skips the bundle, so the model reads one step that can refuse a build. | A step of its own, `bundleCheck` — the loop, the stored record and the landing rule each gain a second reader, to answer which check fired, which the kind already says. Folded into `bundle` — the model looks for a vite error that is not there. |
-| D8 | Refusals join the stored `codegen.build` record as an optional `refusals`, and one module, `src/build-report.ts`, owns the test of a clean build and the formatter (Larry, 2026-12-19). | Refusals inside `findings`, prefixed — the contract then calls one list advisory and binding at once, and `preview: true` tells them apart by a prefix. Only the live reply carries them — the next turn's history says the refused build was clean. |
+| D8 | Refusals join the stored `codegen.build` record as an optional `refusals`, and `src/build-report.ts`, which holds the report's shape, owns the test of a clean build and the formatter (Larry, 2026-12-19). | Refusals inside `findings`, prefixed — the contract then calls one list advisory and binding at once, and `preview: true` tells them apart by a prefix. Only the live reply carries them — the next turn's history says the refused build was clean. |
 | D9 | The Vapor reference is a new page, `website/docs/nebula/vapor.md`, and `using-vue.md` is deleted (Larry, 2026-12-19). A refusal sends the model to a page with nothing else on it. | A section of `using-vue.md` — its first code block calls `createApp`, the construct a refusal sent the model there to stop writing. A section of `coding-your-ui.md` — a long page the model reads for other reasons, where the section is one among many. |
 | D10 | `raw-handle-release.test.ts` loses its `createApp` cases, and the one with no Vapor twin is rewritten as a Vapor mount (Larry, 2026-12-19). After this build nothing mounts a virtual-DOM component. | Keep them for a frontend package published to ordinary Vue apps — no roadmap plans that, so it is a test for a consumer nobody has named. Keep them as written — the header's reason is false from the day this lands. |
 | D11 | No `/live` limb asserts an icon's `<svg>` in a generated app (Larry, 2026-12-19). Each known cause of a blank icon is caught by a refusal, by the bundle, or on Studio's own Home icon, and C13 measures the one that rests on the bundle check. | A limb in `toasts-in-an-app` — it guards one option in a config file we own, which the bundle check should refuse on the first build with an icon. It comes back if C13's measurement fails. `build-box` gains a browser and a sign-up — a second purpose for that scenario. |
+
+## Phases
+
+Each phase ends with `npm run type-check` and the suites of the workspaces it touched. A phase that edits the image builds it locally before its `/live` scenarios run.
+
+1. **Every Vue pin is `3.6.0-rc.20`, and what this build rests on is measured again there** (DI9, D6). The pins move in a commit that changes nothing else but the lockfile. The measurements follow in the same phase, with no other source edit between.
+   - **Success criteria (capable of failing):**
+     - `grep -rn '"vue": "3' --include=package.json . | grep -v node_modules | grep -v experiments` prints `3.6.0-rc.20` on every line. Today it prints `3.6.0-rc.18` on each.
+     - `npm ls vue` at the root lists one version.
+     - The `chromium` project passes, `vapor-constructs.test.ts` and the store's release tests among them. Each workspace's `Test Files` count matches its count before the bump.
+     - `RENDERER_MARKERS` is derived again the way `check-vapor-dist.mjs`'s header says, and `check-vapor-dist.selftest.mjs` and `npm run audit:vapor` pass.
+     - The build notes record, for each `VaporRefusalKind` and for B1, whether the construct still misbehaves on `rc.20`. A kind that no longer misbehaves stays refused in this build, and is reported to Larry at hand-off.
+   - **Mutation note:** one `package.json` left at `rc.18` fails the first criterion and the second. A marker deleted from `RENDERER_MARKERS` fails the selftest.
+
+2. **The image builds every app as Vapor, from config it owns.** It builds DI1 to DI3 and DI5, under D1 and D5.
+   - `container/app/src/main.ts` mounts with `createVaporApp`, and keeps its `.use(createLumenizeUi({ store }))` and its import of `nebula.ts`.
+   - `container/app/vite.config.ts` calls `vue({ features: { vapor: true } })` and adds `unplugin-icons` with `compiler: 'vue-vapor'`. The decorator plugin and `base: "./"` stay.
+   - `container/app/package.json` gains `unplugin-icons` and `@iconify-json/lucide`, and loses `lucide-vue-next`. Its `//overrides` note is rewritten for what the install needs (C12).
+   - `container/app/tsconfig.json` names `unplugin-icons`' declaration for `~icons/*`.
+   - The seed `App.vue` imports `House` from `~icons/lucide/house`.
+   - The Dockerfile bakes `vite.config.ts` and `tsconfig.json` beside `job.cjs`. `runJob` calls `vite build --config` on that copy, and `sfc-check.ts` reads its compiler options from the baked `tsconfig.json`.
+   - `checkVueSfc` passes the Vapor option to `compileScript` and `compileTemplate`.
+   - `gen-scaffold.mjs` leaves `vite.config.ts`, `tsconfig.json` and `package.json` out of `scaffold-seed.ts`, which is regenerated.
+   - `galaxy.ts` has comments that say a build runs the Workspace's own `vite.config.ts`. Each is read again: the guard it explains is derived again, and the comment says what is true now.
+   - **Success criteria (capable of failing):**
+     - `build-box` passes, and its built `dist` passes `check-vapor-dist.mjs` (C1). A limb there writes a `vite.config.ts` into the Workspace that calls `vue()` with no `features`, builds, and the `dist` still passes.
+     - A limb in `build-box` writes a component that imports `~icons/lucide/house`, and the report holds no type finding (C3). The same limb with `~icons/lucide/hosue` fails the `bundle` step, and its tail names the import (C4).
+     - `test/offline/run-job.test.ts` holds a component whose template the Vapor compiler rejects, and the report holds a finding with its line (DI5, C5).
+     - `grep -c 'vite.config.ts\|tsconfig.json\|"package.json"' apps/nebula/src/scaffold-seed.ts` prints `0`, and `scaffold-seed-drift.test.ts` passes.
+     - A fresh image build's `npm install` exits 0 (C12).
+     - `toasts-in-an-app` and `dev-star-follows-the-build` pass, with any `App.vue` they write changed to the new icon import.
+   - **Mutation note:** `--config` dropped from `runJob` reds the Workspace-config limb. `features.vapor` set to `false` in the image's config reds `build-box`'s dist check. The declaration removed from the image's `tsconfig.json` reds the C3 limb. The Vapor option removed from `checkVueSfc` reds the offline case.
+
+3. **The build refuses what Vapor drops, in one step.** It builds DI4, under D2, D4 and D7.
+   - `JobReport` gains `sourceCheck`, which holds the refusals. `runJob` runs `checkVaporTree` over `src/` before the bundle. A refusal skips the bundle and the ontology row, and each skipped step says why.
+   - `findRenderer` and `RENDERER_MARKERS` move to a module under `container/compiler/`, and `check-vapor-dist.mjs` imports them from there. After a bundle, `runJob` runs `findRenderer` over `dist`, and a hit is a refusal of kind `vdom-in-bundle`, which joins `VaporRefusalKind`.
+   - A table beside `VaporRefusalKind` maps each kind to its section of `vapor.md`. The job appends the pointer to each refusal's *Why* (DI12). Phase 5 writes the page and the test that reads the table (C10).
+   - The job's header comment lists the steps as they now run.
+   - **Success criteria (capable of failing):**
+     - `run-job.test.ts` holds one case for each `VaporRefusalKind` the source check reads: the report's `sourceCheck` names the kind, the file and the line, and `bundle` did not run.
+     - `run-job.test.ts` holds a `v-memo` inside a comment and inside a string, and neither is refused (D2).
+     - A limb in `build-box` writes a local module that holds `export * from 'vue'`, a `main.ts` that imports `createApp` from that module and mounts with it, and builds. The source check refuses neither file. The report's `sourceCheck` holds a `vdom-in-bundle` refusal that names a chunk.
+     - A refused build lands nothing: in `build-box`, `.dev` still serves the build before it, and no ontology row is written.
+     - C13 is measured as its text says, and the build notes hold the refusal the job printed.
+   - **Mutation note:** the `checkVaporTree` call removed from `runJob` reds each kind's case. The skip removed reds "`bundle` did not run". The `findRenderer` call removed reds the re-export limb.
+
+4. **Every reader of the report reads the refusals** (DI11, D8).
+   - `src/build-report.ts` gains the test of a clean build and the formatter of findings and refusals. Each site that reads `typeCheck.findings` calls one of them. The fallback report literals gain an empty `sourceCheck`.
+     - In `codegen-loop.ts`: the `build` reply, the fix-and-rebuild message, the history's render and the loop's clean test.
+     - In `galaxy.ts`: `decideLanding`, `heldBackLine`, the bad-ending test, the thought panel's check line and the stored record.
+   - `decideLanding` never lands a refused build, whatever `preview` says, and its `why` says a refusal held it.
+   - The stored `codegen.build` gains an optional `refusals`, and `#historyBundle` carries it.
+   - The `build` tool's description lists `sourceCheck`. `TOOL_CONTRACT` gains the line that a refusal is never the model's to judge, and `mark_complete`'s description stops implying that findings are all that can remain.
+   - A refusal is never cut inside its message, and the reply says how many were left out.
+   - **Success criteria (capable of failing):**
+     - `grep -rn 'typeCheck\.findings' apps/nebula/src --include='*.ts' | grep -v 'src/build-report.ts'` prints nothing. Today it prints the sites above.
+     - The `test/test-apps/baseline` lane scripts the model's output, as `turn-stored.test.ts` and `history-bundle.test.ts` do, and hands the loop a report of its own making. There, a build with a refused construct hands the model the whole refusal: its file and line, *Write instead* and *Why* (C7). The test says it sits in that lane because the real model cannot be made to write the construct.
+     - In the same lane, a build has a refusal and no type finding (C11). The stored record's `refusals` names the kind, and the next turn's history holds it. The thought panel's line holds it, and the turn logs "a turn ended badly".
+     - `decideLanding` with a refusal and `preview: true` answers `refreshed: false`.
+     - A reply built from more refusals than its budget holds each listed one whole, and states the count left out.
+     - `first-app-built` asserts that the landed build's report shows `sourceCheck` ran and holds no refusal (DI7).
+   - **Mutation note:** the refusal condition removed from the clean test reds C11's history and log limbs. `decideLanding` reading `preview` before refusals reds its case. A job that omits `sourceCheck` reds `first-app-built`.
+
+5. **The model is told what it has to choose, and the docs say Vapor.** It builds DI6, DI12 and DI10, under D3 and D9.
+   - `apps/nebula/platform/AGENTS.md` gains the Vapor line and the icon line as DI6 shows them, and its line of docs to read names `.platform/docs/vapor.md`. `TOOL_CONTRACT` says "Vue 3 Vapor single-file components".
+   - `website/docs/nebula/vapor.md` is written from the table in the archived file's § *What the generated-app file takes*, corrected by phase 1's measurements, with a section for each `VaporRefusalKind`. It joins `website/sidebars.ts`.
+   - `using-vue.md` and its sidebar entry are deleted. `coding-your-ui.md` stops saying components compile "to render-function modules", and its examples and `api-reference.md`'s are read for anything a Vapor app may not write.
+   - `gen-platform.mjs` regenerates `platform-embed.ts`. `studio-guidance.md`'s placement table is read, and gains the page if it lists pages.
+   - The `sfc-check.ts` header, and rows RM11 and RM331 of `roadmap-backlog.md`, are brought up to date as DI10 says.
+   - C8 is measured as its text says.
+   - **Success criteria (capable of failing):**
+     - `grep -rnw 'createApp\|lucide-vue-next' website/docs/nebula apps/nebula/platform` prints hits in `vapor.md` only, each inside a section that says the construct is refused. Each hit is read. Today it prints `using-vue.md` and `AGENTS.md`.
+     - A test reads the table of kind to section and fails on a section name that `platform-embed.ts`'s copy of `vapor.md` lacks (C10).
+     - `platform-embed-drift.test.ts` passes, and `npm run test:doc` passes.
+     - `grep -c 'v-memo\|getCurrentInstance\|@vue:\|Options API' apps/nebula/platform/AGENTS.md` prints `0`, as it does today (Goal 3, D3).
+   - **Mutation note:** a section renamed in `vapor.md` reds C10's test. A kind added to `VaporRefusalKind` with no row in the table fails to compile, since the table is typed by the kind.
+
+6. **The store and `@lumenize/ui` are checked under Vapor where an app runs them** (DI8, DI13, D10).
+   - The cases DI8 lists run in the `chromium` project inside a `createVaporApp` app, with fixtures under `vapor/`.
+   - `raw-handle-release.test.ts` loses its `createApp` cases, the component that reads the store mounts as Vapor, and its header says so.
+   - `toasts-in-an-app` gains a limb where it has none for C14 and C15.
+   - **Success criteria (capable of failing):**
+     - Each DI8 case passes in `chromium`, and each carries the mutation in the store's source that reds it, as `store-read-release.test.ts`'s cases do.
+     - `grep -n 'createApp\b' apps/nebula/test/chromium/raw-handle-release.test.ts` prints nothing.
+     - In `toasts-in-an-app`, a component that throws in its render shows the toast and leaves an entry in the page's log (C14), and Escape closes an open `Modal` (C15).
+   - **Mutation note:** the app's error handler removed from `createLumenizeUi` reds C14. `Modal`'s key handler removed reds C15.
+
+7. **The build closes on the running system, local and deployed.**
+   - `drive.ts all` passes locally, or `--rerun` after a red, with each flake named.
+   - The image changed, so a deployed pass runs. `deploy-test.sh` runs until it prints that the test worker matches `HEAD`. Then `build-box`, `first-app-built`, `toasts-in-an-app` and `dev-star-follows-the-build` run with `HARNESS_TARGET_URL`. The pass ends by reading the target's Workers Issues since it began.
+   - No task-file handle is left in source: `workflow.md`'s grep runs over the changed files.
+   - C6 is restated at hand-off: nobody has been invited, and Larry's own Workspaces in production need a fresh app or a rebuilt `main.ts` and icon import.
+   - `roadmap-pre-alpha.md` moves RM54 to Shipped.
+   - **Success criteria (capable of failing):** each scenario above exits 0 deployed, and `scripts/issues.mjs` lists no issue that is not in its standing list.
+   - **Mutation note:** a deploy that failed leaves the previous image, and the self-check on `HEAD` is what catches it.
+
+## Non-goals
+
+- **A type check of `main.ts`.** [roadmap-backlog.md](roadmap-backlog.md), row RM331, keeps it (C9).
+- **A lockfile for the image's dependencies.** [roadmap-backlog.md](roadmap-backlog.md), row RM257.
+- **Renaming `vapor-check.ts`.** It waits for the checker's first rule that is not about Vapor (D4).
+- **Converting a Workspace seeded before this lands.** Its next build is refused by name, and nobody has been invited (C6).
+- **A `/live` limb for an icon's `<svg>`** (D11).
+- **Icon sets other than Lucide.** An app that wants one asks for it, and the image gains its data package then.
+- **Vapor chat components for the app's own agent.** § *Beyond this task* carries it to `roadmap-agent-generalization.md`.
