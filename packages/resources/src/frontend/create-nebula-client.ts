@@ -355,6 +355,22 @@ export function createNebulaStore(
     return `lmz.profiles:${profileId}`;
   }
 
+  // A handle the page's own code takes from a subscribe call, such as `client.resources.subscribe`
+  // in a component's setup, is disposed when the effect scope active at the call ends. The store's
+  // own subscribes are not: `trackRead` counts those across scopes and releases them after the
+  // grace period. A call under no scope stays the caller's to dispose, and so does one made after
+  // an `await` in setup, where Vue has no active scope.
+  let storeIsSubscribing = false;
+  function asStore<T>(subscribe: () => T): T {
+    const outer = storeIsSubscribing;
+    storeIsSubscribing = true;
+    try { return subscribe(); } finally { storeIsSubscribing = outer; }
+  }
+  function releaseWithScope(handle: Disposable): void {
+    if (storeIsSubscribing || !getCurrentScope()) return;
+    onScopeDispose(() => handle[Symbol.dispose]());
+  }
+
   // Generic read-tracker: bind an auto-subscribe keyed by `key` to the current effect/component scope, so
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
   // (`store.resources.<rt>.<rid>`), global-Profile (`store.lmz.profiles[id]`) and a store list's reads.
@@ -451,7 +467,7 @@ export function createNebulaStore(
   function trackResourceRead(node: MeshNodeAddress | undefined, rt: string, rid: string): void {
     trackRead(resourceKey(node, rid), () => {
       const half = node ? client.at(node) : client;
-      return half.isHeldByQuery(rid) ? null : half.resources.subscribe(rt, rid);
+      return half.isHeldByQuery(rid) ? null : asStore(() => half.resources.subscribe(rt, rid));
     }, rt);
   }
   client.onQueryHoldChange((rt, rid, held, node) => {
@@ -479,7 +495,7 @@ export function createNebulaStore(
       // One the page subscribed to itself, outside any component, is kept current by that
       // subscription, so its entry stays.
       if ((refcount.get(key) ?? 0) === 0) { if (!half.isSubscribed(rt, rid)) drop(); return; }
-      const subscription = half.resources.subscribe(rt, rid);
+      const subscription = asStore(() => half.resources.subscribe(rt, rid));
       held = subscription;
       // A row its person cannot read stays, holding the `PermissionDeniedError` the page shows, so
       // that refusal is expected. Any other refusal drops the entry.
@@ -517,7 +533,7 @@ export function createNebulaStore(
     if (!value) queries.set(key, value = shallowReactive({ ids: undefined, readError: undefined }));
     const shown = value;
     trackRead(key, () => {
-      const handle = client.resources[subscribe](descriptor);
+      const handle = asStore(() => client.resources[subscribe](descriptor));
       const showError = (err: Error | undefined) => {
         if (err === shown.readError) return;
         shown.readError = err;
@@ -1296,6 +1312,7 @@ export function createNebulaStore(
       if (before < BATCHES_CUT_OFF_NOTICE && count >= BATCHES_CUT_OFF_NOTICE) addPlatformToast(store, { ...CUT_OFF_TOAST });
       if (count === 0) removePlatformToast(store, CUT_OFF_TOAST);
     },
+    onHandle: releaseWithScope,
   };
   client.bindStore(adapter);
 

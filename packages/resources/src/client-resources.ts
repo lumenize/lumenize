@@ -432,6 +432,11 @@ export interface NebulaStoreAdapter {
   /** The most batches in a row a dropped connection cut off at any one mesh node, each time that
    *  changes. It names no resource, and the store mirrors it to `lmz.connection.batchesCutOff`. */
   onBatchesCutOff(count: number): void;
+  /** A handle the Client hands out from a subscribe call: a resource's, a list's or a roster's.
+   *  The store factory disposes it when the Vue effect scope active at the call ends, since the
+   *  Client itself has no Vue dependency. The store's own subscribes pass through here too, and
+   *  the store leaves those alone. */
+  onHandle?(handle: Disposable): void;
 }
 
 /**
@@ -1254,7 +1259,7 @@ class MeshNodeResources {
         const refused = this.#refuseResourceSubscribe('subscribe', resourceType, resourceId);
         if (refused) return refused;
         this.#holdResource(resourceType, resourceId);
-        return this.#resourceHandle(resourceType, resourceId, this.#subscribeResource(resourceType, resourceId));
+        return this.#handedOut(this.#resourceHandle(resourceType, resourceId, this.#subscribeResource(resourceType, resourceId)));
       },
 
       /**
@@ -1292,7 +1297,7 @@ class MeshNodeResources {
           if (disposed) return null; // disposed before the create landed — don't arm the subscription
           return this.#subscribeResource(resourceType, resourceId);
         })();
-        return this.#resourceHandle(resourceType, resourceId, snapshot, () => { disposed = true; });
+        return this.#handedOut(this.#resourceHandle(resourceType, resourceId, snapshot, () => { disposed = true; }));
       },
 
       /**
@@ -1421,17 +1426,17 @@ class MeshNodeResources {
        * ends the subscription, with that Error as the handle's `readError`. Refcounted: the query
        * leaves the list when its last handle's `[Symbol.dispose]()` runs.
        */
-      subscribeCurrent: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('current', query),
+      subscribeCurrent: (query: QueryDescriptor): QuerySubscription => this.#handedOut(this.#subscribeList('current', query)),
 
       /** {@link subscribeCurrent} of each resource's latest snapshot, a tombstone or not. */
-      subscribeLatest: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('latest', query),
+      subscribeLatest: (query: QueryDescriptor): QuerySubscription => this.#handedOut(this.#subscribeList('latest', query)),
 
       /**
        * {@link subscribeCurrent} of each deleted resource, as its tombstone, which sits in the store
        * at its type and id. A delete enters it and an undelete leaves it, with the change that
        * caused it.
        */
-      subscribeDeleted: (query: QueryDescriptor): QuerySubscription => this.#subscribeList('deleted', query),
+      subscribeDeleted: (query: QueryDescriptor): QuerySubscription => this.#handedOut(this.#subscribeList('deleted', query)),
 
       /**
        * Invite people onto nodes of this host's org tree. Each invitee names every grant the invite
@@ -2376,7 +2381,7 @@ class MeshNodeResources {
     entry.refcount++;
     const e = entry;
     let disposed = false;
-    return {
+    return this.#handedOut({
       ready: e.ready.promise,
       get subscribers() { return e.subscribers; },
       onChange: (cb: () => void): void => { e.listeners.add(cb); },
@@ -2385,7 +2390,13 @@ class MeshNodeResources {
         disposed = true;
         this.#disposeQuerySubscribersSubscription(queryHash);
       },
-    };
+    });
+  }
+
+  /** Pass a handle a subscribe call is about to hand out to the store adapter's `onHandle`. */
+  #handedOut<H extends Disposable>(handle: H): H {
+    this.#storeAdapter.onHandle?.(handle);
+    return handle;
   }
 
   #disposeQuerySubscribersSubscription(queryHash: string): void {
@@ -2876,7 +2887,8 @@ export class ClientResources {
       const address = this.#ownAddress.known();
       try { return address && this.#resolve(target, address); } catch { return undefined; }
     };
-    return lazySurfaceOf(async () => now() ?? this.#resolve(target, await this.#ownAddress.resolve()), now);
+    return lazySurfaceOf(async () => now() ?? this.#resolve(target, await this.#ownAddress.resolve()), now,
+      (handle) => { this.#storeAdapter.onHandle?.(handle); return handle; });
   }
 
   /** The address `target` names, given the Client's own. Throws for a tier the scope lacks. */
@@ -3048,9 +3060,13 @@ function surfaceOf(instance: MeshNodeResources): MeshNodeSurface {
  * for the instance and then does what {@link surfaceOf}'s does; where the wait rejects, a Promise
  * or a handle rejects with it, and a member that answers nothing does nothing. A member that
  * answers a Promise waits under Mesh's default bound, since a surface cannot read a call's own
- * options, and the call it then makes has its own.
+ * options, and the call it then makes has its own. A handle is passed to `handedOut` at the call,
+ * while the caller's effect scope is still active: the instance's own handle arrives later, under none.
  */
-function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNodeResources | undefined): MeshNodeSurface {
+function lazySurfaceOf(
+  pick: () => Promise<MeshNodeResources>, now: () => MeshNodeResources | undefined,
+  handedOut: <H extends Disposable>(handle: H) => H = (handle) => handle,
+): MeshNodeSurface {
   type Fn = (...args: any[]) => any;
   // Each call asks again, so a surface taken before a disconnect answers after the next connect.
   const wait = { then: <T>(run: (instance: MeshNodeResources) => T): Promise<Awaited<T>> => pick().then(run) as Promise<Awaited<T>> };
@@ -3063,9 +3079,9 @@ function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNo
     const call = (instance: MeshNodeResources, args: unknown[]) => (instance.api[name] as Fn)(...args);
     resources[name] = kind === 'async' ? (...args) => bounded().then((instance) => call(instance, args))
       : kind === 'void' ? (...args) => later((instance) => call(instance, args))
-      : kind === 'resource' ? (...args) => deferredResourceHandle(wait.then((instance) => call(instance, args)))
-      : (...args) => deferredListHandle<QuerySubscription>(wait.then((instance) => call(instance, args)),
-        (real) => ({ resourceIds: real?.resourceIds, readError: real?.readError }));
+      : kind === 'resource' ? (...args) => handedOut(deferredResourceHandle(wait.then((instance) => call(instance, args))))
+      : (...args) => handedOut(deferredListHandle<QuerySubscription>(wait.then((instance) => call(instance, args)),
+        (real) => ({ resourceIds: real?.resourceIds, readError: real?.readError })));
   }
   const orgTree: Record<string, Fn> = {};
   for (const name of ORG_TREE_MEMBERS) {
@@ -3077,7 +3093,7 @@ function lazySurfaceOf(pick: () => Promise<MeshNodeResources>, now: () => MeshNo
     isSubscribed: (resourceType, resourceId) => now()?.isSubscribed(resourceType, resourceId) ?? false,
     isHeldByQuery: (resourceId) => now()?.isHeldByQuery(resourceId) ?? false,
     flush: (resourceType, resourceId) => later((instance) => instance.flush(resourceType, resourceId)),
-    subscribeCurrentSubscribers: (query) => deferredListHandle<SubscriberListSubscription>(
-      wait.then((instance) => instance.subscribeCurrentSubscribers(query)), (real) => ({ subscribers: real?.subscribers ?? [] })),
+    subscribeCurrentSubscribers: (query) => handedOut(deferredListHandle<SubscriberListSubscription>(
+      wait.then((instance) => instance.subscribeCurrentSubscribers(query)), (real) => ({ subscribers: real?.subscribers ?? [] }))),
   };
 }

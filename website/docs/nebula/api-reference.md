@@ -212,7 +212,7 @@ A subscription that loses `read` after it was made **ends**. The revoke shows at
 
 A subscribe to an id nothing holds yet is **alive**. Its `.snapshot` resolves `null`, as [`read`](#resourcesread) does, and the store entry `store.resources.<rt>[rid]` reads `null`. When someone creates that id, the create is pushed to the subscription and replaces the `null`. The check that you can read it runs then, at the node the create names, so a create you cannot read ends the subscription as above. A deleted resource is not absent: its subscribe answers the tombstone, with `meta.deleted: true`. To create a resource and start observing it in one step, use [`createAndSubscribe`](#resourcescreateandsubscribe).
 
-If a pending subscribe for the same `(rt, rid)` already exists, the new handle's `.snapshot` piggybacks on that pending settlement instead of issuing a duplicate request. `[Symbol.dispose]()` decrements per-handle; the underlying server-side subscription releases when the last handle disposes (mirrors auto-subscribe's refcount-with-grace).
+If a pending subscribe for the same `(rt, rid)` already exists, the new handle's `.snapshot` piggybacks on that pending settlement instead of issuing a duplicate request. `[Symbol.dispose]()` decrements per-handle; the underlying server-side subscription releases when the last handle disposes (mirrors auto-subscribe's refcount-with-grace). A handle taken synchronously in a component's setup is disposed when the component unmounts, and so is every other subscribe handle on this page. One taken outside a component, or after an `await` in setup, is yours to dispose ([Coding your UI](./coding-your-ui.md)).
 
 ### Idiomatic usage with `using`
 

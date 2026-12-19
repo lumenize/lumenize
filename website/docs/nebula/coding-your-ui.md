@@ -364,6 +364,8 @@ When a component unmounts, its reference drops. The subscription starts releasin
 
 For non-component cases (warming a cache before navigation, scripting, headless tests), call `client.resources.subscribe(rt, rid)` directly. The returned handle is `Disposable` — use `using` for auto-release on scope exit, or call `client.resources.unsubscribe(rt, rid)` manually if subscribe and unsubscribe happen in different places. See [API reference § resources.subscribe](./api-reference.md#resourcessubscribe).
 
+**A handle a component takes in its setup goes away with the component.** That covers `client.resources.subscribe`, `createAndSubscribe`, `subscribeCurrent` and its siblings, and `client.subscribeCurrentSubscribers`, called synchronously in `<script setup>`: the handle is disposed when the component unmounts, with no `onBeforeUnmount`. Two calls stay yours to dispose: one made outside any component, and one made after an `await` in setup, where Vue has no active scope, as with its own `watch`.
+
 Two parts of the lifecycle need no UI code: after a dropped connection reconnects, live subscriptions catch up by themselves; and when a new version of the app lands, a page Studio frames reloads once on any build, at the URL it was on (`onShouldRefreshUI`), a page in a tab of its own reloads once on a change of types alone, and a page already on the new version catches up.
 
 ## Plain Vue state
