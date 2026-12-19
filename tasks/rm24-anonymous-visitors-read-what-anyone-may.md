@@ -1,6 +1,6 @@
 # Anonymous visitors read what anyone may
 
-**Status:** Pass 1, design intent only, waiting for Larry's read. It is [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), row RM24, one of the items Jennifer's app needs before the agent work. Nothing has to land first. Larry decided on 2026-12-09 that an anonymous visitor's read is paid for by whoever wrote the grant it read through.
+**Status:** Pass 1, design intent only, waiting for Larry's read. It is [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), row RM24, after RM5. Larry moved it to pre-alpha on 2026-12-19 and back the same day, since Jennifer builds Gigi Kaizen first and a link to share needs a tenant Star. It builds after RM54, Vapor. Larry decided on 2026-12-09 that an anonymous visitor's read is paid for by whoever wrote the grant it read through. Before its Pass 2, C3, DI4 and DI5 are checked again against [a-tab-subscribes-in-batches.md](archive/a-tab-subscribes-in-batches.md), which rewrote the subscription code they rest on.
 
 ## Conventions
 
@@ -44,7 +44,7 @@ The sections that follow say what an anonymous visitor is, what it may read, and
 
 ## Relationships
 
-- **Gated by:** nothing.
+- **After [rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md)**, row RM54. Neither needs the other's code. Both edit `api-reference.md`, `coding-your-ui.md` and the refusal a generated app shows, so DI7's sign-in is written there once, as Vapor, and this task's scenario drives a Vapor app.
 - **Gates:** Jennifer's calendar link, and Gigi Kaizen's plan sharing. [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), row RM322, the wallet, charges an anonymous visitor's read to the grant's author that this task keeps findable.
 - **Meets:** [roadmap-pre-alpha.md](roadmap-pre-alpha.md), row RM52, denied access in generated apps. Its denial names who can grant by reading the tree, which an anonymous visitor may not read (DI7).
 
@@ -71,6 +71,7 @@ The sections that follow say what an anonymous visitor is, what it may read, and
 
 - **C1.** The anonymous visitor's mint path makes no Registry call and no Workers KV write.
 - **C2.** An anonymous visitor's socket opens on the Star's host with the upgrade unchanged.
+- **C7.** A built app's page mounts for an anonymous visitor. Since 2026-12-17 the scaffold's `nebula.ts` mounts an app only once `ready` resolves, so every component may read `client.claims` at setup. An anonymous visitor's `ready` resolves, and its `client.claims` carries the `anonymous:` `sub` and, under Q1's recommendation, no `profileId`. The docs say so where they promise claims at setup.
 
 **DI2. Code learns a caller is a member from a fact an anonymous visitor's token cannot carry, never from `aud`.** Q1 says how the token carries the difference. Once it does, `AuthFacade.invite` refuses an anonymous visitor as a member of no scope. Every AuthFacade entry refuses an anonymous visitor before it reaches the Registry, so anonymous visitors put no load on the singleton (ADR-018).
 

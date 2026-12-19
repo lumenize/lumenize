@@ -454,7 +454,7 @@ exposure is a rim around an attributed core; theirs is the core.
 - **Used ephemerally** — never persisted, so there is nothing to version. What we keep is the **who and when**
   of the call, plus some of the **what** (the URL, the address) — deliberately not the full content, which
   would mean warehousing third-party data we chose not to keep. ⏳ *Designed, not built:* the hook is the
-  egress broker in [`outside-world.md`](../../tasks/outside-world.md) § *Egress broker*, which
+  egress broker in [`rm3-an-app-reaches-the-outside-world.md`](../../tasks/rm3-an-app-reaches-the-outside-world.md) § *Egress broker*, which
   already has to be an unbypassable choke point for every outbound `fetch` from generated code and already
   carries a metering hook. **A record there is an addition to machinery that must exist anyway, and one the
   generated app cannot evade** — which is what makes this a design property rather than a good intention.

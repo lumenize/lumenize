@@ -182,7 +182,7 @@ harness notes, not findings.)
    the build it precedes. Any complexity here should be justified by something other than latency.
 3. **User-supplied deps is an egress/security question, not a speed question.** Installing one is already
    1–4 s. What's missing is the decision to let a tenant container reach the npm registry (the Dockerfile
-   calls runtime egress "deferred"; `tasks/outside-world.md` designs an `EgressBroker` for the
+   calls runtime egress "deferred"; `tasks/rm3-an-app-reaches-the-outside-world.md` designs an `EgressBroker` for the
    app-server facet, not this). **A snapshot mechanism does not route around this** — the deps must be
    installed *somewhere* before there is anything to snapshot. Egress is upstream of, and unavoidable by,
    the whole snapshot question. That reordering is the most decision-relevant thing here.

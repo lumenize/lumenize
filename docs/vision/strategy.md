@@ -190,7 +190,7 @@ Lumenize is intentionally constrained:
 - **The outside world is reached through one governed door.** Email, webhooks, scheduled work and other services' APIs go through a secrets vault and an egress broker that the platform owns.
 - **The creative surface is the client side and the chat.**
 
-> **Today's code differs.** The governed door is designed in `tasks/outside-world.md` and not built. A generated app cannot yet reach an outside service.
+> **Today's code differs.** The governed door is designed in `tasks/rm3-an-app-reaches-the-outside-world.md` and not built. A generated app cannot yet reach an outside service.
 
 **The constraint is an asset because it makes every app the same underneath.** Fragmented competitors cannot cleanly do what follows from that:
 

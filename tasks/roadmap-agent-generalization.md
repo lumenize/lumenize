@@ -16,29 +16,17 @@
 - **The agent loop.** An app may be able to reuse it. That is not decided.
 - **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
 
-**Order.** How the work breaks down is open: RM30 may be small enough to land with RM29. RM2, RM6, RM15, RM16 and RM26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
+**RM29 moved to [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-12-19** (Larry). Jennifer's Gigi Kaizen has its own AI at its centre, and that agent is also the first answer to search in an app. What stays here is RM30 and what the two agents share beyond that.
 
-## RM29: Every app includes an agent
-
-**Goal:** Agent chat becomes a capability a user-developer's app includes. Studio's chat splits into a core any app composes and the Galaxy's own tools (Larry, 2026-12-04).
-
-**Why:** In `docs/vision/agent-first-ui.md` § *A grocery list app*, Jennifer tells "the app's agent" what she wants, in the chat inside her app's preview.
-
-**The shape:**
-
-- **The core is the chat and the agent that answers it.** That is the chat's nodes and posts, the turn a post starts, the agent reading the chat and posting as `agent:lumenize` under `lmz.asAgentPrincipal`, and its tools running under the claims recorded on a post through `Resources.actUnderClaimsOf`. All of it is in `apps/nebula/src/galaxy.ts` today.
-- **Some of the loop's tools serve only Studio.** `read_file`, `write_file`, `edit_file` and `build` work on a Galaxy's source, and `run_in_tab` runs code in a dev Star's page. Which of the others, such as `invite`, an app's agent gets is part of the design.
-- **A step toward it has landed.** The Galaxy creates its chat's nodes through `newOntologyVersionContext`, the object an app's `onNewOntologyVersion` hook is handed ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)). So an app's chat nodes can come from its own hook.
-- **Every app includes the agent unless its user-developer opts out (Larry, 2026-12-05).** Asked to remove it, Studio's agent first proposes making it less visible, by moving it under the app's avatar menu. It removes the agent only when the user-developer confirms they want it gone. Until then it resists, and it complies only when it is convinced that removing the agent is the only way forward.
-- **The app's agent writes code instead of calling a tool per operation.** That is RM30.
-- **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it, which is what RM30 decides.
-- **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
+**Order.** How the rest breaks down is open. RM2, RM6, RM15, RM16 and RM26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
 
 ## RM30: The agent writes code that runs in a Dynamic Worker
 
 **Goal:** The model writes a script that runs in a sandboxed Dynamic Worker, instead of calling a purpose-built tool per operation. Cloudflare calls this code mode.
 
-**Why now (Larry, 2026-12-05):** It is for the app's agent, RM29. On the AIA project, moving from tool calls to code mode made the agent both better and cheaper. Larry first raised it on 2026-10-09 as work for after pre-alpha, with tool-call limits as its trigger, which he expected to bite before cost did.
+**Where it sits (Larry, 2026-12-19):** It moved to pre-alpha with RM29 and came back here the same day. The `experiments/freehand-studio` run found code mode gains little on DeepSeek V4.1 Flash, Studio's default model. That run's results are not in this checkout. Pre-alpha's RM29 gives the app's agent a tool per operation, and what this section decides about whose claims a call carries holds for those tools too.
+
+**Why (Larry, 2026-12-05):** It is for the app's agent, RM29. On the AIA project, moving from tool calls to code mode made the agent both better and cheaper. Larry first raised it on 2026-10-09 as work for after pre-alpha, with tool-call limits as its trigger, which he expected to bite before cost did.
 
 **Where it pays most (Larry, 2026-12-14):** the agents a user-developer builds into their own app. Most of their work is to query resources, manipulate the results, and query again from what the manipulation showed. Much of that is deterministic, more so once the time-series calculator and the other aggregation capabilities exist. A script can pass those results along without the model reading them, which is close to the AIA case.
 
@@ -113,7 +101,7 @@
 - **The callee enforces the version rule** (`#gateClientOp`, ADR-024). A call that carries a version runs only if the callee has that version installed. A call that carries none reaches only the platform's types. So a script at another mesh node reaches the tree and the platform's types, as a page does.
 - **One transport.** A facet's stub and a Dynamic Worker's entrypoint are both Workers RPC. The hook's object goes in as an argument to `run`, and a script's can too. A loaded Worker's `env` takes only clonable values and service bindings.
 - **Cost: $0.002 for each unique Dynamic Worker in a day, past 1,000 a month** (`developers.cloudflare.com/dynamic-workers/pricing/`, billed since 2026-05-26). A Worker is unique by its ID and its code, so each run of new code is one. An ID made from a hash of the code makes a second run of the same script free that day.
-- **`tasks/outside-world.md`'s claim that ADR-003 is not in play** holds only while a facet's calls end in its host.
+- **`tasks/rm3-an-app-reaches-the-outside-world.md`'s claim that ADR-003 is not in play** holds only while a facet's calls end in its host.
 
 **Not checked:**
 

@@ -89,7 +89,7 @@ Two tiers of tools the codegen loop can call:
   `read_file(s)` / `get_recent_errors` as model-pulled tools are **deferred** there (current source
   + error-tail are pushed in the user layer).
 - **Outside-world tools (wishlist — deferred):** capabilities that reach the internet, so they
-  **ride the outside-world substrate** ([`../outside-world.md`](../outside-world.md)) —
+  **ride the outside-world substrate** ([`../rm3-an-app-reaches-the-outside-world.md`](../rm3-an-app-reaches-the-outside-world.md)) —
   the **`EgressBroker`** (`globalOutbound` → allow-list + SSRF deny) for egress, and the
   **Galaxy-governed secrets vault** for API keys. Starting the list:
   - **`web_search`** — "find inspiration / a recent development". Needs a paid search API (vibesdk
@@ -97,7 +97,7 @@ Two tiers of tools the codegen loop can call:
     markdown — `worker/agents/tools/toolkit/web-search.ts`). Key → secrets vault (`galaxy-only`
     mode = platform pays); per-tenant cost angle → `../on-hold/tenant-ai-billing.md`. *We'll pay
     for a search API eventually.* (The generated-app-facing **search recipe** is the same
-    capability from the app side — see [`../outside-world.md`](../outside-world.md).)
+    capability from the app side — see [`../rm3-an-app-reaches-the-outside-world.md`](../rm3-an-app-reaches-the-outside-world.md).)
   - **`fetch_url`** — fetch a user-/LLM-supplied URL ("get inspiration from this", "read this
     recent doc"). **Not in vibesdk** (it only has `web_search`) — ours to design, and the bigger
     **SSRF** surface: the URL isn't ours, so it MUST route through the broker's deny
@@ -107,7 +107,7 @@ Two tiers of tools the codegen loop can call:
 
 These are **agent capabilities** (an engine concern) built **on** the connectivity substrate — the
 Studio AI is a *second consumer* of it, distinct from giving *generated apps* outside access
-(`../outside-world.md`'s primary subject). Tool *security* (an LLM choosing egress targets)
+(`../rm3-an-app-reaches-the-outside-world.md`'s primary subject). Tool *security* (an LLM choosing egress targets)
 is a trust-boundary review item when these are built.
 
 ## Resource-metadata conventions the engine consumes

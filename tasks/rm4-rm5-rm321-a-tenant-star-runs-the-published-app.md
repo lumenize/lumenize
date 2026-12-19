@@ -51,7 +51,7 @@ Jennifer adds `dueDate?: string` to `Deal` in `.dev` and publishes. Her tenant S
 - [reference/dev-flows.md](reference/dev-flows.md) § *Findings — Cloudflare Artifacts* — a git remote for an app's history, off this file's critical path.
 - [icebox/ontology-history-file.md](icebox/ontology-history-file.md) — the history file RM4 replaced.
 - [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*, row RM31 — migration by the user-developer's own code, which expand and contract replaced.
-- [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *RM1: User-app media storage (photos/blobs)* — an end user's own photos, which are not this file's.
-- [anonymous-visitors-read-what-anyone-may.md](anonymous-visitors-read-what-anyone-may.md) — what a visitor who never logs in reads on a published tenant Star.
+- [roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *RM1: User-app media storage (photos/blobs)* — an end user's own photos, which are not this file's.
+- [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) — what a visitor who never logs in reads on a published tenant Star.
 
 **Jennifer's spec:** [the Gigi Kaizen folder](https://drive.google.com/drive/folders/1hDlLs-dY6OLMp9o0q0YGoLzVGD4lwRib), chapter 8 on photography, chapter 12 on the product and chapter 13 on what it asks of us.

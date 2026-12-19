@@ -9,7 +9,6 @@
 **Why each item waits:**
 
 - **RM27, retiring an old platform shape.** It waits for the first platform type that must drop, rename or retype a field.
-- **RM3, outside-world connectivity.** It wants the sandbox and the call path that RM30 builds.
 - **RM10, Studio drives the preview.** The agent loop's tools change under RM29 and RM30.
 - **RM14 and RM28.** Nothing forces them earlier. Each keeps the trigger it had.
 - **RM322, the wallet.** The cost it exists to cover is a model call an app's own agent makes, and RM29 adds that agent. An app that charges anyone before then moves it earlier.
@@ -33,10 +32,6 @@
 - **What happens to an app that never rebuilds.** The branch can stay; the platform could rebuild and publish the app, acting on it without its user-developer's testing; or its owner could be told it must move by a date.
 - **Fewer breaking changes.** Several breaking changes batched into one deploy ride one backfill and one branch, and a platform type designed so that it grows by optional fields rarely needs this item at all.
 - **Where a branch lives.** One place per platform type, choosing the shape from the field the Star's installed row declares, rather than a check at each site that writes.
-
-## RM3: Outside-world connectivity (`fetch` / email / search / webhooks / cron)
-
-**Its design and phased plan are in [outside-world.md](outside-world.md).** Nebula builds a thin, secure substrate: a secrets vault, a server-side runtime for app code, an egress broker, an ingress router, a scheduler and a security library. Studio's agent then writes each integration, such as email, payments, Slack or search, as ordinary app code. The spikes are proven and mutation-checked, and the file waits on `/review-task`. Demand order is `fetch`, then email, then search, with secrets last. RM19's inbound `claude@` email is its first real use.
 
 ## RM10: Studio drives the preview — the model exercises the app it just wrote
 
@@ -88,7 +83,7 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 **Goal.** A page asks for a chart by naming what to count or measure, a node of the orgTree, and the moments it wants. It gets one aggregate per moment over every resource under that node in today's tree, so a unit that moved between divisions brings its history with it. This is the old Lumenize's `TimeSeriesCalculator` on Nebula's snapshots.
 
-**Where it stands.** Larry placed it here on 2026-11-29, the day its design intent was written and went through `/review-task` Stage 1. [time-series-cube.md](time-series-cube.md) is the task file. Its phases wait on the build then running in another session.
+**Where it stands.** Larry placed it here on 2026-11-29, the day its design intent was written and went through `/review-task` Stage 1. [rm28-time-series-cube.md](rm28-time-series-cube.md) is the task file. Its phases wait on the build then running in another session.
 
 **What comes first.** The toolchain bump that makes Temporal available, which Larry will do right before the wipe. Then a port of [tzTime's `Timeline`](https://github.com/lmaccherone/tzTime) to Temporal, which turns a granularity, a timezone, work days and holidays into the moments a chart asks for. The port has no task file yet and gets one when it starts. Then the cube.
 

@@ -20,51 +20,34 @@
 | | RM22 The model reports what misled it, after RM19, whose digest is its trigger | None: its section is the spec |
 | | RM20 Data-bound generation | None: its section describes an exploratory loop, with nothing to transcribe |
 | | RM32 A URL-synced view-state store, after pre-alpha's RM54 | Needed |
-| Jennifer needs them, so before the agent work | RM1 Media storage | Needed |
-| | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [a-tenant-star-runs-the-published-app.md](a-tenant-star-runs-the-published-app.md) |
-| | RM24 Anonymous visitors read what anyone may | Pass 1 written: [anonymous-visitors-read-what-anyone-may.md](anonymous-visitors-read-what-anyone-may.md) |
+| Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
+| | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
+| | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When users ask, or a problem shows | RM25 The build checks templates, after pre-alpha's RM54 | Needed |
+| | RM3 An app's server code runs on its Star, after RM30 | Needed. It and RM367 to RM370 each start from [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
+| | RM367 An app calls an outside API with a key it keeps, after RM3 | Needed |
+| | RM368 An app takes webhooks and inbound email at a stable URL, after RM3 | Needed |
+| | RM369 An app runs work on a schedule, after RM3 | Needed |
+| | RM370 An app sends and receives email through its own account, after RM367 and RM368 | Needed |
 
-**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 comes first of Jennifer's items, since an `Entry` in her app needs a photo, so she cannot build without it. The publish items come next, since she needs them only to show her app. RM24 is of use to her once RM5 serves her tenant Star. RM32 and RM25 wait for pre-alpha's RM54, which changes how a generated app mounts and compiles.
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM32 and RM25 wait for pre-alpha's RM54, which changes how a generated app mounts and compiles. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
 
 ## Items in other files
 
 On 2026-12-05 Larry split this file, and each part has a branch and a pull request of its own. This file comes first. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) follows it, then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), and [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all. An item keeps its number and its name where it went:
 
-- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16, RM26, RM29 and RM30.
-- **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM3, RM10, RM14, RM27 and RM28.
+- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16 and RM26. RM30 is there. RM29, an agent in every app, was there until 2026-12-19, when Larry moved it to pre-alpha.
+- **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM10, RM14, RM27 and RM28. RM3 was there until 2026-12-19, when it came back here, split.
+- **In [roadmap-pre-alpha.md](roadmap-pre-alpha.md):** RM1, media storage, moved on 2026-12-19, since Jennifer is ready to start Gigi Kaizen and an `Entry` in it needs a photo. RM24, anonymous visitors, moved there the same day and came back the same day: see § *RM24: Anonymous visitors read what anyone may*.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Nebula Studio UI*:** RM13, a person with no name is asked for one, moved on 2026-12-17 to sit beside RM347, whose app login is its first trigger.
-
-## RM1: User-app media storage (photos/blobs)
-
-**Goal:** a generated app accepts, stores and serves media its end users upload, photos first, under the same orgTree access control as every other resource.
-
-**Why:** the Almanac's atomic unit, an `Entry`, needs one or more photos, and Jennifer's spec says the app cannot exist without them. Domain experts think in photos, documents and artifacts more than rows, so media is likely table stakes for many apps.
-
-**When:** before the agent work (Larry, 2026-12-05). Nothing else depends on it, but Jennifer needs it, and she is the pre-alpha user whose app matters most.
-
-**What exists:** one platform bucket, `nebula-blobs` (binding `BLOBS`; the test worker gets `nebula-blobs-test`), whose only tenant is profile pictures, keyed `profile-pictures/{uuid}.{ext}`. `PUT /pictures` needs a bearer token and checks the bytes. `GET /pictures/{key}` is public and immutable, because a profile picture is a public field an `<img>` loads with no credential (`apps/nebula/src/profile-pictures.ts`). No app can call it yet.
-
-**The shape, not yet designed:**
-
-- **A platform capability, never raw R2**, so every app gets the same thing and none has R2 configuration of its own.
-- **A photo is readable only by someone who can read the resource that owns it.** The sharing circles in Jennifer's spec map onto that directly.
-- **`BLOBS` never gets a public custom domain.** Public R2 access serves any object by key with no reader check, so one leaked key would expose an access-controlled photo for good. If public blobs ever need serving directly, they move to a bucket of their own ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Future state*).
-- **Look for plumbing shared with resource history in R2** before designing fresh: the same bucket family, a different kind of object.
-
-**Done when:**
-
-- A generated app round-trips an end user's photo: upload, store, display.
-- An end user who cannot read the owning resource cannot fetch the photo, by direct URL included.
-- No app has R2 configuration of its own.
 
 ## RM4: The prod ontology install path
 
 **Goal:** an ontology reaches a Star the Galaxy did not push to, with no install step per Star.
 
-**[a-tenant-star-runs-the-published-app.md](a-tenant-star-runs-the-published-app.md) is this item's task file, shared with RM5 and RM321.** It is a stub, with an objective and references only, so this section stays the authority until its Pass 1 is written.
+**[rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) is this item's task file, shared with RM5 and RM321.** It is a stub, with an objective and references only, so this section stays the authority until its Pass 1 is written.
 
 **A user-developer's types change by expand and contract, and nothing migrates** (Larry, 2026-12-05; [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). A published version must be one that the data already stored still fits. Jennifer adds `dueDate?: string` to `Deal` and publishes, and every stored `Deal` is still valid. Making `dueDate` required is a contract step: Studio's agent first runs a script that gives every current `Deal` a due date, and the publish follows. Migration by the user-developer's own code was this item's plan until then, and is a row in [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*.
 
@@ -164,7 +147,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **The file lands under `src/assets/` in `/workspace`**, so git commits it and RM5's publish carries it with the code.
 - **Studio shrinks an image in the browser before sending it**, to about 1600 px on its long side. Git keeps every image that is replaced, so each one's size sets how fast the repo grows. The original is not kept, since editorial content needs a copy for the web, not an archive.
 - **The turn tells the model the file's path**, so the code it writes can import it. A model that can see images can also draft the caption and alt text from the picture.
-- **No reader check.** `serve.ts`'s header says the route is deliberately ungated, and a published app's end users load the same files. A file meant for some readers only belongs in RM1.
+- **No reader check.** `serve.ts`'s header says the route is deliberately ungated, and a published app's end users load the same files. A file meant for some readers only belongs in pre-alpha's RM1.
 
 **What to watch:**
 
@@ -173,7 +156,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **Not this item:**
 
-- **End users' own photos**, which are RM1.
+- **End users' own photos**, which are pre-alpha's RM1.
 - **Templates an end user writes, and sharing between almanacs.** Jennifer's docs mark both as future work. Both would need a page on one Star to read another Star's app types.
 
 **Done when:**
@@ -181,6 +164,35 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - A user-developer gives Studio an image, and the next build serves it from `src/assets/`.
 - A published tenant Star shows that image after a publish.
 - A `/live` scenario does both with a real image file.
+
+## RM24: Anonymous visitors read what anyone may
+
+**Someone who never logs in opens a link to a Star's host and reads what that Star's app grants to `anyone`.** [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) holds its Pass 1.
+
+- **When:** after RM5. Larry moved it to pre-alpha on 2026-12-19, for the calendar app Jennifer meant to build first, and moved it back the same day when she chose Gigi Kaizen.
+- **Why it waits for RM5.** In Gigi Kaizen a person shares a plan by sending a link to a node in their own Star. That Star exists only once RM5 serves tenant Stars. Until then every person in her app is a persona in one `.dev` Star, and a persona is a member.
+- **It is the first way to share between Stars.** RM366's copy comes after it.
+
+## RM366: Resources are copied from one Star into others
+
+**Goal:** a person passes resources from their Star into other people's Stars, and each copy keeps who wrote it and where it came from.
+
+**Why:** in Jennifer's Gigi Kaizen each person's almanac is a Star of its own, and she wants an almanac inherited (2026-12-19): all the grandchildren receive Grandma's recipes, each into their own almanac. She asked that it be built in from the start, so nobody has to work it out when someone passes.
+
+**When:** after RM5 (Larry, 2026-12-19). Every persona of a `.dev` Star is in that one Star, so a second Star to copy into exists only once tenant Stars are served.
+
+**What exists:**
+
+- **Every snapshot records who wrote it** ([ADR-016](../docs/adr/016-record-the-acting-principal.md)), so a copy has an author to carry.
+- **Both Stars run one app**, so they share an ontology. A call from one Star to another carries no version and reaches only platform types ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)), which is the part to design around.
+
+**The shape, not yet designed:**
+
+- **It is a copy, not a shared resource.** Each receiver owns what they received and can change it. That fits her words, "import into their almanac", and needs no live link between Stars.
+- **The giver chooses what goes and to whom**, while they can. Who acts for a person who has died is a question of policy and law that her chapter 14 leaves open, and this item does not answer it.
+- **Export may be the same mechanism.** A file that holds resources, their photos and their authors can be read into another Star or kept on a disk.
+
+**Done when:** a `/live` scenario copies a resource with a photo from one tenant Star into two others, and each copy names its first author.
 
 ## RM12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
 
@@ -226,7 +238,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **In rough build order:**
 
-- **Inbound `claude@lumenize.io` lands in a durable store**, R2 or a Durable Object, readable through the Cloudflare MCP. It is the first real use of [outside-world.md](outside-world.md)'s inbound email.
+- **Inbound `claude@lumenize.io` lands in a durable store**, R2 or a Durable Object, readable through the Cloudflare MCP. It is Nebula's own mail, which Email Routing hands to one of our Workers, so it needs none of an app's reach to the outside world (RM368 is an app's inbound mail).
 - **An in-Studio feedback button, v0**: "this broke" or "I wish", written into the same store. The store also records when a user undoes or abandons a turn, once Studio has an undo. A turn the user corrected or abandoned feeds the platform's own guidance too ([on-hold/studio-self-improvement.md](on-hold/studio-self-improvement.md) § *Part B*). The app's own conventions need no such signal, because the transcript in the prompt lets the model see a correction as it arrives.
 - **A daily digest by 7:30am, v1.** A cron gathers yesterday's turns and behavioural signals, a judge model scores them, and the result lands in the store. A scheduled morning Claude Code session then writes the digest for Larry, with a spend line and suggested prompt changes that are reviewed and never applied automatically. Build it only after reading turns by hand (pre-alpha's RM47) shows what is worth automating.
 
@@ -263,24 +275,6 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **How a variable's scope works** when an app's pages sit on more than one host.
 - **Studio's preview address bar is the store's second consumer** (Larry, 2026-11-17). The preview is drawn as a browser window. Its address bar shows where a tab was opened, `sally--dev.crm.acme.lumenize.dev/`, never where the person has since gone inside the app, because the app runs on another host and Studio cannot read its location. So its copy-link control copies the app's front page. The store's one writer is where the fix goes. On each change it posts the app's path and query to the window that framed it. Studio shows that in the bar and copies it, and a pasted address travels back the same way.
 
-## RM24: Anonymous visitors read what anyone may
-
-**Goal:** someone who never logs in reads what an app grants to `anyone`. Jennifer wants people to see her app's calendar from a link, with no login (raised 2026-10-02). An app's own login page needs the same thing to show the app's name and picture before anyone signs in. Moved here from [roadmap-backlog.md](roadmap-backlog.md) on 2026-11-18.
-
-**Trigger:** Jennifer's app needs a reader who never logs in.
-
-**What it builds on.** [nebula-accounts-and-apps-have-names.md](archive/nebula-accounts-and-apps-have-names.md), built 2026-12-07, added `anyone` as a grantee, which covers every caller with passage into the host. An anonymous visitor is a caller with passage and no membership, so this item widens who `anyone` covers and adds no second kind of grant. That file's D5 says why `anyone` is neither a permission nor an anonymous visitor's `sub`.
-
-**What it has to answer:**
-
-- **The token.** Minted with no login, so the mint stays off the singleton (ADR-018) and resists being farmed. Its `aud` is the scope its host spells, as ADR-022's is, and it never carries `scopeAdmin`. Passage then runs upward from the host, as for any plain member, and dominion is none. Its `sub` names its kind, the way the agent's `agent:lumenize` does, and is random per anonymous visitor so anonymous visitors stay apart in rate limits and traces.
-- **Read-only by construction.** An anonymous visitor holds no grant of its own and no dominion, and `anyone` holds only `read` (the names file's D7). If every write a mesh call can make passes a grant or dominion, an anonymous visitor writes nothing and the door needs no check of its own. Confirming that claim comes first.
-- **The tree.** A read of `_OrgNode` asks passage alone today, by every path (`security.md` § *Permission checks before resource mutation*), and ADR-008 opens the tree to members. An anonymous visitor has passage, so the tree's read needs a check that the caller is a member. The same check closes a read that is open today: the Galaxy's `resources` gate admits a member of any of its tenant Stars, since passage runs upward, so a tenant's member can subscribe to the Galaxy's tree, with Studio's chat nodes and who is granted on them. And a caller kept from the tree changes the order of the org-tree methods. An idempotent no-op returns success before the permission check, which `api-reference.md` § *`client.orgTree`* calls non-disclosing only because every caller sees the tree, so for a caller who does not, the check comes first (Larry, 2026-11-20).
-- **Profiles.** ADR-012's trust rests on its clause that the mesh admits no anonymous caller. Decide whether an anonymous visitor holding a `profileId` reads its public fields, and rewrite the ADR either way. Every logged-in caller already can, so the Profile needs no `anyone` grant, only this decision.
-- **The guidance loses one sentence.** The names file's guidance already says a grant to `anyone` covers anyone at all (its D21 and DI12), and adds that a reader still needs a login until this item. This item removes that last sentence.
-- **Abuse.** No mesh call is rate limited today (`archive/nebula-scope-moves-to-subdomain.md` § *Decisions*), on the premise that every caller holds a token naming them. An anonymous visitor breaks that premise. An anonymous visitor only reads, and a read costs a thousandth of a write, so the risk is load on one Star's object more than a bill: one object serves on the order of a thousand requests a second (ADR-018).
-- **Where they connect.** An anonymous visitor's socket sits on the Star its page's host names, beside every member's, and adds to that Star's load (2026-10-06, `nebula-clients-connect-to-their-scope`).
-
 ## RM25: The build checks templates
 
 **Goal:** the build's type check catches a mistake in a generated app's template, and in the props one component passes another, the way `vue-tsc` does. Today `checkVueSfc` (`apps/nebula/container/compiler/sfc-check.ts`) runs tsc over each `.vue` file's `<script setup>` and nothing else, and types every imported `.vue` as `any`.
@@ -295,6 +289,56 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **A false finding holds back a correct app.** A build with type findings stays off `.dev` unless the model passes `{ "preview": true }`, so what the docs and the platform skills teach the model to write goes through the new check before it lands.
 - **It replaces Pass 2 rather than running beside it.** What Pass 1's template compile is still for, once `vue-tsc` reads templates, is part of the work.
 - **It changes the image.** The tooling goes in `apps/nebula/container/compiler/package.json`, which the image installs, so the change ends with a deployed pass (`live.md`).
+
+## RM3: An app's server code runs on its Star
+
+**Goal:** an app has server code of its own. Its Star loads that code as a Dynamic Worker facet and hands it a capability `env`, so it can answer a request or run work with no page open. RM367 to RM370 each run on it. Until 2026-12-19 this row was all of an app's outside-world connectivity, in [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md). Larry split it that day.
+
+**Trigger:** the first of RM367 to RM370 that a user asks for. Larry expects the first pre-alpha users to ask, one for `fetch` and one for email.
+
+**Needs:** RM30, in [roadmap-agent-generalization.md](roadmap-agent-generalization.md), whose sandbox and call surface this extends. RM30 runs a short script the agent writes for one turn. This runs code from the app's source, loaded for as long as the Star serves requests.
+
+**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 2 — App-server facet runtime*, written in June, before RM30. Each of RM3 and RM367 to RM370 lands the guidance for its own piece, which that file gathered as § *Phase 7 — Studio-agent docs*.
+
+## RM367: An app calls an outside API with a key it keeps
+
+**Goal:** an app's server code calls an outside API with `fetch`, using a key its user-developer stored. Every request leaves through one broker Nebula controls, which holds the allow-list and refuses private addresses. A web search is one such call.
+
+**Trigger:** a user asks for `fetch`.
+
+**Needs:** RM3.
+
+**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 1 — Two-level secrets vault* and § *Phase 3 — Egress broker*.
+
+## RM368: An app takes webhooks and inbound email at a stable URL
+
+**Goal:** a webhook or a forwarded email reaches an app's server code as a request, at a URL that does not change. The app checks the sender's signature with a helper we ship.
+
+**Trigger:** a user's app needs to hear from an outside service, such as a payment provider or an inbound email.
+
+**Needs:** RM3, and the inbound spike the design file names, which is not written.
+
+**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 4 — Ingress router*, and `verifyWebhook` in § *Phase 6 — Security stdlib*. [roadmap-backlog.md](roadmap-backlog.md), row RM70, would have that helper speak Standard Webhooks, so an app takes MCP Events with no new mechanism.
+
+## RM369: An app runs work on a schedule
+
+**Goal:** an app's server code runs on a schedule, such as a daily pull or a reminder.
+
+**Trigger:** a user asks for scheduled work.
+
+**Needs:** RM3.
+
+**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 5 — Scheduler*.
+
+## RM370: An app sends and receives email through its own account
+
+**Goal:** Studio's agent wires an app to send through the user-developer's own email provider and to receive the mail it forwards. The account, its domain and its reputation are the user-developer's, so Nebula owns none of the deliverability.
+
+**Trigger:** a user asks for email.
+
+**Needs:** RM367 and RM368.
+
+**Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 8 — Email recipe end-to-end*, and its § *Open forks* on the provider and the domain.
 
 ## RM20: Data-bound generation
 

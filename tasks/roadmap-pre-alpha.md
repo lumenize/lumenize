@@ -23,12 +23,20 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM54 | **Generated apps are pure Vapor** | [generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) | Pass 1 written, Pass 2 next | deploy |
-| RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
+| RM54 | **Generated apps are pure Vapor** | [rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md) | Pass 1 written, Pass 2 next | deploy |
+| RM364 | **Every page answers with a strict Content-Security-Policy** — it allows only what a page is known to need, Google Fonts included, and opens as apps need more | § *RM364: Every page answers with a strict Content-Security-Policy* | None: its section is the spec | deploy |
+| RM362 | **A generated app loads a web font** — confirm it with one turn, and fix what stops it | § *RM362: A generated app loads a web font* | None: its section is the spec | deploy |
+| RM365 | **A persona's preview switches to phone and tablet size** — and the model builds pages that adjust to the screen | § *RM365: A persona's preview switches to phone and tablet size* | None: its section is the spec | deploy |
+| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | § *RM1: User-app media storage (photos/blobs)* | Needed | Not decided |
+| RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | § *RM359: Studio takes documents the model reads* | Needed, one file with RM363 | deploy |
+| RM363 | **The model sees a picture a user-developer gives it** — in the chat, or inside a document | § *RM363: The model sees a picture a user-developer gives it* | Needed, with RM359 | deploy |
+| RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
+| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
+| RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
-**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last because its check reads a turn back from the deploy itself. A tab subscribing in batches went first (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design was settled and it changed a stored shape. It shipped 2026-12-18. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe comes last (Larry, 2026-12-19), after a look at what else to pull in from fast-follow, so one wipe covers whatever that brings. RM334 went first, while the subscription code RM329 rewrote was fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today.
+**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last, after the wipe, because its check reads a turn back from the deploy itself. A tab subscribing in batches went first (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design was settled and it changed a stored shape. It shipped 2026-12-18. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe comes after every item that is built (Larry, 2026-12-19), after a look at what else to pull in from fast-follow, so one wipe covers whatever that brings. RM334 went first, while the subscription code RM329 rewrote was fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today. RM359, RM360 and RM1 are what Jennifer needs to start Gigi Kaizen (Larry, 2026-12-19). RM1 comes first of them (Larry, 2026-12-19), since a file given to Studio is proposed as RM1's blob on a chat post, so RM359 and RM363 build on its storage. RM359 comes before RM360, whose plan is written from the documents it brings in. RM363 shares RM359's task file (Larry, 2026-12-19), since both take a file through one button. RM364 comes first of the Gigi Kaizen items (Claude, 2026-12-19), right after Vapor, so RM1's pictures and RM29's chat are built under the policy and not fitted to it later. RM362 follows it (Larry, 2026-12-19), so the font is confirmed under the policy it will run with, and it is one turn. RM365 comes before any stage of her app is built, since a layout built for a wide screen only is rebuilt page by page. RM29 is built last of these, since Jennifer can start without it and every app gains the agent at its next build. Its design is the least settled in this file, so its task file's Pass 1 is written first, for Larry's read, while the smaller items are built. § *What Gigi Kaizen waits for* points at the list Jennifer is given of what her book asks for that this round leaves out, and [gigi-kaizen-questions.md](gigi-kaizen-questions.md) holds the questions to ask her in her Studio chat.
 
 **The first invite waits on both tables, and on RM47 reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
@@ -48,23 +56,274 @@
 
 ---
 
-## RM47: Use the turn record
-
-**Claude Code reads turns back from production, and the first invite waits on it reading one.** This section was titled *Capture live* until 2026-11-18. Every turn was stored by then, so what remained was reading the record.
-
-**What is recorded.** Each agent `Message` carries a `codegen` value object: `sourceCommit`, captured before the loop writes, so a prompt can be replayed from the code it started on; `stop`, how the turn ended; and the paths it wrote. With [archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md), each round of a turn is a `Round` Resource holding its tool calls, and a turn cut off at its deadline ends in a `Message` whose `codegen.stop` is `deadline`. `codegen.stop` is the record of how a turn ended, so `Message.status` needs no terminal value of its own.
-
-**Before the first invite: read a turn back from production.** After the deploy, one turn runs on production, and Claude Code reads back its `Message` and its `Round`s. `apps/nebula/harness/prod.ts` signs in to production and lists the Universes, then stops; the read extends it, and `apps/nebula/harness/lib/turn-calls.ts` already reads a turn's calls from its rounds on a local stack. It runs under Larry's superuser login, which holds dominion on every host (§ *Building blocks that exist*), so the same read reaches any tester's Galaxy with no impersonation. It writes a local JSON corpus that Claude reads to answer Larry's questions about how a user's builds went. It is local tooling inside the harness and never rides a deploy. Both were built on 2026-12-19. `npx tsx apps/nebula/harness/prod.ts turns acme.crm` writes each turn of that app under the gitignored `harness/.turns/`, and with `LUMENIZE_PROD_ORIGIN` set to the test target it read a kept app's turn there. Only the read from production is left, and it waits for the wipe.
-
-**A notice to Larry when a turn ends badly.** The Galaxy knows as the turn ends. A turn past its deadline and a turn that throws already log at error level, so each raises a Workers Issue. A turn that stops on `max-depth`, `loop-detected` or `build-unavailable`, or whose last build had findings, ends through the loop's own commit and logs nothing at error. One error-level line there, `a turn ended badly: max-depth` for that stop, names the Galaxy and covers those, so no sink of ours is built. It was built on 2026-12-19. An Issue can reach Larry by email: Cloudflare Notifications offers an *Issue Detected* alert for Workers Issues, and the account's email destination is ready. The account has no such policy yet, and creating one is Larry's step. With four or five testers, hearing of a stuck turn within the hour is most of what stepping in live would buy.
-
-**Later uses of the same record are in fast-follow:** the daily digest (RM19), the model's own findings (RM22), and the nightly replay loop, which runs testers' turns against the bench in [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md).
-
-⚠️ Design consideration: after a turn ends badly, the Galaxy could run the next one on a stronger model, through the AI Gateway. It is the same agent on another model, and no second participant. That is routing, not a use of the record, so it is not owed here; the notice above is what tells us how often it would have helped.
-
 ## Generated apps are pure Vapor
 
-**[generated-apps-are-pure-vapor.md](generated-apps-are-pure-vapor.md) holds the design.** A generated app mounts with `createVaporApp`, the build compiles every component as Vapor with no word in the file, icons are compiled into Vapor components at build time, and the build refuses what the Vapor compiler lets through in silence. Its gate is `deploy`: no stored shape changes, and a Workspace seeded before it is nobody's but Larry's.
+**[rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md) holds the design.** A generated app mounts with `createVaporApp`, the build compiles every component as Vapor with no word in the file, icons are compiled into Vapor components at build time, and the build refuses what the Vapor compiler lets through in silence. Its gate is `deploy`: no stored shape changes, and a Workspace seeded before it is nobody's but Larry's.
+
+## RM364: Every page answers with a strict Content-Security-Policy
+
+**Goal:** every page a `lumenize.dev` host serves, a generated app's included, answers with a `Content-Security-Policy` that allows only what the page is known to need. A source is added when an app needs it.
+
+**Why:** we will need a robust policy, so we start with a strict one and open it as needed (Larry, 2026-12-19). A generated app's code is written by a model from what its user-developer and their documents say. A policy that names where a page may load script from and send data to bounds what that code can do in a visitor's browser. Starting open and tightening later would break apps that had come to rely on the gap.
+
+**Before the first invite**, and before RM362, which confirms a font under this policy.
+
+**How it is built** (Larry, 2026-12-19): with no task file. We pick the strict policy below, run the apps and Studio under it, and loosen it where the log shows it is too tight.
+
+**What exists:** `framed()` in `apps/nebula/src/entrypoint.ts` sets the only directive, `frame-ancestors`, on each page answer.
+
+**The shape:**
+
+- **The Worker sets the policy, and an app cannot change it.** `framed()` gains the rest of the directives, so a generated app's `index.html` has no say.
+- **It starts from `default-src 'self'`**, with script from the page's own host only.
+- **Google Fonts is allowed by name:** `fonts.googleapis.com` for the stylesheet and `fonts.gstatic.com` for the font files.
+- **The page's calls to `platform.lumenize.dev` are allowed**, for its session ([ADR-022](../docs/adr/022-sessions-live-on-the-platform-host.md)) and for profile pictures, with the socket to its own host.
+- **The policy reports what it blocks.** A blocked load is a line the model and Larry can read, through RM23's log. Without it a refused font looks like a styling bug.
+- **A new source is a change to our code, not a tool the model has.** A user-developer asks for one in their chat, and Larry decides.
+
+**What to watch:**
+
+- **`run_in_tab` builds a function from a string of code** (`new AsyncFunction` in `packages/resources/src/frontend/create-nebula-client.ts`), which a strict `script-src` refuses without `'unsafe-eval'`. A `.dev` Star's page needs it, since that is where the model runs code. A tenant Star's page does not get it.
+- **Styles written into the page by Vue, Tailwind and daisyUI.** A production build links one stylesheet, and whether anything left needs `'unsafe-inline'` is found by running one built app under the policy.
+- **Studio and our own pages get the same treatment**, and Studio frames the preview, so it names the Star hosts it frames.
+
+**Done when:**
+
+- A generated app builds and runs under the policy with no blocked load in its log.
+- A page that links a stylesheet from a host not on the list shows the refusal in that log.
+- A `/live` limb reads the header on a Star's page, a persona's page and Studio.
+
+## RM362: A generated app loads a web font
+
+**Goal:** confirm that a generated app shows text in a web font its user-developer asks for, and fix what stops it.
+
+**Why:** Gigi Kaizen's chapter 7 names its typefaces: Playfair Display for headings, Cormorant Garamond Italic, EB Garamond for body text and Caveat for quotes. Larry expects this works already (2026-12-19), and no turn has tried it.
+
+**What reading the code shows:**
+
+- **Nothing blocks a font loaded from Google Fonts today.** The only `Content-Security-Policy` a page answer carries is `frame-ancestors`. RM364 replaces it with a strict policy that allows Google Fonts by name, and this item's turn runs under that policy.
+- **`serve.ts` gives `woff` and `woff2` files their font content types**, so a font file in the app's source is served.
+- **A font file has no way into the source.** It is not text, so `write_file` cannot write it. That is RM321, and a font file waits for it.
+
+**What is left to confirm:**
+
+- **A turn asked for Playfair Display headings builds an app whose headings compute to that font**, read with `run_in_tab`.
+- **Where the model puts the font family.** [ADR-020](../docs/adr/020-one-theme-per-surface.md) keeps the look in the theme, so the font belongs there and not on each heading. If the model writes it on each heading, the guidance gains a line.
+
+**Not this item: a background colour for each season.** Chapter 7 gives four. One theme per surface is ADR-020's rule, and whether a season's colour is a theme or a value the app computes is a design question for Jennifer's chat.
+
+**Done when** one turn on a local stack does the first, and what it showed is recorded here.
+
+## RM365: A persona's preview switches to phone and tablet size
+
+**Goal:** a user-developer switches a persona's preview in Studio to the size of a phone or a tablet, and the model builds pages that adjust to the screen they are on.
+
+**Why:** Jennifer wants people to take a photo on their phone and have it go into their almanac (Larry, 2026-12-19). She cannot test a phone's layout in a preview that is always as wide as her desk's screen, and the model has no reason to design for a narrow one.
+
+**Before the first invite** (Claude, 2026-12-19). A layout built for a wide screen only is rebuilt page by page later, and the switch itself is small.
+
+**What exists:**
+
+- **Each persona's preview is an `<iframe>` in Studio** (`apps/nebula-studio-ui/src/App.vue`), so its width is Studio's to set. A page in a narrow frame sees a narrow viewport, and its media queries answer as they would on a phone.
+- **The scaffold's `index.html` already sets the viewport** to the device's width.
+- **`run_in_tab` reads element positions**, so the model can find what overflows a narrow frame.
+- **The guidance says nothing about screen sizes.** Neither `apps/nebula/platform` nor `website/docs/nebula` mentions them.
+
+**The shape:**
+
+- **A control on the preview offers desktop, tablet and phone.** The frame takes that width, centred, and the rest of the pane stays empty.
+- **The size is in the URL**, since it is what the person is looking at ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)). It is read and written through `view-state.ts`, as `ui-routing.md` requires.
+- **The guidance tells the model to build for a phone first** and widen with Tailwind's breakpoints, in the doc that teaches coding a UI.
+- **The model learns the size a preview is at.** `run_in_tab` can read the frame's width, so a turn asked why something looks wrong on a phone checks it at that width.
+
+**Not this item:**
+
+- **A real phone.** A narrow frame has a mouse and no camera. Whether a file picker offers the camera is checked on a phone, by hand, when RM1 is built.
+- **An installed app**, with an icon on the home screen and work offline.
+
+**Done when:**
+
+- A persona's preview switches between the sizes, and a reload of Studio's URL shows the same size.
+- A first app built after the guidance change has no sideways scroll at phone width, read with `run_in_tab`.
+- `drive.ts all --fast` passes, since the change is to a screen other scenarios drive.
+
+## RM1: User-app media storage (photos/blobs)
+
+**Goal:** a generated app accepts, stores and serves media its end users upload, photos first, under the same orgTree access control as every other resource.
+
+**Why:** the Almanac's atomic unit, an `Entry`, needs one or more photos, and Jennifer's spec says the app cannot exist without them. Domain experts think in photos, documents and artifacts more than rows, so media is likely table stakes for many apps.
+
+**When:** before the first invite (Larry, 2026-12-19). Jennifer is the main pre-alpha user and wants to start on Gigi Kaizen. This item was in fast-follow until then, placed before the agent work on 2026-12-05.
+
+**What exists:** one platform bucket, `nebula-blobs` (binding `BLOBS`; the test worker gets `nebula-blobs-test`), whose only tenant is profile pictures, keyed `profile-pictures/{uuid}.{ext}`. `PUT /pictures` needs a bearer token and checks the bytes. `GET /pictures/{key}` is public and immutable, because a profile picture is a public field an `<img>` loads with no credential (`apps/nebula/src/profile-pictures.ts`). No app can call it yet.
+
+**The shape, not yet designed:**
+
+- **A platform capability, never raw R2**, so every app gets the same thing and none has R2 configuration of its own.
+- **A photo is readable only by someone who can read the resource that owns it.** The sharing circles in Jennifer's spec map onto that directly.
+- **`BLOBS` never gets a public custom domain.** Public R2 access serves any object by key with no reader check, so one leaked key would expose an access-controlled photo for good. If public blobs ever need serving directly, they move to a bucket of their own ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Future state*).
+- **Look for plumbing shared with resource history in R2** before designing fresh: the same bucket family, a different kind of object.
+- **The original file is kept.** Chapter 13 of [the Gigi Kaizen book](https://drive.google.com/drive/folders/16kraZY-w6TVzVfJAJqTbStrdIoqOqVRV) asks that a memory's original file is preserved with its caption and dates. A smaller copy for display is a derivative beside it. RM321 keeps no original, because its images are editorial.
+
+**Done when:**
+
+- A generated app round-trips an end user's photo: upload, store, display.
+- An end user who cannot read the owning resource cannot fetch the photo, by direct URL included.
+- No app has R2 configuration of its own.
+
+## RM359: Studio takes documents the model reads
+
+**Goal:** a user-developer gives Studio a document, and the model reads it on that turn and on every later one.
+
+**Why:** Jennifer's spec for Gigi Kaizen is a book, and she will want the model to see it (Larry, 2026-12-19). [Its folder](https://drive.google.com/drive/folders/16kraZY-w6TVzVfJAJqTbStrdIoqOqVRV) holds a table of contents and fourteen chapters, each a `.docx` file of one to three pages. Studio's chat takes typed text only, so today she would paste each chapter, and a later turn would have to find it in the chat's history.
+
+**Before the first invite** (Claude, 2026-12-19). Jennifer is the main pre-alpha user, and Gigi Kaizen starts from these documents.
+
+**What exists:**
+
+- **The model already reads workspace files.** `read_file` takes a workspace path, and `apps/nebula/platform/AGENTS.md` sends the model to `docs/vision.md` when a request bears on purpose or tone.
+- **The workspace keeps history in git**, so a document replaced by a newer draft leaves a diff of what changed.
+- **RM321 needs the same way in.** It takes an image into `src/assets/`, and it is in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md). Studio's chat should gain one way to take a file, and the file's type decides where it lands.
+
+**The shape:**
+
+- **One `+` button in the chat's text box takes a file** (Larry, 2026-12-19), a document or a picture. RM363 uses the same button, so it and this item share a task file.
+- **The file is an attachment on the post it came with** (Larry, 2026-12-19, proposed). Its bytes are in R2, and the post names it. The chat's history then shows every later turn that the file exists, until RM26 compacts the chat.
+- **The attachment is RM1's blob, owned by a post.** A chat post is a resource, so whoever can read the post can read its attachment, and nobody else can. Studio's chat is then the first app to use RM1.
+- **History carries the attachment's name, not its bytes.** A tool opens it when a turn needs it. Sending a picture again on every turn would cost more than the turn's text.
+- **The model decides what the workspace keeps** (Larry, 2026-12-19). It reads the file on the turn it arrives. What the app's source needs, it copies into the workspace. Anything else stays only on the post.
+- **A document the model keeps is Markdown**, under `docs/spec/`. Chapter 13 would be `docs/spec/chapter-13-lumenize-architecture.md`. The model then reads it with the tool it has, and nothing new is stored outside the workspace.
+- **The turn tells the model each new file's path**, as RM321 does for an image.
+- **`AGENTS.md` names `docs/spec/`** as what the user-developer wrote about the app, to be read before a request that bears on what the app does.
+- **The model never edits a file under `docs/spec/`.** What the conversation settles goes in `docs/vision.md`, so the user-developer's own words stay as they wrote them.
+- **Plain text and Markdown files land as they are.**
+- **An SVG file lands in `src/assets/`, as it is** (Larry, 2026-12-19). Austen drew Gigi Kaizen's icons as SVG files, and Jennifer has them ready. An SVG file is text, so it needs none of what RM321 adds for a picture, and the model imports it from the path the turn names.
+
+**Open: where a `.docx` or a PDF becomes Markdown.** The browser or the Worker can do it, and either needs a dependency, which Larry approves first (`workflow.md` § *Dependencies*). A dependency in the Worker's import graph costs every Durable Object its startup, so the browser is the lean.
+
+**What to watch:**
+
+- **Pictures inside a document are dropped.** Eight of Jennifer's files are about 1.3 MB, almost all of it an embedded picture. The loop sends the model text only, so a picture has no reader until RM363.
+- **Reading the whole book costs tokens on every turn that does it.** RM360's plan names the chapters each stage needs, so a turn reads those.
+
+**Not this item:**
+
+- **Reading a Google Drive folder from its link.** It would save the download and upload, and it needs Google sign-in for a user-developer.
+- **A model that sees pictures**, which is RM363.
+
+**Done when:**
+
+- A user-developer gives Studio a `.docx` file, the model keeps it, and it is in the workspace as Markdown.
+- A later turn answers with a fact that only that document holds.
+- A user-developer gives Studio an SVG file, and the next build shows it in the preview.
+- A `/live` scenario does both with a real `.docx` file.
+
+## RM363: The model sees a picture a user-developer gives it
+
+**Goal:** a user-developer gives Studio a picture, and the model's reply shows it saw what is in it.
+
+**Why:** much of what Jennifer has to say about Gigi Kaizen is about how it looks (Larry, 2026-12-19). Her chapters on brand style, photography and icons describe a look in words, and eight of her files carry a picture RM359 drops. A model that sees pictures also lets her show a page she likes, or a screenshot of what looks wrong.
+
+**Before the first invite** (Larry, 2026-12-19), in one task file with RM359. Both take a file through the same button, and the model decides what becomes of each.
+
+**What exists:**
+
+- **The loop sends the model text only.** No call in `apps/nebula/src/codegen-loop.ts` builds an image part.
+- **Opus 5.5, the alternate lane, reads pictures.** Whether the default, DeepSeek V4.1 Flash, does through the gateway is not checked.
+
+**The shape, not yet designed:**
+
+- **A picture given in the chat rides that turn's prompt**, beside the post's text. It stays on its post as an attachment, as a document does.
+- **A picture inside a document is kept at conversion**, beside the document's Markdown under `docs/spec/`, and the Markdown names it where it stood.
+- **A tool lets the model look at a workspace picture on a later turn**, as `read_file` does for text. Without it a picture is seen once and then only remembered in words.
+- **The picture is not in the app.** A picture meant to ship with the app is RM321's, in `src/assets/`.
+
+**Open: which model reads the picture.** If the default cannot, a turn with a picture runs on the lane that can, or a second model describes the picture in words for the first. The first is simpler and costs more for each such turn.
+
+**What to watch:** how the Galaxy's SQLite file system holds a file of a few hundred KB is unmeasured, as RM321 says.
+
+**Done when:**
+
+- A user-developer gives Studio a picture, and the reply names something only the picture shows.
+- A later turn looks at a picture that came in with a document.
+- A `/live` scenario does the first with a real picture file.
+
+## RM360: A build too big for one turn is planned in stages
+
+**Goal:** a user-developer asks for an app too big for one turn. Studio writes a plan of stages into the workspace, and each later turn builds one stage and leaves a preview that works.
+
+**Why:** every app built so far was built in one turn, and Gigi Kaizen is too big for that (Larry, 2026-12-19). Its proposed first version has a few parts:
+
+- **Entry types:** Recipe, Plant, Adventure and Memory.
+- **Workflow States:** Imagine, Learn, Prepare, Remember and Reflect.
+- **Classification:** seasons, default and custom, and eight archetypes, one primary and the rest supporting.
+- **Entry points:** Today, Inspiration and Season.
+- **Content:** curated templates, and photos on every entry.
+
+A run stops at 256 rounds or 14 minutes, and a model asked for all of that at once builds a thin copy of each part.
+
+**Before the first invite** (Claude, 2026-12-19), after RM359, since the plan is written from the documents RM359 brings in.
+
+**What exists:**
+
+- **The skills are stages already.** `define-the-cast`, `define-ontology` and `wire-a-view` in `apps/nebula/platform/skills/` are the order a first build follows.
+- **The model can write files that last across turns**, under `docs/` and `.agents/`, and git keeps their history.
+- **A later stage can add types to the ontology with no migration**, since a type's change is expand and contract.
+- **RM26, a long chat is compacted**, is in [roadmap-agent-generalization.md](roadmap-agent-generalization.md). A build of many turns makes a long chat, so this item may pull RM26 forward.
+
+**The shape, not yet designed:**
+
+- **The plan is a file, `docs/plan.md`**, which the user-developer can read and change by asking. Each stage names what a person can do in the preview when it is done, and the chapters of `docs/spec/` it reads.
+- **A new skill writes it.** The model reads the skill when a request is larger than one turn, and how it tells is the hardest part to specify.
+- **The cast and the ontology come first**, for the whole app. Every later stage hangs on them, and a stage that changes them late costs the most.
+- **Each stage ends with a build that passes**, and the model marks the stage done in the plan.
+- **The plan holds the questions the model must ask.** Jennifer's chapter 12 calls its first version "subject to validation", and her architecture chapter leaves questions open on templates, seasons and Prepare plans. A model that guesses at them builds the wrong app with confidence.
+
+**Open: who starts the next stage.** The user-developer can say "next", or the agent can post the next stage to itself until a question stops it. The first is safe and slow. The second is what RM15's wake check in the agent roadmap would make cheap.
+
+**Done when:**
+
+- A request the size of Gigi Kaizen's first version ends its first turn with `docs/plan.md` and no half-built app.
+- A later turn builds one stage, and the plan shows that stage done.
+- Jennifer's own build is the real test, and RM47 reads its turns back.
+
+## RM29: Every app includes an agent
+
+**Goal:** Agent chat becomes a capability a user-developer's app includes. Studio's chat splits into a core any app composes and the Galaxy's own tools (Larry, 2026-12-04).
+
+**Why:** In `docs/vision/agent-first-ui.md` § *A grocery list app*, Jennifer tells "the app's agent" what she wants, in the chat inside her app's preview.
+
+**Before the first invite** (Larry, 2026-12-19). This item was in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) until then. RM30, code mode, came with it and went back the same day: an experiment found code mode gains little on DeepSeek, Studio's default model. Jennifer's North Star for Gigi Kaizen asks for an AI that helps a person notice, connect and reflect, so her app is not itself without one. The agent is also the short-term answer to search: asked for everything about Grandma's peach cobbler, it reads the recipe, its plans, its photos and its reflections.
+
+**What pre-alpha asks of it:**
+
+- **It answers when a person asks.** An agent that speaks first, such as one that brings a memory back at the right season, needs a wake of its own and comes later.
+- **It is checked in a `.dev` Star, as a persona.** A tenant Star serves nothing until fast-follow's RM5. The design below still holds for a tenant Star, so nothing is redone then.
+- **The rest of that file stays where it is:** the branded persona, the reply UI, compaction and the wake check keep their own triggers.
+
+**The shape:**
+
+- **The core is the chat and the agent that answers it.** That is the chat's nodes and posts, the turn a post starts, the agent reading the chat and posting as `agent:lumenize` under `lmz.asAgentPrincipal`, and its tools running under the claims recorded on a post through `Resources.actUnderClaimsOf`. All of it is in `apps/nebula/src/galaxy.ts` today.
+- **Some of the loop's tools serve only Studio.** `read_file`, `write_file`, `edit_file` and `build` work on a Galaxy's source, and `run_in_tab` runs code in a dev Star's page. Which of the others, such as `invite`, an app's agent gets is part of the design.
+- **A step toward it has landed.** The Galaxy creates its chat's nodes through `newOntologyVersionContext`, the object an app's `onNewOntologyVersion` hook is handed ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)). So an app's chat nodes can come from its own hook.
+- **Every app includes the agent unless its user-developer opts out (Larry, 2026-12-05).** Asked to remove it, Studio's agent first proposes making it less visible, by moving it under the app's avatar menu. It removes the agent only when the user-developer confirms they want it gone. Until then it resists, and it complies only when it is convinced that removing the agent is the only way forward.
+- **In pre-alpha the app's agent calls a tool per operation, as Studio's loop does** (Larry, 2026-12-19). Its tools are reads, queries and transactions on the app's resources. Writing a script in their place is RM30, in [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
+- **The agent can do everything the person who prompted it can do, and nothing more** (Larry, 2026-12-05). There is no narrower tier and no approval step, because its actions are reversible and attributed. Each tool runs under the claims recorded on the post its turn took up.
+- **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it.
+- **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
+
+## What Gigi Kaizen waits for
+
+**The list is a Google Doc in Jennifer's own folder, written to her: [Gigi Kaizen: what comes after this first round](https://docs.google.com/document/d/141nBstYYRl9J0J7r60lYHM3rzVm7cQ4Snp2TU65ztE0/edit)** (Larry, 2026-12-19). It says what this round plans to bring and what waits, with what she does until then. When her Studio chat finds something else that waits, the Doc gains a line. We build Studio, and Studio builds Gigi Kaizen, so her book is read here only for what it asks Studio and the platform to do.
+
+Where each line of the Doc is tracked:
+
+- **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
+- **An AI that speaks first**, such as one that brings a memory back at the right season: no row yet. RM29's agent answers when asked, and it is in this round.
+- **Trying the app at phone size:** RM365 here, which is in this round. A real phone's camera is checked by hand with RM1.
+- **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
+- **A link to an entry that opens without a login:** RM24, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after RM5.
+- **An entry two Stars both edit, export, and more about each photo:** no row yet.
 
 ## RM50: The wipe
 
@@ -84,6 +343,20 @@
 - **The Galaxy's container application is created here, under the `durable_object` scheduling policy.** Production has never had one: its last deploy predates the Galaxy.
 - **`wrangler containers delete` the retired `nebula-devcontainer` application**, still listed on the account on 2026-10-08. A dashboard worker-delete removes Durable Object namespaces and leaves container applications.
 - **Smoke test:** a login against real Workers KV, then a refresh from another colo. A KV miss falls back to the registry's `RefreshTokenIndex`, which is a live path on purpose.
+
+## RM47: Use the turn record
+
+**Claude Code reads turns back from production, and the first invite waits on it reading one.** This section was titled *Capture live* until 2026-11-18. Every turn was stored by then, so what remained was reading the record.
+
+**What is recorded.** Each agent `Message` carries a `codegen` value object: `sourceCommit`, captured before the loop writes, so a prompt can be replayed from the code it started on; `stop`, how the turn ended; and the paths it wrote. With [archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md), each round of a turn is a `Round` Resource holding its tool calls, and a turn cut off at its deadline ends in a `Message` whose `codegen.stop` is `deadline`. `codegen.stop` is the record of how a turn ended, so `Message.status` needs no terminal value of its own.
+
+**Before the first invite: read a turn back from production.** After the deploy, one turn runs on production, and Claude Code reads back its `Message` and its `Round`s. `apps/nebula/harness/prod.ts` signs in to production and lists the Universes, then stops; the read extends it, and `apps/nebula/harness/lib/turn-calls.ts` already reads a turn's calls from its rounds on a local stack. It runs under Larry's superuser login, which holds dominion on every host (§ *Building blocks that exist*), so the same read reaches any tester's Galaxy with no impersonation. It writes a local JSON corpus that Claude reads to answer Larry's questions about how a user's builds went. It is local tooling inside the harness and never rides a deploy. Both were built on 2026-12-19. `npx tsx apps/nebula/harness/prod.ts turns acme.crm` writes each turn of that app under the gitignored `harness/.turns/`, and with `LUMENIZE_PROD_ORIGIN` set to the test target it read a kept app's turn there. Only the read from production is left, and it waits for the wipe.
+
+**A notice to Larry when a turn ends badly.** The Galaxy knows as the turn ends. A turn past its deadline and a turn that throws already log at error level, so each raises a Workers Issue. A turn that stops on `max-depth`, `loop-detected` or `build-unavailable`, or whose last build had findings, ends through the loop's own commit and logs nothing at error. One error-level line there, `a turn ended badly: max-depth` for that stop, names the Galaxy and covers those, so no sink of ours is built. It was built on 2026-12-19. An Issue can reach Larry by email: Cloudflare Notifications offers an *Issue Detected* alert for Workers Issues, and the account's email destination is ready. The account has no such policy yet, and creating one is Larry's step. With four or five testers, hearing of a stuck turn within the hour is most of what stepping in live would buy.
+
+**Later uses of the same record are in fast-follow:** the daily digest (RM19), the model's own findings (RM22), and the nightly replay loop, which runs testers' turns against the bench in [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md).
+
+⚠️ Design consideration: after a turn ends badly, the Galaxy could run the next one on a stronger model, through the AI Gateway. It is the same agent on another model, and no second participant. That is routing, not a use of the record, so it is not owed here; the notice above is what tells us how often it would have helped.
 
 ## ADR hand-review
 
@@ -130,7 +403,7 @@ The code is the authority for each of these, so do not re-derive them.
 ## Links
 
 - **Engine design**, reference only: `tasks/reference/agentic-engine-design.md`. Dev and publish flows: `tasks/reference/dev-flows.md`.
-- **Fast-follow**, picked up on demand after the core: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), where each item carries its own trigger. Two files follow it, each with a branch of its own (Larry, 2026-12-05): [roadmap-agent-generalization.md](roadmap-agent-generalization.md), then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md). Outside-world connectivity has its own design file, [outside-world.md](outside-world.md).
+- **Fast-follow**, picked up on demand after the core: [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), where each item carries its own trigger. Two files follow it, each with a branch of its own (Larry, 2026-12-05): [roadmap-agent-generalization.md](roadmap-agent-generalization.md), then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md). Outside-world connectivity has its own design file, [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md).
 - **Deferred out of pre-alpha:** `tasks/on-hold/`. Each file's status line says why it waits and what would bring it back.
 - **The live harness.** Local runs use `apps/nebula/harness/`, through the `/live` skill and the `live.md` rule. Production is driven and read through `apps/nebula/harness/prod.ts`, with standing authorization when Larry asks; writes and deploys stay deliberate. Findings are in `apps/nebula/harness/FINDINGS.md`.
 - **Turnstile is off in production** (`TURNSTILE_SECRET_KEY` is unset). The `AUTH_TURNSTILE_BYPASS_TOKEN` header exists for when it is turned on.

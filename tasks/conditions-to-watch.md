@@ -17,7 +17,7 @@ reading_mode: register
 ## Storage
 
 - **W1. How fast a tenant is filling its Star.** Larry's first worry of all of these (2026-11-29).
-  - **Why:** a Durable Object holds 10 GB and no more, and reaching it is an outage for that tenant, not a warning. Every committed write keeps a full snapshot, so a Star grows with every change and never shrinks. The time-series cube ([time-series-cube.md](time-series-cube.md)) will add its cells to the same Star.
+  - **Why:** a Durable Object holds 10 GB and no more, and reaching it is an outage for that tenant, not a warning. Every committed write keeps a full snapshot, so a Star grows with every change and never shrinks. The time-series cube ([rm28-time-series-cube.md](rm28-time-series-cube.md)) will add its cells to the same Star.
   - **How to read it:** `ctx.storage.sql.databaseSize` inside the Star. Nothing reads it yet. The shape Larry sketched on 2026-11-08 is that each Star logs its size when it starts and a query over Workers Logs finds the large ones. The rate matters as much as the size, so the log line should let two readings be compared.
   - **The line:** 1 GB, a tenth of the limit, or a rate that reaches 10 GB within a year.
   - **What we do:** open the bound that [on-hold/resource-history-r2.md](on-hold/resource-history-r2.md) defers: moving old snapshots to R2, compaction, or both. The cube task's D9 keeps all history on the host, so that work must first say how old ticks are computed.
