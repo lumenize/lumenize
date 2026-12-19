@@ -125,3 +125,45 @@ Logging, counted across all of the rows above, is 9% and 10%.
 - **The two versions of a changed resource are the largest single item,** 13% and 16% (`#latestBefore`). Each read evaluates every held query's filter on the row, so it grows with the queries a tab holds.
 - **With 20 lists, the checks for each query held are the largest part.** Compiling each query is 15%, its grant check 11%, and its hash 7%.
 - **The patch alone is about 1%.**
+
+## After the tuning
+
+On 2026-12-19 commit `0a78447` cut the work the profile above found each batch repeating, and `cpu.ts` ran its phases again on it. The run began once `deploy-test.sh` printed that the test worker matched that commit.
+
+**What changed.**
+
+- **A node holds its stored name in memory.** Each read of `lmz.instanceName` had read storage.
+- **A query's hash and its compiled form are worked out once** and kept in memory. The compiled form is kept while the installed ontology row stands. Whether the query's node is still in the tree is asked each time.
+- **What a batch reads about a change is shared with the batches after it.** That is the timeline rows of the span, a resource's first write, its version at each moment, the tree at each moment and the patch between two versions. A stored row at or before a moment never changes, so each entry is keyed by the moments it names. The next commit empties the map, so no timer does.
+- **The line a grant check logs builds its data only when a log level is on.**
+- **Every grant check still runs for each batch,** under its own call's claims.
+
+**Host CPU per commit (ms)**
+
+| Phase | Before | After | Tuned | Tuned / Before |
+|---|---|---|---|---|
+| No tabs, 1/s | 3.5 | 3.3 | 2.6 | 0.8 |
+| 1 list, 1/s | 12.2 | 51.9 | 28.3 | 2.3 |
+| 1 list, 5/s | 11.5 | 53.0 | 25.1 | 2.2 |
+| 1 list, 20/s | 11.0 | 29.7 | 18.4 | 1.7 |
+| 20 lists, 1/s | 11.9 | 111.5 | 43.2 | 3.6 |
+| 20 lists, 5/s | 11.2 | 105.5 | 38.2 | 3.4 |
+| 20 lists, 20/s | 10.6 | 39.1 | 23.0 | 2.2 |
+
+**A write's round trip at 20 commits a second (ms, median / p95)**
+
+| Phase | Before | After | Tuned |
+|---|---|---|---|
+| 1 list | 84 / 143 | 90 / 195 | 55 / 88 |
+| 20 lists | 58 / 75 | 393 / 848 | 62 / 103 |
+
+Every phase caught up, and none skipped a write.
+
+**What it shows.**
+
+- **The tuning took off about half of what a batch cost with one list held, and about three fifths with 20.**
+- **A batch now costs about 0.45 ms, and about 0.015 ms more for each query the tab holds.** Those were about 0.9 ms and 0.06 ms.
+- **At 20 lists and 20 commits a second the host spent about 55 s of CPU in three minutes,** against about 93 s untuned and about 26 s before. The write's round trip is back beside the base commit's.
+- **What is left is mostly the call itself.** Each tab's batch is a message in, a route through the Gateway and an answer out, and the profile put that near 0.3 ms a call. No tuning of the batch's handler removes it.
+
+The caveats of § *CPU per commit* hold here too: one run, one machine, broad `DEBUG` on the target.

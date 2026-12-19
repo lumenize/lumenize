@@ -213,3 +213,50 @@ describe('a member with no grant anywhere reads the tree', { timeout: 120000 }, 
     admin[Symbol.dispose](); member[Symbol.dispose]();
   });
 });
+
+describe('batches that name the same moments share what they read, and each is checked for itself', { timeout: 120000 }, () => {
+  // MUTATION: leave the moment out of the key `doSync` shares a resource's version under, and the
+  // first batch finds no change, since its two versions are one row.
+  // MUTATION: answer a batch's query from what the batch before it was admitted to, and the
+  // member's batch carries the Board.
+  it('a second batch answers as the first, a member with no grant is denied the same batch, and a later commit is not answered from before it', async () => {
+    const { universe, admin, member } = await hostWithMember();
+    const board = uuid();
+    const made = await admin.resources.transaction({ [board]: { op: 'create', typeName: 'Board', nodeId: ROOT_NODE_ID, value: { title: 'first' } } });
+    expect(made.kind, JSON.stringify(made)).toBe('committed');
+    const from = (await admin.resources.read('Board', board) as Snapshot).meta.validFrom;
+    const retitle = async (title: string) => {
+      const current = await admin.resources.read('Board', board) as Snapshot;
+      const outcome = await admin.resources.transaction({ [board]: { op: 'update', typeName: 'Board', ifUnchangedSince: current.meta.validFrom, value: { title } } });
+      expect(outcome.kind, JSON.stringify(outcome)).toBe('committed');
+      return (await admin.resources.read('Board', board) as Snapshot).meta.validFrom;
+    };
+    const BOARDS: QueryDescriptor = { typeName: 'Board', nodeId: ROOT_NODE_ID, filter: {} };
+    const hash = storedHashOf('current', BOARDS);
+    const batch = (client: RecordingClient) => client.lmz.callAsync('STAR', universe, (client.ctn() as any).resources.sync(ONTOLOGY_VERSION,
+      { moment: from, subscriptions: [{ query: storedFormOf('current', BOARDS) }] })) as Promise<SyncPage>;
+
+    const second = await retitle('second');
+    const first = await batch(admin);
+    expect(first.endMoment).toBe(second);
+    expect((first.resources[board] as { previousValidFrom?: string }).previousValidFrom).toBe(from);
+    expect(await batch(admin)).toEqual(first);
+
+    const denied = await batch(member);
+    expect(denied.endMoment).toBe(second);
+    expect(denied.queries[hash]).toEqual({ deniedNodes: [ROOT_NODE_ID] });
+    expect(denied.resources[board]).toBeUndefined();
+
+    const third = await retitle('third');
+    const later = await batch(admin);
+    expect(later.endMoment).toBe(third);
+    expect(later.resources[board]).not.toEqual(first.resources[board]);
+    expect((later.resources[board] as { previousValidFrom?: string }).previousValidFrom).toBe(from);
+
+    // The grant is a commit of its own, so the member's batch reads anew and is admitted.
+    await admin.orgTree.setPermission(ROOT_NODE_ID, member.claims.sub, 'read');
+    const admitted = await batch(member);
+    expect(admitted.resources[board]).toEqual(later.resources[board]);
+    admin[Symbol.dispose](); member[Symbol.dispose]();
+  });
+});
