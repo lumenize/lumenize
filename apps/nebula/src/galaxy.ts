@@ -3177,6 +3177,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // boot over an Opus one.
     const openaiEffort = this.env.STUDIO_OPENAI_EFFORT;
     const fableEffort = this.env.STUDIO_FABLE_EFFORT;
+    const dsEffort = this.env.STUDIO_DS_EFFORT;
     const reply = openaiEffort
       ? await this.#callOpenAiModel(messages, tools, params, openaiEffort, onDelta)
       : fableEffort
@@ -3185,6 +3186,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, { direct: STUDIO_ALT_MODEL, gateway: STUDIO_ALT_MODEL_GATEWAY }, onDelta)
       : await this.runModel(STUDIO_MODEL, {
         ...STUDIO_MODEL_OPTIONS,
+        // EXPERIMENT (experiments/freehand-studio): a boot's `STUDIO_DS_EFFORT` (`none`, `low`, `high`, `max`) replaces the effort above.
+        ...(dsEffort ? { reasoning_effort: dsEffort } : {}),
         messages,
         tools,
         temperature: params.temperature,

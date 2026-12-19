@@ -197,3 +197,6 @@ STUDIO_OPENAI_EFFORT=
 # STUDIO_FABLE_MODEL over the Messages API at that effort, through AI Gateway with WORKERS_AI_TOKEN
 # when ANTHROPIC_API_KEY is unset. Set with HARNESS_BOOT_VARS=STUDIO_FABLE_EFFORT:medium.
 STUDIO_FABLE_EFFORT=
+# STUDIO_DS_EFFORT: LEAVE EMPTY. EXPERIMENT: the reasoning effort (`none`, `low`, `high`, `max`) a boot sends
+# the Studio model in place of its default. Set with HARNESS_BOOT_VARS=STUDIO_DS_EFFORT:low.
+STUDIO_DS_EFFORT=
