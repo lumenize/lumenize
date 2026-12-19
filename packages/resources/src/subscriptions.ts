@@ -255,9 +255,14 @@ export class Subscriptions {
 
   /** Whether a query's `row` was written under the caller's claims: its `sub` and its dominion
    *  verdict. A row that differs is written again, so it carries what the call carries. */
-  holdsCaller(row: HeldQueryRow): boolean {
-    const { sub, dominion } = this.#identity();
-    return row.sub === sub && Number(row.dominionOverHost) === dominion;
+  holdsCaller(row: HeldQueryRow, caller: { sub: string; dominion: 0 | 1 } = this.#identity()): boolean {
+    return row.sub === caller.sub && Number(row.dominionOverHost) === caller.dominion;
+  }
+
+  /** The caller's `sub` and dominion verdict, for a batch to read once and hand {@link holdsCaller}
+   *  for each row. */
+  caller(): { sub: string; dominion: 0 | 1 } {
+    return this.#identity();
   }
 
   /** Every subscriber of one query. */

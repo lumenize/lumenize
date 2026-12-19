@@ -293,6 +293,104 @@ class SyncBudget {
   carry(size: number, values = 1): void { this.bytes += size; this.carried += values; }
 }
 
+/** The most timeline rows of one type a batch shares with the batches after it. A longer span is
+ *  read by each batch through its own cursor, which stops at the page's budget. */
+const SHARED_SPAN_ROWS = 256;
+/** The most entries each of {@link SyncMemo}'s maps holds before it is emptied. */
+const SYNC_MEMO_ENTRIES = 5000;
+
+/**
+ * Whether JSON carries `value` without loss: strings, booleans, `null`, finite numbers but `-0`,
+ * and arrays and plain objects of those. Two such values with one JSON text are one value, so
+ * the text can stand for the value as a key. A `Date`, a `Map` or an `undefined` cannot.
+ */
+function isJsonPlain(value: unknown): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0);
+  if (typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) if (!(i in value) || !isJsonPlain(value[i])) return false;
+    return true;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  for (const key of Object.keys(value)) if (!isJsonPlain((value as Record<string, unknown>)[key])) return false;
+  return true;
+}
+
+/**
+ * What a batch works out that the batches after it would work out again, kept in memory. After a
+ * commit every tab that holds a row sends a batch, mostly naming the same moments and the same
+ * queries, so each batch read the same rows and compiled the same queries (measured 2026-12-19,
+ * `experiments/batch-cost/RESULTS.md` § *Where a batch's CPU goes*). Nothing here decides what a
+ * caller may read: every grant check still runs for each batch, under its own call's claims.
+ *
+ * It is a cache and no state: an eviction drops it, and the next batch fills it again.
+ */
+class SyncMemo {
+  #hashes = new Map<string, string>();
+  #compiledFor: OntologyVersionRow | undefined;
+  #compiled = new Map<string, CompiledQuery>();
+  #sharedAt: string | undefined;
+  #shared = new Map<string, unknown>();
+  #patches = new WeakMap<object, WeakMap<object, MergePatch[] | undefined>>();
+
+  /** {@link canonicalQueryHash}, worked out once for each JSON text a query arrives as. */
+  hashOf(query: QueryDescriptor): string {
+    if (!isJsonPlain(query)) return canonicalQueryHash(query);
+    const text = JSON.stringify(query);
+    let hash = this.#hashes.get(text);
+    if (hash === undefined) {
+      hash = canonicalQueryHash(query);
+      if (this.#hashes.size >= SYNC_MEMO_ENTRIES) this.#hashes.clear();
+      this.#hashes.set(text, hash);
+    }
+    return hash;
+  }
+
+  /**
+   * A query's compiled form under the installed `row`, compiled once for each hash. A row that is
+   * a different object is a different installed version or a host that started again, and empties
+   * the map. Pass no row where nothing is installed, and nothing is kept.
+   */
+  compiled(row: OntologyVersionRow | null, queryHash: string, compile: () => CompiledQuery): CompiledQuery {
+    if (!row) return compile();
+    if (this.#compiledFor !== row) { this.#compiled.clear(); this.#compiledFor = row; }
+    let compiled = this.#compiled.get(queryHash);
+    if (!compiled) {
+      compiled = compile();
+      if (this.#compiled.size >= SYNC_MEMO_ENTRIES) this.#compiled.clear();
+      this.#compiled.set(queryHash, compiled);
+    }
+    return compiled;
+  }
+
+  /**
+   * A read of what was written at or before the host's latest moment, made once for each `key`
+   * while `token` holds. `token` names the host's latest moment and its generation: a commit or a
+   * wipe changes it, and the map is emptied. Stored rows at or before a moment never change while
+   * the latest moment stands, so a read keyed by the moments it names answers every batch alike.
+   * What `read` returns is shared, so no caller may change it.
+   */
+  shared<T>(token: string, key: string, read: () => T): T {
+    if (this.#sharedAt !== token) { this.#shared.clear(); this.#sharedAt = token; }
+    if (this.#shared.has(key)) return this.#shared.get(key) as T;
+    const value = read();
+    if (this.#shared.size >= SYNC_MEMO_ENTRIES) this.#shared.clear();
+    this.#shared.set(key, value);
+    return value;
+  }
+
+  /** {@link patchesBetween}, worked out once for each pair of rows, which {@link shared} hands
+   *  every batch as the same two objects. */
+  patches(before: Record<string, SqlStorageValue>, after: Record<string, SqlStorageValue>): MergePatch[] | undefined {
+    let from = this.#patches.get(after);
+    if (!from) this.#patches.set(after, from = new WeakMap());
+    if (!from.has(before)) from.set(before, patchesBetween(before, after));
+    return from.get(before);
+  }
+}
+
 /** A batch's cursor as this host made it, or the refusal of one it did not make. */
 function parseSyncCursor(text: unknown): SyncCursor {
   const refuse = (): never => {
@@ -597,6 +695,8 @@ export class Resources {
   // the rebuilt tables or under the new version. In memory by design: a paused transaction and the
   // wipe or install share one isolate.
   #generation = 0;
+  #syncMemo = new SyncMemo();
+  #queryLog: ReturnType<typeof debug> | undefined;
   // The run of a new version's hook, while one is in flight. In memory by design: an eviction drops
   // the version unrecorded, which the next op at it asks for again.
   #newOntologyVersion: HookRun | undefined;
@@ -2373,7 +2473,10 @@ export class Resources {
    * the host, computed live from the call in flight. Logs the check.
    */
   #readsNode(nodeId: string, sub: string, dominion: boolean): boolean {
-    debug('nebula.Resources.query').debug('read checked', { instanceName: this.#lmz().instanceName, sub, nodeId });
+    // One logger for the life of the instance, and the line's data only when some level is on: a
+    // batch runs this check for every query its tab holds.
+    const log = this.#queryLog ??= debug('nebula.Resources.query');
+    if (log.enabled) log.debug('read checked', { instanceName: this.#lmz().instanceName, sub, nodeId });
     return this.#orgTree.evaluatePermissions([nodeId], 'read', sub, dominion).allowed.size > 0;
   }
 
@@ -2528,7 +2631,7 @@ export class Resources {
       const e = entry as { query?: QueryDescriptor; resourceId?: unknown; whole?: unknown; readOnce?: unknown } | null;
       if (typeof e === 'object' && e !== null && 'query' in e) {
         let queryHash = '';
-        try { queryHash = canonicalQueryHash(e.query as QueryDescriptor); } catch (error) {
+        try { queryHash = this.#syncMemo.hashOf(e.query as QueryDescriptor); } catch (error) {
           refuse(`A batch names a query that is not one: ${error instanceof Error ? error.message : String(error)}`);
         }
         const held = named.get(queryHash);
@@ -2572,7 +2675,7 @@ export class Resources {
       let clause: CompiledWhere;
       try {
         // The engine's refusal comes first, so a filter it refuses is answered in its words.
-        compiled = this.#compile(q.query);
+        compiled = this.#compileHeld(q.queryHash, q.query);
         // A batch names a query as its subscription stored it. One that does not would be
         // registered as a query no subscribe call makes.
         if ((q.query.filter as Record<string, unknown> | undefined)?.['meta.latest'] !== true) {
@@ -2623,13 +2726,14 @@ export class Resources {
     if (first) {
       const { queries: queryRows, resources: resourceRows } = this.#subscriptions.rowsOf(clientAddress);
       budget.read(queryRows.size + resourceRows.size);
+      const caller = this.#subscriptions.caller();
       for (let i = 0; i < admitted.length; i++) {
         const q = admitted[i]!;
         const row = queryRows.get(q.queryHash);
         const pastCap = row ? undefined : this.#pastCap(q.query, q.queryHash);
         if (pastCap) { queries[q.queryHash] = { refused: pastCap }; admitted.splice(i--, 1); continue; }
         if (!row && q.compiled.access === 'scan') this.#logScan(q.query, q.queryHash);
-        if (!row || !this.#subscriptions.holdsCaller(row)) rowsWritten += this.#registerQuery(q.query, q.queryHash, clientAddress);
+        if (!row || !this.#subscriptions.holdsCaller(row, caller)) rowsWritten += this.#registerQuery(q.query, q.queryHash, clientAddress);
         if (!q.whole && since === undefined) { q.whole = true; queries[q.queryHash] = { readWhole: true }; }
       }
       for (const [resourceId, { readOnce }] of byId) {
@@ -2685,9 +2789,13 @@ export class Resources {
     }
 
     // What the written and the moved parts share: each held query's subtree at both moments.
+    // What every batch naming these moments reads alike is read once for all of them, while the
+    // host's latest moment and generation stand.
+    const sharedToken = `${latest}|${this.#generation}`;
+    const shared = <T>(key: string, read: () => T): T => this.#syncMemo.shared(sharedToken, key, read);
     const trees = new Map<string, OrgTreeView | undefined>();
     const treeAt = (when: string) => {
-      if (!trees.has(when)) trees.set(when, this.#treeAt(when));
+      if (!trees.has(when)) trees.set(when, shared(`tree|${when}`, () => this.#treeAt(when)));
       return trees.get(when);
     };
     const wasUnder = new Map<string, Set<string>>();
@@ -2706,9 +2814,9 @@ export class Resources {
     const firstWrites = new Map<string, string | undefined>();
     const firstWrite = (resourceId: string) => {
       if (!firstWrites.has(resourceId)) {
-        firstWrites.set(resourceId, this.#ctx.storage.sql.exec<{ validFrom: string }>(
+        firstWrites.set(resourceId, shared(`first|${resourceId}|${since}`, () => this.#ctx.storage.sql.exec<{ validFrom: string }>(
           'SELECT validFrom FROM Snapshots WHERE resourceId = ? AND validFrom > ? ORDER BY validFrom LIMIT 1', resourceId, since!,
-        ).toArray()[0]?.validFrom);
+        ).toArray()[0]?.validFrom));
         budget.read();
       }
       return firstWrites.get(resourceId);
@@ -2740,6 +2848,11 @@ export class Resources {
     const byType = new Map<string, SyncLive[]>();
     for (const q of held) byType.set(q.query.typeName, [...(byType.get(q.query.typeName) ?? []), q]);
     const types = [...byType.keys()].sort();
+    // A row read with each query's filter beside it differs by the queries, so its key names them.
+    const queriesKey = new Map([...byType].map(([typeName, queries]) => [typeName, queries.map((q) => q.queryHash).join(',')]));
+    const versionAt = (resourceId: string, moment: string, typeName: string) =>
+      shared(`at|${resourceId}|${moment}|${queriesKey.get(typeName)}`,
+        () => this.#latestBefore(resourceId, moment, byType.get(typeName)!.map((q) => q.clause)));
 
     // Part 2: what was written after the tab's moment, in the order it was written.
     if (!stop && since !== undefined && endMoment !== undefined && since < endMoment && types.length > 0 && reaches('written')) {
@@ -2751,7 +2864,14 @@ export class Resources {
       // page seeks past the last write it read.
       const streams = types.map((typeName) => {
         const { sql, params } = writtenInSpan(typeName, since, endMoment, last);
-        const rows = this.#ctx.storage.sql.exec<{ resourceId: string; validFrom: string }>(sql, ...params)[Symbol.iterator]();
+        type Written = { resourceId: string; validFrom: string };
+        // A page that starts the part reads a short span once for every batch naming it. A longer
+        // one, or a later page's, is read through this batch's own cursor.
+        const short = last !== undefined ? null : shared(`span|${typeName}|${since}|${endMoment}`, () => {
+          const read = this.#ctx.storage.sql.exec<Written>(`${sql} LIMIT ${SHARED_SPAN_ROWS + 1}`, ...params).toArray();
+          return read.length > SHARED_SPAN_ROWS ? null : read;
+        });
+        const rows: Iterator<Written> = short ? short[Symbol.iterator]() : this.#ctx.storage.sql.exec<Written>(sql, ...params)[Symbol.iterator]();
         return { typeName, rows, head: rows.next() };
       });
       for (;;) {
@@ -2764,9 +2884,8 @@ export class Resources {
         // A resource's later writes in the span are passed over: its first one brought its net change.
         if (firstWrite(resourceId) === validFrom) {
           const queriesOfType = byType.get(stream.typeName)!;
-          const clauses = queriesOfType.map((q) => q.clause);
-          const before = this.#latestBefore(resourceId, since, clauses);
-          const after = this.#latestBefore(resourceId, endMoment, clauses);
+          const before = versionAt(resourceId, since, stream.typeName);
+          const after = versionAt(resourceId, endMoment, stream.typeName);
           budget.read(2);
           const place = placeOf(resourceId, queriesOfType, before, after);
           let entry: SyncResourceEntry | undefined;
@@ -2822,7 +2941,7 @@ export class Resources {
         if (written !== undefined && written <= endMoment) { last = resourceId; continue; }
         const queriesOfType = byType.get(typeName)!;
         // Unwritten in the span, so it stood the same at both moments, and one read serves both.
-        const version = this.#latestBefore(resourceId, endMoment, queriesOfType.map((q) => q.clause));
+        const version = versionAt(resourceId, endMoment, typeName);
         budget.read();
         const place = placeOf(resourceId, queriesOfType, version, version);
         if (place.is && !place.was && !byId.has(resourceId) && version && !take(resourceId, { snapshot: snapshotOfRow(version) }, version)) {
@@ -2891,9 +3010,22 @@ export class Resources {
     reads: (row: Record<string, SqlStorageValue>) => boolean,
   ): SyncResourceEntry {
     const patches = before && !before.deleted && !after.deleted && (before.nodeId === after.nodeId || reads(before))
-      ? patchesBetween(before, after) : undefined;
+      ? this.#syncMemo.patches(before, after) : undefined;
     if (patches) return { patch: patches, previousValidFrom: before!.validFrom as string };
     return { snapshot: snapshotOfRow(after) };
+  }
+
+  /**
+   * {@link #compile} for a query a batch names, compiled once for each hash while the installed
+   * row stands. Whether the query's node is still in the tree is asked each time, since a node can
+   * be deleted between two batches.
+   */
+  #compileHeld(queryHash: string, query: QueryDescriptor): CompiledQuery {
+    const compiled = this.#syncMemo.compiled(this.#row, queryHash, () => this.#compile(query));
+    if (!this.#orgTree.nodesAtOrBelow(query.nodeId)) {
+      throw new NodeNotFoundError(query.nodeId, `The node ${query.nodeId} is not in this tree, so no query can read under it`);
+    }
+    return compiled;
   }
 
   /**

@@ -963,12 +963,17 @@ export function createLmzApiForDO(ctx: DurableObjectState, env: any, doInstance:
   let heldBindingName: string | undefined;
   let heldInstanceName: string | undefined;
 
-  const stored = () => ctx.storage.kv.get(ADDRESS_KEY) as StoredAddress | undefined;
+  // The stored record, kept in memory once read: a call reads it several times, and a read from
+  // storage costs CPU a field does not. Only `putAddress` writes the record, and it writes this
+  // copy too. A wipe of the object's storage is followed by an abort, which drops the copy.
+  let known: StoredAddress | undefined;
+  const stored = () => known ??= ctx.storage.kv.get(ADDRESS_KEY) as StoredAddress | undefined;
 
   /** The one place the record is written. A test counts writes by this line's debug output. */
   function putAddress(patch: StoredAddress): void {
     const next = { ...stored(), ...patch };
     ctx.storage.kv.put(ADDRESS_KEY, next);
+    known = next;
     debug('lmz.mesh.address').debug('address stored', next);
   }
 
