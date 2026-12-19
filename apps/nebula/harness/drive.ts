@@ -79,6 +79,7 @@ import * as loginTwoMemberships from './scenarios/login-two-memberships';
 import * as signupOneEmail from './scenarios/signup-one-email';
 import * as inviteConsent from './scenarios/invite-consent';
 import * as superuserFrontDoor from './scenarios/superuser-front-door';
+import * as superuserJoin from './scenarios/superuser-join';
 import * as authPagesRender from './scenarios/auth-pages-render';
 import * as studioSignedOutLanding from './scenarios/studio-signed-out-landing';
 import * as studioOverlaysByUrl from './scenarios/studio-overlays-by-url';
@@ -241,6 +242,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'signup-one-email': signupOneEmail,           // both newbie arms cost exactly ONE email — asserted by counting real mail
   'invite-consent': inviteConsent,              // an invitation is an OFFER: Home, modal, consent — pre-accept + decline limbs
   'superuser-front-door': superuserFrontDoor,   // the superuser logs in like anyone else and consents to the platform root
+  'superuser-join': superuserJoin,              // a coaching session: front door → Home → a user's app → working there as the user
   'auth-pages-render': authPagesRender,         // the auth screens RENDER — content, never a status code (browser)
   'studio-signed-out-landing': studioSignedOutLanding, // signed out, Studio is ONE landing — no chat rail; Sign in is the auth SPA's door (browser)
   'studio-overlays-by-url': studioOverlaysByUrl,       // the profile editor, manage panel and create form open ONLY by URL; Back closes (browser)
