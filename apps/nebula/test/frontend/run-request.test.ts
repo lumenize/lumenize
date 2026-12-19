@@ -59,6 +59,24 @@ describe('answerRunRequests', () => {
     }
   });
 
+  // Mutation: drop `log` from the function's scope → a ReferenceError comes back.
+  it('runs the code with the page\'s log in scope, read when the code runs', async () => {
+    const { ran } = answers();
+    const entries: unknown[] = [{ namespace: 'page', message: 'uncaught error' }];
+    const remove = answerRunRequests({ parentOrigin: STUDIO, client, store, ready: Promise.resolve(), log: () => [...entries] });
+    try {
+      post(STUDIO, { type: 'lumenize:run', id: 'l1', code: 'return log' });
+      await vi.waitFor(() => expect(ran).toHaveLength(1));
+      expect(ran[0]).toMatchObject({ ok: true, value: [{ namespace: 'page', message: 'uncaught error' }] });
+      entries.push({ namespace: 'page', message: 'unhandled rejection' });
+      post(STUDIO, { type: 'lumenize:run', id: 'l2', code: 'return log.length' });
+      await vi.waitFor(() => expect(ran).toHaveLength(2));
+      expect(ran[1]).toMatchObject({ ok: true, value: 2 });
+    } finally {
+      remove();
+    }
+  });
+
   it('answers a throw as a result that names the error, not as silence', async () => {
     const { ran } = answers();
     const remove = answerRunRequests({ parentOrigin: STUDIO, client, store, ready: Promise.resolve() });

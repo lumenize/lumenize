@@ -26,5 +26,7 @@ export type { Middleware, WriteContext, NebulaStore, StoreEntry, StoreResources,
 export { textMerge, makeLongformResolver } from './frontend/text-merge';
 export { addPlatformToast } from './frontend/toasts';
 export type { Toast } from './frontend/toasts';
+export { notePageError } from './frontend/page-log';
+export type { PageLogEntry } from './frontend/page-log';
 export type { ConflictResolverVerdict } from './frontend/text-merge';
 export type { TransactionOutcome, TransactionResourceResolution, ResourceHandler, WriteRefusedEnd } from './frontend/conflict-outcome';

@@ -31,6 +31,9 @@
  *     the actor, and no agent. *Reds if the record drops the actor, or names the opener as subject.*
  *  5. **Sally finds what Gerry made.** Her tab's query for open Deals holds Gerry's open Deal and
  *     not his lead. *Reds if a persona's page cannot query, or the filter is ignored.*
+ *  5b. **A tab hands back its own log.** Gerry's page throws an Error no handler catches, and the
+ *     next code his tab runs reads it in `log`, as an uncaught error tagged `gerry`. Sally's log
+ *     lacks it. *Reds if the page keeps no log, drops the persona's tag, or hands the code none.*
  *  6. **The URL is the strip.** With `sally` in view and `gerry` closed, reloading Studio restores
  *     both, and the URL holds slugs and no token (ADR-017). Sally's reloaded tab holds the org
  *     tree. *Reds if the strip forgets the URL, or if a reloaded page waits on its host's word to
@@ -61,6 +64,8 @@ import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = true;
+/** Limb 5b's throw, which Gerry's page makes on purpose. */
+export const expectedPageErrors = [/persona-tabs [0-9a-f-]{36}/];
 
 const BUILD_TIMEOUT_MS = 240_000;
 const COMPOSER = 'Describe a change…';
@@ -290,6 +295,26 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(found.ok, true, `Sally's tab could not query: ${found.error}`);
     assert.deepEqual(found.value, [open], "Sally's query for open Deals must hold Gerry's open Deal, and not his lead");
     console.error("  ✓ limb 5 — Sally's tab found the open Deal Gerry made, by a filter");
+
+    // ── LIMB 5b: a tab hands back its own log, tagged with its persona ────────────────────────
+    // A throw no handler catches is in no Worker's log. The page keeps it, and the next run in
+    // that tab reads it as `log`, which is how the agent learns why a preview is blank.
+    const boom = `persona-tabs ${crypto.randomUUID()}`;
+    const threw = await askTab(o.page, 'gerry', `setTimeout(() => { throw new Error(${JSON.stringify(boom)}); }, 0); return true;`);
+    assert.equal(threw.ok, true, `Gerry's tab could not run the throwing code: ${threw.error}`);
+    const mine = (entries: Array<{ namespace: string; message: string; persona?: string; data?: { message?: string } }>) =>
+      entries.filter((e) => e.data?.message === boom).map((e) => ({ namespace: e.namespace, message: e.message, persona: e.persona }));
+    let gerryLog: RunAnswer | undefined;
+    assert.ok(await until(15_000, async () => {
+      gerryLog = await askTab(o.page, 'gerry', 'return log;');
+      return gerryLog.ok === true && mine(gerryLog.value).length > 0;
+    }), `Gerry's log never held what his page threw: ${JSON.stringify(gerryLog?.value ?? gerryLog?.error).slice(0, 400)}`);
+    assert.deepEqual(mine(gerryLog!.value), [{ namespace: 'page', message: 'uncaught error', persona: 'gerry' }],
+      "Gerry's log must hold the throw once, as an uncaught error, tagged gerry");
+    const sallyLog = await askTab(o.page, 'sally', 'return log;');
+    assert.equal(sallyLog.ok, true, `Sally's tab could not return its log: ${sallyLog.error}`);
+    assert.deepEqual(mine(sallyLog.value), [], "Sally's log must not hold what Gerry's page threw");
+    console.error("  ✓ limb 5b — Gerry's tab handed back the Error his page threw, tagged gerry, and Sally's log lacks it");
 
     // ── LIMB 6: the URL is the strip ──────────────────────────────────────────────────────────
     // Every opened tab keeps its frame in the page, and `v-show` draws only the one in view.

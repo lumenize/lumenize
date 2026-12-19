@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { debug, setDebugSink, clearDebugSink } from '../src/index';
+import { debug, setDebugSink, clearDebugSink, setDebugListener } from '../src/index';
 import type { DebugLogOutput } from '../src/index';
 
 describe('@lumenize/debug', () => {
@@ -372,6 +372,50 @@ describe('@lumenize/debug', () => {
 
       clearDebugSink();
       expect(log.enabled).toBe(false);
+    });
+  });
+
+  describe('listener', () => {
+    afterEach(() => {
+      setDebugListener(null);
+      clearDebugSink();
+    });
+
+    // Mutation: call the listener before the filter check in `#log` → it hears the dropped `debug`.
+    it('hears what the DEBUG filter lets through, and the console still gets it', () => {
+      process.env.DEBUG = 'test.listener:warn';
+      debug.reset();
+      const heard: DebugLogOutput[] = [];
+      setDebugListener((e) => heard.push(e));
+
+      const log = debug('test.listener');
+      log.debug('dropped');
+      log.warn('w', { x: 1 });
+      log.error('e');
+
+      expect(heard.map((e) => [e.level, e.message])).toEqual([['warn', 'w'], ['error', 'e']]);
+      expect(heard[0].data).toEqual({ x: 1 });
+      expect(consoleSpy, 'the console output is added to, not replaced').toHaveBeenCalledTimes(2);
+    });
+
+    it('hears an error with DEBUG unset, since an error always outputs', () => {
+      const heard: DebugLogOutput[] = [];
+      setDebugListener((e) => heard.push(e));
+      debug('test.listener').error('e');
+      expect(heard.map((e) => e.message)).toEqual(['e']);
+    });
+
+    it('hears nothing while a test sink is installed', () => {
+      const heard: DebugLogOutput[] = [];
+      setDebugListener((e) => heard.push(e));
+      setDebugSink(() => {});
+      debug('test.listener').error('e');
+      expect(heard).toEqual([]);
+    });
+
+    it('does not fail the code that logs when it throws', () => {
+      setDebugListener(() => { throw new Error('listener broke'); });
+      expect(() => debug('test.listener').error('e')).not.toThrow();
     });
   });
 });

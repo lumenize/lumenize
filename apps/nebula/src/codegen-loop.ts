@@ -211,8 +211,11 @@ export const CODEGEN_TOOLS = [
         'slug, such as "gerry". The code is the body of an async function, in plain JavaScript ' +
         'with no TypeScript, with the app\'s own `client` and `store` in scope. It runs in the ' +
         'tab\'s own page, so `document` is in scope too, and `document.body.innerText` returns ' +
-        'what the tab shows. It can do what that tab\'s person can do in the app, and nothing ' +
-        'more. Use "me" to build the cast and to wipe, and a persona\'s tab to make what that ' +
+        'what the tab shows. `log` is in scope too: the page\'s recent log entries, oldest ' +
+        'first, each { timestamp, level, namespace, message, data }, and an Error the page ' +
+        'threw is among them with namespace "page". When someone says the preview is blank or ' +
+        'broken, return `log` from their tab before anything else. It can do what that tab\'s ' +
+        'person can do in the app, and nothing more. Use "me" to build the cast and to wipe, and a persona\'s tab to make what that ' +
         'persona would make or to see what they see. ' +
         'Before the first run of a turn, read .platform/skills/define-the-cast/SKILL.md, which ' +
         'has the calls to copy. The result is { ok: true, value }, shown to you as text with a ' +

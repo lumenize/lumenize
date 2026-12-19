@@ -3,7 +3,7 @@
  * line, before it mounts: `createApp(App).use(createLumenizeUi({ store })).mount('#app')`.
  */
 import { createVaporApp, type Plugin } from 'vue';
-import { addPlatformToast, type NebulaStore } from '@lumenize/resources/frontend';
+import { addPlatformToast, notePageError, type NebulaStore } from '@lumenize/resources/frontend';
 import ToastList from './ToastList.vue';
 
 export { default as Modal } from './Modal.vue';
@@ -20,7 +20,7 @@ export interface LumenizeUiOptions {
 /**
  * The Vue plugin a page installs. It sets the app's `errorHandler`, which adds a toast that offers
  * a reload and logs `[lumenize] uncaught` with the Error, since Vue logs nothing itself once a
- * handler is set. It mounts the toast list as an app of its own, in a container beside `#app`, so
+ * handler is set. The Error also joins the page's log, where a page keeps one. It mounts the toast list as an app of its own, in a container beside `#app`, so
  * a throw in the page's own render still shows.
  */
 export function createLumenizeUi({ store }: LumenizeUiOptions): Plugin {
@@ -29,6 +29,7 @@ export function createLumenizeUi({ store }: LumenizeUiOptions): Plugin {
       app.config.errorHandler = (err) => {
         addPlatformToast(store, { message: 'Something on this page broke.', color: 'error', reload: true });
         console.error('[lumenize] uncaught', err);
+        notePageError('uncaught in a component', err);
       };
       const host = document.createElement('div');
       host.id = 'lumenize-ui';

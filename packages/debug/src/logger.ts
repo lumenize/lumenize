@@ -1,5 +1,6 @@
 import type { DebugLogger, DebugLevel, DebugOptions, DebugLogOutput } from './types';
 import { getDebugSink } from './sink';
+import { notifyDebugListener } from './listener';
 
 /**
  * Configuration for creating a debug logger
@@ -171,6 +172,7 @@ export class DebugLoggerImpl implements DebugLogger {
       sink(log);
     } else {
       this.#output(log);
+      notifyDebugListener(log);
     }
   }
 
@@ -187,6 +189,7 @@ export class DebugLoggerImpl implements DebugLogger {
       sink(log);
     } else {
       this.#output(log);
+      notifyDebugListener(log);
     }
   }
 

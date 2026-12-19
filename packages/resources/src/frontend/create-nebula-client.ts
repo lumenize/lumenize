@@ -52,9 +52,10 @@ import { deepEquals } from './deep-equals';
 import type { Middleware, NebulaStore, StoreClient, StoreQuery, WriteContext } from './types';
 import { canonicalQueryHash, READ_MEMBERS, storedHashOf, type ListCall, type QueryDescriptor } from '../query-hash';
 import { NebulaClient } from '../nebula-client';
-import { deploymentOriginOfPage, platformOriginOf, InvalidArgumentError } from '@lumenize/mesh/client';
+import { deploymentOriginOfPage, platformOriginOf, parseHost, InvalidArgumentError } from '@lumenize/mesh/client';
 import { isPermissionDeniedError } from '../errors';
 import { addPlatformToast, removePlatformToast, type Toast } from './toasts';
+import { keepPageLog, pageLog } from './page-log';
 import type { WriteRefusedEnd } from './conflict-outcome';
 import { resourceKey, resourceKeyOf } from '../resource-key';
 import type { MeshNodeAddress, MeshNodeTarget, ResourceKey } from '../resource-key';
@@ -1643,7 +1644,7 @@ export const TREE_WAIT_MS = 5_000;
 /**
  * How a dev Star's page, framed in Studio, runs code Studio hands it: Studio posts
  * `{ type: 'lumenize:run', id, code }`, the page runs `code` as the body of an async function with
- * the app's own `client` and `store` in scope, and posts back `{ type: 'lumenize:ran', id, … }`:
+ * the app's own `client` and `store` in scope, and the page's log as `log` (`page-log.ts`), and posts back `{ type: 'lumenize:ran', id, … }`:
  * `ok: true` with the value `encoded`, or `ok: false` with the `error`. Studio reads it as a
  * {@link RunAnswer}. It is how Studio's agent does work as the page's member: building a
  * cast from a person's own tab, or making what a persona would make from that persona's.
@@ -1673,6 +1674,8 @@ export function answerRunRequests(opts: {
   client: unknown;
   store: unknown;
   ready: Promise<void>;
+  /** The page's log entries as they stand when the code runs. Absent, the code's `log` is empty. */
+  log?: () => unknown[];
 }): () => void {
   const { parentOrigin, client, store, ready } = opts;
   const AsyncFunction = Object.getPrototypeOf(async function () { /* its constructor is all that is wanted */ }).constructor as
@@ -1705,7 +1708,7 @@ export function answerRunRequests(opts: {
       await treeArrived();
       let value: unknown;
       try {
-        value = await new AsyncFunction('client', 'store', code)(client, store);
+        value = await new AsyncFunction('client', 'store', 'log', code)(client, store, opts.log?.() ?? []);
       } catch (err) {
         answer({ ok: false, error: describe(err) });
         return;
@@ -1719,6 +1722,14 @@ export function answerRunRequests(opts: {
   };
   window.addEventListener('message', listener);
   return () => window.removeEventListener('message', listener);
+}
+
+/** The slug of the persona whose host this page is on, `gerry` on `gerry--dev.crm.acme.lumenize.dev`. */
+function personaOfPage(): string | undefined {
+  const deployment = deploymentOriginOfPage();
+  if (!deployment || typeof location === 'undefined') return undefined;
+  const target = parseHost(location.host, deployment);
+  return target?.kind === 'persona' ? target.persona : undefined;
 }
 
 /**
@@ -1785,6 +1796,13 @@ export function createNebulaClient<K extends NebulaClientClass = typeof NebulaCl
     })
     : undefined;
 
+  // A dev Star's page, framed by Studio, runs code Studio hands it (`answerRunRequests`), and
+  // keeps its log for that code to return. The frame is asked for by name: a config may name a
+  // parent origin on a page nobody frames. The log starts ahead of the Client, so it holds what
+  // the Client logs as it connects.
+  const runsStudioCode = inFrame() && !!resolved.parentOrigin && resolved.dev;
+  const stopLog = runsStudioCode ? keepPageLog({ persona: personaOfPage() }) : undefined;
+
   const client = new Client({
     ...clientConfig,
     baseUrl: resolved.baseUrl,
@@ -1820,10 +1838,8 @@ export function createNebulaClient<K extends NebulaClientClass = typeof NebulaCl
   const storeResult = createNebulaStore(client, { unsubscribeGraceMs: clientConfig.unsubscribeGraceMs });
   writeStoppedWith = storeResult.writeStoppedWith;
 
-  // Only a dev Star's page, framed by Studio, runs code Studio hands it (`answerRunRequests`). The
-  // frame is asked for by name: a config may name a parent origin on a page nobody frames.
-  const stopRunning = inFrame() && resolved.parentOrigin && resolved.dev
-    ? answerRunRequests({ parentOrigin: resolved.parentOrigin, client, store: storeResult.store, ready })
+  const stopRunning = runsStudioCode
+    ? answerRunRequests({ parentOrigin: resolved.parentOrigin!, client, store: storeResult.store, ready, log: pageLog })
     : undefined;
 
   return {
@@ -1835,6 +1851,7 @@ export function createNebulaClient<K extends NebulaClientClass = typeof NebulaCl
     dispose: async () => {
       stopAnswering?.();
       stopRunning?.();
+      stopLog?.();
       await storeResult.dispose();
     },
   };
