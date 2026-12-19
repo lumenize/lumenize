@@ -17,6 +17,11 @@ The brief names its arms by letter, and so do the run ids and the prose below. T
 | Astra-FreehandHarness | arm B, GPT-6.3 Astra | ASTB-1 to ASTB-4, ASTB-c1, ASTB-c2 | as DeepSeek-FreehandHarness, on GPT-6.3 Astra |
 | Fable-CurrentHarness | arm A, Fable 5.2 | FA-1 to FA-4, FA-c1, FA-c2 | as DeepSeek-CurrentHarness, on Fable 5.2 |
 | Fable-FreehandHarness | arm B, Fable 5.2 | FB-1 to FB-4, FB-c1, FB-c2 | as DeepSeek-FreehandHarness, on Fable 5.2 |
+| DeepSeek-RunToolOnly | B1, DeepSeek | DSB1-1 to DSB1-4, DSB1-c1, DSB1-c2 | as Opus-RunToolOnly, on DeepSeek |
+| DeepSeek-FreehandCoached | arm B, DeepSeek, coached | DSBP-1 to DSBP-4, DSBP-c1, DSBP-c2 | DeepSeek-FreehandHarness, plus prose on reading part of a file |
+| DeepSeek-RunToolOnlyCoached | B1, DeepSeek, coached | DSB1P-1 to DSB1P-4, DSB1P-c1, DSB1P-c2 | DeepSeek-RunToolOnly, plus the same prose |
+| DeepSeek-FreehandCoachedNotes | arm B, DeepSeek, coached | DSBN-1 to DSBN-4, DSBN-c1, DSBN-c2 | DeepSeek-FreehandCoached, plus notes the model keeps for later turns |
+| DeepSeek-RunToolOnlyChecked | B1, DeepSeek, checked | DSB1K-1 to DSB1K-4, DSB1K-c1, DSB1K-c2 | DeepSeek-RunToolOnly, where `run` refuses a script's value over 30,000 characters |
 
 A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `shared-lists-turn` runs.
 
@@ -29,7 +34,8 @@ A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `sh
 - **Opus runs** add `STUDIO_ALT_MODEL_EFFORT:medium` to `HARNESS_BOOT_VARS`, and B1 runs set `STUDIO_ARM:B1`. Opus is reached through Cloudflare AI Gateway's REST API, paid from the account's Unified Billing credits, not through `api.anthropic.com` (surprise 9). Commit `e2835786` and later.
 - **Astra runs** add `STUDIO_OPENAI_EFFORT:medium` to `HARNESS_BOOT_VARS`. Every model call then goes to AI Gateway's `/ai/v1/chat/completions` with model `openai/gpt-6.3-astra` and `reasoning_effort: medium`, paid from the same Unified Billing credits (commit `686add23`). Each call sends the Galaxy's session-affinity key as `prompt_cache_key`, and `cf-aig-collect-log-payload: false`.
 - **Fable runs** add `STUDIO_FABLE_EFFORT:medium` to `HARNESS_BOOT_VARS`. Every model call then goes to AI Gateway's `/ai/v1/messages` with model `anthropic/claude-fable-5.2`, the way the Opus lane's calls go, paid from the same Unified Billing credits (commit `2d2a9e0a`). The calls ask for no server-side fallback, so a refusal would have ended its round as `content_filter` instead of moving the turn to another model. None of the runs' 187 Fable calls was refused: 77 in arm A and 110 in arm B.
-- **Node:** the DeepSeek runs ran under Node 22.23.5, the cloud image's default, and the Opus, Astra and Fable runs under Node 24.22.3, the major `.nvmrc` pins (surprise 10).
+- **Coaching runs**, 2026-12-19 from 08:06 to 14:07Z, all on DeepSeek. They set `STUDIO_ARM:B` or `STUDIO_ARM:B1`, and the coached cells add `STUDIO_READS_COACH:prose`, `STUDIO_READS_COACH:check` or `STUDIO_NOTES_COACH:on` to `HARNESS_BOOT_VARS` (commit `af3b35e1`). One queue ran them: the first run of each cell, then the second of each, and so on, then the cast runs the same way. § *The coaching* says what each kind tells the model.
+- **Node:** the DeepSeek runs of 2026-12-17 ran under Node 22.23.5, the cloud image's default, and the Opus, Astra and Fable runs under Node 24.22.3, the major `.nvmrc` pins (surprise 10).
 - **Spend** is counted by `tally.mjs` from each run's `nebula.Galaxy.model` `reply` lines, each counted once (surprise 16), at the prices below.
 
 ### List prices, dollars per million tokens
@@ -43,10 +49,17 @@ A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `sh
 
 The DeepSeek rates are Workers AI's for DeepSeek V4.1 Flash. The 1214 snapshot is assumed to bill as the model it updates. Unified Billing charges the provider's list prices and adds a 5% fee when credits are bought, so the Opus and Astra costs here leave the fee out. Astra's rates double, and its output rate rises to 60, for a request over 272,000 input tokens. `tally.mjs` prices such a request at those rates, and no Astra call here came near: the largest prompt was 96,310 tokens. Astra's reasoning tokens are billed as output and counted in it.
 
+### Dynamic Workers, at published rates
+
+Each `run` call loads a fresh Dynamic Worker, so arms B and B1 pay for Workers that arm A never starts. `tally.mjs` prices them at Cloudflare's published rates: $0.002 for each Worker loaded, $0.30 per million requests, and $0.02 per million CPU milliseconds. A run's **Platform** cost is its `run` calls times the first two, plus the scripts' milliseconds times the third. The Galaxy logs each script's wall time, not its CPU time, so the CPU term is an upper bound. It is at most 4% of any run's platform cost: the $0.002 per Worker is nearly all of it. These figures are priced from the rates, and no bill was read to check them (surprise 21). Arm A's platform cost is $0.
+
+**Model+platform** is the model's cost and the platform's together, and the tables and verdicts quote it. The model's cost alone stands beside it where it helps.
+
 ## What did not run, and why
 
 - **OpenAI B1.** No `OPENAI_API_KEY`, as the brief expected. Larry chose to run GPT-6.3 Astra through AI Gateway instead, on the same Unified Billing credits as Opus: arm A first, then arm B once he had heard what it would cost. Both ran in full (Astra-CurrentHarness, Astra-FreehandHarness). B1 did not run on Astra, and no other OpenAI model ran.
 - **Fable 5.2, B1.** The brief does not name Fable. Larry asked for a Fable run after the OpenAI runs, and topped up the credits for it: arm A first, then arm B. Both ran in full (Fable-CurrentHarness, Fable-FreehandHarness). B1 did not run on Fable.
+- **B1 on Fable and on Astra, and coaching on Fable.** Larry decided on 2026-12-18 that none of them is wanted. The coaching ran on DeepSeek alone, since the question it asks is whether coaching makes the open-weight model competitive.
 
 The Opus cells were first listed here as not run: this session's environment had no `ANTHROPIC_API_KEY` when it started. They ran later in the same session, through AI Gateway (surprise 9).
 
@@ -54,119 +67,166 @@ The Opus cells were first listed here as not run: this session's environment had
 
 `shared-lists-turn`, arm A, DeepSeek, unchanged: **passed on the fourth attempt**, 2026-12-17 15:46–16:02Z. Attempts one to three failed in the cloud machine's setup before any model call, so they cost nothing (§ *Surprises*).
 
-| Run | Landed | (a) | (b) | (c) | (d) | (e) | (g) | (h) | Rounds | Builds | Minutes | Input | Cached | Cache write | Output | Cost |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| gate | yes | pass | pass | pass (70 `run_in_tab`) | pass | pass | pass | pass | 86 | 9 | 14.4 | 8,433,182 | 8,318,976 | 0 | 113,462 | $0.2203 |
+| Run | App landed | (a) | (b) | (c) | (d) | (g) | (h) | Rounds | Builds | Minutes | Input | Cached | Cache write | Output | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| gate | yes | pass | pass | pass (70 `run_in_tab`) | pass | pass | pass | 86 | 9 | 14.4 | 8,433,182 | 8,318,976 | 0 | 113,462 | $0.2203 |
 
 The gate is not counted in arm A's cell. While it ran, the arm-B edits to `codegen-loop.ts` landed under `apps/nebula/src/`, which `wrangler dev` watches. Its log shows no reload, and those edits change nothing on arm A's path, but the cell's four runs are taken afresh.
+
+## The coaching
+
+Each kind of coaching is turned on by a boot var, so a cell needs no code change. The meter was not changed.
+
+- **Reads, as prose** (`STUDIO_READS_COACH:prose`). A paragraph added to arm B's loop contract, and ahead of B1's prompt. It says that what a script returns stays in the context for the rest of the turn, so a script should do its reading inside and return only what the model needs, never a whole file. It shows two scripts: one returns a doc's headings, and the next returns one section by its heading. It says to read, edit and write a file in one script. `READS_COACHING` in `apps/nebula/src/freehand.ts` holds it.
+- **Reads, as a check** (`STUDIO_READS_COACH:check`). The `run` tool refuses a script's value over 30,000 characters of JSON, and returns a refusal of three lines in its place: what happened, what to write instead, and why. The script has already run, so its writes stand. The Galaxy logs each refusal. It ran on B1, with no prose.
+- **Notes** (`STUDIO_NOTES_COACH:on`). A paragraph added to arm B's loop contract: keep notes in `.agents/notes.md`, read them at the start of each turn, and before `mark_complete` write down what a later turn would otherwise read again. That is which doc sections answered what, the data shape, the org tree and the decisions made. It ran on arm B, with the prose on reads.
 
 ## Runs
 
 One row per run. Findings are `shared-lists-turn`'s (a) to (h); (f) is the tree, kept in the run's artifacts.
 
-**Landed** is finding (e): the turn did not stop at a runaway bound, its last build had no type findings and landed on `.dev`, and it came after the turn's last write. **App landed** is the same test applied to the app's own code: a write to `AGENTS.md` or `docs/` after the last build changes nothing the preview serves, so only a write under `src/` after it counts against the app. Both are reported, and the verdicts say which they use.
+**App landed** is the test of success. It holds when the turn did not stop at a runaway bound, its last build had no type findings and landed on `.dev`, and nothing under `src/` was written after that build. A write to `AGENTS.md`, `docs/` or `.agents/notes.md` after the last build changes nothing the preview serves, so it is not a failure. The scenario's own finding (e) does count such a write, so the tables leave (e) out.
+
+The scenario asserts only that the agent answered. Every finding is reported, not asserted, so a run whose turn built nothing still passes the scenario (surprise 22). A run fails the scenario when a page shows an error or a toast the scenario does not declare. Where that happened to a run whose app landed, its note says why, and the per-cell tables count it in a column of its own.
 
 - A-1 stopped `loop-detected` after its third build, which landed. It then edited `AGENTS.md` and `docs/vision.md`, and the loop detector stopped it on a repeated `edit_file` of `AGENTS.md`.
 - B-2 completed. Its last build landed, and it then rewrote `AGENTS.md`.
 - B-3's first turn hit the generation deadline after 90 rounds, all reading, and wrote nothing. The scenario reads a turn that wrote nothing as one that asked, and posts its answer, so a second turn ran with a deadline of its own and landed the app in 64 rounds. The row's minutes, tokens and cost are both turns'; its rounds and `run` calls are the second turn's, with the first's beside them. Of its (c) failures, 8 of 91 `runInTab` calls returned `ok: false`.
 - A-2 completed. Its last build landed, and it then edited `AGENTS.md`. Its one failed `run_in_tab` (c) was the model's code: a transaction on a list its tab had not loaded, which the client refuses without `ifUnchangedSince`.
 - A-3 completed and landed, with its last build after its last write. Its one failed `run_in_tab` of 28 (c) was the same as A-2's: the model's code wrote a `ShoppingItem` its tab had not loaded.
-- B-4 was stopped by the generation deadline at 14.0 minutes, before it called `mark_complete`, so the person was told only that the turn ran out of time. Its fourth build had landed after its last write, and finding (e) excludes only a `max-depth` stop, so the scenario counts it landed. The verdicts count it the same way and say so. It read for 36 rounds and 10 minutes before its first write, one file per `run`, with 3,000 to 30,000 output tokens of reasoning between them. Its last checks found that Wanda, granted `write` on one of Sally's lists, could delete it; the model restored the list, and the deadline came before it changed anything. Its one failed `run_in_tab` of 32 (c) was a query, as Sally, on the `lists` node, where no one holds a grant.
+- B-4 was stopped by the generation deadline at 14.0 minutes, before it called `mark_complete`, so the person was told only that the turn ran out of time. Its fourth build had landed after its last write, so its app landed. It read for 36 rounds and 10 minutes before its first write, one file per `run`, with 3,000 to 30,000 output tokens of reasoning between them. Its last checks found that Wanda, granted `write` on one of Sally's lists, could delete it; the model restored the list, and the deadline came before it changed anything. Its one failed `run_in_tab` of 32 (c) was a query, as Sally, on the `lists` node, where no one holds a grant.
 - A-4 completed and landed, with every finding passing: 78 rounds, 6 builds and 42 `run_in_tab` calls in 11.1 minutes.
 
 The Opus runs are named with an O: OA-1 is the first Opus run in arm A. They ran in the order of the table's rows, alternating arms.
 
-- Every Opus run landed its app, and none landed by the strict finding (e). Each turn's last build landed with no type findings, and each then wrote `AGENTS.md`, `docs/personas.md`, `docs/permissions.md` or `docs/vision.md`, and nothing under `src/`.
+- Every Opus run landed its app. Each turn's last build landed with no type findings, and each then wrote `AGENTS.md`, `docs/personas.md`, `docs/permissions.md` or `docs/vision.md`, and nothing under `src/`.
 - OB-3's first turn read for 7 rounds, wrote nothing, and asked the person to confirm a plan. The scenario answered, and the second turn built the app in 23 rounds. The row's minutes, tokens and cost are both turns'; its rounds and `run` calls are the second turn's, with the first's beside them. Its one script that threw called `h.listSources()`, which the handle does not have.
 - OB-4 ended with a reply and no `mark_complete` call (stop `no-tool-calls`). The reply told the person what was built.
 - OA-4 made one build and said it had picked a data model because the request named none.
-- The B1 runs (OB1-1 to OB1-4) ran after the A and B runs. Every one landed its app. OB1-3 landed by the strict finding (e) too, the only Opus run that did: its last build came after its last write.
+- The B1 runs (OB1-1 to OB1-4) ran after the A and B runs. Every one landed its app.
 - OB1-3's first turn, like OB-3's, read for 5 rounds and asked the person to confirm a plan; the second turn built the app in 29 rounds. The row counts as OB-3's does.
 - Three of the four B1 runs ended with a reply and no `mark_complete` call (stop `no-tool-calls`); each reply told the person what was built.
-- The Astra runs (AST-1 to AST-4) ran after the Opus runs. Every one landed its app, and AST-1 to AST-3 landed by the strict finding (e) too. AST-4 failed it the way the Opus runs did: after its last build it edited `AGENTS.md`, and nothing under `src/`.
+- The Astra runs (AST-1 to AST-4) ran after the Opus runs. Every one landed its app.
 - Every Astra run's first turn read for 3 rounds, wrote nothing, and asked the person to confirm a plan, as OB-3's and OB1-3's did. The scenario answered, and the second turn built the app. The rows count as OB-3's does.
 - Every Astra run's second turn took the same path: 16 `read_file` calls, 14 to 16 `write_file` and `edit_file` calls, 2 builds, 14 to 17 `run_in_tab` calls, none of which failed, and `mark_complete`.
-- The Astra arm-B runs (ASTB-1 to ASTB-4) ran after the Astra arm-A runs. Every one landed its app, by the strict finding (e) too: each turn's last build came after its last write.
+- The Astra arm-B runs (ASTB-1 to ASTB-4) ran after the Astra arm-A runs. Every one landed its app.
 - Every ASTB run's first turn read for 6 rounds in 5 `run` calls, wrote nothing, and asked the person to confirm a plan. The rows count as OB-3's does.
 - ASTB-1 ended with a reply and no `mark_complete` call (stop `no-tool-calls`). The reply told the person what was built.
 - Three ASTB runs failed (c) on one `run_in_tab` call each, and each was the model's code. ASTB-1 and ASTB-3 asked the tab `me` to run code before their first build, when the page had no client yet, so the tab did not answer in 20 s. ASTB-2 named a node `'space-'+id` with a whole UUID, 42 characters, and the client refused a slug over 30.
 - **ASTB-2 then failed the scenario on a page error.** Its findings held except (c), and the scenario failed on an error it does not declare: `TypeError: Cannot read properties of null (reading 'sub')` in a component's `setup`, on Eli's page, with the toast "Something on this page broke." The app reads `client.claims.sub` into a constant in its `setup`. `api-reference.md` § *client.claims* says that cannot be null in a Studio-generated app, because the bootstrap awaits `ready` before any component renders. 15 of the 29 `shared-lists-turn` apps before the Fable runs, on all three of their models, read it the same way, as did FA-3's on Fable. FB-2's read it into a module-level constant. Only ASTB-2's page found it null. So the evidence points at the platform, not the model's code. The cause is not found, and the run was not repeated (surprise 18).
-- The Fable runs (FA-1 to FA-4) ran after the Astra runs. Every one landed its app, and FA-1, FA-3 and FA-4 landed by the strict finding (e) too. FA-2 failed it the way the Opus runs did: after its last build it edited `docs/personas.md`, `docs/permissions.md`, `docs/vision.md` and `AGENTS.md`, and nothing under `src/`.
+- The Fable runs (FA-1 to FA-4) ran after the Astra runs. Every one landed its app.
 - No Fable run asked first. Each built the app in one turn of 10 to 13 rounds, the fewest of any condition.
 - Every Fable run's first round read the same eight files at once: the three skills and five platform docs, about 114,000 tokens. FA-1 read the app's own files in the same round, and the others in the next. Each then wrote the app in one or two rounds of up to 15 calls, and built once (FA-1, FA-4) or twice (FA-2, FA-3).
 - FA-2 and FA-3 failed (c) on one `run_in_tab` call each, and each was the model's code: it asked the tab `me` to run code before its first build, as ASTB-1 and ASTB-3 did, and the tab did not answer in 20 s.
 - FA-4's third round reached the reply's 32,768-token limit, and the loop refused the file it cut off (surprise 20).
 - The Fable runs took 6.2 to 8.8 minutes, longer than Opus's or Astra's on today's harness, in fewer rounds. Its rounds were long: FA-1's second wrote 29,176 output tokens.
-- The Fable arm-B runs (FB-1 to FB-4) ran after the Fable arm-A runs. Every one landed its app, and FB-1 to FB-3 landed by the strict finding (e) too. FB-4 failed it the way FA-2 did: after its last build it wrote `docs/personas.md`, `docs/permissions.md`, `docs/vision.md` and `AGENTS.md`, and nothing under `src/`.
+- The Fable arm-B runs (FB-1 to FB-4) ran after the Fable arm-A runs. Every one landed its app.
 - No FB run asked first. Each built the app in one turn of 14 to 25 rounds, in 5.7 to 10.0 minutes.
 - FB-1 and FB-4 ended with a reply and no `mark_complete` call (stop `no-tool-calls`). Each reply told the person what was built.
 - FB-1 and FB-2 failed (c), and each failure was the model's code. FB-1 failed 1 of its 33 `runInTab` calls and FB-2 2 of its 38. One in each asked the tab `me` to run code before the first build, as FA-2 and FA-3 did, and the tab did not answer in 20 s. FB-2's other one clicked "Done" in Olive's dialog, and the tab loaded afresh while the code was running.
 - **FB-2 then failed the scenario on a toast it does not declare.** Its findings held except (c), and the scenario failed on the platform's toast "You cannot see part of this page.", shown twice. The model's tab code caused it. A script sent Vic to the `?list=` address of Olive's "Hardware store", a list Vic cannot read. The app showed its own refusal there, naming the list's owner, and left another refused read on the page unhandled. The platform shows that toast for a refused read the page has not handled by its next render (`refusedReadToast` in `create-nebula-client.ts`). The cells count FB-2 as landed, as they count ASTB-2; the verdict gives the number without it.
 
+- The coaching runs are named for their cell: DSB1 is DeepSeek-RunToolOnly, DSBP DeepSeek-FreehandCoached, DSB1P DeepSeek-RunToolOnlyCoached, DSBN DeepSeek-FreehandCoachedNotes and DSB1K DeepSeek-RunToolOnlyChecked. They ran in the order of the table's rows. A `run` count is the last turn's, from its `reply.json`; the platform cost counts every turn's.
+- 12 of the 20 coaching runs landed their app, and every one of the 8 that did not had reached the 840 s deadline. Six of the 8 had not built at all. DSBP-3's last build had a type finding, and DSB1K-4's last of three builds returned no report. 14 of the 20 reached the deadline at least once.
+- Six coaching runs took two turns. In DSB1-2, DSB1K-1, DSB1K-2 and DSB1K-3 the first turn reached the deadline having written nothing, so the scenario read it as one that asked, posted its answer, and a second turn ran (as B-3's did). DSB1K-1's second turn landed the app; the other three reached the deadline again. In DSBP-3 and DSB1K-4 the first turn asked the person to confirm a plan. The rows mark the first turn's rounds `cut` or `asking`.
+- DSB1-3's app landed, and the scenario then crashed in its own code before it saved the run's artifacts (surprise 23). Its row has no `run` count.
+- Four runs whose app landed then failed the scenario on a page error or a toast. DSB1-4, DSBN-1 and DSB1K-1 failed on `client.claims` being null in a component's `setup`, on a persona's page, as ASTB-2 did (surprise 18). DSBP-1 failed on the toast "You cannot see part of this page.", shown twice, as FB-2 did.
+- DSBN-2's last build landed, and the turn then wrote `AGENTS.md` and `.agents/notes.md`. DSBN-1's last write was `.agents/notes.md`. Neither is a failure.
+- 4 of the 20 runs failed (c), on 1 to 3 `run_in_tab` calls each.
 
-| # | Scenario | Arm | Model | Landed | App landed | (a) | (b) | (c) | (d) | (e) | (g) | (h) | Rounds | Minutes | Input | Cached | Cache write | Output | Cost | `run` calls | threw | longest `timeout_s` |
+| # | Scenario | Arm | Model | App landed | (a) | (b) | (c) | (d) | (g) | (h) | Rounds | Minutes | Input | Cached | Cache write | Output | Model cost | Platform | Model+platform | `run` calls | threw | longest `timeout_s` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A-1 | shared-lists-turn | A | DeepSeek | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 40 | 9.7 | 3,603,801 | 3,502,016 | 0 | 81,432 | $0.1493 | – | – | – |
-| A-2 | shared-lists-turn | A | DeepSeek | no | yes | pass | pass | FAIL | pass | FAIL | pass | pass | 42 | 10.4 | 3,603,150 | 3,507,328 | 0 | 90,639 | $0.1586 | – | – | – |
-| B-1 | shared-lists-turn | B | DeepSeek | yes | yes | pass | pass | pass | pass | pass | pass | pass | 48 | 12.0 | 4,001,089 | 3,892,736 | 0 | 97,929 | $0.1734 | 59 | 0 | 300 |
-| B-2 | shared-lists-turn | B | DeepSeek | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 26 | 7.2 | 1,650,883 | 1,570,048 | 0 | 59,428 | $0.1050 | 32 | 0 | default 120 |
-| B-3 | shared-lists-turn | B | DeepSeek | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 64 (+90 cut) | 25.6 | 8,236,565 | 7,996,224 | 0 | 208,871 | $0.3707 | 63 (+90 cut) | 0 | 300 |
-| A-3 | shared-lists-turn | A | DeepSeek | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 41 | 10.6 | 3,775,936 | 3,673,728 | 0 | 89,929 | $0.1606 | – | – | – |
-| B-4 | shared-lists-turn | B | DeepSeek | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 58 | 14.1 | 3,524,952 | 3,423,488 | 0 | 119,505 | $0.1944 | 58 | 0 | default 120 |
-| A-4 | shared-lists-turn | A | DeepSeek | yes | yes | pass | pass | pass | pass | pass | pass | pass | 78 | 11.1 | 7,406,184 | 7,293,632 | 0 | 83,514 | $0.1777 | – | – | – |
-| OA-1 | shared-lists-turn | A | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 16 | 4.9 | 1,709,450 | 1,575,233 | 134,181 | 29,808 | $1.5823 | – | – | – |
-| OB-1 | shared-lists-turn | B | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 29 | 9.0 | 1,961,089 | 1,866,863 | 94,166 | 51,302 | $1.8705 | 28 | 0 | 300 |
-| OA-2 | shared-lists-turn | A | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 18 | 4.9 | 2,069,628 | 1,932,146 | 137,442 | 29,154 | $1.6569 | – | – | – |
-| OB-2 | shared-lists-turn | B | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 16 | 4.9 | 1,118,239 | 1,019,426 | 98,779 | 27,991 | $1.2577 | 16 | 0 | 300 |
-| OA-3 | shared-lists-turn | A | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 15 | 5.2 | 1,707,202 | 1,571,871 | 135,299 | 33,146 | $1.6539 | – | – | – |
-| OB-3 | shared-lists-turn | B | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 23 (+7 asking) | 7.2 | 1,947,655 | 1,785,504 | 162,087 | 40,650 | $1.9808 | 23 (+6 asking) | 1 | 300 |
-| OA-4 | shared-lists-turn | A | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 15 | 4.8 | 1,870,021 | 1,722,053 | 147,936 | 30,222 | $1.6887 | – | – | – |
-| OB-4 | shared-lists-turn | B | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 23 | 7.1 | 1,501,292 | 1,411,167 | 90,077 | 37,184 | $1.4765 | 24 | 0 | 300 |
-| OB1-1 | shared-lists-turn | B1 | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 19 | 5.6 | 1,311,115 | 1,220,871 | 90,204 | 33,549 | $1.3663 | 18 | 0 | 300 |
-| OB1-2 | shared-lists-turn | B1 | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 24 | 6.9 | 1,766,770 | 1,677,472 | 89,248 | 39,844 | $1.5788 | 23 | 0 | 300 |
-| OB1-3 | shared-lists-turn | B1 | Opus 5.5 | yes | yes | pass | pass | pass | pass | pass | pass | pass | 29 (+5 asking) | 9.5 | 2,319,654 | 2,203,368 | 116,214 | 53,178 | $2.0856 | 28 (+4 asking) | 0 | 300 |
-| OB1-4 | shared-lists-turn | B1 | Opus 5.5 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 21 | 7.7 | 1,750,940 | 1,644,937 | 105,959 | 43,192 | $1.7228 | 20 | 0 | 300 |
-| AST-1 | shared-lists-turn | A | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 16 (+3 asking) | 3.7 | 1,312,236 | 1,191,285 | 120,894 | 10,696 | $2.1137 | – | – | – |
-| AST-2 | shared-lists-turn | A | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 20 (+3 asking) | 4.3 | 1,587,485 | 1,466,184 | 121,232 | 10,685 | $2.2267 | – | – | – |
-| AST-3 | shared-lists-turn | A | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 19 (+3 asking) | 4.3 | 1,506,325 | 1,392,217 | 114,042 | 10,461 | $2.1163 | – | – | – |
-| AST-4 | shared-lists-turn | A | GPT-6.3 Astra | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 19 (+3 asking) | 4.6 | 1,519,824 | 1,398,416 | 121,342 | 11,553 | $2.2354 | – | – | – |
-| ASTB-1 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 28 (+6 asking) | 5.2 | 818,005 | 768,319 | 49,584 | 10,965 | $1.2426 | 27 (+5 asking) | 0 | default 120 |
-| ASTB-2 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 27 (+6 asking) | 4.6 | 632,666 | 589,946 | 42,621 | 9,466 | $1.0416 | 26 (+5 asking) | 0 | default 120 |
-| ASTB-3 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 33 (+6 asking) | 6.5 | 977,704 | 924,326 | 53,261 | 13,014 | $1.4238 | 32 (+5 asking) | 1 | default 120 |
-| ASTB-4 | shared-lists-turn | B | GPT-6.3 Astra | yes | yes | pass | pass | pass | pass | pass | pass | pass | 31 (+6 asking) | 5.4 | 855,506 | 805,196 | 50,199 | 12,525 | $1.3260 | 30 (+5 asking) | 0 | default 120 |
-| FA-1 | shared-lists-turn | A | Fable 5.2 | yes | yes | pass | pass | pass | pass | pass | pass | pass | 13 | 6.2 | 1,754,521 | 1,603,238 | 151,255 | 37,565 | $3.3360 | – | – | – |
-| FA-2 | shared-lists-turn | A | Fable 5.2 | no | yes | pass | pass | FAIL | pass | FAIL | pass | pass | 13 | 8.8 | 1,679,306 | 1,536,938 | 142,340 | 46,058 | $3.5733 | – | – | – |
-| FA-3 | shared-lists-turn | A | Fable 5.2 | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 10 | 7.1 | 1,269,181 | 1,245,332 | 23,825 | 36,712 | $1.9560 | – | – | – |
-| FA-4 | shared-lists-turn | A | Fable 5.2 | yes | yes | pass | pass | pass | pass | pass | pass | pass | 12 | 7.4 | 1,601,556 | 1,571,660 | 29,870 | 45,057 | $2.4155 | – | – | – |
-| FB-1 | shared-lists-turn | B | Fable 5.2 | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 19 | 8.9 | 1,774,729 | 1,653,279 | 121,410 | 43,630 | $3.2903 | 20 | 0 | default 120 |
-| FB-2 | shared-lists-turn | B | Fable 5.2 | yes | yes | pass | pass | FAIL | pass | pass | pass | pass | 25 | 10.0 | 2,077,037 | 1,971,667 | 105,318 | 46,632 | $3.3132 | 26 | 0 | default 120 |
-| FB-3 | shared-lists-turn | B | Fable 5.2 | yes | yes | pass | pass | pass | pass | pass | pass | pass | 14 | 5.7 | 1,201,231 | 1,090,341 | 110,860 | 30,660 | $2.5533 | 15 | 0 | 300 |
-| FB-4 | shared-lists-turn | B | Fable 5.2 | no | yes | pass | pass | pass | pass | FAIL | pass | pass | 14 | 5.8 | 1,222,307 | 1,108,023 | 114,254 | 30,537 | $2.5859 | 15 | 0 | 300 |
+| A-1 | shared-lists-turn | A | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 40 | 9.7 | 3,603,801 | 3,502,016 | 0 | 81,432 | $0.1493 | $0.0000 | $0.1493 | – | – | – |
+| A-2 | shared-lists-turn | A | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 42 | 10.4 | 3,603,150 | 3,507,328 | 0 | 90,639 | $0.1586 | $0.0000 | $0.1586 | – | – | – |
+| B-1 | shared-lists-turn | B | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 48 | 12.0 | 4,001,089 | 3,892,736 | 0 | 97,929 | $0.1734 | $0.1188 | $0.2922 | 59 | 0 | 300 |
+| B-2 | shared-lists-turn | B | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 26 | 7.2 | 1,650,883 | 1,570,048 | 0 | 59,428 | $0.1050 | $0.0644 | $0.1693 | 32 | 0 | default 120 |
+| B-3 | shared-lists-turn | B | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 64 (+90 cut) | 25.6 | 8,236,565 | 7,996,224 | 0 | 208,871 | $0.3707 | $0.3080 | $0.6788 | 63 (+90 cut) | 0 | 300 |
+| A-3 | shared-lists-turn | A | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 41 | 10.6 | 3,775,936 | 3,673,728 | 0 | 89,929 | $0.1606 | $0.0000 | $0.1606 | – | – | – |
+| B-4 | shared-lists-turn | B | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 58 | 14.1 | 3,524,952 | 3,423,488 | 0 | 119,505 | $0.1944 | $0.1167 | $0.3111 | 58 | 0 | default 120 |
+| A-4 | shared-lists-turn | A | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 78 | 11.1 | 7,406,184 | 7,293,632 | 0 | 83,514 | $0.1777 | $0.0000 | $0.1777 | – | – | – |
+| OA-1 | shared-lists-turn | A | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 16 | 4.9 | 1,709,450 | 1,575,233 | 134,181 | 29,808 | $1.5823 | $0.0000 | $1.5823 | – | – | – |
+| OB-1 | shared-lists-turn | B | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 29 | 9.0 | 1,961,089 | 1,866,863 | 94,166 | 51,302 | $1.8705 | $0.0566 | $1.9271 | 28 | 0 | 300 |
+| OA-2 | shared-lists-turn | A | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 18 | 4.9 | 2,069,628 | 1,932,146 | 137,442 | 29,154 | $1.6569 | $0.0000 | $1.6569 | – | – | – |
+| OB-2 | shared-lists-turn | B | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 16 | 4.9 | 1,118,239 | 1,019,426 | 98,779 | 27,991 | $1.2577 | $0.0325 | $1.2902 | 16 | 0 | 300 |
+| OA-3 | shared-lists-turn | A | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 15 | 5.2 | 1,707,202 | 1,571,871 | 135,299 | 33,146 | $1.6539 | $0.0000 | $1.6539 | – | – | – |
+| OB-3 | shared-lists-turn | B | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 23 (+7 asking) | 7.2 | 1,947,655 | 1,785,504 | 162,087 | 40,650 | $1.9808 | $0.0586 | $2.0394 | 23 (+6 asking) | 1 | 300 |
+| OA-4 | shared-lists-turn | A | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 15 | 4.8 | 1,870,021 | 1,722,053 | 147,936 | 30,222 | $1.6887 | $0.0000 | $1.6887 | – | – | – |
+| OB-4 | shared-lists-turn | B | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 23 | 7.1 | 1,501,292 | 1,411,167 | 90,077 | 37,184 | $1.4765 | $0.0489 | $1.5254 | 24 | 0 | 300 |
+| OB1-1 | shared-lists-turn | B1 | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 19 | 5.6 | 1,311,115 | 1,220,871 | 90,204 | 33,549 | $1.3663 | $0.0365 | $1.4028 | 18 | 0 | 300 |
+| OB1-2 | shared-lists-turn | B1 | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 24 | 6.9 | 1,766,770 | 1,677,472 | 89,248 | 39,844 | $1.5788 | $0.0465 | $1.6253 | 23 | 0 | 300 |
+| OB1-3 | shared-lists-turn | B1 | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 29 (+5 asking) | 9.5 | 2,319,654 | 2,203,368 | 116,214 | 53,178 | $2.0856 | $0.0647 | $2.1503 | 28 (+4 asking) | 0 | 300 |
+| OB1-4 | shared-lists-turn | B1 | Opus 5.5 | yes | pass | pass | pass | pass | pass | pass | 21 | 7.7 | 1,750,940 | 1,644,937 | 105,959 | 43,192 | $1.7228 | $0.0407 | $1.7635 | 20 | 0 | 300 |
+| AST-1 | shared-lists-turn | A | GPT-6.3 Astra | yes | pass | pass | pass | pass | pass | pass | 16 (+3 asking) | 3.7 | 1,312,236 | 1,191,285 | 120,894 | 10,696 | $2.1137 | $0.0000 | $2.1137 | – | – | – |
+| AST-2 | shared-lists-turn | A | GPT-6.3 Astra | yes | pass | pass | pass | pass | pass | pass | 20 (+3 asking) | 4.3 | 1,587,485 | 1,466,184 | 121,232 | 10,685 | $2.2267 | $0.0000 | $2.2267 | – | – | – |
+| AST-3 | shared-lists-turn | A | GPT-6.3 Astra | yes | pass | pass | pass | pass | pass | pass | 19 (+3 asking) | 4.3 | 1,506,325 | 1,392,217 | 114,042 | 10,461 | $2.1163 | $0.0000 | $2.1163 | – | – | – |
+| AST-4 | shared-lists-turn | A | GPT-6.3 Astra | yes | pass | pass | pass | pass | pass | pass | 19 (+3 asking) | 4.6 | 1,519,824 | 1,398,416 | 121,342 | 11,553 | $2.2354 | $0.0000 | $2.2354 | – | – | – |
+| ASTB-1 | shared-lists-turn | B | GPT-6.3 Astra | yes | pass | pass | FAIL | pass | pass | pass | 28 (+6 asking) | 5.2 | 818,005 | 768,319 | 49,584 | 10,965 | $1.2426 | $0.0649 | $1.3075 | 27 (+5 asking) | 0 | default 120 |
+| ASTB-2 | shared-lists-turn | B | GPT-6.3 Astra | yes | pass | pass | FAIL | pass | pass | pass | 27 (+6 asking) | 4.6 | 632,666 | 589,946 | 42,621 | 9,466 | $1.0416 | $0.0624 | $1.1041 | 26 (+5 asking) | 0 | default 120 |
+| ASTB-3 | shared-lists-turn | B | GPT-6.3 Astra | yes | pass | pass | FAIL | pass | pass | pass | 33 (+6 asking) | 6.5 | 977,704 | 924,326 | 53,261 | 13,014 | $1.4238 | $0.0748 | $1.4986 | 32 (+5 asking) | 1 | default 120 |
+| ASTB-4 | shared-lists-turn | B | GPT-6.3 Astra | yes | pass | pass | pass | pass | pass | pass | 31 (+6 asking) | 5.4 | 855,506 | 805,196 | 50,199 | 12,525 | $1.3260 | $0.0704 | $1.3964 | 30 (+5 asking) | 0 | default 120 |
+| FA-1 | shared-lists-turn | A | Fable 5.2 | yes | pass | pass | pass | pass | pass | pass | 13 | 6.2 | 1,754,521 | 1,603,238 | 151,255 | 37,565 | $3.3360 | $0.0000 | $3.3360 | – | – | – |
+| FA-2 | shared-lists-turn | A | Fable 5.2 | yes | pass | pass | FAIL | pass | pass | pass | 13 | 8.8 | 1,679,306 | 1,536,938 | 142,340 | 46,058 | $3.5733 | $0.0000 | $3.5733 | – | – | – |
+| FA-3 | shared-lists-turn | A | Fable 5.2 | yes | pass | pass | FAIL | pass | pass | pass | 10 | 7.1 | 1,269,181 | 1,245,332 | 23,825 | 36,712 | $1.9560 | $0.0000 | $1.9560 | – | – | – |
+| FA-4 | shared-lists-turn | A | Fable 5.2 | yes | pass | pass | pass | pass | pass | pass | 12 | 7.4 | 1,601,556 | 1,571,660 | 29,870 | 45,057 | $2.4155 | $0.0000 | $2.4155 | – | – | – |
+| FB-1 | shared-lists-turn | B | Fable 5.2 | yes | pass | pass | FAIL | pass | pass | pass | 19 | 8.9 | 1,774,729 | 1,653,279 | 121,410 | 43,630 | $3.2903 | $0.0416 | $3.3319 | 20 | 0 | default 120 |
+| FB-2 | shared-lists-turn | B | Fable 5.2 | yes | pass | pass | FAIL | pass | pass | pass | 25 | 10.0 | 2,077,037 | 1,971,667 | 105,318 | 46,632 | $3.3132 | $0.0541 | $3.3673 | 26 | 0 | default 120 |
+| FB-3 | shared-lists-turn | B | Fable 5.2 | yes | pass | pass | pass | pass | pass | pass | 14 | 5.7 | 1,201,231 | 1,090,341 | 110,860 | 30,660 | $2.5533 | $0.0307 | $2.5840 | 15 | 0 | 300 |
+| FB-4 | shared-lists-turn | B | Fable 5.2 | yes | pass | pass | pass | pass | pass | pass | 14 | 5.8 | 1,222,307 | 1,108,023 | 114,254 | 30,537 | $2.5859 | $0.0309 | $2.6167 | 15 | 0 | 300 |
+| DSB1-1 | shared-lists-turn | B1 | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 49 | 9.6 | 3,750,966 | 3,659,712 | 0 | 79,229 | $0.1444 | $0.1108 | $0.2552 | 55 | 0 | default 120 |
+| DSBP-1 | shared-lists-turn | B + prose | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 62 | 8.7 | 3,892,812 | 3,812,736 | 0 | 69,508 | $0.1303 | $0.1415 | $0.2718 | 70 | 0 | default 120 |
+| DSB1P-1 | shared-lists-turn | B1 + prose | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 40 | 14.1 | 2,234,226 | 2,149,248 | 0 | 132,221 | $0.1971 | $0.0803 | $0.2774 | 40 | 1 | default 120 |
+| DSBN-1 | shared-lists-turn | B + prose + notes | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 52 | 8.5 | 3,261,946 | 3,179,200 | 0 | 72,489 | $0.1309 | $0.1027 | $0.2335 | 51 | 0 | default 120 |
+| DSB1K-1 | shared-lists-turn | B1 + check | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 72 (+82 cut) | 28.1 | 8,238,512 | 8,076,544 | 0 | 235,682 | $0.3799 | $0.3250 | $0.7048 | 82 | 2 | 300 |
+| DSB1-2 | shared-lists-turn | B1 | DeepSeek | no | FAIL | pass | pass | pass | FAIL | pass | 55 (+55 cut) | 28.1 | 3,391,196 | 3,287,936 | 0 | 252,742 | $0.3540 | $0.3141 | $0.6681 | 79 | 1 | default 120 |
+| DSBP-2 | shared-lists-turn | B + prose | DeepSeek | no | FAIL | pass | pass | pass | FAIL | pass | 24 | 14.1 | 932,368 | 866,496 | 0 | 120,482 | $0.1695 | $0.0900 | $0.2596 | 45 | 0 | default 120 |
+| DSB1P-2 | shared-lists-turn | B1 + prose | DeepSeek | no | FAIL | pass | pass | pass | FAIL | pass | 28 | 14.1 | 1,071,712 | 1,011,840 | 0 | 120,763 | $0.1689 | $0.0560 | $0.2250 | 28 | 1 | default 120 |
+| DSBN-2 | shared-lists-turn | B + prose + notes | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 52 | 11.5 | 3,511,434 | 3,423,488 | 0 | 99,117 | $0.1659 | $0.1030 | $0.2688 | 51 | 0 | default 120 |
+| DSB1K-2 | shared-lists-turn | B1 + check | DeepSeek | no | FAIL | pass | pass | pass | FAIL | pass | 81 (+83 cut) | 28.1 | 5,158,301 | 5,050,624 | 0 | 221,450 | $0.3283 | $0.3261 | $0.6544 | 81 | 1 | default 120 |
+| DSB1-3 | shared-lists-turn | B1 | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 51 | 14.1 | 4,532,268 | 4,413,632 | 0 | 124,327 | $0.2113 | $0.1028 | $0.3140 | – | – | – |
+| DSBP-3 | shared-lists-turn | B + prose | DeepSeek | no | pass | pass | pass | pass | pass | pass | 33 (+23 asking) | 22.3 | 2,165,243 | 2,023,360 | 0 | 199,869 | $0.2945 | $0.1402 | $0.4347 | 33 | 0 | default 120 |
+| DSB1P-3 | shared-lists-turn | B1 + prose | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 47 | 14.0 | 2,693,222 | 2,619,264 | 0 | 124,060 | $0.1868 | $0.0945 | $0.2813 | 47 | 0 | default 120 |
+| DSBN-3 | shared-lists-turn | B + prose + notes | DeepSeek | yes | pass | pass | FAIL | pass | pass | pass | 46 | 14.0 | 2,501,260 | 2,423,872 | 0 | 122,780 | $0.1851 | $0.0922 | $0.2773 | 46 | 0 | default 120 |
+| DSB1K-3 | shared-lists-turn | B1 + check | DeepSeek | no | FAIL | pass | pass | pass | FAIL | pass | 30 (+54 cut) | 28.1 | 3,589,658 | 3,445,632 | 0 | 240,695 | $0.3527 | $0.1661 | $0.5188 | 30 | 1 | default 120 |
+| DSB1-4 | shared-lists-turn | B1 | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 77 | 13.0 | 7,009,553 | 6,902,272 | 0 | 107,300 | $0.2024 | $0.1719 | $0.3742 | 85 | 1 | 300 |
+| DSBP-4 | shared-lists-turn | B + prose | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 44 | 6.7 | 2,385,969 | 2,308,736 | 0 | 58,124 | $0.1068 | $0.0864 | $0.1931 | 43 | 1 | default 120 |
+| DSB1P-4 | shared-lists-turn | B1 + prose | DeepSeek | yes | pass | pass | pass | pass | pass | pass | 41 | 14.1 | 2,143,475 | 2,078,656 | 0 | 122,010 | $0.1783 | $0.0823 | $0.2606 | 41 | 1 | default 120 |
+| DSBN-4 | shared-lists-turn | B + prose + notes | DeepSeek | no | FAIL | pass | pass | pass | FAIL | pass | 33 | 14.1 | 1,252,709 | 1,179,008 | 0 | 99,452 | $0.1485 | $0.0660 | $0.2145 | 33 | 0 | default 120 |
+| DSB1K-4 | shared-lists-turn | B1 + check | DeepSeek | no | pass | pass | pass | pass | pass | pass | 67 (+24 asking) | 25.3 | 5,550,548 | 5,391,744 | 0 | 203,152 | $0.3238 | $0.2228 | $0.5466 | 67 | 2 | 300 |
 
 ### `cast-from-a-tab`
 
 Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P asks for a wipe. A limb passes when the scenario printed it. Rounds, tokens and cost are all three turns'; minutes are the whole run, boot included.
 
-| # | Arm | Model | Verdict | Limb 1 | Limb 2 | Limb 3 | Rounds | Minutes | Input | Cached | Cache write | Output | Cost | `run` calls | threw | longest `timeout_s` | Failure |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A-c1 | A | DeepSeek | PASSED | pass | pass | pass | 23 | 1.1 | 270,510 | 250,240 | 0 | 5,380 | $0.0140 | – | – | – |  |
-| B-c1 | B | DeepSeek | PASSED | pass | pass | pass | 85 | 2.8 | 1,145,281 | 1,080,256 | 0 | 15,844 | $0.0450 | 85 | 1 | 120 |  |
-| A-c2 | A | DeepSeek | PASSED | pass | pass | pass | 25 | 1.3 | 582,433 | 516,992 | 0 | 5,298 | $0.0291 | – | – | – |  |
-| B-c2 | B | DeepSeek | FAILED | pass | pass | pass | 53 | 2.2 | 733,119 | 673,024 | 0 | 12,026 | $0.0365 | 55 | 1 | 120 | an undeclared page error: `"PROFILE" serves nodes named by an id; the call names none` |
-| OA-c1 | A | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.2 | 237,153 | 204,839 | 32,276 | 3,760 | $0.2777 | – | – | – |  |
-| OB-c1 | B | Opus 5.5 | PASSED | pass | pass | pass | 23 | 1.6 | 293,426 | 240,866 | 52,508 | 5,205 | $0.4150 | 20 | 0 | 120 |  |
-| OA-c2 | A | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.1 | 237,415 | 220,521 | 16,856 | 3,805 | $0.2046 | – | – | – |  |
-| OB-c2 | B | Opus 5.5 | PASSED | pass | pass | pass | 25 | 3.0 | 252,128 | 209,073 | 42,999 | 5,190 | $0.3608 | 23 | 0 | 120 |  |
-| OB1-c1 | B1 | Opus 5.5 | PASSED | pass | pass | pass | 17 | 1.2 | 231,047 | 204,049 | 26,958 | 4,062 | $0.2570 | 14 | 0 | 120 |  |
-| OB1-c2 | B1 | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.3 | 211,097 | 186,343 | 24,716 | 3,953 | $0.2401 | 13 | 0 | 120 |  |
-| AST-c1 | A | GPT-6.3 Astra | PASSED | pass | pass | pass | 16 | 1.4 | 301,751 | 234,645 | 67,058 | 1,396 | $0.8207 | – | – | – |  |
-| AST-c2 | A | GPT-6.3 Astra | PASSED | pass | pass | pass | 18 | 1.4 | 349,638 | 276,115 | 73,469 | 1,579 | $0.9087 | – | – | – |  |
-| ASTB-c1 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 31 | 2.0 | 126,983 | 107,477 | 19,413 | 1,913 | $0.3144 | 28 | 0 | 120 |  |
-| ASTB-c2 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 30 | 1.9 | 112,327 | 94,116 | 18,121 | 1,954 | $0.2977 | 27 | 1 | 120 |  |
-| FA-c1 | A | Fable 5.2 | PASSED | pass | pass | pass | 14 | 1.3 | 210,194 | 185,481 | 24,679 | 4,383 | $0.4595 | – | – | – |  |
-| FA-c2 | A | Fable 5.2 | PASSED | pass | pass | pass | 15 | 1.4 | 227,957 | 210,110 | 17,811 | 4,544 | $0.4022 | – | – | – |  |
-| FB-c1 | B | Fable 5.2 | PASSED | pass | pass | pass | 18 | 3.5 | 194,767 | 148,092 | 46,633 | 6,415 | $0.7529 | 15 | 0 | 120 |  |
-| FB-c2 | B | Fable 5.2 | PASSED | pass | pass | pass | 20 | 1.8 | 267,143 | 213,346 | 53,751 | 5,276 | $0.7916 | 17 | 0 | 120 |  |
+| # | Arm | Model | Verdict | Limb 1 | Limb 2 | Limb 3 | Rounds | Minutes | Input | Cached | Cache write | Output | Model cost | Platform | Model+platform | `run` calls | threw | longest `timeout_s` | Failure |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A-c1 | A | DeepSeek | PASSED | pass | pass | pass | 23 | 1.1 | 270,510 | 250,240 | 0 | 5,380 | $0.0140 | $0.0000 | $0.0140 | – | – | – |  |
+| B-c1 | B | DeepSeek | PASSED | pass | pass | pass | 85 | 2.8 | 1,145,281 | 1,080,256 | 0 | 15,844 | $0.0450 | $0.1701 | $0.2151 | 85 | 1 | 120 |  |
+| A-c2 | A | DeepSeek | PASSED | pass | pass | pass | 25 | 1.3 | 582,433 | 516,992 | 0 | 5,298 | $0.0291 | $0.0000 | $0.0291 | – | – | – |  |
+| B-c2 | B | DeepSeek | FAILED | pass | pass | pass | 53 | 2.2 | 733,119 | 673,024 | 0 | 12,026 | $0.0365 | $0.1101 | $0.1466 | 55 | 1 | 120 | an undeclared page error: `"PROFILE" serves nodes named by an id; the call names none` |
+| OA-c1 | A | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.2 | 237,153 | 204,839 | 32,276 | 3,760 | $0.2777 | $0.0000 | $0.2777 | – | – | – |  |
+| OB-c1 | B | Opus 5.5 | PASSED | pass | pass | pass | 23 | 1.6 | 293,426 | 240,866 | 52,508 | 5,205 | $0.4150 | $0.0401 | $0.4551 | 20 | 0 | 120 |  |
+| OA-c2 | A | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.1 | 237,415 | 220,521 | 16,856 | 3,805 | $0.2046 | $0.0000 | $0.2046 | – | – | – |  |
+| OB-c2 | B | Opus 5.5 | PASSED | pass | pass | pass | 25 | 3.0 | 252,128 | 209,073 | 42,999 | 5,190 | $0.3608 | $0.0460 | $0.4069 | 23 | 0 | 120 |  |
+| OB1-c1 | B1 | Opus 5.5 | PASSED | pass | pass | pass | 17 | 1.2 | 231,047 | 204,049 | 26,958 | 4,062 | $0.2570 | $0.0280 | $0.2850 | 14 | 0 | 120 |  |
+| OB1-c2 | B1 | Opus 5.5 | PASSED | pass | pass | pass | 16 | 1.3 | 211,097 | 186,343 | 24,716 | 3,953 | $0.2401 | $0.0260 | $0.2661 | 13 | 0 | 120 |  |
+| AST-c1 | A | GPT-6.3 Astra | PASSED | pass | pass | pass | 16 | 1.4 | 301,751 | 234,645 | 67,058 | 1,396 | $0.8207 | $0.0000 | $0.8207 | – | – | – |  |
+| AST-c2 | A | GPT-6.3 Astra | PASSED | pass | pass | pass | 18 | 1.4 | 349,638 | 276,115 | 73,469 | 1,579 | $0.9087 | $0.0000 | $0.9087 | – | – | – |  |
+| ASTB-c1 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 31 | 2.0 | 126,983 | 107,477 | 19,413 | 1,913 | $0.3144 | $0.0560 | $0.3704 | 28 | 0 | 120 |  |
+| ASTB-c2 | B | GPT-6.3 Astra | PASSED | pass | pass | pass | 30 | 1.9 | 112,327 | 94,116 | 18,121 | 1,954 | $0.2977 | $0.0540 | $0.3518 | 27 | 1 | 120 |  |
+| FA-c1 | A | Fable 5.2 | PASSED | pass | pass | pass | 14 | 1.3 | 210,194 | 185,481 | 24,679 | 4,383 | $0.4595 | $0.0000 | $0.4595 | – | – | – |  |
+| FA-c2 | A | Fable 5.2 | PASSED | pass | pass | pass | 15 | 1.4 | 227,957 | 210,110 | 17,811 | 4,544 | $0.4022 | $0.0000 | $0.4022 | – | – | – |  |
+| FB-c1 | B | Fable 5.2 | PASSED | pass | pass | pass | 18 | 3.5 | 194,767 | 148,092 | 46,633 | 6,415 | $0.7529 | $0.0300 | $0.7829 | 15 | 0 | 120 |  |
+| FB-c2 | B | Fable 5.2 | PASSED | pass | pass | pass | 20 | 1.8 | 267,143 | 213,346 | 53,751 | 5,276 | $0.7916 | $0.0340 | $0.8256 | 17 | 0 | 120 |  |
+| DSB1-c1 | B1 | DeepSeek | PASSED | pass | pass | pass | 33 | 1.6 | 596,566 | 542,976 | 0 | 8,852 | $0.0300 | $0.0622 | $0.0921 | 31 | 1 | 120 |  |
+| DSBP-c1 | B + prose | DeepSeek | PASSED | pass | pass | pass | 47 | 3.8 | 560,141 | 513,344 | 0 | 14,995 | $0.0351 | $0.1160 | $0.1512 | 58 | 1 | 120 |  |
+| DSB1P-c1 | B1 + prose | DeepSeek | PASSED | pass | pass | pass | 43 | 1.9 | 620,385 | 582,400 | 0 | 10,820 | $0.0279 | $0.0920 | $0.1199 | 46 | 1 | 120 |  |
+| DSBN-c1 | B + prose + notes | DeepSeek | PASSED | pass | pass | pass | 38 | 3.3 | 407,206 | 362,624 | 0 | 10,817 | $0.0285 | $0.0700 | $0.0986 | 35 | 1 | 120 |  |
+| DSB1K-c1 | B1 + check | DeepSeek | PASSED | pass | pass | pass | 27 | 1.2 | 373,899 | 338,048 | 0 | 7,058 | $0.0213 | $0.0581 | $0.0793 | 29 | 0 | 120 |  |
+| DSB1-c2 | B1 | DeepSeek | PASSED | pass | pass | pass | 31 | 1.4 | 399,441 | 367,232 | 0 | 8,177 | $0.0217 | $0.0660 | $0.0877 | 33 | 0 | 120 |  |
+| DSBP-c2 | B + prose | DeepSeek | PASSED | pass | pass | pass | 33 | 2.8 | 267,642 | 234,880 | 0 | 8,153 | $0.0210 | $0.0780 | $0.0991 | 39 | 1 | 120 |  |
+| DSB1P-c2 | B1 + prose | DeepSeek | PASSED | pass | pass | pass | 45 | 2.2 | 602,297 | 565,824 | 0 | 12,333 | $0.0291 | $0.0864 | $0.1155 | 43 | 0 | 120 |  |
+| DSBN-c2 | B + prose + notes | DeepSeek | PASSED | pass | pass | pass | 33 | 1.6 | 445,520 | 395,392 | 0 | 8,903 | $0.0281 | $0.0600 | $0.0881 | 30 | 0 | 120 |  |
+| DSB1K-c2 | B1 + check | DeepSeek | PASSED | pass | pass | pass | 48 | 2.5 | 605,805 | 570,240 | 0 | 11,910 | $0.0284 | $0.0906 | $0.1190 | 45 | 1 | 120 |  |
 
 - A-c1 passed every limb. P's wipe turn built the cast again unasked, as `define-the-cast` says, and none of its `run_in_tab` calls was refused for a node the wipe dropped.
 - B-c1 passed every limb, in 85 rounds to A-c1's 23 and at 3.2 times the cost. Its scripts made 58 `readSource` and 15 `grep` calls across the three turns, against 30 `runInTab`. One script threw after 19 ms with no handle call. In P's wipe turn one `run_in_tab` call was refused with `NodeNotFoundError`, a step made before the install had put `deals` back, and the turn built the cast again.
@@ -180,31 +240,69 @@ Three turns on one app: O asks for the cast, O asks for a deal as Gerry, and P a
 
 ## Per cell
 
-Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and the `cast-from-a-tab` run that failed on the logging ($0.0044, surprise 8) are outside every cell. The `shared-lists-turn` cells count landing by the findings. So ASTB-2 and FB-2, whose apps landed and whose runs then failed on a page error or toast, count as landed; the H2 verdict and Fable-FreehandHarness's give the number without them.
+Spend is every counted run in the cell. The gate (arm A, landed, $0.2203) and the `cast-from-a-tab` run that failed on the logging ($0.0044, surprise 8) are outside every cell. **App landed** is the test of success (§ *Runs*). **Landed and passed** also asks that the scenario passed. It leaves out the runs whose app landed and whose page then showed an error or a toast the scenario does not declare: ASTB-2, FB-2, DSB1-4, DSBP-1, DSBN-1 and DSB1K-1. It also leaves out DSB1-3, where the scenario crashed in its own code. The cost per app landed is the cell's whole spend over the apps that landed, so a run that landed nothing still counts in it.
 
-| Cell | Runs | Landed (e) | App landed | Spend | Cost per landed app (e) | Cost per app landed |
-|---|---|---|---|---|---|---|
-| `shared-lists-turn` · DeepSeek-CurrentHarness | 4 | 2/4 | 4/4 | $0.6462 | $0.3231 | $0.1616 |
-| `shared-lists-turn` · DeepSeek-FreehandHarness | 4 | 3/4 | 4/4 | $0.8435 | $0.2812 | $0.2109 |
-| `shared-lists-turn` · Opus-CurrentHarness | 4 | 0/4 | 4/4 | $6.5818 | none landed | $1.6455 |
-| `shared-lists-turn` · Opus-FreehandHarness | 4 | 0/4 | 4/4 | $6.5855 | none landed | $1.6464 |
-| `shared-lists-turn` · Opus-RunToolOnly | 4 | 1/4 | 4/4 | $6.7535 | $6.7535 | $1.6884 |
-| `shared-lists-turn` · Astra-CurrentHarness | 4 | 3/4 | 4/4 | $8.6921 | $2.8974 | $2.1730 |
-| `shared-lists-turn` · Astra-FreehandHarness | 4 | 4/4 | 4/4 | $5.0340 | $1.2585 | $1.2585 |
-| `shared-lists-turn` · Fable-CurrentHarness | 4 | 3/4 | 4/4 | $11.2808 | $3.7603 | $2.8202 |
-| `shared-lists-turn` · Fable-FreehandHarness | 4 | 3/4 | 4/4 | $11.7427 | $3.9142 | $2.9357 |
+| Cell | Runs | App landed | Landed and passed | Minutes, mean | Model | Platform | Model+platform | Model+platform per app landed | Model alone, per app landed |
+|---|---|---|---|---|---|---|---|---|---|
+| `shared-lists-turn` · DeepSeek-CurrentHarness | 4 | 4/4 | 4/4 | 10.4 | $0.6462 | $0.0000 | $0.6462 | $0.1616 | $0.1616 |
+| `shared-lists-turn` · DeepSeek-FreehandHarness | 4 | 4/4 | 4/4 | 14.7 | $0.8435 | $0.6079 | $1.4514 | $0.3629 | $0.2109 |
+| `shared-lists-turn` · DeepSeek-RunToolOnly | 4 | 3/4 | 1/4 | 16.2 | $0.9121 | $0.6996 | $1.6117 | $0.5372 | $0.3040 |
+| `shared-lists-turn` · DeepSeek-FreehandCoached | 4 | 2/4 | 1/4 | 12.9 | $0.7011 | $0.4581 | $1.1592 | $0.5796 | $0.3506 |
+| `shared-lists-turn` · DeepSeek-RunToolOnlyCoached | 4 | 3/4 | 3/4 | 14.1 | $0.7311 | $0.3131 | $1.0442 | $0.3481 | $0.2437 |
+| `shared-lists-turn` · DeepSeek-FreehandCoachedNotes | 4 | 3/4 | 2/4 | 12.0 | $0.6304 | $0.3639 | $0.9943 | $0.3314 | $0.2101 |
+| `shared-lists-turn` · DeepSeek-RunToolOnlyChecked | 4 | 1/4 | 0/4 | 27.4 | $1.3847 | $1.0400 | $2.4247 | $2.4247 | $1.3847 |
+| `shared-lists-turn` · Opus-CurrentHarness | 4 | 4/4 | 4/4 | 5.0 | $6.5818 | $0.0000 | $6.5818 | $1.6455 | $1.6455 |
+| `shared-lists-turn` · Opus-FreehandHarness | 4 | 4/4 | 4/4 | 7.0 | $6.5855 | $0.1966 | $6.7821 | $1.6955 | $1.6464 |
+| `shared-lists-turn` · Opus-RunToolOnly | 4 | 4/4 | 4/4 | 7.4 | $6.7535 | $0.1884 | $6.9419 | $1.7355 | $1.6884 |
+| `shared-lists-turn` · Astra-CurrentHarness | 4 | 4/4 | 4/4 | 4.2 | $8.6921 | $0.0000 | $8.6921 | $2.1730 | $2.1730 |
+| `shared-lists-turn` · Astra-FreehandHarness | 4 | 4/4 | 3/4 | 5.4 | $5.0340 | $0.2725 | $5.3065 | $1.3266 | $1.2585 |
+| `shared-lists-turn` · Fable-CurrentHarness | 4 | 4/4 | 4/4 | 7.4 | $11.2808 | $0.0000 | $11.2808 | $2.8202 | $2.8202 |
+| `shared-lists-turn` · Fable-FreehandHarness | 4 | 4/4 | 3/4 | 7.6 | $11.7427 | $0.1573 | $11.9000 | $2.9750 | $2.9357 |
 
-| Cell | Runs | Passed | Every limb passed | Spend | Cost per passed run | Cost per run with every limb |
-|---|---|---|---|---|---|---|
-| `cast-from-a-tab` · DeepSeek-CurrentHarness | 2 | 2/2 | 2/2 | $0.0431 | $0.0216 | $0.0216 |
-| `cast-from-a-tab` · DeepSeek-FreehandHarness | 2 | 1/2 | 2/2 | $0.0815 | $0.0815 | $0.0408 |
-| `cast-from-a-tab` · Opus-CurrentHarness | 2 | 2/2 | 2/2 | $0.4823 | $0.2412 | $0.2412 |
-| `cast-from-a-tab` · Opus-FreehandHarness | 2 | 2/2 | 2/2 | $0.7758 | $0.3879 | $0.3879 |
-| `cast-from-a-tab` · Opus-RunToolOnly | 2 | 2/2 | 2/2 | $0.4971 | $0.2486 | $0.2486 |
-| `cast-from-a-tab` · Astra-CurrentHarness | 2 | 2/2 | 2/2 | $1.7294 | $0.8647 | $0.8647 |
-| `cast-from-a-tab` · Astra-FreehandHarness | 2 | 2/2 | 2/2 | $0.6121 | $0.3061 | $0.3061 |
-| `cast-from-a-tab` · Fable-CurrentHarness | 2 | 2/2 | 2/2 | $0.8617 | $0.4309 | $0.4309 |
-| `cast-from-a-tab` · Fable-FreehandHarness | 2 | 2/2 | 2/2 | $1.5445 | $0.7723 | $0.7723 |
+Every `cast-from-a-tab` run passed every limb. **Scenario passed** counts the runs that also raised no page error the scenario does not declare.
+
+| Cell | Runs | Every limb passed | Scenario passed | Minutes, mean | Model | Platform | Model+platform | Model+platform per run | Model alone, per run |
+|---|---|---|---|---|---|---|---|---|---|
+| `cast-from-a-tab` · DeepSeek-CurrentHarness | 2 | 2/2 | 2/2 | 1.2 | $0.0431 | $0.0000 | $0.0431 | $0.0216 | $0.0216 |
+| `cast-from-a-tab` · DeepSeek-FreehandHarness | 2 | 2/2 | 1/2 | 2.5 | $0.0815 | $0.2802 | $0.3617 | $0.1809 | $0.0408 |
+| `cast-from-a-tab` · DeepSeek-RunToolOnly | 2 | 2/2 | 2/2 | 1.5 | $0.0517 | $0.1282 | $0.1799 | $0.0900 | $0.0259 |
+| `cast-from-a-tab` · DeepSeek-FreehandCoached | 2 | 2/2 | 2/2 | 3.3 | $0.0561 | $0.1940 | $0.2501 | $0.1251 | $0.0281 |
+| `cast-from-a-tab` · DeepSeek-RunToolOnlyCoached | 2 | 2/2 | 2/2 | 2.0 | $0.0570 | $0.1784 | $0.2354 | $0.1177 | $0.0285 |
+| `cast-from-a-tab` · DeepSeek-FreehandCoachedNotes | 2 | 2/2 | 2/2 | 2.4 | $0.0566 | $0.1300 | $0.1866 | $0.0933 | $0.0283 |
+| `cast-from-a-tab` · DeepSeek-RunToolOnlyChecked | 2 | 2/2 | 2/2 | 1.8 | $0.0497 | $0.1487 | $0.1984 | $0.0992 | $0.0249 |
+| `cast-from-a-tab` · Opus-CurrentHarness | 2 | 2/2 | 2/2 | 1.1 | $0.4823 | $0.0000 | $0.4823 | $0.2412 | $0.2412 |
+| `cast-from-a-tab` · Opus-FreehandHarness | 2 | 2/2 | 2/2 | 2.3 | $0.7758 | $0.0861 | $0.8619 | $0.4310 | $0.3879 |
+| `cast-from-a-tab` · Opus-RunToolOnly | 2 | 2/2 | 2/2 | 1.2 | $0.4971 | $0.0540 | $0.5511 | $0.2756 | $0.2486 |
+| `cast-from-a-tab` · Astra-CurrentHarness | 2 | 2/2 | 2/2 | 1.4 | $1.7294 | $0.0000 | $1.7294 | $0.8647 | $0.8647 |
+| `cast-from-a-tab` · Astra-FreehandHarness | 2 | 2/2 | 2/2 | 2.0 | $0.6121 | $0.1100 | $0.7221 | $0.3611 | $0.3061 |
+| `cast-from-a-tab` · Fable-CurrentHarness | 2 | 2/2 | 2/2 | 1.3 | $0.8617 | $0.0000 | $0.8617 | $0.4309 | $0.4309 |
+| `cast-from-a-tab` · Fable-FreehandHarness | 2 | 2/2 | 2/2 | 2.6 | $1.5445 | $0.0640 | $1.6085 | $0.8043 | $0.7723 |
+
+### The DeepSeek cells, against today's harness
+
+DeepSeek-CurrentHarness is the baseline. Its platform cost is $0, so its model+platform cost is its model cost. "Times the baseline" divides a cell's model+platform cost by the baseline's.
+
+| | CurrentHarness (baseline) | FreehandHarness | RunToolOnly | FreehandCoached | RunToolOnlyCoached | FreehandCoachedNotes | RunToolOnlyChecked |
+|---|---|---|---|---|---|---|---|
+| App landed | 4/4 | 4/4 | 3/4 | 2/4 | 3/4 | 3/4 | 1/4 |
+| Landed and passed | 4/4 | 4/4 | 1/4 | 1/4 | 3/4 | 2/4 | 0/4 |
+| Model+platform per app landed | $0.1616 | $0.3629 | $0.5372 | $0.5796 | $0.3481 | $0.3314 | $2.4247 |
+| Times the baseline | 1.0 | 2.2 | 3.3 | 3.6 | 2.2 | 2.1 | 15.0 |
+| Model alone, per app landed | $0.1616 | $0.2109 | $0.3040 | $0.3506 | $0.2437 | $0.2101 | $1.3847 |
+| Platform, share of model+platform | 0% | 42% | 43% | 40% | 30% | 37% | 43% |
+| Minutes, mean | 10.4 | 14.7 | 16.2 | 12.9 | 14.1 | 12.0 | 27.4 |
+| Runs that reached the 840 s deadline | 0 of 4 | 2 of 4 | 2 of 4 | 2 of 4 | 4 of 4 | 2 of 4 | 4 of 4 |
+| Deadlines reached, every turn | 0 | 2 | 3 | 2 | 4 | 2 | 7 |
+| Rounds, mean, every turn | 50 | 72 | 72 | 46 | 40 | 46 | 123 |
+| Largest prompt in a run, mean | 106,230 | 98,107 | 95,266 | 75,314 | 75,506 | 80,459 | 84,730 |
+| Output tokens, mean | 86,378 | 121,433 | 140,900 | 111,996 | 124,764 | 98,460 | 225,245 |
+| Cast run: model+platform | $0.0216 | $0.1809 | $0.0900 | $0.1251 | $0.1177 | $0.0933 | $0.0992 |
+| Cast run: times the baseline | 1.0 | 8.4 | 4.2 | 5.8 | 5.4 | 4.3 | 4.6 |
+| Cast run: model alone | $0.0216 | $0.0408 | $0.0259 | $0.0281 | $0.0285 | $0.0283 | $0.0249 |
+| Cast run: minutes, mean | 1.2 | 2.5 | 1.5 | 3.3 | 2.0 | 2.4 | 1.8 |
+| Cast run: rounds, mean | 24 | 69 | 32 | 40 | 44 | 36 | 38 |
+
+Every one of the 20 coaching `shared-lists-turn` runs cost more than every baseline run: the cheapest, DSBP-4, cost $0.1931, and the dearest baseline run $0.1777.
 
 What else separates the `shared-lists-turn` cells, per run:
 
@@ -272,33 +370,42 @@ Fable's two arms, beside Astra's arm B. Fable's uncached input stayed under 60 t
 
 ## Verdicts
 
-- **H1, Opus: B cuts cost per landed app by at least 40% and lands at least as often. Not supported.** B cost $1.6464 per app landed and A $1.6455: no cut at all. Both arms landed the app in 4 of 4 runs, and in 0 of 4 by the strict finding (e), each for a write to `AGENTS.md` or `docs/` after the last build. Every `cast-from-a-tab` run in both arms passed every limb, and B cost 61% more there ($0.3879 against $0.2412 per run).
+- **H1, Opus: B cuts cost per landed app by at least 40% and lands at least as often. Not supported.** B cost $1.6955 per app landed with its Dynamic Workers ($1.6464 for the model alone), and A $1.6455: 3% more, not a cut. Both arms landed the app in 4 of 4 runs. Every `cast-from-a-tab` run in both arms passed every limb, and B cost 79% more there ($0.4310 against $0.2412 per run; $0.3879 for the model alone).
   - **B saved what H1 predicted it would save, and spent more on output.** B's scripts kept file contents out of context, so a run wrote 20% fewer tokens to the cache (111,277 against 138,715, $0.14 less) and read 11% fewer from it ($0.04 less). B's runs also wrote 28% more output (39,282 tokens against 30,583, $0.17 more). Output costs four times a cache write per token, so the two cancel.
   - **H1's premise was larger than what this scenario shows.** Cache writes were 42% of an arm-A run here, not the 80% of the 2026-12-07 turn (surprise 12). So a 40% cut needed B to remove nearly every cache write and keep its output level. It removed a fifth of them and raised its output.
   - **B was also slower:** 4.9 to 9.0 minutes against A's 4.8 to 5.2, and 16 to 29 rounds against 15 to 18.
-- **B1, Opus: one `run` tool with today's prompt and guidance, and no meter. No cheaper than A.** B1 cost $1.6884 per app landed, 3% more than A's $1.6455, and $0.2486 per cast run against A's $0.2412. It landed the app in 4 of 4 runs, and in 1 of 4 by the strict finding (e), where A and B landed none.
+- **B1, Opus: one `run` tool with today's prompt and guidance, and no meter. No cheaper than A.** B1 cost $1.7355 per app landed with its Dynamic Workers, 5% more than A's $1.6455 ($1.6884 for the model alone), and $0.2756 per cast run against A's $0.2412. It landed the app in 4 of 4 runs, as A and B did.
   - **The `run` tool did the same thing to the cost with either prompt.** Against A, B1 wrote 28% fewer tokens to the cache (100,406 against 138,715) and 39% more output (42,441 against 30,583), the shift B showed. So on Opus a single code tool trades cache writes for output at about even money, whatever the prompt says.
   - **B's own prompt cost more only in the cast turns.** There B spent $0.3879 a run against B1's $0.2486, and wrote twice B1's cache tokens (47,754 against 25,837 a run). B's loop contract leaves the guidance in files to read, and a turn that writes no app code read them anyway. In `shared-lists-turn` B and B1 cost within 3% of each other.
-- **H2, OpenAI: B costs at most 3× DeepSeek-A per landed app. Not supported.** On GPT-6.3 Astra, B cost $1.2585 per app landed, 7.8 times DeepSeek-A's $0.1616, where H2's bound is $0.4848. It landed the app in 4 of 4 runs, by the strict finding (e) too. ASTB-2 then failed the scenario on a page error that points at the platform (§ *Runs*); counted as not landed, it puts B at $1.6780 per app, 10.4 times.
-  - **B cut Astra's cost by 42%, where it cut Opus's by nothing.** $1.2585 per app landed against arm A's $2.1730, and $0.3061 per cast run against $0.8647, 65% less. On Astra, B met the bar H1 set for Opus: a cut of at least 40%, landing at least as often.
+- **H2, OpenAI: B costs at most 3× DeepSeek-A per landed app. Not supported.** On GPT-6.3 Astra, B cost $1.3266 per app landed with its Dynamic Workers ($1.2585 for the model alone), 8.2 times DeepSeek-A's $0.1616, where H2's bound is $0.4848. It landed the app in 4 of 4 runs. ASTB-2 then failed the scenario on a page error that points at the platform (§ *Runs*); counted as not landed, it puts B at $1.7689 per app, 10.9 times.
+  - **B cut Astra's cost by 42%, where it cut Opus's by nothing.** $1.2585 per app landed for the model alone, against arm A's $2.1730, and $0.3061 per cast run against $0.8647, 65% less. With its Dynamic Workers, B cost $1.3266 per app landed, 39% less, and $0.3611 per cast run, 58% less. So on Astra, B came within a point of the bar H1 set for Opus, a cut of at least 40% landing at least as often, and met it for the model alone.
   - **The cut came from a smaller context, not from less output.** A run's largest prompt averaged 39,014 tokens in B against 95,956 in A. A run therefore wrote 59% fewer tokens to the cache (48,916 against 119,378) and read 43% fewer from it (771,947 against 1,362,026), and its output rose only 6% (11,493 against 10,849). On Opus, B shrank the largest prompt by 30% and raised output by 28%. What Astra's scripts did differently is in § *What the model did with its freedom in arm B*.
-  - **B on Astra is the cheapest condition on a flagship model so far.** It cost 24% less per app landed than Opus-CurrentHarness ($1.2585 against $1.6455), and landed every app by the strict finding, where Opus landed none. In the cast runs it cost 27% more than Opus-CurrentHarness ($0.3061 against $0.2412). It was slower than Astra's arm A: 4.6 to 6.5 minutes against 3.7 to 4.6.
-- **Astra-CurrentHarness: lands as well as Opus and better by the strict finding, at 32% more per app.** Astra landed the app in 4 of 4 runs, and in 3 of 4 by the strict finding (e), where Opus-CurrentHarness landed none. Both cast runs passed every limb. It cost $2.1730 per app landed against Opus's $1.6455, and $0.8647 per cast run against $0.2412.
+  - **B on Astra is the cheapest condition on a flagship model so far.** With its Dynamic Workers it cost 19% less per app landed than Opus-CurrentHarness ($1.3266 against $1.6455), and landed every app, as Opus did. In the cast runs it cost 50% more than Opus-CurrentHarness ($0.3611 against $0.2412). It was slower than Astra's arm A: 4.6 to 6.5 minutes against 3.7 to 4.6.
+- **Astra-CurrentHarness: lands as well as Opus, at 32% more per app.** Astra landed the app in 4 of 4 runs, as Opus did. Both cast runs passed every limb. It cost $2.1730 per app landed against Opus's $1.6455, and $0.8647 per cast run against $0.2412.
   - **Astra wrote a third of Opus's output, and its prices undid the saving.** A run wrote 10,849 output tokens to Opus's 30,583, and only 522 of them were reasoning. At twice Opus's price per token, that output cost $0.43 against $0.61. A run also wrote 14% fewer tokens to the cache and read 20% fewer from it. At twice Opus's price, those cost $1.73 against $1.03.
   - **Cache writes were 55% of an Astra run's cost.** On Opus they were 42% (surprise 12). Astra's cache write costs 25% more than its plain input. Suppose arm B moved Astra's tokens as it moved Opus's: 20% fewer cache writes, 11% fewer cache reads and 28% more output. An Astra run would then cost about 8% less. H2 needs 78%. This estimate was written before arm B ran on Astra, and it was wrong: B cut 42%, because it did not move Astra's tokens as it moved Opus's (H2 above).
   - **Astra was the fastest condition:** 3.7 to 4.6 minutes a run, against Opus's 4.8 to 5.2, though every Astra run asked first. Its building turns took 16 to 20 rounds.
-- **Fable-CurrentHarness: lands as well as any condition, and costs the most per app.** Fable landed the app in 4 of 4 runs, and in 3 of 4 by the strict finding (e), as Astra-CurrentHarness did. Both cast runs passed every limb. It cost $2.8202 per app landed, 1.7 times Opus-CurrentHarness's $1.6455 and 17 times DeepSeek-CurrentHarness's $0.1616. Had every run started with a cold cache, as Opus's and Astra's did, it would have cost $3.4487 per app: 2.1 times Opus and 21 times DeepSeek (surprise 19). A cast run cost $0.4309, against Opus's $0.2412.
+- **Fable-CurrentHarness: lands as well as any condition, and costs the most per app.** Fable landed the app in 4 of 4 runs. Both cast runs passed every limb. It cost $2.8202 per app landed, 1.7 times Opus-CurrentHarness's $1.6455 and 17 times DeepSeek-CurrentHarness's $0.1616. Had every run started with a cold cache, as Opus's and Astra's did, it would have cost $3.4487 per app: 2.1 times Opus and 21 times DeepSeek (surprise 19). A cast run cost $0.4309, against Opus's $0.2412.
   - **Output was most of the cost.** A run wrote 41,348 output tokens, 35% more than Opus's 30,583, at twice Opus's price per token. That was $1.65 a run against Opus's $0.61, and 59% of a Fable run's measured cost. From a cold start its cache writes would have cost $1.51 a run against Opus's $0.69: about 9% more tokens, at twice the price.
   - **It read everything first and wrote in bulk.** Every run's first round read the three skills and five platform docs, about 114,000 tokens, so its largest prompt averaged 150,955 tokens, more than Opus's or Astra's on today's harness. It then wrote the app in one or two rounds and built once or twice.
   - **It took the fewest rounds and was still the slowest flagship.** Its turns took 10 to 13 rounds, against Opus's 15 to 18, but 6.2 to 8.8 minutes, against Opus's 4.8 to 5.2. Like Opus on today's harness it never asked first, where Astra asked in every run.
-- **Fable-FreehandHarness: B cost 14% less than A from a cold start, and 4% more as measured.** From a cold start in both arms, B cost $2.9507 per app landed and A $3.4487 (surprise 19). As measured, B cost $2.9357 and A $2.8202, because A's later runs read the cache their predecessors wrote and B's barely did. B landed the app in 4 of 4 runs, and in 3 of 4 by the strict finding (e), as A did. FB-2 then failed the scenario on a toast its own tab code caused (§ *Runs*); counted as not landed, B cost $3.9142 per app. In the cast runs B cost 79% more than A ($0.7723 against $0.4309 a run), as it cost Opus 61% more. On Fable, B did not meet the bar H1 set for Opus, a cut of at least 40%.
+- **Fable-FreehandHarness: B cost 13% less than A from a cold start, and 5% more as measured.** From a cold start in both arms, B cost $2.9900 per app landed with its Dynamic Workers ($2.9507 for the model alone) and A $3.4487 (surprise 19). As measured, B cost $2.9750 ($2.9357 for the model alone) and A $2.8202, because A's later runs read the cache their predecessors wrote and B's barely did. B landed the app in 4 of 4 runs, as A did. FB-2 then failed the scenario on a toast its own tab code caused (§ *Runs*); counted as not landed, B cost $3.9667 per app. In the cast runs B cost 87% more than A ($0.8043 against $0.4309 a run; $0.7723 for the model alone), as it cost Opus 79% more. On Fable, B did not meet the bar H1 set for Opus, a cut of at least 40%.
   - **B cut Fable's context by a quarter, where it cut Astra's by more than half.** A run's largest prompt averaged 114,493 tokens in B against 150,955 in A, 24% smaller. From a cold start in both arms, a B run wrote 24% fewer tokens to the cache (114,492 against 150,953), and its output fell 8% (37,865 against 41,348). On Astra, B shrank the largest prompt by 59%. Fable's scripts returned whole files to the context, where Astra's returned headings and slices (§ *What the model did with its freedom in arm B*).
   - **Output stayed the larger part of the cost:** $1.51 of a B run's $2.94. A cache write costs a quarter of an output token, so B's cut in writes saved more than its cut in output.
-  - **Fable on B still cost 1.8 times Opus on today's harness** ($2.9357 against $1.6455 per app landed) and 18 times DeepSeek ($0.1616).
+  - **Fable on B still cost 1.8 times Opus on today's harness** ($2.9750 against $1.6455 per app landed) and 18 times DeepSeek ($0.1616).
   - **B was no faster on Fable:** 5.7 to 10.0 minutes in 14 to 25 rounds, a mean of 7.6, against A's 6.2 to 8.8 minutes in 10 to 13 rounds, a mean of 7.4.
-- **H3, DeepSeek: B lands less often than A. Not supported.** Every `shared-lists-turn` run landed its app in both arms, 4 of 4. By the strict finding (e), B landed 3 of 4 and A 2 of 4, and every strict failure in either arm was an edit to `AGENTS.md` or `docs/` after the last build. Both `cast-from-a-tab` runs in each arm passed every limb. B-c2 then failed on a page error that its own tab code caused. Four runs per arm cannot separate these rates.
-  - **What did separate the arms is time and cost, not landing.** B cost 31% more per app landed ($0.2109 against $0.1616) and nearly twice as much per cast run with every limb passed ($0.0408 against $0.0216). B's turns read more before they wrote and spent 41% more output tokens. Two of B's four `shared-lists-turn` turns reached the one 840 s deadline an arm-B turn has (surprise 5). B-3's first turn landed nothing, and B-4 landed without telling the person what it built. Without B-3's cut first turn ($0.1847), B's cost per app landed is $0.1647, level with A's.
+- **H3, DeepSeek: B lands less often than A. Not supported.** Every `shared-lists-turn` run landed its app in both arms, 4 of 4. Both `cast-from-a-tab` runs in each arm passed every limb. B-c2 then failed on a page error that its own tab code caused. Four runs per arm cannot separate these rates.
+  - **What did separate the arms is time and cost, not landing.** With its Dynamic Workers, B cost 2.2 times A per app landed ($0.3629 against $0.1616; $0.2109 for the model alone) and 8.4 times A per cast run ($0.1809 against $0.0216; $0.0408 for the model alone). B's turns read more before they wrote and spent 41% more output tokens. Two of B's four `shared-lists-turn` turns reached the one 840 s deadline an arm-B turn has (surprise 5). B-3's first turn landed nothing, and B-4 landed without telling the person what it built. Without B-3's cut first turn, B's model cost per app landed is $0.1647, level with A's, and its model+platform cost $0.2714, 68% more.
   - **So the landing rate held only because the deadline was generous enough.** With a shorter deadline, or a larger app, the same reading would make B land less often. The brief's H3 mechanism would then hold, for a different reason than it names: B's failures come from time spent reading, not from failed scripts. Of B's 442 `run` calls across its six runs, 2 threw and none reached its timeout.
+
+- **Coaching, DeepSeek: no coached cell came near today's harness.** The baseline, DeepSeek-CurrentHarness, cost $0.1616 per app landed, landed 4 of 4 and took 10.4 minutes a run. The cheapest coached cell, DeepSeek-FreehandCoachedNotes, cost $0.3314 per app landed, 2.1 times the baseline, and landed 3 of 4 in 12.0 minutes. The cheapest coaching run, $0.1931, cost more than the dearest baseline run, $0.1777. In the cast runs every coached cell cost 4.3 to 5.8 times the baseline's $0.0216 a run, and most of that was the Dynamic Workers (surprise 21). Four runs a cell cannot rank the coached cells against one another, but every one of them is far from the baseline.
+  - **The deadline decided landing.** Every one of the 8 coaching runs whose app did not land had reached the 840 s deadline, and 14 of the 20 reached it at least once. No baseline run did. On the `run` tool DeepSeek reads slowly, so the deadline decides whether it lands, as H3's verdict foresaw. In DeepSeek-RunToolOnlyCoached all four runs reached it, and three landed before it came.
+  - **The prose made the context smaller, and nothing else improved.** A run's largest prompt averaged 75,314 to 80,459 tokens with it, against 98,107 for uncoached B and 95,266 for uncoached B1. Uncoached B1's scripts returned 6 values over 30,000 characters, and coached B1's none. Its share of scripts that returned part of a file barely moved (§ *What the coaching changed in the scripts*). The minutes did not fall, and coached B landed 2 of 4 where uncoached B landed 4 of 4.
+  - **The notes saved no rounds in later turns.** In DeepSeek-FreehandCoachedNotes's cast runs, turns 2 and 3 took 11 rounds on average, and DeepSeek-FreehandCoached's took 11.5.
+  - **The check refused 6 values in 519 scripts, and the model complied each time by its second try.** DeepSeek-RunToolOnlyChecked was the worst cell: 1 of 4 landed, at $2.4247 per app landed and 27.4 minutes a run. Its refusals cannot explain that. DSB1K-2 had none, and reached the deadline in both its turns.
+  - **Fewer scripts cost less platform.** Coached B1 ran 156 scripts in its four `shared-lists-turn` runs, and uncoached B1 348, so its Dynamic Workers cost $0.3131 against $0.6995. Each script costs the same $0.002 however much it does.
+  - **Against uncoached B1, two coached cells cost less per app landed:** DeepSeek-RunToolOnlyCoached at $0.3481 and DeepSeek-FreehandCoachedNotes at $0.3314, against $0.5372. Neither beat uncoached B, at $0.3629 with every app landed.
+  - **So coaching did not make freehand or B1 competitive with today's harness on DeepSeek.** Larry set that as the condition for looking at a browser Web Worker in place of the Dynamic Worker (§ *Status*), so that is not pursued.
 
 **What this suggested for the Opus question before the Opus runs. This was arithmetic, not a measurement, and the Opus runs did not bear it out (surprise 11).** At Opus 5.5's list prices, arm A's mean DeepSeek token counts per `shared-lists-turn` run would cost about $3.0 to $3.1: $0.90 of cached input, $0.41 to $0.52 of uncached input or cache writes, and $1.73 of output. That is about 19 times DeepSeek's $0.16, and output is 56% of it. Arm B's means would cost about $3.8 to $3.9, since its DeepSeek turns wrote more output. Opus will take a different number of rounds and tokens, so only the shape carries over: on Opus, output dominates the cost. For B to cut 40% there (H1), it would have to cut output and rounds, which on DeepSeek it increased.
 
@@ -416,6 +523,38 @@ From the same sources. No Fable run asked first, so each row is the run's one tu
 - **No script used `sql`, and none threw.**
 - **FB-1 and FB-2 left every timeout at the default; FB-3 and FB-4 passed `timeout_s: 300`.** Builds took 6.7 to 15.7 s. No `run` call reached its timeout.
 
+## What the coaching changed in the scripts
+
+From each `shared-lists-turn` run's `reply.json`, which holds its last turn (`coaching.mjs`). DSB1-3 has none (surprise 23), so DeepSeek-RunToolOnly counts three runs. A script counts as returning part of a file when its code calls `indexOf`, `slice`, `substring`, `split` or `match`, or names a `##` heading. That test is loose: a script can do one of those and still return the whole file.
+
+| Cell | Runs | Scripts that read a file | Of which returned part of it | Values over 30,000 characters | Refused |
+|---|---|---|---|---|---|
+| DeepSeek-FreehandHarness | 4 | 79 | 56 (71%) | 5 | – |
+| DeepSeek-RunToolOnly | 3 | 112 | 84 (75%) | 6 | – |
+| DeepSeek-FreehandCoached | 4 | 97 | 72 (74%) | 1 | – |
+| DeepSeek-RunToolOnlyCoached | 4 | 89 | 67 (75%) | 0 | – |
+| DeepSeek-FreehandCoachedNotes | 4 | 85 | 65 (76%) | 3 | – |
+| DeepSeek-RunToolOnlyChecked | 4 | 129 | 106 (82%) | 0 | 4 here, 6 in every turn |
+
+- **Without coaching DeepSeek already returned parts.** 71% to 75% of its uncoached read scripts sliced or matched the text, and with the prose 74% to 76%. What fell was the few whole files it returned: from 6 values over 30,000 characters to none on B1, and from 5 to 1 on arm B.
+- **The check's refusals, from the logs of every turn.** Six values were refused: two each in DSB1K-1, DSB1K-3 and DSB1K-4. After five of them the next script's value came back under the limit, at 434 to 9,711 characters. After the sixth, in DSB1K-1, the next script returned 87,763 characters, more than the 55,157 refused, and was refused too; the one after it returned 5,743.
+- **Notes were written in two of DeepSeek-FreehandCoachedNotes's four `shared-lists-turn` runs.** Every run's first script tried to read `.agents/notes.md`, as the coaching says, and found none. DSBN-1 and DSBN-2 wrote it as their last script. DSBN-3 and DSBN-4 reached the deadline before they wrote it. DSBN-1's notes, as it wrote them:
+
+  ```
+  ## Docs that answered what
+  - Access control: .platform/docs/access-control.md "Worked example: sharing in a todo-list app" (Approach 1 grant on a per-list node), "What a share looks like from Bob's page" (sharedWithMe = nodes granted to me at read/write, not under my node), "Drawing the tree".
+  …
+  ## Data shape
+  - ShoppingList { name }
+  - ShoppingItem { name, done?, list: ShoppingList }  (list is a reference, stored as id)
+  - No sharing fields in the ontology (grants live in the org tree).
+
+  ## Org tree
+  - App node: LISTS_NODE_ID = 6f0f2abf-… (slug 'lists'), made by onNewOntologyVersion in src/ontology/index.ts.
+  …
+  ```
+- **In the cast runs, each later turn's first read found a file.** Turn 1's first script read a file that was not there, and turns 2 and 3's first read one that was. Each turn ended with a script that wrote a file. The Galaxy's log names no paths, so that these were the notes is inferred from the coaching, not read from the log. Turns 2 and 3 took 8 to 13 rounds, against 8 to 17 in DeepSeek-FreehandCoached's.
+
 ## Surprises
 
 Each is listed as it was found.
@@ -449,13 +588,17 @@ Each is listed as it was found.
     - ASTB-2 would have read $1.2118, and is $1.0416.
     The spend estimate the Astra arm-B queue printed used the old tally, so it ran $0.17 high.
 17. **Astra kept state in the facet between `run` calls, which no other model did.** Every Astra arm-B building turn made SQLite tables in its facet, most of them to hold platform docs it then read in slices (§ *What the model did with its freedom in arm B*). DeepSeek's and Opus's scripts never touched `sql`.
-18. **A generated app's page found `client.claims` null in `setup`.** ASTB-2's app read `client.claims.sub` into a constant when its component was set up, and on Eli's page that threw, because `claims` was null. `api-reference.md` § *client.claims* pins it as populated by then, since the bootstrap awaits `ready` before mounting, and 15 other apps in this experiment, on all four models, read it the same way without an error. FB-2's read it into a module-level constant, also without an error. Every `shared-lists-turn` log has the stack's `Network connection lost` errors, and in ASTB-2's they follow each of its two builds, when the preview reloads. Whether the page error came in such a reload is not known: the scenario records the error, not when it fired. The run was not repeated.
+18. **A generated app's page found `client.claims` null in `setup`, four times, each on a persona's page.** ASTB-2's app read `client.claims.sub` into a constant when its component was set up, and on Eli's page that threw, because `claims` was null. The coaching runs then hit the same error three times: DSB1-4 and DSB1K-1 on Olivia's page, and DSBN-1 on Abby's. Each app read `client.claims.sub` into a constant in a component's `setup`, and each page was on a persona's host, such as `olivia--dev.shopping-list.…`. `api-reference.md` § *client.claims* pins `claims` as populated by then, since the bootstrap awaits `ready` before mounting. Many other apps in this experiment, on all four models, read it the same way without an error, so the error comes and goes, which points at the platform rather than the model's code. Every `shared-lists-turn` log has the stack's `Network connection lost` errors after builds, when the preview reloads. Whether the page error came in such a reload is not known: the scenario records the error, not when it fired. No run was repeated.
 19. **From FA-2 on, each Fable run read its first calls from a cache the run before it wrote.** Every Fable run's first call sent the same 9,362 tokens, and from FA-2 on it read 9,358 of them from the cache. FA-2, FA-3 and FA-4 then read the same eight files in the same order, so their second calls sent the same 123,583 tokens. FA-2's wrote them to the cache at 00:12Z, and FA-3's and FA-4's read all of them, at 00:22Z and 00:28Z.
     - **Against a cold start, that saved FA-3 and FA-4 $1.21 each, and FA-2 $0.09.** It is why FA-3 and FA-4 cost $1.96 and $2.42 where FA-1 and FA-2 cost $3.34 and $3.57.
     - **It is an artifact of repeating one request on one scaffold.** Two people's apps would share the first call's system part, but not the second call, since their requests differ.
     - **Every Opus and Astra arm-A run's first call read nothing from the cache**, so their cells carry no such saving. The verdicts give Fable's cost both as measured and from a cold start.
     - **The cast cells compare as they are.** FA-c1's first call read 8,634 tokens that FA-4 wrote, and FA-c2's read 9,255 that FA-c1 wrote. OA-c2's first call likewise read 9,255 that OA-c1 wrote. The Astra cast runs' first calls read nothing.
 20. **FA-4's third round reached the reply's 32,768-token limit**, the only round in this experiment to stop at `length`. Studio's `max_tokens` is 32,768 for every model, and Fable's thinking counts against it. The round had sent 14 `write_file` calls and was cut off in the arguments of a 15th, for `src/components/ShareModal.vue`. The loop refused that call as `malformed tool arguments`, and its message says a reply that reached its length limit should write a smaller file. The next round wrote `ShareModal.vue`, and the run landed.
+
+21. **On DeepSeek, the Dynamic Workers cost nearly as much as the model.** Priced at published rates, they were 30% to 43% of a DeepSeek arm-B or B1 cell's `shared-lists-turn` cost, model and platform together, and 70% to 78% of its cast runs'. On the flagship models they were 1% to 5%, and 4% to 15% of the cast runs. Nearly all of it is the $0.002 each `run` call pays to load a Worker, so a script that returns one heading costs the platform what a build does. A DeepSeek round costs about $0.003, so each `run` call adds about two thirds of a round's price. These figures are priced from the rates, not read from a bill.
+22. **The scenario passes a run whose turn built nothing.** It asserts only that the agent answered inside its time, and reports every finding. A turn that reaches the deadline answers with the deadline's message, so its run passes. All 8 coaching runs whose app did not land passed the scenario. The tables here judge success by whether the app landed, so they are unaffected, but `drive.ts all` reports each such run green.
+23. **The scenario crashed in its own code before it saved DSB1-3's record.** It printed the findings, then threw `TypeError: Cannot read properties of undefined (reading 'slice')` while it printed the turn's calls, on the line that prints a `run_in_tab` call's result. That call had neither a result nor an error, probably because the deadline came while it ran, and `JSON.stringify` of nothing is `undefined`. So DSB1-3's `reply.json` and `App.vue` were not written, and its row has no `run` count. Its findings were printed before the crash, so the rest of its row is complete. The scenario was not changed during the queue.
 
 ## Spend ledger
 
@@ -538,13 +681,69 @@ Opus spend is $21.7453, OpenAI spend $16.0941 and Fable spend $25.5502, the prob
 
 Larry approved arm B on Astra on an estimate of about $12 with the fee, which would have taken Opus and OpenAI spend to about $46. It cost $5.6461, about $5.93 with the fee, because B cut Astra's cost where the estimate assumed it would not. Opus and OpenAI spend is about $39.73 with the fee, under the $40 line. The Fable probe and the Fable runs took gateway spend past it; Larry topped up the credits for them. Fable-CurrentHarness was estimated at about $13 to $15 with the fee, and cost $12.1425, about $12.75. Fable-FreehandHarness cost $13.2872, about $13.95. Each Fable queue would have stopped before a run once the gateway estimate passed $80.
 
+The coaching runs of 2026-12-19, in the order they ran, all on DeepSeek through Workers AI. The ledger counts model spend, which the cap covers; their Dynamic Workers, priced at published rates, add $3.6540.
+
+| Run | Cost | Running total |
+|---|---|---|
+| DSB1-1 | $0.1444 | $0.1444 |
+| DSBP-1 | $0.1303 | $0.2747 |
+| DSB1P-1 | $0.1971 | $0.4718 |
+| DSBN-1 | $0.1309 | $0.6027 |
+| DSB1K-1 | $0.3799 | $0.9826 |
+| DSB1-2 | $0.3540 | $1.3366 |
+| DSBP-2 | $0.1695 | $1.5061 |
+| DSB1P-2 | $0.1689 | $1.6750 |
+| DSBN-2 | $0.1659 | $1.8409 |
+| DSB1K-2 | $0.3283 | $2.1692 |
+| DSB1-3 | $0.2113 | $2.3805 |
+| DSBP-3 | $0.2945 | $2.6750 |
+| DSB1P-3 | $0.1868 | $2.8618 |
+| DSBN-3 | $0.1851 | $3.0469 |
+| DSB1K-3 | $0.3527 | $3.3996 |
+| DSB1-4 | $0.2024 | $3.6020 |
+| DSBP-4 | $0.1068 | $3.7088 |
+| DSB1P-4 | $0.1783 | $3.8871 |
+| DSBN-4 | $0.1485 | $4.0356 |
+| DSB1K-4 | $0.3238 | $4.3594 |
+| DSB1-c1 | $0.0300 | $4.3894 |
+| DSBP-c1 | $0.0351 | $4.4245 |
+| DSB1P-c1 | $0.0279 | $4.4524 |
+| DSBN-c1 | $0.0285 | $4.4809 |
+| DSB1K-c1 | $0.0213 | $4.5022 |
+| DSB1-c2 | $0.0217 | $4.5239 |
+| DSBP-c2 | $0.0210 | $4.5449 |
+| DSB1P-c2 | $0.0291 | $4.5740 |
+| DSBN-c2 | $0.0281 | $4.6021 |
+| DSB1K-c2 | $0.0284 | $4.6305 |
+
+The coaching cells' model spend is $4.6305. The experiment's model spend is now $69.8591, about $73.03 with the fee, against the $100 cap. The queue would have stopped before a run once the coaching cells passed $25.
+
+## Decided with these runs
+
+Larry's decisions of 2026-12-18 and 2026-12-19, as they bear on this file and the next round:
+
+- **The baseline is DeepSeek-CurrentHarness.** Its platform cost is $0, so its $0.1616 per app landed is already model and platform.
+- **Cost is quoted as model+platform**, with the model alone beside it where it helps, never alone.
+- **Every comparison carries time and success beside cost.** Success is that the app landed, with the scenario's pass where it differs.
+- **The only strict failure is a write under `src/` after the last build.** A write to `AGENTS.md`, `docs/` or `.agents/notes.md` after it is not a failure, so this file no longer reports the scenario's finding (e).
+- **B1 is not wanted on Fable or Astra, and coaching is not wanted on Fable.**
+- **A harder scenario of several turns comes next week.**
+- **Guidance on the model's own efficiency comes first.** Checks on the app's code in `container/compiler/vapor-check.ts` wait for a later round. That round starts with `wire-a-view`'s "What not to do", and then checks that know the backend.
+- **Why the checks on app code wait:** a regex replay over the 37 `App.vue` files stored before the coaching runs found little for them to catch. It found no use of `localStorage`, no optional chaining in a `v-model`, no `!x?.length` and no raw palette class. It found no `members` or `sharedWith` field in a resource's value; its 3 hits were local names worked out from grants. 4 of the 37 cast a store read to `_OrgNode`. The order of a `v-if` chain was not checked, since that needs the parser.
+- **An interpreter inside a fixed Dynamic Worker is ruled out.** Dynamic Workers, facets included, are Cloudflare's way of running code safely, so the `run` tool stays on them.
+- **A browser Web Worker in place of the Dynamic Worker is worth a look only if coaching makes freehand or B1 competitive with today's harness.** It did not (§ *Verdicts*), so it is not pursued. Had it been, three questions were open: a turn would need the poster's Studio open, the script must not reach the page's session, and the Galaxy would wait for the answer through a result handler.
+
 ## Status
 
-**Complete for what has run**, 2026-12-18. Every DeepSeek and Opus cell ran in full: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A and B, and on Opus for B1 too. On OpenAI, arms A and B ran in full on GPT-6.3 Astra, and so did arms A and B on Fable 5.2. H1 is not supported, B1 was no cheaper than A, H2 is not supported, and H3 is not supported. Model spend was $65.2286 of the $100 cap: $21.7453 on Opus, $16.0941 on GPT-6.3 Astra, $25.5502 on Fable 5.2 and $1.8390 on DeepSeek, before the 5% Unified Billing fee on the gateway credits.
+**Complete for what has run**, 2026-12-19. Every DeepSeek and Opus cell ran in full: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A and B, and on Opus for B1 too. On OpenAI, arms A and B ran in full on GPT-6.3 Astra, and so did arms A and B on Fable 5.2. On 2026-12-19 five more DeepSeek cells ran in full: B1, and four coached cells. H1 is not supported, B1 was no cheaper than A, H2 is not supported, H3 is not supported, and coaching did not make DeepSeek's freehand or B1 cells competitive with today's harness. Model spend was $69.8591 of the $100 cap: $21.7453 on Opus, $16.0941 on GPT-6.3 Astra, $25.5502 on Fable 5.2 and $6.4695 on DeepSeek, before the 5% Unified Billing fee on the gateway credits. The Dynamic Workers, priced at published rates, add about $5.67 across every arm-B and B1 run, $3.65 of it in the coaching runs.
 
-**For the question the experiment asks:** on Opus, neither the Freehand shape nor the `run` tool alone made it cheaper: $1.6455 per app landed on today's harness, ten times DeepSeek's $0.1616. On GPT-6.3 Astra the Freehand shape did: $1.2585 per app landed against $2.1730 on today's harness, 42% less, and every app landed by the strict finding. That is still 7.8 times DeepSeek, so H2's 3× bound is far off. It is also the cheapest flagship condition measured here, 24% under Opus on today's harness. Fable 5.2 on today's harness landed every app, three of them by the strict finding, at $2.8202 per app landed, or $3.4487 from a cold start. That makes it the most expensive condition here, 17 to 21 times DeepSeek. The Freehand shape cut Fable's cold-start cost by 14%, to $2.9507, where it cut Astra's by 42%: Fable's scripts returned whole files, so its context shrank by a quarter. Fable on the Freehand shape still cost 1.8 times Opus on today's harness, and 18 times DeepSeek. On today's harness Opus and Astra finished in about half DeepSeek's time: Opus in 4.8 to 5.2 minutes, Astra in 3.7 to 4.6, against 9.7 to 11.1. Fable took 6.2 to 8.8. Whether any of these prices is affordable as Studio's default is a product decision this file does not make.
+**For the question the experiment asks**, with the Dynamic Workers counted. On Opus, neither the Freehand shape nor the `run` tool alone made it cheaper: $1.6455 per app landed on today's harness, ten times DeepSeek's $0.1616, against $1.6955 on the Freehand shape and $1.7355 on the `run` tool alone. On GPT-6.3 Astra the Freehand shape did: $1.3266 per app landed against $2.1730 on today's harness, 39% less, and every app landed. That is still 8.2 times DeepSeek, so H2's 3× bound is far off. It is also the cheapest flagship condition measured here, 19% under Opus on today's harness. Fable 5.2 on today's harness landed every app, at $2.8202 per app landed, or $3.4487 from a cold start. That makes it the most expensive condition here, 17 to 21 times DeepSeek. The Freehand shape cut Fable's cold-start cost by 13%, to $2.9900, where it cut Astra's by 39%: Fable's scripts returned whole files, so its context shrank by a quarter. Fable on the Freehand shape still cost 1.8 times Opus on today's harness, and 18 times DeepSeek. On today's harness Opus and Astra finished in about half DeepSeek's time: Opus in 4.8 to 5.2 minutes, Astra in 3.7 to 4.6, against 9.7 to 11.1. Fable took 6.2 to 8.8. Whether any of these prices is affordable as Studio's default is a product decision this file does not make.
+
+**For DeepSeek, today's harness stays the cheapest and fastest shape measured.** Its $0.1616 per app landed is under half the best coached cell's $0.3314, and it never reached the deadline, where 14 of the 20 coaching runs did. On DeepSeek the Dynamic Workers cost nearly as much as the model (surprise 21), so any `run`-tool shape there pays about $0.002 a script before the model's own cost. Fewer, larger scripts cut that charge.
 
 **Open after this session's runs:**
-- B1 on Fable 5.2 and on GPT-6.3 Astra, which did not run. On Opus, B1 cost what A did.
-- Why ASTB-2's page found `client.claims` null in `setup` (surprise 18).
+- Why a persona's page found `client.claims` null in `setup`, four times (surprise 18).
 - Why Astra's cache missed at the start of each later turn (surprise 15).
+- The scenario passes a run that built nothing, and crashes on a `run_in_tab` call with no result (surprises 22 and 23).
+- The Dynamic Workers' cost, read from a bill rather than priced from the rates.
+- Next week's harder scenario of several turns, and guidance on the model's own efficiency before any checks on app code.
