@@ -66,11 +66,24 @@ A turn ends when you call mark_complete. Its message is all the people in the ch
 /** EXPERIMENT: how a boot coaches the model's reading, set by `STUDIO_READS_COACH`. `prose` adds
  *  {@link READS_COACHING} to the prompt; `check` adds nothing to it, and refuses a script whose
  *  value is longer than {@link RUN_RETURN_LIMIT_CHARS} with {@link readsRefusal}. */
-export type ReadsCoach = 'off' | 'prose' | 'check';
+export type ReadsCoach = 'off' | 'prose' | 'check' | 'lean';
 
 export function readsCoach(value: string | undefined): ReadsCoach {
-  return value === 'prose' || value === 'check' ? value : 'off';
+  return value === 'prose' || value === 'check' || value === 'lean' ? value : 'off';
 }
+
+/** EXPERIMENT: arm A's coaching under `STUDIO_READS_COACH=lean`, from what the baseline runs' logs
+ *  showed: most of a turn's output was reasoning that drafted each file before writing it, reads
+ *  came two a round, and an `edit_file` on the scaffold's `AGENTS.md` misquoted its anchor. */
+export const LEAN_COACHING = `Working efficiently. The person waits while you think, and every token of reasoning is time they wait.
+- Read every file you need in one round: call read_file for all of them together, not two at a time.
+- Decide the design in a few short lines, then write. The platform docs' worked examples settle most choices, so take the documented pattern and do not argue it again.
+- Never draft a file's code in your reasoning. The write_file call is the draft. Write each file once, directly, and correct it with edit_file when the build or a tab says what is wrong. Code drafted in reasoning is written twice.
+- When several files are ready, write them in one round.
+- To add a line to AGENTS.md, call edit_file with the anchor "## Conventions" or "## Lessons" alone, and a replacement that is that heading followed by your line. Do not quote the file's sentences as the anchor.`;
+
+/** EXPERIMENT: what `STUDIO_READS_COACH=lean` adds to the scaffold's `AGENTS.md`, so an edit has a short anchor. */
+export const LEAN_AGENTS_TAIL = '\n## Conventions\n\n## Lessons\n';
 
 /** Whether a boot asks arm B to keep its own notes, set by `STUDIO_NOTES_COACH=on`. */
 export function notesCoach(value: string | undefined): boolean {

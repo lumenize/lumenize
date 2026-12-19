@@ -73,7 +73,7 @@ import { deriveKind, waitingPosts, roundsOf, messagesOf } from './participants';
 import { SCAFFOLD_FILES } from './scaffold-seed';
 import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
 // EXPERIMENT (`experiments/freehand-studio`, arm B; its branch only, which never merges).
-import { FREEHAND_CONTRACT, HANDLE_DTS, NOTES_COACHING, READS_COACHING, jsonLength, RUN_RETURN_LIMIT_CHARS, notesCoach, readsCoach, readsRefusal, RUN_DEFAULT_TIMEOUT_S, RUN_MAX_TIMEOUT_S, RUN_TOOL, clipRunValue, globRegExp, meterLine, pricesFor, runModuleSource, studioArm, withMeterLines, type HandleCall, type RoundUsage, type RunCallResult } from './freehand';
+import { FREEHAND_CONTRACT, HANDLE_DTS, LEAN_AGENTS_TAIL, LEAN_COACHING, NOTES_COACHING, READS_COACHING, jsonLength, RUN_RETURN_LIMIT_CHARS, notesCoach, readsCoach, readsRefusal, RUN_DEFAULT_TIMEOUT_S, RUN_MAX_TIMEOUT_S, RUN_TOOL, clipRunValue, globRegExp, meterLine, pricesFor, runModuleSource, studioArm, withMeterLines, type HandleCall, type RoundUsage, type RunCallResult } from './freehand';
 import { FreehandHandle, type FreehandOps } from './freehand-handle';
 import type { Snapshot } from '@lumenize/resources/client';
 import { TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
@@ -726,7 +726,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       if (rel.includes('/')) {
         await this.#ws.fs.mkdir(wsPath(rel.slice(0, rel.lastIndexOf('/'))), { recursive: true });
       }
-      await this.#ws.fs.writeFile(wsPath(rel), content);
+      // EXPERIMENT: `STUDIO_READS_COACH=lean` ends the scaffold's `AGENTS.md` with two headings to anchor on.
+      const lean = rel === 'AGENTS.md' && readsCoach(this.env.STUDIO_READS_COACH) === 'lean';
+      await this.#ws.fs.writeFile(wsPath(rel), lean ? content + LEAN_AGENTS_TAIL : content);
     }
     await this.#ws.git.init({ dir: WS_ROOT, defaultBranch: 'main' });
     await this.#ws.git.add({ dir: WS_ROOT, paths: Object.keys(SCAFFOLD_FILES) });
@@ -3843,7 +3845,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     let galaxyAgents: string | undefined;
     try { galaxyAgents = await (await this.#workspace()).fs.readFile(wsPath(GALAXY_AGENTS_PATH), 'utf8'); } catch { /* none */ }
     return [
-      readsProse ? `${TOOL_CONTRACT}\n\n${READS_COACHING}` : TOOL_CONTRACT,
+      // EXPERIMENT: `STUDIO_READS_COACH=lean` adds arm A's coaching to the tool contract.
+      readsProse ? `${TOOL_CONTRACT}\n\n${READS_COACHING}` : arm === 'A' && readsCoach(this.env.STUDIO_READS_COACH) === 'lean' ? `${TOOL_CONTRACT}\n\n${LEAN_COACHING}` : TOOL_CONTRACT,
       PLATFORM_AGENTS_MD,
       ...(galaxyAgents !== undefined ? [`${GALAXY_LAYER_PREFACE}\n\n${galaxyAgents}`] : []),
     ];
