@@ -348,7 +348,15 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
         { id: 'w2', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content: '<template><p>b</p></template>' }) } },
       ] } }] },
     ];
+    // Every turn so far ended well, so none logged at error. Mutation: log the line on every
+    // stop → red.
+    const badTurns = () => entries.filter((e) => e.level === 'error' && e.message.startsWith('a turn ended badly')
+      && e.data?.instanceName === scope).map((e) => [e.message, e.data?.stop]);
+    expect(badTurns()).toEqual([]);
     expect(await turn(looped, 'keep going')).toBe('Still tweaking it.');
+    // The line that raises a Workers Issue for it. Mutation: drop `loop-detected` from
+    // `BAD_STOPS` → red.
+    expect(badTurns()).toEqual([['a turn ended badly: loop-detected', 'loop-detected']]);
     const loopedSilent = [
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content: '<template><p>c</p></template>' }) } },
@@ -398,7 +406,13 @@ describe('the commit IS the codegen trigger (Phase 4)', () => {
     await faults({});
     expect(await turn(built('Added the counter.'), 'add a counter')).toBe('Added the counter.');
     await faults({ findings: ['src/App.vue(1,1): error TS2322: Type x is not assignable to type y.'] });
+    const badTurns = () => entries.filter((e) => e.level === 'error' && e.message.startsWith('a turn ended badly')
+      && e.data?.instanceName === scope).map((e) => [e.message, e.data?.stop, e.data?.findings]);
+    expect(badTurns()).toEqual([]);
     expect(await turn(built('Added the title.'), 'add a subtitle')).toBe(`Added the title.\n\n${HELD}`);
+    // A completed turn whose last build had findings raises a Workers Issue too. Mutation: read
+    // only the stop → red.
+    expect(badTurns()).toEqual([['a turn ended badly: type findings', 'complete', 1]]);
     // The model's call lands it anyway, and nothing is appended.
     expect(await turn(built('Landed it; the finding is a checker blind spot.', { preview: true }), 'ship it'))
       .toBe('Landed it; the finding is a checker blind spot.');

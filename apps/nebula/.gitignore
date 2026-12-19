@@ -4,3 +4,7 @@ harness/.artifacts/
 
 # Prod-drive stored refresh token (a *-admin credential — never commit)
 harness/.prod-session.json
+harness/.prod-session.*.json
+
+# Turns read back from a deployment (harness/prod.ts turns): what user-developers wrote
+harness/.turns/

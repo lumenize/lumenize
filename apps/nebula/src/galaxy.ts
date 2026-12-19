@@ -2581,6 +2581,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       return;
     }
     const stop: StopReason = result.stop;
+    // A turn that ended badly through this commit throws nothing, so this line is what raises
+    // its Workers Issue. One message per way of ending keeps each its own issue.
+    const endedBadly = BAD_STOPS.has(stop) ? stop
+      : (result.lastBuild?.typeCheck.findings.length ?? 0) > 0 ? 'type findings' : undefined;
+    if (endedBadly) {
+      debug('nebula.Galaxy.turn').error(`a turn ended badly: ${endedBadly}`, {
+        instanceName: this.lmz.instanceName, message: agentMessageId, stop, rounds: result.rounds,
+        findings: result.lastBuild?.typeCheck.findings.length ?? 0, detail: result.detail ?? null,
+      });
+    }
     // The reply is the model's own final text on EVERY stop — what the person reads, and
     // what the history bundle carries as "the agent's reply" — with the fixed strings only
     // when it is empty (a bound that tripped mid-sentence).
@@ -3655,6 +3665,12 @@ export interface TurnRow {
   /** The index of each round whose model call a wake found cut off. */
   interrupted: number[];
 }
+
+/**
+ * The stops that end a turn through its own commit with the work undone, and that nothing else
+ * logs at error. A deadline and a throw log there already.
+ */
+const BAD_STOPS: ReadonlySet<StopReason> = new Set<StopReason>(['max-depth', 'loop-detected', 'build-unavailable']);
 
 /** What a turn's message says when another writer changed one of its rounds while it ran. */
 const ROUND_CONFLICT_LINE = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';

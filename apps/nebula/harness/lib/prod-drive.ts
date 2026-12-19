@@ -20,17 +20,24 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Browser } from '@lumenize/testing';
 import { hostOrigin } from '@lumenize/mesh/client';
-import { readDevVar } from './harness';
+import { connectDriver, readDevVar, type Driver } from './harness';
+import { parseJwtUnsafe } from '@lumenize/crypto';
+import type { NebulaClient, NebulaClientConfig } from '@lumenize/resources';
 // The real-login flow itself is shared with the vitest lanes (rung 1, ADR-009) —
 // this module adds only what is prod-specific: the stored cookie jar.
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { loginViaEmail } from '../../test/lib/email-login';
 
 const HARNESS_DIR = dirname(dirname(fileURLToPath(import.meta.url))); // apps/nebula/harness
-/** Gitignored superuser cookie store (M1: never committed, never logged). */
-const SESSION_FILE = resolve(HARNESS_DIR, '.prod-session.json');
+const DEFAULT_ORIGIN = 'https://lumenize.dev';
 /** The deployment's origin, whose hosts the drive spells. Override with `LUMENIZE_PROD_ORIGIN`. */
-export const PROD_ORIGIN = (process.env.LUMENIZE_PROD_ORIGIN ?? 'https://lumenize.dev').replace(/\/$/, '');
+export const PROD_ORIGIN = (process.env.LUMENIZE_PROD_ORIGIN ?? DEFAULT_ORIGIN).replace(/\/$/, '');
+/**
+ * Gitignored superuser cookie store, never committed and never logged. Each deployment keeps a
+ * file of its own, so a drive of the test target leaves production's session as it was.
+ */
+const SESSION_FILE = resolve(HARNESS_DIR,
+  PROD_ORIGIN === DEFAULT_ORIGIN ? '.prod-session.json' : `.prod-session.${new URL(PROD_ORIGIN).hostname}.json`);
 /** The platform host, where every session lives (ADR-022). */
 export const PROD_URL = hostOrigin({ kind: 'platform' }, PROD_ORIGIN, PROD_ORIGIN);
 const BYPASS_HEADER = 'x-lumenize-turnstile-bypass';
@@ -158,3 +165,16 @@ export async function prodEnumerate(browser: Browser): Promise<unknown> {
   if (!res.ok) throw new Error(`home-summary ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return ((await res.json()) as { groups: unknown }).groups;
 }
+
+/**
+ * A Client on `scope`'s own host under the stored superuser session, as a page there connects.
+ * Its token lasts fifteen minutes and is not renewed, which a read-and-exit command stays inside.
+ */
+export async function prodClient<C extends NebulaClient>(
+  browser: Browser, scope: string, Client: new (config: NebulaClientConfig) => C,
+): Promise<Driver<C>> {
+  const accessToken = await prodRefresh(browser, scope);
+  const sub = (parseJwtUnsafe(accessToken)!.payload as { sub: string }).sub;
+  return connectDriver({ baseUrl: PROD_URL, origin: PROD_ORIGIN }, { scope, Client, session: { accessToken, sub } });
+}
+
