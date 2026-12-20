@@ -28,6 +28,8 @@ The brief names its arms by letter, and so do the run ids and the prose below. T
 | DeepSeek-LeanLowEffort | arm A, DeepSeek, coached | AX-1 to AX-4, AX-c1, AX-c2 | DeepSeek-Lean and DeepSeek-LowEffort together |
 | DeepSeek-CurrentHarnessBatch2 | arm A, DeepSeek | A3-1 to A3-4, A3-c1, A3-c2 | DeepSeek-CurrentHarness again, unchanged, on 2026-12-20 |
 | DeepSeek-LeanLowEffortBatch2 | arm A, DeepSeek, coached | AY-1 to AY-4, AY-c1, AY-c2 | DeepSeek-LeanLowEffort again, unchanged, on 2026-12-20 |
+| DeepSeek-CurrentHarnessChange | arm A, DeepSeek | A4-1 to A4-4 | DeepSeek-CurrentHarness, with a second turn that changes the app the first built |
+| DeepSeek-LeanLowEffortChange | arm A, DeepSeek, coached | AZ-1 to AZ-4 | DeepSeek-LeanLowEffort, with the same second turn |
 
 A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `shared-lists-turn` runs.
 
@@ -446,7 +448,7 @@ The baseline column counts A-1 to A-4, so its failed edits are 8 of the 9 that t
 - **Reasoning is still about three-quarters of the output in every cell.** The coached cells cut the output, and the share fell only a little.
 - **AE-1 is the one strict failure.** It wrote under `src/` after its last build and stopped at `loop-detected`.
 - **Two runs landed an app and failed the scenario, and neither was run again.** A2-3's app showed "You cannot see part of this page." four times. AX-1's page threw on a null `client.claims`, which is surprise 18. One is in an uncoached cell and one in a coached cell.
-- **This is one request.** `shared-lists-turn` is a first build. Whether the coaching and low effort hold on a later turn that changes an app is not measured.
+- **This is one request.** `shared-lists-turn` is a first build. § *A turn that changes the app* measures a later turn.
 
 ### The second batch
 
@@ -488,6 +490,57 @@ On 2026-12-20 the baseline and DeepSeek-LeanLowEffort ran again, unchanged, with
 - **The baseline of 12-20 sits with the rerun of 12-19, not with 12-17.** Three baseline cells now cost $0.1616, $0.2021 and $0.1903 per app landed.
 - **No `AGENTS.md` edit failed in this batch's baseline either,** so that count varies by cell without the coaching: 8, 8 and 0.
 - **The cast runs were cheaper in the coached cell both times,** at 1 to 2 cents a run, and all passed.
+
+### A turn that changes the app
+
+On 2026-12-20 each cell ran `shared-lists-turn` four more times with `HARNESS_FOLLOW_UP=1`, their runs taken in turn. After the first build, the scenario posts a second request in the same chat:
+
+> Add a quantity to each item. Let the owner rename a list. Show how many items are still unchecked beside each list's name.
+
+Each run does both turns under its own condition. So a LeanLowEffort change turn starts from an app LeanLowEffort built, with that cell's shorter chat history behind it. A change counts as landed when the turn stopped short of `max-depth`, its last build had no findings and refreshed the preview, and it wrote nothing under `src/` after that build. The platform cost is $0 in both cells.
+
+| The change turn | Baseline | LeanLowEffort |
+|---|---|---|
+| Change landed | 4/4 | 4/4 |
+| Model+platform per change landed | $0.1029 | $0.0201 |
+| Times the baseline beside it | 1.0 | 0.20 |
+| Cost per change, range | $0.0546 to $0.1338 | $0.0135 to $0.0340 |
+| Minutes, mean | 6.1 | 1.3 |
+| Turns that asked a question first | 0 of 4 | 0 of 4 |
+| Rounds, mean | 51 | 17 |
+| Output tokens, mean | 41,971 | 7,806 |
+| Prompt tokens, mean | 4,287,961 | 462,857 |
+| `run_in_tab` calls, range | 13 to 50 | 9 to 17 |
+| Failed `run_in_tab` calls, all runs | 0 | 2 |
+
+| Both turns | Baseline | LeanLowEffort |
+|---|---|---|
+| First build landed | 4/4 | 4/4 |
+| First build: model+platform, mean | $0.1930 | $0.0826 |
+| First build: minutes, mean | 12.6 | 5.0 |
+| Both turns: model+platform per run | $0.2958 | $0.1027 |
+| Both turns: minutes, mean | 18.7 | 6.3 |
+| Scenario passed | 2/4 | 4/4 |
+
+| Run | First build | Minutes | Change turn | Minutes | Change landed | Rounds | Output tokens | Scenario |
+|---|---|---|---|---|---|---|---|---|
+| A4-1 | $0.1668 | 11.0 | $0.1338 | 7.9 | yes | 65 | 53,983 | passed |
+| A4-2 | $0.2009 | 13.4 | $0.1226 | 7.7 | yes | 68 | 49,474 | failed |
+| A4-3 | $0.1990 | 12.4 | $0.0546 | 3.4 | yes | 19 | 27,965 | failed |
+| A4-4 | $0.2052 | 13.7 | $0.1005 | 5.5 | yes | 51 | 36,462 | passed |
+| AZ-1 | $0.0710 | 4.2 | $0.0178 | 1.5 | yes | 15 | 8,894 | passed |
+| AZ-2 | $0.0750 | 3.7 | $0.0340 | 1.5 | yes | 18 | 9,379 | passed |
+| AZ-3 | $0.0869 | 5.8 | $0.0151 | 1.0 | yes | 12 | 7,495 | passed |
+| AZ-4 | $0.0973 | 6.4 | $0.0135 | 1.1 | yes | 22 | 5,455 | passed |
+
+- **The saving is larger on the change turn than on the first build.** LeanLowEffort cost 0.20 times the baseline on the change turn. On these runs' first builds it cost 0.43 times, and over both turns 0.35 times.
+- **The two sets of change turns do not overlap.** The LeanLowEffort turns cost $0.0135 to $0.0340, and the baseline turns $0.0546 to $0.1338.
+- **Every change landed, and no turn asked a question first.** The source each of the eight change turns wrote holds a quantity, a rename and an unchecked count. A4-2 and AZ-4 had given items a quantity in the first build.
+- **The baseline spent its change turn on checks in the tab.** Three of its four turns made 41 to 50 `run_in_tab` calls, against 9 to 17 for LeanLowEffort. Each call is a round that sends the whole history again, so the baseline read 4.3 million prompt tokens a turn against 0.46 million.
+- **The first builds repeat the earlier batches.** They cost $0.1930 and $0.0826 on average, with every app landed.
+- **A4-2 and A4-3 landed both turns and failed the scenario, and neither was run again.** Each page showed "You cannot see part of this page.", as A2-3's and A3-2's did. That is 4 of the 12 baseline runs since 12-19, and none of the 12 LeanLowEffort runs.
+- **Two LeanLowEffort change turns each had one failed `run_in_tab` call,** AZ-1 and AZ-4. Both went on to land.
+- **This is one change request on one app, four runs a cell.** The condition and the starting app change together, so the runs do not say how LeanLowEffort does on an app the baseline built.
 
 ## Verdicts
 
@@ -851,8 +904,10 @@ The cells of § *Evolving the baseline*, by cell:
 | An AX run stopped at 2,870 output tokens, then run again | $0.0145 | $2.5346 |
 | DeepSeek-CurrentHarnessBatch2, six runs | $0.8013 | $3.3359 |
 | DeepSeek-LeanLowEffortBatch2, six runs | $0.3720 | $3.7079 |
+| DeepSeek-CurrentHarnessChange, four runs of two turns | $1.1833 | $4.8912 |
+| DeepSeek-LeanLowEffortChange, four runs of two turns | $0.4106 | $5.3018 |
 
-The probe is rounded up to a cent. Two queues ended at boot before any model call and cost nothing: one with Docker stopped, and one with `STUDIO_DS_EFFORT` not yet declared. The experiment's model spend is now $73.5670, about $76.91 with the fee, against the $100 cap.
+The probe is rounded up to a cent. Two queues ended at boot before any model call and cost nothing: one with Docker stopped, and one with `STUDIO_DS_EFFORT` not yet declared. The experiment's model spend is now $75.1609, about $78.58 with the fee, against the $100 cap.
 
 ## Decided with these runs
 
@@ -882,10 +937,11 @@ Larry's decisions of 2026-12-19 and 2026-12-20, after the coaching cells:
 
 **For DeepSeek, today's harness stays the cheapest and fastest shape measured.** Its $0.1616 per app landed is under half the best coached cell's $0.3314, and it never reached the deadline, where 14 of the 20 coaching runs did. On DeepSeek the Dynamic Workers cost nearly as much as the model (surprise 21), so any `run`-tool shape there pays about $0.002 a script before the model's own cost. Fewer, larger scripts cut that charge.
 
-**For making today's harness cheaper on DeepSeek** (§ *Evolving the baseline*), 2026-12-20. The lean coaching with `reasoning_effort` at `low` cost $0.0959 per app landed in 5.8 minutes, with 4 of 4 apps landed, against $0.1616 and 10.4 minutes for the baseline and $0.2021 and 13.5 minutes for its rerun of the same day. Neither change alone was clear of the baseline's own spread. A second batch on 2026-12-20 repeated it: $0.0868 per app landed in 5.1 minutes, against $0.1903 and 12.5 minutes for the baseline run beside it. Across both batches the eight runs cost $0.0781 to $0.1018, and the eight baseline runs beside them cost $0.1479 to $0.2328. Both are still experiment code behind boot variables, and Studio's default is unchanged.
+**For making today's harness cheaper on DeepSeek** (§ *Evolving the baseline*), 2026-12-20. The lean coaching with `reasoning_effort` at `low` cost $0.0959 per app landed in 5.8 minutes, with 4 of 4 apps landed, against $0.1616 and 10.4 minutes for the baseline and $0.2021 and 13.5 minutes for its rerun of the same day. Neither change alone was clear of the baseline's own spread. A second batch on 2026-12-20 repeated it: $0.0868 per app landed in 5.1 minutes, against $0.1903 and 12.5 minutes for the baseline run beside it. Across both batches the eight runs cost $0.0781 to $0.1018, and the eight baseline runs beside them cost $0.1479 to $0.2328. On a second turn that changes the app (§ *A turn that changes the app*), every change landed in both cells, at $0.0201 a change in 1.3 minutes against $0.1029 and 6.1 minutes. Both are still experiment code behind boot variables, and Studio's default is unchanged.
 
 **Open after this session's runs:**
-- Whether the lean coaching and low effort hold on a turn that changes an app, before either becomes Studio's default. The second batch of first builds held.
+- How the lean coaching and low effort do on a change to an app the baseline built, and on changes other than the one measured.
+- Why a baseline page shows "You cannot see part of this page." in 4 of 12 runs and a LeanLowEffort page in none.
 - Why low effort did little alone and much with the coaching.
 - Other open-weight models on Workers AI, which have not run. By list price only `glm-5.3-flash` is in DeepSeek's range on this workload: a run reads about 4.5 million cached tokens, and DeepSeek charges $0.006 a million for them where the others charge $0.03 to $0.26.
 - Why a persona's page found `client.claims` null in `setup`, four times (surprise 18).
