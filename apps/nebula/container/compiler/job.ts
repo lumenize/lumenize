@@ -18,11 +18,12 @@
  *                  Worker Loader cache, and the host checks the row against it, by hashing
  *                  the row's files, before the row lands.
  *   2. typeCheck — both SFC passes over every `.vue` under `src/`, and a check of every `.ts`
- *                  under `src/ontology/` (see ./sfc-check). `checked` lists what tsc
+ *                  under `src/ontology/`, under the image's own `tsconfig.json` (see ./sfc-check). `checked` lists what tsc
  *                  actually looked at, so a file written, checked and unimplicated is KNOWN
  *                  CLEAN. No `ok` — advisory by type, the model judges the findings.
- *   3. bundle    — `vite build` (the baked image deps at `/node_modules`, per the
- *                  Dockerfile header), skipped when step 1 ran and failed.
+ *   3. bundle    — `vite build --config` on the image's own `vite.config.ts` (the baked image
+ *                  deps at `/node_modules`, per the Dockerfile header), skipped when step 1 ran
+ *                  and failed.
  *   4. the row   — when step 1 compiled: bundle the folder's `index.ts` alone (./ontology-bundle),
  *                  then write the row JSON at ROW_PATH in the mount, carrying the compile,
  *                  every file the step read and the bundle. The Galaxy reads it back
@@ -47,7 +48,7 @@ import {
   ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY,
 } from '../../src/build-report';
 import type { JobReport } from '../../src/build-report';
-import { checkOntologyTs, checkVueSfc } from './sfc-check';
+import { appTree, checkOntologyTs, checkVueSfc, requireConfig } from './sfc-check';
 import { bundleOntologyIndex } from './ontology-bundle';
 
 const MAX_TAIL = 4000;
@@ -80,7 +81,16 @@ const nodeFolderReader = {
   readFile: (path: string) => readFile(path, 'utf8'),
 };
 
-export async function runJob(workspace: string, opts: { ontologyVersion?: string }): Promise<JobReport> {
+/**
+ * Run the build over `workspace`. `configDir` holds the build's `vite.config.ts` and `tsconfig.json`,
+ * which the image owns (`/app-config` in the box, `container/app` in the `offline` tests). The
+ * Workspace's own copies, if the model wrote any, are never read. It throws when either file is
+ * missing, so neither the bundle nor the type check falls back to a default.
+ */
+export async function runJob(workspace: string, opts: { ontologyVersion?: string; configDir: string }): Promise<JobReport> {
+  const viteConfig = requireConfig(opts.configDir, 'vite.config.ts');
+  const app = appTree(workspace, opts.configDir);
+
   // ── 1. ontology ─────────────────────────────────────────────────────────
   let ontology: JobReport['ontology'];
   let compiled: { row: CompiledOntologyVersion; files: Record<string, string> } | undefined;
@@ -109,7 +119,7 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     try {
       const source = readFileSync(join(workspace, relPath), 'utf8');
       checked.push(relPath);
-      findings.push(...checkVueSfc(workspace, relPath, source).findings);
+      findings.push(...checkVueSfc(app, relPath, source).findings);
     } catch (e) {
       findings.push(`${relPath}: check failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -119,7 +129,7 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
   const ontologyTs = walkFiles(workspace, ONTOLOGY_PATH, (name) => name.endsWith('.ts') && !name.endsWith('.d.ts'));
   if (ontologyTs.length > 0) {
     try {
-      findings.push(...checkOntologyTs(workspace, ontologyTs));
+      findings.push(...checkOntologyTs(app, ontologyTs));
       checked.push(...ontologyTs);
     } catch (e) {
       findings.push(`${ONTOLOGY_PATH}: check failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -173,7 +183,8 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
   // to root fixes it; `SWC_NATIVE_BINDING_CACHE` cannot, since `/` is an ancestor of every
   // path. Measured in experiments/container-snapshot-deps/RESULTS.md § *Findings*.
   try { chownSync('/', 0, 0); } catch { /* not root: swc's own error reaches the bundle tail */ }
-  const vite = spawnSync('vite', ['build', '--emptyOutDir=false'], {
+  // `--config` names the image's copy, and vite's root stays the Workspace, its working directory.
+  const vite = spawnSync('vite', ['build', '--config', viteConfig, '--emptyOutDir=false'], {
     cwd: workspace,
     encoding: 'utf8',
     env: {

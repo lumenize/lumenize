@@ -49,9 +49,9 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
    * refresh rather than installed back onto.
    *
    * The `.dev` Star keys its validator bundle on its own name, and the Galaxy's other Stars share
-   * one per version, keyed on the Galaxy. The `.dev` Star's row comes from a build whose
-   * `vite.config.ts` a chat collaborator can shape, so no bundle it cached may ever be the one a
-   * tenant loads under the same version.
+   * one per version, keyed on the Galaxy. The `.dev` Star's row comes from a build that runs code a
+   * chat collaborator can shape, a root `postcss.config.*` or a Tailwind `@plugin` module, so no
+   * bundle it cached may ever be the one a tenant loads under the same version.
    */
   #ontologySource(): OntologySource {
     return {

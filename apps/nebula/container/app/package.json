@@ -8,20 +8,24 @@
   },
   "dependencies": {
     "daisyui": "^5.0.0",
-    "lucide-vue-next": "^0.469.0",
     "vue": "3.6.0-rc.20"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "^1.2.165",
     "@swc/core": "^1.13.5",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/compiler-vapor": "3.6.0-rc.20",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.2",
+    "unplugin-icons": "^24.0.0",
     "unplugin-swc": "^1.5.10",
     "vite": "^8.2.0"
   },
-  "//overrides": "Lets lucide-vue-next, whose vue peer range admits no prerelease, accept the 3.6.0-rc.20 pinned above. @vitejs/plugin-vue's range admits it since 6.1.0. $vue follows dependencies.vue, so a bump edits that entry and never this block. Delete this block when Vue 3.6.0 ships.",
+  "//overrides": "unplugin-icons names @vue/compiler-sfc as an optional peer with the range ^3.0.2, which admits no prerelease, so the override lets it accept the one vue pins. compiler-sfc ships in step with vue, under the same version, so $vue serves it. @vitejs/plugin-vue admits the prerelease since 6.1.0. $vue follows dependencies.vue, so a bump edits that entry and never this block. @vue/compiler-vapor is listed at that version for unplugin-icons too, which loads it from the root node_modules to compile each icon as a Vapor component. Delete this block when Vue 3.6.0 ships.",
   "overrides": {
-    "vue": "$vue"
+    "unplugin-icons": {
+      "@vue/compiler-sfc": "$vue"
+    }
   }
 }

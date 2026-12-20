@@ -16,7 +16,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { compileTemplate, parse } from '@vue/compiler-sfc';
-import { compileSource, compileVueSfc, SCAFFOLD_APP } from './codegen-gate';
+import { compileSource, compileVueSfc, SCAFFOLD_TREE } from './codegen-gate';
 import { checkVueSfc } from '../../container/compiler/sfc-check';
 
 const ONTOLOGY_GOOD = `interface Todo { title: string; done: boolean; }`;
@@ -345,7 +345,7 @@ ${body}
 void client;
 </script>
 <template><p>x</p></template>`;
-  const check = (body: string) => checkVueSfc(SCAFFOLD_APP, 'src/App.vue', app(body), ONTOLOGY).findings;
+  const check = (body: string) => checkVueSfc(SCAFFOLD_TREE, 'src/App.vue', app(body), ONTOLOGY).findings;
 
   it('a reference reads as an id, and compares with one', () => {
     expect(check(`
@@ -374,7 +374,7 @@ void mine; void ids; void city; void node;`)).toEqual([]);
 
   it('an embedded object that only resembles an ontology type stays an object', () => {
     // `address` has a `title`, as every field of a ShoppingItem-like shape might: it is no reference.
-    const findings = checkVueSfc(SCAFFOLD_APP, 'src/App.vue', `<script setup lang="ts">
+    const findings = checkVueSfc(SCAFFOLD_TREE, 'src/App.vue', `<script setup lang="ts">
 import { store } from './nebula';
 const where = store.resources.Shop['a'].value.address;
 const t: string = where.title;

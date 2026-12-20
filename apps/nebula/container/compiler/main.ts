@@ -6,9 +6,13 @@
 import { REPORT_MARKER } from '../../src/build-report';
 import { runJob } from './job';
 
+/** Where the image bakes the build's `vite.config.ts` and `tsconfig.json` (`container/Dockerfile`). */
+const CONFIG_DIR = '/app-config';
+
 // No top-level await: the bundle is CommonJS (container/Dockerfile).
 void runJob(process.env.WORKSPACE ?? '/workspace', {
   ontologyVersion: process.env.ONTOLOGY_VERSION || undefined,
+  configDir: CONFIG_DIR,
 }).then((report) => {
   console.log(REPORT_MARKER + JSON.stringify(report));
   // Exit 0 whether or not steps failed: step outcomes ride the REPORT, and a non-zero

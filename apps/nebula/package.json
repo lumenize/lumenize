@@ -63,6 +63,7 @@
     "lucide-vue-next": "1.0.0",
     "playwright": "^1.48.2",
     "typescript": "^5.9.2",
+    "unplugin-icons": "^24.0.0",
     "unplugin-swc": "^1.5.9",
     "vitest": "4.1.10",
     "vue": "3.6.0-rc.20",

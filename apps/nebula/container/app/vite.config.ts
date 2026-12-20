@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import Icons from "unplugin-icons/vite";
 import tailwindcss from "@tailwindcss/vite";
 import swc from "unplugin-swc";
 
@@ -16,7 +17,12 @@ import swc from "unplugin-swc";
 // ⚠️⚠️ `exclude` defaults to /node_modules/, and the vendored frontend IS a dependency —
 // so the default would skip exactly the code that needs transforming, silently, at exit 0.
 // That is why the default is overridden below. Do not "simplify" this away.
+//
+// `tsconfigFile: false` keeps swc from reading the `tsconfig.json` nearest each file, which is the
+// Workspace's own when the model wrote one: its `jsx` or `experimentalDecorators` would change how
+// the bundle compiles. Every option swc needs is set below.
 const swcDecorators = swc.vite({
+  tsconfigFile: false,
   include: /\.ts$/,
   // Transform our own source AND the vendored @lumenize frontend; leave every other
   // dependency on the fast path (they carry no decorators).
@@ -38,7 +44,16 @@ const swcDecorators = swc.vite({
 // deep links without the injected <base> (a shared `/invoices/42` resolves assets
 // against the document path). There is deliberately NO server block: this scaffold is
 // only ever `vite build` in the ephemeral build box — no dev server, no HMR.
+//
+// The image owns this file: it bakes it at `/app-config/vite.config.ts`, and the build job runs
+// `vite build --config` on that copy, with the Workspace as vite's root. A `vite.config.ts` the
+// model writes into the Workspace is never read.
+//
+// Every app is a pure Vapor app. `features.vapor` compiles every `<script setup>` component and
+// every template-only component as Vapor, whatever the file says. An icon is an import such as
+// `~icons/lucide/house`, which `unplugin-icons` compiles into a Vapor component from
+// `@iconify-json/lucide`'s data.
 export default defineConfig({
   base: "./",
-  plugins: [swcDecorators, vue(), tailwindcss()],
+  plugins: [swcDecorators, vue({ features: { vapor: true } }), Icons({ compiler: "vue-vapor" }), tailwindcss()],
 });

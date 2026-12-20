@@ -5,11 +5,13 @@
  * filesystem and spawns tools; `dev-star-follows-the-build` drives the same job in the build box.
  */
 import { describe, it, expect } from 'vitest';
-import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runJob } from '../../container/compiler/job';
+import { checkVueSfc } from '../../container/compiler/sfc-check';
+import { SCAFFOLD_APP, SCAFFOLD_TREE } from './codegen-gate';
 import { ROW_PATH, SKIPPED_FOR_ONTOLOGY } from '../../src/build-report';
 import type { JobReport } from '../../src/build-report';
 import type { OntologyVersionRow } from '../../src/ontology-compile';
@@ -17,13 +19,15 @@ import { PLATFORM_TYPES_DTS } from '../../src/platform-types';
 
 const TYPES = 'export interface Deal {\n  title: string;\n}\n';
 const REPO_NODE_MODULES = fileURLToPath(new URL('../../../../node_modules', import.meta.url));
-const SCAFFOLD_TSCONFIG = fileURLToPath(new URL('../../container/app/tsconfig.json', import.meta.url));
+/** The build's config folder, which the image bakes at `/app-config` (`container/Dockerfile`). */
+const CONFIG_DIR = SCAFFOLD_APP;
 
 /**
  * A workspace whose `src/ontology/` holds `files` beside the types and the platform's declarations,
  * which the Galaxy writes before it hashes the version it hands the job. `resolvable` links the
- * repo's `node_modules` in and copies the scaffold's `tsconfig.json`, so `@lumenize/resources/client`
- * resolves as it does beside `/workspace` in the box.
+ * repo's `node_modules` in, so `@lumenize/resources/client` resolves as it does beside `/workspace`
+ * in the box. The type check reads the build's `tsconfig.json` from {@link CONFIG_DIR}, and none in
+ * the workspace.
  */
 function workspaceWith(files: Record<string, string>, opts: { resolvable?: boolean } = {}): string {
   const dir = mkdtempSync(join(tmpdir(), 'run-job-'));
@@ -35,14 +39,13 @@ function workspaceWith(files: Record<string, string>, opts: { resolvable?: boole
   }
   if (opts.resolvable) {
     symlinkSync(REPO_NODE_MODULES, join(dir, 'node_modules'), 'dir');
-    copyFileSync(SCAFFOLD_TSCONFIG, join(dir, 'tsconfig.json'));
   }
   return dir;
 }
 
 async function jobIn(files: Record<string, string>, opts: { resolvable?: boolean } = {}): Promise<{ report: JobReport; row?: OntologyVersionRow; dir: string }> {
   const dir = workspaceWith(files, opts);
-  const report = await runJob(dir, { ontologyVersion: 'v-test' });
+  const report = await runJob(dir, { ontologyVersion: 'v-test', configDir: CONFIG_DIR });
   const rowPath = join(dir, ROW_PATH);
   const row = existsSync(rowPath) ? JSON.parse(readFileSync(rowPath, 'utf8')) as OntologyVersionRow : undefined;
   return { report, row, dir };
@@ -235,5 +238,39 @@ describe('runJob', () => {
         rmSync(dir, { recursive: true, force: true });
       }
     }, 60_000);
+  });
+
+  // The job checks a component the way the build compiles it, as Vapor. No template the Vapor
+  // compiler refuses and the ordinary one accepts was found on 3.6.0-rc.20, so the case reads the
+  // compiled template instead: Vapor's output clones a `template()` and has no vnode calls.
+  // Mutation: drop `vapor` from `checkVueSfc`'s `compileTemplate` → `createElementBlock` appears.
+  it('compiles a component\'s template as Vapor', () => {
+    const { findings, templateCode } = checkVueSfc(SCAFFOLD_TREE, 'src/Probe.vue', '<script setup lang="ts">\nconst a = 1;\n</script>\n<template><div>{{ a }}</div></template>\n');
+    expect(findings).toEqual([]);
+    expect(templateCode).toContain('_template(');
+    expect(templateCode).not.toContain('createElementBlock');
+  });
+
+  // Mutation: drop the existence check in `requireConfig` → the job runs, and vite fails later instead.
+  it('throws when the config folder holds no vite.config.ts', async () => {
+    const dir = workspaceWith({});
+    try {
+      await expect(runJob(dir, { configDir: dir })).rejects.toThrow(`the build's config folder ${dir} holds no vite.config.ts`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Mutation: drop the existence check in `requireConfig` → the type check runs on tsc's defaults.
+  it('throws when the config folder holds no tsconfig.json', async () => {
+    const dir = workspaceWith({});
+    const configDir = mkdtempSync(join(tmpdir(), 'run-job-config-'));
+    try {
+      writeFileSync(join(configDir, 'vite.config.ts'), 'export default {};\n');
+      await expect(runJob(dir, { configDir })).rejects.toThrow(`the build's config folder ${configDir} holds no tsconfig.json`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(configDir, { recursive: true, force: true });
+    }
   });
 });

@@ -4,7 +4,7 @@
  * build step). BYTE-level drift is gated by `node scripts/gen-scaffold.mjs --check`
  * in the package `test` script (a workerd isolate has no fs, so a vitest test cannot
  * diff against the disk); what THIS file pins is the contract the build box and the
- * serve depend on — the file set, the vite base, the injection anchor — so a
+ * serve depend on — the file set, the injection anchor — so a
  * regenerated embed that silently loses one of them reds here.
  */
 import { describe, it, expect } from 'vitest';
@@ -12,7 +12,7 @@ import { SCAFFOLD_FILES } from '../src/scaffold-seed';
 import { parseCast } from '../src/cast';
 
 describe('scaffold-seed embed invariants', () => {
-  it('carries the whole 15-file scaffold, with the load-bearing members present', () => {
+  it('carries the whole 12-file scaffold, with the load-bearing members present, and none of the files the image owns', () => {
     const paths = Object.keys(SCAFFOLD_FILES).sort();
     expect(paths).toEqual([
       // The Galaxy layer of the guidance tree — seeded into every new Workspace.
@@ -22,15 +22,12 @@ describe('scaffold-seed embed invariants', () => {
       'docs/personas.md',
       'docs/vision.md',
       'index.html',
-      'package.json',
       'src/App.vue',
       'src/main.ts',
       'src/nebula.ts',
       'src/ontology/index.ts',
       'src/ontology/types.d.ts',
       'src/style.css',
-      'tsconfig.json',
-      'vite.config.ts',
     ]);
     // The ontology folder's index exports the types alone, which bundles to a module exporting
     // nothing: an app's hook is the model's to add.
@@ -52,13 +49,6 @@ describe('scaffold-seed embed invariants', () => {
     expect(parseCast(SCAFFOLD_FILES['docs/personas.md']!)).toEqual([]);
     expect(parseCast(SCAFFOLD_FILES['docs/personas.md']! + '\n## The cast\n\n- `ollie` — Ollie Organizer. Runs it.\n')).toEqual([{ slug: 'ollie', name: 'Ollie Organizer' }]);
     expect(SCAFFOLD_FILES['docs/permissions.md']).toContain('## Decisions');
-  });
-
-  it("vite config builds with base './' and NO dev-server block (build-box only)", () => {
-    const cfg = SCAFFOLD_FILES['vite.config.ts']!;
-    expect(cfg).toContain(`base: "./"`);
-    expect(cfg).not.toContain('server:');
-    expect(cfg).not.toContain('PREVIEW_BASE');
   });
 
   it('index.html keeps the nebula-scope injection anchor (a <head> for HTMLRewriter to prepend into)', () => {

@@ -117,7 +117,7 @@ async function storageOf(scope: string): Promise<Record<string, unknown>> {
 /** One read the owner makes, so a Galaxy's identity is stamped and its start has run. */
 async function touch(client: NebulaClientTest, scope: string): Promise<void> {
   await vi.waitFor(async () => {
-    expect(await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource('package.json'))).toBeTruthy();
+    expect(await client.lmz.callAsync('GALAXY', scope, client.ctn<Galaxy>().readSource('index.html'))).toBeTruthy();
   }, { timeout: 15_000 });
 }
 

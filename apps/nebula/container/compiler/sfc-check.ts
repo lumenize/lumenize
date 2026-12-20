@@ -10,10 +10,16 @@
  * findings back from `.dev` unless the model previews it, so a false finding holds back a
  * correct app.
  *
- * Pass 2 therefore checks against the code the app is built with, read from disk: the app's
- * own `tsconfig.json` and `src/` (its `nebula.ts` included), and the packages installed
- * beside it — `vue`, `lucide-vue-next`, and `@lumenize/resources`, vendored as source by the
- * Dockerfile. The `<script setup>` is checked as a file beside the `.vue` it came from, so
+ * Pass 1 compiles a component as the build does: as Vapor, which the build's `vite.config.ts`
+ * forces on every `<script setup>` component and every template-only one. A template the Vapor
+ * compiler refuses is a finding with its line here, before the bundle reports it from vite.
+ *
+ * Pass 2 checks against the code the app is built with, read from disk: the compiler
+ * options of the build's own `tsconfig.json`, which the image bakes in its config folder beside
+ * `vite.config.ts` (`/app-config` in the box) and no Workspace holds, the app's `src/` (its
+ * `nebula.ts` included), and the packages installed beside it — `vue`, `unplugin-icons`, whose
+ * declaration types each `~icons/lucide/<name>` import, and `@lumenize/resources`, vendored as
+ * source by the Dockerfile. The `<script setup>` is checked as a file beside the `.vue` it came from, so
  * its relative imports resolve as they do in the build. {@link checkOntologyTs} checks the
  * `.ts` files of the app's ontology folder in a program built the same way. Runs under plain
  * Node, in the build box (bundled into `/build/job.cjs` at image build) and in the `offline`
@@ -25,6 +31,39 @@ import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
 import { checkTypeScript } from '@lumenize/ts-runtime-parser-validator/compile';
 import type { CheckResult, DiskReader } from '@lumenize/ts-runtime-parser-validator/compile';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE } from '../../src/build-report';
+
+/**
+ * Where an app's files are, and the build's `tsconfig.json`. `root` is the Workspace (`/workspace` in
+ * the build box). `tsconfig` is the copy the image owns (`/app-config/tsconfig.json` in the box), so a
+ * `tsconfig.json` in the Workspace is never read.
+ */
+export interface AppTree {
+  root: string;
+  tsconfig: string;
+}
+
+/** The path of `name` in the build's config folder. It throws when the file is missing, so neither the
+ *  bundle nor a check falls back to a default and reports what the build would not have. */
+export function requireConfig(configDir: string, name: 'vite.config.ts' | 'tsconfig.json'): string {
+  const path = join(configDir, name);
+  if (!existsSync(path)) throw new Error(`the build's config folder ${configDir} holds no ${name}`);
+  return path;
+}
+
+/** An `AppTree` whose config folder is `configDir`, the image's `/app-config` or a copy of it. */
+export function appTree(root: string, configDir: string): AppTree {
+  return { root, tsconfig: requireConfig(configDir, 'tsconfig.json') };
+}
+
+/**
+ * Whether the build compiles this component as Vapor, as `@vitejs/plugin-vue`'s `isVaporMode` decides
+ * with `features.vapor` on: a `<script vapor>` opts in, a `<script setup>` component and a
+ * template-only one are forced, and a `.vue` holding only a plain `<script>` cannot be, which the
+ * source check refuses.
+ */
+function compilesAsVapor(descriptor: { vapor?: boolean; scriptSetup: unknown; script: unknown }): boolean {
+  return !!descriptor.vapor || !!descriptor.scriptSetup || !descriptor.script;
+}
 
 const disk: DiskReader = {
   fileExists: (p) => { try { return statSync(p).isFile(); } catch { return false; } },
@@ -63,7 +102,7 @@ export function ontologyTypesDts(ontology: string | undefined, platform?: string
 }
 
 /**
- * Check one SFC of the app rooted at `appRoot` (`/workspace` in the build box), both passes,
+ * Check one SFC of the app in `app`, both passes,
  * returning raw diagnostic lines that name `relPath`. Never throws: pass-1 parse/compile
  * errors become findings too, so the job's report shape is uniform whatever broke.
  * `templateCode` is the compiled template, for a test of the bindings threading. `ontologySource`
@@ -72,7 +111,7 @@ export function ontologyTypesDts(ontology: string | undefined, platform?: string
  * hold.
  */
 export function checkVueSfc(
-  appRoot: string, relPath: string, source: string, ontologySource?: string, platformSource?: string,
+  app: AppTree, relPath: string, source: string, ontologySource?: string, platformSource?: string,
 ): { findings: string[]; templateCode?: string } {
   const findings: string[] = [];
 
@@ -82,10 +121,11 @@ export function checkVueSfc(
     for (const e of errors) findings.push(`${relPath}: ${e instanceof Error ? e.message : String(e)}`);
     return { findings }; // no descriptor to build pass 2 on
   }
+  const vapor = compilesAsVapor(descriptor);
   let bindings: Record<string, unknown> | undefined;
   if (descriptor.script || descriptor.scriptSetup) {
     try {
-      const script = compileScript(descriptor, { id: 'check' });
+      const script = compileScript(descriptor, { id: 'check', vapor: vapor && !!descriptor.scriptSetup });
       bindings = script.bindings;
     } catch (e) {
       findings.push(`${relPath}: ${e instanceof Error ? e.message : String(e)}`);
@@ -98,6 +138,7 @@ export function checkVueSfc(
       source: descriptor.template.content,
       filename: relPath,
       id: 'check',
+      vapor,
       // Thread the <script setup> bindings so the template resolves setup-scope
       // refs to `$setup.x` (NOT `_ctx.x`) — without this a <script setup>
       // component renders blank (sfc-compile-needs-bindingmetadata).
@@ -112,9 +153,9 @@ export function checkVueSfc(
   if (block?.content) {
     // Pad the block down to where it sits, so a finding's line is its line in the `.vue`.
     const setup = '\n'.repeat(block.loc.start.line - 1) + block.content;
-    const checked = join(appRoot, `${relPath}.check.ts`);
-    const vueModule = join(appRoot, VUE_MODULE_PATH);
-    const result = checkInApp(appRoot, { [checked]: setup, [vueModule]: VUE_MODULE_DTS }, [checked, vueModule], [checked], ontologySource, platformSource);
+    const checked = join(app.root, `${relPath}.check.ts`);
+    const vueModule = join(app.root, VUE_MODULE_PATH);
+    const result = checkInApp(app, { [checked]: setup, [vueModule]: VUE_MODULE_DTS }, [checked, vueModule], [checked], ontologySource, platformSource);
     // Findings carry the REAL path: the engine prints the checked file's path without its
     // leading slash, and the `.check.ts` suffix is ours.
     const printed = checked.replace(/^\//, '');
@@ -124,19 +165,18 @@ export function checkVueSfc(
 }
 
 /**
- * The program both checks run in: the app's `tsconfig.json` and its files on disk, with `files` laid
+ * The program both checks run in: the build's `tsconfig.json` and the app's files on disk, with `files` laid
  * over them, and the client's `LumenizeOntology` filled in from the ontology folder's types. Only
  * `reportFor` is reported: the client's type graph reaches Mesh's server files, which need Workers
  * types a browser app does not load, so the rest of the program is never clean.
  */
 function checkInApp(
-  appRoot: string, files: Record<string, string>, rootNames: string[], reportFor: string[],
+  app: AppTree, files: Record<string, string>, rootNames: string[], reportFor: string[],
   ontologySource?: string, platformSource?: string,
 ): CheckResult {
-  const tsconfig = join(appRoot, 'tsconfig.json');
-  const ontologyPath = join(appRoot, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE);
-  const platformPath = join(appRoot, ONTOLOGY_PATH, PLATFORM_TYPES_FILE);
-  const ontologyTypes = join(appRoot, 'src/__ontology-types.check.d.ts');
+  const ontologyPath = join(app.root, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE);
+  const platformPath = join(app.root, ONTOLOGY_PATH, PLATFORM_TYPES_FILE);
+  const ontologyTypes = join(app.root, 'src/__ontology-types.check.d.ts');
   const typesDts = ontologyTypesDts(ontologySource ?? disk.readFile(ontologyPath), platformSource ?? disk.readFile(platformPath));
   return checkTypeScript({
     files: {
@@ -147,7 +187,7 @@ function checkInApp(
     },
     rootNames: [...rootNames, ...(typesDts !== undefined ? [ontologyTypes] : [])],
     disk,
-    ...(existsSync(tsconfig) ? { tsconfigPath: tsconfig } : {}),
+    tsconfigPath: app.tsconfig,
     reportFor,
   });
 }
@@ -160,10 +200,10 @@ function checkInApp(
  * `import type { NewOntologyVersionContext } from '@lumenize/resources/client'`, which resolves
  * against the packages installed beside the app.
  */
-export function checkOntologyTs(appRoot: string, relPaths: string[]): string[] {
-  const roots = relPaths.map((relPath) => join(appRoot, relPath));
-  const vueModule = join(appRoot, VUE_MODULE_PATH);
-  const result = checkInApp(appRoot, { [vueModule]: VUE_MODULE_DTS }, [...roots, vueModule], roots);
+export function checkOntologyTs(app: AppTree, relPaths: string[]): string[] {
+  const roots = relPaths.map((relPath) => join(app.root, relPath));
+  const vueModule = join(app.root, VUE_MODULE_PATH);
+  const result = checkInApp(app, { [vueModule]: VUE_MODULE_DTS }, [...roots, vueModule], roots);
   // The engine prints a file's path without its leading slash; a finding names it as the app does.
   return result.findings.map((finding) => relPaths.reduce(
     (line, relPath, i) => line.split(roots[i]!.replace(/^\//, '')).join(relPath), finding,

@@ -125,8 +125,8 @@ export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-compi
 /**
  * Where the `.dev` Star's current row lives: this Galaxy's own storage, copied there when a build
  * lands. Never the mount — the job writes its row at {@link ROW_PATH} after `vite build` has run
- * the Workspace's own `vite.config.ts`, which could have written a file there, and nothing a build
- * runs can write this key. One row, replaced by each landing: during development a version
+ * the Workspace's own code, a root `postcss.config.*` or a Tailwind `@plugin` or `@config` module,
+ * which could have written a file there, and nothing a build runs can write this key. One row, replaced by each landing: during development a version
  * nothing runs is never read again.
  */
 const DEV_ONTOLOGY_ROW_KEY = 'galaxy:devOntologyRow';
@@ -1138,8 +1138,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         return { preview: { refreshed: false, why: 'the compiled ontology row could not be read — build again' } };
       }
     }
-    // The file list comes from a box that runs the app's own `vite.config.ts`, so a path that
-    // leaves `dist/` is refused before anything is copied.
+    // The file list comes from a box that runs the Workspace's own code in its build, a root
+    // `postcss.config.*` or a Tailwind `@plugin` or `@config` module, so a path that leaves `dist/`
+    // is refused before anything is copied.
     const files = report.bundle.files ?? ['index.html'];
     if (files.some((f) => f.startsWith('/') || f.split('/').includes('..'))) {
       log.warn('refused: the build reported a file outside dist/', { instanceName });

@@ -155,8 +155,8 @@ async function finishReset(
     });
     await thread.ready;
     assert.deepEqual(thread.resourceIds, [], `${app.galaxy}'s thread still holds posts after its reset`);
-    const pkg = await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().readSource('package.json'));
-    assert.ok(typeof pkg === 'string' && pkg.length > 0, `${app.galaxy} holds no scaffold after its reset`);
+    const seed = await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().readSource('index.html'));
+    assert.ok(typeof seed === 'string' && seed.length > 0, `${app.galaxy} holds no scaffold after its reset`);
     const markerKept = await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().readSource(RESET_MARKER))
       .then(() => true, () => false);
     assert.equal(markerKept, false, `${app.galaxy} still holds the file written before its reset, so the reset did not run`);

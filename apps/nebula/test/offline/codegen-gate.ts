@@ -28,11 +28,15 @@
 import { fileURLToPath } from 'node:url';
 import { compileOntologyVersion } from '../../src/ontology-compile';
 import { PLATFORM_TYPES_DTS } from '../../src/platform-types';
-import { checkVueSfc } from '../../container/compiler/sfc-check';
+import { appTree, checkVueSfc } from '../../container/compiler/sfc-check';
 
 /** The scaffold app every Galaxy is seeded with, checked here as the build box checks
- *  `/workspace`. */
+ *  `/workspace`. It is also the build's config folder, since the image bakes its
+ *  `vite.config.ts` and `tsconfig.json` from here (`container/Dockerfile`). */
 export const SCAFFOLD_APP = fileURLToPath(new URL('../../container/app', import.meta.url));
+
+/** The scaffold app as the checks read it, its config folder being the scaffold itself. */
+export const SCAFFOLD_TREE = appTree(SCAFFOLD_APP, SCAFFOLD_APP);
 
 /** Uniform Rung-1 result. `errorTail` (bounded + sanitized) is present iff `!ok`. */
 export interface GateResult {
@@ -78,7 +82,7 @@ function normalizeRelPath(path: string): string {
 export function compileVueSfc(content: string, relPath = 'src/App.vue'): GateResult & { templateCode?: string } {
   // The scaffold in the repo is no Workspace, so it holds no `src/ontology/_platform.d.ts`: the platform's
   // declarations are handed in, as the Galaxy writes them into a Workspace before a build.
-  const { findings, templateCode } = checkVueSfc(SCAFFOLD_APP, relPath, content, undefined, PLATFORM_TYPES_DTS);
+  const { findings, templateCode } = checkVueSfc(SCAFFOLD_TREE, relPath, content, undefined, PLATFORM_TYPES_DTS);
   return findings.length === 0
     ? { ok: true, templateCode }
     : { ok: false, errorTail: sanitizeErrorTail(findings.join('\n')), templateCode };

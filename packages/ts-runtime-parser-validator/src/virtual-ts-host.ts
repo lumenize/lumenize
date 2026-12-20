@@ -117,8 +117,9 @@ export interface CheckResult {
  * realistic browser script bodies (`document`, `window`, `console`) don't produce spurious
  * unresolved-global errors. With a `disk`, imports `files` lacks are read from it, and
  * `tsconfigPath` names the `tsconfig.json` (read through `disk`, its `extends` included)
- * whose compiler options replace those defaults: the build box's SFC check reads an app's
- * own config, its own `src/` and the packages installed beside it, with the checked
+ * whose compiler options replace those defaults: the build box's SFC check reads the
+ * `tsconfig.json` its image bakes beside the build's `vite.config.ts`, the app's own `src/` and
+ * the packages installed beside it, with the checked
  * `<script setup>` added to `files`. `reportFor` then limits the result to the files the
  * caller is checking, since the rest of the program is code nobody asked to have checked.
  */

@@ -27,8 +27,13 @@
  * the client's headers, or `/auth/*` dispatched by path on every host.*
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Galaxy } from '@lumenize/nebula';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
@@ -62,6 +67,43 @@ function assertCycleReport(tag: string, report: BuildReport): void {
   // (`refreshed: false` with a did-not-arrive `why` after a clean bundle is the local
   // materialize-mode pull miss), which the 404 at the end of the run cannot say alone.
   console.log(`[build-box] ${tag}: preview=${JSON.stringify(report.preview)}`);
+}
+
+/**
+ * A `vite.config.ts` that builds the seed as an ordinary Vue app, written into the Workspace: the
+ * image's own config with Vapor off and the icons compiled the ordinary way.
+ */
+const WORKSPACE_VDOM_CONFIG = (() => {
+  let config = readFileSync(fileURLToPath(new URL('../../container/app/vite.config.ts', import.meta.url)), 'utf8');
+  for (const [from, to] of [['vue({ features: { vapor: true } })', 'vue()'], ['compiler: "vue-vapor"', 'compiler: "vue3"']] as const) {
+    assert.equal(config.split(from).length, 2, `the image's vite.config.ts holds ${from} once`);
+    config = config.replace(from, to);
+  }
+  return config;
+})();
+
+const CHECK_VAPOR_DIST = fileURLToPath(new URL('../../scripts/check-vapor-dist.mjs', import.meta.url));
+
+/**
+ * Fetch every file the build reported from the `.dev` host into a temporary folder, and run
+ * `check-vapor-dist.mjs` on it, so the check reads what the page is served, not the mount.
+ */
+async function assertServedDistIsVapor(tag: string, starPage: string, report: BuildReport): Promise<void> {
+  const files = report.bundle.files ?? [];
+  assert.ok(files.some((f) => f.endsWith('.js')), `${tag}: the report should list the bundle's scripts, got ${JSON.stringify(files)}`);
+  const dir = mkdtempSync(join(tmpdir(), 'build-box-dist-'));
+  try {
+    await Promise.all(files.map(async (f) => {
+      const res = await fetch(`${starPage}/${f}`);
+      assert.equal(res.status, 200, `${tag}: ${f} should serve from the .dev host, got ${res.status}`);
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), Buffer.from(await res.arrayBuffer()));
+    }));
+    const check = spawnSync(process.execPath, [CHECK_VAPOR_DIST, dir], { encoding: 'utf8' });
+    assert.equal(check.status, 0, `${tag}: the served dist ships the virtual-DOM renderer:\n${check.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export async function run(stack: DevStack): Promise<void> {
@@ -205,6 +247,34 @@ export async function run(stack: DevStack): Promise<void> {
     const onPlatform = await fetch(`${stack.baseUrl}/auth/claim-universe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.notEqual(onPlatform.status, 404, 'the same POST on the platform host must reach the claim route');
     await onPlatform.text();
+
+    // ── The served app is pure Vapor, from the config the image owns ──────────────────────────
+    // The seed's dist, as served. *Reds if the image's config compiles without Vapor.*
+    await assertServedDistIsVapor('the seed', starPage, o2);
+    // A Workspace `vite.config.ts` that calls `vue()` with no Vapor, and a Workspace `tsconfig.json`
+    // that declares no `~icons/*`: the build reads neither, so the seed's `~icons/lucide/house`
+    // import type-checks clean and the dist stays Vapor. *Reds if the job builds with the
+    // Workspace's config, or the type check reads the Workspace's tsconfig.*
+    const write = (path: string, content: string) =>
+      client.lmz.callAsync('GALAXY', SCOPE, client.ctn<Galaxy>().writeSource(path, content));
+    // The image's own config with Vapor off and the icons compiled the ordinary way, so a build
+    // that read it would succeed and ship the renderer.
+    await write('vite.config.ts', WORKSPACE_VDOM_CONFIG);
+    await write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, types: ['vite/client'] } }, null, 2) + '\n');
+    const own = await buildNow();
+    assertCycleReport('with the Workspace\'s own config', own);
+    assert.deepEqual(own.typeCheck.findings, [],
+      `the seed's icon import must type-check under the image's tsconfig: ${JSON.stringify(own.typeCheck.findings).slice(0, 400)}`);
+    assert.equal(own.preview.refreshed, true, `the build with a Workspace config should land: ${own.preview.why}`);
+    await assertServedDistIsVapor('with the Workspace\'s own config', starPage, own);
+    // An icon that does not exist fails the bundle, and its tail names the import.
+    // *Reds if a misspelt icon builds, or the tail does not say which import.*
+    await write('src/App.vue', '<script setup lang="ts">\nimport Hosue from "~icons/lucide/hosue";\n</script>\n<template><Hosue /></template>\n');
+    const misspelt = await buildNow();
+    assert.ok(!bundleOk(misspelt), `a misspelt icon must fail the bundle, got ${JSON.stringify(misspelt.bundle).slice(0, 300)}`);
+    // unplugin-icons names the icon by its collection and name: "Icon `lucide/hosue` not found".
+    assert.ok(bundleTail(misspelt).includes('lucide/hosue'),
+      `the bundle's tail must name the import: ${bundleTail(misspelt).slice(0, 600)}`);
 
     // ── A broken source fails the BUNDLE step (their code — never the container step),
     //    preview says why it did not refresh, and the last landed build serves throughout ──

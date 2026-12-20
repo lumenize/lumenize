@@ -2,7 +2,7 @@
 // Seed App.vue — a standalone boot placeholder so the first build serves a shell
 // BEFORE any codegen turn. The loop's first write_file OVERWRITES this with the
 // generated app.
-import { House } from 'lucide-vue-next';
+import House from '~icons/lucide/house';
 </script>
 
 <template>

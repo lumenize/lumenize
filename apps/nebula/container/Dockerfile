@@ -91,6 +91,13 @@ WORKDIR /
 COPY apps/nebula/container/app/package.json apps/nebula/container/app/package-lock.json* /
 RUN npm install && npm cache clean --force
 
+# The build's own config, which the image owns and no Workspace holds: the job runs
+# `vite build --config /app-config/vite.config.ts` with the Workspace as vite's root, and its
+# type check reads /app-config/tsconfig.json. The folder has no node_modules of its own, so a
+# bare import in either file resolves straight to the app's baked tree at /node_modules, never
+# to /build's compiler toolchain.
+COPY apps/nebula/container/app/vite.config.ts apps/nebula/container/app/tsconfig.json /app-config/
+
 # ── Vendor the private @lumenize frontend graph ─────────────────────────────────────
 # The generated app's `src/nebula.ts` imports `@lumenize/resources/frontend` — a private
 # workspace package, not on npm (its own header documents this vendoring) — so the
