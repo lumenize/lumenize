@@ -318,11 +318,11 @@ const sidebars: SidebarsConfig = {
       label: 'Nebula',
       items: [
         'nebula/nebula-client',
-        'nebula/using-vue',
         'nebula/ontology',
         'nebula/resources',
         'nebula/access-control',
         'nebula/coding-your-ui',
+        'nebula/vapor',
         'nebula/api-reference',
         'nebula/auth-flows',
       ],

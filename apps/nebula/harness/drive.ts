@@ -69,6 +69,7 @@ import * as galaxyBuildsItsTree from './scenarios/galaxy-builds-its-tree';
 import * as collaboratorReachesNoTenantStar from './scenarios/collaborator-reaches-no-tenant-star';
 import * as devStarFollowsTheBuild from './scenarios/dev-star-follows-the-build';
 import * as buildBox from './scenarios/build-box';
+import * as refusalReachesTheModel from './scenarios/refusal-reaches-the-model';
 import * as fourPartyChat from './scenarios/four-party-chat';
 import * as waitingPostsAnswered from './scenarios/waiting-posts-answered';
 import * as postEditedMidTurn from './scenarios/post-edited-mid-turn';
@@ -231,6 +232,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'collaborator-reaches-no-tenant-star': collaboratorReachesNoTenantStar,  // a collaborator's two memberships reach nothing in a tenant's Star, from .dev's host, the app's page or the Star's own (no Docker)
   'dev-star-follows-the-build': devStarFollowsTheBuild, // the `.dev` Star runs the last landed build's row; a tenant installs nothing; Wipe reports a refusal
   'build-box': buildBox,                   // ephemeral build drive: per-step BuildReport, sequential + overlap + failed-bundle + serve readback (Docker)
+  'refusal-reaches-the-model': refusalReachesTheModel, // a seeded v-memo is refused whole with its vapor.md pointer, then the real model's turn: each refused build stores its refusals (Docker)
   'four-party-chat': fourPartyChat,        // HEADLINE — owner + coach + invited collaborator + Nebula, one thread, attributed (no Docker)
   'waiting-posts-answered': waitingPostsAnswered, // two people post during one turn; each post is worked under its own poster's recorded claims (no Docker)
   'post-edited-mid-turn': postEditedMidTurn, // a post edited while its turn runs is not acted on and not marked answered (no Docker)

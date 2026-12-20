@@ -27,6 +27,7 @@ import { waitForEmail } from '@lumenize/email-test/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, superuserEmail, treeOf } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
+import { waitForReply } from '../lib/replies';
 import {
   refreshAccessToken, acceptMembership, refreshTokenForScope, setCookieHeaders, consumeLink,
 } from '../../test/lib/email-login';
@@ -51,20 +52,6 @@ const REPLY_TIMEOUT_MS = 240_000;
 const chatQuery = {
   typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
 };
-
-async function waitForReply(driver: Driver, sub: { resourceIds: string[] | undefined }, repliedTo: string): Promise<Snapshot> {
-  const deadline = Date.now() + REPLY_TIMEOUT_MS;
-  for (;;) {
-    for (const id of sub.resourceIds ?? []) {
-      const snap = await driver.client.resources.read('Message', id) as Snapshot | null;
-      if (snap && deriveKind(snap.meta.recordedClaims) === 'agent'
-        && (snap.value as { replyTo?: string }).replyTo === repliedTo) return snap;
-    }
-    assert.ok(Date.now() < deadline,
-      `no agent reply to ${repliedTo} within ${REPLY_TIMEOUT_MS / 1000}s — the triggered turn is silent server-side, so this deadline is the loud form of a broken trigger/transport`);
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-}
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -153,16 +140,16 @@ export async function run(stack: DevStack): Promise<void> {
     // follows it, so this scenario waits out each turn and every reply is to the post just
     // sent (`waiting-posts-answered` drives posts that overlap).
     const ownerMsg = await owner.client.postUserMessage('Welcome to the build thread. Do not change any code yet.');
-    await waitForReply(owner, ownerSub, ownerMsg);
+    await waitForReply(owner, ownerSub, ownerMsg, REPLY_TIMEOUT_MS);
     const coachMsg = await coach.client.postUserMessage('Coach here — looks good so far. No code changes needed.');
-    await waitForReply(coach, coachSub, coachMsg);
+    await waitForReply(coach, coachSub, coachMsg, REPLY_TIMEOUT_MS);
     const austenMsg = await austen.client.postUserMessage(
       'What does this app do so far? Answer briefly - do not change any code.',
     );
 
     // The agent replies — triggered by the NON-ADMIN collaborator's write-granted commit — and
     // posts as itself: the reply's subject is the agent, whoever's post it answers.
-    const reply = await waitForReply(owner, ownerSub, austenMsg);
+    const reply = await waitForReply(owner, ownerSub, austenMsg, REPLY_TIMEOUT_MS);
     assert.equal(reply.meta.recordedClaims.sub, NEBULA_SUB,
       'the agent posts as itself: the reply\'s subject is the agent, never the person it answers');
     // EXPLORATORY limb (e) of the guidance file tree — REPORTED, never gated: in a four-party

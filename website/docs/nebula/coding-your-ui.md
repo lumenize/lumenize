@@ -28,7 +28,7 @@ Resources reside in the cloud. The UI in your user's web browser must access and
 
 1. **`NebulaClient`** — the WebSocket connection between your browser and the back end as well as authentication flows.
 2. **The store** — a Vue-reactive Proxy that your `v-*` directives bind to. Reads under `store.resources.*` auto-subscribe to the resources they touch; writes flow through optimistic apply + debounced server submission. The whole reactive UI surface lives here.
-3. **Vue 3** — `.vue` files with `<script setup lang="ts">`, `<template>`, and optional `<style scoped>`. Studio compiles them to render-function modules on every save (to a nearby dev server during development iteration; to your Galaxy when you are ready to deploy it to production). 
+3. **Vue 3** — `.vue` files with `<script setup lang="ts">`, `<template>`, and optional `<style scoped>`. Studio compiles each one as a Vue Vapor component, with no virtual DOM, every time it builds the app. A few Vue features have no Vapor form: [Vue Vapor](./vapor.md) lists them and what to write instead.
 
 Studio auto-populates the bootstrap (a `nebula.ts` that calls `createNebulaClient()`, top-level-awaits the factory's `ready` promise, and exports `{ client, store, ready }`, plus a Vue entrypoint and an `index.html` shell). Because the bootstrap awaits `ready`, the app mounts only after the first connection completes — see [Current user](#current-user-clientclaims) for what that guarantees. Your `.vue` components import `{ store, client } from './nebula'` and define the UI. The full `createNebulaClient` config is at [API reference § createNebulaClient](./api-reference.md#createnebulaclient).
 
