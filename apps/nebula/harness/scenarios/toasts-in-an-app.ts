@@ -16,6 +16,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import type { Galaxy } from '@lumenize/nebula';
+import { problemsOf } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
@@ -284,7 +285,7 @@ export async function run(stack: DevStack): Promise<void> {
     for (const [path, content] of Object.entries(files)) await write(path, content);
     const report = await build();
     assert.ok(report.bundle.ran && report.bundle.ok && report.preview.refreshed,
-      `the build should bundle and land: ${JSON.stringify({ preview: report.preview, findings: report.typeCheck.findings, bundle: report.bundle }).slice(0, 800)}`);
+      `the build should bundle and land: ${JSON.stringify({ preview: report.preview, problems: problemsOf(report), bundle: report.bundle }).slice(0, 800)}`);
   };
   const pages: Page[] = [];
   /** The `.dev` page at `query` in the owner's browser, with every console line it logs. */
@@ -318,8 +319,9 @@ export async function run(stack: DevStack): Promise<void> {
       await write('src/App.vue', appReadingError('script'));
       const report = await build();
       assert.ok(report.typeCheck.ran, `the type check did not run: ${JSON.stringify(report).slice(0, 400)}`);
-      const finding = report.typeCheck.findings.find((f) => f.includes('src/App.vue') && f.includes("Property 'error' does not exist"));
-      assert.ok(finding, `no finding names src/App.vue and Property 'error' does not exist: ${JSON.stringify(report.typeCheck.findings).slice(0, 600)}`);
+      const { findings } = problemsOf(report);
+      const finding = findings.find((f) => f.includes('src/App.vue') && f.includes("Property 'error' does not exist"));
+      assert.ok(finding, `no finding names src/App.vue and Property 'error' does not exist: ${JSON.stringify(findings).slice(0, 600)}`);
       assert.match(finding, /App\.vue[:(]\s*4\b/, `the finding names line 4, the read: ${finding}`);
       assert.equal(report.preview.refreshed, false, `the build should be held back from .dev: ${JSON.stringify(report.preview)}`);
     });
@@ -329,8 +331,9 @@ export async function run(stack: DevStack): Promise<void> {
     await limb('an App.vue that reads .error in its template: what the build reports', async () => {
       await write('src/App.vue', appReadingError('template'));
       const report = await build();
-      console.log(`[toasts-in-an-app] template read: ${report.typeCheck.findings.length} finding(s) ` +
-        `${JSON.stringify(report.typeCheck.findings).slice(0, 400)}; preview ${JSON.stringify(report.preview)}`);
+      const { findings } = problemsOf(report);
+      console.log(`[toasts-in-an-app] template read: ${findings.length} finding(s) ` +
+        `${JSON.stringify(findings).slice(0, 400)}; preview ${JSON.stringify(report.preview)}`);
       assert.ok(report.typeCheck.ran, 'the type check did not run');
     });
 

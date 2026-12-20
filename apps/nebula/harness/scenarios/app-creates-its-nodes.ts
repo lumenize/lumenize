@@ -36,6 +36,8 @@
  * `packages/resources/test/ontology-hook.test.ts` holds the run's properties a running stack
  * cannot arrange, such as a hook run in-process beside the facet.
  */
+import { buildIsClean } from '../../src/build-report';
+import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { OrgNodes } from '@lumenize/resources';
@@ -86,11 +88,6 @@ ${body}
 `;
 
 type Page = ReturnType<typeof createNebulaClient>;
-type BuildReportLike = {
-  ontology: { ok?: boolean; tail?: string };
-  typeCheck: { findings: string[] };
-  bundle: { ok?: boolean; tail?: string };
-};
 
 async function until(ms: number, holds: () => boolean): Promise<boolean> {
   const deadline = Date.now() + ms;
@@ -145,8 +142,8 @@ export async function run(stack: DevStack): Promise<void> {
     /** Write `index.ts`, build, and return the version the `.dev` page is then served with. */
     const build = async (index: string): Promise<string> => {
       await galaxyCall(owner.client.ctn<Galaxy>().writeSource('src/ontology/index.ts', index));
-      const report = await galaxyCall<BuildReportLike>(owner.client.ctn<Galaxy>().buildNow(), BUILD_TIMEOUT_MS);
-      assert.ok(report.ontology.ok && report.bundle.ok && report.typeCheck.findings.length === 0,
+      const report = await galaxyCall<BuildReport>(owner.client.ctn<Galaxy>().buildNow(), BUILD_TIMEOUT_MS);
+      assert.ok(report.ontology.ran && report.ontology.ok && buildIsClean(report),
         `the build should compile, bundle and check clean: ${JSON.stringify(report).slice(0, 600)}`);
       const version = await servedOntologyVersion(stack, dev);
       assert.ok(version && !versions.includes(version), `the build landed no new version: ${version}`);

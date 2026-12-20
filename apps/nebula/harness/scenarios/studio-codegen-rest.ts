@@ -34,6 +34,8 @@
  * OPTIONAL and unset by default — see `#callModelRest`'s JSDoc for why that default is a
  * decision rather than an omission.
  */
+import { problemsOfRecord } from '../../src/build-report';
+import type { BuildRecord } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { DEFAULT_CHAT_ID, StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { Snapshot } from '@lumenize/resources/client';
@@ -142,11 +144,12 @@ export async function run(stack: DevStack): Promise<void> {
     // per-round cost bookkeeping (rounds; build tool calls = container cycles; the
     // build-granularity check record). Never gated: a threshold invented before anyone
     // has felt loop latency is a number to argue with, not evidence.
-    const cg = (agent.value as { codegen?: { rounds?: number; build?: { checked: string[]; findings: string[] } } }).codegen;
+    const cg = (agent.value as { codegen?: { rounds?: number; build?: { checked: string[] } & BuildRecord } }).codegen;
+    const problems = problemsOfRecord(cg?.build);
     if (cg) {
       const buildCalls = (await turnCallsOf(driver.client, agentId)).filter((t) => t.name === 'build').length;
       console.error(`[studio-codegen-rest] rounds=${cg.rounds} buildCycles=${buildCalls} ` +
-        `checked=${JSON.stringify(cg.build?.checked ?? [])} findings=${(cg.build?.findings ?? []).length}`);
+        `checked=${JSON.stringify(cg.build?.checked ?? [])} findings=${problems.findings.length} refusals=${problems.refusals.length}`);
     }
   } finally {
     driver.dispose();

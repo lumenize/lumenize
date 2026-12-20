@@ -42,7 +42,7 @@
  * reads fluently).
  */
 import { spawnSync } from 'node:child_process';
-import { chownSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { chownSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileOntologyVersion } from '../../src/ontology-compile';
@@ -52,24 +52,37 @@ import { readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { createHash } from 'node:crypto';
 import {
   ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY,
-  SKIPPED_FOR_SOURCE_CHECK,
+  SKIPPED_FOR_SOURCE_CHECK, boundRefusals,
 } from '../../src/build-report';
-import type { JobReport, Refusal } from '../../src/build-report';
+import type { JobReport } from '../../src/build-report';
 import { appTree, checkOntologyTs, checkVueSfc, requireConfig } from './sfc-check';
-import { checkVaporTree, formatRefusal, VAPOR_DOC, VAPOR_DOC_SECTIONS, vdomInBundle } from './vapor-check';
-import type { VaporRefusalKind } from './vapor-check';
+import { checkVaporTree, refusalLine, vdomInBundle } from './vapor-check';
 import { findRenderer } from './render-check';
 import { bundleOntologyIndex } from './ontology-bundle';
 
 const MAX_TAIL = 4000;
 
 /**
- * One refusal as the report carries it: its kind in brackets, then the check's own text, with the
- * section of the Vapor page its *Why* points to. Typed by the report's {@link Refusal}, so the
- * check's `VaporRefusal` has to stay assignable to it.
+ * The chunks this build wrote, read from the manifest `--manifest` has vite write, which is then
+ * removed so it is never served. The dist is not emptied first, so a chunk an earlier build wrote
+ * is still there, and a refused build's virtual-DOM chunk would refuse every build after it. A
+ * chunk's name carries its content's hash, so a chunk this build wrote is named in the manifest.
+ * `undefined`, so every chunk is read, when vite wrote none.
  */
-function refusalLine(r: Refusal & { kind: VaporRefusalKind }): string {
-  return `[${r.kind}] ${formatRefusal({ ...r, why: `${r.why} More: ${VAPOR_DOC} § ${VAPOR_DOC_SECTIONS[r.kind]}` })}`;
+function builtChunks(dist: string): Set<string> | undefined {
+  try {
+    const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8')) as Record<string, { file: string }>;
+    return new Set(Object.values(manifest).map((m) => m.file));
+  } catch {
+    return undefined;
+  } finally {
+    rmSync(join(dist, '.vite'), { recursive: true, force: true });
+  }
+}
+
+/** The check's refusals cut once, to the budget of one report (`boundRefusals`). */
+function boundedCheck(sourceCheck: NonNullable<JobReport['sourceCheck']>): NonNullable<JobReport['sourceCheck']> {
+  return sourceCheck.ran ? { ran: true, refusals: boundRefusals(sourceCheck.refusals) } : sourceCheck;
 }
 
 /** The LAST `n` chars — build/exec output is bounded from the tail, where the error is. */
@@ -193,16 +206,15 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
   if (ontology.ran && ontology.ok === false) {
     // The one gate (header).
     bundle = { ran: false, why: SKIPPED_FOR_ONTOLOGY };
-    return { ontology, typeCheck, sourceCheck, bundle };
+    return { ontology, typeCheck, sourceCheck: boundedCheck(sourceCheck), bundle };
   }
   if (!sourceCheck.ran || sourceCheck.refusals.length > 0) {
     // A check that did not run refuses too: an unchecked build never bundles.
     const why = sourceCheck.ran ? SKIPPED_FOR_SOURCE_CHECK : sourceCheck.why;
     bundle = { ran: false, why };
     if (compiled) ontology = { ran: false, why };
-    return { ontology, typeCheck, sourceCheck, bundle };
+    return { ontology, typeCheck, sourceCheck: boundedCheck(sourceCheck), bundle };
   }
-  const refusals = sourceCheck.refusals;
   // ⚠️ `--emptyOutDir=false`, and it is load-bearing under local `wrangler dev`: with FUSE
   // absent, computerd materializes the workspace onto disk and pulls changes back after
   // the exec, and its pull LOSES vite's default empty-then-rewrite of an unchanged dist —
@@ -220,7 +232,8 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
   // path. Measured in experiments/container-snapshot-deps/RESULTS.md § *Findings*.
   try { chownSync('/', 0, 0); } catch { /* not root: swc's own error reaches the bundle tail */ }
   // `--config` names the image's copy, and vite's root stays the Workspace, its working directory.
-  const vite = spawnSync('vite', ['build', '--config', viteConfig, '--emptyOutDir=false'], {
+  // `--manifest` names the chunks this build wrote, which the renderer check reads alone (below).
+  const vite = spawnSync('vite', ['build', '--config', viteConfig, '--emptyOutDir=false', '--manifest'], {
     cwd: workspace,
     encoding: 'utf8',
     env: {
@@ -238,6 +251,7 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     // disk vite wrote, so it is the bytes the pull is expected to deliver.
     let indexSha256: string | undefined;
     try { indexSha256 = createHash('sha256').update(readFileSync(join(workspace, 'dist', 'index.html'))).digest('hex'); } catch { /* reported as absent */ }
+    const built = builtChunks(join(workspace, 'dist'));
     const files: string[] = [];
     const walk = (dir: string, rel: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -249,13 +263,13 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     bundle = { ran: true, ok: true, ...(indexSha256 ? { indexSha256 } : {}), files };
     // What the source check cannot see, such as `createApp` through a local module that
     // re-exports `vue`: the renderer in the bundle. A hit is a refusal of the same step.
-    for (const hit of findRenderer(join(workspace, 'dist'))) refusals.push(refusalLine(vdomInBundle(`dist/${hit.file}`, hit.markers)));
+    sourceCheck = { ran: true, refusals: findRenderer(join(workspace, 'dist'), built).map((hit) => refusalLine(vdomInBundle(`dist/${hit.file}`, hit.markers))) };
   } else {
     bundle = { ran: true, ok: false, tail: tail(`${mountDiag()}\n${vite.stderr ?? ''}\n${vite.stdout ?? ''}`) };
   }
 
   // ── 5. the row ──────────────────────────────────────────────────────────
-  if (compiled && refusals.length > 0) {
+  if (compiled && sourceCheck.ran && sourceCheck.refusals.length > 0) {
     ontology = { ran: false, why: SKIPPED_FOR_SOURCE_CHECK };
   } else if (compiled) {
     try {
@@ -268,5 +282,5 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     }
   }
 
-  return { ontology, typeCheck, sourceCheck, bundle };
+  return { ontology, typeCheck, sourceCheck: boundedCheck(sourceCheck), bundle };
 }

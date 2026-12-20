@@ -49,6 +49,7 @@
  *
  * `needsContainer = true` — the app is built in the build container.
  */
+import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { StudioClient } from '@lumenize/nebula/client';
@@ -124,7 +125,6 @@ const PERSONAS_MD = `# Personas
 From the me tab, invite each persona onto the deals node. Gerry gets write and Sally read.
 `;
 
-type BuildReportLike = { bundle: { indexSha256?: string }; preview: { refreshed: boolean; why: string } };
 type RunAnswer = { ok: boolean; value?: any; error?: string; noSession?: boolean };
 type FrameRead = { origin: string; sub?: string; actSub?: string; state?: string; admin?: boolean };
 
@@ -190,7 +190,7 @@ export async function run(stack: DevStack): Promise<void> {
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/index.ts', INDEX_TS));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/App.vue', APP_VUE));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('docs/personas.md', PERSONAS_MD));
-    const report = await galaxyCall<BuildReportLike>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
+    const report = await galaxyCall<BuildReport>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
     assert.ok(report.preview.refreshed && report.bundle.indexSha256, `the build should land: ${report.preview.why}`);
 
     // ── LIMB 1: the strip is the file's cast ──────────────────────────────────────────────────

@@ -10,7 +10,7 @@
  * A test Worker never deploys, so compiling here is licensed (`ontology-compile.ts`'s header).
  */
 import type { Workspace } from '@cloudflare/computer';
-import { ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY, wsPath } from '../../src/build-report';
+import { ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY, SKIPPED_FOR_SOURCE_CHECK, wsPath } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
 import { compileOntologyVersion } from '../../src/ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
@@ -39,6 +39,14 @@ export interface BuildFaults {
   holdMs?: number;
   /** The type check's findings, as the SFC check would report a real TS error. */
   findings?: string[];
+  /**
+   * The source check's refusals, each one string as the job's `refusalLine` makes it. As in the
+   * job, a refusal skips the bundle and the row, unless it is a `[vdom-in-bundle]` one, which the
+   * job finds after the bundle and so skips only the row.
+   */
+  refusals?: string[];
+  /** Report as an image older than the source check does: no `sourceCheck` at all. */
+  noSourceCheck?: boolean;
   /** More files the bundle writes under `dist/`, by relative path, as vite copies `public/`. */
   distFiles?: Record<string, string>;
   /** The row's `indexBundle` when the folder holds an `index.ts`, as the job's bundle of it would
@@ -75,7 +83,11 @@ export async function fakeBuildJob(
   faults: BuildFaults = {},
 ): Promise<BuildReport> {
   let ontology: BuildReport['ontology'] = { ran: false, why: 'no ontology change (host passed no version)' };
-  if (opts.ontology) {
+  const refusals = faults.refusals ?? [];
+  const sourceRefused = refusals.some((r) => !r.startsWith('[vdom-in-bundle]'));
+  if (opts.ontology && refusals.length > 0) {
+    ontology = { ran: false, why: SKIPPED_FOR_SOURCE_CHECK };
+  } else if (opts.ontology) {
     try {
       const folder = await readOntologyFolder(
         { list: (path) => fs.readdir(path), readFile: (path) => fs.readFile(path, 'utf8') },
@@ -104,6 +116,8 @@ export async function fakeBuildJob(
   let bundle: BuildReport['bundle'];
   if (ontology.ran && ontology.ok === false) {
     bundle = { ran: false, why: SKIPPED_FOR_ONTOLOGY };
+  } else if (sourceRefused) {
+    bundle = { ran: false, why: SKIPPED_FOR_SOURCE_CHECK };
   } else if (faults.failBundle) {
     bundle = { ran: true, ok: false, tail: 'injected bundle failure (test)' };
   } else {
@@ -124,7 +138,7 @@ export async function fakeBuildJob(
     container: { ran: true, ok: true },
     ontology,
     typeCheck,
-    sourceCheck: { ran: true, refusals: [] },
+    ...(faults.noSourceCheck ? {} : { sourceCheck: { ran: true as const, refusals } }),
     bundle,
     preview: { refreshed: false, why: 'not decided at the build layer' },
   };

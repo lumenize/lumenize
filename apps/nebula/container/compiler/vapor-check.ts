@@ -74,6 +74,16 @@ export function formatRefusal(r: VaporRefusal): string {
   return `${r.file}:${r.line}  ${r.found}\n  Write instead:  ${r.writeInstead}\n  Why: ${r.why}`;
 }
 
+/**
+ * The refusal as the build's report carries it, one string: its kind in brackets, then
+ * {@link formatRefusal}'s text, with *Why* ending in its section of {@link VAPOR_DOC}, as
+ * `More: .platform/docs/vapor.md § v-memo`. `npm run audit:vapor` prints {@link formatRefusal}'s
+ * text without the pointer.
+ */
+export function refusalLine(r: VaporRefusal): string {
+  return `[${r.kind}] ${formatRefusal({ ...r, why: `${r.why} More: ${VAPOR_DOC} § ${VAPOR_DOC_SECTIONS[r.kind]}` })}`;
+}
+
 /** The modules a Vue runtime export can be imported from. */
 const VUE_MODULES = new Set(['vue', '@vue/runtime-dom', '@vue/runtime-core', '@vue/runtime-vapor']);
 const isVueModule = (s: string) => VUE_MODULES.has(s) || s.startsWith('vue/');

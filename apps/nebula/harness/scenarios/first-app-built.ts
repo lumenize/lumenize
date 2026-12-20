@@ -60,6 +60,8 @@
  * Needs Docker (the build box) and a model lane — `WORKERS_AI_TOKEN` in `.dev.vars` selects the REST
  * transport, otherwise the `env.AI` binding under `wrangler dev` serves.
  */
+import { problemsOf } from '../../src/build-report';
+import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
@@ -110,7 +112,10 @@ const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'va
  *  attributing a red: a stop with no successful build is the model's; a refreshed preview
  *  beside a 404 is a dist that never arrived (`containers.md` § *There is NO source-push step*). A build
  *  the turn ended on that was held back landed nothing, which `heldBack` says. */
-async function latestAgentTurn(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<{ manifest: string; reply: string; heldBack: boolean }> {
+/** A turn as `latestAgentTurn` reads it back. */
+interface AgentTurn { manifest: string; reply: string; heldBack: boolean; refused: string[]; landed?: BuildReport }
+
+async function latestAgentTurn(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<AgentTurn> {
   const driver = await connectDriver(stack, { scope: galaxy, session });
   try {
     using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
@@ -120,17 +125,20 @@ async function latestAgentTurn(stack: DevStack, galaxy: string, session: { acces
       if (snap && deriveKind(snap.meta.recordedClaims) === 'agent') replies.push({ id: rid, at: String((snap.meta as { validFrom?: string }).validFrom ?? ''), v: snap.value as Record<string, unknown> });
     }
     const last = replies.sort((a, b) => a.at.localeCompare(b.at)).at(-1);
-    if (!last) return { manifest: 'no agent reply found', reply: '', heldBack: false };
+    if (!last) return { manifest: 'no agent reply found', reply: '', heldBack: false, refused: [] };
     const cg = last.v.codegen as { stop?: string; rounds?: number; appliedPaths?: string[] } | undefined;
     const builds = (await checkedTurnCallsOf(driver.client, last.id, () => treeOf(driver.client, 'STAR', `${galaxy}.dev`)))
       .filter((t) => t.name === 'build');
     const lastBuild = builds.at(-1);
-    const r = lastBuild?.result as { preview?: { refreshed?: boolean; why?: string }; typeCheck?: { findings?: unknown[] } } | undefined;
+    const r = lastBuild?.result as BuildReport | undefined;
+    // The landed build is the last one whose preview refreshed, which is not always the last built.
+    const landed = builds.map((b) => b.result as BuildReport | undefined).filter((b) => b?.preview?.refreshed === true).at(-1);
+    const refused = lastBuild && !lastBuild.error && r ? problemsOf(r).refusals : [];
     const reply = String(last.v.content ?? '');
     const manifest = `stop=${cg?.stop} rounds=${cg?.rounds} applied=${(cg?.appliedPaths ?? []).join(',') || '-'} builds=${builds.length}` +
       ` reply=${JSON.stringify(reply.slice(0, 200))}` +
-      (lastBuild ? (lastBuild.error ? ` lastBuild=error: ${lastBuild.error}` : ` lastBuild.preview=${JSON.stringify(r?.preview ?? null)} findings=${JSON.stringify(r?.typeCheck?.findings ?? null).slice(0, 1200)}`) : '');
-    return { manifest, reply, heldBack: !!lastBuild && !lastBuild.error && r?.preview?.refreshed === false };
+      (lastBuild ? (lastBuild.error ? ` lastBuild=error: ${lastBuild.error}` : ` lastBuild.preview=${JSON.stringify(r?.preview ?? null)} problems=${JSON.stringify(r ? problemsOf(r) : null).slice(0, 1200)}`) : '');
+    return { manifest, reply, heldBack: !!lastBuild && !lastBuild.error && r?.preview?.refreshed === false, refused, landed };
   } finally {
     driver.dispose();
   }
@@ -473,13 +481,24 @@ export async function run(stack: DevStack): Promise<void> {
     // then its reply must say so, and the build is previewed by hand before `.dev` is read.
     const owner = { accessToken: provisioned.accessToken, sub: provisioned.sub };
     // A manifest that cannot be read is printed, but a check of the turn's first build fails the run.
-    const turn = await latestAgentTurn(stack, galaxy, owner).catch((e: unknown) => {
+    const turn = await latestAgentTurn(stack, galaxy, owner).catch((e: unknown): AgentTurn => {
       if (e instanceof assert.AssertionError) throw e;
-      return { manifest: `manifest unavailable: ${e instanceof Error ? e.message : String(e)}`, reply: '', heldBack: false };
+      return { manifest: `manifest unavailable: ${e instanceof Error ? e.message : String(e)}`, reply: '', heldBack: false, refused: [] };
     });
     const manifest = turn.manifest;
     console.error(`  · the build turn's reply: ${manifest}`);
-    if (turn.heldBack) {
+    // The app was built as Vapor, whatever the model wrote: the landed build's source check ran
+    // and refused nothing. A job that skips the check reds this.
+    if (turn.landed) {
+      assert.ok(turn.landed.sourceCheck?.ran === true && problemsOf(turn.landed).refusals.length === 0,
+        `the landed build's source check must have run and refused nothing: ${JSON.stringify(turn.landed.sourceCheck).slice(0, 600)}`);
+    }
+    if (turn.refused.length > 0) {
+      // A refused build never lands, so it is not previewed by hand: the reply names the refusal.
+      assert.match(turn.reply, /The preview was not updated: the source check refused the last build/,
+        `a turn that ended on a refused build must say so in its reply: ${manifest}`);
+      console.error(`  · the turn ended on a refused build, and said so: ${turn.refused[0]!.split('\n')[0]}`);
+    } else if (turn.heldBack) {
       assert.match(turn.reply, /The preview was not updated: /,
         `a turn that ended on a held-back build must say so in its reply: ${manifest}`);
       const driver = await connectDriver(stack, { scope: galaxy, session: owner });

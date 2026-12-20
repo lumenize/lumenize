@@ -35,7 +35,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Galaxy } from '@lumenize/nebula';
-import { SKIPPED_FOR_SOURCE_CHECK } from '../../src/build-report';
+import { SKIPPED_FOR_SOURCE_CHECK, problemsOf, stepOk } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
@@ -53,14 +53,14 @@ let SCOPE: string;
 /** A container cold start + the build job fits well inside this; a hang reds the scenario. */
 const BUILD_CALL_TIMEOUT_MS = 240_000;
 
-const bundleOk = (r: BuildReport): boolean => r.bundle.ran && r.bundle.ok === true;
+const bundleOk = (r: BuildReport): boolean => stepOk(r.bundle);
 const bundleTail = (r: BuildReport): string =>
   r.bundle.ran && r.bundle.ok === false ? r.bundle.tail : '';
 
 function assertCycleReport(tag: string, report: BuildReport): void {
   // The JOB itself must have run — a container-step failure here is the wedge/infra
   // class the lifecycle limbs exist to catch.
-  assert.ok(report.container.ran && report.container.ok === true,
+  assert.ok(stepOk(report.container),
     `${tag}: the container step must be ok, got ${JSON.stringify(report.container).slice(0, 300)}`);
   assert.ok(bundleOk(report),
     `${tag}: expected a clean bundle, got ${JSON.stringify(report.bundle).slice(0, 400)}`);
@@ -113,9 +113,9 @@ export async function run(stack: DevStack): Promise<void> {
   console.log(`[build-box] scope: ${SCOPE}`); // durable state on a deployed target — printed so a later check can find it
   const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, connectTimeoutMs: 60_000 });
   const { client } = driver;
-  const buildNow = () =>
+  const buildNow = (opts?: { preview?: boolean }) =>
     client.lmz.callAsync(
-      'GALAXY', SCOPE, client.ctn<Galaxy>().buildNow(),
+      'GALAXY', SCOPE, client.ctn<Galaxy>().buildNow(opts),
       { timeoutMs: BUILD_CALL_TIMEOUT_MS },
     ) as Promise<BuildReport>;
 
@@ -137,8 +137,9 @@ export async function run(stack: DevStack): Promise<void> {
     // The seed builds clean, so its first build lands. A seed that grew a type finding would hold
     // back the first build of every scenario that builds it, which reads as a 404 wherever `.dev`
     // is read; here it reds by name.
-    assert.deepEqual(b1.typeCheck.findings, [],
-      `the seed's first build has type findings: ${JSON.stringify(b1.typeCheck.findings).slice(0, 400)}`);
+    const b1Problems = problemsOf(b1);
+    assert.deepEqual(b1Problems, { findings: [], refusals: [] },
+      `the seed's first build has type findings or refusals: ${JSON.stringify(b1Problems).slice(0, 400)}`);
     assert.equal(b1.preview.refreshed, true, `the seed's first build should land: ${b1.preview.why}`);
 
     // ── LIMB 2: a SECOND sequential cycle on the SAME Galaxy instance — catches the
@@ -264,8 +265,8 @@ export async function run(stack: DevStack): Promise<void> {
     await write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, types: ['vite/client'] } }, null, 2) + '\n');
     const own = await buildNow();
     assertCycleReport('with the Workspace\'s own config', own);
-    assert.deepEqual(own.typeCheck.findings, [],
-      `the seed's icon import must type-check under the image's tsconfig: ${JSON.stringify(own.typeCheck.findings).slice(0, 400)}`);
+    assert.deepEqual(problemsOf(own).findings, [],
+      `the seed's icon import must type-check under the image's tsconfig: ${JSON.stringify(problemsOf(own).findings).slice(0, 400)}`);
     assert.equal(own.preview.refreshed, true, `the build with a Workspace config should land: ${own.preview.why}`);
     await assertServedDistIsVapor('with the Workspace\'s own config', starPage, own);
     // An icon that does not exist fails the bundle, and its tail names the import.
@@ -291,12 +292,19 @@ export async function run(stack: DevStack): Promise<void> {
     await write('src/vue-reexport.ts', "export * from 'vue';\n");
     await write('src/main.ts', "import { createApp } from './vue-reexport';\nimport App from './App.vue';\n\ncreateApp(App).mount('#app');\n");
     await write('src/ontology/types.d.ts', `${seedTypes}\nexport interface ReexportProbe {\n  n: number;\n}\n`);
-    const reexport = await buildNow();
+    const servedBefore = await (await fetch(`${starPage}/`)).text();
+    // `preview: true` too, since a refusal is not the model's to wave through.
+    const reexport = await buildNow({ preview: true });
     assert.ok(bundleOk(reexport), `the re-export build must bundle, since the source check refuses neither file: ${JSON.stringify(reexport.sourceCheck).slice(0, 600)} ${bundleTail(reexport).slice(0, 400)}`);
-    const vdom = reexport.sourceCheck.ran ? reexport.sourceCheck.refusals : [];
+    const vdom = problemsOf(reexport).refusals;
     assert.ok(vdom.length > 0 && vdom.every((r) => /^\[vdom-in-bundle\] dist\/\S+\.js:1  \S/.test(r)),
       `the report must hold a vdom-in-bundle refusal naming each chunk, and nothing else: ${JSON.stringify(reexport.sourceCheck).slice(0, 800)}`);
     assert.deepEqual(reexport.ontology, { ran: false, why: SKIPPED_FOR_SOURCE_CHECK }, 'the refused build must write no ontology row');
+    // *Reds if the landing reads the refusal after `preview`, or not at all.*
+    assert.equal(reexport.preview.refreshed, false, `a refused build must land nothing, whatever preview says: ${JSON.stringify(reexport.preview)}`);
+    assert.ok(reexport.preview.why.startsWith('refused by the source check ([vdom-in-bundle] dist/'),
+      `the preview must say the refusal held it: ${reexport.preview.why}`);
+    assert.equal(await (await fetch(`${starPage}/`)).text(), servedBefore, '.dev must still serve the build before the refused one');
     await write('src/main.ts', seedMain);
     await write('src/ontology/types.d.ts', seedTypes);
 
@@ -306,9 +314,9 @@ export async function run(stack: DevStack): Promise<void> {
     await client.lmz.callAsync('GALAXY', SCOPE,
       client.ctn<Galaxy>().writeSource('src/App.vue', '<script setup>this is not vue</scr'));
     const bad = await buildNow();
-    assert.ok(bad.container.ran && bad.container.ok === true,
+    assert.ok(stepOk(bad.container),
       `a compile break must not fail the container step: ${JSON.stringify(bad.container).slice(0, 300)}`);
-    const unparsable = bad.sourceCheck.ran ? bad.sourceCheck.refusals : [];
+    const unparsable = problemsOf(bad).refusals;
     assert.ok(unparsable.some((r) => r.startsWith('[unparsable] src/App.vue:')),
       `a compile break is refused by the source check as unparsable, naming the file: ${JSON.stringify(bad.sourceCheck).slice(0, 400)}`);
     assert.deepEqual(bad.bundle, { ran: false, why: SKIPPED_FOR_SOURCE_CHECK }, 'a refused build never bundles');
@@ -320,6 +328,11 @@ export async function run(stack: DevStack): Promise<void> {
       '<script setup lang="ts"></script>\n<template><main>fixed</main></template>\n'));
     const fixed = await buildNow();
     assert.ok(bundleOk(fixed), `the fixed source should bundle, got ${JSON.stringify(fixed.bundle)}`);
+    // The job reads vite's manifest to know which chunks this build wrote, then removes it, so no
+    // page is served it. Mutation: drop the manifest's removal → it is in the list the Galaxy keeps.
+    const listed = fixed.bundle.ran && fixed.bundle.ok ? fixed.bundle.files ?? [] : [];
+    assert.ok(listed.length > 0 && !listed.some((f) => f.startsWith('.vite/')),
+      `the build's file list names no .vite/ entry: ${JSON.stringify(listed)}`);
     // The report always says WHY it did not refresh (asserted above), so put it in the message —
     // `false !== true` alone cost a full 110 s re-run just to learn which gate refused.
     assert.equal(fixed.preview.refreshed, true,

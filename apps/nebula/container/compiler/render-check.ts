@@ -26,14 +26,16 @@ import { join, relative } from 'node:path';
 /** Property names only Vue's virtual-DOM renderer reads. */
 export const RENDERER_MARKERS = ['dynamicChildren', 'shapeFlag', 'patchFlag'];
 
-/** Each `.js` or `.mjs` file under `dist`, relative to it, that holds a marker, with the markers it holds. */
-export function findRenderer(dist: string): { file: string; markers: string[] }[] {
+/** Each `.js` or `.mjs` file under `dist`, relative to it, that holds a marker, with the markers it
+ *  holds. Given `only`, it reads only the files that set names, as `assets/index-3f2a.js`: a `dist`
+ *  the build job did not empty first still holds earlier builds' chunks. */
+export function findRenderer(dist: string, only?: ReadonlySet<string>): { file: string; markers: string[] }[] {
   const hits: { file: string; markers: string[] }[] = [];
   (function walk(dir: string) {
     for (const entry of readdirSync(dir).sort()) {
       const full = join(dir, entry);
       if (statSync(full).isDirectory()) walk(full);
-      else if (entry.endsWith('.js') || entry.endsWith('.mjs')) {
+      else if ((entry.endsWith('.js') || entry.endsWith('.mjs')) && (!only || only.has(relative(dist, full).split('\\').join('/')))) {
         const source = readFileSync(full, 'utf8');
         const markers = RENDERER_MARKERS.filter((m) => source.includes(m));
         if (markers.length > 0) hits.push({ file: relative(dist, full).split('\\').join('/'), markers });

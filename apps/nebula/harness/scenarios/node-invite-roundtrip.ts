@@ -33,6 +33,7 @@
  *
  * `needsContainer = true` — the build compiles the seed ontology in the build container.
  */
+import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
@@ -78,7 +79,7 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       const report = await studio.client.lmz.callAsync(
         'GALAXY', app.galaxy, studio.client.ctn<Galaxy>().buildNow(), { timeoutMs: 240_000 },
-      ) as { ontology: { ran: boolean; ok?: boolean }; bundle: { ran: boolean; ok?: boolean } };
+      ) as BuildReport;
       assert.ok(report.ontology.ran && report.ontology.ok && report.bundle.ran && report.bundle.ok,
         `the build should compile the seed ontology and bundle: ${JSON.stringify(report).slice(0, 600)}`);
     } finally {

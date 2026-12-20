@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runJob } from '../../container/compiler/job';
 import { checkVueSfc } from '../../container/compiler/sfc-check';
 import { SCAFFOLD_APP, SCAFFOLD_TREE } from './codegen-gate';
-import { ROW_PATH, SKIPPED_FOR_ONTOLOGY, SKIPPED_FOR_SOURCE_CHECK } from '../../src/build-report';
+import { ROW_PATH, SKIPPED_FOR_ONTOLOGY, SKIPPED_FOR_SOURCE_CHECK, REFUSALS_BUDGET, problemsOf } from '../../src/build-report';
 import type { JobReport } from '../../src/build-report';
 import type { OntologyVersionRow } from '../../src/ontology-compile';
 import { PLATFORM_TYPES_DTS } from '../../src/platform-types';
@@ -285,7 +285,7 @@ describe('runJob', () => {
       const dir = treeOf(files);
       return { report: await runJob(dir, { configDir: CONFIG_DIR }), dir };
     }
-    const refusals = (report: JobReport): string[] => (report.sourceCheck.ran ? report.sourceCheck.refusals : []);
+    const refusals = (report: JobReport): string[] => problemsOf(report).refusals;
     const SETUP = '<script setup lang="ts">\nconst k = 1;\n</script>\n';
 
     // One case per kind the source check reads. Each names the kind, the file and the line, and its
@@ -340,6 +340,25 @@ describe('runJob', () => {
       try {
         expect(report.sourceCheck, 'the check ran and refused nothing').toEqual({ ran: true, refusals: [] });
         expect(report.bundle.ran, 'the bundle ran').toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    // A refusal is never cut inside its message: the report lists whole refusals up to the budget,
+    // then says how many it left out. Mutation: list every refusal → no trailer, and over budget.
+    it('lists whole refusals up to its budget, and says how many it left out', async () => {
+      const memo = `${SETUP}<template>\n  <p v-memo="[k]">{{ k }}</p>\n</template>\n`;
+      const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`src/M${String(i).padStart(2, '0')}.vue`, memo]));
+      const { report, dir } = await jobOver(files);
+      try {
+        const listed = refusals(report);
+        const trailer = listed.at(-1)!;
+        const whole = listed.slice(0, -1);
+        expect(trailer).toMatch(/^…\((\d+) more refusals left out — fix these and build again to see them\)$/);
+        expect(whole.length + Number(trailer.match(/\d+/)![0]), 'every refusal is listed or counted').toBe(60);
+        expect(whole.every((r) => /^\[v-memo\] src\/M\d\d\.vue:5  .*\n  Write instead:  .*\n  Why: .* More: \.platform\/docs\/vapor\.md § v-memo$/.test(r)), 'each listed refusal is whole').toBe(true);
+        expect(whole.join('').length).toBeLessThanOrEqual(REFUSALS_BUDGET);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

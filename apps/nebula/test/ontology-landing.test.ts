@@ -10,11 +10,13 @@
  */
 import { describe, it, expect } from 'vitest';
 import { decideLanding, heldBackLine, isDevStarCall, stepLimitFallback, unbuiltWrites } from '../src/galaxy';
-import { SKIPPED_FOR_ONTOLOGY } from '../src/build-report';
+import { SKIPPED_FOR_ONTOLOGY, SKIPPED_FOR_SOURCE_CHECK } from '../src/build-report';
 import type { BuildReport } from '../src/build-report';
 
 const HELD_FOR_FINDINGS = 'type findings — held back, so .dev still serves the last previewed build; build again with { "preview": true } to land it anyway';
 const NOT_ARRIVED = 'the built dist did not arrive back from the container (sync pull incomplete) — build again';
+const VDOM = '[vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag\n  Write instead:  x\n  Why: y';
+const refused = (r: string[]) => ({ ran: true as const, refusals: r });
 const report = (over: Partial<BuildReport> = {}): BuildReport => ({
   container: { ran: true, ok: true },
   ontology: { ran: true, ok: true },
@@ -68,6 +70,21 @@ describe('decideLanding', () => {
       r: withFindings, arrived: true, version: 'v', preview: undefined, refreshed: false, why: HELD_FOR_FINDINGS },
     { name: 'a build with type findings, on the model\'s { preview: true }',
       r: withFindings, arrived: true, version: 'v', preview: true, refreshed: true, why: 'landed on the model\'s { "preview": true }' },
+    // The arm reads the refusal before `preview`, so `{ preview: true }` lands no refused build.
+    // Mutation: delete the arm → all three refused rows land.
+    { name: 'a vdom-in-bundle refusal over a clean bundle that arrived, on the model\'s { preview: true }',
+      r: report({ sourceCheck: refused([VDOM]) }), arrived: true, version: undefined, preview: true, refreshed: false,
+      why: 'refused by the source check ([vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag) — a refused build never lands, whatever preview says; fix each refusal and build again' },
+    { name: 'two refusals over a bundle with findings, on { preview: true }',
+      r: report({ sourceCheck: refused([VDOM, VDOM]), typeCheck: { ran: true, checked: ['src/App.vue'], findings } }),
+      arrived: true, version: 'v', preview: true, refreshed: false,
+      why: 'refused by the source check ([vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag and 1 more) — a refused build never lands, whatever preview says; fix each refusal and build again' },
+    { name: 'a vdom-in-bundle refusal over a clean bundle that arrived, by default',
+      r: report({ sourceCheck: refused([VDOM]) }), arrived: true, version: undefined, preview: undefined, refreshed: false,
+      why: 'refused by the source check ([vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag) — a refused build never lands, whatever preview says; fix each refusal and build again' },
+    { name: 'a source check that did not run, over a clean build that arrived',
+      r: report({ sourceCheck: { ran: false, why: 'the build job reported no source check' } }),
+      arrived: true, version: undefined, preview: undefined, refreshed: true, why: 'clean build, landed' },
     { name: 'a build with type findings, on { preview: false }',
       r: withFindings, arrived: true, version: 'v', preview: false, refreshed: false,
       why: 'held back on the model\'s { "preview": false }, so .dev still serves the last previewed build' },
@@ -103,6 +120,11 @@ describe('heldBackLine', () => {
       r: report({ container: { ran: true, ok: false, tail: 'x' }, bundle: { ran: false, why: 'the build job did not run' },
         preview: { refreshed: false, why: 'bundle did not run' } }),
       line: 'The preview was not updated: the build box could not run the last build.' },
+    // Mutation: drop the refusal arm → this row reads as "did not bundle".
+    { name: 'a build the source check refused',
+      r: report({ sourceCheck: refused([VDOM.replace('vdom-in-bundle', 'v-memo')]), bundle: { ran: false, why: SKIPPED_FOR_SOURCE_CHECK },
+        preview: { refreshed: false, why: 'bundle did not run' } }),
+      line: 'The preview was not updated: the source check refused the last build.' },
     { name: 'a refused row',
       r: report({ preview: { refreshed: false, why: 'the compiled types do not match the version the build was asked for — build again' } }),
       line: 'The preview was not updated: the last build did not land (the compiled types do not match the version the build was asked for — build again).' },

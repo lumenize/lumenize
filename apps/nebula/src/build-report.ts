@@ -22,22 +22,6 @@ export type StepResult =
   | { ran: true; ok: false; tail: string }
   | { ran: false; why: string };
 
-/**
- * One construct the source check refuses, before the job formats it. Declared here with no import,
- * since the Worker compiles this file and must not reach `@vue/compiler-sfc`; the check's own
- * `VaporRefusal` conforms to it (`container/compiler/job.ts`).
- */
-export interface Refusal {
-  kind: string;
-  /** Workspace-relative, as `src/App.vue`, or the chunk, as `dist/assets/index-3f2a.js`. */
-  file: string;
-  /** 1-based. */
-  line: number;
-  found: string;
-  writeInstead: string;
-  why: string;
-}
-
 /** The job's slice of the report — what the container itself can know. */
 export interface JobReport {
   /** `ran: false` when the host passed no ontology version (nothing in `src/ontology/` changed);
@@ -51,8 +35,10 @@ export interface JobReport {
   /** NOT advisory: a refusal fails the build, and a refused build never lands. It reads the
    *  Workspace's source before the bundle, then the bundle itself. Each refusal is one string: its
    *  kind in brackets, then where and what, what to write instead, and why, as
-   *  `[v-memo] src/App.vue:12  v-memo\n  Write instead:  …\n  Why: …`. */
-  sourceCheck: { ran: true; refusals: string[] } | { ran: false; why: string };
+   *  `[v-memo] src/App.vue:12  v-memo\n  Write instead:  …\n  Why: …`. Absent from a report an
+   *  image older than the check printed, which every reader takes, through {@link problemsOf}, as a
+   *  check that did not run. */
+  sourceCheck?: { ran: true; refusals: string[] } | { ran: false; why: string };
   /** `!ok` ⇒ there is no `dist`, so nothing to land on `.dev` (structural, not policy). */
   /** `indexSha256` (hex) is the built `dist/index.html`'s digest when the bundle ran clean —
    *  the host's arrival check compares it against the VFS so a STALE dist from an earlier
@@ -95,6 +81,91 @@ export const SKIPPED_FOR_SOURCE_CHECK = 'skipped: the source check refused the b
 /** True iff a step ran and failed (a skipped step is not a failure). */
 export function stepFailed(s: StepResult): boolean {
   return s.ran && s.ok === false;
+}
+
+/** True iff a step ran and succeeded. */
+export function stepOk(s: StepResult): boolean {
+  return s.ran && s.ok === true;
+}
+
+/**
+ * What every reader of a build's problems reads, from the live report or the stored record: the
+ * type check's findings, which the model judges, and the source check's refusals, which it does
+ * not. A report from an image older than the source check has no `sourceCheck`, and a record
+ * stored before it has no `refusals`; each reads as a check that did not run, so it holds none.
+ */
+export interface BuildProblems {
+  findings: Finding[];
+  refusals: string[];
+}
+
+/** The problems of a live report, or none when there was no build. A `sourceCheck` absent or not
+ *  run holds no refusals. */
+export function problemsOf(report: Pick<JobReport, 'typeCheck' | 'sourceCheck'> | undefined): BuildProblems {
+  const s = report?.sourceCheck;
+  return { findings: report?.typeCheck.findings ?? [], refusals: s?.ran === true ? s.refusals : [] };
+}
+
+/** The problems a stored `codegen.build` record carries; the history's manifest carries the same
+ *  two fields. `refusals` is absent only from a record stored before the source check existed. */
+export interface BuildRecord {
+  findings?: Finding[];
+  refusals?: string[];
+}
+
+/** The problems of a stored `codegen.build` record, or of the history manifest made from one. */
+export function problemsOfRecord(record: BuildRecord | undefined): BuildProblems {
+  return { findings: record?.findings ?? [], refusals: record?.refusals ?? [] };
+}
+
+/** True when a build has nothing to fix or judge: no step failed, no type finding, no refusal. */
+export function buildIsClean(report: BuildReport): boolean {
+  const p = problemsOf(report);
+  return !stepFailed(report.container) && !stepFailed(report.ontology) && !stepFailed(report.bundle)
+    && p.findings.length === 0 && p.refusals.length === 0;
+}
+
+/** The most the refusals of one report may add up to, in characters. */
+export const REFUSALS_BUDGET = 6000;
+
+/**
+ * `refusals` cut to {@link REFUSALS_BUDGET}, never inside one: each listed refusal keeps its
+ * *Write instead* and *Why*, and a last line says how many were left out. The first refusal is
+ * always listed, whatever its length.
+ */
+export function boundRefusals(refusals: string[], budget = REFUSALS_BUDGET): string[] {
+  const kept: string[] = [];
+  let used = 0;
+  for (const r of refusals) {
+    if (kept.length > 0 && used + r.length > budget) break;
+    kept.push(r);
+    used += r.length;
+  }
+  const left = refusals.length - kept.length;
+  return left === 0 ? kept : [...kept, `…(${left} more ${left === 1 ? 'refusal' : 'refusals'} left out — fix these and build again to see ${left === 1 ? 'it' : 'them'})`];
+}
+
+/**
+ * The problems as the model reads them after a build: the refusals under their own heading,
+ * marked as not the model's to judge, then the type findings. Empty when there are none.
+ */
+export function formatProblems(p: BuildProblems): string[] {
+  const parts: string[] = [];
+  if (p.refusals.length > 0) {
+    parts.push(`Refused by the source check — the build cannot land until each is fixed:\n\`\`\`\n${p.refusals.join('\n')}\n\`\`\``);
+  }
+  if (p.findings.length > 0) parts.push(`Type findings:\n\`\`\`\n${p.findings.join('\n')}\n\`\`\``);
+  return parts;
+}
+
+/** The problems on one line, as the chat history carries a turn's last build: `findings=…`, then
+ *  `refusals=…`, each item joined by ` | `. A refusal gives only its first line, its kind, file,
+ *  line and construct, since every later turn carries the history. Empty when none. */
+export function formatProblemsInline(p: BuildProblems): string {
+  return [
+    p.findings.length > 0 ? `findings=${p.findings.join(' | ')}` : '',
+    p.refusals.length > 0 ? `refusals=${p.refusals.map((r) => r.split('\n')[0]).join(' | ')}` : '',
+  ].filter(Boolean).join(' ');
 }
 
 /** Where the compiled `OntologyVersionRow` lands in the mount, workspace-relative. Outside

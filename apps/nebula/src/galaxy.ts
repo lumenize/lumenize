@@ -45,11 +45,11 @@ import { GATEWAY_PREFIX, InvalidArgumentError, ScopedMeshDO, hasDominionOver, re
 import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
-import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, stepFailed, wsPath } from './build-report';
+import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
-import type { BuildReport, StepResult } from './build-report';
+import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
 import { isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
@@ -183,36 +183,47 @@ const DEV_SERVED_DIR = '/dist-dev';
 export function decideLanding(
   report: BuildReport, opts: { arrived: boolean; ontologyVersion?: string; preview?: boolean },
 ): BuildReport['preview'] {
-  if (!(report.bundle.ran && report.bundle.ok === true)) {
+  if (!stepOk(report.bundle)) {
     const why = report.bundle.ran
       ? 'bundle failed — there is no dist to serve'
       : `bundle did not run (${(report.bundle as { why: string }).why}) — there is no new dist`;
     return { refreshed: false, why };
   }
+  // A refusal is never the model's to judge, so no `preview` lands it. A source refusal skips the
+  // bundle and stops above; this arm holds a bundle the source check refused afterwards.
+  const problems = problemsOf(report);
+  if (problems.refusals.length > 0) return { refreshed: false, why: heldForRefusals(problems.refusals) };
   if (!report.bundle.indexSha256) {
     return { refreshed: false, why: 'the bundle reported no digest of its index.html, so its arrival cannot be checked — build again' };
   }
   if (!opts.arrived) {
     return { refreshed: false, why: 'the built dist did not arrive back from the container (sync pull incomplete) — build again' };
   }
-  if (opts.ontologyVersion !== undefined && !(report.ontology.ran && report.ontology.ok === true)) {
+  if (opts.ontologyVersion !== undefined && !stepOk(report.ontology)) {
     return { refreshed: false, why: 'the ontology compile did not succeed' };
   }
   if (opts.preview === false) {
     return { refreshed: false, why: 'held back on the model\'s { "preview": false }, so .dev still serves the last previewed build' };
   }
-  if (report.typeCheck.findings.length > 0 && opts.preview !== true) {
+  if (problems.findings.length > 0 && opts.preview !== true) {
     return { refreshed: false, why: HELD_FOR_FINDINGS };
   }
   return {
     refreshed: true,
-    why: report.typeCheck.findings.length > 0 ? 'landed on the model\'s { "preview": true }' : 'clean build, landed',
+    why: problems.findings.length > 0 ? 'landed on the model\'s { "preview": true }' : 'clean build, landed',
   };
 }
 
 /** The `why` of a build held back for its type findings alone, which {@link heldBackLine} reads
  *  back, so the reply names findings only when findings are what held the build. */
 const HELD_FOR_FINDINGS = 'type findings — held back, so .dev still serves the last previewed build; build again with { "preview": true } to land it anyway';
+
+/** The `why` of a build the source check refused, whatever the model's `preview` said: it names
+ *  the first refusal by its first line, as `[vdom-in-bundle] dist/assets/index.js:1  …`. */
+function heldForRefusals(refusals: string[]): string {
+  const more = refusals.length > 1 ? ` and ${refusals.length - 1} more` : '';
+  return `refused by the source check (${refusals[0]!.split('\n')[0]}${more}) — a refused build never lands, whatever preview says; fix each refusal and build again`;
+}
 
 /**
  * The line a turn's reply ends with when its last build did not land, or `undefined` when it landed
@@ -224,7 +235,9 @@ export function heldBackLine(lastBuild: BuildReport | undefined): string | undef
   if (!lastBuild || lastBuild.preview.refreshed) return undefined;
   const reason = stepFailed(lastBuild.container)
     ? 'the build box could not run the last build'
-    : !(lastBuild.bundle.ran && lastBuild.bundle.ok === true)
+    : problemsOf(lastBuild).refusals.length > 0
+      ? 'the source check refused the last build'
+    : !stepOk(lastBuild.bundle)
       ? 'the last build did not bundle'
       : lastBuild.preview.why === HELD_FOR_FINDINGS
         ? 'the last build was held back for its type findings'
@@ -1072,7 +1085,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // before its teardown. This check is the backstop that keeps the residual loss loud,
     // and the landing reads it. It runs whether or not a container ran, so the test seams
     // write the dist they report.
-    const arrived = report.bundle.ran && report.bundle.ok === true
+    const arrived = stepOk(report.bundle)
       && await this.#distArrived(report.bundle.indexSha256);
     const ontologyVersion = jobOpts.ontology?.version;
     let preview = decideLanding(report, { arrived, ontologyVersion, preview: opts.preview });
@@ -1286,12 +1299,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           this.#destroyBuildContainer();
           return skipped(`job printed no report: ${tail(`${result.stderr}\n${result.stdout}`, 1000)}`);
         }
-        const steps = JSON.parse(line.slice(REPORT_MARKER.length)) as {
-          ontology: BuildReport['ontology'];
-          typeCheck: BuildReport['typeCheck'];
-          sourceCheck?: BuildReport['sourceCheck'];
-          bundle: BuildReport['bundle'];
-        };
+        // An image older than the source check sends no `sourceCheck`, which every reader takes
+        // as a check that did not run (`problemsOf`).
+        const steps = JSON.parse(line.slice(REPORT_MARKER.length)) as JobReport;
         // Arrival is verified by DIGEST, not presence: the job reports the sha256 of the
         // `index.html` it wrote and the VFS must hold those bytes — a stale dist from an
         // earlier build passed a presence check on 2026-09-06 while the pull applied 0.
@@ -1301,7 +1311,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         // the miss showed an empty directory). The miss is designed away in the job
         // (`--emptyOutDir=false` — job.ts says why); what remains is this record and the
         // landing in {@link #buildAndLand} refusing a dist that did not arrive, loudly.
-        if (steps.bundle.ran && steps.bundle.ok === true) {
+        if (stepOk(steps.bundle)) {
           if (await this.#distArrived(steps.bundle.indexSha256)) {
             await this.#pruneDist(steps.bundle.files);
           } else {
@@ -1312,10 +1322,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           }
         }
         this.#destroyBuildContainer();
+        const problems = problemsOf(steps);
         debug('nebula.Galaxy.build').info('job report', {
           instanceName: this.lmz.instanceName,
-          ontology: steps.ontology.ran, findings: steps.typeCheck.findings.length,
-          bundleOk: steps.bundle.ran && steps.bundle.ok === true,
+          ontology: steps.ontology.ran, findings: problems.findings.length, refusals: problems.refusals.length,
+          bundleOk: stepOk(steps.bundle),
           pushed: result.pushed, pulled: result.pulled, skipped: result.skipped, sync: result.sync,
           // "pending" = the pull attempt THREW and is over (misleading name; retried
           // only under the opt-in retryScheduler). "complete" + pulled 0 is ambiguous:
@@ -1324,9 +1335,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           syncStatus: (result as { sync?: { status?: string; error?: string } }).sync?.status,
           syncError: (result as { sync?: { status?: string; error?: string } }).sync?.error,
         });
-        // A job that reported no source check is read as one that did not run, never as a clean one.
-        const sourceCheck = steps.sourceCheck ?? { ran: false as const, why: 'the build job reported no source check' };
-        return { container: { ran: true, ok: true }, ...steps, sourceCheck, preview: PREVIEW_UNDECIDED };
+        return { container: { ran: true, ok: true }, ...steps, preview: PREVIEW_UNDECIDED };
       }
       this.#destroyBuildContainer();
       // The job exits 0 by design, so any other exit is the CONTAINER step's failure.
@@ -2588,12 +2597,14 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const stop: StopReason = result.stop;
     // A turn that ended badly through this commit throws nothing, so this line is what raises
     // its Workers Issue. One message per way of ending keeps each its own issue.
+    const lastProblems = problemsOf(result.lastBuild);
     const endedBadly = BAD_STOPS.has(stop) ? stop
-      : (result.lastBuild?.typeCheck.findings.length ?? 0) > 0 ? 'type findings' : undefined;
+      : lastProblems.refusals.length > 0 ? 'source check refusals'
+      : lastProblems.findings.length > 0 ? 'type findings' : undefined;
     if (endedBadly) {
       debug('nebula.Galaxy.turn').error(`a turn ended badly: ${endedBadly}`, {
         instanceName: this.lmz.instanceName, message: agentMessageId, stop, rounds: result.rounds,
-        findings: result.lastBuild?.typeCheck.findings.length ?? 0, detail: result.detail ?? null,
+        findings: lastProblems.findings.length, refusals: lastProblems.refusals.length, detail: result.detail ?? null,
       });
     }
     // The reply is the model's own final text on EVERY stop — what the person reads, and
@@ -2635,12 +2646,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       }
     }
     const files = [...new Set(result.appliedPaths)];
-    // The thought panel's check line, written from the LAST build's typeCheck (the
+    // The thought panel's check line, written from the LAST build's problems (the
     // per-write gate is gone — a write does no work at all).
     const check = result.lastBuild
-      ? (result.lastBuild.typeCheck.findings.length === 0
-          ? `checked clean (${result.lastBuild.typeCheck.checked.join(', ') || 'nothing to check'})`
-          : `type findings:\n${result.lastBuild.typeCheck.findings.join('\n')}`)
+      ? (formatProblems(lastProblems).join('\n')
+          || `checked clean (${result.lastBuild.typeCheck.checked.join(', ') || 'nothing to check'})`)
       : 'no build this turn';
     const parts: string[] = [];
     if (result.reasoning) parts.push(`🧠 Reasoning\n\n${result.reasoning}`);
@@ -2657,7 +2667,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       stop,
       appliedPaths: files,
       ...(result.lastBuild
-        ? { build: { checked: result.lastBuild.typeCheck.checked, findings: result.lastBuild.typeCheck.findings } }
+        ? { build: {
+            checked: result.lastBuild.typeCheck.checked, findings: lastProblems.findings, refusals: lastProblems.refusals,
+          } }
         : {}),
     };
     // The DURABLE agent Message — the source of truth, fanned to every chat subscriber
@@ -3519,7 +3531,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * `agent`, or a stable per-`sub` label in first-appearance order (`human 1`) — its `content`,
    * a person's post with its id, an agent message with the posts it answers, and from an agent
    * message's `codegen` record only the manifest (`stop`, `rounds`, `appliedPaths`,
-   * `sourceCommit`, `build.findings`). Never a turn's calls, whose `write_file` args carry
+   * `sourceCommit`, the last build's findings and refusals). Never a turn's calls, whose `write_file` args carry
    * whole files and which live on its rounds, and never `thought`. `exclude` is the post a turn took up, which the request
    * bundle carries instead. A message with no reply is carried as itself, in order. `labelFor`
    * answers the label of any person, numbering one who is not in the history next.
@@ -3548,10 +3560,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         content?: string;
         replyTo?: string;
         answers?: string[];
-        codegen?: { stop?: string; rounds?: number; appliedPaths?: string[]; sourceCommit?: string; build?: { findings?: string[] } };
+        codegen?: { stop?: string; rounds?: number; appliedPaths?: string[]; sourceCommit?: string; build?: BuildRecord };
       };
       const isAgent = deriveKind(snap.meta.recordedClaims) === 'agent';
       const cg = v.codegen;
+      const problems = problemsOfRecord(cg?.build);
       rows.push({
         id, isAgent, replyTo: v.replyTo,
         entry: {
@@ -3562,7 +3575,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
             manifest: {
               stop: cg.stop ?? '', rounds: cg.rounds ?? 0, appliedPaths: cg.appliedPaths ?? [],
               ...(cg.sourceCommit ? { sourceCommit: cg.sourceCommit } : {}),
-              ...(cg.build?.findings?.length ? { findings: cg.build.findings } : {}),
+              ...(problems.findings.length > 0 ? { findings: problems.findings } : {}),
+              ...(problems.refusals.length > 0 ? { refusals: problems.refusals } : {}),
             },
           } : {}),
         },

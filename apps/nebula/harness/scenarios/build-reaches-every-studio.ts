@@ -46,6 +46,7 @@
  *
  * `needsContainer = true` — every build runs in the build container.
  */
+import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
@@ -117,7 +118,6 @@ const banner = ref(false);
 </template>
 `;
 
-type BuildReportLike = { bundle: { indexSha256?: string }; preview: { refreshed: boolean; why: string } };
 type FrameState = { origin: string; path: string; marked: boolean; build?: string; banner: boolean; app: boolean; loads: number };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -209,7 +209,7 @@ export async function run(stack: DevStack): Promise<void> {
       builds++;
       if (opts.banner !== undefined) await write('src/nebula.ts', nebulaTs(opts.banner));
       await write('src/App.vue', appVue(`build-${builds}`));
-      const report = await galaxyCall<BuildReportLike>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
+      const report = await galaxyCall<BuildReport>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
       assert.ok(report.preview.refreshed && report.bundle.indexSha256, `build ${builds} should land: ${report.preview.why}`);
       return report.bundle.indexSha256!;
     };

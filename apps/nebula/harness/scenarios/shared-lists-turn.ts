@@ -23,6 +23,7 @@
  *
  * `needsContainer = true` — the app is built in the build container.
  */
+import { problemsOf } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -179,7 +180,7 @@ export async function run(stack: DevStack): Promise<void> {
     const wipes = runs.filter((tc) => /resetDevData/.test(String(tc.args?.code)));
     const builds = calls.filter((tc) => tc.name === 'build');
     const lastBuild = builds.at(-1)?.result;
-    const lastFindings = Array.isArray(lastBuild?.typeCheck?.findings) ? lastBuild.typeCheck.findings.length : (lastBuild ? 'not an array' : 'no build');
+    const lastFindings = lastBuild ? problemsOf(lastBuild).findings.length : 'no build';
     const names = calls.map((tc) => tc.name);
     const lastWrite = Math.max(names.lastIndexOf('write_file'), names.lastIndexOf('edit_file'));
     const lastBuildAt = names.lastIndexOf('build');

@@ -26,9 +26,9 @@ import type { RecordedClaims } from '@lumenize/mesh/auth';
 import { isOntologyHookError } from '@lumenize/resources/errors';
 import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
-import { stepFailed } from './build-report';
+import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
-import type { BuildReport, Finding, StepResult } from './build-report';
+import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
 // Re-exported for the loop's consumers (tests, the Galaxy record) — the shapes live in
 // the `./build-report` leaf so the container job can share them.
@@ -156,13 +156,16 @@ export const CODEGEN_TOOLS = [
         'steps and reports each: ontology (compiles src/ontology/types.d.ts when the folder ' +
         'src/ontology/ changed; if it does not compile, the bundle is skipped, so fix it first), ' +
         'typeCheck (advisory findings over every .vue and every .ts in src/ontology/ — a checked file with no findings ' +
-        'is clean), bundle (vite build), and preview (whether the build landed on the .dev ' +
+        'is clean), sourceCheck (refusals of what a Vapor app may not write, each with its file and line, ' +
+        'what to write instead and why; it runs before the bundle, and a refusal skips the bundle), ' +
+        'bundle (vite build), and preview (whether the build landed on the .dev ' +
         'preview, and why). A failed container step is infrastructure: read its tail, which says ' +
         'whether retrying the same code can help. Fix code problems and call build again. ' +
         'A build lands on the .dev preview, where every Studio on the app sees it, by default ' +
         'only when it has no type findings; a build you do not preview is served nowhere, and .dev ' +
         'keeps the last one you did. Pass { "preview": true } to land a build whose findings you ' +
-        'judge harmless (never possible when bundle failed — there is no dist).',
+        'judge harmless (never possible when bundle failed — there is no dist). A build the source ' +
+        'check refused never lands, whatever preview says: fix each refusal and build again.',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -171,7 +174,8 @@ export const CODEGEN_TOOLS = [
             type: 'boolean',
             description:
               'Your call on the .dev preview: true lands this build even with type findings you ' +
-              'judge harmless, false holds a clean one back. A build you do not preview is served nowhere.',
+              'judge harmless, false holds a clean one back. A build you do not preview is served nowhere. ' +
+              'A build the source check refused never lands, whatever this says.',
           },
         },
       },
@@ -240,7 +244,7 @@ export const CODEGEN_TOOLS = [
       name: 'mark_complete',
       description:
         'Call when the app is finished and the last build report is acceptable — ' +
-        'bundle ok, and any remaining type findings are ones you have judged harmless. A build ' +
+        'bundle ok, no source check refusals, and any remaining type findings are ones you have judged harmless. A build ' +
         'you did not preview is served nowhere. Pass message: what everyone in the chat reads, ' +
         'and the only part of your work they see. After a build, write a few short paragraphs: what a ' +
         'person can now do, each persona in the cast and their role, what you checked and what ' +
@@ -328,6 +332,7 @@ const ALL_TOOLS = [...CODEGEN_TOOLS, TAKE_UP_TOOL] as const;
 export const TOOL_CONTRACT = `You are Studio, an assistant that builds one user-developer's web app inside Nebula — Vue 3 single-file components under src/, with src/App.vue as the root.
 How you work:
 - Act with the tools; never put code in your reply. Read a file before you change it. Write every file the change needs, then check them all with ONE build; read its per-step report and fix what it names.
+- sourceCheck refusals are NOT yours to judge: a refused build never lands, so fix each one as its message says.
 - typeCheck findings are ADVISORY and you are the judge: a finding may be a real bug a user would hit, or something the checker cannot see is safe. Fixing is not always the right call — finishing with a reasoned findings list is a legitimate outcome. A build you do not preview is served nowhere; the build tool says how to preview one.
 - When the app is done and the last build report is acceptable, call mark_complete. When the request needs no change — a question, a conversation — answer it in prose and call no tool.
 - mark_complete's message is what the people in the chat read; the files and your steps are not shown to them. When you call no tool, your reply is that message.
@@ -721,8 +726,7 @@ export interface HistoryEntry {
     rounds: number;
     appliedPaths: string[];
     sourceCommit?: string;
-    findings?: string[];
-  };
+  } & BuildRecord;
 }
 
 /** Render the history bundle from its entries — the exclusive projection, as text. */
@@ -735,7 +739,7 @@ export function renderHistoryBundle(entries: HistoryEntry[]): string {
           `rounds=${m.rounds}`,
           m.appliedPaths.length > 0 ? `applied=${m.appliedPaths.join(',')}` : '',
           m.sourceCommit ? `sourceCommit=${m.sourceCommit.slice(0, 7)}` : '',
-          m.findings && m.findings.length > 0 ? `findings=${m.findings.join(' | ')}` : '',
+          formatProblemsInline(problemsOfRecord(m)),
         ].filter(Boolean).join(' ')}]`
       : '';
     const who = e.postId ? `${e.speaker} (post ${e.postId})`
@@ -828,9 +832,7 @@ function buildReportFeedback(report: BuildReport, touchedPaths: string[]): strin
   ] as const) {
     if (stepFailed(step)) parts.push(`${name} step failed:\n\`\`\`\n${(step as { tail: string }).tail}\n\`\`\``);
   }
-  if (report.typeCheck.findings.length > 0) {
-    parts.push(`Type findings:\n\`\`\`\n${report.typeCheck.findings.join('\n')}\n\`\`\``);
-  }
+  parts.push(...formatProblems(problemsOf(report)));
   const files = [...new Set(touchedPaths)];
   return (
     `The build reported problems.\n\n${parts.join('\n\n')}\n\n` +
@@ -1229,7 +1231,7 @@ export function rebuildTurn(input: {
           messages.push({ role: 'user', content: buildUnavailableFeedback(report, appliedPaths) });
           continue;
         }
-        if (stepFailed(report.ontology) || stepFailed(report.bundle) || report.typeCheck.findings.length > 0) {
+        if (!buildIsClean(report)) {
           sawError = true;
           messages.push({ role: 'user', content: buildReportFeedback(report, appliedPaths) });
         }

@@ -80,6 +80,9 @@
  *
  * `needsContainer = true` — every build runs in the build container.
  */
+import { problemsOf, stepFailed, stepOk } from '../../src/build-report';
+import type { BuildReport } from '../../src/build-report';
+
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
@@ -258,12 +261,8 @@ const within = async (ms: number, p: Promise<unknown>): Promise<string> => {
 /** How an op that should be refused for its version ended. */
 const staleOrNot = (e: unknown) => (e as Error).name === 'OntologyStaleError' ? 'ontology-stale' : `${(e as Error).name}: ${(e as Error).message}`.slice(0, 160);
 
-type BuildReportLike = {
-  ontology: { ran: boolean; ok?: boolean; tail?: string };
-  typeCheck: { findings: string[] };
-  bundle: { ran: boolean; ok?: boolean; why?: string; tail?: string; indexSha256?: string };
-  preview: { refreshed: boolean; why: string };
-};
+
+/** True when a step ran and succeeded. */
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -303,7 +302,7 @@ export async function run(stack: DevStack): Promise<void> {
       studio.client.lmz.callAsync('GALAXY', galaxy, chain as any, { timeoutMs }) as Promise<T>;
     const write = (path: string, content: string) => galaxyCall(studio.client.ctn<Galaxy>().writeSource(path, content));
     const build = (opts: { preview?: boolean } = {}) =>
-      galaxyCall<BuildReportLike>(studio.client.ctn<Galaxy>().buildNow(opts), BUILD_TIMEOUT_MS);
+      galaxyCall<BuildReport>(studio.client.ctn<Galaxy>().buildNow(opts), BUILD_TIMEOUT_MS);
     const servedHtml = async (): Promise<string> => (await fetch(`${scopeUrlOf(stack, dev)}/`)).text();
     const servedScript = async (html: string): Promise<string> => {
       const asset = /(assets\/[^"']+\.js)/.exec(html)?.[1];
@@ -366,7 +365,7 @@ export async function run(stack: DevStack): Promise<void> {
     const seed = await galaxyCall<string>(studio.client.ctn<Galaxy>().readSource('src/ontology/types.d.ts'));
     await write('src/ontology/types.d.ts', seed + DEAL);
     const first = await build();
-    assert.ok(first.ontology.ok && first.bundle.ok, `the first build should compile and bundle: ${JSON.stringify(first).slice(0, 600)}`);
+    assert.ok(stepOk(first.ontology) && stepOk(first.bundle), `the first build should compile and bundle: ${JSON.stringify(first).slice(0, 600)}`);
     const v1 = await servedOntologyVersion(stack, dev);
     assert.ok(v1, 'the first build landed no version on the `.dev` page');
 
@@ -411,9 +410,9 @@ export async function run(stack: DevStack): Promise<void> {
     const vAfterBroken = await servedOntologyVersion(stack, dev);
     const stillRuns = await createDeal(page, { title: 'still v2', dueDate: '2026-12-01' }, 5_000);
     record('limb 2 — a failed compile moves neither the page nor its types',
-      broken.ontology.ok === false && broken.bundle.ran === false
+      stepFailed(broken.ontology) && broken.bundle.ran === false
         && htmlAfter === htmlBefore && vAfterBroken === v2 && stillRuns === 'committed',
-      `compile ok=${broken.ontology.ok}, bundle ran=${broken.bundle.ran}; page ${htmlAfter === htmlBefore ? 'unchanged' : 'CHANGED'}; ` +
+      `compile failed=${stepFailed(broken.ontology)}, bundle ran=${broken.bundle.ran}; page ${htmlAfter === htmlBefore ? 'unchanged' : 'CHANGED'}; ` +
       `version ${vAfterBroken === v2 ? 'unchanged' : `moved to ${vAfterBroken}`}; an op at the old version ${stillRuns}`);
     // Positive control: the fixed types land, and the page that waited for them ships.
     await write('src/ontology/types.d.ts', seed + DEAL_STAGE);
@@ -421,7 +420,7 @@ export async function run(stack: DevStack): Promise<void> {
     const v3 = await servedOntologyVersion(stack, dev);
     const shipped = (await servedScript(await servedHtml())).includes(MARK);
     record('limb 2 — the fixed build lands its types and its page together',
-      fixed.ontology.ok === true && fixed.bundle.ok === true && v3 !== undefined && v3 !== v2 && shipped,
+      stepOk(fixed.ontology) && stepOk(fixed.bundle) && v3 !== undefined && v3 !== v2 && shipped,
       `version ${v3 === v2 ? 'did not move' : `moved to ${v3}`}; the page ${shipped ? 'ships' : 'does NOT ship'} the new string`);
 
     // ── LIMB 3: a tenant Star installs nothing a build compiled ─────────────────────────────
@@ -547,8 +546,8 @@ export async function run(stack: DevStack): Promise<void> {
       crypto.randomUUID(), ROOT_NODE_ID, HOLD_SLUG, 'Limb 6 holds its install'), { timeoutMs: 30_000 });
     const pipelineBuild = await build();
     // It must land: a held-back build leaves the page on the old version, where no op is refused.
-    assert.ok(pipelineBuild.bundle.ok && pipelineBuild.preview.refreshed,
-      `the Pipeline build should land: ${JSON.stringify({ preview: pipelineBuild.preview, findings: pipelineBuild.typeCheck.findings }).slice(0, 600)}`);
+    assert.ok(stepOk(pipelineBuild.bundle) && pipelineBuild.preview.refreshed,
+      `the Pipeline build should land: ${JSON.stringify({ preview: pipelineBuild.preview, problems: problemsOf(pipelineBuild) }).slice(0, 600)}`);
     const vP = (await servedOntologyVersion(stack, dev))!;
     let refreshes = 0;
     const current = await openPage(dev, vP, () => { refreshes++; });
@@ -634,8 +633,8 @@ export async function run(stack: DevStack): Promise<void> {
     const appBuild = await build();
     // It must land too: a type finding holds a build back from `.dev`, and the page below would
     // then wait on an app `.dev` never served.
-    assert.ok(appBuild.bundle.ok && appBuild.preview.refreshed,
-      `the listing app should bundle and land: ${JSON.stringify({ preview: appBuild.preview, findings: appBuild.typeCheck.findings }).slice(0, 600)}`);
+    assert.ok(stepOk(appBuild.bundle) && appBuild.preview.refreshed,
+      `the listing app should bundle and land: ${JSON.stringify({ preview: appBuild.preview, problems: problemsOf(appBuild) }).slice(0, 600)}`);
     // In the owner's browser, beside Studio's page and not framed by it.
     const top = await owner.page.context().newPage();
     const reloadLines: string[] = [];
@@ -776,10 +775,10 @@ export async function run(stack: DevStack): Promise<void> {
     const heldHtml = await servedHtml();
     const heldScript = await servedScript(heldHtml);
     record('limb 10 — a build with a type finding is held back, and .dev serves the last landing',
-      held.typeCheck.findings.length > 0 && held.bundle.ok === true && held.preview.refreshed === false
+      problemsOf(held).findings.length > 0 && stepOk(held.bundle) && held.preview.refreshed === false
         && heldScript.includes(MARK_LANDED) && !heldScript.includes(MARK_HELD)
         && servedBuildVersion(heldHtml) === clean.bundle.indexSha256 && held.bundle.indexSha256 !== clean.bundle.indexSha256,
-      `${held.typeCheck.findings.length} findings, bundle ok=${held.bundle.ok}; preview ${JSON.stringify(held.preview)}; ` +
+      `${problemsOf(held).findings.length} findings, bundle ok=${stepOk(held.bundle)}; preview ${JSON.stringify(held.preview)}; ` +
       `the page shows ${heldScript.includes(MARK_HELD) ? 'the HELD string' : heldScript.includes(MARK_LANDED) ? 'the landed string' : 'neither string'}; ` +
       `meta buildVersion ${servedBuildVersion(heldHtml) === clean.bundle.indexSha256 ? "is the clean build's" : `is ${servedBuildVersion(heldHtml)}`}`);
     const previewed = await build({ preview: true });

@@ -38,6 +38,7 @@
  *
  * `needsContainer = true` — the app is built in the build container.
  */
+import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { NebulaClient } from '@lumenize/resources/client';
@@ -126,7 +127,6 @@ const HEAR_RUNS = `window.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'lumenize:ran') (window.__ran = window.__ran || []).push({ origin: e.origin, ok: e.data.ok === true });
 });`;
 
-type BuildReportLike = { bundle: { indexSha256?: string }; preview: { refreshed: boolean; why: string } };
 type RunAnswer = { ok: boolean; value?: any; error?: string };
 type Heard = { origin: string; ok: boolean };
 type ToolCall = { round: number; name: string; args?: Record<string, unknown>; result?: { ok?: boolean }; error?: string; claims?: { sub?: string } };
@@ -195,7 +195,7 @@ export async function run(stack: DevStack): Promise<void> {
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/ontology/index.ts', INDEX_TS));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('src/App.vue', APP_VUE));
     await galaxyCall(driver.client.ctn<Galaxy>().writeSource('docs/personas.md', PERSONAS_MD));
-    const report = await galaxyCall<BuildReportLike>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
+    const report = await galaxyCall<BuildReport>(driver.client.ctn<Galaxy>().buildNow({}), BUILD_TIMEOUT_MS);
     assert.ok(report.preview.refreshed && report.bundle.indexSha256, `the build should land: ${report.preview.why}`);
     await o.page.reload({ waitUntil: 'domcontentloaded' });
     assert.ok(await until(60_000, async () => (await readFrame(o.page, 'me'))?.sub === oToken.sub), "O's me tab never showed the app as O");

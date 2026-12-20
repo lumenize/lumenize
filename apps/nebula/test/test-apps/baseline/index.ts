@@ -678,13 +678,17 @@ export class GalaxyTest extends Galaxy {
       debug('nebula.GalaxyTest.hold').info('build held', { instanceName: this.lmz.instanceName });
       await new Promise<void>((resolve) => this.#held.push({ release: resolve }));
     }
-    return fakeBuildJob(this.workspaceFs(), opts, this.ctx.storage.kv.get<BuildFaults>(KV_BUILD_FAULTS) ?? {});
+    // Each build takes the first of the queued faults, and the last stays for every build after.
+    const queue = this.ctx.storage.kv.get<BuildFaults[]>(KV_BUILD_FAULTS) ?? [{}];
+    if (queue.length > 1) this.ctx.storage.kv.put(KV_BUILD_FAULTS, queue.slice(1));
+    return fakeBuildJob(this.workspaceFs(), opts, queue[0]!);
   }
 
-  /** What the next builds do wrong, until set again. */
+  /** What the next builds do wrong, until set again. A list is one entry per build, and its last
+   *  entry holds for every build after, so one turn can build refused, then clean. */
   @mesh(requireDominionHere)
-  setBuildFaultsForTest(faults: BuildFaults): void {
-    this.ctx.storage.kv.put(KV_BUILD_FAULTS, faults);
+  setBuildFaultsForTest(faults: BuildFaults | BuildFaults[]): void {
+    this.ctx.storage.kv.put(KV_BUILD_FAULTS, Array.isArray(faults) ? faults : [faults]);
   }
 
   /** Hold the model call this Galaxy makes `n`th, counted across resets, until released. */

@@ -118,7 +118,9 @@ export function chatVersionFiles(platformTypes: string, chatTypes: string, valid
  * (tasks/archive/nebula-move-compilers-out-of-the-worker.md): a write does no work at all now,
  * and the container `build` reports instead — `checked` is what tsc actually looked
  * at (a checked file absent from `findings` is KNOWN CLEAN), `findings` are raw
- * diagnostic lines carrying file/line themselves.
+ * diagnostic lines carrying file/line themselves. `refusals` are the source check's, each one
+ * string as the build's report carries it. It is absent only from a record stored before the
+ * source check existed.
  *
  * `ServedBuild` records each build a Star's host starts serving (ADR-024's build version):
  * a landing creates one at a fresh id, `{ chat, star: 'dev', buildVersion }`, and Studio
@@ -165,7 +167,7 @@ export const CHAT_MESSAGE_TYPES = [
       rounds: number;
       stop: string;
       appliedPaths: string[];
-      build?: { checked: string[]; findings: string[] };
+      build?: { checked: string[]; findings: string[]; refusals?: string[] };
     };
     answers?: Message[];
   }`,
