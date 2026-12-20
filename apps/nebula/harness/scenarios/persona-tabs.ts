@@ -350,6 +350,25 @@ export async function run(stack: DevStack): Promise<void> {
     assert.match(sallyAddress, /^sally--/, `Sally's frame must be on her own host — the control: ${sallyAddress}`);
     assert.equal(await addressBar(), sallyAddress, "the address bar must name Sally's page while her tab is in view");
     assert.equal(await o.page.getByTestId('preview-window').getByTitle('Reload preview').count(), 1, 'Reload must sit inside the preview window');
+    // The preview switches to a phone's width and back, and the URL carries the size.
+    // Mutation: `selectSize` keeps the size in a ref → the reload shows the whole pane again.
+    const frameWidth = () => o.page.locator('iframe[title="Preview as sally"]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const paneWidth = await frameWidth();
+    assert.ok(paneWidth > 500, `the control: at desktop size the frame fills a pane wider than a phone: ${paneWidth}`);
+    await o.page.getByTestId('size-phone').click();
+    assert.ok(await until(5_000, async () => (await frameWidth()) === 390), `the frame must be a phone's width: ${await frameWidth()}`);
+    assert.equal(new URL(o.page.url()).searchParams.get('size'), 'phone', 'the URL must name the size');
+    const inner = await askTab(o.page, 'sally', 'return window.innerWidth;');
+    assert.ok(inner.ok && inner.value === 390 - 2, `Sally's page must see a phone's viewport, less the frame's two borders: ${JSON.stringify(inner)}`);
+    await o.page.reload({ waitUntil: 'domcontentloaded' });
+    assert.ok(await until(60_000, async () => (await frameWidth().catch(() => 0)) === 390), 'the reload must show the same size');
+    await o.page.getByTestId('size-tablet').click();
+    assert.ok(await until(5_000, async () => (await frameWidth()) === Math.min(768, paneWidth)), `the frame must be a tablet's width, or the pane's if narrower: ${await frameWidth()}`);
+    await o.page.getByTestId('size-desktop').click();
+    assert.ok(await until(5_000, async () => (await frameWidth()) === paneWidth), 'desktop size must fill the pane again');
+    assert.equal(new URL(o.page.url()).searchParams.get('size'), null, 'desktop size must leave the URL');
+    console.error("  ✓ the preview switched to a phone's width, kept it across a reload, then a tablet's, then the whole pane");
+
     const shot = await captureArtifacts(o, 'persona-tabs-browser-window');
     console.error(`  · the preview window, captured: ${shot.screenshotPath}`);
 

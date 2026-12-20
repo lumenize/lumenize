@@ -29,6 +29,13 @@ describe('parseOverlay / parsePreviewTabs / withView', () => {
 
   // The preview's tabs: the one in view and the closed ones ride the URL as slugs, and an empty
   // list leaves the URL. Mutation: drop the empty-list branch, and `closed=` stays behind.
+  it('round-trips the preview size, and takes only a size it knows', () => {
+    expect(parsePreviewTabs('?size=phone')).toEqual({ tab: undefined, closed: [], size: 'phone' });
+    expect(parsePreviewTabs('?size=watch')).toEqual({ tab: undefined, closed: [] });
+    expect(withView('?tab=mary', { size: 'tablet' })).toBe('?tab=mary&size=tablet');
+    expect(withView('?tab=mary&size=tablet', { size: undefined })).toBe('?tab=mary');
+  });
+
   it('round-trips the preview tabs, as slugs joined by a comma', () => {
     const q = withView('?profile', { tab: 'sally', closed: ['gerry', 'olga'] });
     expect(q).toBe('?profile&tab=sally&closed=gerry,olga');

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { viewState, navigate, leaveTo, pageScope, scopeUrl, personaUrl, platformUrl } from "./view-state";
+import { viewState, navigate, leaveTo, pageScope, scopeUrl, personaUrl, platformUrl, type PreviewSize } from "./view-state";
 import { ref, shallowRef, shallowReactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from "vue";
 import Send from "~icons/lucide/send";
 import RotateCw from "~icons/lucide/rotate-cw";
@@ -16,6 +16,9 @@ import Plus from "~icons/lucide/plus";
 import ExternalLink from "~icons/lucide/external-link";
 import Copy from "~icons/lucide/copy";
 import Check from "~icons/lucide/check";
+import Monitor from "~icons/lucide/monitor";
+import Tablet from "~icons/lucide/tablet";
+import Smartphone from "~icons/lucide/smartphone";
 import UniverseView from "./UniverseView.vue";
 import AppSettings from "./AppSettings.vue";
 import ConfirmDelete from "./ConfirmDelete.vue";
@@ -487,6 +490,21 @@ watch(cast, (next) => {
   const keptTab = tab && slugs.has(tab) ? tab : undefined;
   if (keptTab !== tab || keptClosed.length !== closed.length) navigate({ tab: keptTab, closed: keptClosed }, { replace: true });
 });
+
+/**
+ * The widths the preview is drawn at. A page in a narrow frame sees a narrow viewport, so its
+ * breakpoints answer as they would on that device. The frame is centred and the rest of the pane
+ * stays empty. The size is the URL's, so a reload or a shared link shows the same one.
+ */
+const PREVIEW_WIDTHS = [
+  { size: undefined, label: "Desktop", frame: "w-full border-0" },
+  { size: "tablet", label: "Tablet", frame: "w-192 max-w-full self-center border-0 border-x border-base-300" },
+  { size: "phone", label: "Phone", frame: "w-97.5 max-w-full self-center border-0 border-x border-base-300" },
+] as const;
+const previewWidth = computed(() => PREVIEW_WIDTHS.find((w) => w.size === tabsInUrl.value.size) ?? PREVIEW_WIDTHS[0]);
+function selectSize(size: PreviewSize | undefined) {
+  navigate({ size }, { replace: true });
+}
 
 function selectTab(tab: string) {
   navigate({ tab: tab === ME ? undefined : tab }, { replace: true });
@@ -1147,6 +1165,14 @@ const confirmingAccount = ref(false);
                    read where a person has since gone inside it. -->
               <span class="flex-1 min-w-0 truncate rounded-full bg-base-200 px-3 py-1 font-mono text-xs" data-testid="preview-address"
                 :title="tabUrl(inView)">{{ tabAddress }}</span>
+              <div class="join" role="group" aria-label="Preview size" data-testid="preview-sizes">
+                <button v-for="w in PREVIEW_WIDTHS" :key="w.label" class="btn btn-ghost btn-sm btn-square join-item"
+                  :class="{ 'btn-active': w === previewWidth }" :aria-pressed="w === previewWidth"
+                  :title="`Preview at ${w.label.toLowerCase()} size`" :data-testid="`size-${w.label.toLowerCase()}`"
+                  @click="selectSize(w.size)">
+                  <Tablet v-if="w.size === 'tablet'" class="size-4" /><Smartphone v-else-if="w.size === 'phone'" class="size-4" /><Monitor v-else class="size-4" />
+                </button>
+              </div>
               <a class="btn btn-ghost btn-sm btn-square" :href="tabUrl(inView)" target="_blank" rel="noopener"
                 title="Open this page in a new browser tab" data-testid="persona-open"><ExternalLink class="size-4" /></a>
               <button class="btn btn-ghost btn-sm btn-square" title="Copy the link to this page" data-testid="persona-copy"
@@ -1162,9 +1188,9 @@ const confirmingAccount = ref(false);
               </p>
             </div>
             <p v-if="frameNotices[inView]" class="alert alert-info text-sm rounded-none" data-testid="preview-notice">{{ frameNotices[inView] }}</p>
-            <div class="relative flex-1 min-h-0 flex flex-col">
+            <div class="relative flex-1 min-h-0 flex flex-col" :class="{ 'bg-base-200': previewWidth.size }">
               <iframe v-for="(frame, tab) in loadedFrames" v-show="tab === inView" :key="`${tab}:${frame.key}`"
-                :ref="(el) => setFrameEl(String(tab), el)" :src="frame.url" class="w-full flex-1 border-0"
+                :ref="(el) => setFrameEl(String(tab), el)" :src="frame.url" class="flex-1 bg-base-100" :class="previewWidth.frame"
                 :title="tab === ME ? 'Preview' : `Preview as ${tab}`" @load="onFrameLoad(String(tab))" />
               <div v-if="agentWorking" class="absolute inset-0 z-10 cursor-progress bg-base-100/50" data-testid="preview-lock"></div>
             </div>
