@@ -311,7 +311,7 @@ Report cost per app landed, minutes, and how many apps landed, for the first bui
 - **One of the five lines may hurt where the docs hold no pattern that fits.** It tells the model to take the documented pattern and not argue it again.
 - **Gigi Kaizen's spec may be too well defined to be a fair test** (Larry, 2026-12-20). A second request, cut down to a paragraph of the same spec, shows what the model does when it must decide the design itself.
 
-**Where the earlier runs are.** `experiments/freehand-studio/RESULTS.md` on the branch `experiment-freehand-studio`, § *Evolving the baseline*. That branch holds the boot variables that set the effort and the coaching for one run, the change turn in `shared-lists-turn`, and the tally script. It never merges, so this item starts by bringing those onto an experiment branch of its own.
+**Where the earlier runs are.** [experiments/freehand-studio/RESULTS.md](../experiments/freehand-studio/RESULTS.md), § *Evolving the baseline*. The branch `experiment-freehand-studio` holds the boot variables that set the effort and the coaching for one run, the change turn in `shared-lists-turn`, and the tally script. It never merges, so this item starts by bringing those onto an experiment branch of its own.
 
 ## RM3: An app's server code runs on its Star
 
