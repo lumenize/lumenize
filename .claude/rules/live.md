@@ -48,7 +48,7 @@ tainted sweep exits non-zero instead of reading as a real one.
 sweep.** It runs only the scenarios with no pass on the tree in front of it, so it resumes a
 stopped sweep and reruns everything after an edit to the code or the harness. A rerun therefore
 counts at a closing gate exactly as a full sweep does. `harness/lib/sweep-record.ts` says what
-the tree is, and `drive.ts` says what it is deployed. Naming two or more scenarios, `drive.ts a b c`, sweeps only those into the same record, so a deployed pass of a build's own scenarios resumes with `--rerun` too.
+the tree is, and `drive.ts` says what it is deployed. Naming two or more scenarios, `drive.ts a b c`, sweeps only those into the same record, so a deployed pass of a build's own scenarios resumes with `--rerun` too. That rerun MUST name them again, as `drive.ts a b c --rerun`. After a pass of a few named scenarios, `all --rerun` runs every other scenario in the registry, since none of them has a pass on that tree. Bit 2026-12-20: a deployed `all --rerun` meant for one flaky scenario started 97, and was stopped before it ordered a certificate.
 
 - **A scenario that fails, then passes on a rerun with nothing changed, is a flake, and the rerun
   names it.** It MUST be reported as a flake where the sweep's result is reported, and MUST NOT be

@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52 and RM53.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54.
 
 ## What remains
 
@@ -23,7 +23,6 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM54 | **Generated apps are pure Vapor** | [rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md) | Pass 1 written, Pass 2 next | deploy |
 | RM364 | **Every page answers with a strict Content-Security-Policy** — it allows only what a page is known to need, Google Fonts included, and opens as apps need more | § *RM364: Every page answers with a strict Content-Security-Policy* | None: its section is the spec | deploy |
 | RM362 | **A generated app loads a web font** — confirm it with one turn, and fix what stops it | § *RM362: A generated app loads a web font* | None: its section is the spec | deploy |
 | RM365 | **A persona's preview switches to phone and tablet size** — and the model builds pages that adjust to the screen | § *RM365: A persona's preview switches to phone and tablet size* | None: its section is the spec | deploy |
@@ -55,10 +54,6 @@
 - **`pre-alpha` becomes `alpha`:** a PR from `pre-alpha` to `main`, a release, then a branch `alpha` off `main`. An open draft PR from `pre-alpha` to `main` gives continuous CI until then.
 
 ---
-
-## Generated apps are pure Vapor
-
-**[rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md) holds the design.** A generated app mounts with `createVaporApp`, the build compiles every component as Vapor with no word in the file, icons are compiled into Vapor components at build time, and the build refuses what the Vapor compiler lets through in silence. Its gate is `deploy`: no stored shape changes, and a Workspace seeded before it is nobody's but Larry's.
 
 ## RM364: Every page answers with a strict Content-Security-Policy
 
@@ -414,6 +409,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-20 — RM54, a generated app is a pure Vapor app. The image builds every app as Vapor from a `vite.config.ts` and a `tsconfig.json` it owns, and the app mounts with `createVaporApp`. Each icon is compiled into a Vapor component at build time. The build's `sourceCheck` step refuses what Vapor drops in silence, and a bundle that ships the virtual-DOM renderer. Each refusal sends the model to `website/docs/nebula/vapor.md`. Every Vue pin is `3.6.0-rc.20`. A Workspace seeded before it needs a fresh app before its next build passes → [archive/rm54-generated-apps-are-pure-vapor.md](archive/rm54-generated-apps-are-pure-vapor.md)
 - 2026-12-19 — RM18, the superuser join scenario, from fast-follow. `superuser-join` chains a superuser's login, Home, a tester's app, and impersonating that tester. The chain holds from the account's host and stops at the app's. A tester's membership is on their account, so the mint refuses from the app's host. The child lives on the account's page, where the app's chat does not answer it. So a coach works in a tester's Studio under their own name, by dominion on its host. The scenario's header records both refusals.
 - 2026-12-19 — RM23, the preview's error channel. A dev Star's page framed by Studio keeps its last 200 log entries: what `@lumenize/debug` output there, and each Error the page threw. An entry from a persona's page carries the persona's slug. Code the model runs with `run_in_tab` reads the entries as `log`, and the tool's description says to return `log` first when a preview is blank. No tool was added, and the app's own `console` calls are not kept. `persona-tabs` limb 5b drives it.
 - 2026-12-19 — RM334, a subscription made in code goes away with its component. A handle a component takes in its setup is released when the component unmounts, whether it came from `subscribe` or from a query subscription such as `subscribeCurrent`. The Client passes each handle it hands out to the store factory, which disposes it with the Vue effect scope active at the call. A call made under no scope, or after an `await` in setup, stays manual, as `website/docs/nebula/coding-your-ui.md` says. `apps/nebula/test/chromium/raw-handle-release.test.ts` holds it.

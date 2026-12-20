@@ -19,19 +19,19 @@
 | At the first invite | RM19 The feedback loop | Needed |
 | | RM22 The model reports what misled it, after RM19, whose digest is its trigger | None: its section is the spec |
 | | RM20 Data-bound generation | None: its section describes an exploratory loop, with nothing to transcribe |
-| | RM32 A URL-synced view-state store, after pre-alpha's RM54 | Needed |
+| | RM32 A URL-synced view-state store | Needed |
 | Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
-| When users ask, or a problem shows | RM25 The build checks templates, after pre-alpha's RM54 | Needed |
+| When users ask, or a problem shows | RM25 The build checks templates | Needed |
 | | RM3 An app's server code runs on its Star, after RM30 | Needed. It and RM367 to RM370 each start from [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
 | | RM367 An app calls an outside API with a key it keeps, after RM3 | Needed |
 | | RM368 An app takes webhooks and inbound email at a stable URL, after RM3 | Needed |
 | | RM369 An app runs work on a schedule, after RM3 | Needed |
 | | RM370 An app sends and receives email through its own account, after RM367 and RM368 | Needed |
 
-**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM32 and RM25 wait for pre-alpha's RM54, which changes how a generated app mounts and compiles. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
 
 ## Items in other files
 
@@ -260,7 +260,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **Why:** [ADR-017](../docs/adr/017-the-url-is-the-view-state.md) is a universal rule. Whoever is sent a URL sees what its sender saw, apart from differences in permission. Enterprise users share URLs constantly, and chat is where they now share them (Larry, 2026-12-06). ADR-017 reaches generated apps today through one rule line in `apps/nebula/platform/AGENTS.md` § *Rules for the code you write*, and a model is hard to teach to code that way by instruction.
 
-**When:** at the first invite, before pre-alpha apps exist in number (Claude, 2026-12-06, with Larry's agreement that it is no detour inside another task file). The first app with a list wants a filter in its URL. Moved here from [roadmap-backlog.md](roadmap-backlog.md), where it was captured on 2026-09-04. It comes after pre-alpha's RM54, which settles how a generated app mounts, since this item settles Vue Router or a module for good.
+**When:** at the first invite, before pre-alpha apps exist in number (Claude, 2026-12-06, with Larry's agreement that it is no detour inside another task file). The first app with a list wants a filter in its URL. Moved here from [roadmap-backlog.md](roadmap-backlog.md), where it was captured on 2026-09-04. It comes after pre-alpha's RM54, which shipped 2026-12-20 and settled how a generated app mounts, since this item settles Vue Router or a module for good.
 
 **What exists:**
 
@@ -281,7 +281,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }}`, a click handler handed the event where it takes options, a string bound to a `number` prop, and a required prop left out. `checkVueSfc` reported none of them, though it did report a type error put in the script block. `vue-tsc` 3.3.14 reported every one. Studio's own `.vue` files are checked with `vue-tsc` in `npm run type-check` since `71f9912`.
 
-**Trigger:** a preview breaks on a template mistake the build's check let through. It is designed after pre-alpha's RM54, which changes the build's template compile and adds a check of its own.
+**Trigger:** a preview breaks on a template mistake the build's check let through. It is designed on what pre-alpha's RM54 shipped 2026-12-20: the build compiles every template as Vapor, and its `sourceCheck` step is a check of its own.
 
 **What it has to answer:**
 

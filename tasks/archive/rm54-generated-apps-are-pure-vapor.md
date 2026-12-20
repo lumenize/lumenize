@@ -1,6 +1,6 @@
 # A generated app is a pure Vapor app
 
-**Status:** Pass 2, written 2026-12-19 after Stage 1's review. Stage 2 ran the same day, and its findings are applied. `/build-task` built every phase on 2026-12-20, and § *Build notes* records each. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
+**Status:** Pass 2, written 2026-12-19 after Stage 1's review. Stage 2 ran the same day, and its findings are applied. `/build-task` built every phase on 2026-12-20, and § *Build notes* records each. It was archived the same day. It was row RM54 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md), gated `deploy`, and is now a line in that file's § *Shipped*. No question is open.
 
 ## Conventions
 
@@ -26,7 +26,7 @@ Items carry IDs, numbered in the order they were raised and never reused. D3 is 
 
 ## Context
 
-**Larry asked for this on 2026-10-03, so that nobody's app needs migrating after the first user builds one.** Vue 3.6 compiles a component in one of two modes. The ordinary one builds a virtual DOM. Vapor compiles a template to code that touches the DOM directly, and its runtime is smaller. An app that mixes them ships both runtimes: a Vapor component inside an ordinary app measured 50.58 KB against 25.31 KB today. A pure Vapor app measured 14.66 KB ([experiments/vue-vapor-autosubscribe/RESULTS.md](../experiments/vue-vapor-autosubscribe/RESULTS.md) § *Bundle size*).
+**Larry asked for this on 2026-10-03, so that nobody's app needs migrating after the first user builds one.** Vue 3.6 compiles a component in one of two modes. The ordinary one builds a virtual DOM. Vapor compiles a template to code that touches the DOM directly, and its runtime is smaller. An app that mixes them ships both runtimes: a Vapor component inside an ordinary app measured 50.58 KB against 25.31 KB today. A pure Vapor app measured 14.66 KB ([experiments/vue-vapor-autosubscribe/RESULTS.md](../../experiments/vue-vapor-autosubscribe/RESULTS.md) § *Bundle size*).
 
 **The store already works inside a Vapor component.** The same experiment ran every read site in three modes, and its mutation test showed the Vapor pass comes from the scope path. Vapor also releases a removed `v-for` item's subscription at once, where an ordinary component holds it until unmount.
 
@@ -58,17 +58,17 @@ The design below runs in this order:
 
 ## Relationships
 
-- **After [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md)**, which moved Studio, the account's page and the login pages to Vapor first. It added the icon packages to the repo, and wrote the check of DI4 as a module with an audit over our own source. Its build notes' § *What the generated-app file takes* is what this file's phases are written from.
-- **After [the-store-answers-in-values.md](archive/the-store-answers-in-values.md)**, which edited the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples, so this build converts examples that are already final. Its seed installs an error handler that shows a toast, and its `Modal` lives in `@lumenize/ui`. DI13 checks both under Vapor.
+- **After [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md)**, which moved Studio, the account's page and the login pages to Vapor first. It added the icon packages to the repo, and wrote the check of DI4 as a module with an audit over our own source. Its build notes' § *What the generated-app file takes* is what this file's phases are written from.
+- **After [the-store-answers-in-values.md](the-store-answers-in-values.md)**, which edited the seed's `main.ts`, the platform's `AGENTS.md` and the taught examples, so this build converts examples that are already final. Its seed installs an error handler that shows a toast, and its `Modal` lives in `@lumenize/ui`. DI13 checks both under Vapor.
 - **After the `computed()` fix of 2026-12-04**, commit `adb66fd`. A getter that switches ids subscribes the new id, and `apps/nebula/test/frontend/q-computed-switch.test.ts` holds each case on ordinary components in Node. This file runs them under Vapor in a browser (DI8).
-- **After RM329 and RM334, and before the wipe**, in [roadmap-pre-alpha.md](roadmap-pre-alpha.md)'s order. RM329's [a-tab-subscribes-in-batches.md](archive/a-tab-subscribes-in-batches.md) touched none of this file's code. RM334 edited `coding-your-ui.md` and `api-reference.md`, so DI10's edits there are written against what it left. Its `raw-handle-release.test.ts` loses its `createApp` cases (D10).
+- **After RM329 and RM334, and before the wipe**, in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md)'s order. RM329's [a-tab-subscribes-in-batches.md](a-tab-subscribes-in-batches.md) touched none of this file's code. RM334 edited `coding-your-ui.md` and `api-reference.md`, so DI10's edits there are written against what it left. Its `raw-handle-release.test.ts` loses its `createApp` cases (D10).
 - **After RM23.** The error handler `createLumenizeUi` sets also writes the Error into the page's log, which code run by `run_in_tab` reads as `log`. DI13 checks that entry too. The log holds nothing for B1 or B2, since neither throws.
 - **Beside RM47**, which logs at error when a turn's last build had findings, so that the turn raises a Workers Issue. A build that DI4 refuses has to count there too (DI11).
-- **Before [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md)**, row RM24, which is in fast-follow. Neither needs the other's code. RM24 writes its sign-in into the docs DI10 edits, after this build has made them say Vapor.
-- **Beside [roadmap-backlog.md](roadmap-backlog.md), row RM331.** The job runs no type check over a generated app's `main.ts`, and this build leaves that to RM331 (C9). The source check does read `main.ts`, so a `createApp` there is refused (DI2).
-- **Before the first invite.** [roadmap-pre-alpha.md](roadmap-pre-alpha.md) carries this as row RM54, gated `deploy`.
-- **Before [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)'s first publish.** A published app is then a Vapor app from its first version.
-- **It edits backlog rows and supersedes no file.** Rows RM11 and RM331 of [roadmap-backlog.md](roadmap-backlog.md) change as DI10 says. It owns no skipped test in another lane.
+- **Before [rm24-anonymous-visitors-read-what-anyone-may.md](../rm24-anonymous-visitors-read-what-anyone-may.md)**, row RM24, which is in fast-follow. Neither needs the other's code. RM24 writes its sign-in into the docs DI10 edits, after this build has made them say Vapor.
+- **Beside [roadmap-backlog.md](../roadmap-backlog.md), row RM331.** The job runs no type check over a generated app's `main.ts`, and this build leaves that to RM331 (C9). The source check does read `main.ts`, so a `createApp` there is refused (DI2).
+- **Before the first invite.** [roadmap-pre-alpha.md](../roadmap-pre-alpha.md) carries this as row RM54, gated `deploy`.
+- **Before [roadmap-pre-alpha-fast-follow.md](../roadmap-pre-alpha-fast-follow.md)'s first publish.** A published app is then a Vapor app from its first version.
+- **It edits backlog rows and supersedes no file.** Rows RM11 and RM331 of [roadmap-backlog.md](../roadmap-backlog.md) change as DI10 says. It owns no skipped test in another lane.
 
 ## Current state
 
@@ -122,7 +122,7 @@ Missing:
 - **The type check has to know the import.** `~icons/lucide/house` is a module the plugin makes up at build time, so `tsc` finds no file for it. `unplugin-icons` ships a declaration for `~icons/*`, and the image's `tsconfig.json` names it (D5). Without that, every icon import is a finding, and every app with an icon is held back from `.dev`.
 - **C3.** With that declaration named, `checkVueSfc` reports no finding for `import House from '~icons/lucide/house'`.
 - **C4.** An icon name Lucide does not have, such as `~icons/lucide/hosue`, fails the bundle step and names the import.
-- **C12.** The image's `npm install` resolves with the icon packages under the release-candidate pin. `unplugin-icons` names `@vue/compiler-sfc` as an optional peer, with a range that admits no prerelease, and the scaffold's `overrides` cover only `vue`. The scaffold's `//overrides` note still explains `lucide-vue-next`, and is rewritten for what the install needs. The image has no lockfile ([roadmap-backlog.md](roadmap-backlog.md), row RM257), so the check is a fresh image build.
+- **C12.** The image's `npm install` resolves with the icon packages under the release-candidate pin. `unplugin-icons` names `@vue/compiler-sfc` as an optional peer, with a range that admits no prerelease, and the scaffold's `overrides` cover only `vue`. The scaffold's `//overrides` note still explains `lucide-vue-next`, and is rewritten for what the install needs. The image has no lockfile ([roadmap-backlog.md](../roadmap-backlog.md), row RM257), so the check is a fresh image build.
 - **C6.** No Workspace anyone depends on holds the old scaffold when this deploys. Nobody has been invited, and this lands before the first invite.
 - **The check's kebab-case name resolved for every icon our pages import.** Lucide renamed `Home` and `Loader2`, and `~icons/lucide/home` and `~icons/lucide/loader-2` still resolve, as aliases of `house` and `loader-circle`.
 
@@ -211,9 +211,9 @@ A type finding is cut to a length budget, and a long list is cut to a count with
 
 ### The Vue version and the docs
 
-**DI9. This build's first phase moves every Vue pin to `3.6.0-rc.20`, in a commit of its own (D6).** [our-own-pages-are-pure-vapor.md](archive/our-own-pages-are-pure-vapor.md) left each of them at `3.6.0-rc.18`. The scaffold's pin and the image compiler's are among them. So are `@vue/compiler-sfc`, `@vue/reactivity` and `@vue/runtime-core` wherever they are pinned, and the two `//overrides` notes that name the version. Everything after that phase is measured on the new pin: each `VaporRefusalKind`, the markers `check-vapor-dist.mjs` reads, B1 and B2. A kind whose construct works on `rc.20` leaves `VaporRefusalKind` in that phase, and the page DI12 writes holds no section for it (D13). The `chromium` project runs on it before the second phase starts.
+**DI9. This build's first phase moves every Vue pin to `3.6.0-rc.20`, in a commit of its own (D6).** [our-own-pages-are-pure-vapor.md](our-own-pages-are-pure-vapor.md) left each of them at `3.6.0-rc.18`. The scaffold's pin and the image compiler's are among them. So are `@vue/compiler-sfc`, `@vue/reactivity` and `@vue/runtime-core` wherever they are pinned, and the two `//overrides` notes that name the version. Everything after that phase is measured on the new pin: each `VaporRefusalKind`, the markers `check-vapor-dist.mjs` reads, B1 and B2. A kind whose construct works on `rc.20` leaves `VaporRefusalKind` in that phase, and the page DI12 writes holds no section for it (D13). The `chromium` project runs on it before the second phase starts.
 
-**DI10. The docs say what a generated app now is.** `using-vue.md` is deleted, with its entry in `website/sidebars.ts` (D9). Its CDN example calls `createApp` and compiles its template in the browser, which Vapor cannot do. Its debounce section repeats `coding-your-ui.md` § *Write timing*, and its CSP section explains a choice the model never makes. `coding-your-ui.md` says Studio compiles components "to render-function modules", which stops being true. The `sfc-check.ts` header names `lucide-vue-next`, and says the type check reads the app's own `tsconfig.json`. `checkTypeScript`'s JSDoc in `virtual-ts-host.ts` says the same. ADR-024's Consequences say the app's own `vite.config.ts` runs beside the compile and could swap the validator. The risk stays, since Workspace code still runs in the build (DI1), so that sentence names the route that remains, a Tailwind `@plugin` module. In [roadmap-backlog.md](roadmap-backlog.md), row RM11 lists `lucide-vue-next` among what an app may import, and row RM331 gains that the mount is a Vapor root.
+**DI10. The docs say what a generated app now is.** `using-vue.md` is deleted, with its entry in `website/sidebars.ts` (D9). Its CDN example calls `createApp` and compiles its template in the browser, which Vapor cannot do. Its debounce section repeats `coding-your-ui.md` § *Write timing*, and its CSP section explains a choice the model never makes. `coding-your-ui.md` says Studio compiles components "to render-function modules", which stops being true. The `sfc-check.ts` header names `lucide-vue-next`, and says the type check reads the app's own `tsconfig.json`. `checkTypeScript`'s JSDoc in `virtual-ts-host.ts` says the same. ADR-024's Consequences say the app's own `vite.config.ts` runs beside the compile and could swap the validator. The risk stays, since Workspace code still runs in the build (DI1), so that sentence names the route that remains, a Tailwind `@plugin` module. In [roadmap-backlog.md](../roadmap-backlog.md), row RM11 lists `lucide-vue-next` among what an app may import, and row RM331 gains that the mount is a Vapor root.
 
 ## Constraints
 
@@ -368,8 +368,8 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 
 ## Non-goals
 
-- **A type check of `main.ts`.** [roadmap-backlog.md](roadmap-backlog.md), row RM331, keeps it (C9).
-- **A lockfile for the image's dependencies.** [roadmap-backlog.md](roadmap-backlog.md), row RM257.
+- **A type check of `main.ts`.** [roadmap-backlog.md](../roadmap-backlog.md), row RM331, keeps it (C9).
+- **A lockfile for the image's dependencies.** [roadmap-backlog.md](../roadmap-backlog.md), row RM257.
 - **Renaming `vapor-check.ts`.** It waits for the checker's first rule that is not about Vapor (D4).
 - **Converting a Workspace seeded before this lands.** Its next build is refused by name, and nobody has been invited (C6).
 - **A `/live` limb for an icon's `<svg>`** (D11).
@@ -550,7 +550,7 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 - **Workers Issues since the pass began, 2026-12-20T08:24:37Z:** `galaxy-reset` and `scope-deleted`, both on `scripts/issues.mjs`'s standing list, and the internet's vulnerability scans. No new issue.
 - **The handle grep** over the 72 source files and 3 doc pages this build changed printed nothing. The same pattern prints 164 lines over this task file.
 - **For the human, C6:** nobody has been invited to build on Vapor yet. Larry's own Workspaces in production were built before this task, so each needs a fresh app, or its `src/main.ts` rebuilt as `createVaporApp` and its icon imports moved to `~icons/lucide/*`.
-- **For the human:** the edit that moves RM54 to Shipped in `roadmap-pre-alpha.md` is not made, since that file holds another session's uncommitted changes.
+- **For the human:** the edit that moves RM54 to Shipped in `roadmap-pre-alpha.md` waited for the close-out, since that file held another session's uncommitted changes. The close-out made it, and committed only RM54's lines.
 
 ### The verifier panel
 
@@ -587,7 +587,8 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 4. **Impact on follow-on work?**
    - Rows RM371 and RM372 in `tasks/roadmap-backlog.md`.
    - Larry's production Workspaces need a fresh app, or `createVaporApp` and the new icon imports, before their next build passes (C6).
-   - The edit that moves RM54 to Shipped in `roadmap-pre-alpha.md` waits on another session's changes there. Then this file archives.
+   - The close-out moved RM54 to Shipped in `roadmap-pre-alpha.md`, and updated the lines that name it in `roadmap-pre-alpha-fast-follow.md` and in the task files for RM24 and for RM1, RM359 and RM363.
 5. **Process changes?**
    - `scripts/mutate.mjs`'s `expect` matched nothing when vitest shortened a test's name in its output. `/build-task` § *2a* could say to match the assertion's own message, which no reporter shortens. The skill already asks for that, so this needs no edit, only care.
-   - A deployed rerun of a few named scenarios is `drive.ts <names>`, never `all --rerun`, which reruns every scenario that has no deployed pass on the tree. `live.md` says a named run sweeps into the same record, and that reads as if `all --rerun` resumes it. A sentence there could say that a deployed `all --rerun` reruns the whole registry.
+   - A deployed rerun of a few named scenarios is `drive.ts <names>`, never `all --rerun`, which reruns every scenario that has no deployed pass on the tree. `live.md` says a named run sweeps into the same record, and that reads as if `all --rerun` resumes it. The close-out added that sentence to `live.md`: a rerun of named scenarios names them again, as `drive.ts a b c --rerun`.
+   - The build ran on Opus 5.5 at medium effort, though it was started for extra-high. The call that starts a session did not apply the effort it was given. The session's effort is set after the start, and read back.

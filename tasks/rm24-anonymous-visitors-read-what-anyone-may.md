@@ -44,7 +44,7 @@ The sections that follow say what an anonymous visitor is, what it may read, and
 
 ## Relationships
 
-- **After [rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md)**, row RM54. Neither needs the other's code. Both edit `api-reference.md`, `coding-your-ui.md` and the refusal a generated app shows, so DI7's sign-in is written there once, as Vapor, and this task's scenario drives a Vapor app.
+- **After [rm54-generated-apps-are-pure-vapor.md](archive/rm54-generated-apps-are-pure-vapor.md)**, row RM54, built 2026-12-20. Neither needs the other's code. Both edit `api-reference.md`, `coding-your-ui.md` and the refusal a generated app shows, so DI7's sign-in is written there once, as Vapor, and this task's scenario drives a Vapor app.
 - **Gates:** Jennifer's calendar link, and Gigi Kaizen's plan sharing. [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), row RM322, the wallet, charges an anonymous visitor's read to the grant's author that this task keeps findable.
 - **Meets:** [roadmap-pre-alpha.md](roadmap-pre-alpha.md), row RM52, denied access in generated apps. Its denial names who can grant by reading the tree, which an anonymous visitor may not read (DI7).
 
