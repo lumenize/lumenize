@@ -22,6 +22,10 @@ The brief names its arms by letter, and so do the run ids and the prose below. T
 | DeepSeek-RunToolOnlyCoached | B1, DeepSeek, coached | DSB1P-1 to DSB1P-4, DSB1P-c1, DSB1P-c2 | DeepSeek-RunToolOnly, plus the same prose |
 | DeepSeek-FreehandCoachedNotes | arm B, DeepSeek, coached | DSBN-1 to DSBN-4, DSBN-c1, DSBN-c2 | DeepSeek-FreehandCoached, plus notes the model keeps for later turns |
 | DeepSeek-RunToolOnlyChecked | B1, DeepSeek, checked | DSB1K-1 to DSB1K-4, DSB1K-c1, DSB1K-c2 | DeepSeek-RunToolOnly, where `run` refuses a script's value over 30,000 characters |
+| DeepSeek-CurrentHarnessRerun | arm A, DeepSeek | A2-1 to A2-4, A2-c1, A2-c2 | DeepSeek-CurrentHarness again, unchanged, on 2026-12-19 |
+| DeepSeek-Lean | arm A, DeepSeek, coached | AL-1 to AL-4, AL-c1, AL-c2 | DeepSeek-CurrentHarness, plus five lines on working efficiently and two headings in `AGENTS.md` |
+| DeepSeek-LowEffort | arm A, DeepSeek | AE-1 to AE-4, AE-c1, AE-c2 | DeepSeek-CurrentHarness, with `reasoning_effort` at `low` in place of `high` |
+| DeepSeek-LeanLowEffort | arm A, DeepSeek, coached | AX-1 to AX-4, AX-c1, AX-c2 | DeepSeek-Lean and DeepSeek-LowEffort together |
 
 A run id ending in `-c1` or `-c2` is a `cast-from-a-tab` run; the others are `shared-lists-turn` runs.
 
@@ -367,6 +371,80 @@ Fable's two arms, beside Astra's arm B. Fable's uncached input stayed under 60 t
 | Cached input tokens, mean | 1,489,292 (1,425,162) | 1,455,828 (1,454,297) | 771,947 |
 | Cost per run, mean: cache reads · cache writes · output | $0.30 · $0.87 · $1.65 ($0.29 · $1.51 · $1.65) | $0.29 · $1.13 · $1.51 ($0.29 · $1.14 · $1.51) | $0.31 · $0.49 · $0.46 |
 | Cost per run, mean | $2.82 ($3.45) | $2.94 ($2.95) | $1.26 |
+
+## Evolving the baseline
+
+Freehand lost on DeepSeek, so the next question was how to make today's harness cheaper and faster on it. The logs of the five baseline runs (the gate and A-1 to A-4) were read first, and four more cells then ran on arm A. The platform cost of every cell here is $0, so each cost is model and platform.
+
+### What the baseline's logs showed
+
+- **A run's time is its output.** DeepSeek wrote about 140 output tokens a second on both 2026-12-17 and 2026-12-19. A run's mean of 86,378 output tokens is about 10.3 minutes at that rate, which is the whole run.
+- **Output is about 64% of a run's cost.** Uncached input is about 19% and cached input about 17%.
+- **Reasoning is 70% to 84% of the output.** A run reasons for 211,000 to 340,000 characters and writes 28,000 to 48,000 characters of files.
+- **Three rounds hold most of it.** The rounds between the last read and the first write carry 13,000 to 28,000 output tokens each, about 60% to 75% of the run's output.
+- **The reasoning drafts the app and then doubts it.** By a count of line patterns, 23% to 31% of the reasoning is code. A run's reasoning holds 129 to 189 fenced blocks, 211 to 470 "Hmm" and 95 to 209 "Actually".
+- **Reading takes 6 to 9 rounds for 15 to 17 files.**
+- **An edit to `AGENTS.md` failed 9 times in 3 of the 5 runs.** The model quoted a sentence of the file as the edit's anchor and misquoted it. A-1 stopped at `loop-detected` on it, with its app landed, and A-4 lost eleven rounds to it.
+- **Builds are not the problem.** Of 24 builds one failed and three had type findings, each fixed in one round.
+
+### The four cells
+
+- **DeepSeek-CurrentHarnessRerun** is the baseline again on 2026-12-19, to compare with cells of the same day.
+- **DeepSeek-Lean** adds `LEAN_COACHING` (`apps/nebula/src/freehand.ts`) to the tool contract under `STUDIO_READS_COACH=lean`. It asks the model to read every file in one round, to decide the design in a few lines, never to draft a file in its reasoning, and to write ready files in one round. The scaffold's `AGENTS.md` also ends with the headings `## Conventions` and `## Lessons`, and the coaching names them as the anchor for an edit.
+- **DeepSeek-LowEffort** sends `reasoning_effort: 'low'` under `STUDIO_DS_EFFORT=low`. Studio sends `high`, which is also the model's default. The model's page on Workers AI lists `none`, `low`, `high` and `max`.
+- **DeepSeek-LeanLowEffort** sets both.
+
+| | Baseline, 12-17 | Rerun, 12-19 | Lean | LowEffort | LeanLowEffort |
+|---|---|---|---|---|---|
+| App landed | 4/4 | 4/4 | 4/4 | 3/4 | 4/4 |
+| Landed and passed | 4/4 | 3/4 | 4/4 | 3/4 | 3/4 |
+| Model+platform per app landed | $0.1616 | $0.2021 | $0.1401 | $0.1957 | $0.0959 |
+| Times the 12-17 baseline | 1.0 | 1.25 | 0.87 | 1.21 | 0.59 |
+| Times the rerun | 0.80 | 1.0 | 0.69 | 0.97 | 0.47 |
+| Cost per run, mean | $0.1616 | $0.2021 | $0.1401 | $0.1468 | $0.0959 |
+| Minutes, mean | 10.4 | 13.5 | 8.6 | 9.8 | 5.8 |
+| Runs that reached the 840 s deadline | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
+| Rounds, mean | 50 | 69 | 48 | 48 | 32 |
+| Output tokens, mean | 86,378 | 108,568 | 68,897 | 78,104 | 43,567 |
+| Reasoning, share of output characters | 80% | 81% | 76% | 82% | 74% |
+| Rounds spent reading, range | 6 to 9 | 7 to 8 | 4 to 6 | 5 to 8 | 3 to 5 |
+| Failed `AGENTS.md` edits, all runs | 8 | 8 | 0 | 9 | 0 |
+| Cast run: model+platform, mean | $0.0216 | $0.0267 | $0.0267 | $0.0131 | $0.0190 |
+| Cast runs passed | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 |
+
+The baseline column counts A-1 to A-4, so its failed edits are 8 of the 9 that the five runs with the gate had.
+
+| Run | Model+platform | Minutes | App landed | Scenario | Stop | Rounds | Output tokens | Reasoning share |
+|---|---|---|---|---|---|---|---|---|
+| A2-1 | $0.1935 | 13.1 | yes | passed | complete | 69 | 104,561 | 82% |
+| A2-2 | $0.2328 | 15.9 | yes | passed | complete | 88 | 121,475 | 75% |
+| A2-3 | $0.1654 | 11.4 | yes | failed | complete | 45 | 91,557 | 82% |
+| A2-4 | $0.2165 | 13.7 | yes | passed | complete | 73 | 116,680 | 84% |
+| AL-1 | $0.1269 | 7.5 | yes | passed | complete | 42 | 59,139 | 75% |
+| AL-2 | $0.1507 | 10.2 | yes | passed | complete | 48 | 78,053 | 82% |
+| AL-3 | $0.1851 | 11.9 | yes | passed | complete | 68 | 95,090 | 77% |
+| AL-4 | $0.0976 | 4.9 | yes | passed | complete | 32 | 43,304 | 72% |
+| AE-1 | $0.1380 | 9.3 | no | passed | loop-detected | 45 | 71,294 | 82% |
+| AE-2 | $0.1478 | 10.4 | yes | passed | complete | 42 | 83,324 | 84% |
+| AE-3 | $0.1393 | 9.2 | yes | passed | complete | 35 | 78,929 | 81% |
+| AE-4 | $0.1621 | 10.3 | yes | passed | complete | 70 | 78,867 | 80% |
+| AX-1 | $0.0952 | 5.1 | yes | failed | complete | 30 | 41,264 | 75% |
+| AX-2 | $0.0975 | 6.0 | yes | passed | complete | 45 | 35,803 | 63% |
+| AX-3 | $0.0890 | 5.0 | yes | passed | complete | 29 | 41,540 | 76% |
+| AX-4 | $0.1018 | 7.2 | yes | passed | complete | 25 | 55,660 | 81% |
+
+### What the four cells say
+
+- **The baseline moved by a quarter between two days on unchanged code.** The rerun cost $0.2021 per app landed against $0.1616, and took 13.5 minutes against 10.4. A cell is four runs, so a difference under that size settles nothing.
+- **The lean coaching and low effort together are the one clear result.** Every AX run cost $0.0890 to $0.1018. Only one run of any other cell, AL-4, cost that little. The cell is 0.59 times the 12-17 baseline and 0.47 times the rerun, and it took 5.8 minutes.
+- **The lean coaching alone points the same way, inside the noise.** It is 0.69 times the rerun and 0.87 times the 12-17 baseline. Its runs span $0.0976 to $0.1851, which overlaps both baselines.
+- **Low effort alone changed little.** Its cost per run sits between the two baselines, and its reasoning share is the baseline's. A probe sent one small design prompt straight to Workers AI five times: `none` returned no reasoning, `low` returned 2,244 and 1,176 characters, and `high` returned 1,246 and 1,612. The setting is honoured, and on that prompt `low` reasoned as much as `high`.
+- **Why the two together did more than their sum is not known.** One reading is that `low` lets the model follow the coaching's "decide in a few lines", where `high` reasons past it. These runs do not test that.
+- **The coaching fixed what it named.** Reading fell to 3 to 6 rounds. No edit to `AGENTS.md` failed in the eight coached runs, against 25 in the twelve uncoached ones.
+- **Reasoning is still about three-quarters of the output in every cell.** The coached cells cut the output, and the share fell only a little.
+- **AE-1 is the one strict failure.** It wrote under `src/` after its last build and stopped at `loop-detected`.
+- **Two runs landed an app and failed the scenario, and neither was run again.** A2-3's app showed "You cannot see part of this page." four times. AX-1's page threw on a null `client.claims`, which is surprise 18. One is in an uncoached cell and one in a coached cell.
+- **This is one request.** `shared-lists-turn` is a first build. Whether the coaching and low effort hold on a later turn that changes an app is not measured.
 
 ## Verdicts
 
@@ -718,6 +796,19 @@ The coaching runs of 2026-12-19, in the order they ran, all on DeepSeek through 
 
 The coaching cells' model spend is $4.6305. The experiment's model spend is now $69.8591, about $73.03 with the fee, against the $100 cap. The queue would have stopped before a run once the coaching cells passed $25.
 
+The cells of § *Evolving the baseline*, by cell:
+
+| Cell | Model spend | Running total of these cells |
+|---|---|---|
+| DeepSeek-CurrentHarnessRerun, six runs | $0.8616 | $0.8616 |
+| DeepSeek-Lean, six runs | $0.6136 | $1.4752 |
+| DeepSeek-LowEffort, six runs | $0.6134 | $2.0886 |
+| The effort probe, five small calls | $0.0100 | $2.0986 |
+| DeepSeek-LeanLowEffort, six runs | $0.4215 | $2.5201 |
+| An AX run stopped at 2,870 output tokens, then run again | $0.0145 | $2.5346 |
+
+The probe is rounded up to a cent. Two queues ended at boot before any model call and cost nothing: one with Docker stopped, and one with `STUDIO_DS_EFFORT` not yet declared. The experiment's model spend is now $72.3937, about $75.68 with the fee, against the $100 cap.
+
 ## Decided with these runs
 
 Larry's decisions of 2026-12-18 and 2026-12-19, as they bear on this file and the next round:
@@ -733,6 +824,11 @@ Larry's decisions of 2026-12-18 and 2026-12-19, as they bear on this file and th
 - **An interpreter inside a fixed Dynamic Worker is ruled out.** Dynamic Workers, facets included, are Cloudflare's way of running code safely, so the `run` tool stays on them.
 - **A browser Web Worker in place of the Dynamic Worker is worth a look only if coaching makes freehand or B1 competitive with today's harness.** It did not (§ *Verdicts*), so it is not pursued. Had it been, three questions were open: a turn would need the poster's Studio open, the script must not reach the page's session, and the Galaxy would wait for the answer through a result handler.
 
+Larry's decisions of 2026-12-19 and 2026-12-20, after the coaching cells:
+
+- **No freehand condition is run again.**
+- **The baseline is evolved in place:** targeted guidance where DeepSeek goes down the wrong road, measured beside a rerun of the baseline on the same day.
+
 ## Status
 
 **Complete for what has run**, 2026-12-19. Every DeepSeek and Opus cell ran in full: four `shared-lists-turn` and two `cast-from-a-tab` runs for each of A and B, and on Opus for B1 too. On OpenAI, arms A and B ran in full on GPT-6.3 Astra, and so did arms A and B on Fable 5.2. On 2026-12-19 five more DeepSeek cells ran in full: B1, and four coached cells. H1 is not supported, B1 was no cheaper than A, H2 is not supported, H3 is not supported, and coaching did not make DeepSeek's freehand or B1 cells competitive with today's harness. Model spend was $69.8591 of the $100 cap: $21.7453 on Opus, $16.0941 on GPT-6.3 Astra, $25.5502 on Fable 5.2 and $6.4695 on DeepSeek, before the 5% Unified Billing fee on the gateway credits. The Dynamic Workers, priced at published rates, add about $5.67 across every arm-B and B1 run, $3.65 of it in the coaching runs.
@@ -741,7 +837,12 @@ Larry's decisions of 2026-12-18 and 2026-12-19, as they bear on this file and th
 
 **For DeepSeek, today's harness stays the cheapest and fastest shape measured.** Its $0.1616 per app landed is under half the best coached cell's $0.3314, and it never reached the deadline, where 14 of the 20 coaching runs did. On DeepSeek the Dynamic Workers cost nearly as much as the model (surprise 21), so any `run`-tool shape there pays about $0.002 a script before the model's own cost. Fewer, larger scripts cut that charge.
 
+**For making today's harness cheaper on DeepSeek** (§ *Evolving the baseline*), 2026-12-20. The lean coaching with `reasoning_effort` at `low` cost $0.0959 per app landed in 5.8 minutes, with 4 of 4 apps landed, against $0.1616 and 10.4 minutes for the baseline and $0.2021 and 13.5 minutes for its rerun of the same day. Neither change alone was clear of the baseline's own spread. Both are still experiment code behind boot variables, and Studio's default is unchanged.
+
 **Open after this session's runs:**
+- Whether the lean coaching and low effort hold on a second batch of runs and on a turn that changes an app, before either becomes Studio's default.
+- Why low effort did little alone and much with the coaching.
+- Other open-weight models on Workers AI, which have not run. By list price only `glm-5.3-flash` is in DeepSeek's range on this workload: a run reads about 4.5 million cached tokens, and DeepSeek charges $0.006 a million for them where the others charge $0.03 to $0.26.
 - Why a persona's page found `client.claims` null in `setup`, four times (surprise 18).
 - Why Astra's cache missed at the start of each later turn (surprise 15).
 - The scenario passes a run that built nothing, and crashes on a `run_in_tab` call with no result (surprises 22 and 23).
