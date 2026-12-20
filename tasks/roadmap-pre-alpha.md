@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362 and RM365 are there too.
 
 ## What remains
 
@@ -23,9 +23,7 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM364 | **Every page answers with a strict Content-Security-Policy** — it allows only what a page is known to need, Google Fonts included, and opens as apps need more | § *RM364: Every page answers with a strict Content-Security-Policy* | None: its section is the spec | deploy |
-| RM362 | **A generated app loads a web font** — confirm it with one turn, and fix what stops it | § *RM362: A generated app loads a web font* | None: its section is the spec | deploy |
-| RM365 | **A persona's preview switches to phone and tablet size** — and the model builds pages that adjust to the screen | § *RM365: A persona's preview switches to phone and tablet size* | None: its section is the spec | deploy |
+| RM364 | **Every page answers with a strict Content-Security-Policy** — built 2026-12-20; one refusal is left to decide, Cloudflare's own analytics script | § *RM364: Every page answers with a strict Content-Security-Policy* | None: its section is the spec | deploy |
 | RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
 | RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
 | RM363 | **The model sees a picture a user-developer gives it** — in the chat, or inside a document | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
@@ -58,90 +56,18 @@
 
 ## RM364: Every page answers with a strict Content-Security-Policy
 
-**Goal:** every page a `lumenize.dev` host serves, a generated app's included, answers with a `Content-Security-Policy` that allows only what the page is known to need. A source is added when an app needs it.
+**Built 2026-12-20, with one refusal left to decide.** `pageContentSecurityPolicy` in `packages/mesh/src/auth/page-policy.ts` builds the header for each kind of page, and its JSDoc is the record of what each may load. `hosts-and-frames` reads the header on every kind of page. `toasts-in-an-app` builds an app under it and reads the refusals in the page's log.
 
-**Why:** we will need a robust policy, so we start with a strict one and open it as needed (Larry, 2026-12-19). A generated app's code is written by a model from what its user-developer and their documents say. A policy that names where a page may load script from and send data to bounds what that code can do in a visitor's browser. Starting open and tightening later would break apps that had come to rely on the gap.
+**What is left: Cloudflare adds its Web Analytics script to every page on the deployed zone, and the policy refuses it.** The script is `static.cloudflareinsights.com/beacon.min.js`. Cloudflare's edge adds it, so no local stack sees it, and the deployed pass found it. Every deployed page's log therefore starts with one refusal, which the model reads as an error. The limb in `toasts-in-an-app` that expects no refusal fails deployed for that reason alone. A few answers are possible:
 
-**Before the first invite**, and before RM362, which confirms a font under this policy.
+- **Turn the script off for the zone**, in Cloudflare's dashboard, for `lumenize-test.dev` and `lumenize.dev`. The policy stays as strict as it is, and we lose Cloudflare's page-view numbers.
+- **Allow it by name**, as Google Fonts is allowed: the script's host in `script-src`, and `cloudflareinsights.com` in `connect-src`. Every app's page then runs one script that is not its own.
 
-**How it is built** (Larry, 2026-12-19): with no task file. We pick the strict policy below, run the apps and Studio under it, and loosen it where the log shows it is too tight.
+**What changed from the plan:**
 
-**What exists:** `framed()` in `apps/nebula/src/entrypoint.ts` sets the only directive, `frame-ancestors`, on each page answer.
-
-**The shape:**
-
-- **The Worker sets the policy, and an app cannot change it.** `framed()` gains the rest of the directives, so a generated app's `index.html` has no say.
-- **It starts from `default-src 'self'`**, with script from the page's own host only.
-- **Google Fonts is allowed by name:** `fonts.googleapis.com` for the stylesheet and `fonts.gstatic.com` for the font files.
-- **The page's calls to `platform.lumenize.dev` are allowed**, for its session ([ADR-022](../docs/adr/022-sessions-live-on-the-platform-host.md)) and for profile pictures, with the socket to its own host.
-- **The policy reports what it blocks.** A blocked load is a line the model and Larry can read, through RM23's log. Without it a refused font looks like a styling bug.
-- **A new source is a change to our code, not a tool the model has.** A user-developer asks for one in their chat, and Larry decides.
-
-**What to watch:**
-
-- **`run_in_tab` builds a function from a string of code** (`new AsyncFunction` in `packages/resources/src/frontend/create-nebula-client.ts`), which a strict `script-src` refuses without `'unsafe-eval'`. A `.dev` Star's page needs it, since that is where the model runs code. A tenant Star's page does not get it.
-- **Styles written into the page by Vue, Tailwind and daisyUI.** A production build links one stylesheet, and whether anything left needs `'unsafe-inline'` is found by running one built app under the policy.
-- **Studio and our own pages get the same treatment**, and Studio frames the preview, so it names the Star hosts it frames.
-
-**Done when:**
-
-- A generated app builds and runs under the policy with no blocked load in its log.
-- A page that links a stylesheet from a host not on the list shows the refusal in that log.
-- A `/live` limb reads the header on a Star's page, a persona's page and Studio.
-
-## RM362: A generated app loads a web font
-
-**Goal:** confirm that a generated app shows text in a web font its user-developer asks for, and fix what stops it.
-
-**Why:** Gigi Kaizen's chapter 7 names its typefaces: Playfair Display for headings, Cormorant Garamond Italic, EB Garamond for body text and Caveat for quotes. Larry expects this works already (2026-12-19), and no turn has tried it.
-
-**What reading the code shows:**
-
-- **Nothing blocks a font loaded from Google Fonts today.** The only `Content-Security-Policy` a page answer carries is `frame-ancestors`. RM364 replaces it with a strict policy that allows Google Fonts by name, and this item's turn runs under that policy.
-- **`serve.ts` gives `woff` and `woff2` files their font content types**, so a font file in the app's source is served.
-- **A font file has no way into the source.** It is not text, so `write_file` cannot write it. That is RM321, and a font file waits for it.
-
-**What is left to confirm:**
-
-- **A turn asked for Playfair Display headings builds an app whose headings compute to that font**, read with `run_in_tab`.
-- **Where the model puts the font family.** [ADR-020](../docs/adr/020-one-theme-per-surface.md) keeps the look in the theme, so the font belongs there and not on each heading. If the model writes it on each heading, the guidance gains a line.
-
-**Not this item: a background colour for each season.** Chapter 7 gives four. One theme per surface is ADR-020's rule, and whether a season's colour is a theme or a value the app computes is a design question for Jennifer's chat.
-
-**Done when** one turn on a local stack does the first, and what it showed is recorded here.
-
-## RM365: A persona's preview switches to phone and tablet size
-
-**Goal:** a user-developer switches a persona's preview in Studio to the size of a phone or a tablet, and the model builds pages that adjust to the screen they are on.
-
-**Why:** Jennifer wants people to take a photo on their phone and have it go into their almanac (Larry, 2026-12-19). She cannot test a phone's layout in a preview that is always as wide as her desk's screen, and the model has no reason to design for a narrow one.
-
-**Before the first invite** (Claude, 2026-12-19). A layout built for a wide screen only is rebuilt page by page later, and the switch itself is small.
-
-**What exists:**
-
-- **Each persona's preview is an `<iframe>` in Studio** (`apps/nebula-studio-ui/src/App.vue`), so its width is Studio's to set. A page in a narrow frame sees a narrow viewport, and its media queries answer as they would on a phone.
-- **The scaffold's `index.html` already sets the viewport** to the device's width.
-- **`run_in_tab` reads element positions**, so the model can find what overflows a narrow frame.
-- **The guidance says nothing about screen sizes.** Neither `apps/nebula/platform` nor `website/docs/nebula` mentions them.
-
-**The shape:**
-
-- **A control on the preview offers desktop, tablet and phone.** The frame takes that width, centred, and the rest of the pane stays empty.
-- **The size is in the URL**, since it is what the person is looking at ([ADR-017](../docs/adr/017-the-url-is-the-view-state.md)). It is read and written through `view-state.ts`, as `ui-routing.md` requires.
-- **The guidance tells the model to build for a phone first** and widen with Tailwind's breakpoints, in the doc that teaches coding a UI.
-- **The model learns the size a preview is at.** `run_in_tab` can read the frame's width, so a turn asked why something looks wrong on a phone checks it at that width.
-
-**Not this item:**
-
-- **A real phone.** A narrow frame has a mouse and no camera. Whether a file picker offers the camera is checked on a phone, by hand, when RM1 is built.
-- **An installed app**, with an icon on the home screen and work offline.
-
-**Done when:**
-
-- A persona's preview switches between the sizes, and a reload of Studio's URL shows the same size.
-- A first app built after the guidance change has no sideways scroll at phone width, read with `run_in_tab`.
-- `drive.ts all --fast` passes, since the change is to a screen other scenarios drive.
+- **Every Star's page may build a function from a string, not only a `.dev` Star's.** An app is then published under the policy it was tested under. Script still loads from the page's own host only.
+- **Pictures need no source beyond the page's own host.** A profile picture's address is on the page's host. `blob:` and `data:` are allowed too, which RM1's task file planned to add.
+- **A local stack serves Studio and the sign-in pages from vite, which cannot run under the policy.** Those pages meet it only deployed, where `signup-to-first-app` and `first-app-built` passed under it.
 
 ## RM1: User-app media storage (photos/blobs)
 
@@ -238,7 +164,7 @@ Where each line of the Doc is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 - **An AI that speaks first**, such as one that brings a memory back at the right season: no row yet. RM29's agent answers when asked, and it is in this round.
-- **Trying the app at phone size:** RM365 here, which is in this round. A real phone's camera is checked by hand with RM1.
+- **Trying the app at phone size:** RM365, which shipped 2026-12-20. A real phone's camera is checked by hand with RM1.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
 - **A link to an entry that opens without a login:** RM24, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after RM5.
 - **An entry two Stars both edit, export, and more about each photo:** no row yet.
@@ -332,6 +258,8 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-20 — RM365, a persona's preview switches to phone and tablet size. A control on the preview's bar sets the frame to a tablet's or a phone's width, and `?size` in Studio's URL holds it. The guidance tells the model to build for a phone first, in `coding-your-ui.md` § *Screen sizes*. `persona-tabs` drives the control, and `shared-lists-turn` reports what is wider than the frame at phone size. No task file. The app built after the guidance had nothing wider than a 388-pixel frame, and so did the one built before it
+- 2026-12-20 — RM362, a generated app loads a web font. One turn on a local stack was asked for Playfair Display headings. Its headings computed to that font, the font loaded from Google Fonts, and the policy refused nothing. Before any guidance the model named the family once, in a rule in `src/style.css`, not on each heading. The guidance now shows it as a theme variable, in `coding-your-ui.md` § *Fonts, and what a page may load*, and the next turn wrote it that way. No task file
 - 2026-12-20 — RM373, Studio's model works at low effort. `STUDIO_MODEL_OPTIONS` sends `reasoning_effort: 'low'`, `TOOL_CONTRACT` ends with five lines on working efficiently, and a new app's `AGENTS.md` ends with the headings `## Conventions` and `## Lessons`. Across 12 `shared-lists-turn` runs each way, every app landed at under half the cost and time. No task file: the runs are in [experiments/freehand-studio/RESULTS.md](../experiments/freehand-studio/RESULTS.md), § *Evolving the baseline*. Fast-follow's RM374 tests it on a large app
 - 2026-12-20 — RM54, a generated app is a pure Vapor app. The image builds every app as Vapor from a `vite.config.ts` and a `tsconfig.json` it owns, and the app mounts with `createVaporApp`. Each icon is compiled into a Vapor component at build time. The build's `sourceCheck` step refuses what Vapor drops in silence, and a bundle that ships the virtual-DOM renderer. Each refusal sends the model to `website/docs/nebula/vapor.md`. Every Vue pin is `3.6.0-rc.20`. A Workspace seeded before it needs a fresh app before its next build passes → [archive/rm54-generated-apps-are-pure-vapor.md](archive/rm54-generated-apps-are-pure-vapor.md)
 - 2026-12-19 — RM18, the superuser join scenario, from fast-follow. `superuser-join` chains a superuser's login, Home, a tester's app, and impersonating that tester. The chain holds from the account's host and stops at the app's. A tester's membership is on their account, so the mint refuses from the app's host. The child lives on the account's page, where the app's chat does not answer it. So a coach works in a tester's Studio under their own name, by dominion on its host. The scenario's header records both refusals.
