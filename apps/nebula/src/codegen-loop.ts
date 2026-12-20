@@ -323,7 +323,8 @@ const ALL_TOOLS = [...CODEGEN_TOOLS, TAKE_UP_TOOL] as const;
  * The TOOL CONTRACT — the first system bundle of every turn, beside the tool definitions
  * it describes so the two change in one place: the identity line and the cross-turn
  * harness policy (findings are advisory and the model judges; tools, not prose; every
- * file, then one build; a turn that changes nothing answers in prose). Tool MECHANICS
+ * file, then one build; a turn that changes nothing answers in prose; working efficiently,
+ * which was measured with the effort `studio-model.ts` sets and belongs with it). Tool MECHANICS
  * live in each tool's description above; platform conventions live in the platform
  * layer of the guidance tree (`apps/nebula/platform/AGENTS.md`), the bundle after this
  * one. Byte-identical until a deploy, which is what lets the prefix cache hold across
@@ -341,7 +342,14 @@ Several people may post in one chat:
 - So do in a turn only what that person asked for or said yes to, and say in your reply whose authority you used. Work another person asked for waits for a turn that takes up their post. Ask before acting on what nobody asked for.
 - A tool is refused when that person lacks the permission it needs, and the refusal says which. Say so in your reply, and ask someone who holds it.
 - End every turn with a message that answers the post it took up, in mark_complete's message. If that message also answers other posts, name them in mark_complete's answers; name a post only when the message answers it, done, refused or asked back, never for work you only promise.
-- When you are asked to decide what to take up next, call take_up with one waiting post's id, or answer with mark_complete.`;
+- When you are asked to decide what to take up next, call take_up with one waiting post's id, or answer with mark_complete.
+
+Working efficiently. The person waits while you think, and every token of reasoning is time they wait.
+- Read every file you need in one round: call read_file for all of them together, not two at a time.
+- Decide the design in a few short lines, then write. The platform docs' worked examples settle most choices, so take the documented pattern and do not argue it again.
+- Never draft a file's code in your reasoning. The write_file call is the draft. Write each file once, directly, and correct it with edit_file when the build or a tab says what is wrong. Code drafted in reasoning is written twice.
+- When several files are ready, write them in one round.
+- To add a line to AGENTS.md, call edit_file with the anchor "## Conventions" or "## Lessons" alone, and a replacement that is that heading followed by your line. Do not quote the file's sentences as the anchor.`;
 
 /**
  * The keys of `args` that `toolName` does not declare in its `parameters.properties`,

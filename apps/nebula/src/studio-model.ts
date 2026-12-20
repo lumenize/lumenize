@@ -13,11 +13,14 @@ export const STUDIO_MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1214';
 
 /**
  * What every request to {@link STUDIO_MODEL} sends beside the conversation, kept here with the id
- * because it is the model's own knob. `high` is this model's default, stated so a change of the
- * default changes nothing here. It accepts `none`, `low`, `high` and `max`. At `high` its largest
- * round on those five turns used about 20,000 completion tokens, under the loop's cap.
+ * because it is the model's own knob. It accepts `none`, `low`, `high` and `max`, and `high` is
+ * its default. `low` since 2026-12-20: with the tool contract's "Working efficiently" lines, 12
+ * `shared-lists-turn` runs at `low` landed every app at under half the cost and time of 12 at
+ * `high`, and a second turn that changed the app at a fifth. Neither change alone was clear of
+ * the spread between runs. The runs are in `experiments/freehand-studio/RESULTS.md` on the
+ * branch `experiment-freehand-studio`.
  */
-export const STUDIO_MODEL_OPTIONS = { reasoning_effort: 'high' } as const;
+export const STUDIO_MODEL_OPTIONS = { reasoning_effort: 'low' } as const;
 
 /**
  * A second model a local boot may choose, to compare its cost per finished turn against

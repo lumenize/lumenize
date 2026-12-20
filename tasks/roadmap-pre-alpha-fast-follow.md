@@ -30,6 +30,7 @@
 | | RM368 An app takes webhooks and inbound email at a stable URL, after RM3 | Needed |
 | | RM369 An app runs work on a schedule, after RM3 | Needed |
 | | RM370 An app sends and receives email through its own account, after RM367 and RM368 | Needed |
+| When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
 **Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
 
@@ -290,6 +291,28 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **It replaces Pass 2 rather than running beside it.** What Pass 1's template compile is still for, once `vue-tsc` reads templates, is part of the work.
 - **It changes the image.** The tooling goes in `apps/nebula/container/compiler/package.json`, which the image installs, so the change ends with a deployed pass (`live.md`).
 
+## RM374: Effort and coaching on a large app
+
+**Goal:** know whether Studio's model should think more on an app much larger than the ones measured. Since 2026-12-20 the model runs at low effort with five lines on working efficiently in its tool contract (pre-alpha's § *Shipped*, RM373). That was measured on one small app, shared shopping lists, and on one change to it.
+
+**Trigger:** an app much larger than shared lists is ready to build. Jennifer's Gigi Kaizen is the candidate (§ *RM321: Studio takes files into an app's source* links its spec). [roadmap-pre-alpha.md](roadmap-pre-alpha.md), row RM360, plans a build that size in stages, so this runs once that is built.
+
+**What to run.** The same request under each condition, several runs each, taken in turn so a day's drift falls on every condition alike:
+
+- **Low effort with the five lines**, which is today's default.
+- **High effort with the five lines.**
+- **High effort without them**, which was the default until 2026-12-20.
+
+Report cost per app landed, minutes, and how many apps landed, for the first build and for a later turn that changes the app.
+
+**What to watch for.**
+
+- **More thinking may pay on a harder app.** Larry expects it to (2026-12-20). The same instinct was wrong on the small app, where low effort with the five lines was the cheapest, the fastest, and landed every app. So it is tested, not assumed.
+- **One of the five lines may hurt where the docs hold no pattern that fits.** It tells the model to take the documented pattern and not argue it again.
+- **Gigi Kaizen's spec may be too well defined to be a fair test** (Larry, 2026-12-20). A second request, cut down to a paragraph of the same spec, shows what the model does when it must decide the design itself.
+
+**Where the earlier runs are.** `experiments/freehand-studio/RESULTS.md` on the branch `experiment-freehand-studio`, § *Evolving the baseline*. That branch holds the boot variables that set the effort and the coaching for one run, the change turn in `shared-lists-turn`, and the tally script. It never merges, so this item starts by bringing those onto an experiment branch of its own.
+
 ## RM3: An app's server code runs on its Star
 
 **Goal:** an app has server code of its own. Its Star loads that code as a Dynamic Worker facet and hands it a capability `env`, so it can answer a request or run work with no page open. RM367 to RM370 each run on it. Until 2026-12-19 this row was all of an app's outside-world connectivity, in [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md). Larry split it that day.
@@ -479,3 +502,4 @@ One line per observation, appended and never edited: `date · limb · pass|fail 
 - 2026-12-15 · `shared-lists-turn` (a) (b) (c) (d) (e) (g) (h) · pass · one local run on that change: 46 rounds, 4 builds, 0 of 47 tab runs failed. The scenario itself failed on two page errors from a build the turn later fixed, which it does not declare
 - 2026-12-15 · `closing-step` `rounds-as-they-land` `four-party-chat` `first-app-built` `studio-guidance-loop` · pass · the same change. `waiting-posts-answered` passed on its third run after two sign-ups answered `email_send_failed`, a flake
 - 2026-12-17 · `first-app-built` · fail · one local run on DeepSeek V4.1 Flash 1214. The turn's first build read `nodeId` from a list's `readError` after checking its `name`, as `api-reference.md` § *Show the refusal, and offer to ask* taught. `readError` is typed `Error`, so a check of `name` does not let the type check read the field. That section and `platform/AGENTS.md` now teach `isPermissionDeniedError`, which `@lumenize/resources/frontend` exports from this day
+- 2026-12-20 · `shared-lists-turn` · note · the model now runs at `reasoning_effort: 'low'`, and `TOOL_CONTRACT` ends with five lines on working efficiently (pre-alpha's § *Shipped*, RM373). On an experiment branch, 12 runs each way landed every app: $0.09 and 5.3 minutes an app against $0.20 and 12.9 at `high` without the lines. A second turn that changed the app landed 4 of 4 each way, at $0.02 and 1.3 minutes against $0.10 and 6.1
