@@ -113,6 +113,8 @@ export {
 export type { VerdictClaims } from './auth/parse-id';
 export { parseHost, platformOrigin, deploymentOrigin, hostOrigin, checkedReturnTo, isPersonaSlug, personaAddress, personaMailDomain, personaSlugOfAddress, PERSONA_STAR_SLUGS } from './auth/hosts';
 export type { HostTarget } from './auth/hosts';
+export { pageContentSecurityPolicy } from './auth/page-policy';
+export type { PolicyPage } from './auth/page-policy';
 export { toRecordedClaims } from './auth/access-claims';
 export type { RecordedClaims } from './auth/access-claims';
 export {

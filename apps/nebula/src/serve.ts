@@ -145,6 +145,13 @@ function fileResponse(
 /** What a person reads on an app's page before its first build has landed. */
 export const NOTHING_BUILT_TEXT = 'Nothing is built here yet.';
 
+/**
+ * The `style-src` source that allows the one `<style>` block of the page below, the only inline
+ * style this serve writes: the SHA-256 of the block's text, which a browser checks before it
+ * applies the block. `serve-app.test.ts` fails when the block changes and this does not.
+ */
+export const NOTHING_BUILT_STYLE_HASH = "'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE='";
+
 const NOTHING_BUILT_PAGE = `<!doctype html>
 <html lang="en">
 <head>

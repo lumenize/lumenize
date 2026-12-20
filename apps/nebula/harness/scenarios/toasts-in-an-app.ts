@@ -8,6 +8,10 @@
  * it in the owner's browser. The page's `main.ts` and `style.css` are the seed's, so every landed
  * build carries `@lumenize/ui` as a generated app gets it.
  *
+ * Its last limbs read the page's `Content-Security-Policy` at work on a built app: nothing the app
+ * loads is refused, and a stylesheet from a host the policy does not name is an entry in the
+ * page's log, whether a script adds it or `index.html` links it.
+ *
  * Each limb runs whether or not an earlier one failed, and the scenario fails at the end naming
  * every limb that did. Each limb names the change that reds it.
  *
@@ -123,6 +127,12 @@ function heading(): string {
 
 <template>
   <main class="p-8">{{ heading() }}</main>
+</template>
+`;
+
+/** An app that throws nothing and shows one padded line, for the limbs that read its policy. */
+const APP_PLAIN = `<template>
+  <main class="p-8" data-testid="plain">A plain page.</main>
 </template>
 `;
 
@@ -566,6 +576,52 @@ export async function run(stack: DevStack): Promise<void> {
         assert.deepEqual(await toasts(), [], `a refusal of ${what} shown only as a skeleton must add no toast within ${SETTLE_MS} ms`);
         assert.deepEqual(toastLines(lines), [], `no [lumenize] toast line for ${what} as a skeleton`);
       }
+    });
+
+    // The page's policy, on a built app. Each read of the log is code built from a string in the
+    // Preview frame, so every limb that asks the frame reds if the policy drops `'unsafe-eval'`.
+    const refusals = "return log.filter((e) => e.message === 'blocked by the Content-Security-Policy').map((e) => ({ directive: e.data.directive, blocked: e.data.blocked }));";
+    type Refusal = { directive: string; blocked: string };
+    const askRefusals = async (code = refusals): Promise<Refusal[] | undefined> => {
+      const ran = await askFrame(owner.page, 'Preview', code, 10_000);
+      return ran?.ok ? ran.value as Refusal[] : undefined;
+    };
+
+    // Mutation: drop `'self'` from the policy's `style-src` → the app's own stylesheet is refused.
+    // Mutation: drop the `securitypolicyviolation` listener and the observer from `keepPageLog` →
+    // the stylesheet from another host is refused, and the log holds no entry for it.
+    await limb('a built app loads nothing its policy refuses, and a stylesheet from another host shows as a refusal in its log', async () => {
+      await land({ 'src/App.vue': APP_PLAIN });
+      let before: Refusal[] | undefined;
+      assert.ok(await until(90_000, async () => {
+        const ready = await askFrame(owner.page, 'Preview', "return document.querySelector('[data-testid=plain]') !== null;", 10_000);
+        if (!ready?.ok || ready.value !== true) return false;
+        before = await askRefusals();
+        return before !== undefined;
+      }), 'the Preview never showed the plain app');
+      assert.deepEqual(before, [], `a built app must load nothing its policy refuses: ${JSON.stringify(before)}`);
+      const css = await askFrame(owner.page, 'Preview', "return getComputedStyle(document.querySelector('[data-testid=plain]')).paddingTop;", 10_000);
+      assert.ok(css?.ok && css.value === '32px', `the app's own stylesheet must apply, so p-8 is 32px: ${JSON.stringify(css)}`);
+
+      const link = "const el = document.createElement('link'); el.rel = 'stylesheet'; el.href = 'https://styles.example.com/site.css'; document.head.append(el); return [];";
+      assert.deepEqual(await askRefusals(link), [], 'the page could not add the stylesheet');
+      let after: Refusal[] = [];
+      assert.ok(await until(15_000, async () => (after = (await askRefusals()) ?? []).length > 0),
+        "the refused stylesheet must be an entry in the page's log");
+      assert.deepEqual(after, [{ directive: 'style-src-elem', blocked: 'https://styles.example.com/site.css' }],
+        `one entry must name the directive and the stylesheet: ${JSON.stringify(after)}`);
+    });
+
+    // A stylesheet the model links from `index.html` is refused before any script of the page runs.
+    // Mutation: drop the buffered observer from `keepPageLog` → the log holds no entry for it.
+    await limb('a stylesheet index.html links from another host shows as a refusal, though it was refused before the log started', async () => {
+      const index = await galaxyCall<string>(client.ctn<Galaxy>().readSource('index.html'));
+      assert.ok(index.includes('</head>'), 'fixture guard: the app has an index.html with a head');
+      await land({ 'index.html': index.replace('</head>', '  <link rel="stylesheet" href="https://early.example.com/site.css" />\n  </head>') });
+      let found: Refusal[] = [];
+      assert.ok(await until(90_000, async () => (found = (await askRefusals()) ?? []).some((r) => r.blocked.startsWith('https://early.example.com/'))),
+        `the stylesheet index.html links must be an entry in the page's log: ${JSON.stringify(found)}`);
+      await land({ 'index.html': index });
     });
 
     if (failures.length > 0) {

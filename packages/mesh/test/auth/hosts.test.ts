@@ -2,12 +2,15 @@
  * Which host is which (`src/hosts.ts`), and which tokens a deployment accepts.
  *
  * The host table is a parser's, so vitest-plugin is the right tier: nothing here needs a running
- * system to mean something. The issuer limb uses the real payload builder and the real verify.
+ * system to mean something. A page's policy is a string built from two origins, checked here for
+ * what it spells; `hosts-and-frames` reads it on the Worker's answers, and `toasts-in-an-app` runs
+ * a built app under it. The issuer limb uses the real payload builder and the real verify.
  */
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { importPrivateKey, signJwt } from '@lumenize/crypto';
 import { hostOrigin, isPersonaSlug, parseHost, personaAddress, personaSlugOfAddress, platformOrigin } from '../../src/auth/hosts';
+import { pageContentSecurityPolicy } from '../../src/auth/page-policy';
 import { buildAuthClaims } from '../../src/auth/access-claims';
 import { verifyAccessToken } from '../../src/auth/verify';
 
@@ -158,5 +161,45 @@ describe("a persona's address is its host's labels at the persona mail domain", 
     ['no domain', 'manny--dev.crm.acme'],
   ])('reads %s as no persona', (_name, address) => {
     expect(personaSlugOfAddress(address, 'lumenize.dev')).toBeNull();
+  });
+});
+
+describe("a page's Content-Security-Policy names each source for its kind", () => {
+  const directives = (policy: string) => new Map(policy.split('; ').map((d) => [d.slice(0, d.indexOf(' ')), d.slice(d.indexOf(' ') + 1)]));
+
+  it("an app's page, in production: its own host, the platform host, Google Fonts, and its galaxy's Studio as its frame", () => {
+    const policy = directives(pageContentSecurityPolicy(
+      { kind: 'app', framedBy: 'https://crm.acme.lumenize.dev', inlineStyleHashes: ["'sha256-abc='"] },
+      'https://gerry--dev.crm.acme.lumenize.dev', PROD));
+    expect(Object.fromEntries(policy)).toEqual({
+      'default-src': "'self'",
+      'script-src': "'self' 'unsafe-eval'",
+      'style-src': "'self' https://fonts.googleapis.com 'sha256-abc='",
+      'font-src': "'self' https://fonts.gstatic.com",
+      'img-src': "'self' data: blob:",
+      'connect-src': "'self' https://platform.lumenize.dev wss://gerry--dev.crm.acme.lumenize.dev",
+      'frame-src': "'self'",
+      'object-src': "'none'",
+      'base-uri': "'self'",
+      'form-action': "'self'",
+      'frame-ancestors': 'https://crm.acme.lumenize.dev',
+    });
+  });
+
+  it('Studio, on a local stack: every host carries the request\'s port, and it frames only hosts beneath its own', () => {
+    const policy = directives(pageContentSecurityPolicy({ kind: 'studio' }, 'http://crm.acme.lumenize.localhost:5174', LOCAL));
+    expect(policy.get('script-src')).toBe("'self'");
+    expect(policy.get('style-src')).toBe("'self'");
+    expect(policy.get('connect-src')).toBe(
+      "'self' http://platform.lumenize.localhost:5174 ws://crm.acme.lumenize.localhost:5174 http://*.lumenize.localhost:5174");
+    expect(policy.get('frame-src')).toBe('http://*.crm.acme.lumenize.localhost:5174');
+    expect(policy.get('frame-ancestors')).toBe("'none'");
+  });
+
+  it('the platform host frames nothing and is framed by nothing', () => {
+    const policy = directives(pageContentSecurityPolicy({ kind: 'platform' }, 'https://platform.lumenize.dev', PROD));
+    expect(policy.get('frame-src')).toBe("'none'");
+    expect(policy.get('frame-ancestors')).toBe("'none'");
+    expect(policy.get('connect-src')).toBe("'self' https://platform.lumenize.dev wss://platform.lumenize.dev https://*.lumenize.dev");
   });
 });

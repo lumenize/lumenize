@@ -183,7 +183,7 @@ export async function run(stack: DevStack): Promise<void> {
     const page = await fetch(`${starPage}/`);
     assert.equal(page.status, 200, `the built app should serve, got ${page.status}`);
     assert.equal(page.headers.get('cache-control'), 'no-store', 'index.html must be no-store');
-    assert.equal(page.headers.get('content-security-policy'), `frame-ancestors ${scopeUrlOf(stack, SCOPE)}`,
+    assert.ok(page.headers.get('content-security-policy')?.endsWith(`; frame-ancestors ${scopeUrlOf(stack, SCOPE)}`),
       "the dev Star's page may be framed by its galaxy's Studio alone");
     const html = await page.text();
     assert.ok(html.includes('name="nebula-scope"'), 'index.html must carry the server-derived scope meta');

@@ -6,7 +6,7 @@
  * cannot be a Node unit test.
  */
 import { describe, it, expect } from 'vitest';
-import { serveApp, NOTHING_BUILT_TEXT, type ServeAppConfig, type GetFile } from '../src/serve';
+import { serveApp, NOTHING_BUILT_TEXT, NOTHING_BUILT_STYLE_HASH, type ServeAppConfig, type GetFile } from '../src/serve';
 
 const BASE = '/app/acme.crm.dev/';
 const CONFIG: ServeAppConfig = {
@@ -106,7 +106,12 @@ describe('serveApp — match-first + SPA fallback', () => {
       const res = await serveApp(req(path), CONFIG, empty);
       expect(res!.headers.get('Content-Type')).toContain('text/html');
       expect(res!.headers.get('Cache-Control')).toBe('no-store');
-      expect(await res!.text()).toContain(NOTHING_BUILT_TEXT);
+      const page = await res!.text();
+      expect(page).toContain(NOTHING_BUILT_TEXT);
+      // The page's one inline block is allowed by its hash in the policy, so the two must agree.
+      const style = /<style>([\s\S]*?)<\/style>/.exec(page)![1];
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(style));
+      expect(NOTHING_BUILT_STYLE_HASH).toBe(`'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`);
     }
     const head = await serveApp(new Request(req(BASE), { method: 'HEAD' }), CONFIG, empty);
     expect(head!.status).toBe(404);

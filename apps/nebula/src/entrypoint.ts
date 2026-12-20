@@ -14,9 +14,10 @@
  *     its galaxy's built app through the page track (`page-forward.ts`). A page loads without a
  *     session, so this step never asks the Registry whether a host's scope exists.
  *
- * Every page answer carries `Content-Security-Policy: frame-ancestors`: `'none'` on the platform
- * host, a universe page and Studio, and the galaxy's Studio origin on a Star's or persona's host,
- * so no page can be framed to trick a click out of Home or Studio.
+ * Every page answer carries the `Content-Security-Policy` that `pageContentSecurityPolicy` builds
+ * for it, which names each source the page may load from and call. Its `frame-ancestors` is
+ * `'none'` on the platform host, a universe page and Studio, and the galaxy's Studio origin on a
+ * Star's or persona's host, so no page can be framed to trick a click out of Home or Studio.
  *
  * Beside `fetch` it answers mail: the zone the deployment names in `PERSONA_MAIL_DOMAIN` sends every
  * message to its `email` handler, which accepts a persona's invite and turns the rest away.
@@ -27,7 +28,8 @@ import { parseId, hostedUpgrade, acceptPersonaInvite, AUTH_LINK_HEADER } from '@
 import { scopeLifecycleHooks } from './scope-lifecycle-hooks';
 import { defineRoutes } from '@lumenize/mesh';
 import { createRouter } from './route-pipeline';
-import { deploymentOrigin, hostOrigin, parseHost, type HostTarget } from '@lumenize/mesh/client';
+import { deploymentOrigin, hostOrigin, parseHost, pageContentSecurityPolicy, type HostTarget, type PolicyPage } from '@lumenize/mesh/client';
+import { NOTHING_BUILT_STYLE_HASH } from './serve';
 import { handlePictureUpload, servePicture } from './profile-pictures';
 import { forwardPage } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
@@ -85,10 +87,10 @@ defineRoutes({
   AUTH_FACADE: 'worker',
 });
 
-/** `response`, with `frame-ancestors` set to `ancestors`. */
-function framed(response: Response, ancestors: string): Response {
+/** `response`, carrying the policy for `page` as this request's host serves it. */
+function withPolicy(response: Response, page: PolicyPage, url: URL, deployment: string): Response {
   const out = new Response(response.body, response);
-  out.headers.set('Content-Security-Policy', `frame-ancestors ${ancestors}`);
+  out.headers.set('Content-Security-Policy', pageContentSecurityPolicy(page, url.origin, deployment));
   return out;
 }
 
@@ -125,15 +127,16 @@ async function servePage(request: Request, url: URL, target: HostTarget | null, 
       // Every page here is a route the platform entrypoint serves, so what reaches this step is the
       // auth app's static files; an HTML answer would be a single-page fallback no route claimed.
       const res = await assets(request);
-      return isHtml(res) ? new Response('Not Found', { status: 404 }) : framed(res, "'none'");
+      return isHtml(res) ? new Response('Not Found', { status: 404 }) : withPolicy(res, { kind: 'platform' }, url, deployment);
     }
     case 'scope':
     case 'persona': {
       const parsed = parseId(target.scope);
-      if (parsed.tier !== 'star') return framed(await studioPage(request, deployment), "'none'");
+      if (parsed.tier !== 'star') return withPolicy(await studioPage(request, deployment), { kind: 'studio' }, url, deployment);
       const galaxy = `${parsed.universe}.${parsed.galaxy}`;
       const res = await forwardPage(request, env.GALAXY, { binding: 'GALAXY', instanceName: galaxy, scope: target.scope });
-      return framed(res, hostOrigin({ kind: 'scope', scope: galaxy }, deployment, url.origin));
+      const framedBy = hostOrigin({ kind: 'scope', scope: galaxy }, deployment, url.origin);
+      return withPolicy(res, { kind: 'app', framedBy, inlineStyleHashes: [NOTHING_BUILT_STYLE_HASH] }, url, deployment);
     }
   }
 }

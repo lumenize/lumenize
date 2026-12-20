@@ -68,7 +68,9 @@ describe('entrypoint routing contract — exhaustive + collision-free', () => {
     const res = await new Browser().fetch(`${star}/`);
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(res.headers.get('Content-Security-Policy')).toBe(`frame-ancestors ${pageOf(scope)}`);
+    const policy = res.headers.get('Content-Security-Policy') ?? '';
+    expect(policy.split('; ')).toContain(`frame-ancestors ${pageOf(scope)}`);
+    expect(policy.split('; ')).toContain("default-src 'self'");
     const body = await res.text();
     // Server-derived page meta (never request-supplied): the dev Star, framed by its galaxy's Studio,
     // naming the build it was served.

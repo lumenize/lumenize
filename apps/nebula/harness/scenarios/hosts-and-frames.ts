@@ -20,9 +20,11 @@
  *     login on the platform host, Studio on a universe's and a galaxy's host, the Worker's answer on
  *     a Star's host, and the apex redirecting to the platform host. *Reds if vite stops reading the
  *     host through the parse — a Star's host then gets Studio.*
- *  4. **Each page is framed only by the origin it names**, asserted on the Worker's own answers:
- *     `frame-ancestors 'none'` on the platform host, a universe's page and Studio, and the galaxy's
- *     Studio origin on its dev Star's host. *Reds if the Worker's page step stops stamping it.*
+ *  4. **Each page answers with the policy for its kind**, asserted on the Worker's own answers.
+ *     The platform host, a universe's page and Studio are unframeable, load script and styles from
+ *     their own host alone, and call only this deployment's hosts. A dev Star's page and a
+ *     persona's are framed by the galaxy's Studio alone, may run code built from a string, and add
+ *     Google Fonts. *Reds if the Worker's page step stops stamping it, or a directive widens.*
  *  5. **No scope-host page reads Home's data.** From S's Studio, a credentialed request to
  *     `home-summary` and to `pending-membership` is refused by the same-origin rule, matched by its
  *     message, with no `Access-Control-Allow-Origin`; Home itself, same-origin, reads it. *Reds if
@@ -172,13 +174,40 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 3 — every host loaded the page it names');
 
     // ── LIMB 4: each page is framed only by the origin it names ────────────────────────────────
-    const framing = async (url: string) => (await fetch(url, { headers: { Accept: 'text/html' } })).headers.get('content-security-policy');
-    for (const url of [`${stack.baseUrl}/`, `${scopeUrlOf(stack, universe)}/`, `${scopeUrlOf(stack, galaxy)}/`]) {
-      assert.equal(await framing(url), "frame-ancestors 'none'", `${url} must be unframeable`);
+    const policyOf = async (url: string): Promise<Map<string, string>> => {
+      const header = (await fetch(url, { headers: { Accept: 'text/html' } })).headers.get('content-security-policy') ?? '';
+      return new Map(header.split('; ').map((d) => [d.slice(0, d.indexOf(' ')), d.slice(d.indexOf(' ') + 1)] as const));
+    };
+    const studioHost = scopeUrlOf(stack, galaxy);
+    const platformHost = stack.baseUrl;
+    const socketOf = (origin: string) => origin.replace(/^http/, 'ws');
+    const everyHost = platformHost.replace('//platform.', '//*.');
+    for (const url of [`${platformHost}/`, `${scopeUrlOf(stack, universe)}/`, `${studioHost}/`]) {
+      const policy = await policyOf(url);
+      assert.equal(policy.get('frame-ancestors'), "'none'", `${url} must be unframeable`);
+      assert.equal(policy.get('default-src'), "'self'", `${url} must load only from its own host by default`);
+      assert.equal(policy.get('script-src'), "'self'", `${url} must run script from its own host alone, and build none from a string`);
+      assert.equal(policy.get('style-src'), "'self'", `${url} must take styles from its own host alone`);
+      assert.equal(policy.get('object-src'), "'none'", `${url} must load no plugin`);
+      assert.equal(policy.get('connect-src'), `'self' ${platformHost} ${socketOf(new URL(url).origin)} ${everyHost}`,
+        `${url} must call its own host, the platform host and this deployment's hosts alone`);
     }
-    assert.equal(await framing(`${scopeUrlOf(stack, `${galaxy}.dev`)}/`), `frame-ancestors ${scopeUrlOf(stack, galaxy)}`,
-      "the dev Star's host may be framed by its galaxy's Studio alone");
-    console.error("  ✓ limb 4 — 'none' on the platform, universe and Studio pages; the galaxy's Studio on the dev Star's");
+    assert.equal((await policyOf(`${platformHost}/`)).get('frame-src'), "'none'", 'Home must frame nothing');
+    assert.equal((await policyOf(`${studioHost}/`)).get('frame-src'), studioHost.replace('//', '//*.'),
+      'Studio must frame only hosts beneath its own');
+    const devHost = scopeUrlOf(stack, `${galaxy}.dev`);
+    const personaHost = devHost.replace('//dev.', '//gerry--dev.');
+    for (const host of [devHost, personaHost]) {
+      const policy = await policyOf(`${host}/`);
+      assert.equal(policy.get('frame-ancestors'), studioHost, `${host} may be framed by its galaxy's Studio alone`);
+      assert.equal(policy.get('script-src'), "'self' 'unsafe-eval'", `${host} must run script from its own host, and the code Studio hands it`);
+      assert.match(policy.get('style-src') ?? '', /^'self' https:\/\/fonts\.googleapis\.com 'sha256-[A-Za-z0-9+/=]+'$/,
+        `${host} must take styles from its own host and Google Fonts, and the not-built page's own block`);
+      assert.equal(policy.get('font-src'), "'self' https://fonts.gstatic.com", `${host} must take fonts from its own host and Google Fonts`);
+      assert.equal(policy.get('connect-src'), `'self' ${platformHost} ${socketOf(host)}`,
+        `${host} must call its own host and the platform host alone`);
+    }
+    console.error("  ✓ limb 4 — each page's policy: 'none' framing and no outside source on the platform, universe and Studio pages; the galaxy's Studio, Google Fonts and code from a string on a Star's and a persona's");
 
     // ── LIMB 5: no scope-host page reads Home's data ───────────────────────────────────────────
     // In the browser, Studio's credentialed read of Home's routes fails outright: the page reads

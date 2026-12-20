@@ -13,6 +13,7 @@ import { verifyTurnstileToken } from './turnstile';
 import { createRouter, type RouteEntry, type RouteRunner, type Step } from './route-pipeline';
 import { AUTH_PREFIX, REGISTRY_INSTANCE_NAME } from './types';
 import { deploymentOrigin } from './hosts';
+import { pageContentSecurityPolicy } from './page-policy';
 import type { ScopeLifecycleHooks } from './types';
 import { verifyAccessToken } from './verify';
 import {
@@ -139,10 +140,14 @@ export function buildAuthRouteTable(env: Env, hooks: ScopeLifecycleHooks): Route
    * than a confusing 404. A rendered check against a Worker-served page belongs in a lane that
    * built the dist.
    */
-  const serveAuthApp: Step = async () => {
+  const serveAuthApp: Step = async (request) => {
+    // The deployment's origin, which the auth app reads to spell every scope's host, and which the
+    // page's policy is built from.
+    const origin = deploymentOrigin(env);
+    const policy = pageContentSecurityPolicy({ kind: 'platform' }, new URL(request.url).origin, origin);
     // A page answer even when there is no page to give, so it is unframeable like every other.
     const unbuilt = (description: string) => Response.json({ error: 'assets_unavailable', error_description: description }, {
-      status: 503, headers: { 'Content-Security-Policy': "frame-ancestors 'none'" },
+      status: 503, headers: { 'Content-Security-Policy': policy },
     });
     const assets = (env as Env & { ASSETS?: Fetcher }).ASSETS;
     if (!assets) return unbuilt('No ASSETS binding is configured');
@@ -155,12 +160,10 @@ export function buildAuthRouteTable(env: Env, hooks: ScopeLifecycleHooks): Route
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-        'Content-Security-Policy': "frame-ancestors 'none'",
+        'Content-Security-Policy': policy,
       },
     });
-    // The deployment's origin, which the auth app reads to spell every scope's host — the meta
-    // every Lumenize page carries.
-    const origin = deploymentOrigin(env);
+    // The meta every Lumenize page carries.
     return new HTMLRewriter().on('head', {
       element(el) { el.prepend(`<meta name="lumenize-origin" content="${origin}">`, { html: true }); },
     }).transform(page);
