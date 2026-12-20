@@ -124,6 +124,7 @@ export async function fakeBuildJob(
     container: { ran: true, ok: true },
     ontology,
     typeCheck,
+    sourceCheck: { ran: true, refusals: [] },
     bundle,
     preview: { refreshed: false, why: 'not decided at the build layer' },
   };

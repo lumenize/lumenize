@@ -19,6 +19,7 @@ const report = (over: Partial<BuildReport> = {}): BuildReport => ({
   container: { ran: true, ok: true },
   ontology: { ran: true, ok: true },
   typeCheck: { ran: true, checked: [], findings: [] },
+  sourceCheck: { ran: true, refusals: [] },
   bundle: { ran: true, ok: true, indexSha256: 'abc' },
   preview: { refreshed: false, why: 'not decided at the build layer' },
   ...over,

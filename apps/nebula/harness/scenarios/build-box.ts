@@ -35,6 +35,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Galaxy } from '@lumenize/nebula';
+import { SKIPPED_FOR_SOURCE_CHECK } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
@@ -276,16 +277,42 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(bundleTail(misspelt).includes('lucide/hosue'),
       `the bundle's tail must name the import: ${bundleTail(misspelt).slice(0, 600)}`);
 
-    // ── A broken source fails the BUNDLE step (their code — never the container step),
-    //    preview says why it did not refresh, and the last landed build serves throughout ──
+    // ── A createApp the source check cannot see is refused from the bundle ─────────────────────
+    // A local module re-exports `vue`, and `main.ts` mounts through it with `createApp`. Neither
+    // file imports `createApp` from `vue`, so the source check refuses neither; the bundle then
+    // holds Vue's virtual-DOM renderer, which the job refuses as `vdom-in-bundle`. A change to the
+    // ontology rides the same build, so the row it would write shows the refusal skips the row too.
+    // *Reds if the job does not read the bundle for the renderer, or writes the row under it.*
+    const read = (path: string) =>
+      client.lmz.callAsync('GALAXY', SCOPE, client.ctn<Galaxy>().readSource(path)) as Promise<string>;
+    const seedMain = await read('src/main.ts');
+    const seedTypes = await read('src/ontology/types.d.ts');
+    await write('src/App.vue', '<script setup lang="ts"></script>\n<template><main>re-export</main></template>\n');
+    await write('src/vue-reexport.ts', "export * from 'vue';\n");
+    await write('src/main.ts', "import { createApp } from './vue-reexport';\nimport App from './App.vue';\n\ncreateApp(App).mount('#app');\n");
+    await write('src/ontology/types.d.ts', `${seedTypes}\nexport interface ReexportProbe {\n  n: number;\n}\n`);
+    const reexport = await buildNow();
+    assert.ok(bundleOk(reexport), `the re-export build must bundle, since the source check refuses neither file: ${JSON.stringify(reexport.sourceCheck).slice(0, 600)} ${bundleTail(reexport).slice(0, 400)}`);
+    const vdom = reexport.sourceCheck.ran ? reexport.sourceCheck.refusals : [];
+    assert.ok(vdom.length > 0 && vdom.every((r) => /^\[vdom-in-bundle\] dist\/\S+\.js:1  \S/.test(r)),
+      `the report must hold a vdom-in-bundle refusal naming each chunk, and nothing else: ${JSON.stringify(reexport.sourceCheck).slice(0, 800)}`);
+    assert.deepEqual(reexport.ontology, { ran: false, why: SKIPPED_FOR_SOURCE_CHECK }, 'the refused build must write no ontology row');
+    await write('src/main.ts', seedMain);
+    await write('src/ontology/types.d.ts', seedTypes);
+
+    // ── A broken source is refused as their code — never the container step: the source check
+    //    cannot parse it, so the bundle never runs. Preview says why it did not refresh, and the
+    //    last landed build serves throughout. (A bundle-step failure is the misspelt icon's limb.) ──
     await client.lmz.callAsync('GALAXY', SCOPE,
       client.ctn<Galaxy>().writeSource('src/App.vue', '<script setup>this is not vue</scr'));
     const bad = await buildNow();
     assert.ok(bad.container.ran && bad.container.ok === true,
       `a compile break must not fail the container step: ${JSON.stringify(bad.container).slice(0, 300)}`);
-    assert.ok(!bundleOk(bad) && bundleTail(bad).length > 0,
-      `a compile break is a bundle-step failure (their code), got ${JSON.stringify(bad.bundle).slice(0, 300)}`);
-    assert.equal(bad.preview.refreshed, false, 'a failed bundle can never refresh the preview');
+    const unparsable = bad.sourceCheck.ran ? bad.sourceCheck.refusals : [];
+    assert.ok(unparsable.some((r) => r.startsWith('[unparsable] src/App.vue:')),
+      `a compile break is refused by the source check as unparsable, naming the file: ${JSON.stringify(bad.sourceCheck).slice(0, 400)}`);
+    assert.deepEqual(bad.bundle, { ran: false, why: SKIPPED_FOR_SOURCE_CHECK }, 'a refused build never bundles');
+    assert.equal(bad.preview.refreshed, false, 'a refused build can never refresh the preview');
     assert.ok(bad.preview.why.length > 0, 'a preview that did not refresh always says why');
     const stillServes = await fetch(`${starPage}/`);
     assert.equal(stillServes.status, 200, 'the last landed build must keep serving through a failed build');

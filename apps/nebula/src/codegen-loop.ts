@@ -1456,6 +1456,7 @@ async function dispatch(
           container: { ran: true, ok: false, tail },
           ontology: { ran: false, why: 'the build job did not run' },
           typeCheck: { ran: false, checked: [], findings: [] },
+          sourceCheck: { ran: false, why: 'the build job did not run' },
           bundle: { ran: false, why: 'the build job did not run' },
           preview: { refreshed: false, why: 'the build job did not run' },
         };

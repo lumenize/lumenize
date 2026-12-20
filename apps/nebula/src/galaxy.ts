@@ -1260,6 +1260,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       container: { ran: true, ok: false, tail: why },
       ontology: { ran: false, why: 'the build job did not run' },
       typeCheck: { ran: false, checked: [], findings: [] },
+      sourceCheck: { ran: false, why: 'the build job did not run' },
       bundle: { ran: false, why: 'the build job did not run' },
       preview: PREVIEW_UNDECIDED,
     });
@@ -1288,6 +1289,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         const steps = JSON.parse(line.slice(REPORT_MARKER.length)) as {
           ontology: BuildReport['ontology'];
           typeCheck: BuildReport['typeCheck'];
+          sourceCheck?: BuildReport['sourceCheck'];
           bundle: BuildReport['bundle'];
         };
         // Arrival is verified by DIGEST, not presence: the job reports the sha256 of the
@@ -1322,7 +1324,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           syncStatus: (result as { sync?: { status?: string; error?: string } }).sync?.status,
           syncError: (result as { sync?: { status?: string; error?: string } }).sync?.error,
         });
-        return { container: { ran: true, ok: true }, ...steps, preview: PREVIEW_UNDECIDED };
+        // A job that reported no source check is read as one that did not run, never as a clean one.
+        const sourceCheck = steps.sourceCheck ?? { ran: false as const, why: 'the build job reported no source check' };
+        return { container: { ran: true, ok: true }, ...steps, sourceCheck, preview: PREVIEW_UNDECIDED };
       }
       this.#destroyBuildContainer();
       // The job exits 0 by design, so any other exit is the CONTAINER step's failure.

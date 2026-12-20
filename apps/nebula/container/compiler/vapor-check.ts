@@ -11,6 +11,11 @@
  * (`test/chromium/vapor-constructs.test.ts`), and its message is tested in the `offline` project
  * (`test/offline/vapor-check.test.ts`). A construct that works on a newer pin leaves the list.
  *
+ * One kind is not read from source. `vdom-in-bundle` is a hit of `./render-check`'s `findRenderer`
+ * on the built bundle, which the build job turns into a refusal of the same step (`./job.ts`). Only a
+ * real `vite build` makes such a bundle, so the `build-box` scenario measures it, where a local
+ * module re-exports `vue` and `main.ts` mounts through it with `createApp`.
+ *
  * It reads PARSED source, never text: a `.vue` through `@vue/compiler-sfc`'s `parse`, whose
  * template AST holds every directive, and each script through its `babelParse`. So the same word
  * in a comment, a string or a plain attribute is not refused. `npm run audit:vapor` in
@@ -45,7 +50,24 @@ export type VaporRefusalKind =
   | 'get-current-instance'
   | 'create-app'
   | 'lucide-vue-next'
-  | 'unparsable';
+  | 'unparsable'
+  | 'vdom-in-bundle';
+
+/** The page Studio's model reads for a refusal, as it reads it under `.platform/`. */
+export const VAPOR_DOC = '.platform/docs/vapor.md';
+
+/** Each kind's section of {@link VAPOR_DOC}, which the build job names at the end of a refusal's *Why*.
+ *  Typed by the kind, so a new kind does not compile until it has a section. */
+export const VAPOR_DOC_SECTIONS: Record<VaporRefusalKind, string> = {
+  'options-api': 'The Options API',
+  'v-memo': 'v-memo',
+  'vue-event': '@vue: lifecycle events',
+  'get-current-instance': 'getCurrentInstance',
+  'create-app': 'createApp',
+  'lucide-vue-next': 'Icons',
+  'unparsable': 'A file the check cannot parse',
+  'vdom-in-bundle': 'The virtual-DOM renderer in the bundle',
+};
 
 /** The refusal as an agent reads it: where and what, then what to write instead, then why. */
 export function formatRefusal(r: VaporRefusal): string {
@@ -61,8 +83,9 @@ const SOURCE_EXTENSIONS = /\.(vue|ts|mts|tsx|js|mjs|jsx)$/;
 
 /**
  * The source files the check reads under `root/dir`, named relative to `root`: each `.vue` and
- * script, skipping `node_modules`, `dist` and `.d.ts`. A caller counts them, since a walk that read
- * nothing finds nothing to refuse.
+ * script, skipping `node_modules`, `dist`, every folder whose name starts with a dot, and `.d.ts`.
+ * `dir` is `''` for the whole tree, as the build job reads a Workspace. A caller counts them, since a
+ * walk that read nothing finds nothing to refuse.
  */
 export function vaporSourceFiles(root: string, dir = 'src'): string[] {
   const files: string[] = [];
@@ -70,7 +93,9 @@ export function vaporSourceFiles(root: string, dir = 'src'): string[] {
     for (const entry of readdirSync(abs).sort()) {
       if (entry === 'node_modules' || entry === 'dist') continue;
       const full = join(abs, entry);
-      if (statSync(full).isDirectory()) walk(full);
+      const isDir = statSync(full).isDirectory();
+      if (isDir && entry.startsWith('.')) continue;
+      if (isDir) walk(full);
       else if (SOURCE_EXTENSIONS.test(entry) && !entry.endsWith('.d.ts')) files.push(relative(root, full).split('\\').join('/'));
     }
   })(join(root, dir));
@@ -356,6 +381,18 @@ function lucide(file: string, line: number, found: string, node: BabelNode | und
 export function lucideFileName(name: string): string {
   const bare = name.replace(/^Lucide(?=[A-Z])/, '').replace(/(?<=.)Icon$/, '');
   return bare.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([a-zA-Z])(\d)/g, '$1-$2').toLowerCase();
+}
+
+/**
+ * The refusal of a bundle that holds Vue's virtual-DOM renderer, for one of `findRenderer`'s hits:
+ * `file` is the chunk, as `dist/assets/index-3f2a.js`, and `markers` the names it holds.
+ */
+export function vdomInBundle(file: string, markers: string[]): VaporRefusal {
+  return {
+    kind: 'vdom-in-bundle', file, line: 1, found: markers.join(', '),
+    writeInstead: "import every Vue export from 'vue' itself, never through a local module that re-exports it or a dynamic import('vue'), and keep no root postcss.config.* or Tailwind @plugin module of your own",
+    why: "this app is pure Vapor, and its bundle holds Vue's virtual-DOM renderer.",
+  };
 }
 
 function unparsable(file: string, line: number, e: unknown): VaporRefusal {

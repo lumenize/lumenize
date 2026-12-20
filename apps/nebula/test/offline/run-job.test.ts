@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runJob } from '../../container/compiler/job';
 import { checkVueSfc } from '../../container/compiler/sfc-check';
 import { SCAFFOLD_APP, SCAFFOLD_TREE } from './codegen-gate';
-import { ROW_PATH, SKIPPED_FOR_ONTOLOGY } from '../../src/build-report';
+import { ROW_PATH, SKIPPED_FOR_ONTOLOGY, SKIPPED_FOR_SOURCE_CHECK } from '../../src/build-report';
 import type { JobReport } from '../../src/build-report';
 import type { OntologyVersionRow } from '../../src/ontology-compile';
 import { PLATFORM_TYPES_DTS } from '../../src/platform-types';
@@ -30,15 +30,20 @@ const CONFIG_DIR = SCAFFOLD_APP;
  * the workspace.
  */
 function workspaceWith(files: Record<string, string>, opts: { resolvable?: boolean } = {}): string {
-  const dir = mkdtempSync(join(tmpdir(), 'run-job-'));
   const all = { 'types.d.ts': TYPES, '_platform.d.ts': PLATFORM_TYPES_DTS, ...files };
-  for (const [name, text] of Object.entries(all)) {
-    const path = join(dir, 'src/ontology', name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  }
+  const dir = treeOf(Object.fromEntries(Object.entries(all).map(([name, text]) => [`src/ontology/${name}`, text])));
   if (opts.resolvable) {
     symlinkSync(REPO_NODE_MODULES, join(dir, 'node_modules'), 'dir');
+  }
+  return dir;
+}
+
+/** A fresh directory holding `files`, each at its workspace-relative path. */
+function treeOf(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'run-job-'));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
   }
   return dir;
 }
@@ -272,5 +277,84 @@ describe('runJob', () => {
       rmSync(dir, { recursive: true, force: true });
       rmSync(configDir, { recursive: true, force: true });
     }
+  });
+
+  describe('refuses what Vapor drops, before the bundle', () => {
+    /** A workspace holding `files` at their paths, and the job's report on it with no ontology change. */
+    async function jobOver(files: Record<string, string>): Promise<{ report: JobReport; dir: string }> {
+      const dir = treeOf(files);
+      return { report: await runJob(dir, { configDir: CONFIG_DIR }), dir };
+    }
+    const refusals = (report: JobReport): string[] => (report.sourceCheck.ran ? report.sourceCheck.refusals : []);
+    const SETUP = '<script setup lang="ts">\nconst k = 1;\n</script>\n';
+
+    // One case per kind the source check reads. Each names the kind, the file and the line, and its
+    // Why ends with the section of the Vapor page for that kind.
+    // Mutation: remove `checkVaporTree` from `runJob` → every case reds on its refusal.
+    // Mutation: remove the pointer's append in `refusalLine` → every case reds on its Why.
+    const KINDS: [string, string, string, number, string][] = [
+      ['options-api', 'src/List.vue', '<script lang="ts">\nexport default {};\n</script>\n<template><p></p></template>\n', 1, 'The Options API'],
+      ['v-memo', 'src/Memo.vue', `${SETUP}<template>\n  <p v-memo="[k]">{{ k }}</p>\n</template>\n`, 5, 'v-memo'],
+      ['vue-event', 'src/Ev.vue', `${SETUP}<template>\n  <b @vue:mounted="k">x</b>\n</template>\n`, 5, '@vue: lifecycle events'],
+      ['get-current-instance', 'src/owner.ts', "import { getCurrentInstance } from 'vue';\ngetCurrentInstance();\n", 2, 'getCurrentInstance'],
+      ['create-app', 'src/main.ts', "import { createApp } from 'vue';\n", 1, 'createApp'],
+      ['lucide-vue-next', 'src/icons.ts', "import { House } from 'lucide-vue-next';\n", 1, 'Icons'],
+      ['unparsable', 'src/broken.ts', 'export const a = 1;\nconst = 2;\n', 2, 'A file the check cannot parse'],
+    ];
+    it.each(KINDS)('refuses %s, names where, and skips the bundle', async (kind, file, source, line, section) => {
+      const { report, dir } = await jobOver({ [file]: source });
+      try {
+        const [r, ...more] = refusals(report);
+        expect(more, 'one refusal').toEqual([]);
+        expect(r?.split('\n')[0], 'the refusal names its kind, file and line').toMatch(new RegExp(`^\\[${kind}\\] ${file.replace('.', '\\.')}:${line}  `));
+        expect(r?.split('\n').at(-1), 'its Why ends with the section of the Vapor page').toMatch(new RegExp(` More: \\.platform/docs/vapor\\.md § ${section.replace(/[.:]/g, '\\$&')}$`));
+        expect(report.bundle, 'the bundle did not run').toEqual({ ran: false, why: SKIPPED_FOR_SOURCE_CHECK });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    // The build compiles a component outside src/ when src/ imports it, so the walk reads the whole
+    // Workspace but dist/, node_modules/ and its dot-folders.
+    // Mutation: walk `src` alone → lib/Row.vue is not refused.
+    it('refuses a component under lib/ that src/ imports, and reads no dist/, node_modules/ or dot-folder', async () => {
+      const memo = `${SETUP}<template>\n  <p v-memo="[k]">{{ k }}</p>\n</template>\n`;
+      const { report, dir } = await jobOver({
+        'src/App.vue': `<script setup lang="ts">\nimport Row from '../lib/Row.vue';\n</script>\n<template><Row /></template>\n`,
+        'lib/Row.vue': memo,
+        'dist/assets/x.js': "import { createApp } from 'vue';",
+        'node_modules/x/index.js': "import { createApp } from 'vue';",
+        '.nebula/x.ts': "import { createApp } from 'vue';",
+      });
+      try {
+        expect(refusals(report).map((r) => r.split('  ')[0]), 'only lib/Row.vue is refused').toEqual(['[v-memo] lib/Row.vue:5']);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    it('refuses nothing for v-memo in a comment or a string', async () => {
+      const { report, dir } = await jobOver({
+        'src/App.vue': `<script setup lang="ts">\n// v-memo\nconst s = 'v-memo';\n</script>\n<template>\n  <!-- v-memo="[s]" -->\n  <p :title="'v-memo'">{{ s }}</p>\n</template>\n`,
+      });
+      try {
+        expect(report.sourceCheck, 'the check ran and refused nothing').toEqual({ ran: true, refusals: [] });
+        expect(report.bundle.ran, 'the bundle ran').toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    // Mutation: skip the row only on the ontology gate → the row is written under a refusal.
+    it('writes no row when the source check refuses, and says why', async () => {
+      const { report, row, dir } = await jobIn({ 'index.ts': "import { createApp } from 'vue';\nexport {};\n" });
+      try {
+        expect(refusals(report).map((r) => r.split(' ')[0]), 'the folder is checked too').toEqual(['[create-app]']);
+        expect(report.ontology, 'the row step says why it did not run').toEqual({ ran: false, why: SKIPPED_FOR_SOURCE_CHECK });
+        expect(row, 'no row was written').toBeUndefined();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
   });
 });

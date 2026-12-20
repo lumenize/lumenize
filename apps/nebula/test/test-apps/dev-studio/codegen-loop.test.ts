@@ -47,6 +47,7 @@ const cleanReport = (over: Partial<BuildReport> = {}): BuildReport => ({
   container: { ran: true, ok: true },
   ontology: { ran: false, why: 'no ontology change (host passed no version)' },
   typeCheck: { ran: true, checked: ['src/App.vue'], findings: [] },
+  sourceCheck: { ran: true, refusals: [] },
   bundle: { ran: true, ok: true },
   preview: { refreshed: true, why: 'clean build' },
   ...over,
@@ -1051,6 +1052,7 @@ describe('the build TOOL (the per-step report as a tool result)', () => {
       container: { ran: true, ok: false, tail: 'capnweb session tore' },
       ontology: { ran: false, why: 'the build job did not run' },
       typeCheck: { ran: false, checked: [], findings: [] },
+      sourceCheck: { ran: false, why: 'the build job did not run' },
       bundle: { ran: false, why: 'the build job did not run' },
       preview: { refreshed: false, why: 'the build job did not run' },
     });

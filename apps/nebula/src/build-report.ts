@@ -22,6 +22,22 @@ export type StepResult =
   | { ran: true; ok: false; tail: string }
   | { ran: false; why: string };
 
+/**
+ * One construct the source check refuses, before the job formats it. Declared here with no import,
+ * since the Worker compiles this file and must not reach `@vue/compiler-sfc`; the check's own
+ * `VaporRefusal` conforms to it (`container/compiler/job.ts`).
+ */
+export interface Refusal {
+  kind: string;
+  /** Workspace-relative, as `src/App.vue`, or the chunk, as `dist/assets/index-3f2a.js`. */
+  file: string;
+  /** 1-based. */
+  line: number;
+  found: string;
+  writeInstead: string;
+  why: string;
+}
+
 /** The job's slice of the report — what the container itself can know. */
 export interface JobReport {
   /** `ran: false` when the host passed no ontology version (nothing in `src/ontology/` changed);
@@ -32,6 +48,11 @@ export interface JobReport {
    *  `checked` is what tsc actually looked at: a file written, checked and unimplicated is
    *  KNOWN CLEAN. */
   typeCheck: { ran: boolean; checked: string[]; findings: Finding[] };
+  /** NOT advisory: a refusal fails the build, and a refused build never lands. It reads the
+   *  Workspace's source before the bundle, then the bundle itself. Each refusal is one string: its
+   *  kind in brackets, then where and what, what to write instead, and why, as
+   *  `[v-memo] src/App.vue:12  v-memo\n  Write instead:  …\n  Why: …`. */
+  sourceCheck: { ran: true; refusals: string[] } | { ran: false; why: string };
   /** `!ok` ⇒ there is no `dist`, so nothing to land on `.dev` (structural, not policy). */
   /** `indexSha256` (hex) is the built `dist/index.html`'s digest when the bundle ran clean —
    *  the host's arrival check compares it against the VFS so a STALE dist from an earlier
@@ -67,6 +88,9 @@ export type BuildReport = JobReport & {
 /** The bundle's `why` when a failed ontology compile skipped it: the job's one gate, so a page
  *  never lands over types that did not compile. The model reads it, so it says what to do. */
 export const SKIPPED_FOR_ONTOLOGY = 'skipped: src/ontology/types.d.ts did not compile — fix it, then build again';
+
+/** The `why` of a step the source check's refusals skipped: the bundle, or the ontology row. */
+export const SKIPPED_FOR_SOURCE_CHECK = 'skipped: the source check refused the build — fix each refusal, then build again';
 
 /** True iff a step ran and failed (a skipped step is not a failure). */
 export function stepFailed(s: StepResult): boolean {

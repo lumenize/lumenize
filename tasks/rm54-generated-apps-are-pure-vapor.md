@@ -420,3 +420,45 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 - **Mutations, offline:** `vapor` dropped from `compileTemplate` reds the Vapor `templateCode` case. The `vite.config.ts` existence check dropped reds its throw case, and so does the `tsconfig.json` one. `features.vapor` set to `false`, the icon compiler set to `vue3`, and the Dockerfile's `/app-config/` copy removed each red one case of `build-config.test.ts`. Each mutation red only its own case. Under the first, a second case timed out at 931 s because the host slept.
 - **Mutations, after `/simplify`:** `tsconfigFile: false` dropped reds its `build-config.test.ts` case. `requireConfig`'s existence check dropped reds both throw cases.
 - **Mutations, `build-box`, each with an image rebuild:** `features.vapor` set to `false` reds the seed's dist check. The `~icons/*` declaration dropped from the image's `tsconfig.json` reds the seed's type findings. `checkInApp` reading the Workspace's `tsconfig.json` reds the icon import's type check under the Workspace's tsconfig. `runJob` building with the Workspace's `vite.config.ts` reds the dist check of the build with the Workspace's own config, with `dynamicChildren, shapeFlag, patchFlag` in the bundle.
+
+### Phase 3 — the build refuses what Vapor drops
+
+- **The job runs a new step, `sourceCheck`.** It sits between `typeCheck` and `bundle`, and reads every source file in the Workspace but `dist/`, `node_modules/` and the dot-folders. A refusal, or a check that threw, skips the bundle and the row, and each says why. A check that threw gives its own error as the why, so the model is not told to fix refusals that do not exist. After a clean bundle, `findRenderer` reads `dist`, and each chunk that holds a marker joins `sourceCheck.refusals` as `vdom-in-bundle`, which skips the row.
+- **`VAPOR_DOC_SECTIONS` names a section for each kind, and phase 5 writes the page to match it.** The job appends `More: .platform/docs/vapor.md § <section>` to each *Why*.
+- **The Worker had to compile in this phase, so three of phase 4's fallback literals moved here.** `#buildOnce`'s skipped report and `codegen-loop.ts`'s report for a job that never ran carry a `sourceCheck` that did not run. `#buildOnce` reads a job that sent no `sourceCheck` as one that did not run (D14). Four test helpers gained a clean `sourceCheck`. Nothing reads the refusals yet, so `decideLanding` still lands a `vdom-in-bundle` build whose bundle ran clean. In `build-box` the re-export limb lands nothing only because its ontology change was skipped. Phase 4's arm closes that.
+  - `options-api`: The Options API
+  - `v-memo`: v-memo
+  - `vue-event`: @vue: lifecycle events
+  - `get-current-instance`: getCurrentInstance
+  - `create-app`: createApp
+  - `lucide-vue-next`: Icons
+  - `unparsable`: A file the check cannot parse
+  - `vdom-in-bundle`: The virtual-DOM renderer in the bundle
+- **C13, measured.** The image was built locally with `Icons({ compiler: "vue-vapor" })` reduced to `Icons({})`, and the job ran in it against a copy of the seed. The bundle ran clean, and the report held one refusal:
+
+  ```
+  [vdom-in-bundle] dist/assets/index-wm2BA10X.js:1  dynamicChildren, shapeFlag, patchFlag
+    Write instead:  import every Vue export from 'vue' itself, never through a local module that re-exports it or a dynamic import('vue'), and keep no root postcss.config.* or Tailwind @plugin module of your own
+    Why: this app is pure Vapor, and its bundle holds Vue's virtual-DOM renderer. More: .platform/docs/vapor.md § The virtual-DOM renderer in the bundle
+  ```
+
+  So the bundle check catches it, and `toasts-in-an-app` needs no `<svg>` limb. The *Write instead* names what a model can change, and the image's config is not one of those, so a refusal from our own config reads as the model's fault. That is acceptable, since no build of ours ships that config.
+- **Our pages:** a fresh `npm run build` of `apps/nebula-studio-ui` passes `check-vapor-dist.mjs`, which now imports `findRenderer` from `render-check.ts` under plain Node's type stripping. The selftest passes.
+- **`/simplify` changed the phase in these places:** the skip of the bundle and of the row is decided in one branch, and the `refused()` closure is gone. The `vdom-in-bundle` loop lost a guard that could never be false. `vaporSourceFiles` skips a dot-folder before walking it. `run-job.test.ts`'s two tree writers became one, `treeOf`. `RENDERER_MARKERS` is no longer exported, since nothing imports it.
+- **`/simplify` saw these and left them, as candidate rows for `tasks/roadmap-backlog.md`:**
+  - The job, `vaporSourceFiles` and `findRenderer` each walk a tree their own way. A `node:`-only walk in `render-check.ts` could serve all three. `check-vapor-dist.mjs` walks `dist` a fourth time, only to count scripts.
+  - `typeCheck` and `sourceCheck` each read and parse every `.vue`. Reading the source once would save a FUSE read and a parse per file.
+  - `galaxy.ts` and `codegen-loop.ts` each spell out a report for a job that did not run, step by step. One helper in `build-report.ts` would end the two-site edit a new step costs. That is phase 4's to take, since it owns the fallback literals.
+  - The pointer could live in `vapor-check.ts` beside `formatRefusal`. The criterion places the append in the job, so it stays there.
+- **The random file was `src/picture-path.ts`.** It is 30 lines with nothing to cut, so it had no edit.
+- **Mutations, offline, each in `run-job.test.ts` and each after `/simplify`:**
+  - `checkVaporTree`'s call removed reds each kind's case, the `lib/` case and the row case. The run reported no verdict only because vitest cut the assertion's message in its code frame. The log shows each case failing at that assertion.
+  - The walk cut to `src/` reds only the `lib/Row.vue` case. So does the dot-folder skip removed.
+  - The skip removed reds each kind's case on "the bundle did not run".
+  - The pointer's append removed reds each kind's case on their *Why*.
+  - The row's skip removed from the refusal branch reds only the row case.
+- **A `build-box` limb encoded the old behaviour, and changed.** Its broken `<script setup>` used to fail the bundle step. The source check now refuses it as `unparsable` first, so the limb asserts the `[unparsable] src/App.vue:` refusal and a bundle skipped for the source check. A bundle-step failure is still covered by the misspelt icon's limb.
+- **The `vdom-in-bundle` kind is measured by `build-box`, not by the job's own test.** The criterion has `vapor-check.ts`'s header say the job's test measures it, but only a real `vite build` makes such a bundle, and the offline lane has no vite. The header names `build-box`'s re-export limb. `RENDERER_MARKERS` stays exported from `render-check.ts`, as the criterion moves it, though `check-vapor-dist.mjs` imports only `findRenderer`.
+- **Suites:** `apps/nebula` `npm test` gave 1 failed, 1798 passed and 2 skipped, against 1789 passed before the phase. The failure was `codegen-loop.test.ts`'s throwing-build case, whose expected report lacked `sourceCheck`. It passes with the field added, 65 of 65. `npm run type-check` exits 0.
+- **Scenarios:** the phase changed the build job, so it ran every container scenario by name. Fourteen of sixteen passed. `build-box` failed on the limb above and passed after the change. `shared-lists-turn` failed when the app the model wrote called `.some` on the store's `parentsByChild`, a `Set`, and passed on a rerun with nothing in its path changed: a flake, from the model's output.
+- **Mutation, `build-box`, with an image rebuild:** the `findRenderer` call removed from `runJob` reds the re-export limb, at its assertion that the report holds a `vdom-in-bundle` refusal.

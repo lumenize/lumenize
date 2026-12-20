@@ -6,30 +6,36 @@
  * line off stdout. This module only exports {@link runJob}, so a test can import it without
  * running a job.
  *
- * Four steps, in order. One gate only: a failed ontology compile skips the bundle, so a
- * page never lands over types that did not compile — the page and its types move together
- * or not at all. A type finding never stops the bundle: `@vitejs/plugin-vue` transpiles
- * rather than type-checks, so a `.vue` carrying a real TS2339 still produces a `dist`, and
- * stopping there would make the model's preview override unreachable by construction.
+ * Five steps, in order. Two gates: a failed ontology compile skips the bundle, so a page never
+ * lands over types that did not compile, and a refusal of the source check skips the bundle and
+ * the row, so a build holding what Vapor drops never lands. A type finding never stops the bundle:
+ * `@vitejs/plugin-vue` transpiles rather than type-checks, so a `.vue` carrying a real TS2339 still
+ * produces a `dist`, and stopping there would make the model's preview override unreachable by
+ * construction.
  *
- *   1. ontology  — when the host passed ONTOLOGY_VERSION: read every file of `src/ontology/`
- *                  and compile its `types.d.ts` beside its `_platform.d.ts`. `version` is
- *                  HOST-computed and passed IN, never read back out: it keys the Star's
- *                  Worker Loader cache, and the host checks the row against it, by hashing
- *                  the row's files, before the row lands.
- *   2. typeCheck — both SFC passes over every `.vue` under `src/`, and a check of every `.ts`
- *                  under `src/ontology/`, under the image's own `tsconfig.json` (see ./sfc-check). `checked` lists what tsc
- *                  actually looked at, so a file written, checked and unimplicated is KNOWN
- *                  CLEAN. No `ok` — advisory by type, the model judges the findings.
- *   3. bundle    — `vite build --config` on the image's own `vite.config.ts` (the baked image
- *                  deps at `/node_modules`, per the Dockerfile header), skipped when step 1 ran
- *                  and failed.
- *   4. the row   — when step 1 compiled: bundle the folder's `index.ts` alone (./ontology-bundle),
- *                  then write the row JSON at ROW_PATH in the mount, carrying the compile,
- *                  every file the step read and the bundle. The Galaxy reads it back
- *                  host-side with `ws.fs.readFile`; `runtime.exec` returns only stdio, and a
- *                  bulky emitted module has no reader in the model's tool result. A bundle
- *                  that fails turns step 1 into a failure, so the build does not land.
+ *   1. ontology    — when the host passed ONTOLOGY_VERSION: read every file of `src/ontology/`
+ *                    and compile its `types.d.ts` beside its `_platform.d.ts`. `version` is
+ *                    HOST-computed and passed IN, never read back out: it keys the Star's
+ *                    Worker Loader cache, and the host checks the row against it, by hashing
+ *                    the row's files, before the row lands.
+ *   2. typeCheck   — both SFC passes over every `.vue` under `src/`, and a check of every `.ts`
+ *                    under `src/ontology/`, under the image's own `tsconfig.json` (see
+ *                    ./sfc-check). `checked` lists what tsc actually looked at, so a file
+ *                    written, checked and unimplicated is KNOWN CLEAN. No `ok` — advisory by
+ *                    type, the model judges the findings.
+ *   3. sourceCheck — `./vapor-check` over every source file in the Workspace but `dist/`,
+ *                    `node_modules/` and the dot-folders. A refusal, or a check that could not
+ *                    run, skips steps 4 and 5.
+ *   4. bundle      — `vite build --config` on the image's own `vite.config.ts` (the baked image
+ *                    deps at `/node_modules`, per the Dockerfile header), skipped when step 1 ran
+ *                    and failed. Then `./render-check` reads the `dist`: a chunk holding Vue's
+ *                    virtual-DOM renderer is a `vdom-in-bundle` refusal of step 3, and skips step 5.
+ *   5. the row     — when step 1 compiled: bundle the folder's `index.ts` alone (./ontology-bundle),
+ *                    then write the row JSON at ROW_PATH in the mount, carrying the compile,
+ *                    every file the step read and the bundle. The Galaxy reads it back
+ *                    host-side with `ws.fs.readFile`; `runtime.exec` returns only stdio, and a
+ *                    bulky emitted module has no reader in the model's tool result. A bundle
+ *                    that fails turns step 1 into a failure, so the build does not land.
  *
  * The report rides ONE stdout line prefixed REPORT_MARKER; step tails are bounded
  * RAW output (never summarized — line numbers and error codes are what a model
@@ -46,12 +52,25 @@ import { readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { createHash } from 'node:crypto';
 import {
   ONTOLOGY_INDEX_FILE, ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, ROW_PATH, SKIPPED_FOR_ONTOLOGY,
+  SKIPPED_FOR_SOURCE_CHECK,
 } from '../../src/build-report';
-import type { JobReport } from '../../src/build-report';
+import type { JobReport, Refusal } from '../../src/build-report';
 import { appTree, checkOntologyTs, checkVueSfc, requireConfig } from './sfc-check';
+import { checkVaporTree, formatRefusal, VAPOR_DOC, VAPOR_DOC_SECTIONS, vdomInBundle } from './vapor-check';
+import type { VaporRefusalKind } from './vapor-check';
+import { findRenderer } from './render-check';
 import { bundleOntologyIndex } from './ontology-bundle';
 
 const MAX_TAIL = 4000;
+
+/**
+ * One refusal as the report carries it: its kind in brackets, then the check's own text, with the
+ * section of the Vapor page its *Why* points to. Typed by the report's {@link Refusal}, so the
+ * check's `VaporRefusal` has to stay assignable to it.
+ */
+function refusalLine(r: Refusal & { kind: VaporRefusalKind }): string {
+  return `[${r.kind}] ${formatRefusal({ ...r, why: `${r.why} More: ${VAPOR_DOC} § ${VAPOR_DOC_SECTIONS[r.kind]}` })}`;
+}
 
 /** The LAST `n` chars — build/exec output is bounded from the tail, where the error is. */
 function tail(text: string, n = MAX_TAIL): string {
@@ -149,7 +168,16 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
   }
   const typeCheck = { ran: true, checked, findings: bounded };
 
-  // ── 3. bundle ───────────────────────────────────────────────────────────
+  // ── 3. sourceCheck (a refusal fails the build) ──────────────────────────
+  // Every source file in the Workspace, not only `src/`: the build compiles a `lib/Row.vue` that
+  // `src/` imports. `dist/`, `node_modules/` and the dot-folders are skipped.
+  let sourceCheck: JobReport['sourceCheck'];
+  try {
+    sourceCheck = { ran: true, refusals: checkVaporTree(workspace, '').map(refusalLine) };
+  } catch (e) {
+    sourceCheck = { ran: false, why: `the source check failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  // ── 4. bundle ───────────────────────────────────────────────────────────
   // Mount diagnostic, riding a failed bundle's tail: a shim-vs-kernel surprise is
   // otherwise undiagnosable from outside (the report is the only window into the box).
   const mountDiag = (): string => {
@@ -165,8 +193,16 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
   if (ontology.ran && ontology.ok === false) {
     // The one gate (header).
     bundle = { ran: false, why: SKIPPED_FOR_ONTOLOGY };
-    return { ontology, typeCheck, bundle };
+    return { ontology, typeCheck, sourceCheck, bundle };
   }
+  if (!sourceCheck.ran || sourceCheck.refusals.length > 0) {
+    // A check that did not run refuses too: an unchecked build never bundles.
+    const why = sourceCheck.ran ? SKIPPED_FOR_SOURCE_CHECK : sourceCheck.why;
+    bundle = { ran: false, why };
+    if (compiled) ontology = { ran: false, why };
+    return { ontology, typeCheck, sourceCheck, bundle };
+  }
+  const refusals = sourceCheck.refusals;
   // ⚠️ `--emptyOutDir=false`, and it is load-bearing under local `wrangler dev`: with FUSE
   // absent, computerd materializes the workspace onto disk and pulls changes back after
   // the exec, and its pull LOSES vite's default empty-then-rewrite of an unchanged dist —
@@ -211,12 +247,17 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     };
     try { walk(join(workspace, 'dist'), ''); } catch { /* no dist — reported as absent */ }
     bundle = { ran: true, ok: true, ...(indexSha256 ? { indexSha256 } : {}), files };
+    // What the source check cannot see, such as `createApp` through a local module that
+    // re-exports `vue`: the renderer in the bundle. A hit is a refusal of the same step.
+    for (const hit of findRenderer(join(workspace, 'dist'))) refusals.push(refusalLine(vdomInBundle(`dist/${hit.file}`, hit.markers)));
   } else {
     bundle = { ran: true, ok: false, tail: tail(`${mountDiag()}\n${vite.stderr ?? ''}\n${vite.stdout ?? ''}`) };
   }
 
-  // ── 4. the row ──────────────────────────────────────────────────────────
-  if (compiled) {
+  // ── 5. the row ──────────────────────────────────────────────────────────
+  if (compiled && refusals.length > 0) {
+    ontology = { ran: false, why: SKIPPED_FOR_SOURCE_CHECK };
+  } else if (compiled) {
     try {
       const indexBundle = compiled.files[ONTOLOGY_INDEX_FILE] === undefined ? undefined : await bundleOntologyIndex(compiled.files);
       const row: OntologyVersionRow = { ...compiled.row, files: compiled.files, ...(indexBundle === undefined ? {} : { indexBundle }) };
@@ -227,5 +268,5 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     }
   }
 
-  return { ontology, typeCheck, bundle };
+  return { ontology, typeCheck, sourceCheck, bundle };
 }
