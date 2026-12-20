@@ -18,9 +18,11 @@
  *     "Bee", A's names "Olive" and pre-fills nothing, and C's pre-fills nothing. *Reds if the page
  *     reads through `pending-membership` (B's has nothing to show) or reads display names whatever
  *     the address holds (C's shows "Cee").*
- *  2. **Loading a link as an image signs nobody in.** A browser holding none of A's cookies opens a
- *     page on the dev Star's host and adds A's magic link and A's invite link as `<img>`s; both
- *     requests complete and the browser's jar gains nothing. *Reds if either `GET` consumes.*
+ *  2. **Loading a link as an image signs nobody in.** A browser holding none of A's cookies adds
+ *     A's magic link and A's invite link as `<img>`s, first on a page of the dev Star's host and
+ *     then on a page of no site of ours. The Star's page sends neither request, since its
+ *     `Content-Security-Policy` allows pictures from its own host only. The other page's requests
+ *     both complete, and the browser's jar gains nothing. *Reds if either `GET` consumes.*
  *  3. **Sending the top window to a link signs nobody in.** The same browser navigates to A's magic
  *     link and lands on "Continue as A", its jar still empty. *Reds if the navigation consumes.*
  *  4. **Rendering the page proves nothing.** Before Continue, the stack holds no `mailboxProved`
@@ -137,20 +139,27 @@ export async function run(stack: DevStack): Promise<void> {
     await page.goto(`${vite.scopeUrl(`${galaxy}.dev`)}/`, { waitUntil: 'domcontentloaded' });
     // Each image request's own end, finished or failed: Chromium blocks an HTML answer to an <img>
     // from another origin (ORB) after it arrives, which is still the request completing.
-    const ended = (url: string) => Promise.race([
-      page.waitForEvent('requestfinished', { predicate: (r) => r.url() === url, timeout: 30_000 }).then(() => 'finished'),
-      page.waitForEvent('requestfailed', { predicate: (r) => r.url() === url, timeout: 30_000 })
-        .then((r) => `failed: ${r.failure()?.errorText}`),
-    ]);
-    const loaded = Promise.all([aMagic, aInvite].map(ended));
-    await page.evaluate((urls) => {
-      for (const src of urls) { const img = document.createElement('img'); img.src = src; document.body.appendChild(img); }
-    }, [aMagic, aInvite]);
-    const outcomes = await loaded;
+    const loadAsImages = async (on: Page) => {
+      const ended = (url: string) => Promise.race([
+        on.waitForEvent('requestfinished', { predicate: (r) => r.url() === url, timeout: 30_000 }).then(() => 'finished'),
+        on.waitForEvent('requestfailed', { predicate: (r) => r.url() === url, timeout: 30_000 })
+          .then((r) => `failed: ${r.failure()?.errorText}`),
+      ]);
+      const loaded = Promise.all([aMagic, aInvite].map(ended));
+      await on.evaluate((urls) => {
+        for (const src of urls) { const img = document.createElement('img'); img.src = src; document.body.appendChild(img); }
+      }, [aMagic, aInvite]);
+      return loaded;
+    };
+    assert.deepEqual(await loadAsImages(page), ['failed: csp', 'failed: csp'], "the Star's page must refuse a picture from another host");
+    // A page on someone else's site carries no policy of ours, so its requests are the ones sent.
+    const elsewhere = await page.context().newPage();
+    const outcomes = await loadAsImages(elsewhere);
+    await elsewhere.close();
     assert.ok(outcomes.every((o) => o === 'finished' || /ERR_BLOCKED_BY_ORB/.test(o)),
       `both image requests must complete — the positive control: ${JSON.stringify(outcomes)}`);
     assert.deepEqual(await platformCookies(page), [], "loading A's links as images must sign this browser in as nobody");
-    console.error('  ✓ limb 2 — both links loaded as images; the jar gained nothing');
+    console.error("  ✓ limb 2 — the Star's page refused both pictures; a page of no site of ours loaded both, and the jar gained nothing");
 
     // ── LIMB 3: sending the top window to a link signs nobody in ───────────────────────────────
     await page.goto(aMagic, { waitUntil: 'domcontentloaded' });
