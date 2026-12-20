@@ -2934,6 +2934,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
       : await this.runModel(STUDIO_MODEL, {
         ...STUDIO_MODEL_OPTIONS,
+        // EXPERIMENT (experiments/vapor-effort, its branch only): the defaults before 2026-12-20.
+        ...(this.env.STUDIO_BASELINE ? { reasoning_effort: 'high' } : {}),
         messages,
         tools,
         temperature: params.temperature,
@@ -3520,7 +3522,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     let galaxyAgents: string | undefined;
     try { galaxyAgents = await (await this.#workspace()).fs.readFile(wsPath(GALAXY_AGENTS_PATH), 'utf8'); } catch { /* none */ }
     return [
-      TOOL_CONTRACT,
+      // EXPERIMENT (experiments/vapor-effort, its branch only): the contract before 2026-12-20.
+      this.env.STUDIO_BASELINE ? TOOL_CONTRACT.slice(0, TOOL_CONTRACT.indexOf('\n\nWorking efficiently.')) : TOOL_CONTRACT,
       PLATFORM_AGENTS_MD,
       ...(galaxyAgents !== undefined ? [`${GALAXY_LAYER_PREFACE}\n\n${galaxyAgents}`] : []),
     ];
