@@ -57,7 +57,7 @@ export function deriveKind(recordedClaims: Pick<RecordedClaims, 'sub'>): Partici
 export function deriveParticipants(recordedClaims: RecordedClaims): ParticipantRef[] {
   const party = (p: { sub: string; profileId?: string }): ParticipantRef => ({
     sub: p.sub,
-    kind: p.sub === NEBULA_SUB ? 'agent' : 'human',
+    kind: deriveKind(p),
     ...(p.profileId ? { profileId: p.profileId } : {}),
   });
   const parties: ParticipantRef[] = [];
