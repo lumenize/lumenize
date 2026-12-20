@@ -26,7 +26,8 @@
     "experiments/merge-patch-sql",
     "experiments/query-subtree-and-catchup",
     "experiments/asof-index-cost",
-    "experiments/batch-cost"
+    "experiments/batch-cost",
+    "experiments/experiment-git-clone-in-do"
   ],
   "scripts": {
     "prepare": "chmod +x scripts/*.sh",

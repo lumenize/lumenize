@@ -26,9 +26,10 @@
 | RM364 | **Every page answers with a strict Content-Security-Policy** — it allows only what a page is known to need, Google Fonts included, and opens as apps need more | § *RM364: Every page answers with a strict Content-Security-Policy* | None: its section is the spec | deploy |
 | RM362 | **A generated app loads a web font** — confirm it with one turn, and fix what stops it | § *RM362: A generated app loads a web font* | None: its section is the spec | deploy |
 | RM365 | **A persona's preview switches to phone and tablet size** — and the model builds pages that adjust to the screen | § *RM365: A persona's preview switches to phone and tablet size* | None: its section is the spec | deploy |
-| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | § *RM1: User-app media storage (photos/blobs)* | Needed | Not decided |
-| RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | § *RM359: Studio takes documents the model reads* | Needed, one file with RM363 | deploy |
-| RM363 | **The model sees a picture a user-developer gives it** — in the chat, or inside a document | § *RM363: The model sees a picture a user-developer gives it* | Needed, with RM359 | deploy |
+| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
+| RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
+| RM363 | **The model sees a picture a user-developer gives it** — in the chat, or inside a document | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
+| RM376 | **Studio reads a spec from a git repo** — a user-developer names a repo of Markdown and pictures, and the model reads it on every turn | § *RM376: Studio reads a spec from a git repo* | Needed | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
@@ -144,104 +145,26 @@
 
 ## RM1: User-app media storage (photos/blobs)
 
-**Goal:** a generated app accepts, stores and serves media its end users upload, photos first, under the same orgTree access control as every other resource.
-
-**Why:** the Almanac's atomic unit, an `Entry`, needs one or more photos, and Jennifer's spec says the app cannot exist without them. Domain experts think in photos, documents and artifacts more than rows, so media is likely table stakes for many apps.
-
-**When:** before the first invite (Larry, 2026-12-19). Jennifer is the main pre-alpha user and wants to start on Gigi Kaizen. This item was in fast-follow until then, placed before the agent work on 2026-12-05.
-
-**What exists:** one platform bucket, `nebula-blobs` (binding `BLOBS`; the test worker gets `nebula-blobs-test`), whose only tenant is profile pictures, keyed `profile-pictures/{uuid}.{ext}`. `PUT /pictures` needs a bearer token and checks the bytes. `GET /pictures/{key}` is public and immutable, because a profile picture is a public field an `<img>` loads with no credential (`apps/nebula/src/profile-pictures.ts`). No app can call it yet.
-
-**The shape, not yet designed:**
-
-- **A platform capability, never raw R2**, so every app gets the same thing and none has R2 configuration of its own.
-- **A photo is readable only by someone who can read the resource that owns it.** The sharing circles in Jennifer's spec map onto that directly.
-- **`BLOBS` never gets a public custom domain.** Public R2 access serves any object by key with no reader check, so one leaked key would expose an access-controlled photo for good. If public blobs ever need serving directly, they move to a bucket of their own ([nebula-scope-moves-to-subdomain.md](archive/nebula-scope-moves-to-subdomain.md) § *Future state*).
-- **Look for plumbing shared with resource history in R2** before designing fresh: the same bucket family, a different kind of object.
-- **The original file is kept.** Chapter 13 of [the Gigi Kaizen book](https://drive.google.com/drive/folders/16kraZY-w6TVzVfJAJqTbStrdIoqOqVRV) asks that a memory's original file is preserved with its caption and dates. A smaller copy for display is a derivative beside it. RM321 keeps no original, because its images are editorial.
-
-**Done when:**
-
-- A generated app round-trips an end user's photo: upload, store, display.
-- An end user who cannot read the owning resource cannot fetch the photo, by direct URL included.
-- No app has R2 configuration of its own.
+**Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
 ## RM359: Studio takes documents the model reads
 
-**Goal:** a user-developer gives Studio a document, and the model reads it on that turn and on every later one.
-
-**Why:** Jennifer's spec for Gigi Kaizen is a book, and she will want the model to see it (Larry, 2026-12-19). [Its folder](https://drive.google.com/drive/folders/16kraZY-w6TVzVfJAJqTbStrdIoqOqVRV) holds a table of contents and fourteen chapters, each a `.docx` file of one to three pages. Studio's chat takes typed text only, so today she would paste each chapter, and a later turn would have to find it in the chat's history.
-
-**Before the first invite** (Claude, 2026-12-19). Jennifer is the main pre-alpha user, and Gigi Kaizen starts from these documents.
-
-**What exists:**
-
-- **The model already reads workspace files.** `read_file` takes a workspace path, and `apps/nebula/platform/AGENTS.md` sends the model to `docs/vision.md` when a request bears on purpose or tone.
-- **The workspace keeps history in git**, so a document replaced by a newer draft leaves a diff of what changed.
-- **RM321 needs the same way in.** It takes an image into `src/assets/`, and it is in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md). Studio's chat should gain one way to take a file, and the file's type decides where it lands.
-
-**The shape:**
-
-- **One `+` button in the chat's text box takes a file** (Larry, 2026-12-19), a document or a picture. RM363 uses the same button, so it and this item share a task file.
-- **The file is an attachment on the post it came with** (Larry, 2026-12-19, proposed). Its bytes are in R2, and the post names it. The chat's history then shows every later turn that the file exists, until RM26 compacts the chat.
-- **The attachment is RM1's blob, owned by a post.** A chat post is a resource, so whoever can read the post can read its attachment, and nobody else can. Studio's chat is then the first app to use RM1.
-- **History carries the attachment's name, not its bytes.** A tool opens it when a turn needs it. Sending a picture again on every turn would cost more than the turn's text.
-- **The model decides what the workspace keeps** (Larry, 2026-12-19). It reads the file on the turn it arrives. What the app's source needs, it copies into the workspace. Anything else stays only on the post.
-- **A document the model keeps is Markdown**, under `docs/spec/`. Chapter 13 would be `docs/spec/chapter-13-lumenize-architecture.md`. The model then reads it with the tool it has, and nothing new is stored outside the workspace.
-- **The turn tells the model each new file's path**, as RM321 does for an image.
-- **`AGENTS.md` names `docs/spec/`** as what the user-developer wrote about the app, to be read before a request that bears on what the app does.
-- **The model never edits a file under `docs/spec/`.** What the conversation settles goes in `docs/vision.md`, so the user-developer's own words stay as they wrote them.
-- **Plain text and Markdown files land as they are.**
-- **An SVG file lands in `src/assets/`, as it is** (Larry, 2026-12-19). Austen drew Gigi Kaizen's icons as SVG files, and Jennifer has them ready. An SVG file is text, so it needs none of what RM321 adds for a picture, and the model imports it from the path the turn names.
-
-**Open: where a `.docx` or a PDF becomes Markdown.** The browser or the Worker can do it, and either needs a dependency, which Larry approves first (`workflow.md` § *Dependencies*). A dependency in the Worker's import graph costs every Durable Object its startup, so the browser is the lean.
-
-**What to watch:**
-
-- **Pictures inside a document are dropped.** Eight of Jennifer's files are about 1.3 MB, almost all of it an embedded picture. The loop sends the model text only, so a picture has no reader until RM363.
-- **Reading the whole book costs tokens on every turn that does it.** RM360's plan names the chapters each stage needs, so a turn reads those.
-
-**Not this item:**
-
-- **Reading a Google Drive folder from its link.** It would save the download and upload, and it needs Google sign-in for a user-developer.
-- **A model that sees pictures**, which is RM363.
-
-**Done when:**
-
-- A user-developer gives Studio a `.docx` file, the model keeps it, and it is in the workspace as Markdown.
-- A later turn answers with a fact that only that document holds.
-- A user-developer gives Studio an SVG file, and the next build shows it in the preview.
-- A `/live` scenario does both with a real `.docx` file.
+**Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
 ## RM363: The model sees a picture a user-developer gives it
 
-**Goal:** a user-developer gives Studio a picture, and the model's reply shows it saw what is in it.
+**Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
-**Why:** much of what Jennifer has to say about Gigi Kaizen is about how it looks (Larry, 2026-12-19). Her chapters on brand style, photography and icons describe a look in words, and eight of her files carry a picture RM359 drops. A model that sees pictures also lets her show a page she likes, or a screenshot of what looks wrong.
+## RM376: Studio reads a spec from a git repo
 
-**Before the first invite** (Larry, 2026-12-19), in one task file with RM359. Both take a file through the same button, and the model decides what becomes of each.
+**A user-developer names a git repo, and the model reads its Markdown and its pictures on every turn** (Larry, 2026-12-20). Jennifer is moving Gigi Kaizen's chapters into a GitHub repo as Markdown, with each picture a file beside its chapter. She pushes a change, and the next turn reads it.
 
-**What exists:**
+- **The Galaxy clones the repo into a folder of its own beside the workspace.** Its git client is the one that already commits the workspace, `isomorphic-git` from `@cloudflare/computer`. The model reads the folder and never writes it.
+- **A picture file is shown to the model as an image,** through the tool that RM363 adds for an attachment.
+- **A private repo needs a read-only token for that one repo.** The Galaxy holds it, and it reaches neither the model nor a log line.
+- **A clone fits.** A deployed Durable Object cloned a 130 MB tree in under six seconds, and a repo of 6,600 pictures in 23 (`experiments/experiment-git-clone-in-do/RESULTS.md`, 2026-12-20). A picture kept in Git LFS arrives as a pointer, so a spec repo holds its pictures as ordinary files. A clone with a token is unchecked.
 
-- **The loop sends the model text only.** No call in `apps/nebula/src/codegen-loop.ts` builds an image part.
-- **Opus 5.5, the alternate lane, reads pictures.** Whether the default, DeepSeek V4.1 Flash, does through the gateway is not checked.
-
-**The shape, not yet designed:**
-
-- **A picture given in the chat rides that turn's prompt**, beside the post's text. It stays on its post as an attachment, as a document does.
-- **A picture inside a document is kept at conversion**, beside the document's Markdown under `docs/spec/`, and the Markdown names it where it stood.
-- **A tool lets the model look at a workspace picture on a later turn**, as `read_file` does for text. Without it a picture is seen once and then only remembered in words.
-- **The picture is not in the app.** A picture meant to ship with the app is RM321's, in `src/assets/`.
-
-**Open: which model reads the picture.** If the default cannot, a turn with a picture runs on the lane that can, or a second model describes the picture in words for the first. The first is simpler and costs more for each such turn.
-
-**What to watch:** how the Galaxy's SQLite file system holds a file of a few hundred KB is unmeasured, as RM321 says.
-
-**Done when:**
-
-- A user-developer gives Studio a picture, and the reply names something only the picture shows.
-- A later turn looks at a picture that came in with a document.
-- A `/live` scenario does the first with a real picture file.
+RM360's plan is written from this repo, so it builds before RM360.
 
 ## RM360: A build too big for one turn is planned in stages
 

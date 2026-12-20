@@ -1,0 +1,14 @@
+{
+  "name": "experiment-git-clone-in-do",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "CLONER", "class_name": "ClonerDO" }]
+  },
+  "exports": {
+    "ClonerDO": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } }
+}

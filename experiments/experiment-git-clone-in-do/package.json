@@ -1,0 +1,15 @@
+{
+  "name": "experiment-git-clone-in-do",
+  "private": true,
+  "type": "module",
+  "//": "Spike for tasks/roadmap-pre-alpha.md, row RM373: does a clone of a repo of Markdown and pictures fit inside a Durable Object, deployed, with the git client a Galaxy already runs? See RESULTS.md.",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/computer": "0.9.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.147.0"
+  }
+}
