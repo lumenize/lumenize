@@ -566,3 +566,28 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
   - `first-app-built`'s mode gate, and `refusal-reaches-the-model`'s turn limb, assert nothing in a turn where no build landed or none was refused. Both depend on what the real model chooses, which `live.md` keeps out of a gate. Each prints what it saw.
   - Phase 6's pane case lists `first` among the ids let go, which the store's sweep also lets go while the pane is mounted. The case reds on `second`.
 - **Closing suites, after the last edit:** `apps/nebula` `npm test` passed 1822 tests in 175 files, with 1 file skipped. That is phase 5's count, since the fixes added no test. The `chromium` and `ui-smoke` projects gave 20 of 21 files. The red was `ui-smoke`'s smoke test, which waits 180 s for the real model's turn to land or be held back, and neither had happened. Run alone with nothing changed, it passed 8 of 8: a flake on the model's time.
+- **The closing sweep** ran `drive.ts all --rerun` on `1c406ec`, and passed 101 of 101 with 2 parked, in 70.6 min, with no flake.
+- **The second deployed pass.** The fixes changed the job in the image and the Galaxy, so `deploy-test.sh` deployed `1c406ec` again, and its self-check matched `HEAD`. `build-box`, `toasts-in-an-app`, `dev-star-follows-the-build` and `refusal-reaches-the-model` passed. `first-app-built` failed as it did in the first pass, at a new app's certificate pack held in `pending_validation`, and passed when run alone with nothing changed: the same flake, twice. A rerun started as `drive.ts all --rerun` was going to run all 97 scenarios deployed. It was stopped one scenario in, before any certificate was ordered. The run ordered 3 certificate packs in all.
+- **Workers Issues since 10:33:57Z** hold `scope-deleted` and `galaxy-reset`, and five old-schema errors such as `no such column: latest`. Every occurrence of the five names `www.crm.test-1013-delujyash`, a host from an October run that a scanner requested, which `scripts/issues.mjs`' header lists as standing. Two of their titles were missing from that list, and are now in it. Nothing is new.
+
+## Phase Retro
+
+1. **What did we learn?**
+   - A Vue bump can move an optional peer out of the root `node_modules`, and `unplugin-icons` then compiles no icon, silently. Listing `@vue/compiler-vapor` beside each pin brought it back (phase 1).
+   - Vapor drops some constructs without a word: a plain `<script>` component, `v-memo`, `@vue:` events, `getCurrentInstance`. A source check names each one before the bundle runs. A bundle with the virtual-DOM renderer in it is refused after, from the chunks vite's manifest names.
+   - `--emptyOutDir=false` leaves older chunks in `dist`, so a check that reads the folder judges what an earlier build left. Reading the manifest fixed it (phase 4).
+2. **What did we struggle with?**
+   - The task file's mutation note for C15 named a key handler `Modal` does not have. The real mutation opens the dialog by its `open` attribute.
+   - A mutation that adds `.parent` to an `EffectScope` survived, since the type has no such field. Only a case that mounts a nested scope inside a component reds the walk the store depends on.
+3. **Did any tests fail unexpectedly?**
+   - `galaxy-reset.test.ts` once under the full suite, when the certificate alarm re-armed between its two storage reads. It passed 3 of 3 alone.
+   - `first-app-built` once deployed, on a certificate pack slow to validate.
+   - `ui-smoke`'s smoke test once, on the real model's time.
+   - Each passed again with nothing changed, and each is named a flake above. None is this build's code.
+4. **Impact on follow-on work?**
+   - Rows RM371 and RM372 in `tasks/roadmap-backlog.md`.
+   - Larry's production Workspaces need a fresh app, or `createVaporApp` and the new icon imports, before their next build passes (C6).
+   - The edit that moves RM54 to Shipped in `roadmap-pre-alpha.md` waits on another session's changes there. Then this file archives.
+5. **Process changes?**
+   - `scripts/mutate.mjs`'s `expect` matched nothing when vitest shortened a test's name in its output. `/build-task` § *2a* could say to match the assertion's own message, which no reporter shortens. The skill already asks for that, so this needs no edit, only care.
+   - A deployed rerun of a few named scenarios is `drive.ts <names>`, never `all --rerun`, which reruns every scenario that has no deployed pass on the tree. `live.md` says a named run sweeps into the same record, and that reads as if `all --rerun` resumes it. A sentence there could say that a deployed `all --rerun` reruns the whole registry.
