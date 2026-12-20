@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362 and RM365 are there too.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362, RM364 and RM365 are there too.
 
 ## What remains
 
@@ -23,7 +23,6 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM364 | **Every page answers with a strict Content-Security-Policy** — built 2026-12-20; one refusal is left to decide, Cloudflare's own analytics script | § *RM364: Every page answers with a strict Content-Security-Policy* | None: its section is the spec | deploy |
 | RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
 | RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
 | RM363 | **The model sees a picture a user-developer gives it** — in the chat, or inside a document | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
@@ -53,21 +52,6 @@
 - **`pre-alpha` becomes `alpha`:** a PR from `pre-alpha` to `main`, a release, then a branch `alpha` off `main`. An open draft PR from `pre-alpha` to `main` gives continuous CI until then.
 
 ---
-
-## RM364: Every page answers with a strict Content-Security-Policy
-
-**Built 2026-12-20, with one refusal left to decide.** `pageContentSecurityPolicy` in `packages/mesh/src/auth/page-policy.ts` builds the header for each kind of page, and its JSDoc is the record of what each may load. `hosts-and-frames` reads the header on every kind of page. `toasts-in-an-app` builds an app under it and reads the refusals in the page's log.
-
-**What is left: Cloudflare adds its Web Analytics script to every page on the deployed zone, and the policy refuses it.** The script is `static.cloudflareinsights.com/beacon.min.js`. Cloudflare's edge adds it, so no local stack sees it, and the deployed pass found it. Every deployed page's log therefore starts with one refusal, which the model reads as an error. The limb in `toasts-in-an-app` that expects no refusal fails deployed for that reason alone. A few answers are possible:
-
-- **Turn the script off for the zone**, in Cloudflare's dashboard, for `lumenize-test.dev` and `lumenize.dev`. The policy stays as strict as it is, and we lose Cloudflare's page-view numbers.
-- **Allow it by name**, as Google Fonts is allowed: the script's host in `script-src`, and `cloudflareinsights.com` in `connect-src`. Every app's page then runs one script that is not its own.
-
-**What changed from the plan:**
-
-- **Every Star's page may build a function from a string, not only a `.dev` Star's.** An app is then published under the policy it was tested under. Script still loads from the page's own host only.
-- **Pictures need no source beyond the page's own host.** A profile picture's address is on the page's host. `blob:` and `data:` are allowed too, which RM1's task file planned to add.
-- **A local stack serves Studio and the sign-in pages from vite, which cannot run under the policy.** Those pages meet it only deployed, where `signup-to-first-app` and `first-app-built` passed under it.
 
 ## RM1: User-app media storage (photos/blobs)
 
@@ -258,6 +242,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-20 — RM364, every page answers with a strict Content-Security-Policy. `pageContentSecurityPolicy` in `packages/mesh/src/auth/page-policy.ts` builds the header for each kind of page, and its JSDoc is the record of what each may load. A refused load is an error in the page's log. A few things differ from the plan. Every Star's page may build a function from a string, not only a `.dev` Star's, so an app is published under the policy it was tested under. `blob:` and `data:` pictures are allowed already. Every page may load Cloudflare's Web Analytics script, which Cloudflare's edge adds to each page of the deployed zone (Larry, 2026-12-20). `hosts-and-frames` reads the header on every kind of page, and `toasts-in-an-app` builds an app under it. A local stack serves Studio and the sign-in pages from vite, without the policy, so those pages meet it only deployed. No task file
 - 2026-12-20 — RM365, a persona's preview switches to phone and tablet size. A control on the preview's bar sets the frame to a tablet's or a phone's width, and `?size` in Studio's URL holds it. The guidance tells the model to build for a phone first, in `coding-your-ui.md` § *Screen sizes*. `persona-tabs` drives the control, and `shared-lists-turn` reports what is wider than the frame at phone size. No task file. The app built after the guidance had nothing wider than a 388-pixel frame, and so did the one built before it
 - 2026-12-20 — RM362, a generated app loads a web font. One turn on a local stack was asked for Playfair Display headings. Its headings computed to that font, the font loaded from Google Fonts, and the policy refused nothing. Before any guidance the model named the family once, in a rule in `src/style.css`, not on each heading. The guidance now shows it as a theme variable, in `coding-your-ui.md` § *Fonts, and what a page may load*, and the next turn wrote it that way. No task file
 - 2026-12-20 — RM373, Studio's model works at low effort. `STUDIO_MODEL_OPTIONS` sends `reasoning_effort: 'low'`, `TOOL_CONTRACT` ends with five lines on working efficiently, and a new app's `AGENTS.md` ends with the headings `## Conventions` and `## Lessons`. Across 12 `shared-lists-turn` runs each way, every app landed at under half the cost and time. No task file: the runs are in [experiments/freehand-studio/RESULTS.md](../experiments/freehand-studio/RESULTS.md), § *Evolving the baseline*. Fast-follow's RM374 tests it on a large app
