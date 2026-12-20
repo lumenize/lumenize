@@ -53,6 +53,10 @@ const REQUEST = 'I want to build a shopping list app. I want users to have multi
 /** What O says when the first turn asks before building: the plainest reading of the request. */
 const ANSWER = "The owner manages the list and who it is shared with. Someone with write access can add, change and check off items, and nothing else. Someone with read-only access can only look. A list shared with me shows under a 'Shared with me' heading. Use your judgment on anything else, and build it.";
 
+/** EXPERIMENT (experiments/freehand-studio): with `HARNESS_FOLLOW_UP=1`, a second turn asks for this change to the app the first built. */
+const CHANGE = 'Add a quantity to each item. Let the owner rename a list. Show how many items are still unchecked beside each list\'s name.';
+const CHANGE_ANSWER = 'Use your judgment, and build it.';
+
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: any; error?: string };
 /** An agent message's value, with its turn's calls read from the turn's rounds. */
 type Value = { content?: string; replyTo?: string; thought?: string; codegen?: { rounds?: number; stop?: string; build?: { findings?: unknown } }; calls?: ToolCall[] };
@@ -223,6 +227,25 @@ export async function run(stack: DevStack): Promise<void> {
     writeFileSync(join(dir, 'personas.md'), personas);
     writeFileSync(join(dir, 'tree.json'), JSON.stringify(tree ?? null, null, 1));
     console.error(`[shared-lists-turn] the turn's record is in ${dir}`);
+    if (process.env.HARNESS_FOLLOW_UP) {
+      console.error(`[shared-lists-turn] the change turn starts at ${new Date().toISOString()}`);
+      const changeStarted = Date.now();
+      let change = await ask(CHANGE);
+      let changeAsked = false;
+      if (!wrote(change)) { changeAsked = true; change = await ask(CHANGE_ANSWER); }
+      const cNames = (change.calls ?? []).map((tc) => tc.name);
+      const cBuild = (change.calls ?? []).filter((tc) => tc.name === 'build').at(-1)?.result;
+      const cFindings = Array.isArray(cBuild?.typeCheck?.findings) ? cBuild.typeCheck.findings.length : (cBuild ? 'not an array' : 'no build');
+      const cSrcAfter = (change.calls ?? []).slice(cNames.lastIndexOf('build') + 1)
+        .some((tc) => (tc.name === 'write_file' || tc.name === 'edit_file') && String(tc.args?.path ?? '').startsWith('src/'));
+      const cLanded = change.codegen?.stop !== 'max-depth' && cFindings === 0 && cBuild?.preview?.refreshed === true && !cSrcAfter;
+      const cFailedRuns = (change.calls ?? []).filter((tc) => tc.name === 'run_in_tab' && (tc.error !== undefined || tc.result?.ok !== true)).length;
+      console.error(`[shared-lists-turn] the change turn took ${((Date.now() - changeStarted) / 60_000).toFixed(1)} min asked=${changeAsked} landed=${cLanded} stop=${change.codegen?.stop} rounds=${change.codegen?.rounds} last build findings=${cFindings} refreshed=${cBuild?.preview?.refreshed} src written after last build=${cSrcAfter} failed run_in_tab=${cFailedRuns} and said: ${(change.content ?? '').slice(0, 400)}`);
+      writeFileSync(join(dir, 'reply-change.json'), JSON.stringify(change, null, 1));
+      const [appVue2, ontology2] = await Promise.all(['src/App.vue', 'src/ontology/types.d.ts'].map(read));
+      writeFileSync(join(dir, 'App-change.vue'), appVue2);
+      writeFileSync(join(dir, 'types-change.d.ts'), ontology2);
+    }
     // `HARNESS_HOLD_FILE` keeps the stack and the browser up until that file exists, so the built
     // app can be driven by hand over `HARNESS_CDP_PORT`.
     const holdFile = process.env.HARNESS_HOLD_FILE;
