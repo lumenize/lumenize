@@ -6,31 +6,24 @@
  * In the `chromium` project, against the lane's real Star, because the claim is about the host: the
  * roster of a query is the host's own list of who subscribes to it, so it shows whether the host
  * still holds this tab's row. It needs Vue to unmount a real component, which no `/live` scenario
- * has without a model writing one. The Vapor fixture is mounted as our pages mount theirs, and the
- * `createApp` case mounts a virtual-DOM component, as a generated app's are today.
+ * has without a model writing one. Each fixture is a Vapor component, mounted as a generated app
+ * mounts its root.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, createVaporApp, defineComponent, h } from 'vue';
 import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
 import type { QueryDescriptor } from '@lumenize/resources/frontend';
 import { bootstrapFactory, pageEndpoints, PAGE_STAR } from './factory-harness';
 import { OntologyAdminClient } from './ontology-admin';
 import TakesRawHandles from './vapor/TakesRawHandles.vue';
+import ReadsTheStore from './vapor/ReadsTheStore.vue';
 import { rawHandle } from './vapor/raw-handle-state';
-
-/** The fixture's setup, as a virtual-DOM component. */
-const TakesRawHandlesVdom = defineComponent({
-  setup() {
-    rawHandle.client.resources.subscribeCurrent(rawHandle.query);
-    rawHandle.client.resources.subscribe('todo', rawHandle.todoId);
-    return () => h('p', { 'data-testid': 'takes-raw-handles' }, 'raw');
-  },
-});
+import { holder, selected } from './vapor/release-state';
+import { mountAsApp } from './mount-as-app';
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  rawHandle.client = rawHandle.query = rawHandle.todoId = undefined;
+  rawHandle.client = rawHandle.query = rawHandle.todoId = holder.store = undefined;
 });
 
 /** A query no other test holds, so its roster names only this test's handles. */
@@ -39,10 +32,7 @@ const ownQuery = (): QueryDescriptor => ({ typeName: 'todo', nodeId: ROOT_NODE_I
 describe('a handle a component takes from the Client in its setup', () => {
   // Mutation: in the store factory's `releaseWithScope`, return before `onScopeDispose` → the
   // roster keeps this tab and `isSubscribed` stays true after the unmount.
-  it.each([
-    ['a Vapor component', (id: string) => { const app = createVaporApp(TakesRawHandles); app.mount(`#${id}`); return app; }],
-    ['a virtual-DOM component', (id: string) => { const app = createApp(TakesRawHandlesVdom); app.mount(`#${id}`); return app; }],
-  ] as const)('is released when %s unmounts, and one taken under no scope stays', async (_label, mount) => {
+  it('is released when its component unmounts, and one taken under no scope stays', async () => {
     const { baseUrl, platformOrigin } = pageEndpoints();
     const admin = new OntologyAdminClient({ baseUrl, platformOrigin, ontologyVersion: 'v1' });
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15000 });
@@ -66,11 +56,8 @@ describe('a handle a component takes from the Client in its setup', () => {
     cleanups.push(() => { componentRoster[Symbol.dispose](); noScopeRoster[Symbol.dispose](); kept[Symbol.dispose](); });
     await Promise.all([componentRoster.ready, noScopeRoster.ready, kept.ready]);
 
-    const host = document.createElement('div');
-    host.id = `raw-handle-${crypto.randomUUID()}`;
-    document.body.appendChild(host);
-    cleanups.push(() => host.remove());
-    const app = mount(host.id);
+    const app = mountAsApp(TakesRawHandles);
+    cleanups.push(() => app.unmount());
 
     const me = client.claims!.sub;
     const subsOf = (roster: { subscribers: Array<{ sub: string }> }) => roster.subscribers.map((s) => s.sub);
@@ -92,18 +79,10 @@ describe('a handle a component takes from the Client in its setup', () => {
     cleanups.push(dispose);
     await ready;
     const todoId = crypto.randomUUID();
-    const ReadsTheStore = defineComponent({
-      setup() {
-        void (store.resources as Record<string, Record<string, unknown>>).todo[todoId];
-        return () => h('p', 'store');
-      },
-    });
-    const host = document.createElement('div');
-    host.id = `store-read-${crypto.randomUUID()}`;
-    document.body.appendChild(host);
-    cleanups.push(() => host.remove());
-    const app = createApp(ReadsTheStore);
-    app.mount(`#${host.id}`);
+    holder.store = store;
+    selected.value = todoId;
+    const app = mountAsApp(ReadsTheStore);
+    cleanups.push(() => app.unmount());
     expect(client.isSubscribed('todo', todoId), 'the read subscribed').toBe(true);
 
     app.unmount();

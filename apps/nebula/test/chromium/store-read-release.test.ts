@@ -10,18 +10,18 @@
  * over the `MockClient` the `frontend` project's probes use, which records each subscribe and dispose.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createVaporApp, nextTick } from 'vue';
+import { nextTick } from 'vue';
 import { setupVueStore } from '../frontend/vue-harness';
 import ReadsByComputed from './vapor/ReadsByComputed.vue';
 import ReadsByWatchEffect from './vapor/ReadsByWatchEffect.vue';
 import ReadsInTemplate from './vapor/ReadsInTemplate.vue';
 import ReadsSwitchedAndFixed from './vapor/ReadsSwitchedAndFixed.vue';
 import { fixed, holder, selected } from './vapor/release-state';
+import { mountAsApp, unmountAll } from './mount-as-app';
 
 const todo = (title: string) => ({ value: { title }, meta: { validFrom: 'e0' } });
-const mounted: { unmount(): void; host: HTMLElement }[] = [];
 afterEach(() => {
-  for (const m of mounted.splice(0)) { m.unmount(); m.host.remove(); }
+  unmountAll();
   holder.store = undefined;
 });
 
@@ -32,12 +32,7 @@ async function mountReader(component: typeof ReadsByComputed) {
   holder.store = store;
   selected.value = first;
   fixed.value = first;
-  const host = document.createElement('div');
-  host.id = `release-${crypto.randomUUID()}`;
-  document.body.appendChild(host);
-  const app = createVaporApp(component);
-  app.mount(`#${host.id}`);
-  mounted.push({ unmount: () => app.unmount(), host });
+  const { host } = mountAsApp(component);
   await vi.waitFor(() => expect(client.subscribes.map((s) => s.rid)).toContain(first));
   return { client, first, second, host };
 }

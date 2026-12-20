@@ -23,6 +23,7 @@ import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harne
 import { scenarioApp } from '../lib/kept-apps';
 import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { refreshAccessToken } from '../../test/lib/email-login';
+import { askFrame } from '../lib/ask-frame';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = true;
@@ -402,6 +403,21 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(await until(60_000, async () => (await page.getByTestId('toast').count()) === 1),
         'a page whose App.vue throws in its own template must still show the toast');
       assert.equal(await thrown.page.getByTestId('toast-message').textContent(), 'Something on this page broke.');
+    });
+
+    // Mutation: in `@lumenize/ui`'s plugin, drop the handler's `notePageError` → the toast shows,
+    // and the page's log holds no entry for the throw.
+    await limb('the throw is an entry in the page\'s log, as code Studio runs in the Preview reads it', async () => {
+      // The Preview frame of the owner's Studio keeps its page's log, as a dev Star's page framed by
+      // Studio does, and hands it to the code as `log`. A frame still loading answers nothing.
+      const code = "return log.filter((e) => e.namespace === 'page').map((e) => ({ message: e.message, error: e.data?.message }));";
+      const isTheThrow = (e: { message: string; error?: string }) => e.message === 'uncaught in a component' && e.error === 'the app broke';
+      let entries: Array<{ message: string; error?: string }> = [];
+      assert.ok(await until(60_000, async () => {
+        const ran = await askFrame(owner.page, 'Preview', code, 10_000);
+        if (ran?.ok) entries = ran.value;
+        return entries.some(isTheThrow);
+      }), `the page's log must hold the throw as an entry: ${JSON.stringify(entries).slice(0, 400)}`);
     });
 
     // Mutation: the reload button's handler does nothing → the page loads once.
