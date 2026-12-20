@@ -287,6 +287,60 @@ function closeDeal() {
 </template>
 ```
 
+## Screen sizes
+
+Build each page for a phone's width first, and widen it with Tailwind's breakpoints. A class with no prefix applies at every width, and `sm:`, `md:` and `lg:` apply from 640, 768 and 1024 pixels up:
+
+```html @skip-check
+<main class="p-4 md:p-8">
+  <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <article v-for="[id, deal] in deals" :key="id" class="card bg-base-100 min-w-0">…</article>
+  </div>
+</main>
+```
+
+- **Nothing is wider than the screen.** A table goes inside `<div class="overflow-x-auto">`, a long word or address gets `break-words`, and a child of a flex row or a grid gets `min-w-0` so it can shrink.
+- **A row of controls wraps or stacks.** Write `flex flex-wrap gap-2`, or `flex-col sm:flex-row`, where a phone has no room for them side by side.
+- **A control is large enough for a finger.** daisyUI's default `btn` and `input` are. Keep `btn-xs` for a wide screen.
+
+Studio's preview has a size control, so the user-developer sees each tab at desktop, tablet or phone width. A tab's page sees that width as its viewport. `run_in_tab` reads it, and finds what is too wide for it:
+
+```typescript @skip-check
+return {
+  width: window.innerWidth,
+  tooWide: [...document.querySelectorAll('body *')]
+    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)
+    .map((el) => el.tagName.toLowerCase() + '.' + el.className),
+};
+```
+
+When someone says a page looks wrong on a phone, run that first. A `width` above 500 means the preview is not at phone size, so ask them to switch it.
+
+## Fonts, and what a page may load
+
+Every page answers with a `Content-Security-Policy` the platform sets. The app's `index.html` cannot change it.
+
+- **Script, styles, pictures and fonts load from the page's own host.** Whatever is in the app's source is served there.
+- **Google Fonts is allowed by name:** a stylesheet from `fonts.googleapis.com`, and the font files from `fonts.gstatic.com`.
+- **Every other host is refused**, for a script, a stylesheet, a picture, a frame or a `fetch`. Inline `<script>` and `<style>` blocks and `style="…"` attributes are refused too, so write classes. A bound `:style` still works, since Vue sets it from script: use it for a value only known at run time, such as a width in percent.
+
+A web font is loaded once in `index.html` and named once in `src/style.css`, so it is part of the theme and no element carries it:
+
+```html @skip-check
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&display=swap" />
+```
+
+```css @skip-check
+@theme {
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+}
+h1, h2, h3 { font-family: var(--font-display); }
+```
+
+`font-display` is then a class too, for the one other place that wants the typeface. To set the body's typeface, set `--font-sans` the same way.
+
+A refused load is an error in the page's `log`, with the message `blocked by the Content-Security-Policy`. Its `data` names the `directive` and the `blocked` address. When an app needs a host that is not allowed, say so in your reply: the user-developer asks Lumenize for it, and no code in the app can add it.
+
 ## Current user (`client.claims`)
 
 The decoded JWT payload is on `client.claims` — `sub` (subject, the user's stable ID — a bare UUID minted by Mesh's auth layer), `aud` (the scope of this page's host, which is what the token can act from), `access` (the membership the token rests on — `{ authScope, scopeAdmin? }`), and any other claims your auth provider mints. The object is frozen; it is replaced wholesale on each token refresh (the values you key on — `sub`, `aud` — don't change within a session).

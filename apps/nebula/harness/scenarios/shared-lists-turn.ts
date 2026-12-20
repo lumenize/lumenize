@@ -19,7 +19,14 @@
  *  (e) the turn ended of its own accord, with its last build clean and landed;
  *  (f) the dev Star's tree after the turn, to read for a grant on one list's node;
  *  (g) the page's own Share control makes a grant, by `invite` or `setPermission`;
- *  (h) the turn read the `define-the-cast` skill.
+ *  (h) the turn read the `define-the-cast` skill;
+ *  (i) at phone size nothing on the page is wider than the frame, read from the Preview with
+ *      Studio's size control at phone;
+ *  (j) the fonts the page's headings compute to, the fonts it loaded, and each load its
+ *      `Content-Security-Policy` refused.
+ *
+ * `HARNESS_TURN_REQUEST_EXTRA` adds a sentence to the request, to try the guidance against a
+ * variant: `' Set the headings in Playfair Display.'` is the one (j) was written for.
  *
  * `needsContainer = true` — the app is built in the build container.
  */
@@ -49,7 +56,9 @@ export const needsContainer = true;
 const TURN_TIMEOUT_MS = Number(process.env.HARNESS_TURN_TIMEOUT_MIN ?? 16) * 60_000;
 const COMPOSER = 'Describe a change…';
 /** Larry's words, spelling included: the model reads what a person types. */
-const REQUEST = 'I want to build a shopping list app. I want users to have multiple shopping lists and I want them to be able to share them with other users. Those shares can either be with write privledges or with read-only ones.';
+const BASE_REQUEST = 'I want to build a shopping list app. I want users to have multiple shopping lists and I want them to be able to share them with other users. Those shares can either be with write privledges or with read-only ones.';
+
+const REQUEST = BASE_REQUEST + (process.env.HARNESS_TURN_REQUEST_EXTRA ?? '');
 
 /** What O says when the first turn asks before building: the plainest reading of the request. */
 const ANSWER = "The owner manages the list and who it is shared with. Someone with write access can add, change and check off items, and nothing else. Someone with read-only access can only look. A list shared with me shows under a 'Shared with me' heading. Use your judgment on anything else, and build it.";
@@ -193,6 +202,24 @@ export async function run(stack: DevStack): Promise<void> {
       };
     `).catch(() => undefined);
 
+    // (i) and (j) read O's own page at phone size, through Studio's size control.
+    await o.page.getByTestId('size-phone').click().catch(() => { /* reported below as no answer */ });
+    await sleep(2_000);
+    const look = await askFrame(o.page, 'Preview', `
+      const wide = [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1);
+      await document.fonts.ready;
+      return {
+        inner: window.innerWidth, scroll: document.documentElement.scrollWidth,
+        wide: wide.slice(0, 6).map((el) => el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 80)),
+        headings: [...new Set([...document.querySelectorAll('h1,h2,h3')].map((h) => getComputedStyle(h).fontFamily))].slice(0, 6),
+        body: getComputedStyle(document.body).fontFamily,
+        loaded: [...new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))],
+        refusals: log.filter((e) => e.message === 'blocked by the Content-Security-Policy').map((e) => e.data),
+      };
+    `).catch(() => undefined);
+    const seen = look?.ok ? look.value as { inner: number; scroll: number; wide: string[]; headings: string[]; body: string; loaded: string[]; refusals: unknown[] } : undefined;
+    const [styleCss, indexHtml] = await Promise.all(['src/style.css', 'index.html'].map(read));
+
     const findings: Array<[string, boolean | string, string]> = [
       ['(a)', /\bensureNode\s*\(/.test(pageSrc), 'the page creates a node when it creates a list'],
       ['(b)', !/\b(members|sharedWith|owner|nodeId)\b\s*[?:]/.test(ontology) && !/interface\s+(Share|Membership|Permission)\b/.test(ontology), `the ontology keeps no second record of access and no node id`],
@@ -202,6 +229,9 @@ export async function run(stack: DevStack): Promise<void> {
         `stop=${reply.codegen?.stop} rounds=${reply.codegen?.rounds} builds=${builds.length} last build findings=${lastFindings} landed=${lastBuild?.preview?.refreshed} built after last write=${lastBuildAt > lastWrite}`],
       ['(g)', /\bclient\.resources\.invite\s*\(|\bsetPermission\s*\(/.test(pageSrc), 'the page shares by granting on a node'],
       ['(h)', calls.some((tc) => tc.name === 'read_file' && /define-the-cast/.test(String(tc.args?.path))), 'the turn read the define-the-cast skill'],
+      ['(i)', seen ? seen.inner < 400 && seen.scroll <= seen.inner && seen.wide.length === 0 : 'no answer',
+        seen ? `viewport ${seen.inner}px, page ${seen.scroll}px wide, wider than the frame: ${JSON.stringify(seen.wide)}` : JSON.stringify(look ?? 'the page did not answer').slice(0, 300)],
+      ['(j)', 'see fonts', seen ? `headings ${JSON.stringify(seen.headings)} body ${JSON.stringify(seen.body)} loaded ${JSON.stringify(seen.loaded)} refused ${JSON.stringify(seen.refusals)}` : 'the page did not answer'],
       ['(f)', 'see tree', JSON.stringify(tree ?? 'the page did not answer').slice(0, 1200)],
     ];
     console.error(`\n[shared-lists-turn] ${asked === undefined ? 'the turn' : 'the two turns, the first of which asked,'} took ${minutes} min and said: ${(reply.content ?? '').slice(0, 400)}`);
@@ -220,6 +250,8 @@ export async function run(stack: DevStack): Promise<void> {
     writeFileSync(join(dir, 'reply.json'), JSON.stringify(reply, null, 1));
     writeFileSync(join(dir, 'App.vue'), allSrc);
     writeFileSync(join(dir, 'types.d.ts'), ontology);
+    writeFileSync(join(dir, 'style.css'), styleCss);
+    writeFileSync(join(dir, 'index.html'), indexHtml);
     writeFileSync(join(dir, 'permissions.md'), permissions);
     writeFileSync(join(dir, 'personas.md'), personas);
     writeFileSync(join(dir, 'tree.json'), JSON.stringify(tree ?? null, null, 1));
