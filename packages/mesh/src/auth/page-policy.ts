@@ -28,10 +28,18 @@ const GOOGLE_FONTS_STYLES = 'https://fonts.googleapis.com';
 const GOOGLE_FONTS_FILES = 'https://fonts.gstatic.com';
 
 /**
+ * Cloudflare's Web Analytics script, which its edge adds to every HTML answer of a proxied zone.
+ * The source ends in `/`, so it allows only addresses beneath that one path. The script reports to
+ * `/cdn-cgi/rum` on the page's own host, so it needs no source in `connect-src`.
+ */
+const CLOUDFLARE_ANALYTICS_SCRIPT = 'https://static.cloudflareinsights.com/beacon.min.js/';
+
+/**
  * The policy for `page`, served at `pageOrigin` by the deployment at `deployment`.
  *
  * Every page loads script, styles, fonts and pictures from its own host, calls the platform host
- * for its session (ADR-022), and opens its socket on its own host. Beyond that:
+ * for its session (ADR-022), and opens its socket on its own host. Every page may also load
+ * Cloudflare's Web Analytics script. Beyond that:
  *
  * - **An app's page may build a function from a string** (`'unsafe-eval'`), on every Star. Studio's
  *   agent runs code in a dev Star's page that way, and a tenant Star's page carries the same
@@ -53,7 +61,7 @@ export function pageContentSecurityPolicy(page: PolicyPage, pageOrigin: string, 
 
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
-    ['script-src', ["'self'", ...(app ? ["'unsafe-eval'"] : [])]],
+    ['script-src', ["'self'", CLOUDFLARE_ANALYTICS_SCRIPT, ...(app ? ["'unsafe-eval'"] : [])]],
     ['style-src', ["'self'", ...(app ? [GOOGLE_FONTS_STYLES, ...(page.inlineStyleHashes ?? [])] : [])]],
     ['font-src', ["'self'", ...(app ? [GOOGLE_FONTS_FILES] : [])]],
     ['img-src', ["'self'", 'data:', 'blob:']],

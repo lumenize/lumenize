@@ -186,7 +186,7 @@ export async function run(stack: DevStack): Promise<void> {
       const policy = await policyOf(url);
       assert.equal(policy.get('frame-ancestors'), "'none'", `${url} must be unframeable`);
       assert.equal(policy.get('default-src'), "'self'", `${url} must load only from its own host by default`);
-      assert.equal(policy.get('script-src'), "'self'", `${url} must run script from its own host alone, and build none from a string`);
+      assert.equal(policy.get('script-src'), "'self' https://static.cloudflareinsights.com/beacon.min.js/", `${url} must run script from its own host and Cloudflare's analytics script alone, and build none from a string`);
       assert.equal(policy.get('style-src'), "'self'", `${url} must take styles from its own host alone`);
       assert.equal(policy.get('object-src'), "'none'", `${url} must load no plugin`);
       assert.equal(policy.get('connect-src'), `'self' ${platformHost} ${socketOf(new URL(url).origin)} ${everyHost}`,
@@ -200,7 +200,7 @@ export async function run(stack: DevStack): Promise<void> {
     for (const host of [devHost, personaHost]) {
       const policy = await policyOf(`${host}/`);
       assert.equal(policy.get('frame-ancestors'), studioHost, `${host} may be framed by its galaxy's Studio alone`);
-      assert.equal(policy.get('script-src'), "'self' 'unsafe-eval'", `${host} must run script from its own host, and the code Studio hands it`);
+      assert.equal(policy.get('script-src'), "'self' https://static.cloudflareinsights.com/beacon.min.js/ 'unsafe-eval'", `${host} must run script from its own host, Cloudflare's analytics script, and the code Studio hands it`);
       assert.match(policy.get('style-src') ?? '', /^'self' https:\/\/fonts\.googleapis\.com 'sha256-[A-Za-z0-9+/=]+'$/,
         `${host} must take styles from its own host and Google Fonts, and the not-built page's own block`);
       assert.equal(policy.get('font-src'), "'self' https://fonts.gstatic.com", `${host} must take fonts from its own host and Google Fonts`);

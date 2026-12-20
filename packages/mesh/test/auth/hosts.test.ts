@@ -173,7 +173,7 @@ describe("a page's Content-Security-Policy names each source for its kind", () =
       'https://gerry--dev.crm.acme.lumenize.dev', PROD));
     expect(Object.fromEntries(policy)).toEqual({
       'default-src': "'self'",
-      'script-src': "'self' 'unsafe-eval'",
+      'script-src': "'self' https://static.cloudflareinsights.com/beacon.min.js/ 'unsafe-eval'",
       'style-src': "'self' https://fonts.googleapis.com 'sha256-abc='",
       'font-src': "'self' https://fonts.gstatic.com",
       'img-src': "'self' data: blob:",
@@ -188,7 +188,7 @@ describe("a page's Content-Security-Policy names each source for its kind", () =
 
   it('Studio, on a local stack: every host carries the request\'s port, and it frames only hosts beneath its own', () => {
     const policy = directives(pageContentSecurityPolicy({ kind: 'studio' }, 'http://crm.acme.lumenize.localhost:5174', LOCAL));
-    expect(policy.get('script-src')).toBe("'self'");
+    expect(policy.get('script-src')).toBe("'self' https://static.cloudflareinsights.com/beacon.min.js/");
     expect(policy.get('style-src')).toBe("'self'");
     expect(policy.get('connect-src')).toBe(
       "'self' http://platform.lumenize.localhost:5174 ws://crm.acme.lumenize.localhost:5174 http://*.lumenize.localhost:5174");
