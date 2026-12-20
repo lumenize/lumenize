@@ -29,7 +29,6 @@ import { debug } from '@lumenize/debug';
 import { verifyAccessToken } from '@lumenize/mesh/auth';
 import { PICTURES_PREFIX, isPictureKey } from './picture-path';
 
-export { PICTURES_PREFIX, isPictureKey };
 /** A display avatar, not an archive — the SPA downscales before upload, so this is a hard ceiling
  *  against a raw camera file, not a target. */
 export const PICTURE_MAX_BYTES = 2 * 1024 * 1024;
