@@ -16,9 +16,11 @@ resolves).
 - **`app/`** — the **framework scaffold**, and this directory is its EDITABLE source of
   truth: `scripts/gen-scaffold.mjs` embeds it into `src/scaffold-seed.ts` (committed;
   the package `test` script runs `--check` so drift is loud), and the Galaxy seeds it
-  into its own Workspace VFS at git-init. The image itself only consumes
-  `app/package.json` (the baked deps). `vite.config.ts` builds with `base: './'` —
-  the serve injects `<base href>` per request (`src/serve.ts`).
+  into its own Workspace VFS at git-init, less the files the image owns (`IMAGE_OWNED`
+  there). The image installs `app/package.json`'s deps at `/`, and bakes
+  `vite.config.ts` and `tsconfig.json` into `/app-config`, which the job builds and
+  type-checks from. `vite.config.ts` builds with `base: './'` — the serve injects
+  `<base href>` per request (`src/serve.ts`).
 
 ## Lifecycle (driven from `Galaxy`, raw `ctx.container`)
 

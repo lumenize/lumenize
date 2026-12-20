@@ -28,8 +28,9 @@
  *                    run, skips steps 4 and 5.
  *   4. bundle      — `vite build --config` on the image's own `vite.config.ts` (the baked image
  *                    deps at `/node_modules`, per the Dockerfile header), skipped when step 1 ran
- *                    and failed. Then `./render-check` reads the `dist`: a chunk holding Vue's
- *                    virtual-DOM renderer is a `vdom-in-bundle` refusal of step 3, and skips step 5.
+ *                    and failed. Then `./render-check` reads the chunks vite's manifest names:
+ *                    a chunk holding Vue's virtual-DOM renderer is a `vdom-in-bundle` refusal
+ *                    of step 3, and skips step 5.
  *   5. the row     — when step 1 compiled: bundle the folder's `index.ts` alone (./ontology-bundle),
  *                    then write the row JSON at ROW_PATH in the mount, carrying the compile,
  *                    every file the step read and the bundle. The Galaxy reads it back

@@ -1,6 +1,6 @@
 # A generated app is a pure Vapor app
 
-**Status:** Pass 2, written 2026-12-19 after Stage 1's review. Stage 2 ran the same day, and its findings are applied. `/build-task` is next. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
+**Status:** Pass 2, written 2026-12-19 after Stage 1's review. Stage 2 ran the same day, and its findings are applied. `/build-task` built every phase on 2026-12-20, and § *Build notes* records each. It is row RM54 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), gated `deploy`, so the first invite waits on it and the wipe does not. No question is open.
 
 ## Conventions
 
@@ -137,7 +137,7 @@ Missing:
 - **A refusal kind that a newer Vue runs correctly leaves the list**, as `vapor-check.ts`'s header already says (D13).
 - **The refusal reaches Studio's model whole** (DI11).
 
-`build-report.ts` declares the report's refusal type with no import, since the Worker compiles that file and must not reach `@vue/compiler-sfc`. `VaporRefusal` conforms to it. The job turns each refusal into one string: its kind in brackets, then `formatRefusal`'s text. The reply, the history and the thought panel all print that string. A refused build's reply holds a block like this one. Its parts are fixed, and its words are the build's to settle:
+`build-report.ts` holds each refusal only as a string and imports nothing from the check, since the Worker compiles that file and must not reach `@vue/compiler-sfc`. The job turns each refusal into one string: its kind in brackets, then `formatRefusal`'s text. The reply, the history and the thought panel all print that string. A refused build's reply holds a block like this one. Its parts are fixed, and its words are the build's to settle:
 
 ```text
 sourceCheck: refused
@@ -444,7 +444,7 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 
   So the bundle check catches it, and `toasts-in-an-app` needs no `<svg>` limb. The *Write instead* names what a model can change, and the image's config is not one of those, so a refusal from our own config reads as the model's fault. That is acceptable, since no build of ours ships that config.
 - **Our pages:** a fresh `npm run build` of `apps/nebula-studio-ui` passes `check-vapor-dist.mjs`, which now imports `findRenderer` from `render-check.ts` under plain Node's type stripping. The selftest passes.
-- **`/simplify` changed the phase in these places:** the skip of the bundle and of the row is decided in one branch, and the `refused()` closure is gone. The `vdom-in-bundle` loop lost a guard that could never be false. `vaporSourceFiles` skips a dot-folder before walking it. `run-job.test.ts`'s two tree writers became one, `treeOf`. `RENDERER_MARKERS` is no longer exported, since nothing imports it.
+- **`/simplify` changed the phase in these places:** the skip of the bundle and of the row is decided in one branch, and the `refused()` closure is gone. The `vdom-in-bundle` loop lost a guard that could never be false. `vaporSourceFiles` skips a dot-folder before walking it. `run-job.test.ts`'s two tree writers became one, `treeOf`.
 - **`/simplify` saw these and left them, as candidate rows for `tasks/roadmap-backlog.md`:**
   - The job, `vaporSourceFiles` and `findRenderer` each walk a tree their own way. A `node:`-only walk in `render-check.ts` could serve all three. `check-vapor-dist.mjs` walks `dist` a fourth time, only to count scripts.
   - `typeCheck` and `sourceCheck` each read and parse every `.vue`. Reading the source once would save a FUSE read and a parse per file.
@@ -529,10 +529,10 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
   - `test/chromium/divergence-browser.test.ts` still mounts its store readers with `createApp`, though a generated app is now Vapor.
   - Two scenarios re-ask a frame until it answers, `dev-star-follows-the-build` and this one. A third would justify an `askFrameUntil` in `harness/lib/ask-frame.ts`.
 - **The random file was `participants.ts`.** `deriveParticipants` restated `deriveKind`'s test inline, and now calls it. Mutating that line reds two tests in `agent-loop.test.ts` first.
-- **Mutations, all CAUGHT:**
+- **Mutations, every one CAUGHT except the `parent` variant named below:**
   - `trackRead`'s owners taken as `[]` reds the computed and watch cases on "switched to is subscribed".
   - `trackInScope`'s `onScopeDispose` decrement dropped reds the pane case on "the pane's ids are let go".
-  - `scopesOwning` walking on past a scope it found reds only the nested case. Adding each scope's `parent` instead changed nothing, and the case stayed green.
+  - `scopesOwning` walking on past a scope it found reds only the nested case. Adding each scope's `parent` instead SURVIVED, and was replaced by the walk-past form.
   - `scopesOwning` not walking through a link that is not a scope reds the profile case.
   - `trackRead` subscribing a read no scope owns reds the outliving case.
   - `releaseWithScope` returning before `onScopeDispose`, and `asStore` dropped from `trackResourceRead`, red the first and second of `raw-handle-release`'s cases.
@@ -551,3 +551,18 @@ Each phase ends with `npm run type-check` and the suites of the workspaces it to
 - **The handle grep** over the 72 source files and 3 doc pages this build changed printed nothing. The same pattern prints 164 lines over this task file.
 - **For the human, C6:** nobody has been invited to build on Vapor yet. Larry's own Workspaces in production were built before this task, so each needs a fresh app, or its `src/main.ts` rebuilt as `createVaporApp` and its icon imports moved to `~icons/lucide/*`.
 - **For the human:** the edit that moves RM54 to Shipped in `roadmap-pre-alpha.md` is not made, since that file holds another session's uncommitted changes.
+
+### The verifier panel
+
+- **Every phase conformed, with minor findings only.** These were fixed:
+  - **The held-back `why` miscounted once the budget cut the list.** `boundRefusals` appends its note of the refusals left out to the same array, so `heldForRefusals` said "and 30 more" for 59. The `why` now says "among others" and states no count, and the list says the rest. Carrying the count apart from the list would have reached the job in the image and every reader of the report, for a count that goes wrong only past 6000 characters. Mutation: drop "among others" → `ontology-landing.test.ts` reds on the two-refusal row alone. The `job report` and `a turn ended badly` debug lines still count the note as a refusal.
+  - **Text left false:** `decideLanding`'s JSDoc now names the refusal arm as one no call overrides. `job.ts`'s header says the render check reads the chunks vite's manifest names. `container/README.md` names the files the seed leaves out and what the image bakes. `q-computed-switch.test.ts`'s header points at its Vapor copy. DI4 no longer claims a refusal type in `build-report.ts`, which phase 4's `/simplify` removed. Phase 3's notes no longer claim `RENDERER_MARKERS` lost its export, and phase 6's heading names the mutation that survived.
+  - **`source-refusals.test.ts`** reads the stored record as `BuildRecord` and the tool's result as `BuildReport`, not through inline casts.
+  - **Backlog rows:** `tasks/roadmap-backlog.md`, rows RM371 (a source check that throws reads as clean) and RM372 (`divergence-browser.test.ts` still mounts with `createApp`).
+  - **The agent memory naming rc.18** now names rc.20 and the `@vue/compiler-vapor` pins.
+- **Left as they are, for the human to judge:**
+  - Phase 1 and phase 2 added manifest entries the task file does not name: `@vue/compiler-vapor` in Studio's and the scaffold's `package.json`, and `unplugin-icons` in `apps/nebula`'s. None brought a new package into the tree, and each is flagged above.
+  - Phase 4's success-criterion grep cannot see `typeCheck?.findings`. A looser grep found no reader it missed in `src/`. Two harness readers print findings straight off the report, and neither decides whether a build is clean.
+  - `first-app-built`'s mode gate, and `refusal-reaches-the-model`'s turn limb, assert nothing in a turn where no build landed or none was refused. Both depend on what the real model chooses, which `live.md` keeps out of a gate. Each prints what it saw.
+  - Phase 6's pane case lists `first` among the ids let go, which the store's sweep also lets go while the pane is mounted. The case reds on `second`.
+- **Closing suites, after the last edit:** `apps/nebula` `npm test` passed 1822 tests in 175 files, with 1 file skipped. That is phase 5's count, since the fixes added no test. The `chromium` and `ui-smoke` projects gave 20 of 21 files. The red was `ui-smoke`'s smoke test, which waits 180 s for the real model's turn to land or be held back, and neither had happened. Run alone with nothing changed, it passed 8 of 8: a flake on the model's time.

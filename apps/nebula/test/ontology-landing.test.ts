@@ -78,7 +78,7 @@ describe('decideLanding', () => {
     { name: 'two refusals over a bundle with findings, on { preview: true }',
       r: report({ sourceCheck: refused([VDOM, VDOM]), typeCheck: { ran: true, checked: ['src/App.vue'], findings } }),
       arrived: true, version: 'v', preview: true, refreshed: false,
-      why: 'refused by the source check ([vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag and 1 more) — a refused build never lands, whatever preview says; fix each refusal and build again' },
+      why: 'refused by the source check ([vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag, among others) — a refused build never lands, whatever preview says; fix each refusal and build again' },
     { name: 'a vdom-in-bundle refusal over a clean bundle that arrived, by default',
       r: report({ sourceCheck: refused([VDOM]) }), arrived: true, version: undefined, preview: undefined, refreshed: false,
       why: 'refused by the source check ([vdom-in-bundle] dist/assets/index-abc.js:1  dynamicChildren, shapeFlag) — a refused build never lands, whatever preview says; fix each refusal and build again' },

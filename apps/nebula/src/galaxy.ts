@@ -175,9 +175,9 @@ const DEV_SERVED_DIR = '/dist-dev';
  * Whether a build LANDS on `.dev` — the moment `.dev` starts serving it, its compiled types become
  * the `.dev` Star's, and Studio hears of it. The model's call on the preview is part of it: a clean
  * build lands by default, one with type findings only on the model's `{ "preview": true }`, and none
- * on `{ "preview": false }`. What no call overrides is a build that cannot be served: a bundle that
- * failed or never ran, one whose `index.html` digest is missing (its arrival cannot be checked), a
- * `dist` that did not arrive, or types that did not compile. Its result IS the report's `preview`
+ * on `{ "preview": false }`. What no call overrides is a build the source check refused, and a build
+ * that cannot be served: a bundle that failed or never ran, one whose `index.html` digest is missing
+ * (its arrival cannot be checked), a `dist` that did not arrive, or types that did not compile. Its result IS the report's `preview`
  * step, so the model reads one reason. Pure and exported so every arm is unit-testable.
  */
 export function decideLanding(
@@ -219,9 +219,10 @@ export function decideLanding(
 const HELD_FOR_FINDINGS = 'type findings — held back, so .dev still serves the last previewed build; build again with { "preview": true } to land it anyway';
 
 /** The `why` of a build the source check refused, whatever the model's `preview` said: it names
- *  the first refusal by its first line, as `[vdom-in-bundle] dist/assets/index.js:1  …`. */
+ *  the first refusal by its first line, as `[vdom-in-bundle] dist/assets/index.js:1  …`. It states
+ *  no count, since the report's list can end in `boundRefusals`' note of the refusals left out. */
 function heldForRefusals(refusals: string[]): string {
-  const more = refusals.length > 1 ? ` and ${refusals.length - 1} more` : '';
+  const more = refusals.length > 1 ? ', among others' : '';
   return `refused by the source check (${refusals[0]!.split('\n')[0]}${more}) — a refused build never lands, whatever preview says; fix each refusal and build again`;
 }
 

@@ -22,6 +22,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
+import type { BuildRecord, BuildReport } from '../../../src/build-report';
 import { HISTORY_HEADER } from '../../../src/codegen-loop';
 import { checkVaporSource, refusalLine } from '../../../container/compiler/vapor-check';
 import { universeAdminClient } from '../../test-helpers';
@@ -117,7 +118,7 @@ describe('the source check refusals reach every reader', () => {
 
     // The stored record, the thought panel and the reply. Mutation: store only the
     // findings → the record's refusals are absent.
-    const codegen = reply.value.codegen as { build?: { findings: string[]; refusals?: string[] } };
+    const codegen = reply.value.codegen as { build?: BuildRecord };
     expect(codegen.build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: V_MEMO });
     expect(String(reply.value.thought)).toContain(refusal);
     expect(String(reply.value.thought)).not.toContain('checked clean');
@@ -147,7 +148,7 @@ describe('the source check refusals reach every reader', () => {
     // Mutation: the bad-ending test reads any build of the turn, not the last → a second line.
     expect(t.badEndings()).toEqual(['a turn ended badly: source check refusals']);
     expect(reply.value.content).toBe('Fixed it.');
-    expect((reply.value.codegen as { build?: object }).build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
+    expect((reply.value.codegen as { build?: BuildRecord }).build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
 
     await t.turn([text('ok')], 'thanks');
     const history = await t.history();
@@ -165,12 +166,12 @@ describe('the source check refusals reach every reader', () => {
     const reply = await t.turn([step([write()]), step([build()]), step([complete('Added the list.')])], 'add a list');
     const calls = await t.seen();
     const tool = calls.flat().find((m) => m.role === 'tool' && m.content.includes('"bundle"'))!;
-    const report = JSON.parse(tool.content) as { sourceCheck?: unknown; preview: { refreshed: boolean } };
+    const report = JSON.parse(tool.content) as BuildReport;
     // The report really lacks the step, so this test is the old image's case.
     expect('sourceCheck' in report).toBe(false);
     expect(report.preview.refreshed).toBe(true);
     expect(reply.value.content).toBe('Added the list.');
-    expect((reply.value.codegen as { build?: object }).build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
+    expect((reply.value.codegen as { build?: BuildRecord }).build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
     expect(String(reply.value.thought)).toContain('checked clean');
     expect(t.badEndings()).toEqual([]);
     await t.faults({});

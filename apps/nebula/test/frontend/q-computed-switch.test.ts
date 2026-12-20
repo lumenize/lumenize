@@ -6,7 +6,9 @@
  * scheduler, where neither an effect scope nor a component instance is active. Every scope that owns
  * the running subscriber then holds the read. These run in jsdom with a real Vue because the defect is
  * in when Vue runs the getter, which no running system can be steered into more directly than a
- * mounted component; `absent-read-is-null` drives the store's reads against a real Galaxy.
+ * mounted component; `absent-read-is-null` drives the store's reads against a real Galaxy. A generated
+ * app runs on Vapor, so `test/chromium/store-getter-switch.test.ts` runs the same cases under
+ * `createVaporApp` in a real browser.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { setupVueStore, loadVue } from './vue-harness';
