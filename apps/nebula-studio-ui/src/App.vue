@@ -28,9 +28,9 @@ import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
-import { Modal } from "@lumenize/ui";
+import { FileImage, MessageInput, Modal } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
-import { ABOUT_ID, ABOUT_NODE_ID, drawSmallerPicture } from "@lumenize/resources/frontend";
+import { ABOUT_ID, ABOUT_NODE_ID, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
@@ -53,7 +53,6 @@ const overlay = computed(() => viewState.value.overlay);
 // its own message via the fanout, like everyone else).
 type Msg = { role: "you" | "studio" | "error" | "thought"; text: string };
 const messages = ref<Msg[]>([]);
-const input = ref("");
 const connected = ref(false);
 const connecting = ref(false); // post-magic-link auto-connect in flight (shows "Signing you in…")
 const busy = ref(false);
@@ -160,6 +159,8 @@ type ThreadMsg = {
    *  the person it ran for behind, offset just enough to stay hoverable. A plain message is one face. */
   stack: Party[];
   content: string; thought?: string;
+  /** The files the post carries: a picture shows through `FileImage`, any other file as its name. */
+  attachments: _File[];
   /** One per tool call the agent made under a person's claims: which tool, and whose authority it
    *  used, read from the record the Galaxy wrote as the call ran, never from the reply's text. */
   marks: Array<{ index: string; name: string; message: string; sub: string; who: string }>;
@@ -212,6 +213,7 @@ const thread = computed<ThreadMsg[]>(() => {
         name: participantName(p), title: participantTitle(p), picture: participantPicture(p), kind: p.kind,
       })),
       content: String(snap.value.content ?? ""),
+      attachments: Array.isArray(snap.value.attachments) ? snap.value.attachments as _File[] : [],
       thought: typeof snap.value.thought === "string" ? snap.value.thought : undefined,
       marks: (marksByMessage.get(id) ?? []).map((mark) => {
         const person = mark.parties[mark.parties.length - 1]!;
@@ -757,19 +759,18 @@ onMounted(() => {
     });
 });
 
-async function send() {
-  const msg = input.value.trim();
-  if (!msg || !nebula.value || busy.value) return;
+/** Post what `MessageInput` hands over: its text, and the files whose bytes it has stored. */
+async function send({ text, attachments }: { text: string; attachments: _File[] }) {
+  if (!nebula.value) return; // MessageInput sends nothing while `busy` disables it
   // The composer only renders inside a workspace (a Universe shows UniverseView instead), so `send`
   // is always a chat submit — no Universe branch to guard.
-  input.value = "";
   busy.value = true;
   try {
     // The COMMIT is the trigger (the collapse): postUserMessage writes the durable
     // Message; the Galaxy's commit hook starts the turn under MY authority; the reply
     // arrives on the Message subscription like everyone else's (no echo, no reply
     // channel). The preview reloads when the landing's `ServedBuild` arrives, not here.
-    lastPostedId.value = await nebula.value.client.postUserMessage(msg);
+    lastPostedId.value = await nebula.value.client.postUserMessage(text, attachments);
     turn.value = startTurn(Date.now());
     turnStartedAt.value = Date.now();
     nowTick.value = turnStartedAt.value;
@@ -777,6 +778,25 @@ async function send() {
     log("error", `send failed: ${(e as Error).message}`);
   } finally {
     busy.value = false;
+  }
+}
+
+/**
+ * Save a post's file that is no picture under its own name. `url` hands back its bytes as
+ * `application/octet-stream`, and `download` saves them, so the file never opens as a page here.
+ */
+async function download(resourceId: string, file: _File) {
+  const files = nebula.value?.client.resources.files;
+  if (!files) return;
+  try {
+    const href = await files.url(resourceId, file);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  } catch (e) {
+    log("error", `download failed: ${(e as Error).message}`);
   }
 }
 
@@ -963,7 +983,16 @@ const confirmingAccount = ref(false);
               </div>
             </div>
             <div class="chat-header text-xs opacity-60 mb-0.5" :title="m.title" data-testid="byline">{{ m.byline }}</div>
-            <div :class="['chat-bubble', m.mine ? 'chat-bubble-primary' : '']">{{ m.content }}</div>
+            <div :class="['chat-bubble', m.mine ? 'chat-bubble-primary' : '']">
+              {{ m.content }}
+              <div v-if="m.attachments.length" class="mt-2 flex flex-wrap gap-2" data-testid="post-attachments">
+                <template v-for="f in m.attachments" :key="f.id">
+                  <FileImage v-if="isPictureType(f.type)" :resource="m.id" :file="f" :alt="f.name"
+                    class="h-32 max-w-48 rounded object-cover" data-testid="post-picture" :data-name="f.name" />
+                  <a v-else href="#" class="link" data-testid="post-file" :data-name="f.name" @click.prevent="download(m.id, f)">{{ f.name }}</a>
+                </template>
+              </div>
+            </div>
           </div>
           <details v-if="m.thought" class="text-xs opacity-70 -mt-1">
             <summary class="cursor-pointer select-none">💭 thought process</summary>
@@ -1033,21 +1062,10 @@ const confirmingAccount = ref(false);
       </div>
 
       <footer class="p-4 border-t border-base-300">
-        <form class="flex gap-2 items-end" @submit.prevent="send">
-          <!-- Wrapping composer: a textarea wraps long input instead of scrolling sideways.
-               Enter sends; Shift+Enter inserts a newline. `field-sizing` auto-grows it. -->
-          <textarea
-            v-model="input"
-            class="textarea flex-1 resize-none max-h-40 field-sizing-content"
-            rows="1"
-            placeholder="Describe a change…"
-            :disabled="busy"
-            @keydown.enter.exact.prevent="send"
-          ></textarea>
-          <button class="btn btn-primary" :disabled="busy || !input.trim()">
-            <Loader2 v-if="busy" class="size-4 animate-spin" /><Send v-else class="size-4" />
-          </button>
-        </form>
+        <!-- The composer: Enter sends and Shift+Enter adds a line; `+`, a drop or a paste adds a file. -->
+        <MessageInput :node-id="MESSAGES_NODE_ID" placeholder="Describe a change…" :disabled="busy" @send="send">
+          <Loader2 v-if="busy" class="size-4 animate-spin" /><Send v-else class="size-4" />
+        </MessageInput>
       </footer>
     </section>
 

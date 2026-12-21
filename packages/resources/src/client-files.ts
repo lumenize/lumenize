@@ -25,6 +25,11 @@ const COPIED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
  */
 const PICTURE_TYPES = new Set([...COPIED_TYPES, 'image/gif', 'image/svg+xml']);
 
+/** Whether `url` gives a file of this type a blob an `<img>` shows, so a page shows it with `FileImage` and links any other. */
+export function isPictureType(type: string): boolean {
+  return PICTURE_TYPES.has(type);
+}
+
 /**
  * How long after asking `url` treats a read ticket as good: its lifetime less half a minute, so a
  * ticket is not spent on a `GET` that reaches the Worker after it lapsed.
@@ -168,7 +173,7 @@ export class ClientFiles {
     const res = await this.#fetchFile('GET', shown.id, ticket, undefined, signal);
     if (!res.ok) throw await refusalOf(res, 'read');
     const bytes = await res.blob();
-    const type = PICTURE_TYPES.has(shown.type) ? shown.type : 'application/octet-stream';
+    const type = isPictureType(shown.type) ? shown.type : 'application/octet-stream';
     return URL.createObjectURL(new Blob([bytes], { type }));
   }
 

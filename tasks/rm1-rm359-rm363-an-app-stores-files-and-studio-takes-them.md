@@ -443,3 +443,28 @@ None. Each question raised is now a row in § *Decisions*.
   - All five `file-image-shows` limbs passed on first write, so each was mutated. Two mutations reddened their own limbs and were still reported with no verdict: Playwright's own `waitForFunction` timeout fired before `within`, and its message named no subject. The waits now let `within` bound them.
   - The first table for the guidance mutation read its `from` strings from the embed it mutated, so the restore could not find them. The embed is generated, so `gen-platform.mjs` restored it exactly. The table now computes each string from the sources.
   - One limb waits out the ticket's five minutes, so the scenario runs about six and a half minutes, and every mutation of it pays that wait.
+
+### Phase 6
+
+- **`MessageInput` uploads each file the moment it is added, and `send` waits for every upload.** A chip holds its upload's promise, and `send` emits only once each has stored its bytes, so a post never names bytes the Worker lacks. A file over `MAX_FILE_BYTES` is refused on its chip before any upload starts, labelled from the constant. Any other failure shows its own message. Adding or removing a chip does nothing while a send waits, so the chips it will clear stay as they were.
+- **A post's files render in Studio's bubble.** A picture shows through `FileImage`. Any other file is a link whose click asks `files.url` for its bytes and saves them under the file's name. `isPictureType` in `client-files.ts` makes that choice, from the same set `url` uses to type a blob, so the two never disagree.
+- **Studio's vite proxy had no `/files` row.** Every upload was refused with `404` until it gained one beside `/pictures`, in `npm run dev` as in the harness. Production serves Studio from the Worker, where the route already answered. This was a gap in the environment, not a helper, so the fix is the proxy row.
+- **For Larry: the task file's mutation for the marker limb cannot red it.** It says dropping `download` from a non-picture's link reds the marker. `url` already gives such a file's blob `application/octet-stream`, and Chrome saves that bytes with no `download` attribute too, so no script runs either way. Dropping `download` reds only the saved file's name, which the limb now asserts. The marker reds once the blob also carries the file's own type, so that pair is the marker's mutation. Two defences stand, and the limb proves each.
+- **For Larry: two reviewers proposed a `FileLink` component in `@lumenize/ui`.** `download()` in `App.vue` is the recipe `website/docs/nebula/files.md` § *Any other file* teaches in prose, and every generated app that shows attachments will write it again. A `FileLink` beside `FileImage` would hold it once, and the page and the guidance would teach the component. DI22 names Studio and RM29's chat as the callers. The build kept the function in Studio, since the component changes what the page and the guidance teach.
+- **The Client's full-queue refusal also raises `QuotaExceededError`.** So a chip cannot read that name as "too big". `MessageInput` compares the file's size with `MAX_FILE_BYTES` before it uploads, and shows any upload's own message.
+- **Limb 5 holds the page's `PUT` for 3 s.** Locally a 20 MiB `PUT` lands in milliseconds, so without the hold a send that did not wait would still log in the right order by chance. The hold lets either order arrive, as the network can in either venue (`live-scenarios.md`). The limb asserts that the hold held a `PUT` for its 3 s, after the store has logged. The first cut lifted the hold when the post committed, which under the mutation came before the `PUT` left the page, so the `PUT` passed unheld and the limb failed on the hold's own check.
+- **`/simplify` edited outside the diff in two places.** `drawPngs` in `harness/lib/browser.ts` draws the test pictures, and `file-image-shows.ts` now calls it in place of its own copy. The untouched file drawn at random was `packages/resources/src/query/indexes.ts`, and it found nothing to change.
+- **Mutations run.** Each was run against `chat-takes-files` with `scripts/mutate.mjs`, and each was caught on its own limb's message:
+  - `send` emits past a chip's error: limb 3.
+  - `canSend` refuses text with no file: limb 4.
+  - The blob of any file carries the file's own type: limb 6's marker. The first run timed out on the next click, since the `.html` blob opened as a page. The limb now checks after each click.
+  - No paste handler: limb 1.
+  - The post's bubble renders no attachments: limb 2.
+  - `download()` sets no `download` name: limb 6's saved name.
+  - `upload` resolves once its ticket arrives: limb 5's order.
+  - A combined table of the last three was refused once for an empty `to`, then dropped, since each ran alone.
+- **Backlog candidates `/simplify` recorded and did not edit:**
+  - An `AbortSignal` on `files.upload`, so removing a chip stops its upload. Today the bytes still land and no resource holds them.
+  - One by-path route list read by both `entrypoint.ts` and Studio's vite proxy, which lacked `/files` until this phase.
+  - The large test files written to disk and handed to Playwright by path, rather than as base64 through `evaluate`.
+- **The sweep.** This phase changed Studio's source and the composer that 20 scenarios type into, so it ran the full `drive.ts all`. All 105 passed in 71.5 minutes, with the two redeploy scenarios parked as always. It also covers Phase 5's owed sweep.

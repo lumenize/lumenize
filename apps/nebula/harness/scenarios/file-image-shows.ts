@@ -45,7 +45,7 @@ import type { BuildReport } from '../../src/build-report';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
-import { acceptInviteInBrowser, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
+import { acceptInviteInBrowser, drawPngs, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { within } from '../lib/within';
 import { refreshAccessToken } from '../../test/lib/email-login';
@@ -160,18 +160,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: drop the transaction from the fixture's `addPhotos` → the entry never holds forty.
     await limb('A adds forty pictures through the page\'s own file input', async () => {
       const page = await openDev(await owner.page.context().newPage(), `?entry=${entry}`);
-      const pngs = await within(page.evaluate(async (n) => {
-        const out: string[] = [];
-        for (let i = 0; i < n; i++) {
-          const canvas = new OffscreenCanvas(64, 64);
-          const g = canvas.getContext('2d')!;
-          g.fillStyle = `hsl(${(i * 9) % 360} 70% 50%)`;
-          g.fillRect(0, 0, 64, 64);
-          const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
-          out.push(btoa(String.fromCharCode(...bytes)));
-        }
-        return out;
-      }, PICTURES), 'drawing the pictures');
+      const pngs = await drawPngs(page, PICTURES);
       const input = page.locator('input[type="file"]');
       await input.waitFor({ state: 'attached', timeout: 30_000 });
       await input.setInputFiles(pngs.map((b64, i) => ({ name: `color-${i}.png`, mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') })));

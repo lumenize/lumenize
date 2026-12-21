@@ -1,4 +1,4 @@
-import { NebulaClient, type NebulaClientConfig } from '@lumenize/resources/client';
+import { NebulaClient, type NebulaClientConfig, type _File } from '@lumenize/resources/client';
 import { mesh, InvalidArgumentError, LoginRequiredError } from '@lumenize/mesh/client';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import type { CastEntry } from './cast';
@@ -105,16 +105,18 @@ export class StudioClient extends NebulaClient {
    * links back to it via `replyTo`. Rides the `Message where chat==DEFAULT_CHAT_ID` query, so the
    * sender and every other subscriber see it via the fanout. A post the host
    * refuses, such as one by a person with no `write` at the messages node, rejects with
-   * `TransactionRefusedError` carrying the op's fate.
+   * `TransactionRefusedError` carrying the op's fate. `attachments` are the `_File` values
+   * `files.upload` resolved with, each upload already finished, since the post names bytes the
+   * Worker must hold.
    */
-  async postUserMessage(content: string): Promise<string> {
+  async postUserMessage(content: string, attachments?: _File[]): Promise<string> {
     const messageId = crypto.randomUUID();
     // An ordinary transaction: a stale answer is decided where every write's is (ADR-024), and a
     // refusal rejects with `TransactionRefusedError` (ADR-026).
     await this.resources.transaction({
       [messageId]: {
         op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
-        value: { chat: DEFAULT_CHAT_ID, content },
+        value: { chat: DEFAULT_CHAT_ID, content, ...(attachments?.length ? { attachments } : {}) },
       },
     });
     return messageId;

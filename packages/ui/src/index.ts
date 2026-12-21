@@ -9,6 +9,7 @@ import { LUMENIZE_STORE } from './store-key';
 
 export { default as Modal } from './Modal.vue';
 export { default as FileImage } from './FileImage.vue';
+export { default as MessageInput } from './MessageInput.vue';
 export { LUMENIZE_STORE } from './store-key';
 
 /**

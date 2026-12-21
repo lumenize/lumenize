@@ -327,6 +327,22 @@ export async function invitedLink(testToken: string, to: string, send: () => Pro
   }
 }
 
+/** `n` PNGs of `width`×`height`, each one color and no two alike, drawn in `page` and returned as base64. */
+export function drawPngs(page: Page, n: number, width = 64, height = 64): Promise<string[]> {
+  return within(page.evaluate(async ({ n, width, height }) => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const canvas = new OffscreenCanvas(width, height);
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = `hsl(${(i * 9) % 360} 70% 50%)`;
+      g.fillRect(0, 0, width, height);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      out.push(btoa(String.fromCharCode(...bytes)));
+    }
+    return out;
+  }, { n, width, height }), 'drawing the pictures');
+}
+
 /** `page` at `url`, once its page's Client is connected, as an app waits on the factory's `ready`. */
 export async function openConnected(page: Page, url: string): Promise<Page> {
   await page.goto(url, { waitUntil: 'domcontentloaded' });

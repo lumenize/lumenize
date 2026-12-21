@@ -154,6 +154,7 @@ import * as storeAnswersInValues from './scenarios/store-answers-in-values';
 import * as toastsInAnApp from './scenarios/toasts-in-an-app';
 import * as fileRoundtrip from './scenarios/file-roundtrip';
 import * as fileImageShows from './scenarios/file-image-shows';
+import * as chatTakesFiles from './scenarios/chat-takes-files';
 import * as studioBuildsPhotoJournal from './scenarios/studio-builds-photo-journal';
 import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
@@ -219,6 +220,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'toasts-in-an-app': toastsInAnApp, // an app's build is held back for a .error read on a store entry; later, what a page cannot show reaches the person as a toast (Docker)
   'file-roundtrip': fileRoundtrip, // a page uploads a picture and reads it back; a reader without read is refused; bytes are written once; forty urls ask once; a deleted app's files go (Docker)
   'file-image-shows': fileImageShows, // forty FileImages: one tickets call at mount, nothing fetched below the fold, a lapsed ticket asked again, an empty frame without read (Docker)
+  'chat-takes-files': chatTakesFiles, // Studio's chat: +, drop and paste each add a file; a reader sees them; 25 MiB refused; the PUT lands before the turn; an attached page runs no script
   'studio-builds-photo-journal': studioBuildsPhotoJournal, // the real model, asked for a photo journal, declares _File[] and shows the photos with FileImage (Docker, model)
   'downward-dominion': downwardDominion,        // real-login covering admin acts in a Star beneath; non-admin denied
   'superuser-end-to-end': superuserEndToEnd,    // real bootstrap login: verify → refresh → enumerate → Profile gate
