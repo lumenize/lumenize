@@ -53,15 +53,16 @@ export class ClonerDO extends DurableObject<Env> {
     return { ...out, pictureMagic, databaseBytes: this.ctx.storage.sql.databaseSize };
   }
 
-  async clone(url: string, depth: number): Promise<Record<string, unknown>> {
+  async clone(url: string, depth: number, ref?: string): Promise<Record<string, unknown>> {
     const started = Date.now();
     try {
-      await this.#ws.git.clone({ url, dir: DIR, depth });
+      await this.#ws.git.clone({ url, dir: DIR, depth, ...(ref ? { ref } : {}) });
     } catch (e) {
       return { ok: false, phase: 'clone', ms: Date.now() - started, error: String(e).slice(0, 500) };
     }
     const cloneMs = Date.now() - started;
-    return { ok: true, cloneMs, ...(await this.#report()), totalMs: Date.now() - started };
+    const head = (await this.#ws.git.log({ dir: DIR, depth: 1 }))[0]?.oid;
+    return { ok: true, cloneMs, head, ...(await this.#report()), totalMs: Date.now() - started };
   }
 
   async pull(): Promise<Record<string, unknown>> {
@@ -72,6 +73,32 @@ export class ClonerDO extends DurableObject<Env> {
       return { ok: false, phase: 'pull', ms: Date.now() - started, error: String(e).slice(0, 500) };
     }
     return { ok: true, pullMs: Date.now() - started, ...(await this.#report()) };
+  }
+
+  /** Clone the default branch at depth 1, fetch `to` at depth 1, set the folder to it, then list what
+   *  changed. `clone` takes a branch only as its `ref`, so the second commit is the older one here. */
+  async shallowDiff(url: string, to: string): Promise<Record<string, unknown>> {
+    const git = this.#ws.git;
+    let phase = 'clone';
+    try {
+      await git.clone({ url, dir: DIR, depth: 1 });
+      const before = (await git.log({ dir: DIR, depth: 1 }))[0]?.oid;
+      phase = 'fetch';
+      const fetched = await git.fetch({ dir: DIR, remote: 'origin', remoteRef: to, depth: 1, singleBranch: true });
+      const head = fetched.fetchHead;
+      if (!before || !head) return { ok: false, phase, before, fetched };
+      phase = 'reset';
+      await git.reset({ dir: DIR, hard: true, ref: head });
+      const after = (await git.log({ dir: DIR, depth: 1 }))[0]?.oid;
+      phase = 'diff';
+      const changed = await git.diffSummary({ dir: DIR, ref: before, to: head });
+      const count = (status: string) => changed.filter((c) => c.status === status).length;
+      phase = 'status';
+      const dirty = (await git.status({ dir: DIR })).length;
+      return { ok: true, before, head, after, added: count('A'), modified: count('M'), deleted: count('D'), sample: changed.slice(0, 8), dirty, databaseBytes: this.ctx.storage.sql.databaseSize };
+    } catch (e) {
+      return { ok: false, phase, error: String(e).slice(0, 500) };
+    }
   }
 
   async wipe(): Promise<void> {
@@ -90,9 +117,15 @@ export default {
         const repo = u.searchParams.get('repo');
         if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return new Response('repo=owner/name required', { status: 400 });
         const depth = Number(u.searchParams.get('depth') ?? '1');
-        return Response.json(await stub.clone(`https://github.com/${repo}.git`, depth));
+        return Response.json(await stub.clone(`https://github.com/${repo}.git`, depth, u.searchParams.get('ref') ?? undefined));
       }
       if (u.pathname === '/pull') return Response.json(await stub.pull());
+      if (u.pathname === '/shallowdiff') {
+        const repo = u.searchParams.get('repo');
+        const to = u.searchParams.get('to');
+        if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !to) return new Response('repo and to required', { status: 400 });
+        return Response.json(await stub.shallowDiff(`https://github.com/${repo}.git`, to));
+      }
       if (u.pathname === '/wipe') {
         await stub.wipe();
         return Response.json({ ok: true });

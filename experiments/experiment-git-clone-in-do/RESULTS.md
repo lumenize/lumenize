@@ -30,6 +30,15 @@ The time is `curl`'s total for the request. A Durable Object's own clock stands 
 - **A private repo is unchecked.** `clone` takes `headers`, and `pull` takes `headers` and `onAuth`, so a token has a place to go. No run here used one.
 - **Storage is about the tree plus its pack.** A Galaxy's 10 GB holds any spec repo, and a clone at `depth: 1` keeps it near the tree's own size.
 
+## A second run: what changed between two shallow commits
+
+Run 2026-12-21, deployed, for a claim in `tasks/rm376-studio-reads-a-spec-from-a-git-repo.md` § *Design intent*. `GET /shallowdiff?name=<object>&repo=<owner/name>&to=<ref>` clones the default branch at `depth: 1`, fetches `to` at `depth: 1`, sets the folder to it with `reset({ hard: true })`, and asks `diffSummary` for the files that differ.
+
+- **The git client lists what changed between two commits of a shallow clone.** `adam-p/markdown-here`, from `master` to the tag `v2.15.0`, answered 50 files added, 42 modified and 4 deleted. GitHub's own compare of the two, in the other direction, says 4 added, 42 modified and 50 removed. The request took 5.5 s.
+- **The folder moved with no merge.** After the reset, the folder's head was the fetched commit, and `status` listed nothing.
+- **`clone` takes a branch as its `ref`, and no tag.** `ref: 'v2.15.0'` failed with `Could not find origin/v2.15.0`. `ref: 'css-update'` cloned that branch's head, and so did a branch with slashes in its name. `fetch` takes a tag as its `remoteRef`.
+- **The earlier commit runs backward here.** The clone could not start at the tag, so the fetch went from the newer commit to the older. A fetch forward on one branch is the case a turn meets, and `pull` covered it in the first run.
+
 ## Cleanup
 
 Delete the Worker `experiment-git-clone-in-do` from the dashboard, which removes its Durable Object namespace too.

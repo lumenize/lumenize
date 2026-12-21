@@ -30,6 +30,7 @@
 | | RM368 An app takes webhooks and inbound email at a stable URL, after RM3 | Needed |
 | | RM369 An app runs work on a schedule, after RM3 | Needed |
 | | RM370 An app sends and receives email through its own account, after RM367 and RM368 | Needed |
+| | RM377 Studio reads a private repo, with a token its Galaxy keeps, after RM367 | Needed |
 | When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
 **Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
@@ -362,6 +363,16 @@ Report cost per app landed, minutes, and how many apps landed, for the first bui
 **Needs:** RM367 and RM368.
 
 **Starting point:** [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) § *Phase 8 — Email recipe end-to-end*, and its § *Open forks* on the provider and the domain.
+
+## RM377: Studio reads a private repo
+
+**Goal:** a user-developer adds a private git repo as a reference, with a read-only token for that one repo. The Galaxy keeps the token encrypted and sends it only to the repo's host. It reaches no model, post, log line or file.
+
+**Trigger:** a user-developer whose spec cannot be public. Until then a reference is a public repo (Larry, 2026-12-21).
+
+**Needs:** RM367's vault, and a place in Studio to type a secret.
+
+**Starting point:** [rm376-studio-reads-a-spec-from-a-git-repo.md](rm376-studio-reads-a-spec-from-a-git-repo.md) § *Beyond this task*, which says why a token belongs to its address. A clone with a token is unchecked (`experiments/experiment-git-clone-in-do/RESULTS.md`).
 
 ## RM20: Data-bound generation
 

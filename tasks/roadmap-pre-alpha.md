@@ -26,7 +26,7 @@
 | RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
 | RM359 | **Studio takes text files the model reads** — a user-developer gives Studio a Markdown or text file, and the model reads it on that turn and can open it on any later one. A `.docx` or a PDF is stored and not converted | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
 | RM363 | **The model sees a picture a user-developer gives it** — in the chat | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
-| RM376 | **Studio reads a spec from a git repo** — a user-developer names a repo of Markdown and pictures, and the model reads it on every turn | § *RM376: Studio reads a spec from a git repo* | Needed | deploy |
+| RM376 | **Studio reads a spec from a git repo** — a user-developer names a repo of Markdown and pictures, and the model reads it on every turn | [rm376-studio-reads-a-spec-from-a-git-repo.md](rm376-studio-reads-a-spec-from-a-git-repo.md) | Pass 1 written, Larry's read next | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
@@ -67,14 +67,7 @@
 
 ## RM376: Studio reads a spec from a git repo
 
-**A user-developer names a git repo, and the model reads its Markdown and its pictures on every turn** (Larry, 2026-12-20). Jennifer is moving Gigi Kaizen's chapters into a GitHub repo as Markdown, with each picture a file beside its chapter. She pushes a change, and the next turn reads it.
-
-- **The Galaxy clones the repo into a folder of its own beside the workspace.** Its git client is the one that already commits the workspace, `isomorphic-git` from `@cloudflare/computer`. The model reads the folder and never writes it.
-- **A picture file is shown to the model as an image,** through the tool that RM363 adds for an attachment.
-- **A private repo needs a read-only token for that one repo.** The Galaxy holds it, and it reaches neither the model nor a log line.
-- **A clone fits.** A deployed Durable Object cloned a 130 MB tree in under six seconds, and a repo of 6,600 pictures in 23 (`experiments/experiment-git-clone-in-do/RESULTS.md`, 2026-12-20). A picture kept in Git LFS arrives as a pointer, so a spec repo holds its pictures as ordinary files. A clone with a token is unchecked.
-
-RM360's plan is written from this repo, so it builds before RM360.
+**Its design is in [rm376-studio-reads-a-spec-from-a-git-repo.md](rm376-studio-reads-a-spec-from-a-git-repo.md).** RM360's plan is written from this repo, so it builds before RM360.
 
 ## RM360: A build too big for one turn is planned in stages
 
