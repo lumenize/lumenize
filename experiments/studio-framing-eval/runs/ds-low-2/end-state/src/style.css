@@ -1,0 +1,174 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* Gigi Kaizen's look: warm paper, ink, terracotta and sage — a well-loved notebook on the
+   kitchen table, not a dashboard. The theme carries it, so every view follows. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97.5% 0.012 85);
+  --color-base-200: oklch(94.5% 0.016 82);
+  --color-base-300: oklch(89% 0.022 78);
+  --color-base-content: oklch(31% 0.028 62);
+
+  --color-primary: oklch(56% 0.105 42);
+  --color-primary-content: oklch(97% 0.012 85);
+  --color-secondary: oklch(58% 0.062 152);
+  --color-secondary-content: oklch(98% 0.01 152);
+  --color-accent: oklch(78% 0.085 88);
+  --color-accent-content: oklch(31% 0.028 62);
+  --color-neutral: oklch(42% 0.028 62);
+  --color-neutral-content: oklch(96% 0.012 85);
+
+  --color-info: oklch(64% 0.075 232);
+  --color-info-content: oklch(98% 0.01 232);
+  --color-success: oklch(60% 0.085 152);
+  --color-success-content: oklch(98% 0.01 152);
+  --color-warning: oklch(76% 0.105 76);
+  --color-warning-content: oklch(31% 0.028 62);
+  --color-error: oklch(56% 0.135 26);
+  --color-error-content: oklch(98% 0.01 26);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+
+/* An entry's colour follows its season — a gentle tint, never loud. Each season sets a
+   wash for the paper, a line for its border and an ink for its badge; the markup only
+   ever names the season (`seasonClass` in src/almanac.ts). */
+.season-spring {
+  --season-wash: oklch(96.5% 0.022 126);
+  --season-line: oklch(86% 0.036 126);
+  --season-ink: oklch(43% 0.045 126);
+}
+.season-summer {
+  --season-wash: oklch(97% 0.032 96);
+  --season-line: oklch(88% 0.055 92);
+  --season-ink: oklch(45% 0.07 86);
+}
+.season-autumn {
+  --season-wash: oklch(96.5% 0.03 58);
+  --season-line: oklch(86% 0.055 52);
+  --season-ink: oklch(45% 0.085 46);
+}
+.season-winter {
+  --season-wash: oklch(96.5% 0.018 240);
+  --season-line: oklch(87% 0.03 240);
+  --season-ink: oklch(44% 0.04 240);
+}
+
+/* Anything carrying a season's class takes its wash and line. */
+.season-spring,
+.season-summer,
+.season-autumn,
+.season-winter {
+  background-color: var(--season-wash);
+  border-color: var(--season-line);
+}
+
+/* A season's badge reads in its own ink, on the paper rather than a wash of its own. */
+.season-badge {
+  background-color: transparent;
+  border-color: var(--season-line);
+  color: var(--season-ink);
+}
+
+/* The quiet line under an entry's title ("Recipe · Preparing · Autumn"): the three
+   selects read as ordinary words, so no box, no wash and no arrow sitting on the text.
+   They sit after the season rules above so they win over a season's wash and line. */
+.quiet-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+  padding-right: 0;
+  min-height: 0;
+  height: auto;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.quiet-select:hover,
+.quiet-select:focus-visible {
+  background-color: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 0.25em;
+}
+.quiet-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+.quiet-select option {
+  color: var(--color-base-content);
+  background-color: var(--color-base-100);
+}
+
+/* The date a recipe was made, on a making's line: ordinary words, no box, no arrow. */
+.quiet-date {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  width: auto;
+  color: color-mix(in oklch, var(--color-base-content) 60%, transparent);
+  cursor: pointer;
+}
+.quiet-date:hover,
+.quiet-date:focus-visible {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 0.25em;
+}
+.quiet-date:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+.quiet-date::-webkit-calendar-picker-indicator {
+  opacity: 0.35;
+  cursor: pointer;
+}
+
+/* The season word carries its season's ink, so it reads as part of the same quiet line. */
+.quiet-select.season-spring,
+.quiet-select.season-summer,
+.quiet-select.season-autumn,
+.quiet-select.season-winter {
+  color: var(--season-ink);
+}

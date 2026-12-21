@@ -1,0 +1,360 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":1296,\"oid\":\"d1ab8abf003cd91027e16692f1200ffca422b397\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":3728,\"oid\":\"b2903ca05c718e41cd1a472367f0904d916b3b9d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewEntry.vue"
+  },
+  "result": "{\"path\":\"src/components/NewEntry.vue\",\"bytes\":2842,\"oid\":\"60509d4263b0f9dab86c2318eed23dd6dfa640c9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":454,\"oid\":\"1940580e02b89b3c0045f0ed154198e355f24d39\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":1473,\"oid\":\"99ae9cf39ae791a556f28bde8069c2f751f6ad55\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1134,\"oid\":\"68b97b299091c52d552e60a2972146bced175f04\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1406,\"oid\":\"03c337da09d565fb8840e1a64af43fe84a426159\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":1899,\"oid\":\"82a921914151c15c59dcc633e36e26c13f0f52f2\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 1901
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"a5491a842fa22a18a86aae12202cf37c74996575\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 2318
+  },
+  "result": "{\"written\":\"src/almanac.ts\",\"oid\":\"222fd81e0edbe3dcccf01e1501adfdaffa24255c\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 10677
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"41005be3c6fdcbbe2630d4a74138f0a67f09c342\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 8770
+  },
+  "result": "{\"written\":\"src/components/EntryDetail.vue\",\"oid\":\"557082a9c316208e47b45163580a80e25adfee4e\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/NewEntry.vue",
+   "chars": 3585
+  },
+  "result": "{\"written\":\"src/components/NewEntry.vue\",\"oid\":\"05c183f0d07e9a1200b614426febfa65d6a23bea\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 2197
+  },
+  "result": "{\"written\":\"docs/vision.md\",\"oid\":\"8e9a8d4fd51b8180369cbc6e94c3650e6a1be733\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 1435
+  },
+  "result": "{\"written\":\"docs/personas.md\",\"oid\":\"a43c22414d7c88ebdd3aad9a1714ec9a1885e6d5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 291
+  },
+  "result": "{\"edited\":\"docs/permissions.md\",\"oid\":\"8efbc344f66aa6444168a8c0a8d431e2fe56cf51\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1151
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"e8b048d803981d19af54ce3d1e7d40f39600fc10\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"ab0a9fb6f33558f9447654d318d4f89cc261700db00ed54f3c779336b6e06c03\",\"files\":[\"assets/index-C-YRZ3sh.js\",\"assets/index-CNtTEffr.js\",\"assets/index-DISn1dr_.css\",\"assets/index-DzHG3UTv.css\",\"assets/index-PqZwvKyk.css\",\"assets/index-cxWKk68F.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"a570017c32c20d43980fa45593e537895eeac6c3\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const ids = store.queryCurrent({ typeName: 'Entry', nodeId: '7a3c1e50-0000-4000-8000-0000000a1b01' }).ids;\nconst out = [];\nfor (const id of ids ?? []) {\n  const v = store.resources.Entry[id]?.value;\n  out.push({ id, title: v?.title, kind: v?.kind, stage: v?.stage, season: v?.season, ing: v?.ingredients?.length ?? 0, steps: v?.steps?.length ?? 0 });\n}\nreturn { url: location.search, text: document.body.innerText.slice(0, 400), out };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=remembering&stage=imagining\",\"text\":\"\\n    A seasonal almanacGigi Kaizen Recipes, plants, adventures and memories — kept gently, stage by stage round the cycle. Imagining 1Learning 1Preparing 1Remembering 1Reflecting Imagining Something new a seed of an idea, not yet namedThe walk to the lighthouseAdventure earlier  onward  ReflectingLearning \\n  \\n\\n\",\"out\":[{\"id\":\"33f80bc5-6353-47a7-9746-d8ddd7433f33\",\"title\":\"Sourdough, the slow way\",\"kind\":\"recipe\",\"stage\":\"preparing\",\"ing\":0,\"steps\":0},{\"id\":\"3a2aa416-e28a-4b85-9be6-a079dfecd94d\",\"title\":\"The first frost morning\",\"kind\":\"memory\",\"stage\":\"remembering\",\"ing\":0,\"steps\":0},{\"id\":\"48f45ec3-ddb3-4d36-9656-50b85a6ae3ff\",\"title\":\"The fig tree by the back wall\",\"kind\":\"plant\",\"stage\":\"learning\",\"ing\":0,\"steps\":0},{\"id\":\"f75bcd30-504d-4b4c-8362-5e89ebe628cb\",\"title\":\"The walk to the lighthouse\",\"kind\":\"adventure\",\"stage\":\"imagining\",\"ing\":0,\"steps\":0}]}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 854
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"41ed742083d78e9fb64fb4e62b81a8b99449c5f3\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nconst seasons = { 'Sourdough, the slow way': 'autumn', 'The fig tree by the back wall': 'summer', 'The walk to the lighthouse': 'spring', 'The first frost morning': 'winter' };\nconst recipe = {\n  ingredients: [\n    { name: 'rye flour', amount: '400 g' },\n    { name: 'starter', amount: '100 g' },\n    { name: 'salt', amount: 'a good pinch' },\n  ],\n  steps: [\n    'Feed the starter the night before, and leave it somewhere warm.',\n    'Mix the flour, starter, salt and a little water, then leave it overnight.',\n    'Bake in a hot oven until it sounds hollow underneath.',\n  ],\n};\nconst ops = {};\nfor (const id of ids) {\n  const snap = store.resources.Entry[id];\n  const v = snap?.value;\n  if (!v) continue;\n  const season = seasons[v.title];\n  if (!season) continue;\n  const next = { ...v, season };\n  if (v.kind === 'recipe') { next.ingredients = recipe.ingredients; next.steps = recipe.steps; }\n  ops[id] = { op: 'update', typeName: 'Entry', ifUnchangedSince: snap.meta.validFrom, value: next };\n}\ntry {\n  await client.resources.transaction(ops);\n  return { ok: true, wrote: Object.keys(ops).length };\n} catch (e) {\n  return { ok: false, error: String(e && e.message), name: e && e.name };\n}"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ok\":true,\"wrote\":4}}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"cc05a2682e5f5c5fe1b2ad4174c288ac6c7d19088df200b2a0be4ba2eeafe3fe\",\"files\":[\"assets/index-8cP_I0co.js\",\"assets/index-C-YRZ3sh.js\",\"assets/index-CNtTEffr.js\",\"assets/index-DISn1dr_.css\",\"assets/index-DzHG3UTv.css\",\"assets/index-PqZwvKyk.css\",\"assets/index-cxWKk68F.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 1500));\nconst text = document.body.innerText;\nconst tabs = [...document.querySelectorAll('nav button')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim());\nreturn { url: location.search, tabs, hasRecipeCard: text.includes('Sourdough'), text: text.slice(0, 600) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=remembering&stage=imagining\",\"tabs\":[\"Imagining 1\",\"Learning 1\",\"Preparing 1\",\"Remembering 1\",\"Reflecting\"],\"hasRecipeCard\":false,\"text\":\"\\n    A seasonal almanacGigi Kaizen Recipes, plants, adventures and memories — kept gently, stage by stage round the cycle. Imagining 1Learning 1Preparing 1Remembering 1Reflecting Imagining Something new a seed of an idea, not yet namedThe walk to the lighthouseSpringAdventure earlier  onward  ReflectingLearning \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload();\nawait new Promise((r) => setTimeout(r, 2500));\nreturn { url: location.search, text: document.body.innerText.slice(0, 300) };"
+  },
+  "error": "The tab \"gigi\" loaded afresh while the code was running, so whether it finished is not known. Look at what it left before running it again.",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 1200));\nreturn { url: location.search, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining\",\"text\":\"\\n    A seasonal almanacGigi Kaizen Recipes, plants, adventures and memories — kept gently, stage by stage round the cycle. Imagining 1Learning 1Preparing 1Remembering 1Reflecting Imagining Something new a seed of an idea, not yet namedThe walk to the lighthouseSpringAdventure earlier  onward  ReflectingLearning \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nconst before = ids.map((id) => ({ t: store.resources.Entry[id]?.value?.title, s: store.resources.Entry[id]?.value?.stage }));\n// click the \"earlier\" button on the Imagining card\nconst btn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith('earlier'));\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 1200));\nconst after = ids.map((id) => ({ t: store.resources.Entry[id]?.value?.title, s: store.resources.Entry[id]?.value?.stage }));\nreturn { before, after, clicked: !!btn };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":[{\"t\":\"Sourdough, the slow way\",\"s\":\"preparing\"},{\"t\":\"The first frost morning\",\"s\":\"remembering\"},{\"t\":\"The fig tree by the back wall\",\"s\":\"learning\"},{\"t\":\"The walk to the lighthouse\",\"s\":\"imagining\"}],\"after\":[{\"t\":\"Sourdough, the slow way\",\"s\":\"preparing\"},{\"t\":\"The first frost morning\",\"s\":\"remembering\"},{\"t\":\"The fig tree by the back wall\",\"s\":\"learning\"},{\"t\":\"The walk to the lighthouse\",\"s\":\"reflecting\"}],\"clicked\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\n// put the adventure back where it was (Reflecting -> onward -> Imagining)\nconst adv = ids.find((id) => store.resources.Entry[id]?.value?.title === 'The walk to the lighthouse');\nstore.resources.Entry[adv].value.stage = 'imagining';\n// open the recipe\nconst recipe = ids.find((id) => store.resources.Entry[id]?.value?.title === 'Sourdough, the slow way');\nconst url = new URL(location.href);\nurl.searchParams.set('entry', recipe);\nhistory.pushState(null, '', url);\nhistory.back();\nawait new Promise((r) => setTimeout(r, 300));\nhistory.forward();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { url: location.search, modal: document.querySelector('.modal-box')?.innerText.slice(0, 500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining&entry=33f80bc5-6353-47a7-9746-d8ddd7433f33\",\"modal\":\"KindRecipePlantAdventureMemoryStage of the cycleImaginingLearningPreparingRememberingReflectingSeasonNot tied to oneSpringSummerAutumnWinterIngredients An ingredient Steps123 A step Notes Let it go Close\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\nconst inputs = [...box.querySelectorAll('input, textarea, select')].map((el) => ({ tag: el.tagName.toLowerCase(), label: el.getAttribute('aria-label') || el.getAttribute('placeholder') || '', value: el.value }));\nreturn { inputs: inputs.slice(0, 20), season: box.querySelectorAll('select')[2]?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"inputs\":[{\"tag\":\"input\",\"label\":\"Title\",\"value\":\"Sourdough, the slow way\"},{\"tag\":\"select\",\"label\":\"\",\"value\":\"recipe\"},{\"tag\":\"select\",\"label\":\"\",\"value\":\"preparing\"},{\"tag\":\"select\",\"label\":\"\",\"value\":\"autumn\"},{\"tag\":\"input\",\"label\":\"Amount\",\"value\":\"400 g\"},{\"tag\":\"input\",\"label\":\"Ingredient\",\"value\":\"rye flour\"},{\"tag\":\"input\",\"label\":\"Amount\",\"value\":\"100 g\"},{\"tag\":\"input\",\"label\":\"Ingredient\",\"value\":\"starter\"},{\"tag\":\"input\",\"label\":\"Amount\",\"value\":\"a good pinch\"},{\"tag\":\"input\",\"label\":\"Ingredient\",\"value\":\"salt\"},{\"tag\":\"textarea\",\"label\":\"Step 1\",\"value\":\"Feed the starter the night before, and leave it somewhere warm.\"},{\"tag\":\"textarea\",\"label\":\"Step 2\",\"value\":\"Mix the flour, starter, salt and a little water, then leave it overnight.\"},{\"tag\":\"textarea\",\"label\":\"Step 3\",\"value\":\"Bake in a hot oven until it sounds hollow underneath.\"},{\"tag\":\"textarea\",\"label\":\"What you noticed, what you'd do again, what to remember…\",\"value\":\"Feed the starter the night before — a spoonful of rye makes it livelier. The dough wants a warm corner, not a hot one.\"}],\"season\":\"autumn\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\nconst click = (label) => [...box.querySelectorAll('button')].find((b) => b.innerText.trim().includes(label))?.click();\nclick('An ingredient');\nawait new Promise((r) => setTimeout(r, 200));\nclick('A step');\nawait new Promise((r) => setTimeout(r, 200));\nconst counts = () => ({ ing: box.querySelectorAll('input[aria-label=\"Ingredient\"]').length, steps: box.querySelectorAll('textarea[aria-label^=\"Step\"]').length });\nconst afterAdd = counts();\n// remove the last ingredient and last step\nconst ingBtns = [...box.querySelectorAll('button[aria-label=\"Take this ingredient out\"]')];\ningBtns[ingBtns.length - 1]?.click();\nconst stepBtns = [...box.querySelectorAll('button[aria-label=\"Take this step out\"]')];\nstepBtns[stepBtns.length - 1]?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { afterAdd, afterRemove: counts() };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"afterAdd\":{\"ing\":4,\"steps\":4},\"afterRemove\":{\"ing\":3,\"steps\":3}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nawait new Promise((r) => setTimeout(r, 1500));\nconst recipe = ids.find((id) => store.resources.Entry[id]?.value?.title === 'Sourdough, the slow way');\nconst v = store.resources.Entry[recipe]?.value;\n// close the modal with the Close button\nconst box = document.querySelector('.modal-box');\n[...box.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Close')?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn {\n  url: location.search,\n  modalGone: !document.querySelector('.modal-box'),\n  ing: v?.ingredients?.map((i) => i.amount + ' ' + i.name),\n  steps: v?.steps?.length,\n  stages: ids.map((id) => store.resources.Entry[id]?.value?.title + ':' + store.resources.Entry[id]?.value?.stage),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining\",\"modalGone\":true,\"ing\":[\"400 g rye flour\",\"100 g starter\",\"a good pinch salt\"],\"steps\":3,\"stages\":[\"Sourdough, the slow way:preparing\",\"The first frost morning:remembering\",\"The fig tree by the back wall:learning\",\"The walk to the lighthouse:imagining\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\n// open the new-entry panel via the URL, as the page does\nconst url = new URL(location.href);\nurl.searchParams.set('new', '1');\nhistory.pushState(null, '', url);\nhistory.back(); history.forward();\nawait new Promise((r) => setTimeout(r, 1200));\nconst box = document.querySelector('.modal-box');\nconst labels = box ? [...box.querySelectorAll('span')].map((s) => s.innerText).filter(Boolean) : [];\nreturn { url: location.search, labels, selects: box ? [...box.querySelectorAll('select')].map((s) => [...s.options].map((o) => o.text).join('|')) : [] };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining\",\"labels\":[],\"selects\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const url = new URL(location.href);\nurl.searchParams.set('new', '1');\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1200));\nconst box = document.querySelector('.modal-box');\nreturn { url: location.search, hasBox: !!box, text: box?.innerText.slice(0, 300), selects: box ? [...box.querySelectorAll('select')].map((s) => [...s.options].map((o) => o.text).join('|')) : [] };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining&new=1\",\"hasBox\":true,\"text\":\"Something newIt doesn't have to be finished. A name is enough to begin.What is it?KindRecipePlantAdventureMemoryStage of the cycleImaginingLearningPreparingRememberingReflectingSeasonNot tied to oneSpringSummerAutumnWinterNot nowAdd it\",\"selects\":[\"Recipe|Plant|Adventure|Memory\",\"Imagining|Learning|Preparing|Remembering|Reflecting\",\"Not tied to one|Spring|Summer|Autumn|Winter\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst box = document.querySelector('.modal-box');\nconst input = box.querySelector('input');\ninput.value = 'A test loaf';\ninput.dispatchEvent(new Event('input', { bubbles: true }));\nconst sels = box.querySelectorAll('select');\nsels[2].value = 'winter';\nsels[2].dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 300));\n[...box.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith('Add it'))?.click();\nawait new Promise((r) => setTimeout(r, 1500));\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nconst made = ids.map((id) => store.resources.Entry[id]?.value).filter((v) => v?.title === 'A test loaf');\nreturn { url: location.search, made, count: ids.length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining\",\"made\":[{\"title\":\"A test loaf\",\"kind\":\"recipe\",\"stage\":\"imagining\",\"season\":\"winter\"}],\"count\":5}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nconst test = ids.find((id) => store.resources.Entry[id]?.value?.title === 'A test loaf');\nawait client.resources.transaction({ [test]: { op: 'delete', typeName: 'Entry' } });\nawait new Promise((r) => setTimeout(r, 1200));\nconst left = (store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? []).map((id) => store.resources.Entry[id]?.value?.title);\nreturn { left, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"left\":[\"Sourdough, the slow way\",\"The first frost morning\",\"The fig tree by the back wall\",\"The walk to the lighthouse\"],\"text\":\"\\n    A seasonal almanacGigi Kaizen Recipes, plants, adventures and memories — kept gently, stage by stage round the cycle. Imagining 1Learning 1Preparing 1Remembering 1Reflecting Imagining Something new a seed of an idea, not yet namedThe walk to the lighthouseSpringAdventure earlier  onward  ReflectingLearning \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const navBtns = [...document.querySelectorAll('button')].filter((b) => ['Reflecting', 'Learning'].some((l) => b.innerText.trim().startsWith(l)));\nconst before = location.search;\nnavBtns.find((b) => b.innerText.trim().startsWith('Reflecting'))?.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst after = location.search;\nconst heading = document.querySelector('h2')?.innerText;\nnavBtns.find((b) => b.innerText.trim().startsWith('Learning'))?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { before, after, heading, then: location.search, h2: document.querySelector('h2')?.innerText };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":\"?stage=imagining\",\"after\":\"?stage=reflecting\",\"heading\":\"Reflecting\",\"then\":\"?stage=learning\",\"h2\":\"Learning\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// back to Imagining, then check the bottom-of-page links wrap the circle\nconst btns = [...document.querySelectorAll('button')];\nconst openStage = (label) => btns.find((b) => b.innerText.trim().startsWith(label))?.click();\nopenStage('Imagining');\nawait new Promise((r) => setTimeout(r, 400));\nconst foot = [...document.querySelectorAll('div.border-t button')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim());\nreturn { url: location.search, foot, h2: document.querySelector('h2')?.innerText };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=imagining\",\"foot\":[\"Reflecting\",\"Learning\"],\"h2\":\"Imagining\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const btns = [...document.querySelectorAll('button')];\nbtns.find((b) => b.innerText.trim().startsWith('Reflecting'))?.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst cards = [...document.querySelectorAll('article')];\nconst out = cards.map((c) => ({\n  title: c.querySelector('h3')?.innerText,\n  badges: [...c.querySelectorAll('.badge')].map((b) => b.innerText.trim()),\n  shift: [...c.querySelectorAll('button')].filter((b) => /earlier|onward/.test(b.innerText)).map((b) => ({ t: b.innerText.trim(), disabled: b.disabled, title: b.title })),\n}));\nreturn { url: location.search, out, empty: document.body.innerText.includes('seasons are quiet') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=reflecting\",\"out\":[],\"empty\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const btns = [...document.querySelectorAll('button')];\nbtns.find((b) => b.innerText.trim().startsWith('Preparing'))?.click();\nawait new Promise((r) => setTimeout(r, 600));\nconst cards = [...document.querySelectorAll('article')];\nreturn {\n  url: location.search,\n  cards: cards.map((c) => ({\n    title: c.querySelector('h3')?.innerText,\n    badges: [...c.querySelectorAll('.badge')].map((b) => b.innerText.trim()),\n    shift: [...c.querySelectorAll('button')].filter((b) => /earlier|onward/.test(b.innerText)).map((b) => ({ t: b.innerText.trim(), disabled: b.disabled, title: b.title })),\n  })),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=preparing\",\"cards\":[{\"title\":\"Sourdough, the slow way\",\"badges\":[\"Autumn\",\"Recipe\"],\"shift\":[{\"t\":\"earlier\",\"disabled\":false,\"title\":\"Back to Learning\"},{\"t\":\"onward\",\"disabled\":false,\"title\":\"On to Remembering\"}]}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nreturn {\n  entries: ids.map((id) => { const v = store.resources.Entry[id]?.value; return { t: v?.title, k: v?.kind, s: v?.stage, season: v?.season, ing: v?.ingredients?.length ?? 0, steps: v?.steps?.length ?? 0 }; }),\n  log: log.filter((l) => l.level === 'error' || l.level === 'warn').slice(-5),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"entries\":[{\"t\":\"Sourdough, the slow way\",\"k\":\"recipe\",\"s\":\"preparing\",\"season\":\"autumn\",\"ing\":3,\"steps\":3},{\"t\":\"The first frost morning\",\"k\":\"memory\",\"s\":\"remembering\",\"season\":\"winter\",\"ing\":0,\"steps\":0},{\"t\":\"The fig tree by the back wall\",\"k\":\"plant\",\"s\":\"learning\",\"season\":\"summer\",\"ing\":0,\"steps\":0},{\"t\":\"The walk to the lighthouse\",\"k\":\"adventure\",\"s\":\"imagining\",\"season\":\"spring\",\"ing\":0,\"steps\":0}],\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nconst plant = ids.find((id) => store.resources.Entry[id]?.value?.title === 'The fig tree by the back wall');\nconst url = new URL(location.href);\nurl.searchParams.set('entry', plant);\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1200));\nconst box = document.querySelector('.modal-box');\nconst seasonSel = box.querySelectorAll('select')[2];\nseasonSel.value = '';\nseasonSel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 1200));\nconst after = store.resources.Entry[plant]?.value;\n// put summer back\nseasonSel.value = 'summer';\nseasonSel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 1200));\nreturn { cleared: 'season' in (after ?? {}), seasonAfter: after?.season, restored: store.resources.Entry[plant]?.value?.season };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"cleared\":true,\"seasonAfter\":\"summer\",\"restored\":\"summer\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const NODE = '7a3c1e50-0000-4000-8000-0000000a1b01';\nconst ids = store.queryCurrent({ typeName: 'Entry', nodeId: NODE }).ids ?? [];\nconst plant = ids.find((id) => store.resources.Entry[id]?.value?.title === 'The fig tree by the back wall');\nconst box = document.querySelector('.modal-box');\nconst seasonSel = box.querySelectorAll('select')[2];\nseasonSel.value = '';\nseasonSel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 1500));\nconst cleared = JSON.stringify(store.resources.Entry[plant]?.value);\nseasonSel.value = 'summer';\nseasonSel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { cleared, restored: store.resources.Entry[plant]?.value?.season };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"cleared\":\"{\\\"title\\\":\\\"The fig tree by the back wall\\\",\\\"kind\\\":\\\"plant\\\",\\\"stage\\\":\\\"learning\\\",\\\"notes\\\":\\\"Reading about when to prune. Everything says late winter, and nothing says how much. Ask at the market.\\\"}\",\"restored\":\"summer\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\nconst text = box.innerText;\n[...box.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Close')?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, plantHasIngredients: text.includes('Ingredients'), plantHasSteps: text.includes('Steps'), text: text.slice(0, 250) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=preparing\",\"plantHasIngredients\":false,\"plantHasSteps\":false,\"text\":\"KindRecipePlantAdventureMemoryStage of the cycleImaginingLearningPreparingRememberingReflectingSeasonNot tied to oneSpringSummerAutumnWinterNotes Let it go Close\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "All three changes are in and live in the preview.\n\n**The five are now the cycle, and seasons are the real ones.** Everywhere you read it, the five are \"stages of the cycle\" — Imagining, Learning, Preparing, Remembering, Reflecting, exactly as they were — and \"season\" now means spring, summer, autumn or winter only. An entry can belong to a season, and that shows as a small badge on its card (Autumn, Spring…). It's optional, so an entry that isn't tied to one just says nothing.\n\n**Recipes are real now.** Open a recipe and beneath the title you get *Ingredients* — an amount and a name per line — and *Steps*, numbered, each one a little box you write in. Add one with a tap, take one out with the × beside it. Plants, adventures and memories don't show those fields. Everything still writes as you type; there is no Save button anywhere. Sourdough, the slow way now has its three ingredients and three steps, so you can see it straight away.\n\n**The cycle goes round.** \"earlier\" and \"onward\" are never greyed out: earlier from Imagining is Reflecting, onward from Reflecting is Imagining — the same way the bottom of the page already worked. I checked it by moving the lighthouse walk backwards from Imagining and watching it land in Reflecting, then putting it back.\n\n**What I checked and fixed.** I opened the recipe and confirmed the ingredients and steps load and edit; added and removed an ingredient and a step; cleared a season and set it again; made a new entry with a season and deleted it after. I also found that a link made before this change still carried the old wording in its address, so the page now tidies that up and opens the right stage instead of ignoring it. The four sample entries got their seasons, and the recipe its ingredients and steps, so the notebook looks right on first open.\n\n**What I did not check.** I couldn't measure the page at phone width — the preview's own tab reports a width of zero — so the new ingredient and step rows are built to stack and shrink on a small screen, but I haven't seen them there. Worth a glance with the size switch set to phone.\n\n**And the words you asked about, plainly.** A \"URL\" is just the address in the browser's bar — the thing you'd copy to send someone a link. A \"persona\" is a stand-in person the app is set up for; here there's only you, Gigi. \"Viewport\" is simply how wide the window is — a phone, a tablet, a desktop — which is why I couldn't check the phone layout. None of the three need to mean anything to you; I'll say it plainly whenever one matters."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

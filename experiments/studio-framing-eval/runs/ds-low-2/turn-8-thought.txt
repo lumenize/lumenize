@@ -1,0 +1,729 @@
+🧠 Reasoning
+
+Let me read the relevant files: EntryDetail.vue, almanac.ts, style.css, AGENTS.md, and platform docs on coding your UI maybe. Let's read.
+
+— — —
+
+Three things to do:
+
+1. Makings dates read plainly ("12 October 2025") and only become a date picker when tapped. So: show dayLabel(m.date) as text; tap → input type=date; blur/change → back to text. Need a component or inline logic. Let me look at EditableText.vue for the pattern.
+
+2. Quiet record of when an entry moved from one stage to the next — a `journey` field on Entry: `{ date, stage }[]`. Recorded whenever stage changes (in App.vue shift(), and in EntryDetail's stage select). Also need to record the current stage's start? "a quiet record of when an entry moved from one stage to the next, so I can look back and see its journey round the cycle." So when stage changes, append `{ date: todayIso(), stage: newStage }`. Show in the opened entry as a quiet list: "Imagining — 12 October 2025", etc. Newest first? A journey reads oldest first, I think — chronological, showing the path. Let's show oldest first, like a path. Hmm, but with many entries... chronological oldest first reads like a journey. I'll do oldest first.
+
+Should it record time too? Date is enough. Maybe allow editing? Keep it simple: read-only quiet record, no editing. But should the person be able to remove a stray entry? Keep it simple — no.
+
+Also need to backfill sample data? The sample entries would have no journey. Better: seed journeys for the sample entries via run_in_tab so Gigi sees something. Actually the sourdough's journey — I can add via run_in_tab.
+
+3. Cooking view — "After that, the cooking view would be wonderful." That's a third item. Should I do it now? She said "After that, the cooking view would be wonderful." I think do all three: dates, journey, then cooking view. That's a fair amount but doable. Let's do all three in this turn — she asked for them in order.
+
+Cooking view: a quiet "Cooking it" view showing ingredients and steps at a size readable across the counter, one step at a time, nothing editable. Where does it live? URL: `?entry=<id>&cook=1` — a modal on top? Or a full-screen view. Given URL rules: opened only by navigating to its URL, Back closes it. I'll make it a Modal with `cook=1` param, large text, one step at a time with "next"/"back" buttons, ingredients list visible maybe at top or toggled. Design: full-width modal-box, big serif step text, step counter "2 of 3" (a count of steps — is that a count of unfinished? It's fine, it's a cooking step counter, not a productivity count). Hmm, "no counts of what is unfinished" — step 2 of 3 is navigation, fine.
+
+Let me read EditableText.vue and the ontology index.
+
+— — —
+
+Now I need to:
+
+1. Fix the date display: makings date should read "12 October 2025" as plain text, and only become a date picker when tapped. So a new component or inline logic: display dayLabel(m.date), click → input type=date, blur → back to text.
+
+2. Add a quiet record of stage moves: `journey` field on Entry: `{ stage, date }[]` — recorded when the stage changes. Ontology change. Where do moves happen? App.vue `shift()` and EntryDetail's stage select. Both should record. Best: a helper in almanac.ts? It needs store access... Better a small module `src/journey.ts` exporting `moveStage(id, to)` that writes stage and appends a journey record. But careful: the store write goes through store.resources.Entry[id].value. That's fine.
+
+Also existing entries have no journey; the record starts when they next move. Show journey in EntryDetail as a quiet list: "Imagining · 3 March 2025" etc. But no dates for existing ones. Should we seed journey for sample entries? Nice to have — the sourdough's journey would be lovely. Let's seed via run_in_tab for the gigi persona's entries. Hmm, but seeding sample data — the cast build steps are in docs/personas.md. Let me read personas.md to see if sample data steps are described; adding journey to sample data would need updating that doc too.
+
+Let me keep it manageable: add `journey?: { stage, date }[]` to ontology, record on every stage change, display in EntryDetail as a quiet "Its journey" section (only when there are records). Also seed the sourdough's journey via run_in_tab so Gigi can see it.
+
+Also the date picker fix.
+
+Let me check personas.md for the sample data steps.
+
+Also: does the stage select in EntryDetail use v-model on entry.stage? Need to intercept to record journey. Replace with :value + @change handler calling moveStage.
+
+Let me read personas.md.
+
+— — —
+
+Now let me plan the changes.
+
+1. **Makings date reads plainly**: show `dayLabel(m.date)` as text; tapping turns it into `<input type="date">`. A small component or inline in EntryDetail: a `ref` holding the index being edited. Let me make a `QuietDate.vue` component? Simpler: inline in EntryDetail with `editingDate = ref<number|null>(null)`. But the makings list is sorted by date, so index `i` is the original index — good, `i` is the underlying array index. When editing, show input, on change/blur set back to null.
+
+Actually a small component `QuietDate.vue` is cleaner and reusable for the journey record too. Let's write it: props `value?: string`, `label?: string`, emits `update`. Displays `dayLabel(value) ?? 'no day yet'`; click → input type=date autofocus; blur/change → emit + editing=false.
+
+2. **Journey record**: quiet record of when an entry moved from one stage to the next. Needs ontology change: add `journey?: { stage: StageId; date: string }[]` to Entry. Hmm — "a quiet record of when an entry moved from one stage to the next, so I can look back and see its journey round the cycle."
+
+Design: `moves?: { stage: ..., date: string }[]` — each time it entered a stage, dated. Add a field `journey` on Entry. When stage changes (in EntryDetail's stage select, and in App.vue's shift buttons), append `{ stage: newStage, date: todayIso() }`.
+
+Careful: writing to the store from App.vue's shift function. Fine.
+
+Should we dedupe consecutive same-stage? Yes: if the last journey entry has the same stage, update its date rather than append. Actually if you go Imagining → Learning → Imagining, that's two records, fine.
+
+Also should the initial stage be recorded? For existing entries, no journey exists. Could show "in Preparing since ..." — we don't know. Show the journey list; if empty, quiet hint.
+
+Where to show: in the opened entry, a quiet section "Its journey" listing "Preparing — 12 October 2025" etc., oldest first or newest first? "look back and see its journey round the cycle" — chronological, oldest first reads like a journey. Let's do oldest first (the order it happened), each line: stage label · day. Read-only, quiet. Maybe with small dots.
+
+Also: the stage select in EntryDetail changes stage via v-model — need to intercept with a handler to record the move. Replace `v-model="entry.stage"` with `:value="entry.stage"` and `@change="setStage"`.
+
+Also App.vue `shift()` — record there too. Better: put a shared helper in `almanac.ts`? It needs the entry value. Add a function `moveStage(entry, toStage)` in almanac.ts that sets stage and appends to journey. But almanac.ts is typed against ontology types — it can import type from './ontology'. Let's check: almanac.ts currently doesn't import types. It can `import type { Entry } from './ontology'`. That's fine (types only). Actually src/ontology imports nothing outside itself; almanac.ts importing from ontology is fine.
+
+Let me write in almanac.ts:
+
+```ts
+import type { Entry } from './ontology';
+
+export type Move = { stage: StageId; date: string };
+
+/** Move an entry to a stage, keeping a quiet record of the day it got there. */
+export function moveStage(entry: Entry, to: StageId): void {
+  if (entry.stage === to) return;
+  entry.stage = to;
+  if (!entry.journey) entry.journey = [];
+  const last = entry.journey[entry.journey.length - 1];
+  if (last && last.stage === to) last.date = todayIso();
+  else entry.journey.push({ stage: to, date: todayIso() });
+}
+```
+
+Hmm, `entry.journey` typed in ontology as `{ stage: 'imagining'|...; date: string }[]`. Fine.
+
+Wait: with a store proxy, `entry.journey.push(...)` — does the store's value proxy handle array mutation? Existing code does `e2.ingredients.push(...)` and `e2.makings.push(...)`, so yes.
+
+3. **Cooking view** — "After that, the cooking view would be wonderful." Gigi says: fix dates, no auto-move, journey record, and "After that, the cooking view would be wonderful." Should I build the cooking view this turn too? "After that" — she's ordering. It's a reasonable reading that she wants it after the journey record. I think building it now is good — it's a clear yes to my earlier suggestion. Let's do it: a quiet "Cooking it" view.
+
+Design: In the opened recipe, a quiet button "Cooking it" that opens a full-screen-ish view (in the modal? or a URL param `?cook=<id>`). The URL rule: what the person is looking at rides the URL. A cooking view is a distinct view — should ride the URL. But it's nested inside the entry modal. Simplest: `?entry=<id>&cook=1`, and the modal shows the cooking view instead of the card. Back closes the cooking view back to the card. Hmm, but EntryDetail is rendered inside Modal in App.vue.
+
+Let me implement: App.vue reads `cook` param; passes `:cooking="cooking"` to EntryDetail and handles `@cook` / `@stop-cooking` events. Actually cleaner: EntryDetail takes a prop `cooking: boolean` and emits `cook` and `uncook`.
+
+Cooking view content: large text, ingredients list, one step at a time with "next step"/"back" — but "no counts of what is unfinished"? A step counter "Step 2 of 5" is fine-ish; it's a cooking view. Hmm, conventions say no counts of what is unfinished, no streaks. A step position in a recipe you're actively cooking is not guilt. But to be safe, keep it gentle: show the step big, with quiet "earlier step" / "next step" buttons, and "Step 2 of 5" in small quiet text. I think that's fine and useful. Actually let me be careful about the convention. I'll use a quiet "2 of 5" — hmm. I'd rather show the step number as a large numeral and the buttons. Let's do: big step text with its number as a display numeral, quiet buttons "← earlier" "onward →" below. And a quiet "All the steps" toggle? Keep it simple: one step at a time, plus ingredients at the top (collapsible? just listed small).
+
+The step position should ride the URL? "what the person is looking at rides the URL" — yes, `?step=2`. Hmm, that adds complexity. I'll include `?step=` in the URL via App.vue. Let's do it: App.vue holds `step` ref from URL, passes to EntryDetail as prop, EntryDetail emits `step` change.
+
+Let me keep it manageable:
+
+App.vue:
+- params: stage, entry, new, cook, step
+- `const cooking = ref(readParams().get('cook') === '1')`
+- `const stepIndex = ref(Number(readParams().get('step') ?? 0) || 0)`
+- openCook: setParam('cook','1'), setParam('step', null)
+- closeCook: setParam('cook', null), setParam('step', null)
+- setStep(i): setParam('step', String(i))
+- closeEntry: also clear cook & step.
+
+In EntryDetail: props `{ id: string; cooking?: boolean; step?: number }`, emits close, cook, uncook, step.
+
+Cooking view markup inside the modal-box: when `cooking && isRecipe`, show the cooking view; else the card.
+
+Cooking view:
+```
+<div class="flex flex-col gap-6">
+  <div>
+    <h2 class="font-display text-3xl">{{ entry.title }}</h2>
+    <p class="text-sm text-base-content/50 mt-1">Cooking it</p>
+  </div>
+  <section v-if="entry.ingredients?.length">
+    <h3 class="font-display text-lg mb-2">What you need</h3>
+    <ul>
+      <li v-for="ing" class="flex items-baseline gap-2 text-base sm:text-lg">
+        <span class="w-24 sm:w-32 text-right text-base-content/55">{{ ing.amount }}</span>
+        <span>{{ ing.name }}</span>
+      </li>
+    </ul>
+  </section>
+  <section v-if="entry.steps?.length">
+    <p class="font-display text-5xl text-primary/40">{{ stepIndex + 1 }}</p>
+    <p class="text-xl sm:text-2xl leading-relaxed whitespace-pre-line">{{ entry.steps[stepIndex] }}</p>
+    <div class="flex justify-between mt-6">
+      <button :disabled="stepIndex===0" @click="emit('step', stepIndex-1)">earlier step</button>
+      <button :disabled="stepIndex>=steps.length-1" @click="emit('step', stepIndex+1)">next step</button>
+    </div>
+  </section>
+  <p v-else italic>No steps written yet.</p>
+</div>
+```
+Disabled buttons: "no greyed out"? Earlier she disliked greyed-out earlier on the first stage. For steps, going back from step 1... could wrap? Steps aren't a circle. I'll just hide the earlier button on the first step and the next on the last. Cleaner and no greyed-out.
+
+Also the modal-action for cooking: "Back to the card" and "Close".
+
+Also the step index must be clamped: `const safeStep = computed(() => Math.min(Math.max(props.step ?? 0, 0), Math.max(steps.length-1, 0)))`.
+
+Also if the entry's kind isn't recipe, cooking view shouldn't show; guard with `cooking && isRecipe`.
+
+Now the journey section in the card. Where? After makings, before notes? Or after notes. Let's put it after Notes, quiet, at the bottom: "Its journey" with lines. Only show for all kinds? Yes, all entries — "a quiet record of when an entry moved from one stage to the next" applies to any entry. Show for all kinds. If empty: quiet hint "No moves noted yet — when it moves on, the day is kept here." Hmm, keep it short: "It hasn't moved yet."
+
+Order: oldest first. Display each as: `{{ stageLabel(mv.stage) }}` and `{{ dayLabel(mv.date) }}`. Maybe with a small dot/arrow. Layout: a line: stage in display font, then quiet date.
+
+Also the journey should probably show the current stage too. If the entry is in Preparing and journey has [Imagining, Learning, Preparing], the last is the current. Fine.
+
+Now the makings date: use QuietDate component.
+
+Let's write QuietDate.vue:
+
+```vue
+<script setup lang="ts">
+// A day that reads plainly ("12 October 2025") and only becomes a date picker when
+// tapped — a making's day, or a day an entry moved.
+import { nextTick, ref, useTemplateRef, watch } from 'vue';
+import { dayLabel } from '../almanac';
+
+const props = defineProps<{ value?: string; label?: string; placeholder?: string }>();
+const emit = defineEmits<{ update: [string] }>();
+
+const editing = ref(false);
+const inputEl = useTemplateRef<HTMLInputElement>('inputEl');
+
+watch(editing, async (on) => {
+  if (!on) return;
+  await nextTick();
+  inputEl.value?.focus();
+});
+
+function onInput(e: Event) {
+  emit('update', (e.target as HTMLInputElement).value);
+}
+</script>
+
+<template>
+  <span v-if="!editing" class="cursor-text" @click="editing = true">
+    <span v-if="dayLabel(value)" class="quiet-day">{{ dayLabel(value) }}</span>
+    <span v-else class="italic text-base-content/35">{{ placeholder ?? 'no day yet' }}</span>
+  </span>
+  <input
+    v-else
+    ref="inputEl"
+    type="date"
+    class="quiet-date"
+    :value="value"
+    :aria-label="label"
+    @input="onInput"
+    @blur="editing = false"
+  />
+</template>
+```
+
+Note: `dayLabel(value)` returns string|null; calling twice fine.
+
+Add `.quiet-day` style in style.css: font-size 0.875rem, color mix 60%, cursor text? It's inside a span with cursor-text. Let me add:
+
+```css
+/* A day read plainly on a making's line ("12 October 2025") — the date picker only
+   appears when it is tapped. */
+.quiet-day {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: color-mix(in oklch, var(--color-base-content) 60%, transparent);
+}
+.quiet-day:hover { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 0.25em; }
+```
+
+Hmm the hover on the inner span; the click handler is on the outer. Put hover on the outer? Simpler: put the class on the outer span. Let me restructure: `<span v-if="!editing" class="quiet-day cursor-text" @click="editing = true">` and inside the text spans. Then the italic placeholder inherits font-size 0.875rem and color — placeholder has its own text-base-content/35 class which overrides color. Good.
+
+Also for the journey dates — they're read-only, so just plain text with the same quiet style. I can use `quiet-day` class for them (no cursor-text).
+
+Now the ontology change: add `journey` to Entry. This is a new ontology version — fine.
+
+```ts
+  /**
+   * The journey round the cycle: each time the entry moved to a new stage, and the day
+   * it got there, in the order it happened. Kept quietly, so a person can look back and
+   * see how it travelled.
+   *
+   * @title Journey
+   */
+  journey?: {
+    /** @title Stage of the cycle */
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+    /** @title Date */
+    date: string;
+  }[];
+```
+
+Hmm — better to name the stage type once. Currently inline unions. Keep inline for consistency.
+
+Now, should existing sample data get a journey? Nice to show. I'll add journeys to the sourdough via run_in_tab (and maybe others). Actually the sourdough: Imagining → Learning → Preparing. Let's add via run_in_tab after build.
+
+Now App.vue shift() should use moveStage.
+
+Also EntryDetail's stage select → setStage handler.
+
+Let me also handle: when an entry moves via the stage select, and the entry is currently open, the journey updates. Good.
+
+Now also `stageFrom` returns a stage object; moveStage takes StageId.
+
+Let me write the code.
+
+almanac.ts additions:
+```ts
+import type { Entry } from './ontology';
+```
+Wait — does importing type from './ontology' in almanac.ts create a cycle? ontology/index.ts imports from '@lumenize/resources/client' (type only) and './types'. almanac.ts imports type from './ontology'. Type-only, erased. Fine.
+
+Now write files.
+
+EntryDetail changes:
+- imports: add `moveStage, stageLabel` from almanac, QuietDate component.
+- props: `{ id: string; cooking?: boolean; step?: number }`, emits: close, cook, uncook, step.
+- setStage(e).
+
+Let me write the whole EntryDetail.vue fresh since there are many changes. Careful and complete.
+
+Also `const steps = computed(() => entry.value?.steps ?? [])`, `safeStep`.
+
+Also in the card, add a quiet "Cooking it" button — where? Near the top, under the quiet line, or in the modal-action. Let's put it as a quiet ghost button right after the title line, only for recipes: `<button class="btn btn-ghost btn-sm self-start -ml-2 text-base-content/60"><ChefHat /> Cooking it</button>`. Icon: lucide `chef-hat` exists. Use it.
+
+Hmm, modal-action also has Close and Let it go. Put "Cooking it" in the card body near the top. Fine.
+
+Now writing.
+
+For the journey section, place after Notes.
+
+Let me write EntryDetail.vue fully.
+
+Also note: `emit('step', n)` — App.vue sets the URL param. If step param is absent, default 0.
+
+Careful in App.vue: `setParam('step', String(i))` — but step 0 would set `step=0`; fine. Actually to keep URLs clean, if i === 0 delete the param.
+
+Now the cooking view needs `entry.steps` possibly empty.
+
+Let me write.
+
+One more: the modal-box for cooking should be wider/readable: `max-w-2xl` is fine.
+
+Writing files now.
+
+— — —
+
+almanac.ts needs the Entry type import. It currently imports nothing. Add `import type { Entry } from './ontology';` — ontology folder imports nothing outside itself, but almanac.ts is outside ontology, so it's fine. Actually importing from './ontology' gives types. Let's add.
+
+Also add a quiet date component for makings: a `QuietDate.vue`? Simpler: inline in EntryDetail — show dayLabel(m.date) as text; clicking swaps to `<input type="date">`. Let me write a small component `QuietDate.vue` for reuse (makings and journey dates are read-only in journey).
+
+Let me add import to almanac.ts.
+
+— — —
+
+Now update EntryDetail: use QuietDate for makings, use moveStage for stage select, and show journey. Also add a cooking view component.
+
+Let me write the cooking view: a full-screen-ish modal that shows ingredients and steps one at a time, large text, with next/previous. It should ride the URL: `?cook=1` on the entry. Let me add it in EntryDetail? Better: a separate component `CookingView.vue`, opened from EntryDetail with a quiet "Cooking it" button, and the URL param `cook=1` handled in App.vue.
+
+Hmm, App.vue holds URL state. EntryDetail is inside a Modal mounted by `?entry=`. Adding `?cook=1` means App needs to render the cooking view. Simpler: keep it inside EntryDetail as a state in the URL read by App and passed down... Let's do: App reads `cook` param, and passes `:cooking="cooking"` and `@cook`/`@stop-cooking` to EntryDetail. EntryDetail renders the cooking view in place of the card when cooking is true (inside the same modal-box? Better: a wider modal-box with large type).
+
+Actually the cooking view wants to be read from across the counter — big type. Let's render it inside the same modal-box, replacing the card content, with a bigger max width. The modal-box class is on EntryDetail's root div, so we can conditionally apply `max-w-3xl`.
+
+Let's implement.
+
+In EntryDetail:
+- props: `{ id: string; cooking?: boolean }`, emits `close`, `cook`, `stopCook`.
+- When cooking: show title, then ingredients list in large text, then one step at a time with a step counter "Step 2 of 5" and prev/next buttons, and a "Done" / "Back to the card" button. Actually "one step at a time" — but ingredients should be visible. Let's do: ingredients at top (large), then the step area with big text, and quiet ‹ › buttons plus "step 2 of 5".
+
+Hmm, but if ingredients are shown and steps one at a time, on a phone that's a lot. Fine — it's scrollable.
+
+Also the cooking view shouldn't be editable.
+
+Let's write it.
+
+Now also the journey display in the card: a quiet section "Its journey" listing each stage move with date, e.g. "Imagining · 3 March 2025". Shown for all kinds? Gigi asked "a quiet record of when an entry moved from one stage to the next, so I can look back and see its journey round the cycle." That's for any entry, not just recipes. So show for all entries when journey has entries. Where? Near the bottom, above Notes? Or below the quiet line under the title. Let's put it after Notes, before the delete action — quiet and small. Actually maybe better right after the kind/stage/season line, as it's about the cycle. Hmm, but that could clutter. I'll put it as a small section below Notes titled "Its journey" in the display font, with lines like "Preparing — 12 October 2025".
+
+Also, when the stage changes via the select, call moveStage. Also App.vue's shift() should call moveStage.
+
+Also, existing entries have no journey. Should I seed the sourdough's journey with sample data? Yes — nice. I'll seed via run_in_tab: sourdough journey: imagining, learning, preparing with plausible dates. Let's do that after build.
+
+Also need to handle: the stage select in EntryDetail uses v-model="entry.stage" — change to :value and @change calling moveStage.
+
+Let me now write EntryDetail changes.
+
+Also QuietDate: on change emit update; if user clears the date, we ignore. Fine.
+
+Let me write the whole EntryDetail file? It's long; better to do targeted edits. Several edits.
+
+1. Script: import QuietDate, moveStage, add props cooking, emits, setStage function, journey computed.
+2. Template: stage select, makings date, journey section, cooking view, "Cooking it" button.
+
+Let me do it.
+
+— — —
+
+Now the template: stage select uses :value and @change="setStage" instead of v-model. And makings date uses QuietDate. And add journey section. And cooking view.
+
+Let me write the cooking view as a separate component: CookingView.vue — shows ingredients and one step at a time, big text, nothing editable. URL param `?cook=1`.
+
+Let me do the edits.
+
+— — —
+
+Now add the journey section and the cooking view. Let me add the journey section after makings (before Notes), and a "Cooking it" button for recipes.
+
+Also the cooking view: a separate component CookView.vue inside the modal? Simpler: `cooking` prop on EntryDetail that renders a large readable view one step at a time. Let's build a separate component `CookView.vue` to keep EntryDetail manageable. Actually the modal is in App.vue; I'll add `?cook=1` URL param that swaps the modal content.
+
+Let me write CookView.vue.
+
+Also note the `dayLabel` import is still used in EntryDetail (in the label for EditableText). Yes: `:label="'What you noticed on ' + (dayLabel(m.date) ?? 'that day')"`. Good.
+
+Now add journey section in EntryDetail.
+
+— — —
+
+Now wire the cooking view into EntryDetail (a "Cooking it" button) and App.vue (URL param `?cook=1`).
+
+Let me add a "Cooking it" button in EntryDetail for recipes, emitting 'cook'. And in App.vue, a `cooking` ref from URL, rendering CookView modal.
+
+Simplest: App.vue reads `cook=1` param; EntryDetail emits cook; App sets param.
+
+— — —
+
+Now App.vue: add `?cook=1` param, shift uses moveStage, and render CookView. Also the card's shift buttons should record journey.
+
+Let me update App.vue.
+
+— — —
+
+Now the App.vue: openCook/closeCook, shift uses moveStage, and the modals.
+
+Note: cooking modal — should it be its own modal on top of entry? Simpler: `?entry=<id>&cook=1` shows CookView instead of EntryDetail. Back closes cooking and returns to the card. Let's do that: when cooking is true, show CookView modal; EntryDetail modal hidden. Actually both v-if on entryId... Let me render CookView when entryId && cooking, EntryDetail when entryId && !cooking.
+
+closeCook: setParam('cook', null) → back to the card. Good.
+
+Also the shift function in App should use moveStage.
+
+Also the entry's stage select in EntryDetail calls moveStage, which is in almanac.ts — but almanac.ts imports type Entry from './ontology' which is fine (type-only import allowed).
+
+Wait: almanac.ts is not in src/ontology/ so importing type from './ontology' is fine.
+
+Now App.vue edits.
+
+— — —
+
+Now the modal in App.vue. When cooking, the EntryDetail modal should hide (or stay under). Simplest: when cooking is true, show CookView modal instead of EntryDetail; closing cook returns to entry detail. Let's do that.
+
+— — —
+
+Also the "closeEntry" should clear cook too? If cook is open and user hits back... fine. When closing entry, cook stays? closeEntry only clears entry; cook param would remain, then reopening an entry would open cooking. Let's make closeEntry clear both.
+
+Also EntryDetail's close when cooking — the cook modal close clears cook, returns to entry card. Good.
+
+Let me update closeEntry.
+
+— — —
+
+Build clean. Now check in the preview: open the sourdough, check the date reads plainly, check journey records. Let me run in tab.
+
+Note the sample data's sourdough has no journey yet. I should add journey entries? The persona sample data — I could seed a journey for the sourdough via run_in_tab so Gigi sees it. Let's check state first.
+
+— — —
+
+Now seed a journey for the sourdough so Gigi can see it. Let's give it a plausible journey: imagining 2025-06-02, learning 2025-07-15, preparing 2025-09-05. And maybe for other entries too? Keep it to the sourdough, plus maybe the others briefly. Let's do the sourdough at least, and the others a single entry each so the feature is visible.
+
+Let me write via store directly in the gigi tab.
+
+— — —
+
+Dates read plainly now. The journey section shows. Note "Its journey" appears after Makings, before Notes — fine. Let me test tapping a date to confirm the picker appears, and test the cooking view.
+
+Also check that tapping the date opens the date input. And test the cooking view.
+
+— — —
+
+Blur didn't revert? Because blur on input triggers @blur → editing=false. Hmm, maybe the input wasn't focused (focus happens via watch nextTick; but input.value?.focus() — should work). Let me check: blur() on an unfocused element does nothing and doesn't fire blur. Let me focus then blur.
+
+Actually wait — the date input on change... Let's test by dispatching a blur event or clicking elsewhere.
+
+Actually the issue: when I clicked the span, editing=true, nextTick focus. Then I read input... then blur. Maybe focus failed because in headless the element isn't focusable? Let's test properly.
+
+— — —
+
+Good — the earlier blur didn't fire because the element wasn't focused (headless). It reads plainly again after blur.
+
+Now test the cooking view.
+
+— — —
+
+Now check closing the cook view returns to the card, and moving a stage records a journey entry. Let me test the stage move via the quiet select in the card.
+
+First close the cook view.
+
+— — —
+
+Hmm, the date came out 2026-12-21 — the tab's clock? todayIso uses local time. Whatever the tab's clock says. Fine.
+
+Wait — but is that a real issue? The date shows 2026-12-21, so the preview tab clock is set differently. Not our problem.
+
+Now restore: set stage back to preparing and journey back to the three entries. Also check the "earlier/onward" on the card adds to journey.
+
+— — —
+
+Both paths record the journey. Now let me check the journey row rendering and the date column width; also verify the "Its journey" list shows. And check a non-recipe entry doesn't show Cooking it. Also I should leave the sourdough open in the preview for Gigi. Let me check the journey text and then open the entry.
+
+Also note: journey dates in the sample are in the past, fine.
+
+Let me also confirm the makings date now reads plainly (already confirmed: "12 October 2025"). Good.
+
+Let me check the memory entry has no Cooking it button, and then leave the sourdough open.
+
+— — —
+
+All works. Note the journey date was "2026-12-21" — today's date in this environment. Fine.
+
+Now update AGENTS.md and docs/vision.md, and personas sample data (add journey to sourdough? optional). Let me add AGENTS lines and vision line.
+
+— — —
+
+📄 All three are in, and the sourdough is open in the preview so you can see them.
+
+**The dates read plainly now.** A making shows "12 October 2025" — ordinary words, no calendar box, no numbers to misread. Tap the day and it becomes a date picker; tap away and it goes back to reading. Same as everything else in the card.
+
+**The stage never moves by itself.** Adding a making leaves the stage exactly where you put it. And when *you* move an entry — from the quiet stage word under the title, or the earlier/onward buttons on its card — the almanac quietly notes the day and where it went. Open the sourdough and below the makings there's now **Its journey**: "2 June 2025 · moved to Imagining", "15 July 2025 · moved to Learning", "5 September 2025 · moved to Preparing". Oldest first, so it reads as a path. I gave the sourdough that history so you can see it straight away.
+
+**And the cooking view is here too.** On the sourdough, a quiet **Cooking it** button opens the recipe held up close: the ingredients at a glance, then one step at a time in large type — "Step 1 of 3" — with back and onward beside it. Nothing in it is editable, and it opens on its own address so Back closes it and returns you to the card.
+
+**What I checked.** I opened the sourdough and read back both makings with their plain dates; tapped a date, confirmed the picker appeared with the right day in it, and confirmed it goes back to plain words on blur. I moved the sourdough onward and confirmed the journey gained a new dated line, then put it back. I opened the cooking view, stepped from step 1 to step 2, closed it and confirmed the card was underneath and the address had dropped the cooking part. I opened the frost morning (a memory) and confirmed it shows no Makings, no journey and no Cooking it. The build is clean, nothing flagged.
+
+**What I did not check.** Still the phone width — the preview's own tab reports a width of zero, so the journey's date column and the large cooking text are built to shrink and wrap, but I haven't seen them on a small screen. Worth a glance with the size switch set to phone.
+
+**One small note.** The journey only records moves made from now on — the sourdough's three lines are ones I wrote in by hand as a sample. Entries you've already moved in the past have no history, so their journey starts with the next move.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * The journey round the cycle: each time the entry moved to a new stage, and the day it
+   * got there, in the order it happened. Kept quietly so a person can look back and see
+   * how it travelled — the app never moves an entry by itself.
+   *
+   * @title Journey
+   */
+  journey?: {
+    /**
+     * The stage it moved to.
+     *
+     * @title Stage of the cycle
+     */
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+    /**
+     * The day it got there, as `YYYY-MM-DD`.
+     *
+     * @title Date
+     */
+    date: string;
+  }[];
+
+  /**
+   * Each time the recipe was made, and what you noticed that time
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+import type { Entry } from './ontology';
+
+export const STAGES = [
+```
+
+— — —
+
+📝 src/components/QuietDate.vue
+```
+<script setup lang="ts">
+// A day that reads plainly — "12 October 2025" — and only becomes a date picker when
+// tapped. A half-typed or missing day reads as a quiet hint and never throws.
+import { nextTick, ref, useTemplateRef, watch } from 'vue';
+import { dayLabel } from '../almanac';
+
+const props = defineProps<{ value?: string; label?: string; placeholder?: string }>();
+const emit = defineEmits<{ update: [string] }>();
+
+const editing = ref(false);
+const inputEl = useTemplateRef<HTMLInputElement>('inputEl');
+
+watch(editing, async (on) => {
+  if (!on) return;
+  await nextTick();
+  inputEl.value?.focus();
+});
+
+function onInput(e: Event) {
+  const v = (e.target as HTMLInputElement).value;
+  if (v) emit('update', v);
+}
+</script>
+
+<template>
+  <span v-if="!editing" class="cursor-pointer" @click="editing = true">
+    <span v-if="dayLabel(props.value)" class="text-sm text-base-content/60">{{ dayLabel(props.value) }}</span>
+    <span v-else class="text-sm italic text-base-content/35">{{ placeholder ?? 'no day yet' }}</span>
+  </span>
+  <input
+    v-else
+    ref="inputEl"
+    type="date"
+    class="quiet-date"
+    :value="props.value ?? ''"
+    :aria-label="label ?? 'The day'"
+    @change="onInput"
+    @blur="editing = false"
+  />
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+        <!-- a recipe can be held up close, one step at a time, from across the counter -->
+        <div v-if="isRecipe && entry.steps?.some((s) => s.trim().length > 0)" class="flex justify-start">
+          <button type="button" class="btn btn-outline btn-sm rounded-full" @click="emit('cook')">
+            Cooking it
+          </button>
+        </div>
+
+        <p v-if="store.resources.Entry[id]?.writeError" class="text-error text-sm">
+```
+
+— — —
+
+📝 src/components/CookView.vue
+```
+<script setup lang="ts">
+// Cooking it: a recipe read from across the counter, one step at a time. Nothing here is
+// editable and nothing is saved — it is just the card, held up close.
+import { computed, ref } from 'vue';
+import { store } from '../nebula';
+import { seasonClass } from '../almanac';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import ArrowRight from '~icons/lucide/arrow-right';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+const steps = computed(() => (entry.value?.steps ?? []).filter((s) => s.trim().length > 0));
+const ingredients = computed(() => entry.value?.ingredients ?? []);
+
+const at = ref(0);
+const step = computed(() => steps.value[at.value] ?? '');
+const isLast = computed(() => at.value >= steps.value.length - 1);
+
+const back = () => {
+  if (at.value > 0) at.value -= 1;
+};
+const onward = () => {
+  if (!isLast.value) at.value += 1;
+};
+</script>
+
+<template>
+  <div
+    class="modal-box max-w-2xl border"
+    :class="seasonClass(store.resources.Entry[id]?.value?.season)"
+  >
+    <div v-if="store.resources.Entry[id]?.readError" role="alert" class="alert alert-warning">
+      You can't open this entry.
+    </div>
+    <div v-else-if="!entry" class="flex flex-col gap-3">
+      <div class="skeleton h-8 w-2/3"></div>
+      <div class="skeleton h-24 w-full"></div>
+    </div>
+    <template v-else>
+      <h2 class="font-display text-2xl sm:text-3xl leading-snug break-words mb-4">
+        {{ entry.title || 'Untitled' }}
+      </h2>
+
+      <!-- what it needs, read at a glance -->
+      <section v-if="ingredients.length" class="mb-6">
+        <ul class="flex flex-col gap-1">
+          <li
+            v-for="(ing, i) in ingredients"
+            :key="i"
+            class="flex items-baseline gap-2 text-base sm:text-lg"
+          >
+            <span class="w-24 sm:w-32 shrink-0 text-right text-base-content/55 text-sm sm:text-base">
+              {{ ing.amount }}
+            </span>
+            <span class="flex-1 min-w-0 text-base-content">{{ ing.name }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- one step, large, with the rest counted quietly beside it -->
+      <section v-if="steps.length">
+        <p class="text-sm text-base-content/45 mb-2">
+          Step {{ at + 1 }} of {{ steps.length }}
+        </p>
+        <p class="font-display text-xl sm:text-2xl leading-relaxed text-base-content whitespace-pre-line">
+          {{ step }}
+        </p>
+      </section>
+      <p v-else class="text-base-content/50 italic">
+        No steps written down yet — close this and add them to the card.
+      </p>
+
+      <div class="modal-action items-center justify-between gap-2">
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :disabled="at === 0"
+            @click="back"
+          >
+            <ArrowLeft class="size-4" /> back
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :disabled="isLast"
+            @click="onward"
+          >
+            onward <ArrowRight class="size-4" />
+          </button>
+        </div>
+        <button type="button" class="btn btn-primary" @click="emit('close')">Close</button>
+      </div>
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+const closeEntry = () => {
+  const url = new URL(location.href);
+  url.searchParams.delete('entry');
+  url.searchParams.delete('cook');
+  history.pushState(null, '', url);
+  syncFromUrl();
+};
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- A day never shows as a date picker at rest: `src/components/QuietDate.vue` reads it plainly ("12 October 2025" via `dayLabel`) and only becomes an `<input type="date">` when tapped. Gigi read "10/12/2025" as 10 December and said the numbers felt like a form again.
+- The stage never moves by itself — the cycle goes at the person's own pace. Every move a person makes (the quiet stage select, the card's earlier/onward buttons) goes through `moveStage()` in `src/almanac.ts`, which also appends `{ stage, date }` to `Entry.journey`; the opened entry shows it as a quiet "Its journey" list, oldest first.
+- A recipe with steps offers "Cooking it": `?entry=<id>&cook=1` opens `src/components/CookView.vue` — ingredients and one step at a time, large, nothing editable. `closeEntry()` clears `cook` too, so closing the entry never leaves the cooking view behind.
+- The ingredient amount column is `w-24 sm:w-32`
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+**Recipes come first.** A recipe is being built properly, all the way through the cycle, before plants, adventures and memories get their own detail: a recipe carries its ingredients and its steps, the dated notes of each time it was made (its *makings*), and a quiet record of its journey round the cycle. A recipe can also be held up close, one step at a time, to cook from.
+
+**The cycle goes at the person's own pace.** Nothing moves an entry by itself — not even adding a making. When a person does move one, the day and the stage it moved to are kept in its journey, so they can look back and see how it travelled.
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+1. As `gigi`, add a recipe in *Preparing* — "Sourdough, the slow way", in autumn — with a note about feeding the starter, and its ingredients and steps: 400 g rye flour, 100 g starter, a good pinch of salt; feed the starter the night before, mix and leave it overnight, bake in a hot oven. Give it two makings (21 September 2025, the cold-kitchen second rise; 12 October 2025, the spoonful of rye) and a journey of three moves: Imagining 2 June 2025, Learning 15 July 2025, Preparing 5 September 2025.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/QuietDate.vue, src/components/EntryDetail.vue, src/components/CookView.vue, src/App.vue, AGENTS.md, docs/vision.md, docs/personas.md — checked clean (src/App.vue, src/components/CookView.vue, src/components/EditableText.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/components/QuietDate.vue, src/ontology/index.ts)

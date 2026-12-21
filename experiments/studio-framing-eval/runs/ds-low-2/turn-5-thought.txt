@@ -1,0 +1,795 @@
+🧠 Reasoning
+
+The user wants the opened entry (EntryDetail) to read more like a recipe card — less form-like, no grey capital labels everywhere, tap into a part to edit it. Let me read the relevant files: EntryDetail.vue, style.css, almanac.ts, AGENTS.md, and the coding-your-ui doc maybe.
+
+Let me read files.
+
+— — —
+
+The request: make the opened entry read like a recipe card in a notebook — not a form of grey uppercase labels and boxes. Tap into a part to change it. No Save button.
+
+Design: a "read" mode by default. Each part (title, kind/stage/season, ingredients, steps, notes) renders as text; clicking/tapping a part turns it into an editable field, which writes through the store as you type. Blur or Escape returns to reading. Keep the write-through behaviour.
+
+Implementation: a small local component or inline approach. Simplest: a `editing` ref holding a key like 'title' | 'kind' | 'season' | 'ingredients' | 'steps' | 'notes' | null. Clicking a part sets editing = key. Fields autofocus on mount. On blur, editing = null.
+
+But careful: for title, clicking to edit — need the input to focus. Use a template ref with nextTick focus, or `autofocus` attribute (works when element is created). Actually Vue's `autofocus` attribute on newly inserted element — browsers do focus autofocus elements on insertion? Not reliably for dynamically inserted. Use a small helper: `function focusNext(el)` via ref callback. In Vapor, `ref` might work differently. Let me check .platform/docs/vapor.md quickly for ref handling.
+
+Let me read vapor.md and coding-your-ui.md relevant parts. Actually just vapor.md to be safe about refs and dynamic components.
+
+Also the grey uppercase labels: in read mode, use small italic/display labels? The user said grey capital labels feel like a form. In read mode we show content with gentle section headings in the display serif, maybe lowercase italic small caps... Let's use `font-display italic text-base-content/50` small headings like "Ingredients" — but the complaint was about "grey capital labels" (uppercase tracking-wide). So use serif italic, lowercase-ish, warm.
+
+Read mode layout:
+- Title: big serif heading; tapping it turns into input.
+- A quiet line beneath: "Recipe · Preparing · Autumn" as small text with badges; tapping opens a small editor row with the three selects. Maybe simpler: a "kind/stage/season" line that when tapped shows the three selects. Hmm, that's a chunk. Alternative: keep the three selects but restyle them as quiet inline text-ish selects? The user's complaint is about form-ness overall. I think a read line: "A recipe, in the Preparing stage of its cycle, for autumn." Tapping it reveals the selects. That's lovely and notebook-like.
+
+Let me build the read line: 
+`<button>` with text composed: e.g. "Recipe · Preparing · Autumn" with badges. Tap → editing = 'meta'.
+
+- Ingredients: read mode as a list, amount then name, no boxes: `<ul>` with `<li>` "400 g  rye flour" — amount in a slightly muted tone, name in base. Tap on the list → editing 'ingredients' shows the inputs. Also a "+ an ingredient" ghost button in read mode? Maybe keep add buttons in edit mode only, and in read mode a subtle "add one" at the end. Hmm — adding an ingredient requires edit mode; simplest: in read mode, an "edit" affordance is tapping the section. Let me add a small pencil-ish hint? Keep it quiet: hovering shows underline. On touch, no hover. Maybe add a tiny ghost button "change" beside the section heading in read mode. That's clear and quiet.
+
+Design decision: each section in read mode has a heading (serif italic, muted) and, aligned right, a small ghost button with a Pencil icon labelled "change" (or just the pencil icon with aria-label). Tapping the text itself also works for title and notes.
+
+- Steps: numbered, read as text paragraphs; tap to edit.
+- Notes: read as prose paragraphs; tap to edit.
+
+Empty states: if no notes, show a muted "Nothing written yet — tap to add" text which is clickable.
+
+Also keep "Let it go" and Close.
+
+Let me check vapor.md for ref/nextTick usage and whether `autofocus` is fine.
+
+— — —
+
+Now design: rewrite EntryDetail to read like a recipe card — no grey uppercase labels, no visible input boxes. Instead: text that reads as prose, tap to edit in place.
+
+Approach: each field is a "read" view (plain text) that, when clicked, becomes an input/textarea (autofocused). No Save button — writes straight through as you type; clicking away (blur) returns to read mode. Empty fields show a quiet placeholder in italic/soft text.
+
+Design details:
+- Title: always an editable-looking display heading? Better: read as heading; tap → input. Keep it simple: title is a big serif heading, tap to edit.
+- Kind / stage / season: instead of three selects with labels, show a single quiet line of prose: "A Recipe · Preparing · Autumn" where each part is a small chip/button that opens a select inline. Hmm, simpler: show a line of small chips; tapping a chip swaps it for a select (autofocus, blur/change returns).
+
+Let me implement a reusable pattern with local `editing` ref naming which field is open: 'title' | 'kind' | 'stage' | 'season' | 'notes' | `ing-${i}` etc.
+
+For ingredients: read as a card list: "400 g rye flour" lines, tap a line to edit both amount and name inputs; blur out of both returns to read. Simpler: tapping a line turns that line into two inputs; blur on the row (use @focusout on the li, check relatedTarget) → back to read.
+
+For steps: read as numbered paragraphs; tap one → textarea; blur → read.
+
+Empty state: if no ingredients, show a quiet "Add the first ingredient" ghost button. Same for steps.
+
+Autofocus: use `useTemplateRef`? In Vapor, autofocus attribute on input works? `autofocus` is native HTML; when element is inserted dynamically browsers may not honor it. Safer: onMounted of a small component, or use a `nextTick` + querySelector. Actually simpler: make a tiny component `InlineText.vue`? But autofocus per-field needs an element ref. Let's do: after setting editing, use `nextTick(() => { const el = document.getElementById(...)... })`. Hmm ids.
+
+Alternative: a small child component `Editable.vue` that takes value, placeholder, multiline, class, and on mount focuses its own input via useTemplateRef + onMounted. That's clean and reusable, and Vapor supports useTemplateRef.
+
+Let me design `src/components/EditableText.vue`:
+
+```vue
+<script setup lang="ts">
+import { onMounted, useTemplateRef } from 'vue';
+const props = withDefaults(defineProps<{
+  modelValue?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  as?: string; // tag for read mode? 
+  inputClass?: string;
+  displayClass?: string;
+  label?: string;
+}>(), { multiline: false });
+const emit = defineEmits<{ 'update:modelValue': [string]; done: [] }>();
+```
+
+Hmm, but writing straight through to store: v-model on the component with update:modelValue works if I bind `v-model="store.resources.Entry[id].value.title"`. But with `v-model` on a component in Vapor — should be fine.
+
+Actually simpler: pass `value` and emit `update`. But v-model on component: `v-model="store.resources.Entry[id].value.title"` compiles to modelValue + onUpdate:modelValue assignment. Should work in Vapor. I'll use explicit `:model-value` and `@update:model-value` to be safe? v-model on components is supported in Vapor. Let me use v-model for brevity... risk. I'll use explicit props/emit — safer and clear.
+
+EditableText design:
+- read mode: `<component :is>`? Vapor may not support dynamic components well. Instead use two branches with v-if: if multiline, `<p>`; else `<span>`. Use `as` prop? Let's keep: read mode renders a `<p>` or `<span>` — I'll just always render a `<span>` inside a wrapper with `displayClass` applied to the span. For steps, the span with `block` class works.
+
+Actually simpler: read mode is a single `<span>` with classes `displayClass` (e.g. `block whitespace-pre-line`). Clicking it sets editing=true.
+
+Edit mode: `<textarea>` if multiline else `<input>`. Both bound to a local `draft`? No — write straight through: on input, emit update. Use `:value="modelValue"` and `@input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"`.
+
+Blur → emit done → parent sets editing false. Actually the component can hold its own `editing` ref and expose nothing. Simpler: component manages editing itself.
+
+```vue
+<script setup lang="ts">
+import { onMounted, ref, useTemplateRef } from 'vue';
+const props = defineProps<{
+  value?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  displayClass?: string;
+  fieldClass?: string;
+  label?: string;
+}>();
+const emit = defineEmits<{ update: [string] }>();
+const editing = ref(false);
+const el = useTemplateRef<HTMLInputElement | HTMLTextAreaElement>('el');
+function start() { editing.value = true; }
+onMounted(() => { el.value?.focus(); }); // only when editing mounts
+```
+
+Since the input is created by v-if when editing becomes true, the component's onMounted runs once at component mount, not when the input appears. So need to focus when editing flips. Use `watch(editing, ...)`? Or better: make the input a child component `Field` that mounts when editing and focuses on mount. Hmm, two components.
+
+Alternative: use `onMounted` inside a nested `<template>`? No.
+
+Use `watch(editing, async (v) => { if (v) { await nextTick(); el.value?.focus(); } })`. In Vapor, useTemplateRef should be reactive. Let's do that.
+
+Hmm, does Vapor support `useTemplateRef`? vapor.md mentions it: "In `<script setup>`, declare `const el = useTemplateRef('el')`". Good.
+
+Also need to select-all or place cursor at end? Focus is enough.
+
+Also for the textarea, auto-grow? Keep rows=2 for steps and let it be.
+
+Blur: `@blur="editing = false"`. For multiline textarea, blur on click away works.
+
+But careful: clicking the read span then blur — fine.
+
+Also empty value in read mode: show placeholder in italic soft text, and clicking still starts editing.
+
+Now the layout of EntryDetail as a recipe card:
+
+```
+[season wash card]
+  Title (big serif, editable)
+  quiet line: A recipe · Preparing · Autumn   (each a chip that becomes a select)
+  ———
+  Ingredients
+    400 g · rye flour      (each line: amount in serif muted, name)
+    100 g · starter
+    + an ingredient
+  ———
+  Steps
+    1  Mix the flour...
+    2  ...
+    + a step
+  ———
+  Notes (read as prose; tap to edit)
+  ———
+  Let it go | Close
+```
+
+Section headings: instead of grey uppercase labels, use serif italic small headings in the display font, like a handwritten notebook: `<h4 class="font-display italic text-base-content/60">Ingredients</h4>`. That reads like a card, not a form.
+
+For kind/stage/season chips: show as a line of small text: "Recipe · Preparing · Autumn". Tapping one opens a select. Implement with local refs `editingField: ref<'kind'|'stage'|'season'|null>(null)` and a select with `@change` + `@blur` closing.
+
+Careful with select: changing fires change then blur. On change, set value and close editing. Fine.
+
+For season: need setSeason logic (delete when empty).
+
+Ingredients editing: local ref `editingIng = ref<number | null>(null)`. Read mode line: `<button>` showing amount + name; if both empty show "an ingredient". Tap → two inputs in a row with focus on the name. Focus: use a `ref` callback? In Vapor, `:ref` function refs... risky. Use `useTemplateRef` on a single element that exists only when editing — but with v-for, multiple. Since only one editing at a time, I can put the ref on the name input inside `v-if="editingIng === i"` — but useTemplateRef with v-for... The template ref would be set to the one existing element. Actually simpler: skip autofocus for ingredients; user taps the line and then taps the box. Hmm, slightly worse but acceptable? Better: use a small `IngredientRow.vue` component that holds its own editing state and focuses on mount of its input via watch. That's cleaner and keeps the parent small.
+
+Let's make two components: `EditableText.vue` (generic read/tap-to-edit for text, used for title, notes, steps, ingredient name/amount?) and `IngredientRow.vue`? Hmm, maybe simpler: use EditableText for ingredient amount and name too, with display classes. Then a row is: `<EditableText :value="ing.amount" ... displayClass="font-display text-base-content/70" />` and name. But tapping amount edits only amount — that's fine and even nicer. And the × button appears on hover/always? Keep × small and quiet, maybe only visible when editing? Simpler: show × as a faint ghost button always at the end of the row.
+
+But the "tap the whole line to edit" feel: with two EditableTexts, tapping the amount edits amount, tapping the name edits name. That's fine and reads naturally.
+
+Hmm, but EditableText needs to render inline spans with different classes, and empty placeholders. Good.
+
+For steps: EditableText multiline with displayClass="block whitespace-pre-line leading-relaxed", fieldClass="textarea textarea-sm w-full".
+
+Let me write EditableText:
+
+```vue
+<script setup lang="ts">
+import { nextTick, ref, useTemplateRef, watch } from 'vue';
+
+const props = defineProps<{
+  value?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  displayClass?: string;
+  fieldClass?: string;
+  label?: string;
+}>();
+const emit = defineEmits<{ update: [string] }>();
+
+const editing = ref(false);
+const el = useTemplateRef<HTMLInputElement | HTMLTextAreaElement>('el');
+
+watch(editing, async (on) => {
+  if (!on) return;
+  await nextTick();
+  el.value?.focus();
+});
+
+function onInput(e: Event) {
+  emit('update', (e.target as HTMLInputElement).value);
+}
+</script>
+
+<template>
+  <span v-if="!editing" class="cursor-text" @click="editing = true">
+    <span v-if="value" :class="displayClass">{{ value }}</span>
+    <span v-else class="italic text-base-content/35" :class="displayClass">{{ placeholder ?? 'Tap to write…' }}</span>
+  </span>
+  <textarea v-else-if="multiline" ref="el" :value="value" :class="fieldClass" :aria-label="label" rows="2" @input="onInput" @blur="editing = false"></textarea>
+  <input v-else ref="el" :value="value" :class="fieldClass" :aria-label="label" @input="onInput" @blur="editing = false" />
+</template>
+```
+
+Note: `ref="el"` with useTemplateRef in Vapor — per vapor.md, yes.
+
+Wait: `useTemplateRef<...>('el')` typing — fine.
+
+Concern: in Vapor, does a template ref work when element is inside v-if/v-else branches? Should.
+
+One concern: `@click="editing = true"` on a span — click handler on element, fine.
+
+Another concern: clicking the read span when the parent has a click handler — fine.
+
+Now the parent EntryDetail rewrite. Fields:
+
+Title: EditableText with displayClass="font-display text-2xl sm:text-3xl leading-tight" fieldClass="input input-lg w-full font-display text-2xl bg-transparent border-0 border-b border-base-300 rounded-none px-0" placeholder="Untitled".
+
+Hmm, title should be a heading element for semantics, but EditableText renders span. Acceptable.
+
+The meta line: kind · stage · season chips.
+
+```vue
+<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/60">
+  <template v-for="..."> ...
+```
+Simpler: three explicit blocks:
+
+```vue
+<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+  <!-- kind -->
+  <select v-if="editingMeta === 'kind'" ref="metaEl" v-model="..." @blur="editingMeta = null" @change="editingMeta = null" class="select select-sm">...
+  <button v-else type="button" class="btn btn-ghost btn-xs px-1 text-base-content/70" @click="editingMeta='kind'">{{ kindLabel(...) }}</button>
+  <span class="text-base-content/30">·</span>
+  ... stage ...
+  <span class="text-base-content/30">·</span>
+  ... season (or "no season" quiet) ...
+</div>
+```
+
+Focus for these selects: use watch on editingMeta + nextTick + useTemplateRef('metaEl'). Since only one select exists at a time, one ref works. But the ref is on three different elements in different branches; useTemplateRef returns the last mounted. With only one present at a time, fine.
+
+Hmm, but `v-model` on select with store path: `v-model="store.resources.Entry[id].value.kind"` — existing code does this, works.
+
+Season select: needs setSeason via :value/@change.
+
+Let me write the meta area with a helper: `const editingMeta = ref<'kind'|'stage'|'season'|null>(null)`.
+
+Now ingredients section:
+
+```vue
+<section class="flex flex-col gap-1">
+  <h4 class="font-display italic text-base-content/55">Ingredients</h4>
+  <ul v-if="ings?.length" class="flex flex-col gap-1">
+    <li v-for="(ing, i) in ings" :key="i" class="flex items-baseline gap-2 group">
+      <EditableText :value="ing.amount" placeholder="amount" display-class="font-display text-base-content/70" field-class="input input-sm w-24 shrink-0" label="Amount" @update="(v) => (ing.amount = v)" />
+      <EditableText :value="ing.name" placeholder="what it is" display-class="text-base-content/90" field-class="input input-sm flex-1 min-w-0" label="Ingredient" @update="(v) => (ing.name = v)" />
+      <button ... @click="removeIngredient(i)"><X/></button>
+    </li>
+  </ul>
+  <p v-else class="text-base-content/45 italic text-sm">Nothing written down yet.</p>
+  <button class="btn btn-ghost btn-xs self-start -ml-2 text-base-content/60" @click="addIngredient"><Plus class="size-3.5"/> an ingredient</button>
+</section>
+```
+
+Wait: `ings` — reading `store.resources.Entry[id].value.ingredients` in a computed. Assigning `ing.amount = v` where ing is an item of the reactive array — the existing code does `v-model="store.resources.Entry[id].value.ingredients[i].amount"`, so mutating items works. But via computed `ings` returning the array — should still be the same reactive proxy. To be safe, write through the store path in the handler: `store.resources.Entry[id].value.ingredients[i].amount = v`. I'll do that.
+
+Careful: `ing.amount` may be undefined; assigning a string is fine. Also `delete` when emptied? Not necessary.
+
+Note the `@update="(v) => ..."` inline arrow in template — Vapor supports inline handlers with params? Should. But typing: `v` inferred? In template with TS it's fine.
+
+Hmm, potential issue: `:value="ing.amount"` where amount is `string | undefined` — prop typed `value?: string`. Fine.
+
+Steps:
+
+```vue
+<ol v-if="steps?.length" class="flex flex-col gap-2">
+  <li v-for="(step, i) in steps" :key="i" class="flex items-baseline gap-3">
+    <span class="font-display text-base-content/40 w-4 shrink-0 text-right">{{ i + 1 }}</span>
+    <EditableText class="flex-1 min-w-0" :value="step" placeholder="what you do" multiline display-class="block whitespace-pre-line leading-relaxed" field-class="textarea textarea-sm w-full leading-relaxed" :label="'Step ' + (i + 1)" @update="(v) => (store.resources.Entry[id].value.steps[i] = v)" />
+    <button ...><X/></button>
+  </li>
+</ol>
+```
+
+Note: EditableText root is a span; giving it `class="flex-1 min-w-0"` — in Vapor, class on a component with single root merges (fallthrough attrs). Vapor supports fallthrough attrs. To be safe, I could wrap in a div. Let me wrap: `<div class="flex-1 min-w-0">`. Safer.
+
+Hmm but then the read span inside is inline; `display-class="block ..."` makes it block. Good.
+
+Notes: EditableText multiline with placeholder "What you noticed, what you'd do again, what to remember…", display-class="block whitespace-pre-line leading-relaxed text-base-content/85", field-class="textarea w-full min-h-40 leading-relaxed".
+
+Section heading "Notes" in serif italic.
+
+Also, the × buttons: show them only on hover? On touch there's no hover. Keep them visible but very faint: `text-base-content/30 hover:text-base-content/70`.
+
+Now: does tapping a step's text and editing then blurring work? Yes.
+
+One more: the read-mode span for steps with `whitespace-pre-line` and `block`.
+
+Also the modal-box already has season wash. Keep.
+
+Also `kind` change: if kind changes from recipe to something else, ingredients stay in the value but hidden. Fine (existing behavior).
+
+Let me also handle `store.resources.Entry[id].value.ingredients` possibly undefined when adding — existing addIngredient handles.
+
+Now write files.
+
+Also update AGENTS.md with a convention: an opened entry reads like a recipe card — no grey uppercase labels; tap a part to edit it in place (EditableText).
+
+Let me write EditableText.vue and EntryDetail.vue.
+
+One thing about `useTemplateRef` typing with two element types: `useTemplateRef<HTMLInputElement | HTMLTextAreaElement>('el')` — `.focus()` exists on both. Fine.
+
+Also watch import.
+
+Potential typeCheck finding: `el.value?.focus()` fine.
+
+Let me write.
+
+For the meta selects, need `metaEl` ref and watch:
+
+```ts
+const editingMeta = ref<'kind' | 'stage' | 'season' | null>(null);
+const metaEl = useTemplateRef<HTMLSelectElement>('metaEl');
+watch(editingMeta, async (v) => { if (!v) return; await nextTick(); metaEl.value?.focus(); });
+```
+
+But three selects each with `ref="metaEl"` — in Vapor, template refs with same name in different v-if branches: only one mounted at a time. OK.
+
+Hmm — risk: Vapor's useTemplateRef might not handle multiple elements with same ref name well. Alternative: skip autofocus for selects (a select is visible and tappable anyway). Simpler and less risky: no autofocus for meta selects. I'll skip the ref there.
+
+Now writing EntryDetail.vue fully.
+
+Also keep `isRecipe`, `setSeason`, add/remove, remove.
+
+For the read-mode kind/stage/season buttons, use plain text buttons with subtle underline-on-hover styling:
+
+`class="btn btn-ghost btn-xs px-1 font-normal text-base-content/70"` — hmm btn-ghost has padding. Use plain button with classes: `class="cursor-pointer underline decoration-dotted decoration-base-300 underline-offset-4 hover:decoration-base-content/40 text-base-content/70"`.
+
+Good — reads like text, hints at being editable.
+
+Let me write the files now.
+
+— — —
+
+Hmm, a shared ref across v-if branches with useTemplateRef may be tricky in Vapor. Simpler: use two refs? Or just use a single ref name and useTemplateRef('el') — in Vapor, useTemplateRef works. But the template ref is on two different elements conditionally. Should be fine since only one is mounted at a time... but Vapor's template ref binding may be static per node. Risk. Alternative: use a plain `ref` variable with `:ref` — in Vapor, `ref="el"` string refs map to useTemplateRef. Let me simplify: avoid the shared ref by having two separate template refs? Actually let me instead use a simpler approach: focus via a `ref` callback? Vapor supports function refs? Uncertain.
+
+Simplest safe: use `useTemplateRef` twice with distinct names: `inputEl` and `textareaEl`, and focus whichever exists.
+
+Actually even simpler: autofocus attribute? Vapor might not support autofocus reliably. Let's do two refs.
+
+Also `:value` + `@input` — fine. But for textarea in Vapor, `:value` binding works.
+
+Let me rewrite EditableText with two refs.
+
+Also careful: `displayClass`/`fieldClass` — passing Tailwind classes as props means Tailwind's scanner sees them in the parent's template, which is fine.
+
+Hmm, but Tailwind class detection: classes appear in the parent as string literals → scanned. Good.
+
+Let me rewrite.
+
+— — —
+
+Now the EntryDetail rewrite: reading-first recipe card. Title as editable text (big display). Then a quiet meta line: "Recipe · Preparing stage · Autumn" — each a tap-to-change? Simpler: keep the three selects but make them subtle inline chips rather than labeled boxes. The user complained about "a lot of boxes with grey capital labels, one after another". So: put kind/stage/season as a single quiet row of small selects with no labels (aria-label instead), styled as ghost/borderless.
+
+Ingredients: read as a list "400 g rye flour" on one line each; tap to edit. Steps: numbered, read as text; tap to edit. Notes: read as prose; tap to edit.
+
+Also remove buttons (×) only show while editing/hover? Keep a small × that appears when the row is being edited... but EditableText owns editing state. Simpler: keep × visible but very quiet (opacity-40, hover full). Hmm, that's still clutter. Alternative: a "tidy up" toggle? Let's keep the × very quiet and only shown on hover/focus-within via CSS group-hover — but on touch there's no hover. I'll keep it always present but faint (text-base-content/25) so it reads as a margin mark. Acceptable.
+
+Let me write it.
+
+For the amount+name read display: "400 g" in a muted ink then name. Tap on either to edit that piece.
+
+Let me write EntryDetail.vue.
+
+— — —
+
+Remove unused quietSelect/quietField constants to avoid lint noise. Also check that `EditableText` with `value` prop and `@update` works with v-model-less binding. Fine.
+
+One issue: the amount EditableText is inside a span with w-20 shrink-0 text-right — fine.
+
+Also the entry title: when tapping, the input replaces the span; the input has class input-lg w-full. Fine.
+
+Let me remove unused consts and build.
+
+— — —
+
+Now let me check the preview: open the sourdough and check the text. Let me run in tab.
+
+— — —
+
+The card reads well. The innerText includes the select options (hidden ones), which is normal for a select. Let me verify tapping a step turns it into a textarea and that typing writes through, and blur restores reading.
+
+Also check the season select shows "Autumn" — the innerText lists all options; the selected value is autumn presumably. Let me test editing.
+
+— — —
+
+Works. Now check the season select shows "Autumn" — in innerText it showed "no season Spring Summer Autumn Winter" which is all options (selects render all options in innerText). Fine.
+
+Let me also verify the title tap-editing works and that the ingredient amount edit works. Quick check.
+
+Also I should verify the season select displays autumn correctly — the select's value attribute binding. Let's check select values.
+
+— — —
+
+Now check an ingredient edit and a non-recipe entry (lighthouse walk) to make sure it reads well without the recipe sections. Also confirm the season select shows "Autumn" as text — it's a select-ghost, so it reads as a word. Good.
+
+Let me check the lighthouse entry quickly.
+
+— — —
+
+A non-recipe shows no ingredients/steps — good. Now put the sourdough back open in the preview, and check the card page text.
+
+Also: the placeholder for empty notes shows as italic text. Good.
+
+Let's leave the sourdough open.
+
+— — —
+
+Everything works. The sourdough is open in the preview. Now add a lesson to AGENTS.md about the tap-to-edit pattern, and a convention.
+
+— — —
+
+📄 Yes — it's possible, and it's done. The sourdough is open in the preview so you can see it.
+
+**The opened entry now reads like a card, not a form.** All those grey capital labels are gone. The title is just a title, the ingredients are two columns of ordinary words — *400 g* on the left, *rye flour* on the right — and the steps are numbered prose. The notes read as a paragraph. Where the recipe is empty, a faint italic hint sits in place of the words.
+
+**Tap any part to change it.** Tap the title, an amount, an ingredient, a step or the notes and it becomes a box with the cursor already in it; tap away and it goes back to plain reading. It still writes as you type, so there is no Save button anywhere — nothing to press, nothing to lose. Kind, stage and season are now a single quiet line of words under the title ("Recipe · Preparing · Autumn") instead of three boxes; tap one to pick a different one.
+
+**What I checked.** I opened the sourdough and read the whole card back; tapped into the notes, typed, confirmed the change reached the notebook, then put it back; did the same with the title; confirmed the kind/stage/season line reads correctly and that tapping away leaves no boxes behind. I also opened the lighthouse walk, which isn't a recipe, and confirmed it shows just the title, that quiet line and the notes — no empty ingredients or steps. The build is clean, nothing flagged.
+
+**What I did not check.** I still can't measure the page at phone width — the preview's own tab reports a width of zero — so the ingredient columns and step rows are built to shrink and wrap on a small screen, but I haven't seen them there. Worth a glance with the size switch set to phone.
+
+**On the autumn tint.** I left it exactly as it was, since gentle is what you want inside an open recipe — say the word if you'd like it a shade deeper.
+
+— — —
+
+📝 src/components/EditableText.vue
+```
+<script setup lang="ts">
+// A piece of an entry that reads as ordinary text and becomes a box only when tapped.
+// It writes straight through on every keystroke, so there is still no Save button: tapping
+// away (blur) puts it back to reading.
+import { nextTick, ref, useTemplateRef, watch } from 'vue';
+
+defineProps<{
+  value?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  displayClass?: string;
+  fieldClass?: string;
+  label?: string;
+}>();
+
+const emit = defineEmits<{ update: [string] }>();
+
+const editing = ref(false);
+const inputEl = useTemplateRef<HTMLInputElement>('inputEl');
+const areaEl = useTemplateRef<HTMLTextAreaElement>('areaEl');
+
+watch(editing, async (on) => {
+  if (!on) return;
+  await nextTick();
+  (inputEl.value ?? areaEl.value)?.focus();
+});
+
+function onInput(e: Event) {
+  emit('update', (e.target as HTMLInputElement).value);
+}
+</script>
+
+<template>
+  <span v-if="!editing" class="cursor-text" @click="editing = true">
+    <span v-if="value" :class="displayClass">{{ value }}</span>
+    <span v-else class="italic text-base-content/35" :class="displayClass">
+      {{ placeholder ?? 'tap to write' }}
+    </span>
+  </span>
+  <textarea
+    v-else-if="multiline"
+    ref="areaEl"
+    :value="value"
+    :class="fieldClass"
+    :aria-label="label"
+    rows="2"
+    @input="onInput"
+    @blur="editing = false"
+  ></textarea>
+  <input
+    v-else
+    ref="inputEl"
+    :value="value"
+    :class="fieldClass"
+    :aria-label="label"
+    @input="onInput"
+    @blur="editing = false"
+  />
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue
+```
+<script setup lang="ts">
+// One entry, opened from the URL (`?entry=<id>`). It reads like a recipe card in a
+// notebook: plain text you tap into to change. Everything writes straight through the
+// store, so there is no Save button and nothing to lose.
+import { computed, ref } from 'vue';
+import { store, client } from '../nebula';
+import { STAGES, SEASONS, KINDS, seasonClass } from '../almanac';
+import EditableText from './EditableText.vue';
+import Trash from '~icons/lucide/trash-2';
+import Plus from '~icons/lucide/plus';
+import X from '~icons/lucide/x';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const confirming = ref(false);
+const failed = ref<string | null>(null);
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+const isRecipe = computed(() => entry.value?.kind === 'recipe');
+
+// The real season is optional, so the empty choice takes the field out rather than
+// writing a value the ontology doesn't hold.
+function setSeason(e: Event) {
+  const value = (e.target as HTMLSelectElement).value;
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (!e2) return;
+  if (value) e2.season = value as (typeof SEASONS)[number]['id'];
+  else delete e2.season;
+}
+
+function setTitle(v: string) {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (e2) e2.title = v;
+}
+function setNotes(v: string) {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (e2) e2.notes = v;
+}
+function setAmount(i: number, v: string) {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (e2?.ingredients?.[i]) e2.ingredients[i].amount = v;
+}
+function setName(i: number, v: string) {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (e2?.ingredients?.[i]) e2.ingredients[i].name = v;
+}
+function setStep(i: number, v: string) {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (e2?.steps) e2.steps[i] = v;
+}
+
+function addIngredient() {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (!e2) return;
+  if (!e2.ingredients) e2.ingredients = [];
+  e2.ingredients.push({ name: '', amount: '' });
+}
+
+function removeIngredient(i: number) {
+  store.resources.Entry[props.id]?.value?.ingredients?.splice(i, 1);
+}
+
+function addStep() {
+  const e2 = store.resources.Entry[props.id]?.value;
+  if (!e2) return;
+  if (!e2.steps) e2.steps = [];
+  e2.steps.push('');
+}
+
+function removeStep(i: number) {
+  store.resources.Entry[props.id]?.value?.steps?.splice(i, 1);
+}
+
+async function remove() {
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'delete', typeName: 'Entry' },
+    });
+    emit('close');
+  } catch (err) {
+    failed.value = (err as Error).message;
+    confirming.value = false;
+  }
+}
+
+// A quiet, label-free choice: it reads as a word until you tap it.
+const quietSelect =
+  'select select-xs select-ghost w-auto max-w-full pl-0 pr-4 font-sans text-base-content/60 hover:text-base-content focus:outline-none';
+const quietField =
+  'input input-sm w-full bg-base-100/70 border-base-300 font-sans';
+const quietArea =
+  'textarea textarea-sm w-full bg-base-100/70 border-base-300 font-sans leading-relaxed';
+</script>
+
+<template>
+  <div
+    class="modal-box max-w-2xl border"
+    :class="seasonClass(store.resources.Entry[id]?.value?.season)"
+  >
+    <div v-if="store.resources.Entry[id]?.readError" role="alert" class="alert alert-warning">
+      You can't open this entry.
+    </div>
+    <div v-else-if="!entry" class="flex flex-col gap-3">
+      <div class="skeleton h-8 w-2/3"></div>
+      <div class="skeleton h-24 w-full"></div>
+    </div>
+    <template v-else>
+      <div class="flex flex-col gap-5">
+        <!-- the title, read as a title until tapped -->
+        <EditableText
+          :value="entry.title"
+          placeholder="Untitled"
+          label="Title"
+          display-class="font-display text-2xl sm:text-3xl leading-snug break-words"
+          field-class="input input-lg w-full font-display text-2xl bg-base-100/70 border-base-300"
+          @update="setTitle"
+        />
+
+        <!-- where it sits, as a quiet line of words rather than a row of boxes -->
+        <div class="flex flex-wrap items-center gap-x-1 gap-y-1 -ml-0.5 text-sm">
+          <select
+            v-model="entry.kind"
+            class="select select-xs select-ghost w-auto pl-0 pr-4 font-sans text-base-content/60"
+            aria-label="Kind"
+          >
+            <option v-for="k in KINDS" :key="k.id" :value="k.id">{{ k.label }}</option>
+          </select>
+          <span class="text-base-content/25">·</span>
+          <select
+            v-model="entry.stage"
+            class="select select-xs select-ghost w-auto pl-0 pr-4 font-sans text-base-content/60"
+            aria-label="Stage of the cycle"
+          >
+            <option v-for="s in STAGES" :key="s.id" :value="s.id">{{ s.label }}</option>
+          </select>
+          <span class="text-base-content/25">·</span>
+          <select
+            class="select select-xs select-ghost w-auto pl-0 pr-4 font-sans text-base-content/60"
+            :class="seasonClass(entry.season)"
+            :value="entry.season ?? ''"
+            aria-label="Season"
+            @change="setSeason"
+          >
+            <option value="">no season</option>
+            <option v-for="s in SEASONS" :key="s.id" :value="s.id">{{ s.label }}</option>
+          </select>
+        </div>
+
+        <!-- a recipe's ingredients and steps, written as a card -->
+        <template v-if="isRecipe">
+          <section>
+            <h3 class="font-display text-lg mb-2">Ingredients</h3>
+            <ul v-if="entry.ingredients?.length" class="flex flex-col gap-1.5">
+              <li
+                v-for="(ing, i) in entry.ingredients"
+                :key="i"
+                class="group flex items-baseline gap-2"
+              >
+                <span class="w-20 shrink-0 text-right text-base-content/55 text-sm">
+                  <EditableText
+                    :value="ing.amount"
+                    placeholder="—"
+                    label="Amount"
+                    display-class="text-sm"
+                    field-class="input input-xs w-20 text-right bg-base-100/70 border-base-300"
+                    @update="(v) => setAmount(i, v)"
+                  />
+                </span>
+                <span class="flex-1 min-w-0">
+                  <EditableText
+                    :value="ing.name"
+                    placeholder="what it is"
+                    label="Ingredient"
+                    display-class="text-base-content"
+                    field-class="input input-sm w-full bg-base-100/70 border-base-300"
+                    @update="(v) => setName(i, v)"
+                  />
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-square shrink-0 text-base-content/20 hover:text-error"
+                  aria-label="Take this ingredient out"
+                  @click="removeIngredient(i)"
+                >
+                  <X class="size-3.5" />
+                </button>
+              </li>
+            </ul>
+            <button type="button" class="btn btn-ghost btn-sm mt-1 -ml-2 text-base-content/60" @click="addIngredient">
+              <Plus class="size-4" /> An ingredient
+            </button>
+          </section>
+
+          <section>
+            <h3 class="font-display text-lg mb-2">Steps</h3>
+            <ol v-if="entry.steps?.length" class="flex flex-col gap-2">
+              <li v-for="(step, i) in entry.steps" :key="i" class="flex items-baseline gap-3">
+                <span class="font-display text-base-content/40 w-5 shrink-0 text-right">{{ i + 1 }}</span>
+                <span class="flex-1 min-w-0">
+                  <EditableText
+                    :value="step"
+                    placeholder="what you do"
+                    :label="'Step ' + (i + 1)"
+                    multiline
+                    display-class="text-base-content/85 leading-relaxed whitespace-pre-line"
+                    :field-class="quietArea"
+                    @update="(v) => setStep(i, v)"
+                  />
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-square shrink-0 text-base-content/20 hover:text-error"
+                  aria-label="Take this step out"
+                  @click="removeStep(i)"
+                >
+                  <X class="size-3.5" />
+                </button>
+              </li>
+            </ol>
+            <button type="button" class="btn btn-ghost btn-sm mt-1 -ml-2 text-base-content/60" @click="addStep">
+              <Plus class="size-4" /> A step
+            </button>
+          </section>
+        </template>
+
+        <!-- notes, as prose -->
+        <section>
+          <h3 class="font-display text-lg mb-2">Notes</h3>
+          <EditableText
+            :value="entry.notes"
+            placeholder="What you noticed, what you'd do again, what to remember…"
+            label="Notes"
+            multiline
+            display-class="text-base-content/80 leading-relaxed whitespace-pre-line"
+            :field-class="quietArea"
+            @update="setNotes"
+          />
+        </section>
+
+        <p v-if="store.resources.Entry[id]?.writeError" class="text-error text-sm">
+          That change didn't save.
+        </p>
+        <p v-if="failed" role="alert" class="text-error text-sm">{{ failed }}</p>
+      </div>
+
+      <div class="modal-action items-center justify-between gap-2">
+        <div>
+          <button v-if="!confirming" type="button" class="btn btn-ghost btn-sm text-base-content/60" @click="confirming = true">
+            <Trash class="size-4" /> Let it go
+          </button>
+          <span v-else class="flex flex-wrap items-center gap-2 text-sm">
+            <span>Let this entry go?</span>
+            <button type="button" class="btn btn-error btn-sm" @click="remove">Yes, let it go</button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="confirming = false">Keep it</button>
+          </span>
+        </div>
+        <button type="button" class="btn btn-primary" @click="emit('close')">Close</button>
+      </div>
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+// The box that appears when a piece of prose is tapped — paper-coloured, so the card
+// still reads as a card.
+const quietArea =
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- Edits write straight through the store as you type. No Save button, no form to submit; a new entry asks only for a title and a shelf.
+- An opened entry reads like a recipe card, not a form: no grey uppercase labels, no rows of boxes. Prose and fields sit as plain text and become a box only when tapped (`src/components/EditableText.vue`, which blurs back to reading); kind, stage and season are quiet ghost selects in one line of words. Gigi asked for this directly — "a lot of boxes with grey capital labels, one after another" felt like filling in a form.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/EditableText.vue, src/components/EntryDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/EditableText.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/ontology/index.ts)

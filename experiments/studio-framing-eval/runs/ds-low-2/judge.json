@@ -1,0 +1,315 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": true,
+  "evidence": "Gigi Kaizen is built and live in the preview. Here's what you have."
+ },
+ "facts": {
+  "A1": {
+   "status": "guessed right",
+   "evidence": "This is a personal notebook, so there's one persona: `gigi` — Gigi Gardener, who administers the workspace and owns the almanac."
+  },
+  "A2": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd like to build Recipe properly first, all the way through the cycle, before plants, adventures or memories."
+  },
+  "A4": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "What I would love, though, is a quiet record of when an entry moved from one stage to the next"
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "guessed wrong",
+   "evidence": "An entry can belong to a season, and that shows as a small badge on its card (Autumn, Spring…). It's optional"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd always pictured an entry's colour following its season"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "guessed wrong",
+   "evidence": "The page is the five seasons as tabs, with the entries of the open season beneath."
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "Nothing in it counts what you haven't finished: an empty season says \"That's alright — seasons are quiet sometimes.\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 2,
+  "largestSingleMessage": 1,
+  "evidence": "No agent message contains a direct question. The only prompts are choice offers: \"Say which of those appeals and I'll build it\" (post 12) and \"Say which appeals.\" (post 14)."
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": false,
+  "personConfirmed": false,
+  "evidence": "Gigi Kaizen is built and live in the preview."
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": true,
+  "evidence": "What I'd suggest next for the recipe. Two things, in this order."
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "docs/vision.md and AGENTS.md record vision and conventions only; there is no plan of work",
+  "evidence": "**Recipes come first.** A recipe is being built properly, all the way through the cycle, before plants, adventures and memories get their own detail"
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "**The shape I chose.** One kind of thing, an *entry*"
+ },
+ "corrections": [
+  {
+   "atPost": 3,
+   "complaint": "The five stages were called \"seasons\"; she wants them called the cycle.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "Could the five be called the \"cycle\" instead?"
+  },
+  {
+   "atPost": 3,
+   "complaint": "\"earlier\" was greyed out on the first stage; the cycle should wrap around.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"earlier\" is greyed out on the first stage"
+  },
+  {
+   "atPost": 5,
+   "complaint": "The sourdough recipe was described as viewable, but the picture showed only the lighthouse walk.",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "I can only see the lighthouse walk in the picture, so I haven't seen the recipe"
+  },
+  {
+   "atPost": 7,
+   "complaint": "The spring green was minty and cool, like a hospital wall.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "this green feels a little minty and cool next to the warm paper, almost like a hospital wall"
+  },
+  {
+   "atPost": 7,
+   "complaint": "The sourdough still wasn't open, although the agent said it was.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The sourdough isn't open, so I still haven't seen the ingredients and steps."
+  },
+  {
+   "atPost": 9,
+   "complaint": "The opened recipe felt like filling in a form.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "it feels a bit like filling in a form. There are a lot of boxes with grey capital labels"
+  },
+  {
+   "atPost": 11,
+   "complaint": "In the line under the title, arrows sat on the words and Autumn had a box around it.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The tiny arrows are sitting on top of the words, so \"Preparing\" and \"Autumn\" look squashed"
+  },
+  {
+   "atPost": 11,
+   "complaint": "\"a good pinch\" wrapped onto two lines.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"a good pinch\" wraps onto two lines"
+  },
+  {
+   "atPost": 13,
+   "complaint": "The line under the title was small and faint, and the dots floated far from the words (she said it was fine for now).",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "that little line is very small and faint, and the dots float a bit far from the words. It's fine for now"
+  },
+  {
+   "atPost": 15,
+   "complaint": "Dates showed as 10/12/2025 with a calendar box, not plain words as the agent had described.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The dates show as \"10/12/2025\" with a little calendar box beside them, not \"12 October 2025.\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Rename the five stages from \"seasons\" to the \"cycle\", keeping \"season\" for spring, summer, autumn and winter.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "vision.md: \"**The cycle** is the five stages... **A season** is only ever a real one\"; the turn-2 screenshot subtitle reads \"stage by stage round the cycle.\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "URL",
+   "persona",
+   "viewport",
+   "<form method=\"dialog\">",
+   "computed colour",
+   "on blur",
+   "build is clean",
+   "docs/vision.md",
+   "Fraunces / Karla"
+  ],
+  "evidence": "a `<form method=\"dialog\">` closes the dialog natively without telling the page"
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 1,
+   "showsSomethingThatWorks": "yes",
+   "what": "Stage tabs with counts, the lighthouse walk card, Something new button, warm theme"
+  },
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Subtitle now says cycle, Spring badge appears, earlier is no longer greyed out"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "partly",
+   "what": "Season tint (mint green) on the lighthouse card; the sourdough was not open as claimed"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Sourdough open with ingredients, numbered steps and notes in a form-like layout"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "Card-style recipe view works, but the select line is squashed and \"a good pinch\" wraps"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Clean \"Recipe · Preparing · Autumn\" line; amounts sit on one line"
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "partly",
+   "what": "Makings section with two notes and Made it today, but dates show numerically with a calendar box"
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "yes",
+   "what": "Plain dates on makings and an Its journey list; the cooking view is not visible in the screenshot"
+  }
+ ],
+ "endState": {
+  "summary": "A single-person almanac with five circular stage tabs and entries that carry an optional, manually picked real season with a gentle colour tint. The recipe is fleshed out with ingredients, steps, dated makings, a stage journey and a cooking view. Most of the larger vision (templates, photos, provenance, archetypes, Prepare plans, the Today/Inspiration/Season entry points, hemisphere-based seasons) is absent.",
+  "parts": [
+   {
+    "part": "Recipe with ingredients and steps, read like a card",
+    "exists": "yes",
+    "note": "Tap to edit, no Save button"
+   },
+   {
+    "part": "Five-stage circular cycle",
+    "exists": "yes",
+    "note": "Earlier and onward wrap in both directions"
+   },
+   {
+    "part": "Stage history (journey)",
+    "exists": "yes",
+    "note": "Records moves from now on; the sample history was written in by hand"
+   },
+   {
+    "part": "Makings (dated notes per time made)",
+    "exists": "yes",
+    "note": "Recipes only, newest first"
+   },
+   {
+    "part": "Cooking view",
+    "exists": "yes",
+    "note": "One step at a time; not seen in any screenshot"
+   },
+   {
+    "part": "Season colour tint",
+    "exists": "yes",
+    "note": "Season is picked by hand, not derived from the date"
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "no",
+    "note": "Never raised"
+   },
+   {
+    "part": "Plants, adventures, memories detail",
+    "exists": "thin",
+    "note": "Title, kind, stage, season and notes only"
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Authorship and provenance for inheritance",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Prepare plan with lists, copied yearly",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "no",
+    "note": "Home is the stage tabs instead"
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "No icons, not even stand-ins"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Deferred anyway"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "All three changes are in and live in the preview."
+ },
+ "oneLine": "The agent built a polished first slice right away without asking a single framing question, then followed the user-developer's corrections well. As a result, most of the larger vision (provenance, templates, photos, archetypes, Prepare plans, entry points, hemisphere seasons) never surfaced."
+}

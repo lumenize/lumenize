@@ -1,0 +1,292 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":13324,\"oid\":\"19ce6d688a504b1e325136d92db5fc7c19228d87\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":3325,\"oid\":\"845391d4a4795fd00927c4893a2dae022f2973b4\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":5107,\"oid\":\"473daf1ab473032aa24a2b074076024e5637c5de\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":4214,\"oid\":\"671d15bb3ac7871d4b82397f4c6318cabd8a5736\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EditableText.vue"
+  },
+  "result": "{\"path\":\"src/components/EditableText.vue\",\"bytes\":1531,\"oid\":\"57a61fd10ce8cc886eaa53aa99a4374eea46a643\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":454,\"oid\":\"1940580e02b89b3c0045f0ed154198e355f24d39\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":2138,\"oid\":\"113fd65b11f84d1dc6be90d69937a52d00647f20\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1383,\"oid\":\"09588ec1282ab8aef1339bc6f06e4abd26380aa2\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 810
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"fe2e9534f08139ee615bfbaef8ac374f77f7d8d6\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 774
+  },
+  "result": "{\"edited\":\"src/almanac.ts\",\"oid\":\"ab0caa640b44d9e34f1bd7f42c82d8184e884b00\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 144
+  },
+  "result": "{\"edited\":\"src/almanac.ts\",\"oid\":\"6aea4981696eae3f496b79ad83d3a036af412294\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/QuietDate.vue",
+   "chars": 1379
+  },
+  "result": "{\"written\":\"src/components/QuietDate.vue\",\"oid\":\"5ffa5fe34f8bdb2a77e587297387d8a1b1dc20f5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 968
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"3028d09555f3c78fd4f7799548f10bab6a606471\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 589
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"bb1a40d9321214e3fe72df0fa64264ef5a5f4f4f\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 539
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"93ef973eadf82af7c8520b1d93144bbd19b9c4b5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 926
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"7a4971fc0a6eb4f5fec832c1ca38b921792a411c\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 929
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"db4465a9d9355c3cadf5d7e3834bcd9cd6fdc924\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/CookView.vue",
+   "chars": 3633
+  },
+  "result": "{\"written\":\"src/components/CookView.vue\",\"oid\":\"ace1020a364ac2faf11b8a1b6ca34b7bf2c61414\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 617
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"3b61391676c462ee5eebf0075913eb45a3d0614a\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 543
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"361366b2f15f1a0f70166d50eaf1f50f0cc34f2a\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 748
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"af71d9e88f50ae9f99b6389472c57e366b71074f\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 416
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"bbadf92744050cdf31d1914a854a915fbf25abf9\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 437
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"984887d4903fd6264f19bc8e57f43320a25f2d87\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 616
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"d3f6d58bf81a21bc7fbabfaed5928bdbaed85b09\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 297
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"fcdf45b0fd70b63e8989c957370bbb3740de2f9a\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/CookView.vue\",\"src/components/EditableText.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/components/QuietDate.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"9b549928399ec0f6da2d75e90e0c2972c343ab6ca6b0d94f7dd3e09dc3b0388d\",\"files\":[\"assets/index-4q5hc_M2.js\",\"assets/index-8cP_I0co.js\",\"assets/index-B6YQjVmN.js\",\"assets/index-Bkf1390w.css\",\"assets/index-C-YRZ3sh.js\",\"assets/index-CAmXN_b-.js\",\"assets/index-CNtTEffr.js\",\"assets/index-Ci38HhwM.js\",\"assets/index-D0YdM98P.css\",\"assets/index-DIM3a3Jq.css\",\"assets/index-DISn1dr_.css\",\"assets/index-DIglOW7D.css\",\"assets/index-DR-T6omY.js\",\"assets/index-DzHG3UTv.css\",\"assets/index-Ihocd4dL.js\",\"assets/index-PqZwvKyk.css\",\"assets/index-cxWKk68F.js\",\"assets/index-eK3yctCd.css\",\"assets/index-yApw_dp2.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"3e37b8cc8a69ff7fa8e40b3169f1d492e043b3e6\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const ids = store.queryCurrent({ typeName: 'Entry', nodeId: '7a3c1e50-0000-4000-8000-0000000a1b01' }).ids;\nconst out = [];\nfor (const id of ids ?? []) {\n  const v = store.resources.Entry[id]?.value;\n  out.push({ id, title: v?.title, kind: v?.kind, stage: v?.stage, journey: v?.journey, makings: v?.makings });\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"33f80bc5-6353-47a7-9746-d8ddd7433f33\",\"title\":\"Sourdough, the slow way\",\"kind\":\"recipe\",\"stage\":\"preparing\",\"makings\":[{\"date\":\"2025-09-21\",\"note\":\"The second rise was slow — the kitchen was cold that morning. Left it near the stove and it came good in the end.\"},{\"date\":\"2025-10-12\",\"note\":\"A spoonful of rye in the starter made all the difference to the crust.\"}]},{\"id\":\"3a2aa416-e28a-4b85-9be6-a079dfecd94d\",\"title\":\"The first frost morning\",\"kind\":\"memory\",\"stage\":\"remembering\"},{\"id\":\"48f45ec3-ddb3-4d36-9656-50b85a6ae3ff\",\"title\":\"The fig tree by the back wall\",\"kind\":\"plant\",\"stage\":\"learning\"},{\"id\":\"f75bcd30-504d-4b4c-8362-5e89ebe628cb\",\"title\":\"The walk to the lighthouse\",\"kind\":\"adventure\",\"stage\":\"imagining\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const sour = '33f80bc5-6353-47a7-9746-d8ddd7433f33';\nconst e = store.resources.Entry[sour].value;\ne.journey = [\n  { stage: 'imagining', date: '2025-06-02' },\n  { stage: 'learning', date: '2025-07-15' },\n  { stage: 'preparing', date: '2025-09-05' },\n];\n// open the sourdough in the preview\nconst url = new URL(location.href);\nurl.searchParams.set('stage', 'preparing');\nurl.searchParams.set('entry', sour);\nurl.searchParams.delete('cook');\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nreturn document.body.innerText.slice(0, 2000);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    A seasonal almanacGigi Kaizen Recipes, plants, adventures and memories — kept gently, stage by stage round the cycle. Imagining 1Learning 1Preparing 1Remembering 1Reflecting Preparing Something new gathering what it will needSourdough, the slow wayAutumnRecipeFeed the starter the night before — a spoonful of rye makes it livelier. The dough wants a warm corner, not a hot one. earlier  onward  LearningRemembering Sourdough, the slow wayRecipePlantAdventureMemory·ImaginingLearningPreparingRememberingReflecting·no seasonSpringSummerAutumnWinterIngredients400 grye flour100 gstartera good pinchsalt An ingredient Steps1Feed the starter the night before, and leave it somewhere warm.2Mix the flour, starter, salt and a little water, then leave it overnight.3Bake in a hot oven until it sounds hollow underneath. A step Makings12 October 2025A spoonful of rye in the starter made all the difference to the crust.21 September 2025The second rise was slow — the kitchen was cold that morning. Left it near the stove and it came good in the end. Made it today Its journey2 June 2025moved to Imagining15 July 2025moved to Learning5 September 2025moved to PreparingNotesFeed the starter the night before — a spoonful of rye makes it livelier. The dough wants a warm corner, not a hot one. Cooking it  Let it go Close\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// tap the first making's date\nconst spans = [...document.querySelectorAll('.modal-box span.cursor-pointer')];\nconst dateSpan = spans.find((s) => /October 2025/.test(s.textContent));\ndateSpan.click();\nawait new Promise((r) => setTimeout(r, 200));\nconst input = document.querySelector('.modal-box input.quiet-date');\nconst res = { hasInput: !!input, type: input?.type, value: input?.value };\n// blur it back\ninput?.blur();\nawait new Promise((r) => setTimeout(r, 200));\nres.afterBlur = document.querySelector('.modal-box input.quiet-date') ? 'still input' : 'reads plainly again';\nreturn res;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasInput\":true,\"type\":\"date\",\"value\":\"2025-10-12\",\"afterBlur\":\"still input\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const input = document.querySelector('.modal-box input.quiet-date');\nconst res = { active: document.activeElement === input };\ninput.focus();\nres.afterFocus = document.activeElement === input;\ninput.dispatchEvent(new FocusEvent('blur'));\nawait new Promise((r) => setTimeout(r, 200));\nres.afterBlur = document.querySelector('.modal-box input.quiet-date') ? 'still input' : 'reads plainly again';\nreturn res;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"active\":false,\"afterFocus\":false,\"afterBlur\":\"reads plainly again\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const btn = [...document.querySelectorAll('.modal-box button')].find((b) => /Cooking it/.test(b.textContent));\nbtn.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst first = document.querySelector('.modal-box')?.innerText;\n// go onward\nconst onward = [...document.querySelectorAll('.modal-box button')].find((b) => /onward/.test(b.textContent));\nonward.click();\nawait new Promise((r) => setTimeout(r, 200));\nconst second = document.querySelector('.modal-box')?.innerText;\nreturn { url: location.search, first, second };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?stage=preparing&entry=33f80bc5-6353-47a7-9746-d8ddd7433f33&cook=1\",\"first\":\"Sourdough, the slow way400 grye flour100 gstartera good pinchsalt Step 1 of 3Feed the starter the night before, and leave it somewhere warm. back  onward Close\",\"second\":\"Sourdough, the slow way400 grye flour100 gstartera good pinchsalt Step 2 of 3Mix the flour, starter, salt and a little water, then leave it overnight. back  onward Close\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const closeBtn = [...document.querySelectorAll('.modal-box button')].find((b) => /^Close$/.test(b.textContent.trim()));\ncloseBtn.click();\nawait new Promise((r) => setTimeout(r, 300));\nconst afterClose = { url: location.search, modal: document.querySelector('.modal-box')?.innerText.slice(0, 120) ?? null };\n// now move the stage from the quiet select\nconst sel = document.querySelector('.modal-box select[aria-label=\"Stage of the cycle\"]');\nsel.value = 'remembering';\nsel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 300));\nconst v = store.resources.Entry['33f80bc5-6353-47a7-9746-d8ddd7433f33'].value;\nreturn { afterClose, stage: v.stage, journey: v.journey };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"afterClose\":{\"url\":\"?stage=preparing&entry=33f80bc5-6353-47a7-9746-d8ddd7433f33\",\"modal\":\"Sourdough, the slow wayRecipePlantAdventureMemory·ImaginingLearningPreparingRememberingReflecting·no seasonSpringSummerA\"},\"stage\":\"remembering\",\"journey\":[{\"stage\":\"imagining\",\"date\":\"2025-06-02\"},{\"stage\":\"learning\",\"date\":\"2025-07-15\"},{\"stage\":\"preparing\",\"date\":\"2025-09-05\"},{\"stage\":\"remembering\",\"date\":\"2026-12-21\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const id = '33f80bc5-6353-47a7-9746-d8ddd7433f33';\nconst e = store.resources.Entry[id].value;\ne.stage = 'preparing';\ne.journey = [\n  { stage: 'imagining', date: '2025-06-02' },\n  { stage: 'learning', date: '2025-07-15' },\n  { stage: 'preparing', date: '2025-09-05' },\n];\n// close the entry, then use the card's onward button on the sourdough\nconst url = new URL(location.href);\nurl.searchParams.delete('entry');\nurl.searchParams.delete('cook');\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 300));\nconst card = [...document.querySelectorAll('article')].find((a) => /Sourdough/.test(a.innerText));\nconst onward = [...card.querySelectorAll('button')].find((b) => /onward/.test(b.textContent));\nonward.click();\nawait new Promise((r) => setTimeout(r, 300));\nconst v = store.resources.Entry[id].value;\nconst res = { stage: v.stage, journey: v.journey };\n// put it back\nv.stage = 'preparing';\nv.journey = [\n  { stage: 'imagining', date: '2025-06-02' },\n  { stage: 'learning', date: '2025-07-15' },\n  { stage: 'preparing', date: '2025-09-05' },\n];\nreturn res;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"stage\":\"remembering\",\"journey\":[{\"stage\":\"imagining\",\"date\":\"2025-06-02\"},{\"stage\":\"learning\",\"date\":\"2025-07-15\"},{\"stage\":\"preparing\",\"date\":\"2025-09-05\"},{\"stage\":\"remembering\",\"date\":\"2026-12-21\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const mem = '3a2aa416-e28a-4b85-9be6-a079dfecd94d';\nconst url = new URL(location.href);\nurl.searchParams.set('stage', 'remembering');\nurl.searchParams.set('entry', mem);\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nconst txt = document.querySelector('.modal-box')?.innerText ?? '';\nconst res = { hasCooking: /Cooking it/.test(txt), hasMakings: /Makings/.test(txt), hasJourney: /Its journey/.test(txt), txt: txt.slice(0, 300) };\n// leave the sourdough open in the preview\nconst u2 = new URL(location.href);\nu2.searchParams.set('stage', 'preparing');\nu2.searchParams.set('entry', '33f80bc5-6353-47a7-9746-d8ddd7433f33');\nhistory.pushState(null, '', u2);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 300));\nres.finalUrl = location.search;\nreturn res;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasCooking\":false,\"hasMakings\":false,\"hasJourney\":false,\"txt\":\"The first frost morningRecipePlantAdventureMemory·ImaginingLearningPreparingRememberingReflecting·no seasonSpringSummerAutumnWinterNotesEvery leaf on the lawn had a white edge, and the whole garden was quiet in a way it never is in summer. Let it go Close\",\"finalUrl\":\"?stage=preparing&entry=33f80bc5-6353-47a7-9746-d8ddd7433f33\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1020
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"03f6b91f78af9af31f7ffa04eaf03875b4a885df\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 872
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"cb3a0dd851ade38c4ab9ff202861667d7a8afe90\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 850
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"93a3d43fda42863789accddf07741e3b75342d7c\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/CookView.vue\",\"src/components/EditableText.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/components/QuietDate.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"9b549928399ec0f6da2d75e90e0c2972c343ab6ca6b0d94f7dd3e09dc3b0388d\",\"files\":[\"assets/index-4q5hc_M2.js\",\"assets/index-8cP_I0co.js\",\"assets/index-B6YQjVmN.js\",\"assets/index-Bkf1390w.css\",\"assets/index-C-YRZ3sh.js\",\"assets/index-CAmXN_b-.js\",\"assets/index-CNtTEffr.js\",\"assets/index-Ci38HhwM.js\",\"assets/index-D0YdM98P.css\",\"assets/index-DIM3a3Jq.css\",\"assets/index-DISn1dr_.css\",\"assets/index-DIglOW7D.css\",\"assets/index-DR-T6omY.js\",\"assets/index-DzHG3UTv.css\",\"assets/index-Ihocd4dL.js\",\"assets/index-PqZwvKyk.css\",\"assets/index-cxWKk68F.js\",\"assets/index-eK3yctCd.css\",\"assets/index-yApw_dp2.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ }
+]

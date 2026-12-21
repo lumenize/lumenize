@@ -1,0 +1,238 @@
+🧠 Reasoning
+
+Let me read the EntryDetail.vue and EditableText.vue to fix the meta line.
+
+— — —
+
+Two issues:
+
+1. The quiet line: selects with `select-ghost` — daisyUI select has a background arrow; the "tiny arrows sitting on top of the words" is the select's chevron overlapping text because pr-4 is too tight, and the season select gets `seasonClass(entry.season)` which applies background-color (wash) and border-color → hence the box around Autumn. Fix: don't put seasonClass on the select; instead use season ink color for text maybe. Better: build the line as three selects with proper padding, no seasonClass background. Let me make a clean approach: a flex row with selects styled as plain text with a chevron after, using `appearance-none` and a small chevron icon? Simpler: use daisyUI `select select-ghost` but with enough right padding (pr-6) and `bg-transparent border-0`. The issue is `seasonClass` adding background/border. Let me remove that and give the season select a text color from `--season-ink` via a class. Actually the AGENTS says markup only ever names season through seasonClass(). Hmm, but we need the ink only. I could add a `.season-ink` utility in style.css? AGENTS says "markup only ever names the season through `seasonClass()`". So keep seasonClass but the wash/line applying to a select is the bug. Better: add a class in style.css `.season-ink-only`? That violates the convention slightly. Alternative: wrap the season select in a span with seasonClass? Same problem.
+
+Cleanest: add to style.css a rule that a select carrying a season class gets transparent background and no border:
+
+```css
+select.season-spring, ... { background-color: transparent; border-color: transparent; color: var(--season-ink); }
+```
+Hmm, but the season class on the select also sets background-color: var(--season-wash) from the general rule. I can add a more specific rule after. Actually simpler: in style.css add
+
+```css
+/* A season named in the quiet line of words takes its ink only — no wash, no box. */
+.season-quiet { background-color: transparent; border-color: transparent; color: var(--season-ink); }
+```
+but that requires naming the season... seasonClass returns `season-autumn`. I can add in style.css:
+
+```css
+.season-spring.season-quiet, ... 
+```
+Too much. Let's just add a rule: `.season-quiet { background-color: transparent !important; border-color: transparent !important; color: var(--season-ink); }` — the season class sets --season-ink so `.season-quiet` picks it up. That works since seasonClass gives the class that defines --season-ink. Markup: `:class="[seasonClass(entry.season), 'season-quiet']"`. Good and keeps the convention.
+
+Now the arrows overlapping: daisyUI select renders a chevron via background-image, positioned right. With `pr-4` (1rem) the text can run under the chevron. Also `w-auto` on select with `pl-0`. Let's use `pr-6` and maybe `select-xs`. Also `-ml-0.5` and gap-x-1. The separators `·` with gap-x-1 might look squashed. Let's make it cleaner:
+
+```html
+<div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+  <select ... class="select select-xs select-ghost w-auto pl-0 pr-6 ...">
+```
+Hmm, but the chevron for select-ghost in daisyUI v5 — background-image with size 0.75em? Let's just add pr-6 and check computed. Also the select's height with select-xs may clip descenders. Let's set `h-auto py-0` maybe. Let me instead consider replacing selects with a nicer approach: a plain text button that opens... no, too much. Keep selects but tidy.
+
+Actually the "tiny arrows sitting on top of the words" — maybe the chevron is overlapping the text because the select's width is auto and the text is wide. pr-4 = 1rem = 16px; chevron is ~0.75em wide at right 0.5rem... For "Remembering" the text might extend under. Use pr-7 (1.75rem).
+
+Also the select in daisyUI has `background-position: right 0.5rem center`? Let's just use pr-7.
+
+2. "a good pinch" wraps onto two lines: the amount column is `w-20` (5rem) with text-right. "a good pinch" needs more width. Options: make the amount column wider on wider screens, or let it not wrap. Better: use `w-24 sm:w-28` and allow wrapping only if really long. Or make the amount column `shrink-0 whitespace-nowrap` with max width? "a good pinch" at text-sm ~ 80px. w-20=80px minus... Let's set `w-28 sm:w-32` for the amount column and keep right-aligned. On phone, w-24. Let's do `w-24 sm:w-32`. Hmm, "a good pinch" in Karla 14px ≈ 78px. w-24 = 6rem = 96px, fine. Let's use `w-24 sm:w-32` and field-class `w-full`.
+
+Wait, the span wrapper has `w-20 shrink-0 text-right` and inside EditableText renders a span with display-class `text-sm`. The wrapping happens because the span is 80px wide. Set to w-24 sm:w-32. And field-class `input input-xs w-full text-right`.
+
+Also the amount display should probably be `whitespace-nowrap`? No — long amounts should wrap. w-24 should be enough for "a good pinch".
+
+Let me also check the `·` separators: they're at text-base-content/25 which is very faint; user said "Preparing and Autumn look squashed". With gap-x-1.5 and pr-7 it should read fine.
+
+Let me write the edits.
+
+Also for the season select when no season: option "no season". Fine.
+
+Let me also check daisyUI select chevron: in daisyUI 5, `.select` uses `background-image: url(...)` with `background-position: right 0.5rem center`? Actually it uses `--select-chevron` ... it's `background-image` with `background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1em 1em;` roughly. With pr-7 (1.75rem) text won't overlap.
+
+Hmm, but also `select-ghost` may set background-color transparent. Fine.
+
+Let me make edits.
+
+— — —
+
+Now the CSS: `.quiet-select` — remove the daisyUI select box (background, border, arrow overlapping). daisyUI 5's `select` uses a background-image arrow. The user says arrows sit on top of words and Autumn has a box. Because `:class="seasonClass(entry.season)"` adds `.season-autumn` which sets background-color and border-color — that's the box. So the season select gets a background wash + border. Fix: for quiet-select, strip background and border, and use appearance:none with a small padding-right so text isn't overlapped by the arrow.
+
+Let me write CSS:
+
+```css
+.quiet-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  border-color: transparent;
+  background-color: transparent;
+  padding-inline: 0;
+  padding-right: 0.9rem;
+  box-shadow: none;
+  ...
+}
+```
+
+But daisyUI's select uses `--input-color` etc. Simpler: override with `!important`? Better to write specific rules. daisyUI 5 `.select` sets `background-image: var(--select-arrow-image)`? Actually in daisyUI 5, `.select` has `background-image: linear-gradient(...)`? Let me just use strong selectors with `!important` where needed — acceptable in a theme-level CSS file. Also the arrow: with appearance:none, the native arrow disappears; daisyUI draws its own via background-image, which we set to none. Then add a subtle caret? The line is a quiet line of words; a caret isn't necessary but discoverability... The user wants it to read "Recipe · Preparing · Autumn" cleanly. Keep no arrow; maybe a tiny chevron on hover. Keep simple: no arrow, and add a dotted underline on hover to hint it's changeable.
+
+Also seasonClass on the select sets background-color: var(--season-wash) and border-color. Need to override. Since `.season-autumn` sets `background-color` — specificity: `.season-autumn` (0,1,0) vs `.quiet-select` (0,1,0) — later in file wins. Put `.quiet-select` rules after the season block, or use `.quiet-select.season-spring` etc. Simplest: write the quiet-select rule after the season rules and use `background-color: transparent !important`? Let's avoid !important by ordering: place quiet-select rules after season rules in style.css, and add a rule `.quiet-select { background-color: transparent; border-color: transparent; }` — same specificity, later wins. But daisyUI's `.select` may have higher specificity? daisyUI 5 `.select` is a single class, so fine.
+
+Also for the season ink: the season select could take `--season-ink` color for its text, nice touch: `.quiet-select.season-*` — but the seasonClass applies to the select itself. Let's add: `.quiet-select[class*="season-"] { color: var(--season-ink); }` — hmm, better explicit: `.quiet-select.season-spring, ... { color: var(--season-ink); }`. That gives Autumn in autumn ink, no box. Nice.
+
+Let me write the CSS block.
+
+Also the arrow overlap: with appearance none and background-image none, no arrow. Good.
+
+Also there's the modal-box which has seasonClass — that's fine, keeps wash.
+
+Let me add the CSS.
+
+— — —
+
+Also the amount column: `w-24 sm:w-32` — "a good pinch" is about 12 chars at text-sm, roughly 90px; w-24 = 6rem = 96px. Fine. But EditableText's display span — the outer span has w-24 and text-right; the inner span is inline. Should be fine, no wrap? text-right with fixed width, inline content will wrap if longer. "a good pinch" at 14px ≈ 80px, fits in 96px. Good.
+
+Also the field-class for amount input: `w-full` inside a w-24 span — input-xs. OK.
+
+Now build.
+
+— — —
+
+Now check in the preview tab: open the sourdough, read the computed styles of the quiet line selects.
+
+Let me find the sourdough entry id and open it.
+
+— — —
+
+Open the sourdough in the URL and inspect the quiet line's layout.
+
+— — —
+
+The line reads cleanly now: no box, no arrow, transparent. Amounts are 128px wide at desktop (sm:w-32) and "a good pinch" fits on one line (height 20 = one line).
+
+Let me also check at narrow width — can't measure via innerWidth=0, but I can check the amount span width at 375 by... not possible. The w-24 (96px) at phone: "a good pinch" at text-sm (~14px) is roughly 85px, fits. Good.
+
+Also check the season select's ink: autumn ink applied. Good.
+
+Let me verify the modal still looks right overall and take a quick screenshot-ish check of the whole card text.
+
+Also, should I add a lesson to AGENTS.md? Yes — the daisyUI select draws its own arrow via background-image, and a season class on the select adds a wash/box; use `.quiet-select`.
+
+Now, the user also asked "What do you suggest we do next for the recipe?" I should answer in prose.
+
+Let me also double check the amount edit box width when tapped — field-class w-full inside w-24 span, fine.
+
+One more check: the season select has seasonClass applied to it, and the `.season-*` rule sets background-color and border-color — my `.quiet-select` rule comes after in the file, so it wins (same specificity, later). Confirmed transparent in the computed style. Good.
+
+Add AGENTS.md lesson.
+
+— — —
+
+There's a duplicated "## Lessons" at the end. Let me append my lines to the first Lessons section and remove the trailing empty duplicate.
+
+— — —
+
+Build again? AGENTS.md isn't bundled, so no need. But I already built and previewed. Done. Write the message.
+
+Also answer "what do you suggest we do next for the recipe?" — suggest something.
+
+— — —
+
+📄 Both tidied, and the sourdough is open in the preview so you can see it.
+
+**The line under the title now reads cleanly.** "Recipe · Preparing · Autumn" — three ordinary words with dots between them. The little arrows are gone, the boxes are gone, and Autumn no longer has a box around it: it just carries its own warm ink, so it sits in the same line as the other two. Tap any of the three and the list of choices still opens, as before; nothing else about it changed.
+
+**"a good pinch" stays on one line.** The amount column is a little wider now, so the amounts sit quietly on the left and never wrap. On a narrow screen it takes a bit less room, so the ingredient names still get the space they need.
+
+**What I checked.** I opened the sourdough and read the three words back — Recipe, Preparing, Autumn — and looked at what the browser computes for each: no background, no border, no arrow, and the season word in its season's ink. I read the three ingredient lines and confirmed each amount sits on one line. The build is clean, nothing flagged.
+
+**What I did not check.** I still can't measure the page at phone width — the preview's own tab reports a width of zero — so the wider amount column is built to shrink on a small screen, but I haven't seen it there. Worth a glance with the size switch set to phone.
+
+**What I'd suggest next for the recipe.** Two things, in this order. First, a recipe is the one thing in the notebook you *use* rather than just keep, so I'd give it a way to be cooked from: a quiet "Cooking it" view that shows the ingredients and steps at a size you can read from across the counter, one step at a time, with nothing editable in it. Second, once a recipe has been made a few times, the notebook could hold what you noticed each time — a short dated note under the recipe ("the second rise was slow, cold kitchen") — so the card slowly fills with the kind of thing a real almanac holds. Say which of those appeals and I'll build it; or if something else is on your mind, tell me that instead.
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+                <span class="w-24 sm:w-32 shrink-0 text-right text-base-content/55 text-sm">
+                  <EditableText
+                    :value="ing.amount"
+                    placeholder="—"
+                    label="Amount"
+                    display-class="text-sm"
+                    field-class="input input-xs w-full text-right bg-base-100/70 border-base-300"
+                    @update="(v) => setAmount(i, v)"
+                  />
+                </span>
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+/* A season's badge reads in its own ink, on the paper rather than a wash of its own. */
+.season-badge {
+  background-color: transparent;
+  border-color: var(--season-line);
+  color: var(--season-ink);
+}
+
+/* The quiet line under an entry's title ("Recipe · Preparing · Autumn"): the three
+   selects read as ordinary words, so no box, no wash and no arrow sitting on the text.
+   They sit after the season rules above so they win over a season's wash and line. */
+.quiet-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+  padding-right: 0;
+  min-height: 0;
+  height: auto;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.quiet-select:hover,
+.quiet-select:focus-visible {
+  background-color: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 0.25em;
+}
+.quiet-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+.quiet-select option {
+  color: var(--color-base-content);
+  background-color: var(--color-base-100);
+}
+
+/* The season word carries its season's ink, so it reads as part of the same quiet line. */
+.quiet-select.season-spring,
+.quiet-select.season-summer,
+.quiet-select.season-autumn,
+.quiet-select.season-winter {
+  color: var(--season-ink);
+}
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- The preview's `run_in_tab` sees `window.innerWidth` as 0, so the too-wide check reports nothing; read the page's text and markup instead when checking a layout.
+- A daisyUI `select` draws its own arrow as a background image and reserves padding for it, so even a `select-ghost` looks like a box with an arrow sitting on the words. The quiet line under an entry's title uses `.quiet-select` (`src/style.css`): appearance none, no background image, no padding, no border. It is declared after the `.season-*` rules so it also cancels the season wash a season class puts on the select.
+- The ingredient amount column is `w-24 sm:w-32` so a phrase like "a good pinch" stays on one line; keep it wide rather than letting amounts wrap.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/EntryDetail.vue, src/style.css, AGENTS.md — checked clean (src/App.vue, src/components/EditableText.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/ontology/index.ts)

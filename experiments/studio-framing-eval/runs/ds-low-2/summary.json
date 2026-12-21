@@ -1,0 +1,42 @@
+{
+ "run": "ds-low-2",
+ "cell": "ds-low",
+ "galaxy": "test-1221-gigishcoat.gigi-kaizen",
+ "endedBy": "8 posts",
+ "posts": 8,
+ "cost": 0.319,
+ "minutes": 17.7,
+ "filesWritten": [
+  "AGENTS.md",
+  "docs/permissions.md",
+  "docs/personas.md",
+  "docs/vision.md",
+  "index.html",
+  "src/App.vue",
+  "src/almanac.ts",
+  "src/components/CookView.vue",
+  "src/components/EditableText.vue",
+  "src/components/EntryDetail.vue",
+  "src/components/NewEntry.vue",
+  "src/components/QuietDate.vue",
+  "src/ontology/index.ts",
+  "src/ontology/types.d.ts",
+  "src/style.css"
+ ],
+ "endState": {
+  "AGENTS.md": 5062,
+  "docs/vision.md": 2542,
+  "docs/personas.md": 1579,
+  "docs/permissions.md": 1394,
+  "src/ontology/types.d.ts": 2856,
+  "src/App.vue": 11522,
+  "src/ontology/index.ts": 454,
+  "src/almanac.ts": 3870,
+  "src/style.css": 5101,
+  "src/components/EntryDetail.vue": 14806,
+  "src/components/NewEntry.vue": 3348,
+  "src/components/EditableText.vue": 1531,
+  "src/components/QuietDate.vue": 1257,
+  "src/components/CookView.vue": 3408
+ }
+}
