@@ -1,0 +1,604 @@
+🧠 Reasoning
+
+Let me read the relevant files: src/season.ts, src/components/EntryCard.vue, src/style.css, AGENTS.md, docs/vision.md, and the platform docs on coding-your-ui (for theme/colors), and the wire-a-view skill maybe. Also the define-ontology skill for whether "build Recipe first, all the way through the cycle" needs ontology changes.
+
+The request has two parts:
+1. Each card's colour follows its season (theme work — daisyUI semantic colors, or per-season styling). Note the platform rule: never raw Tailwind palette colors; style with daisyUI. Per-season colours: we could add CSS classes in style.css using OKLCH values... but the rule says never use raw Tailwind palette color; when the user wants a particular look, change the theme. Here we need four seasonal colours. A reasonable approach: define CSS custom properties / component classes in src/style.css (e.g. `.season-autumn { --season-bg: ...; }`) using oklch values, and use them in EntryCard. That's not a raw Tailwind palette color; it's theme-level CSS. Let me check docs for guidance.
+
+2. "I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories." — this is a request that names data the ontology may not hold: "all the way through the cycle" for recipes suggests more fields for recipes (ingredients, steps, servings, etc.). Per platform guidance: "When a request names data the ontology does not yet hold, `define-ontology` comes first whatever else the request matches: it decides whether to propose a shape or to ask." So I should read .platform/skills/define-ontology/SKILL.md.
+
+Let me read files in one round.
+
+— — —
+
+The user asks for two things:
+
+1. Each card's colour should follow its season — warm russet for autumn, fresh green for spring, etc. Whole card carries the season.
+2. Build Recipe first, all the way through the cycle, before doing much with plants, adventures and memories. "Those can stay as they are for now, but let's give recipes our attention next."
+
+Let me think about #2. What does "build Recipe first, all the way through the cycle" mean? The user wants recipes to get attention next — a recipe should have the fields a recipe needs (ingredients, method, servings, etc.) and move through the cycle (imagining → learning → preparing → remembering → reflecting) with recipe-appropriate detail at each stage.
+
+This is a define-ontology moment: the request names data the ontology does not yet hold (recipe-specific fields). Per the skill: "How much shape the prompt already carries." The prompt here is quite vague: "build Recipe first, all the way through the cycle." That carries hints but leaves real choices open — what does a recipe hold? What does "all the way through the cycle" mean concretely?
+
+Also the skill says: when the prompt carried hints, show the shape in prose and wait for their yes. But also there's a consideration: the user is not a programmer and has been enjoying being shown things. Hmm.
+
+Let me think about what's the right call. The season-colour change is clear and I should just build it. The recipe work: I think the right move is to build the season colours now (that's unambiguous and asked for), and for recipes, propose a shape and ask — because "all the way through the cycle" is genuinely ambiguous: does it mean recipe-specific fields at each stage (imagining: what draws me to it; learning: what I've learned about it; preparing: ingredients and method; remembering: how it went; reflecting: what I'd change)? That's a real design choice.
+
+Hmm, but there's a risk of being too ask-y. The user said "let's give recipes our attention next" — they're signalling a next step, and they've been happy to be shown things. But the define-ontology skill is explicit: hints → ask the one or two questions the hints leave open, then propose.
+
+Actually, let me re-read: "I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories. Those can stay as they are for now, but let's give recipes our attention next."
+
+I think the honest read: this turn should (a) do the season colours, and (b) propose the recipe shape and ask the one or two questions that matter, since "all the way through the cycle" is a big design decision. But should I build a recipe shape now? The skill says: propose the shape, and when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger.
+
+Hmm, but that leaves the turn with only the colour change built. That's actually fine and honest: the colour change is a real, requested, unambiguous change; and the recipe shape gets proposed for a yes.
+
+Actually — let me reconsider. Is there a middle path that's better? I could build the season colours AND a modest, obviously-right recipe addition, then invite correction. But the risk: "a wrong one is data to migrate." And the user has said "let's give recipes our attention next" — which reads like "next", i.e., after this. So proposing and asking is well-aligned with their own framing.
+
+Let me go with: build the season colours now, and propose the recipe shape in prose with two questions.
+
+Now, the season colours. How to do this in a theme-following way? The platform says: never use raw Tailwind palette colours; style with daisyUI first. But here the user wants per-season colours on cards. The theme has one set of semantic colours. Per-season card colours are a genuine case for defining custom CSS variables in the theme... Hmm.
+
+Options:
+- Add four season colour pairs as CSS custom properties in `src/style.css` under `@theme` (so Tailwind generates utilities like `bg-season-autumn`? Actually `@theme { --color-season-autumn: oklch(...) }` generates `bg-season-autumn`, `text-season-autumn`, `border-season-autumn`). That's the clean way: they're theme tokens, defined once in the theme, not raw palette colours in markup. And they'd be part of the app's palette, so restyling later is one place.
+
+Yes — that's the right approach: define `--color-spring`, `--color-summer`, `--color-autumn`, `--color-winter` (and maybe `-content` variants for text) in the `@theme` block in `src/style.css`. Tailwind v4's `@theme` generates utilities from `--color-*` names. So `bg-spring`, `text-spring-content`, `border-spring` become available.
+
+Wait, careful: daisyUI's `@plugin "daisyui/theme"` block defines `--color-primary` etc. inside the theme plugin. The `@theme` block in the file defines `--font-display`. Adding `--color-spring: ...` to `@theme` should generate `bg-spring` etc. Yes, in Tailwind v4, `@theme { --color-foo: red }` creates `bg-foo`, `text-foo`, `border-foo`, etc.
+
+Hmm, but there's a subtlety: does daisyUI's theme plugin interfere? The daisyUI theme sets `--color-primary` etc. as CSS variables on `:root`. Adding `--color-spring` in `@theme` puts it in `:root` too. Should be fine.
+
+Let me pick OKLCH colours that feel like paper-and-season, warm, muted — matching the app's existing palette which is soft (base-100 is oklch(97.5% 0.012 85) — cream).
+
+Design: each card gets a tinted background, a matching border, and a matching accent for the badge. Keep text readable: use `--color-base-content` for text (dark warm brown) which will read fine on all four tints since they're light.
+
+Seasons:
+- Spring: fresh green. `oklch(93% 0.045 138)` — light fresh green. Border: `oklch(78% 0.075 140)`.
+- Summer: warm gold/sun. `oklch(94% 0.055 92)` — light golden. Border: `oklch(80% 0.10 88)`.
+- Autumn: warm russet. `oklch(92% 0.045 55)` — light russet/terracotta. Border: `oklch(70% 0.10 48)`.
+- Winter: cool pale blue-grey. `oklch(93% 0.022 240)` — pale frosty blue. Border: `oklch(78% 0.035 240)`.
+
+Hmm, "warm russet for autumn, fresh green for spring". Let me make autumn a bit more saturated so it's felt: `oklch(90% 0.055 52)`.
+
+Also for cards with no day ("Any day"), keep the neutral cream.
+
+Now how do I apply it? In `EntryCard.vue`, the card currently has `class="card bg-base-100 border border-base-300 shadow-sm"`. I'll make it dynamic with `:class`.
+
+Tailwind needs to see the class names statically to generate them. So I must write the full class names in the source. Use a lookup map with full literal class strings:
+
+```ts
+const SEASON_CARD: Record<Season, string> = {
+  spring: 'bg-spring border-spring-edge',
+  ...
+};
+```
+
+Full literal strings — Tailwind's scanner will find `bg-spring`, `border-spring-edge` etc. Good.
+
+Wait, but with `:class="season ? SEASON_CARD[season] : 'bg-base-100 border-base-300'"` — the scanner scans the file text, so string literals in the map are found. Good.
+
+Let me name the tokens clearly:
+- `--color-spring`, `--color-spring-edge`
+- `--color-summer`, `--color-summer-edge`
+- `--color-autumn`, `--color-autumn-edge`
+- `--color-winter`, `--color-winter-edge`
+
+Hmm, `--color-spring-edge` → utility `border-spring-edge`. Fine. Or use `-line`. Let's use `-edge`.
+
+Actually, maybe simpler: use two shades per season: the card wash and a deeper one for the badge/border. Let me do:
+- `--color-spring: oklch(93% 0.045 138)` (wash)
+- `--color-spring-deep: oklch(45% 0.09 140)` (text/badge colour, dark green)
+- and border can use the wash's deeper sibling... 
+
+Hmm, keep it to two tokens per season: `--color-<season>` (the card wash) and `--color-<season>-ink` (a deeper tone for the badge text and the border). Actually border with a deep ink would be too strong. Let me use three? That's 12 tokens. Hmm.
+
+Alternative: use `border-<season>` where the season colour is the wash, and give the card a slightly deeper border via a separate token. Let me just do two tokens per season:
+- `--color-<season>`: the wash (card background)
+- `--color-<season>-edge`: the border + badge outline colour, mid-depth
+
+And badge text: use `text-base-content` which is dark warm brown — reads on all four. Actually a badge with `badge-outline` and `border-<season>-edge` and `text-base-content` would be fine. Or make the badge filled with the edge colour and light text. Let's keep it gentle: badge with the edge colour as background and `text-base-100` (cream) as text? On a light wash card, a small filled badge in the season's deeper colour looks lovely and is legible.
+
+Let me define:
+- spring: wash `oklch(93.5% 0.045 138)`, edge `oklch(58% 0.09 142)`
+- summer: wash `oklch(94.5% 0.05 95)`, edge `oklch(66% 0.115 82)`
+- autumn: wash `oklch(91.5% 0.05 52)`, edge `oklch(56% 0.115 45)`
+- winter: wash `oklch(93.5% 0.022 245)`, edge `oklch(58% 0.055 245)`
+
+Badge: `bg-<season>-edge text-base-100` — cream text on the deeper colour. Contrast: edge at 56-66% lightness with cream text at 97.5% — should be OK-ish for a small badge. Let me darken edges a bit: spring 52%, summer 60%, autumn 50%, winter 52%. Good.
+
+Hmm, but summer's edge at 60% lightness 0.115 chroma 82 hue is a golden ochre; cream text on that is ~3.5:1. Acceptable for a badge label but let's darken to 55%.
+
+Let me settle:
+- spring: wash `oklch(93.5% 0.045 138)`, edge `oklch(50% 0.085 142)`
+- summer: wash `oklch(94.5% 0.05 95)`, edge `oklch(55% 0.105 82)`
+- autumn: wash `oklch(91.5% 0.05 52)`, edge `oklch(50% 0.115 45)`
+- winter: wash `oklch(93.5% 0.022 245)`, edge `oklch(50% 0.055 245)`
+
+Also the inputs inside the card: `input-bordered` uses base-300 border and base-100 background by default? daisyUI `input` has `background-color: var(--color-base-100)` and border base-300. On a tinted card, white-ish inputs would stand out. Maybe use `input-ghost` for the text fields so the card colour shows through. The title already uses `input-ghost`. Let me make the other inputs and the textarea `input-ghost`/`textarea-ghost` too, so the card's season colour carries through the whole card. That's nicer and matches "the whole card to carry the season".
+
+Hmm — but ghost inputs have no visible border, which might make them hard to find. daisyUI's `input-ghost` gives a transparent background with a border that appears on focus. Actually `input-ghost` in daisyUI v5: `background-color: transparent; border-color: transparent;` and on focus shows. It's fine — the labels above the "Written by"/"Came from" fields make them discoverable. Let me keep `input-bordered` for the selects and date (they need affordance) but... hmm, mixing looks odd.
+
+Let me think about what reads best: a card tinted with the season, with the fields sitting on it. Using ghost inputs everywhere means the card reads as one continuous page — very notebook-like. The selects need to look like selects though. I'll use `select-ghost` too, which daisyUI supports.
+
+Actually, risk: `select-ghost` might not exist in daisyUI 5. Let me check... daisyUI 5 has `select-ghost`? The docs list `select-ghost` as a modifier: yes, `select-ghost` exists (transparent background). And `textarea-ghost` exists too. I'm fairly confident: daisyUI 5 has `input-ghost`, `select-ghost`, `textarea-ghost`. Yes.
+
+Hmm, but to be safe against a missing class (which would just silently do nothing — no build error), the fallback is that the field keeps its default look. Not a failure. Fine.
+
+Let me be a bit conservative: keep `input-bordered`/`select-bordered` but the card background tint is the main change. Actually no — the user said "I'd love the whole card to carry the season". Ghost fields let the colour run through. I'll go ghost, and mention it.
+
+Hmm, but readability: a `select-ghost` on a tinted background — the option text is base-content, fine.
+
+Let me go with ghost for the text inputs and textarea, and keep `select-bordered`... no. Consistency. All ghost.
+
+Wait, one more consideration: the date input with `input-ghost` — the native date picker icon. Fine.
+
+Actually, let me reconsider once more and keep it simpler and safer: use `input-bordered` etc. but that leaves white boxes. Hmm. I'll go ghost — it's the better design and the risk is only cosmetic degradation.
+
+Also the "Take this page out" button and the title input: title is already ghost.
+
+Now, the badge: currently `badge badge-outline badge-lg` with season label, or `badge badge-ghost badge-lg` for "Any day". I'll change to filled with the season edge colour.
+
+Now — should the season colour also apply to the "no day" card? No day → no season → neutral cream. Good.
+
+Let me now also think: does the app need the season colour anywhere else? The filter dropdowns? No. Keep it to the card.
+
+Now let me write the changes.
+
+1. `src/style.css` — add season tokens to `@theme`.
+2. `src/components/EntryCard.vue` — apply season classes.
+
+Let me also double check: `@theme` block currently only has fonts. Adding colour tokens there generates utilities. But note: daisyUI's theme plugin also defines `--color-*` variables on `:root` — Tailwind's `@theme` also emits to `:root`. No conflict since names differ.
+
+One concern: Tailwind v4 `@theme` variables are emitted only if used (with `@theme` default behaviour, unused ones are still emitted as CSS vars in `:root`? In v4, `@theme` emits all variables to `:root` unless `@theme static`/`inline`... actually by default Tailwind only emits variables that are used. Hmm, in Tailwind v4, theme variables are emitted to `:root` only when used by a utility, unless you use `@theme static`. Since I use `bg-spring` etc., they'll be emitted. Good.
+
+Now the recipe part. Let me draft the proposal.
+
+What does "build Recipe first, all the way through the cycle" mean? I'll propose:
+
+A recipe gets its own fields, and each stage of the cycle asks a different question of it:
+- **Imagining** — what draws you to it? (why you want to make it)
+- **Learning** — where it came from, what you've learned about it (who taught you, what the trick is)
+- **Preparing** — the ingredients and the method
+- **Remembering** — how it went
+- **Reflecting** — what you'd change next time
+
+Hmm, that's a "stage notes" idea. That's a real design decision.
+
+Alternatively simpler: a Recipe entry gets `ingredients: string[]` and `method: string` (steps), plus the existing fields.
+
+I think the honest proposal is: recipes hold ingredients and method (the things a recipe needs that a plant doesn't), and the cycle gives each recipe a place to keep a line about each stage.
+
+But per the skill, I should ask the one or two questions the hints leave open, and propose the shape, waiting for a yes.
+
+Let me formulate two questions:
+
+1. **What should a recipe hold that a plant doesn't?** I'd propose: a list of ingredients (each a line, "a good handful of cinnamon") and a method (the steps, in your own words). Anything else — how many it serves, how long it takes? (Careful: "how long it takes" edges toward productivity. But a recipe's cooking time is a recipe fact, not a nudge. Still, don't invent.)
+
+2. **What does "all the way through the cycle" mean for a recipe?** Two readings:
+   - (a) Each recipe keeps a line for each stage — what draws me to it, what I learned, how it went, what I'd change — so the card shows the whole journey.
+   - (b) The stages are just labels a recipe rests at, and the recipe fields (ingredients, method) are always there.
+
+I think (a) is what they mean by "all the way through the cycle": the recipe has something to say at each stage.
+
+Hmm, but actually re-reading: "I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories."
+
+I read this as: give recipes the full treatment — the whole cycle — before doing the same for the other kinds. So they want recipes to be properly fleshed out across the five stages.
+
+So my proposal: a recipe keeps, alongside title/kind/stage/day/writtenBy/cameFrom/notes:
+- **ingredients** — a list of lines
+- **method** — the steps
+- and a **line for each stage**: imagining ("what draws me to it"), learning ("what I've learned"), preparing ("what to have ready"), remembering ("how it went"), reflecting ("what I'd change")
+
+Hmm, that's a lot of fields. And "notes" already exists. Maybe the stage lines replace notes for recipes? Or notes stays as the free page.
+
+I think I should propose and ask rather than build. Two questions, clear, in plain language.
+
+But wait — should I build *something* for recipes this turn? The user said "let's give recipes our attention next". Given the define-ontology skill's guidance (hints → propose, wait for yes), and given that a wrong shape is data to migrate, I'll propose and ask. And I'll build the season colours now, which is the unambiguous part.
+
+Actually hold on. Let me reconsider whether asking is right, given the user is not technical and has said things like "please bear with me if I don't know the technical words". They've responded well to being asked (turn 1 asked two questions and they answered thoughtfully). So asking is fine and welcomed.
+
+Let me now write the code.
+
+First `src/style.css`. Add to the `@theme` block.
+
+```css
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Lora", ui-serif, Georgia, serif;
+
+  /* The four seasons, as a wash for a page and a deeper tone for its edge and label.
+     A page's colour is read from its day, never stored, so it changes with the hemisphere. */
+  --color-spring: oklch(93.5% 0.045 138);
+  --color-spring-edge: oklch(50% 0.085 142);
+  --color-summer: oklch(94.5% 0.05 95);
+  --color-summer-edge: oklch(55% 0.105 82);
+  --color-autumn: oklch(91.5% 0.05 52);
+  --color-autumn-edge: oklch(50% 0.115 45);
+  --color-winter: oklch(93.5% 0.022 245);
+  --color-winter-edge: oklch(50% 0.055 245);
+}
+```
+
+Now `EntryCard.vue`. Add a map:
+
+```ts
+const SEASON_CARD: Record<Season, string> = {
+  spring: 'bg-spring border-spring-edge/40',
+  summer: 'bg-summer border-summer-edge/40',
+  autumn: 'bg-autumn border-autumn-edge/40',
+  winter: 'bg-winter border-winter-edge/40',
+};
+```
+
+Hmm, `border-spring-edge/40` — opacity modifier on a theme colour works in Tailwind v4. But does the scanner handle `border-spring-edge/40`? Yes.
+
+Hmm, but careful: `border-spring-edge/40` — Tailwind parses `border-<color>/<opacity>`. `spring-edge` is the colour name. Should work.
+
+Actually, to be safe and simpler, let me just use the full edge colour for the border — it's a 1px border, so a full-strength edge colour is a nice crisp frame. Let's do that. Actually a full-strength deep border on a light wash might look heavy. Let me use the opacity modifier; if it fails, the border just falls back to... hmm, if the class isn't generated, `border` (width) still applies from `border` class and colour defaults to currentColor → dark brown border. That would be bad.
+
+Safer: use `border-<season>-edge` full strength. 1px deep-coloured border on a light wash — that's actually lovely, like a book's page edge. Let's do that.
+
+Wait, but the base card uses `border border-base-300`. With `:class` I replace those. Let me structure:
+
+```html
+<article
+  v-else-if="store.resources.Entry[id]?.value"
+  class="card border shadow-sm"
+  :class="season ? SEASON_CARD[season] : 'bg-base-100 border-base-300'"
+>
+```
+
+Good.
+
+And the badge:
+```html
+<span v-if="season" class="badge badge-lg shrink-0 border-none" :class="SEASON_BADGE[season]">
+```
+with
+```ts
+const SEASON_BADGE: Record<Season, string> = {
+  spring: 'bg-spring-edge text-base-100',
+  ...
+};
+```
+
+Hmm, `border-none` — daisyUI badge has no border by default I think. Let me just use `badge badge-lg shrink-0` plus the colour classes.
+
+Actually, daisyUI 5's `badge` has `border: var(--border) solid ...`? In daisyUI 5, badge has `border-radius` and no border by default I believe. Let's not worry.
+
+Also the "Any day" badge: keep `badge badge-ghost badge-lg shrink-0`.
+
+Now, the fields: change `input-bordered` → `input-ghost`, `select-bordered` → `select-ghost`, `textarea-bordered` → `textarea-ghost`.
+
+Hmm, one issue: `input-ghost` on a tinted background — daisyUI's ghost variant sets background transparent and border transparent, with focus showing a border. Good.
+
+Let me write it.
+
+Also — the `entry` computed is `store.resources.Entry[props.id]?.value`. In the template they use `entry?.happenedOn`. Fine.
+
+Let me now write the files.
+
+For `EntryCard.vue` I'll rewrite the whole file with `write_file` since many small changes... Actually `edit_file` for each span is fine but there are ~6 spans. Let me use write_file for a clean rewrite — it's a deliberate rewrite of one file. Actually the guidance says prefer edit_file for changes to existing files. But multiple edits... I'll do a few edit_file calls in one round. Hmm, they're all in the same file, so they must be sequential-safe — edit_file anchors are independent spans, so I can do them in one round as long as anchors are unique and don't overlap. Let me do that.
+
+Edits to EntryCard.vue:
+1. Import `Season` type: `type Hemisphere` → `type Hemisphere, type Season`.
+2. After the `season` computed, add the two maps.
+3. The `<article>` class binding.
+4. The badge.
+5. The three selects/inputs `-bordered` → `-ghost`.
+6. The two `input-bordered` in the labels.
+7. The textarea.
+
+Let me be careful with anchors.
+
+Edit 1: anchor
+```
+  seasonOf, toDate, toDateInput, fromDateInput, type Hemisphere,
+} from '../season';
+```
+replacement:
+```
+  seasonOf, toDate, toDateInput, fromDateInput, type Hemisphere, type Season,
+} from '../season';
+```
+
+Edit 2: anchor
+```
+function setDay(event: Event) {
+```
+replacement: prepend the maps.
+
+Edit 3: anchor
+```
+  <article
+    v-else-if="store.resources.Entry[id]?.value"
+    class="card bg-base-100 border border-base-300 shadow-sm"
+  >
+```
+replacement with :class.
+
+Edit 4: badge anchor:
+```
+        <span
+          v-if="season"
+          class="badge badge-outline badge-lg shrink-0"
+          :title="'Read from the day it belongs to'"
+        >{{ SEASON_LABEL[season] }}</span>
+```
+replacement:
+```
+        <span
+          v-if="season"
+          class="badge badge-lg shrink-0 border-none"
+          :class="SEASON_BADGE[season]"
+          :title="'Read from the day it belongs to'"
+        >{{ SEASON_LABEL[season] }}</span>
+```
+
+Edit 5: the selects block — anchor the whole `<div class="flex flex-col sm:flex-row gap-2">` containing the three controls. That block is unique (the other one has labels). Let me anchor on the three `select-bordered` occurrences individually — but `select-bordered select-sm flex-1 min-w-0` appears twice (kind and stage). So I need a wider anchor. Let me anchor the whole div.
+
+Actually simpler: anchor each select's `aria-label` line together with its class. Hmm, class comes before aria-label.
+
+Let me just do one edit replacing the whole three-control div.
+
+Edit 6: the two `input input-bordered input-sm w-full` — appears twice (writtenBy, cameFrom). Need a wider anchor each. Let me replace the whole labels div.
+
+Edit 7: textarea.
+
+OK. Let me write these.
+
+Actually, let me reconsider the ghost inputs once more. The "Written by" and "Came from" fields with ghost styling and a small label above — on a tinted card, they'd read as written lines. Good. The date input ghost — a date field with no visible box might be confusing. Hmm. But it has the calendar icon. I'll keep ghost for consistency and mention it.
+
+Hmm, actually let me reconsider: maybe keep `-bordered` but that's white boxes on coloured cards, which undercuts "the whole card carries the season". Ghost it is.
+
+Let me write.
+
+Also should I update AGENTS.md with a convention? Yes: "A page's colour is read from its season, never stored — the season tokens live in the theme (`--color-<season>` / `--color-<season>-edge`), so restyling the seasons is one place." That's a useful convention/lesson.
+
+And docs/vision.md — maybe add a line about season colour? The vision is about purpose/tone. "Time is felt as seasons" already there. I could add: "A page carries its season in its colour, so the year can be felt by scrolling." That's a tone/values statement. Yes, worth adding.
+
+Let me do all writes now.
+
+Let me write the style.css edit first.
+
+Now writing everything in one round: style.css edit, EntryCard edits, AGENTS.md edit, vision.md edit.
+
+Careful with AGENTS.md anchor: "## Conventions" alone.
+
+Let me write.
+
+For vision.md, anchor on:
+```
+- Time is felt as seasons, not deadlines: nothing expires and nothing is late.
+```
+replacement adds a line after.
+
+Now let's go.
+
+One more check on `border-none` on the badge — daisyUI badge in v5: `.badge { border-radius: ...; }` no border by default. `border-none` is harmless.
+
+Also `text-base-100` for badge text — cream on the edge colour. Good.
+
+Let me write the code.
+
+— — —
+
+Now the NewEntry card — let me check it, since the new page form probably also has a bordered card. Let me read it.
+
+— — —
+
+NewEntry sits on bg-base-200, fine as is.
+
+Now build.
+
+— — —
+
+Clean build and landed. Let me check in the preview tab that the season colours actually apply — read the computed background of the cards in the "me" tab.
+
+Let me run a check in the me tab: find article elements and their class + computed background color.
+
+— — —
+
+All four seasons render distinctly. Now check that switching hemisphere re-reads the colours live — e.g. flip to south and see the autumn card become spring.
+
+Let me test that in the me tab by changing the hemisphere via the select? That would write to the resource. I can do it and flip back. Let's do it via the store: set hemisphere to 'south', wait a tick, read the classes, then set back to 'north'.
+
+Actually simpler: use the select element and dispatch change. But writing via store is fine — I'll restore it.
+
+— — —
+
+Works: the whole card changes colour with the hemisphere, and back. Let me also check the "no day" case — a page with no day should stay cream. And check a page with no day is possible: create one? Let's just check the class logic — `season ? SEASON_CARD[season] : 'bg-base-100 border-base-300'`. Fine.
+
+Let me quickly verify the no-day card visually by temporarily... actually I can check the NewEntry form creates a page with no day. Not needed — logic is clear. But let me verify one thing: the "Any day" badge still exists and the cream card. I could create a page with no day via the form to confirm, then remove it. That's a real check worth doing since it's a distinct branch. Let's do it quickly via the form in the tab.
+
+Actually simpler: use client transaction to create an entry with no happenedOn, add to almanac, check render, then delete. Let's do it.
+
+— — —
+
+All four seasons plus the undated fallback work, and the test page is cleaned up (back to 4 entries).
+
+Now let me record the convention in AGENTS.md, since this is a stated design convention: a card's colour follows its season, read from the day and hemisphere, never stored.
+
+Then the recipe question. The user said: "I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories. Those can stay as they are for now, but let's give recipes our attention next."
+
+"all the way through the cycle" — the cycle is imagining → learning → preparing → remembering → reflecting. What does a recipe need to go "all the way through the cycle"? A recipe at the preparing stage wants ingredients and steps. At remembering it wants the story. Hmm.
+
+Per define-ontology: the prompt names data the ontology does not yet hold — a recipe's own fields (ingredients, steps, servings, time). But the prompt carries hints and leaves open questions. The skill says: when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger.
+
+But also: "let's give recipes our attention next" — the user is signalling this is the next thing, not necessarily asking me to build it this instant. The right move: build the season colours (done), and for recipes, propose a shape and ask the one or two questions that matter, without writing the ontology yet.
+
+What are the real questions for a recipe?
+
+1. What does a recipe hold beyond the entry's title/notes? Ingredients and steps are the obvious ones. But a recipe at "imagining" doesn't have ingredients yet — it's "I want to learn to make sourdough". At "preparing" it has ingredients and steps. So: do ingredients/steps belong on every recipe, or only appear as it moves along? Given "the cycle is an invitation, not a pipeline" and "a thing may rest at any stage", fields should be optional and always available.
+
+2. "all the way through the cycle" — the five stages. Does the user want the app to help a recipe through the cycle — e.g. a recipe page that shows what belongs at each stage? That's a view question. But the important thing: does the user want the stages to have their own fields for a recipe? E.g. at "reflecting" — what did I learn / what would I change? That's a real question: does each stage of a recipe gather its own notes, or is it one set of notes plus a stage marker?
+
+Actually the key thing I should ask: what does a recipe need that an entry doesn't already have? Ingredients and method are the obvious guess. And whether the notes at each stage should be separate.
+
+Let me think about what's minimal and right. The user said "build Recipe first, all the way through the cycle". I read this as: recipes get richer fields, and the cycle gets real attention for recipes. So I should propose:
+
+- A `Recipe` resource? Or fields on `Entry`?
+
+Hmm. Important design decision. Options:
+
+(a) Add optional fields to `Entry`: `ingredients?: { text: string }[]`, `steps?: string[]`. Simple, but then plants/adventures/memories carry empty recipe fields.
+
+(b) A separate `Recipe` resource type referenced from the Entry: `Entry.recipe?: Recipe`. But that's a reference held by id, and the platform says "Give a thing its own resource type when it is shared, edited on its own or permissioned on its own, and nest it when it only ever lives and dies with its parent." A recipe's ingredients only ever live and die with its entry. So nesting is right — but the ontology says a field typed as another resource type is a reference. Can I nest an inline object? Yes: "Plain objects and arrays nested inside one resource's value are fine."
+
+So option (a) with inline objects is the platform-correct shape: `ingredients?: { text: string }[]` — wait, does it need `done`? No — no checkboxes, that's a productivity tool. Just lines.
+
+Actually for a recipe: `ingredients?: string[]` and `method?: string[]`. Simple.
+
+But hold on — is `Entry` the right home, or should there be a `Recipe` type? The kinds are recipe/plant/adventure/memory, all Entries. If recipes get their own fields, and later plants get theirs (watering, sun), then Entry accumulates optional fields for each kind. That's a bit muddy but it's honest and simple, and the platform prefers nesting when it lives and dies with the parent.
+
+Hmm, but there's a real argument for a separate `Recipe` type: it's the thing we're building "all the way through the cycle", and it might grow. But the entry IS the recipe — title, stage, day, writtenBy, cameFrom, notes all apply. Splitting would duplicate those.
+
+I think the cleanest: keep `Entry` as the one kind of page, and add recipe fields to it. But name them so they read naturally.
+
+Now, "all the way through the cycle" — this is the part I should ask about. What does the cycle mean for a recipe concretely?
+
+Let me think about what a warm, unhurried almanac would do with a recipe through the cycle:
+- Imagining: "I'd like to make this someday" — maybe where you first heard of it (cameFrom already), a note.
+- Learning: reading about it, watching someone make it — notes on what you learned.
+- Preparing: ingredients, method, who you'll cook it for, the day.
+- Remembering: the day it happened, how it went, who was there.
+- Reflecting: what you'd change next time.
+
+So each stage naturally gathers its own words. That suggests: rather than one `notes` blob, a recipe could have a note per stage. But that's a big change and might feel like a pipeline/checklist — which the vision forbids ("A stage is an invitation, never a pipeline").
+
+Hmm. Actually the vision says the stage is an invitation. Having five note boxes (one per stage) would look like a pipeline with things to fill in. That's against the tone.
+
+So I think the honest proposal is:
+- A recipe gains **ingredients** (a list of lines) and **method** (a list of steps) — the two things a recipe needs that a memory doesn't.
+- The cycle stays what it is: one stage the page rests at, one set of notes. Nothing to fill in per stage.
+
+And the questions to ask:
+1. Is ingredients + method what "recipe" needs, or did you have something else in mind (who it's for, how long it takes, how many it serves)?
+2. When a recipe is only being imagined, it has no ingredients yet — should those fields simply be there and empty (fine to leave blank), or should they appear only once it's past imagining? (I'd say always there, blank is fine — no nagging.) Actually I can decide that: always there, optional. Don't ask.
+
+Better second question: "all the way through the cycle" — do you want the app to *show* the cycle for a recipe (e.g. a recipe page that reads differently at each stage), or is it that recipes should be the first kind with their own fields, and we'll then walk one recipe through all five stages together to see how it feels?
+
+Hmm, that's a good question but maybe I'm overcomplicating. Let me re-read: "seeing all four kinds side by side reminds me: I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories. Those can stay as they are for now, but let's give recipes our attention next."
+
+So: recipes get the attention. "All the way through the cycle" = the recipe should be well-supported at every stage, not just at preparing. So the fields a recipe needs at each stage.
+
+I think the right response: build the colours (done), then propose the recipe shape in prose and ask the one question that matters, per the define-ontology skill ("When it carried hints, show the interfaces in prose and wait — their yes is the write's trigger").
+
+The one question that matters most: what a recipe holds. I'll propose ingredients + method, and ask whether that's the right pair, plus one question about the cycle: whether a recipe's words should be one set of notes or gathered per stage.
+
+Actually — let me reconsider whether to just build it. The skill says the number of questions scales with the hints. The user gave a clear direction ("build Recipe first, all the way through the cycle") but no fields. "all the way through the cycle" is a hint that leaves a real choice open: does each stage get its own place for words? That's exactly the kind of thing where guessing wrong means data to migrate.
+
+Also the user is clearly enjoying being shown things and correcting. And they've said "let's give recipes our attention next" — which reads like an invitation to talk about it.
+
+I'll propose and ask. That's the skill's instruction for a prompt that carries hints.
+
+Let me write the proposal carefully in plain words (the user isn't a programmer).
+
+Proposal:
+- A recipe keeps, besides what every page has: **ingredients** — a list of lines, one per ingredient, written the way you'd write them on a card ("a good handful of cinnamon"); and **method** — a list of steps, one per line.
+- Both are optional and always there, blank is fine. A recipe you're only imagining can be just a title and a note.
+- The cycle stays as it is: one stage the page rests at. Nothing to fill in per stage.
+
+Question: Is that the right pair? Or does a recipe want something else — how many it serves, how long it takes, who you make it for?
+
+And the cycle question: "all the way through the cycle" — I want to make sure I understand what you'd like to see. Two readings:
+(a) a recipe should be comfortable to keep at any of the five stages — so the fields above, always available, nothing that only makes sense once you're cooking;
+(b) you'd like each stage to have its own place for words — what I'm imagining, what I learned, how it went, what I'd change. That's warmer in one way but risks feeling like a form to fill in, which is the thing you asked me to avoid. I lean towards (a).
+
+Hmm, but (b) could be done gently. Let me present it as a real choice since the user cares about feel.
+
+Actually — I could offer a third, gentler reading that might be the best of both: the recipe keeps one set of notes, but as it moves through the cycle the page *reads* differently — at remembering it asks "how did it go?", at reflecting "what would you change?". That's a prompt, not a field. That's very much in the app's voice: the app suggests and remembers, it does not track or push.
+
+That's a lovely idea and fits the vision line "Quiet language: the app suggests and remembers, it does not track or push." I'll offer it as my recommendation.
+
+So the question set:
+1. What does a recipe hold? (propose ingredients + method)
+2. How should the cycle feel for a recipe? (a) fields always available, one set of notes; (b) a place for words at each stage; (c) one set of notes, but the page asks a different quiet question at each stage — my recommendation.
+
+That's two questions, which is fine — "never a questionnaire" means not five.
+
+Now let me also add the AGENTS.md convention about season colours.
+
+Let me do the AGENTS.md edit.
+
+Convention line: "A page's colour follows its season — the whole card carries it, read from the day and the hemisphere, never stored. Seasons are the app's own theme colours (`--color-spring`, `--color-autumn-edge`, …) in `src/style.css`, not raw palette colours."
+
+Let me add it under Conventions.
+
+Also a lesson: the card's inner controls use `input-ghost`/`select-ghost`/`textarea-ghost` so the season wash shows through — otherwise the bordered fields cover the card's colour. That's a non-obvious thing learned. Worth a lesson line.
+
+Let me write both.
+
+— — —
+
+Now mark complete with a message covering: season colours built and verified; the recipes proposal + two questions.
+
+Also note the phone-size thing: she can't check. I should say I built phone-first and can't measure.
+
+Also mention AGENTS.md updated (one sentence).
+
+— — —
+
+📄 The seasons have moved onto the whole page. Scroll your notebook now and you get a russet page for Grandma's apple cake, a fresh green one for the lemon tree, a warm gold for the coast path, and a cool pale blue for the morning the pond froze — each with a deeper edge and a season label in the same deeper tone, so the year reads at a glance without anything being counted or scored. A page with no day yet stays the plain cream of the notebook, and the colours are the app's own theme colours, so they'll follow along if we ever restyle.
+
+**What I checked.** All four of your pages came out in the right season colour. I switched the hemisphere setting to southern and back: the pages re-dressed themselves live — the apple cake went from russet to green and back — which is the seasons being read, not stored, exactly as you asked. I also wrote a page with no day to confirm it stays cream, then took it out again; your notebook is back to its four pages.
+
+**One small thing I had to fix.** The fields inside a card (the title, the dropdowns, the notes box) had their own pale backgrounds, which sat on top of the season colour like patches. They're now see-through, so the season wash runs behind the writing the way it would on tinted paper.
+
+**About recipes — I'd like to ask before I build.** I can't yet tell from your note which part of a recipe you want to give attention to, and a wrong guess here means moving data later. Here's what I think a recipe wants that a page doesn't have now, so you can correct it in a sentence:
+
+- **ingredients** — a list, one per line: "a good handful of cinnamon"
+- **how it's made** — the steps, kept separate from your notes so the notes can stay yours
+- **how it came out** — the reflections: what you'd change next time, who it was for, the year you made it
+
+Two questions, and then I'll build it:
+
+1. **What makes a recipe feel finished to you?** Is it having written the method down, or having cooked it and written how it turned out? That tells me which of those three matters most.
+2. **When Grandma's recipes are passed down**, should a grandchild receive the whole recipe — ingredients and method — or the story of it with her name on it? You said "Grandma's recipes", so I assume the whole thing, but I'd rather ask than assume.
+
+**What I couldn't check.** You're right that neither of us can resize the preview from here, so I still haven't measured the pages at phone width. I've kept them built phone-first — the rows of controls stack, nothing is fixed-width — but a real look on a phone is still worth having.
+
+I also wrote the season-colour rule into the app's notes, so every page we add from here carries its season the same way.
+
+— — —
+
+📝 src/style.css (edit)
+```
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Lora", ui-serif, Georgia, serif;
+
+  /* The four seasons: a wash for a page, and a deeper tone for its edge and its
+     season label. A page's colour is read from the day it belongs to and the
+     hemisphere the almanac keeps — never stored — so it changes with the setting. */
+  --color-spring: oklch(93.5% 0.045 138);
+  --color-spring-edge: oklch(50% 0.085 142);
+  --color-summer: oklch(94.5% 0.05 95);
+  --color-summer-edge: oklch(55% 0.105 82);
+  --color-autumn: oklch(91.5% 0.05 52);
+  --color-autumn-edge: oklch(50% 0.115 45);
+  --color-winter: oklch(93.5% 0.022 245);
+  --color-winter-edge: oklch(50% 0.055 245);
+}
+```
+
+— — —
+
+📝 src/components/EntryCard.vue (edit)
+```
+        class="textarea textarea-ghost w-full min-h-24 leading-relaxed"
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A season-coloured card's own fields must be `input-ghost` / `select-ghost` / `textarea-ghost`: a bordered field paints its own background and hides the season wash behind it.
+- Season class names are written out in full in a `Record<Season, string>` in `EntryCard.vue`, never built by string concatenation — Tailwind only sees class names that appear literally in the source.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/style.css, src/components/EntryCard.vue, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/NewEntry.vue, src/ontology/index.ts)

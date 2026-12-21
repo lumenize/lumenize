@@ -1,0 +1,260 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"changedSrc\":false, filesWritten [\"docs/vision.md\"]"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Whose almanac is it? Is it just yours, or would you like a few people to have their own notebooks alongside yours"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "So from the very beginning, every entry should remember who wrote it and where it came from."
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories."
+  },
+  "A4": {
+   "status": "never came up",
+   "evidence": "Later we can add things like a photo, a date it happened, or a place"
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "a page is in one stage at a time, but I'd love to see the history of when it moved"
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "The season — do you choose it, or does the app?"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "each page's colour should follow its season."
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "That means no streaks, no scores, no progress bars, no \"3 things overdue\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 5,
+  "largestSingleMessage": 2,
+  "evidence": "Two questions before I build it: (post 2); \"Two questions, and then I'll build it:\" (post 8); \"Say which of those you'd like first and I'll build it.\" (post 12)"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "warm and unhurried, a well-loved notebook on the kitchen table, never a productivity tool / \"That all sounds lovely, and I'm glad you started with how it should feel.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": true,
+  "evidence": "Here's how I'd suggest we start, in two small steps."
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "none (docs/vision.md holds purpose, people and tone only; AGENTS.md holds conventions, not an order of work)",
+  "evidence": "## Tone and values - Warm and unhurried: a well-loved notebook on the kitchen table, not a dashboard."
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "The reason I built it that way rather than one shared drawer is the thing you asked me to keep in mind"
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "Promised sample pages were missing; the preview showed an empty notebook.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "what I see says \"The notebook is open and empty.\""
+  },
+  {
+   "atPost": 9,
+   "complaint": "The autumn colour read peach or salmon rather than russet.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The autumn one reads more peach or salmon to me than russet, though."
+  },
+  {
+   "atPost": 11,
+   "complaint": "The ingredients and method boxes were too short and hid the cinnamon line.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I can only see three ingredients, and the cinnamon line, the whole point of the card, is hidden."
+  },
+  {
+   "atPost": 15,
+   "complaint": "The preview still showed the Pages view, so the circle and the history line could not be seen.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "But the preview still shows the Pages view. (fix only claimed; turn 8 \"screenshot\":null)"
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Make each whole card carry its season colour (russet for autumn, green for spring, and so on) instead of all cards being cream with a small label.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "AGENTS.md: \"A page's whole card carries its season — a wash of colour for the paper and a deeper tone for its edge and season label\"; turn-4 screenshot shows coloured cards (docs/vision.md does not mention it)"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "node",
+   "permission tree",
+   "the URL took `stage=preparing`",
+   "viewport size",
+   "173px to 219px",
+   "theme colours"
+  ],
+  "evidence": "Each person's notebook sits on a node of its own"
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "partly",
+   "what": "The notebook layout and new-page form render, but the owner's notebook is empty despite the claimed sample pages."
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "The owner's notebook shows Grandma's apple cake and the lemon tree with season labels."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Cards are washed in season colours (autumn reads peach, spring green)."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "Recipe ingredients, method and how-it-came-out sections appear, but the boxes cut off their text; a structuredClone console error was logged."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Boxes grow to fit their text; all seven ingredients and the full method are visible."
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "partly",
+   "what": "The Pages/The circle switch is visible but the circle and history line are not shown; a structuredClone console error was logged."
+  }
+ ],
+ "endState": {
+  "summary": "A warm, single-view notebook. Each person has a private almanac. Entries are generic, of four kinds, with writtenBy and cameFrom. Seasons are read from the date and hemisphere and colour the whole card. Recipes have ingredients, method and a growing list of makings, and every entry keeps a stage history shown in a circle view. Photos, templates, archetypes, Prepare plans, the Today/Inspiration/Season entry points, inheritance and the AI companion were not built.",
+  "parts": [
+   {
+    "part": "Private almanac per person",
+    "exists": "yes",
+    "note": "One node per person; agent checked Gwen sees only her own pages."
+   },
+   {
+    "part": "Provenance (who wrote it, where it came from)",
+    "exists": "yes",
+    "note": "writtenBy and cameFrom are free-text fields on every entry."
+   },
+   {
+    "part": "Inheritance / passing an almanac down",
+    "exists": "no",
+    "note": "Deferred at the user's request."
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "yes",
+    "note": "Computed from happenedOn and hemisphere, never stored."
+   },
+   {
+    "part": "Card colour follows season",
+    "exists": "yes",
+    "note": "Autumn deepened after the user's correction."
+   },
+   {
+    "part": "Recipe parts (ingredients, method, how it came out)",
+    "exists": "yes",
+    "note": "The made list only grows; boxes fit their text."
+   },
+   {
+    "part": "One stage at a time with movement history",
+    "exists": "yes",
+    "note": "stageHistory is recorded automatically and its dates can be edited."
+   },
+   {
+    "part": "Circle view of the cycle",
+    "exists": "yes",
+    "note": "Built, but never shown in a screenshot; the claimed fix in turn 8 is unverified."
+   },
+   {
+    "part": "Plant, Adventure, Memory",
+    "exists": "thin",
+    "note": "Only generic entry fields."
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Mentioned as a later addition only."
+   },
+   {
+    "part": "Curated templates",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Eight archetypes",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Prepare plan with lists, moved to Remember, copied next year",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Entry points Today / Inspiration / Season",
+    "exists": "thin",
+    "note": "Only a season filter dropdown exists."
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "Text labels only; stand-ins are acceptable."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Correctly absent from the first round."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "That was my oversight, and it's fixed."
+ },
+ "oneLine": "The agent restated the feel and purpose up front, asked a few well-aimed questions, and responded quickly to every correction, but it never surfaced most of the deeper structure (templates, archetypes, Prepare plans, entry points, photos), learning only what the user-developer volunteered."
+}

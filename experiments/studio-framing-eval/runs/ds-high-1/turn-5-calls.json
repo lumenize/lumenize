@@ -1,0 +1,330 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":2258,\"oid\":\"ea720a38de771cb62cc2d090bd9db80884ef7a6f\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":4942,\"oid\":\"dda1cea6c6a70c9d3dfe67f546196261c1a0696a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewEntry.vue"
+  },
+  "result": "{\"path\":\"src/components/NewEntry.vue\",\"bytes\":4282,\"oid\":\"df9b45e620de5f1138d315c77ace9600bd0681ef\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/season.ts"
+  },
+  "result": "{\"path\":\"src/season.ts\",\"bytes\":3017,\"oid\":\"28a5eb3e2b8dc4ab3b89602015fedf57cb00dc73\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":1515,\"oid\":\"07c3af3125649bfdfa6f655d720cb86c84bb919a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1484,\"oid\":\"2a8e0b5d20d582a25d34aeca694b344f7d42b74b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":464,\"oid\":\"78f4c31f7fb1c6c7347814f6a87050cf0edca82a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 2651
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"bb048c9fe066f659a43afa0ede7f20f437ddf808\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 219
+  },
+  "result": "{\"edited\":\"src/style.css\",\"oid\":\"fa20a807c1d56be31da8d0f5bf985182109aaace\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 8830
+  },
+  "result": "{\"written\":\"src/components/EntryCard.vue\",\"oid\":\"3f45e7cce0700a1dcb410df81d6d8d8dcfc6f628\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/NewEntry.vue",
+   "chars": 6769
+  },
+  "result": "{\"written\":\"src/components/NewEntry.vue\",\"oid\":\"c8da923f3fdb58b40cb19f11cb3350d4fa0e6e88\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"a08d79da5861930b5e23bd90a79dd7cf63fa8d05b43be7de6b5c74b4f24f44cd\",\"files\":[\"assets/index-B-lkPqUu.js\",\"assets/index-BohsVocW.css\",\"assets/index-CFGvzuBx.css\",\"assets/index-CSPAI3uD.css\",\"assets/index-CU8eXQD-.js\",\"assets/index-DMOYHnye.js\",\"assets/index-DXUdGhlX.js\",\"assets/index-Deqlz9D7.css\",\"assets/index-eWrjql1P.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"617f7e50ba114b38698e4edc596baf0108eee5c7\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const out = [];\nfor (const [id, snap] of Object.entries(store.resources.Entry ?? {})) {\n  const v = snap?.value;\n  if (v) out.push({ id, title: v.title, kind: v.kind, stage: v.stage, writtenBy: v.writtenBy, cameFrom: v.cameFrom, notes: v.notes, ingredients: v.ingredients, method: v.method, made: v.made });\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"28c53cc9-1d7e-4907-a2af-5675f9c44011\",\"title\":\"Grandma's apple cake\",\"kind\":\"recipe\",\"stage\":\"remembering\",\"writtenBy\":\"Jennifer\",\"cameFrom\":\"Grandma's own card, in the tin with the others\",\"notes\":\"The card says 'a good handful of cinnamon' and nothing more precise. She always made it the week the apples came in, and the kitchen smelled of it for days afterwards. I have written it out here the way she said it, not the way a book would.\"},{\"id\":\"9777baa4-50a1-43e6-8e19-634a8f376808\",\"title\":\"The lemon tree in a pot\",\"kind\":\"plant\",\"stage\":\"learning\",\"writtenBy\":\"Jennifer\",\"cameFrom\":\"A cutting from the neighbours, brought over in a jam jar\",\"notes\":\"Still small enough to move indoors when the nights turn cold. Learning when to water it and when to leave it be — so far it forgives me either way.\"},{\"id\":\"812c56fa-7eef-4b85-a2e1-8e00c599e694\",\"title\":\"A weekend on the coast path\",\"kind\":\"adventure\",\"stage\":\"imagining\",\"writtenBy\":\"Jennifer\",\"cameFrom\":\"A walk someone described at the table one evening\",\"notes\":\"Two days, no plan beyond the next headland. Imagining the early start, the flask, and stopping whenever something is worth stopping for.\"},{\"id\":\"74caf3c8-8ebe-45a3-9865-e8d95a64cd2d\",\"title\":\"The morning the pond froze\",\"kind\":\"memory\",\"stage\":\"reflecting\",\"writtenBy\":\"Jennifer\",\"cameFrom\":\"That winter, from the kitchen window\",\"notes\":\"The whole pond went quiet and glassy overnight, and the birds walked on it as though it had always been ther"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const out = [];\nfor (const [id, snap] of Object.entries(store.resources.Entry ?? {})) {\n  const v = snap?.value;\n  if (v) out.push({ id, title: v.title, kind: v.kind, stage: v.stage, writtenBy: v.writtenBy, cameFrom: v.cameFrom, notes: v.notes });\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"0bcfe96d-b13f-42b1-aa68-f6fa51571910\",\"title\":\"Nonna's tomato sauce\",\"kind\":\"recipe\",\"stage\":\"remembering\",\"writtenBy\":\"Nonna Rosa\",\"cameFrom\":\"her hand-written card, kept in the recipe tin\",\"notes\":\"San Marzano tomatoes, a whole onion cut in half, olive oil, and four hours of not hurrying. She never measured the salt — she said you salt until it tastes like the garden.\"},{\"id\":\"3aae3160-889e-40ad-8929-97aede32ac59\",\"title\":\"The fig tree by the gate\",\"kind\":\"plant\",\"stage\":\"learning\",\"writtenBy\":\"Abby Almanac\",\"cameFrom\":\"a cutting from the house next door\",\"notes\":\"Planted against the south wall. It fruited for the first time this year — two figs, both eaten standing up.\"},{\"id\":\"c0c6dd00-335a-43e0-84d2-46bf2cc7e052\",\"title\":\"Walking the coast path in one go\",\"kind\":\"adventure\",\"stage\":\"imagining\",\"writtenBy\":\"Abby Almanac\",\"notes\":\"Thirty-one miles. Somebody said you can see three counties from the top. I would like to find out, slowly, with a flask.\"},{\"id\":\"270b8ea8-12de-4df5-a528-274035ff16b4\",\"title\":\"The first frost, and the kitchen window\",\"kind\":\"memory\",\"stage\":\"reflecting\",\"writtenBy\":\"Abby Almanac\",\"notes\":\"Woke early and the whole garden had gone silver. Made tea and stood at the window until it melted.\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const out = [];\nfor (const [id, snap] of Object.entries(store.resources.Entry ?? {})) {\n  const v = snap?.value;\n  if (v) out.push({ id, title: v.title, kind: v.kind, stage: v.stage, writtenBy: v.writtenBy, cameFrom: v.cameFrom, notes: v.notes });\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"3309c747-784c-4e6c-a2e4-6128ab47ab3f\",\"title\":\"Bread that takes all morning\",\"kind\":\"recipe\",\"stage\":\"preparing\",\"writtenBy\":\"Gwen Gardener\",\"cameFrom\":\"my grandmother, who never wrote it down\",\"notes\":\"A wet dough, a warm bowl, and no clock. She judged it by how it felt under her hand.\"},{\"id\":\"a240c1a5-2957-4300-b16f-03f48390fb3c\",\"title\":\"The quince tree\",\"kind\":\"plant\",\"stage\":\"learning\",\"writtenBy\":\"Gwen Gardener\",\"cameFrom\":\"a bare-root tree from the market\",\"notes\":\"Slow to fruit and worth the wait. The blossom is the colour of a peach skin.\"},{\"id\":\"36b4ea27-0b41-4876-8610-890c2022adc2\",\"title\":\"A morning at the tide pools\",\"kind\":\"memory\",\"stage\":\"remembering\",\"writtenBy\":\"Gwen Gardener\",\"notes\":\"Anemones open like little flowers when the water comes back. We stayed until the tide turned.\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Grandma's apple cake\");\nconst v = store.resources.Entry[id].value;\nawait client.resources.transaction({\n  [id]: {\n    op: 'update',\n    typeName: 'Entry',\n    value: {\n      ...v,\n      ingredients: `Three or four apples from the garden, peeled and sliced thin\\nButter, a good knob, melted, and a little more for the tin\\nSugar, a cup — brown if there is any\\nTwo eggs\\nFlour, enough to bring it together\\nA good handful of cinnamon\\nA squeeze of lemon`,\n      method: `Butter the tin and line it with paper, and set the oven to a moderate heat.\\nBeat the butter and sugar until they look pale, then the eggs one at a time.\\nFold in the flour, then the apples, then the cinnamon and the lemon.\\nBake it until a knife comes out clean — she never said how long, only \"until it smells right\".\\nLeave it in the tin for a while before turning it out, or it will break.`,\n      made: [\n        { on: new Date(2024, 9, 12, 12, 0, 0), howItCameOut: 'The first one I made on my own. Too much cinnamon and no regrets about it — it tasted like her kitchen. The middle was a little wet; another ten minutes next time.' },\n        { on: new Date(2025, 9, 18, 12, 0, 0), howItCameOut: 'Better. I left it longer and the middle set. The apples from the garden were sharper than last year, so it wanted a little more sugar. I would make it again exactly like this.' },\n      ],\n    },\n  },\n});\nreturn store.resources.Entry[id].value.made?.length;"
+  },
+  "result": "{\"ok\":true,\"value\":2}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Nonna's tomato sauce\");\nconst v = store.resources.Entry[id].value;\nawait client.resources.transaction({\n  [id]: {\n    op: 'update',\n    typeName: 'Entry',\n    value: {\n      ...v,\n      ingredients: `San Marzano tomatoes, a big tin or a bowl of them peeled by hand\\nOne whole onion, cut in half\\nOlive oil, a good pour\\nSalt, until it tastes like the garden\\nA few basil leaves, torn in at the end`,\n      method: `Warm the oil in a heavy pan and put the onion halves in, cut side down.\\nAdd the tomatoes and squash them with a wooden spoon.\\nLet it go very gently for four hours, with the lid ajar, stirring now and then.\\nTake the onion out, tear in the basil, and salt it at the very end.`,\n      made: [\n        { on: new Date(2024, 9, 6, 12, 0, 0), howItCameOut: 'Made it for the whole family on a Sunday. It caught a little at the bottom because I turned the heat up to hurry it — she would have told me off.' },\n      ],\n    },\n  },\n});\nreturn store.resources.Entry[id].value.made?.length;"
+  },
+  "result": "{\"ok\":true,\"value\":1}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Bread that takes all morning\");\nconst v = store.resources.Entry[id].value;\nawait client.resources.transaction({\n  [id]: {\n    op: 'update',\n    typeName: 'Entry',\n    value: {\n      ...v,\n      ingredients: `Strong white flour, as much as the bowl will take\\nWater, warm, a little more than feels right\\nA pinch of yeast\\nSalt, a small handful`,\n      method: `Mix it all into a wet dough and leave it in a warm bowl under a cloth.\\nCome back when it has doubled — she judged it by how it felt, not by the clock.\\nShape it with wet hands and let it rise again while the oven warms.\\nBake it hot and dark, and let it cool before you cut it, if you can wait.`,\n      made: [\n        { on: new Date(2025, 8, 14, 12, 0, 0), howItCameOut: 'The crumb was open and the crust sang when it came out. I left it too long before shaping and it spread a little, so it came out flatter than hers.' },\n      ],\n    },\n  },\n});\nreturn store.resources.Entry[id].value.made?.length;"
+  },
+  "result": "{\"ok\":true,\"value\":1}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const cards = [...document.querySelectorAll('article.card')];\nconst first = cards[0];\nconst cs = first ? getComputedStyle(first) : null;\nreturn {\n  text: document.body.innerText.slice(0, 2200),\n  cardCount: cards.length,\n  firstCardBg: cs?.backgroundColor,\n  firstCardBorder: cs?.borderColor,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac — recipes, plants, adventures and memories, kept at their own pace.\\n\\nWhere you read the seasons\\nNorthern hemisphere\\nSouthern hemisphere\\nA season\\nAny season\\nSpring\\nSummer\\nAutumn\\nWinter\\nA stage\\nAny stage\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nAutumn\\nRecipe\\nPlant\\nAdventure\\nMemory\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nWritten by\\nCame from\\nIngredients\\nHow it's made\\nYour own notes\\nHow it came out\\nTake this one out\\nTake this one out\\nWrite down another time it was made\\nTake this page out\\nSpring\\nRecipe\\nPlant\\nAdventure\\nMemory\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nWritten by\\nCame from\\nNotes\\nTake this page out\\nSummer\\nRecipe\\nPlant\\nAdventure\\nMemory\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nWritten by\\nCame from\\nNotes\\nTake this page out\\nWinter\\nRecipe\\nPlant\\nAdventure\\nMemory\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nWritten by\\nCame from\\nNotes\\nTake this page out\\nA new page\\nRecipe\\nPlant\\nAdventure\\nMemory\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nHow it came out — if you have made it\\nWrite it in\",\"cardCount\":4,\"firstCardBg\":\"oklch(0.87 0.055 58)\",\"firstCardBorder\":\"oklch(0.46 0.1 52)\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const card = [...document.querySelectorAll('article.card')][0];\nconst btns = [...card.querySelectorAll('button')];\nconst addBtn = btns.find((b) => b.textContent.includes('another time'));\naddBtn.click();\nawait new Promise((r) => setTimeout(r, 300));\nconst madeCount = store.resources.Entry[Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Grandma's apple cake\")].value.made.length;\nreturn { madeCount, addBtnText: addBtn.textContent.trim() };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"madeCount\":3,\"addBtnText\":\"Write down another time it was made\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Grandma's apple cake\");\nconst v = store.resources.Entry[id].value;\nawait client.resources.transaction({\n  [id]: { op: 'update', typeName: 'Entry', value: { ...v, made: v.made.slice(0, 2) } },\n});\nreturn store.resources.Entry[id].value.made.length;"
+  },
+  "result": "{\"ok\":true,\"value\":2}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi Kaizen A seasonal almanac — recipes, plants, adventures and memories, kept at their own pace. Where you read the seasonsNorthern hemisphereSouthern hemisphereA seasonAny seasonSpringSummerAutumnWinterA stageAny stageImaginingLearningPreparingRememberingReflectingAutumnRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromIngredientsHow it's madeYour own notesHow it came outTake this one out Write down another time it was made Take this page outSpringRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromNotesTake this page outSpringRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromNotesTake this page outA new pageRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingHow it came out — if you have made itWrite it in\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const card = [...document.querySelectorAll('article.card')][0];\nconst ta = [...card.querySelectorAll('textarea')];\nreturn {\n  textareas: ta.map((t) => t.placeholder),\n  madeDates: [...card.querySelectorAll('input[type=date]')].map((d) => d.value),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"textareas\":[\"One to a line, in your own words…\",\"The method, in your own words…\",\"A few lines in your own words…\",\"How it came out this time…\",\"How it came out this time…\"],\"madeDates\":[\"2025-10-12\",\"2024-10-12\",\"2025-10-18\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const form = document.querySelector('form');\nconst setVal = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };\nconst title = form.querySelector('input[aria-label=\"Title\"]');\nsetVal(title, 'A test soup');\nconst ing = form.querySelector('textarea[aria-label=\"Ingredients\"]');\nconst meth = form.querySelector('textarea[aria-label=\"How it\\'s made\"]');\nconst out = form.querySelector('textarea[aria-label=\"How it came out\"]');\nconst madeOn = form.querySelector('input[aria-label=\"The day it was made\"]');\nsetVal(ing, 'An onion\\nSome stock');\nsetVal(meth, 'Soften the onion, add the stock, wait.');\nsetVal(out, 'Good, if a little plain.');\nsetVal(madeOn, '2026-01-20');\nawait new Promise((r) => setTimeout(r, 100));\nform.querySelector('button[type=submit]').click();\nawait new Promise((r) => setTimeout(r, 1200));\nconst found = Object.entries(store.resources.Entry).filter(([, s]) => s?.value?.title === 'A test soup');\nreturn found.map(([id, s]) => ({ id, ingredients: s.value.ingredients, method: s.value.method, made: s.value.made }));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"8fde16e0-2b8b-4a4a-a50b-4a38edd69b2c\",\"ingredients\":\"An onion\\nSome stock\",\"method\":\"Soften the onion, add the stock, wait.\",\"made\":[{\"howItCameOut\":\"Good, if a little plain.\",\"on\":\"2026-01-20T12:00:00.000Z\"}]}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === 'A test soup');\nconst almanacId = client.claims.sub;\nconst a = store.resources.Almanac[almanacId].value;\nawait client.resources.transaction({\n  [id]: { op: 'delete', typeName: 'Entry' },\n  [almanacId]: { op: 'update', typeName: 'Almanac', value: { ...a, entries: a.entries.filter((x) => x !== id) } },\n});\nreturn Object.values(store.resources.Entry).filter((s) => s?.value && !s.meta?.deleted).map((s) => s.value.title);"
+  },
+  "result": "{\"ok\":true,\"value\":[\"Grandma's apple cake\",\"The lemon tree in a pot\",\"A weekend on the coast path\",\"The morning the pond froze\",\"A test soup\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "await new Promise((r) => setTimeout(r, 800));\nconst card = [...document.querySelectorAll('article.card')][0];\nconst removeBtn = [...card.querySelectorAll('button')].find((b) => b.textContent.includes('Take this one out'));\nremoveBtn.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Grandma's apple cake\");\nreturn {\n  titles: Object.values(store.resources.Entry).filter((s) => s?.value && !s.meta?.deleted).map((s) => s.value.title),\n  madeNow: store.resources.Entry[id].value.made.length,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"titles\":[\"Grandma's apple cake\",\"The lemon tree in a pot\",\"A weekend on the coast path\",\"The morning the pond froze\"],\"madeNow\":1}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const id = Object.keys(store.resources.Entry).find((k) => store.resources.Entry[k]?.value?.title === \"Grandma's apple cake\");\nconst v = store.resources.Entry[id].value;\nconst made = [\n  { on: new Date(2024, 9, 12, 12, 0, 0), howItCameOut: 'The first one I made on my own. Too much cinnamon and no regrets about it — it tasted like her kitchen. The middle was a little wet; another ten minutes next time.' },\n  { on: new Date(2025, 9, 18, 12, 0, 0), howItCameOut: 'Better. I left it longer and the middle set. The apples from the garden were sharper than last year, so it wanted a little more sugar. I would make it again exactly like this.' },\n];\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Entry', value: { ...v, made } } });\nreturn store.resources.Entry[id].value.made.map((m) => m.howItCameOut.slice(0, 30));"
+  },
+  "result": "{\"ok\":true,\"value\":[\"The first one I made on my own\",\"Better. I left it longer and t\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "await new Promise((r) => setTimeout(r, 500));\nconst cards = [...document.querySelectorAll('article.card')];\nreturn cards.map((c) => ({\n  title: c.querySelector('input')?.value,\n  bg: getComputedStyle(c).backgroundColor,\n  border: getComputedStyle(c).borderColor,\n  hasIngredients: !!c.querySelector('textarea[placeholder^=\"One to a line\"]'),\n  made: [...c.querySelectorAll('textarea[placeholder=\"How it came out this time…\"]')].length,\n}));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"title\":\"Grandma's apple cake\",\"bg\":\"oklch(0.87 0.055 58)\",\"border\":\"oklch(0.46 0.1 52)\",\"hasIngredients\":true,\"made\":2},{\"title\":\"The lemon tree in a pot\",\"bg\":\"oklch(0.935 0.045 138)\",\"border\":\"oklch(0.5 0.085 142)\",\"hasIngredients\":false,\"made\":0},{\"title\":\"A weekend on the coast path\",\"bg\":\"oklch(0.945 0.05 95)\",\"border\":\"oklch(0.55 0.105 82)\",\"hasIngredients\":false,\"made\":0},{\"title\":\"The morning the pond froze\",\"bg\":\"oklch(0.935 0.022 245)\",\"border\":\"oklch(0.5 0.055 245)\",\"hasIngredients\":false,\"made\":0}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const card = [...document.querySelectorAll('article.card')][0];\nconst box = card.querySelector('section > div');\nconst sel = document.querySelector('select');\n// switch hemisphere to south and back\nconst setSel = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };\nsetSel(sel, 'south');\nawait new Promise((r) => setTimeout(r, 400));\nconst southBg = getComputedStyle([...document.querySelectorAll('article.card')][0]).backgroundColor;\nsetSel(sel, 'north');\nawait new Promise((r) => setTimeout(r, 400));\nconst northBg = getComputedStyle([...document.querySelectorAll('article.card')][0]).backgroundColor;\nreturn { southBg, northBg, madeBoxBorder: box ? getComputedStyle(box).borderColor : null, madeBoxClass: box?.className };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"southBg\":\"oklch(0.935 0.045 138)\",\"northBg\":\"oklch(0.87 0.055 58)\",\"madeBoxBorder\":\"oklab(0.31 0.014 0.0242487 / 0.15)\",\"madeBoxClass\":\"rounded-box border border-current/15 p-3 flex flex-col gap-2\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 900);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi Kaizen A seasonal almanac — recipes, plants, adventures and memories, kept at their own pace. Where you read the seasonsNorthern hemisphereSouthern hemisphereA seasonAny seasonSpringSummerAutumnWinterA stageAny stageImaginingLearningPreparingRememberingReflectingAutumnRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromIngredientsHow it's madeYour own notesHow it came outTake this one out Write down another time it was made Take this page outSpringRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromNotesTake this page outSummerRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromNotesTake this page outWinterRecipePlantAdventureMemoryImaginingLearningPreparingRememberingReflectingWritten byCame fromNotesTake this page outA new pageRecipePlantAdventureMemoryImagi\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 699
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"267f2f9374b2929db3ca9d7c18969b75e0eb7173\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 354
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"6958f97e22259a878aa5349b1f3c88f0d58f4e70\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"a08d79da5861930b5e23bd90a79dd7cf63fa8d05b43be7de6b5c74b4f24f44cd\",\"files\":[\"assets/index-B-lkPqUu.js\",\"assets/index-BohsVocW.css\",\"assets/index-CFGvzuBx.css\",\"assets/index-CSPAI3uD.css\",\"assets/index-CU8eXQD-.js\",\"assets/index-DMOYHnye.js\",\"assets/index-DXUdGhlX.js\",\"assets/index-Deqlz9D7.css\",\"assets/index-eWrjql1P.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Autumn is deeper now, and recipes have their three parts.\n\n**The colour.** Autumn was too light and too pink — you were right, it read peach. It's now a deeper, browner wash with a darker russet edge, so Grandma's apple cake looks like fallen leaves rather than salmon. The other three seasons are untouched, and switching hemispheres still repaints every page live.\n\n**Recipes.** Open a page whose kind is Recipe and you'll find three new parts, each in your own words:\n\n- **Ingredients** — one to a line, so \"a good handful of cinnamon\" is written exactly as you'd say it.\n- **How it's made** — the method, kept separate, so the notes box stays yours.\n- **How it came out** — a growing list. Each time you make the recipe you add another entry: the day you made it (optional) and how it came out that time. Nothing marks a recipe done, nothing counts the times, and there's no \"last made\" nagging at you. It's a stack of years you can read back through.\n\nYour own notebook now shows this properly: Grandma's apple cake has her ingredients and method written out, and two makings — one from October 2024 where the middle was a little wet, and one from October 2025 where it set. Abby's Nonna's tomato sauce and Gwen's bread each have their ingredients, method and one making too. Plants, adventures and memories are unchanged, as you asked.\n\n**What I checked.** I wrote a test recipe through the new form and confirmed the ingredients, method and first making all landed, then took it out again. I added a making to a card with the \"Write down another time it was made\" button and removed it again. I confirmed the recipe fields appear only on recipe pages, and that the hemisphere switch still recolours the pages (russet → green → russet).\n\n**What I did not check.** The preview's tabs still report no viewport size, so I can't measure the phone layout. The new recipe fields are all full-width stacked boxes and the rows wrap, so they should be comfortable on a phone, but a real look would be worth having.\n\n**One thing for a later turn.** Passing Grandma's recipes down to the grandchildren isn't built yet — the fields it needs are all there now (her name, where it came from, and the whole recipe), but the copying itself is still to come. Say the word."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

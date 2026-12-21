@@ -1,0 +1,1910 @@
+🧠 Reasoning
+
+The user wants: the circle view — a quiet way to see the notebook by stage, and the history of when a page moved between stages ("started imagining this in August, cooked it in October").
+
+This needs an ontology change: a `moves` history on Entry — a list of `{ stage, on? }` entries recording when it moved. Let me read the relevant platform docs and skills first: define-ontology skill, coding-your-ui, resources, api-reference, and the app's files (EntryCard.vue, NewEntry.vue, season.ts, style.css, docs, AGENTS.md).
+
+Let me read in one round.
+
+— — —
+
+Let me read the ontology docs and the wire-a-view skill, plus GrowTextarea and AGENTS.md (already given in prompt, but the AGENTS.md content is in the prompt). Let me read .platform/docs/ontology.md and .platform/skills/wire-a-view/SKILL.md.
+
+Also need to consider: stage history. The user wants: a page is in one stage at a time, but they'd love to see the history of when it moved — "started imagining this in August, cooked it in October." And the circle view should show that quietly.
+
+So ontology change: add `stageHistory?: { stage: ..., since?: Date }[]` to Entry. Hmm, but what shape? "history of when it moved". Each entry: the stage it moved into and when. Since the stage is currently a plain select bound with v-model, changing the stage should append to history. That means we need to intercept the stage change rather than v-model.
+
+Design:
+- `stageHistory?: { stage: Stage; on?: Date }[]` — a list of moves, oldest first. The current stage is `stage`. When someone changes the stage, we append `{ stage: newStage, on: new Date() }`.
+
+Hmm, but "started imagining this in August" — the date it entered the stage. Should the date be the day it happened, or today? The user says "started imagining this in August, cooked it in October" — sounds like when it moved. I'd record the day the move was made (today), and let the person adjust the day if they want? Simpler: record today's day automatically, and show it quietly. Maybe allow editing the day — but keep it quiet. Hmm, a "quiet" history. I think: record the day automatically when the stage changes; show it in the circle view as a quiet line of the story. Also allow the person to set the day? That could be nice for backfilling (e.g., a recipe written down later). But keep it simple: I'll let the day be editable in the card's history? Hmm, that adds clutter.
+
+Let me think about the "circle view". The user chose "the cycle as a circle you can see" — a quiet way to look at the notebook by stage. Currently there's a stage filter dropdown. The circle view: a ring of the five stages, with the entries placed around it? Or a view toggle: "pages" vs "the circle". Let me design something warm and unhurried:
+
+A `CircleView.vue` component: a toggle at the top of the notebook: "Pages" / "The circle". The circle shows the five stages arranged as a ring (a circle, not a ladder) — each stage a node on the ring, with the entries resting at that stage listed beneath/inside. Clicking a stage... hmm, keep it quiet. Each entry appears as a small chip/card in its stage's place, showing its title and its season colour. And below (or beside) each entry, its quiet history line: "Imagining since August · cooked in October" — hmm, the phrasing.
+
+Actually the history line should read like a story: "Imagining from August, then preparing in September, then remembering in October." Let's write it as a quiet sentence: stages joined with "→"? No arrows — a circle, not a pipeline. Use a soft separator like "·" or "then". Something like:
+
+"Imagining since August · Preparing in September · Remembering in October"
+
+Hmm, "since" only for the current one. Maybe simpler: each move as "Stage — Month Year" in a wrapped row of quiet text, with the current stage in the deeper tone.
+
+Let me design the layout for the circle view:
+
+- A ring drawn with CSS? Drawing a real circle with 5 nodes positioned around it: use absolute positioning with percentages, or a simpler approach: a `rounded-full` container with stages placed via `:style` computed positions. But phone-first: a circle of 5 nodes on a phone at ~320px width is doable (a 280px circle). Hmm, but entries under each stage need room.
+
+Alternative honest approach: a ring at the top showing the five stages in a circle (each with a count? No — no counts! "no streaks, scores, progress bars or counts of what is unfinished"). So no counts. Just the stage names around the ring, with the current filter... hmm.
+
+Let me reconsider. The "circle" as a way to look at the notebook by stage: a quiet way to see "what am I imagining", "what am I reflecting on". So: a ring of the five stages, where each stage is a clickable place on the circle; selecting a stage shows the entries resting there, with their quiet history. Plus maybe all entries shown at once grouped by stage.
+
+I think the cleanest, warmest design that works phone-first:
+
+**The circle view** — a section that replaces the card list when toggled on:
+- A ring of five stage names arranged in a circle (CSS: a square container, five absolutely-positioned labels at angles -90°, -18°, 54°, 126°, 198°). Each label is a button; the chosen one is filled with the deeper tone. Nothing is counted.
+- Below the ring, the entries resting at the chosen stage, as compact cards (title, season colour wash, kind), each with its quiet history line: "Imagining from August · Learning in September · Remembering in October".
+- Maybe default to showing all entries grouped by stage? Hmm, with the ring, clicking a stage filters. Default: the stage the person is currently filtering? Let's default to "any" — showing all entries in the circle grouped by stage in ring order? That could be a lot.
+
+Hmm. Let me simplify: the circle view shows the ring, and under it, the entries at the selected stage. Default selection: none selected → shows all entries, each with its stage and history, grouped in ring order (Imagining, Learning, Preparing, Remembering, Reflecting). Actually grouping by stage in ring order with a small stage heading is a nice "circle" reading: you see the year's shape.
+
+Wait — but the existing stage filter dropdown already does filtering. If the circle view has its own stage selection, we have two competing controls. Maybe: in circle mode, the ring replaces the stage dropdown. Or: the ring IS the stage filter — clicking a stage on the ring sets `stageFilter`. That's elegant: one control, two presentations. And the URL should carry what the person is looking at: view mode (pages/circle) and stage filter should ride the URL. Currently the filters are local refs, not in the URL. The platform says what the person is LOOKING AT rides the URL — filters, sort, paging, the open tab or panel. So I should put view mode + season filter + stage filter in the URL. That's a good improvement and it's asked implicitly by the platform rules. Let's do it: read from `location.search` on mount, write with `history.pushState` (or replaceState? For filters, pushState so Back works... the docs' modal example uses pushState). Hmm, careful: for filters, using pushState on every change means Back steps through filters. That's acceptable and matches "a shared link lands on the same view". Let me use pushState for view/stage/season changes.
+
+Now the stage history. Where does it live? On the Entry: `stageHistory?: { stage: Stage; on?: Date }[]`.
+
+When the stage changes on a card, append `{ stage: newStage, on: new Date() }`. But careful: the initial stage is set at creation. Should creation record the first move? "started imagining this in August" — yes, when a page is created, record `{ stage, on: today }`. Hmm, but the entry also has `happenedOn` (the day it belongs to). The history's `on` is the day the move was made — different thing. For a new page created today, `on` = today.
+
+But wait: existing sample data has no stageHistory. Should I backfill? The existing entries would show no history — "no moves written down yet". I could seed history for the sample entries so the preview feels lived-in (e.g., Grandma's apple cake: imagining in August 2024, preparing in October 2024, remembering in October 2024...). Since the user wants to see it, seeding the sample data with plausible histories is good. But the sample data lives in the resources; I can update them via run_in_tab as the owner (me tab) and personas.
+
+Also: should the person be able to edit the day of a move? "started imagining this in August, cooked it in October" — for entries that already exist and for backfilling, being able to set the day is valuable. I'll allow editing the day on each history line in the card (a quiet date input), and removing a line? Hmm. Keep it quiet: in the card, show the history as a small list with a date input each? That adds clutter to the card. The user said "Could the circle view show that, quietly?" — so the history is shown in the circle view. But editing it... I think allowing the day to be adjusted in the card is useful (a small, quiet section: "The way round the circle" with each move's stage and day). Hmm, but the user asked for quiet. Let me put the history display in the circle view, and in the card a compact editable list under a heading like "The way it has come round" — only shown when there is history. Actually, maybe simpler and quieter: in the card, the history appears as a small quiet line (read-only, in the deeper tone), and each move's day is editable via a date input in a collapsed `<details>`? That's getting complex.
+
+Decision: keep the card quiet — show the history as a small read-only line of text ("Imagining from August 2025 · Preparing in October 2025") only when there's more than one move. Editing the day: allow it in the circle view? No — the circle view is for looking.
+
+Hmm, but there's a real need: when someone changes the stage by mistake, or wants to record that they actually moved in October but are writing it down in November. Let me add a modest affordance: in the card, a `<details>` with summary "The way round the circle" containing the list of moves with editable dates and a way to take one out. Quiet by default (closed), available when wanted. That's warm and unhurried, no nagging. I like it.
+
+Also, changing the stage: currently a `<select v-model="...stage">`. I need to intercept: use `:value` and `@change` to append history. Careful: the stage select in the card. Also in NewEntry, the initial stage sets the first history entry.
+
+What about entries where the stage is changed to the same stage? Ignore (no new entry).
+
+Also: should the history be sorted? Append in order. If the person edits a date, order stays as appended (the order they moved). Fine.
+
+Now, the circle view component. Let me design it concretely.
+
+`src/components/CycleCircle.vue`:
+- props: `ids: string[]` (the entries to show, already filtered), `hemisphere: Hemisphere`.
+- Actually, let me make the circle view show the ring of stages + the entries grouped by stage.
+
+Hmm, let me think about what the ring looks like on a phone. A square box, `aspect-square`, max-w-sm mx-auto, relative. Five stage buttons positioned at angles. Each button is a small rounded pill with the stage label. On a 320px-wide phone, a 288px square: pill at top center, then upper-right, lower-right, lower-left, upper-left. The pills might be ~90px wide ("Remembering" is long). At angle positions, a pill centered at radius 40% of the box... With 5 pills around a circle of radius ~120px, pills of width 90px would overlap horizontally? Let's compute: box 288px, center (144,144), radius 110. Positions:
+- imagining: angle -90° → (144, 34)
+- learning: -18° → (144+104.6, 144-34) = (248.6, 110)
+- preparing: 54° → (144+64.7, 144+89) = (208.7, 233)
+- remembering: 126° → (79.3, 233)
+- reflecting: 198° → (39.4, 110)
+
+Pill "Remembering" ~ 100px wide at 12px font: centered at x=79 → spans 29..129. "Preparing" centered at 208 → 165..251. OK no overlap. "Imagining" at (144,34) spans 94..194. "Learning" at (248,110) spans ~205..292 — slightly overflowing the box's right edge (288). Hmm. Use `-translate-x-1/2 -translate-y-1/2` and allow overflow with padding. Make the box `max-w-xs` and let labels be small text-xs. Or use a slightly smaller radius (42%) and allow the container to be wider than the circle. Let me instead not use absolute positioning at all...
+
+Alternative: a CSS circle with the labels positioned via a grid? Hmm.
+
+Honestly, absolute positioning with `:style="{ left: x+'%', top: y+'%' }"` and `-translate-x-1/2 -translate-y-1/2` is fine, with the container `relative aspect-square w-full max-w-[20rem] mx-auto` and the ring drawn as an absolutely positioned `rounded-full border` inset-[12%]. Labels at radius 38% from center. Let me compute with radius 38% of the box: for a 320px box, radius = 121.6px. Positions:
+- imagining: (160, 160-121.6) = (160, 38.4) → top 12%, left 50%
+- learning: (160+115.6, 160-37.6) = (275.6, 122.4) → left 86%, top 38%
+- preparing: (160+71.5, 160+98.4) = (231.5, 258.4) → left 72%, top 81%
+- remembering: (88.5, 258.4) → left 28%, top 81%
+- reflecting: (44.4, 122.4) → left 14%, top 38%
+
+With translate -50%/-50%, "Learning" pill centered at left 86% of 320 = 275, width ~85 → spans 232..318. Fits within 320. "Remembering" centered at 89.6 → width ~105 → 37..142. Fits. OK good, with text-xs and px-2. On a 375px phone: box max-w-[20rem]=320px so it stays 320. Good — cap the width at 20rem.
+
+But wait: the stage names in the ring — are they buttons that set the stage filter? Yes. And the currently-filtered stage is highlighted with `bg-primary text-primary-content` or the season edge tone. And "Any stage" — hmm, if the ring selects a stage, how do you go back to all? Click the selected stage again to clear? That's a hidden affordance. Add a small "the whole circle" button below the ring. Or: clicking the center of the ring clears the filter — the center could be a button labelled "the whole year" / "All stages". Nice: a circle center button "everything" that shows all entries. That's lovely and discoverable if labelled. Let's put a small button in the center: "The whole circle" (text-xs, btn-ghost). Hmm, center of the ring at (50%,50%) — the ring radius is 38%, so the center area has ~76% diameter free... plenty of room for a small button.
+
+Then below the ring: the entries. When a stage is selected: entries at that stage. When "the whole circle": all entries, grouped by stage in ring order with small headings? That could be long but fine. Hmm — but grouping by stage with headings is a nice quiet way to see the circle. Let me do: when no stage filter, show entries grouped by stage (only stages that have entries), each group headed by the stage name in small caps. When a stage is selected, show just that group (with its heading). Uniform code: compute groups.
+
+Each entry in the circle view: a compact card with the season wash (bg-spring etc.), title, kind, and the history line. Clicking it... should it scroll to the card? Or expand? Hmm. Keep it simple: the circle view is a reading view. Each entry shows: title (font-display), kind + season badge, and the quiet history sentence.
+
+The history sentence: from `stageHistory`, e.g.:
+"Imagining from August 2024 · Learning in September 2024 · Remembering in October 2024"
+Hmm, "from" only makes sense for the last. Let me format: for each move, "Imagining — August 2024"? Or a sentence: "Started imagining in August 2024, learning in September 2024, remembering in October 2024." Hmm, the user's own words: "started imagining this in August, cooked it in October."
+
+I like: first move → "imagining since August 2024", subsequent → "preparing in September 2024", "remembering in October 2024". Joined with " · ". Actually "since" is wrong for a past move. Let me write each move as `{Stage} · {Month Year}` in a wrapped flex row of small chips? Quiet text is better than chips.
+
+Let me do: a line of text, small, `text-base-content/60`, with each move separated by a middot:
+"Imagining in August 2024 · Preparing in October 2024 · Remembering in October 2024"
+And the current stage's move in the deeper tone (font-medium). If a move has no date: just the stage name ("Imagining").
+
+Hmm, but the stage label is already the group heading in the circle view. Still fine — the history is the story.
+
+Also should the circle view show the history for entries with no history? Show nothing (or "No moves written down yet"). Quiet: nothing.
+
+Now, where does the circle view live? A toggle in App.vue above the list: two buttons "Pages" / "The circle" — a daisyUI `join` or `tabs`. Let's use a `join` with two `btn btn-sm` buttons, or daisyUI `tabs tabs-boxed`. I'll use `join` with `btn btn-sm` and `btn-active` for the selected one.
+
+Also the season filter stays in the control card. And the stage filter select: in circle mode the ring does the stage selection; in pages mode the select does. Both bind to the same URL-backed `stageFilter`. Hmm, having the select in the card always visible while the ring also controls it is fine — they're the same state. But maybe hide the stage select in circle mode since the ring is right there. Yes: `v-if="view === 'pages'"` on the stage select. Good, less clutter.
+
+Now the URL. Let me write a small helper in App.vue:
+
+```ts
+const readQuery = () => new URLSearchParams(location.search);
+const view = ref<'pages' | 'circle'>(readQuery().get('view') === 'circle' ? 'circle' : 'pages');
+const seasonFilter = ref<string>(readQuery().get('season') ?? 'any');
+const stageFilter = ref<string>(readQuery().get('stage') ?? 'any');
+```
+
+And a function to sync to the URL:
+
+```ts
+function syncUrl() {
+  const url = new URL(location.href);
+  const set = (k: string, v: string, dflt: string) => { if (v === dflt) url.searchParams.delete(k); else url.searchParams.set(k, v); };
+  set('view', view.value, 'pages');
+  set('season', seasonFilter.value, 'any');
+  set('stage', stageFilter.value, 'any');
+  history.pushState(null, '', url);
+}
+watch([view, seasonFilter, stageFilter], syncUrl);
+```
+
+And popstate listener to restore on Back:
+
+```ts
+const onPop = () => { const q = readQuery(); view.value = q.get('view') === 'circle' ? 'circle' : 'pages'; seasonFilter.value = q.get('season') ?? 'any'; stageFilter.value = q.get('stage') ?? 'any'; };
+onMounted(() => addEventListener('popstate', onPop));
+onUnmounted(() => removeEventListener('popstate', onPop));
+```
+
+Careful: the watch would fire on popstate-driven changes and push a new history entry. Guard with a flag: set `restoring = true` before assigning, then reset in nextTick... Simpler: in `syncUrl`, compare with current URL — if the URL already matches, do nothing. That handles popstate cleanly: on popstate we set refs from the URL, the watcher fires, syncUrl computes the same URL and skips the push. 
+
+Also validate the values read from URL: stage must be in STAGES or 'any', season in SEASON_FILTERS or 'any'. Use a helper returning 'any' for unknown.
+
+Now the ontology change. Add to Entry:
+
+```ts
+  /**
+   * @title The way round the circle
+   * @description Every time this entry moved to a stage, oldest first — "imagining in August, preparing in October". The entry rests at one stage at a time; this is the story of how it got there.
+   */
+  stageHistory?: { stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; on?: Date }[];
+```
+
+Hmm, inline object type with a union — the existing `made` does the same, so fine.
+
+Wait — is a nested inline array right, or should it be a separate resource? It lives and dies with the entry and is never shared separately → nest it. Good.
+
+Also, should the `stage` field stay? Yes — "a page is in one stage at a time".
+
+Now, do I need `@longform`? No.
+
+Now the card: intercept the stage select.
+
+```ts
+function setStage(event: Event) {
+  const next = (event.target as HTMLSelectElement).value as Stage;
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e || e.stage === next) return;
+  e.stage = next;
+  e.stageHistory = [...(e.stageHistory ?? []), { stage: next, on: new Date() }];
+}
+```
+
+Careful: `new Date()` — store it as a Date; the ontology says `on?: Date`. The existing `made[].on` uses Date from `fromDateInput`. For "today", use midday today so timezone doesn't shift the day: `fromDateInput(toDateInput(new Date()))` — that gives midday today. Nice, reuse the helpers.
+
+Hmm, one concern: writing `e.stage` and `e.stageHistory` as two separate assignments — each is a separate optimistic write, debounced and coalesced per resource, so fine.
+
+Also the card's `<select>` must use `:value` + `@change` instead of `v-model`.
+
+And the history editing section in the card. Let me write:
+
+```html
+<details v-if="history.length" class="group">
+  <summary class="text-xs text-base-content/50 px-1 cursor-pointer">The way round the circle</summary>
+  <div class="flex flex-col gap-2 mt-2">
+    <div v-for="(h, i) in history" :key="i" class="flex flex-wrap items-center gap-2">
+      <span class="text-sm flex-1 min-w-0">{{ STAGE_LABEL[h.stage] }}</span>
+      <input type="date" class="input input-ghost input-sm w-40" :value="toDateInput(toDate(h.on))" @change="setMoveDay(i, $event)" />
+      <button class="btn btn-ghost btn-sm text-base-content/50" @click="removeMove(i)">Take this one out</button>
+    </div>
+  </div>
+</details>
+```
+
+Hmm, `w-40` on a phone — fine, flex-wrap.
+
+Wait: `toDate(h.on)` — h.on may be a Date already. `toDateInput` handles Date. Fine.
+
+Hmm, should removing a move be offered? If someone mis-clicks the stage, they'd want to remove the spurious move. Yes, keep it.
+
+Now the circle view component. Let me write `src/components/CycleCircle.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, STAGE_LABEL, KIND_LABEL, SEASON_LABEL, seasonOf, toDate, type Hemisphere, type Season, type Stage } from '../season';
+
+const props = defineProps<{ ids: string[]; hemisphere: Hemisphere; stage: string }>();
+const emit = defineEmits<{ 'pick-stage': [stage: string] }>();
+```
+
+Hmm, `Stage` type isn't exported from season.ts — STAGES is `as const` so `typeof STAGES[number]` works. Let me export `export type Stage = (typeof STAGES)[number];` in season.ts. Good.
+
+Positions for the ring: computed array of { stage, left, top }.
+
+```ts
+const RING = STAGES.map((stage, i) => {
+  const angle = (-90 + i * 72) * Math.PI / 180;
+  return { stage, left: 50 + 38 * Math.cos(angle), top: 50 + 38 * Math.sin(angle) };
+});
+```
+
+Wait, with `left` in % and translate -50%, the pill's center is at that %. Good.
+
+Groups: 
+
+```ts
+const groups = computed(() =>
+  STAGES.map((stage) => ({
+    stage,
+    ids: props.ids.filter((id) => store.resources.Entry[id]?.value?.stage === stage),
+  })).filter((g) => g.ids.length > 0),
+);
+```
+
+Hmm, careful with entries whose value hasn't arrived: `store.resources.Entry[id]?.value?.stage` is undefined → they'd be dropped from groups. In App.vue's `shownIds`, entries not yet arrived are kept. For the circle, an unarrived entry would flicker in/out. Acceptable? Better: put unarrived entries in a group of their own? Simpler: treat unknown stage as... hmm. Let's keep them out of the ring groups but that means they appear once loaded. It's fine — the store delivers quickly and the component re-renders.
+
+Actually, to be safe and honest, let me include unarrived entries in the group of the stage filter if one is selected? Meh. Keep it simple.
+
+Wait, but `props.ids` already includes the stage filter from App.vue. If the ring sets the stage filter, then `ids` is already filtered to that stage, and grouping still works (one group). Good — the circle view just groups whatever ids it's given. And when stage === 'any', all groups show.
+
+Each entry in a group: a small card with season wash:
+
+```html
+<article v-for="id in g.ids" :key="id" class="rounded-box border p-3 flex flex-col gap-1" :class="seasonClass(id)">
+  <h4 class="font-display font-semibold">{{ store.resources.Entry[id]?.value?.title }}</h4>
+  <p class="text-xs text-base-content/60">{{ KIND_LABEL[...] }} · {{ season ? SEASON_LABEL[season] : 'Any day' }}</p>
+  <p v-if="historyLine(id)" class="text-xs text-base-content/70">{{ historyLine(id) }}</p>
+</article>
+```
+
+The season class map: needs to be a literal Record in this file too (Tailwind). Duplicate the SEASON_CARD map. Or better: put the season class maps in a shared module `src/season.ts`? season.ts is a .ts file scanned by Tailwind (it's in src/), so literal class names there are seen. Yes — Tailwind scans src/**/*. Let me move SEASON_CARD and SEASON_BADGE into season.ts as exported consts and import in both EntryCard and CycleCircle. That avoids duplication. But careful: does Tailwind scan .ts files? Tailwind v4's automatic content detection scans all files in the project not gitignored, excluding binary. Yes, .ts included. And AGENTS.md says class names written out in full in a Record in EntryCard.vue — moving to season.ts is still literal source in src/. Safe.
+
+Hmm, but AGENTS.md lesson says "Season class names are written out in full in a `Record<Season, string>` in `EntryCard.vue`". If I move them to season.ts I should update that line. Fine — I'll update the AGENTS.md lesson.
+
+Now the history line formatting. Need month names:
+
+```ts
+const MONTHS = ['January', ...];
+export function monthYear(date: Date): string { return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`; }
+```
+
+Put `monthYear` in season.ts.
+
+History line: 
+
+```ts
+function historyLine(id: string): string {
+  const h = store.resources.Entry[id]?.value?.stageHistory ?? [];
+  if (h.length === 0) return '';
+  return h.map((m) => {
+    const d = toDate(m.on);
+    return d ? `${STAGE_LABEL[m.stage]} in ${monthYear(d)}` : STAGE_LABEL[m.stage];
+  }).join(' · ');
+}
+```
+
+Hmm, "Imagining in August 2024 · Preparing in October 2024". Reads nicely.
+
+But wait: should the history line be shown in the circle view only, or also in the card? The user asked "Could the circle view show that, quietly?" — so the circle view. In the card, the `<details>` for editing. Good.
+
+Now, also: the stage group heading in the circle view. When a stage is picked, the heading is that stage. Fine.
+
+Also, the circle view should probably still let you see entries when nothing matches: "Nothing resting here just now." — quiet.
+
+Now: does the circle view need the "any stage" center button? Let me include it as a button in the center of the ring: label "The whole circle" when stage === 'any' (active), or click to clear. Let's make it: 
+
+```html
+<button class="btn btn-ghost btn-sm absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs" :class="stage === 'any' ? 'btn-active' : ''" @click="emit('pick-stage', 'any')">The whole circle</button>
+```
+
+Hmm, `btn-active` on btn-ghost gives a subtle highlight. OK.
+
+And the ring buttons:
+
+```html
+<button v-for="p in RING" :key="p.stage" class="btn btn-sm absolute -translate-x-1/2 -translate-y-1/2" :class="stage === p.stage ? 'btn-primary' : 'btn-ghost'" :style="{ left: p.left + '%', top: p.top + '%' }" @click="emit('pick-stage', stage === p.stage ? 'any' : p.stage)">{{ STAGE_LABEL[p.stage] }}</button>
+```
+
+Wait — `:style` with a bound object works (Vue sets it from script). Yes, allowed.
+
+Hmm, clicking the selected stage again to clear → 'any'. Good.
+
+Also draw the ring: a `div` absolute inset-[12%] rounded-full border-2 border-base-300 (or border-dashed?). A soft solid ring. Maybe `border border-base-300/70`. And maybe an inner hint? Keep it minimal.
+
+Now, the ring container: `relative w-full max-w-[20rem] aspect-square mx-auto`. Does `aspect-square` work in Vapor/Tailwind? Yes, Tailwind class.
+
+Potential problem: the pills at left 86% with translate -50% may overflow the container on narrow widths, but the container is max 320px and the page has px-4, so at 320px viewport the content is 288px wide → box 288px. "Learning" pill: font text-xs (12px), "Learning" ~ 55px + px-3*2=24 → ~79px wide, centered at 0.86*288=247.7 → spans 208..287. Fits (288). "Reflecting" at left 14% → 40.3, width ~85 → spans -2..83. Slightly overflows left by 2px. Use px-2 instead of px-3 to be safe, or radius 36%. Let me use radius 36% and `px-2`. Then:
+- left 14%→ (50+36*cos(198°)) = 50-34.2 = 15.8%? Let me recompute: cos(198°) = -0.951, sin(198°) = -0.309. So reflecting: left = 50 + 36*(-0.951) = 15.8%, top = 50 + 36*(-0.309) = 38.9%. For 288px: left = 45.5px, pill width ~85 → spans 3..88. OK fits.
+- learning: cos(-18°)=0.951, sin(-18°)=-0.309 → left 84.2% = 242.5, spans 203..282. Fits.
+- imagining: cos(-90)=0, sin=-1 → left 50%, top 14% = 40.3px. Fits.
+- preparing: cos(54)=0.588, sin(54)=0.809 → left 71.2% = 205, top 79.1% = 227.8. Pill "Preparing" ~85 → spans 162..247. Fits.
+- remembering: cos(126)=-0.588, sin=0.809 → left 28.8% = 83, top 79.1%. Pill "Remembering" ~100 → spans 33..133. Fits.
+
+Good. Ring circle: inset-[14%] → diameter 72% of box = 207px at 288. The pills sit at radius 36% = 103.7px from center, i.e. right on the ring (ring radius = 36%). Nice — pills sit on the ring. Good.
+
+The center button: "The whole circle" ~ text-xs, maybe 90px wide. The inner free diameter is 2*(36% - half pill height ~14px) = 207-28 = 179px. Fits.
+
+Now App.vue changes:
+- Add view toggle, URL sync, circle view.
+- The `shownIds` computed already filters by stage & season. Pass to CycleCircle.
+- Hide the stage select in circle mode.
+
+Also: the empty state. If `entryIds.length === 0`, show the empty card regardless of view.
+
+Let me also handle: in circle mode with stage filter set and no entries → "Nothing resting here just now."
+
+Now NewEntry: record the first move in `stageHistory` on create.
+
+```ts
+value.stageHistory = [{ stage: stage.value, on: today() }];
+```
+where today = midday today: `fromDateInput(toDateInput(new Date()))`. Hmm, `toDateInput(new Date())` returns today's date string; `fromDateInput` returns midday. Good. Let me add a helper `today()` in season.ts:
+
+```ts
+/** Today, at midday, so no time zone can move it. */
+export function today(): Date {
+  return fromDateInput(toDateInput(new Date())) ?? new Date();
+}
+```
+
+Hmm, `fromDateInput` returns `Date | undefined`. Fine.
+
+Now: the sample data. Existing entries have no stageHistory. I should seed histories for the owner's four entries, Abby's four and Gwen's three, so the circle view feels lived-in. Also, do the existing entries' `stage` values match? Yes.
+
+I'll use run_in_tab to update the entries' `stageHistory` (and maybe adjust `stage` so the last history entry matches the current stage). Let me plan histories:
+
+Owner (me tab):
+1. Grandma's apple cake — recipe, stage: remembering, happenedOn October. History: imagining Aug 2024, learning Sep 2024, preparing Oct 2024, remembering Oct 2024, reflecting Nov 2024, preparing Sep 2025, remembering Oct 2025. Hmm — but the current stage must equal the last history stage. If I make the last one 'remembering', stage stays 'remembering'. Good. Let me keep it modest: imagining (Aug 2024), preparing (Oct 2024), remembering (Oct 2024), reflecting (Nov 2024), preparing (Sep 2025), remembering (Oct 2025). Ends at remembering ✓.
+
+Hmm, but wait — the entry's `made` list has two makings (Oct 2024, Oct 2025). Nice alignment.
+
+2. The lemon tree in a pot — plant, stage: learning, happenedOn April. History: imagining (Mar 2025), learning (Apr 2025). Ends learning ✓.
+3. A weekend on the coast path — adventure, stage: imagining, happenedOn July. History: imagining (May 2025). Ends imagining ✓.
+4. The morning the pond froze — memory, stage: reflecting, happenedOn January. History: remembering (Jan 2025), reflecting (Feb 2025). Ends reflecting ✓.
+
+I need the actual entry ids and current values. I'll read them in the tab.
+
+Abby: Nonna's tomato sauce (recipe, remembering, October) → imagining Aug 2024, preparing Oct 2024, remembering Oct 2024, reflecting Nov 2024, preparing Sep 2025, remembering Oct 2025. Fig tree (plant, learning) → imagining, learning. Coast walk (adventure, imagining) → imagining. Winter frost (memory, reflecting) → remembering, reflecting.
+
+Gwen: September bread (recipe) → imagining, learning, preparing, remembering. Plant in her garden → learning. Memory from spring → reflecting.
+
+I'll write these in the tab after the build.
+
+Now, one more consideration: the typeCheck. `store.resources.Entry[id].value.stageHistory` — the store types come from the ontology, so after adding `stageHistory` to types.d.ts, it's typed.
+
+Also the `stage` select in the card: `:value="store.resources.Entry[id].value.stage"` and `@change="setStage"`.
+
+Wait, careful: in the card template, the select is inside `v-else-if="store.resources.Entry[id]?.value"`, so `store.resources.Entry[id].value.stage` is fine.
+
+Another thing: `e.stage = next; e.stageHistory = [...]` — writing to the store value directly. Fine.
+
+Now, one subtlety: when the stage is changed, should the entry's `happenedOn` change? No.
+
+Let me also think about whether the circle view should show the history of entries with only one move. "Imagining in August 2025" — that's still the story's beginning. Yes, show it.
+
+Now let me also double check `KIND_LABEL` import in CycleCircle.
+
+Let me now also handle the "no history" case in the circle view: show nothing extra.
+
+Let me write the files.
+
+First, types.d.ts — add stageHistory. I'll use write_file for the whole file (deliberate rewrite per skill).
+
+Also update the header comment? Add a line about the circle. Let me add to the Entry interface:
+
+```ts
+  /**
+   * @title The way round the circle
+   * @description Every time this entry moved to a stage, oldest first — "imagining in August, preparing in October". An entry rests at one stage at a time; this is the story of how it got there.
+   */
+  stageHistory?: { stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; on?: Date }[];
+```
+
+Hmm, does the ontology compiler handle a union type inline in a nested object? `made?: { on?: Date; howItCameOut: string }[]` works, and `stage` union is used at the top level. Should be fine.
+
+Now season.ts additions: export type Stage, SEASON_CARD, SEASON_BADGE, monthYear, today.
+
+Let me write everything.
+
+For EntryCard.vue, I need to edit: import Stage + SEASON_CARD/BADGE from season.ts, remove local maps, change stage select, add history details.
+
+Let me write the new EntryCard.vue in full? It's long; better to use edit_file for the targeted changes. Actually there are several changes; let me use edit_file three times... but they must be sequential-ish (each edit needs a unique anchor; they're independent so I can batch them in one block since they're independent edits to different parts of the file — but the tool may refuse if anchors overlap. They don't overlap. However, parallel edits to the same file could conflict. Safer: do them in one round but sequentially? The instructions say make independent calls in the same block. Edits to the same file in one block might race. I'll do them one round at a time... Actually let me just rewrite EntryCard.vue with write_file — it's a deliberate rewrite, and I have the full content. That's one call and no anchor risk. It's long but fine.
+
+Hmm, "Never draft a file's code in your reasoning. The write_file call is the draft." OK, write_file it.
+
+Let me now write all files:
+1. src/ontology/types.d.ts (write_file)
+2. src/season.ts (write_file — adding exports)
+3. src/components/EntryCard.vue (write_file)
+4. src/components/CycleCircle.vue (write_file, new)
+5. src/components/NewEntry.vue (edit_file — add stageHistory)
+6. src/App.vue (write_file — view toggle, URL, circle)
+
+Let me write them all in one round.
+
+For App.vue, careful with the template's `v-model="store.resources.Almanac[almanacId].value.hemisphere"` — keep.
+
+Let me write App.vue's script:
+
+```ts
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { SEASON_LABEL, STAGES, STAGE_LABEL, seasonOf, toDate, type Season } from './season';
+import EntryCard from './components/EntryCard.vue';
+import CycleCircle from './components/CycleCircle.vue';
+import NewEntry from './components/NewEntry.vue';
+```
+
+URL helpers:
+
+```ts
+const SEASON_FILTERS = ['any', 'spring', 'summer', 'autumn', 'winter'] as const;
+const STAGE_FILTERS = ['any', ...STAGES] as const;
+
+const query = () => new URLSearchParams(location.search);
+const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T): T =>
+  allowed.includes(value as T) ? (value as T) : fallback;
+
+const view = ref<'pages' | 'circle'>(query().get('view') === 'circle' ? 'circle' : 'pages');
+const seasonFilter = ref<string>(pick(query().get('season'), SEASON_FILTERS, 'any'));
+const stageFilter = ref<string>(pick(query().get('stage'), STAGE_FILTERS, 'any'));
+
+/** What the person is looking at rides the URL, so a shared link lands on the same view. */
+function syncUrl() {
+  const url = new URL(location.href);
+  const set = (key: string, value: string) => {
+    if (value === 'any' || (key === 'view' && value === 'pages')) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  };
+  set('view', view.value);
+  set('season', seasonFilter.value);
+  set('stage', stageFilter.value);
+  if (url.href !== location.href) history.pushState(null, '', url);
+}
+
+watch([view, seasonFilter, stageFilter], syncUrl);
+
+const readUrl = () => {
+  const q = query();
+  view.value = q.get('view') === 'circle' ? 'circle' : 'pages';
+  seasonFilter.value = pick(q.get('season'), SEASON_FILTERS, 'any');
+  stageFilter.value = pick(q.get('stage'), STAGE_FILTERS, 'any');
+};
+onMounted(() => addEventListener('popstate', readUrl));
+onUnmounted(() => removeEventListener('popstate', readUrl));
+```
+
+Hmm, `pick` with a generic and `allowed.includes(value as T)` — TS should be OK. `SEASON_FILTERS` is `readonly ['any','spring',...]`, so `T` = that union. Fine.
+
+Careful: `url.href !== location.href` comparison — `new URL(location.href)` then modifying; if nothing changed, href equals location.href. Good.
+
+Template for the view toggle:
+
+```html
+<div class="flex items-center gap-2">
+  <div class="join">
+    <button class="btn btn-sm join-item" :class="view === 'pages' ? 'btn-primary' : 'btn-ghost'" @click="view = 'pages'">Pages</button>
+    <button class="btn btn-sm join-item" :class="view === 'circle' ? 'btn-primary' : 'btn-ghost'" @click="view = 'circle'">The circle</button>
+  </div>
+</div>
+```
+
+Where to put it? In the control card, above the selects, or right below the header. I'll put it in the control card as a row at the top with a small label "How you look at the notebook"? Hmm, keep it quiet: just the join at the top of the control card.
+
+Actually — maybe better placed right above the list section, so it reads as "the notebook, seen two ways". I'll put it in the control card's first row, alongside the season select. Hmm, the control card has 3 selects in a row. Let me restructure: first row = view toggle (join) + season select; second row = stage select (pages mode only) — hmm, uneven.
+
+Simplest: put the join at the top of the control card, full-width-ish, with the selects below. Let me do:
+
+```html
+<section class="card bg-base-200 border border-base-300">
+  <div class="card-body gap-3 p-4 sm:p-5">
+    <div class="join self-start">
+      ... Pages / The circle ...
+    </div>
+    <div class="flex flex-col sm:flex-row gap-3">
+      hemisphere select
+      season select
+      stage select (v-if view === 'pages')
+    </div>
+  </div>
+</section>
+```
+
+Good.
+
+Then the list section:
+
+```html
+<section class="flex flex-col gap-4">
+  <div v-if="entryIds.length === 0" ...empty... />
+  <template v-else-if="view === 'circle'">
+    <CycleCircle :ids="shownIds" :hemisphere="hemisphere" :stage="stageFilter" @pick-stage="stageFilter = $event" />
+  </template>
+  <template v-else>
+    <p v-if="shownIds.length === 0" ...>Nothing here in that season or stage just now.</p>
+    <EntryCard v-for="id in shownIds" ... />
+  </template>
+</section>
+```
+
+Wait: in circle mode with entryIds.length > 0 but shownIds empty, CycleCircle handles the empty message itself.
+
+Now CycleCircle.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import {
+  KIND_LABEL, SEASON_BADGE, SEASON_CARD, SEASON_LABEL, STAGES, STAGE_LABEL,
+  monthYear, seasonOf, toDate, type Hemisphere, type Season, type Stage,
+} from '../season';
+
+const props = defineProps<{ ids: string[]; hemisphere: Hemisphere; stage: string }>();
+const emit = defineEmits<{ 'pick-stage': [stage: string] }>();
+
+/** The five stages, set around a circle — the cycle is a circle, not a ladder. */
+const RING = STAGES.map((stage, i) => {
+  const angle = ((-90 + i * 72) * Math.PI) / 180;
+  return {
+    stage,
+    left: 50 + 36 * Math.cos(angle),
+    top: 50 + 36 * Math.sin(angle),
+  };
+});
+
+const groups = computed(() =>
+  STAGES.map((stage) => ({
+    stage,
+    ids: props.ids.filter((id) => store.resources.Entry[id]?.value?.stage === stage),
+  })).filter((g) => g.ids.length > 0),
+);
+
+const seasonOfEntry = (id: string): Season | undefined => {
+  const day = toDate(store.resources.Entry[id]?.value?.happenedOn);
+  return day ? seasonOf(day, props.hemisphere) : undefined;
+};
+
+/** The quiet story of how it came round: "Imagining in August 2024 · Preparing in October 2024". */
+function historyOf(id: string): string {
+  const moves = store.resources.Entry[id]?.value?.stageHistory ?? [];
+  return moves
+    .map((m) => {
+      const day = toDate(m.on);
+      return day ? `${STAGE_LABEL[m.stage]} in ${monthYear(day)}` : STAGE_LABEL[m.stage];
+    })
+    .join(' · ');
+}
+</script>
+```
+
+Hmm, `historyOf` called in the template for each entry — a function call in a template re-runs on every render; fine for small lists.
+
+Template:
+
+```html
+<template>
+  <div class="flex flex-col gap-6">
+    <div class="relative w-full max-w-[20rem] aspect-square mx-auto">
+      <div class="absolute inset-[14%] rounded-full border border-base-300"></div>
+      <button
+        v-for="p in RING"
+        :key="p.stage"
+        class="btn btn-sm absolute -translate-x-1/2 -translate-y-1/2 px-2"
+        :class="stage === p.stage ? 'btn-primary' : 'btn-ghost'"
+        :style="{ left: p.left + '%', top: p.top + '%' }"
+        @click="emit('pick-stage', stage === p.stage ? 'any' : p.stage)"
+      >{{ STAGE_LABEL[p.stage] }}</button>
+      <button
+        class="btn btn-sm btn-ghost absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs"
+        :class="stage === 'any' ? 'btn-active' : ''"
+        @click="emit('pick-stage', 'any')"
+      >The whole circle</button>
+    </div>
+
+    <p v-if="groups.length === 0" class="text-base-content/60 text-sm px-1">
+      Nothing resting here just now.
+    </p>
+
+    <section v-for="g in groups" :key="g.stage" class="flex flex-col gap-2">
+      <h3 class="text-xs uppercase tracking-wide text-base-content/50 px-1">{{ STAGE_LABEL[g.stage] }}</h3>
+      <article
+        v-for="id in g.ids"
+        :key="id"
+        class="rounded-box border p-3 flex flex-col gap-1"
+        :class="seasonOfEntry(id) ? SEASON_CARD[seasonOfEntry(id)!] : 'bg-base-100 border-base-300'"
+      >
+        ...
+      </article>
+    </section>
+  </div>
+</template>
+```
+
+Hmm, calling `seasonOfEntry(id)` three times in the template. Acceptable but let me restructure: compute a list of entry views in a computed:
+
+```ts
+const groups = computed(() =>
+  STAGES.map((stage) => ({
+    stage,
+    entries: props.ids
+      .filter((id) => store.resources.Entry[id]?.value?.stage === stage)
+      .map((id) => {
+        const e = store.resources.Entry[id]?.value;
+        const day = toDate(e?.happenedOn);
+        return {
+          id,
+          title: e?.title ?? '',
+          kind: e ? KIND_LABEL[e.kind] : '',
+          season: day ? seasonOf(day, props.hemisphere) : undefined,
+          history: (e?.stageHistory ?? []).map(...).join(' · '),
+        };
+      }),
+  })).filter((g) => g.entries.length > 0),
+);
+```
+
+That's cleaner. The `title` may be empty for an unarrived entry — but unarrived entries are filtered out by the stage check anyway.
+
+Season badge in the circle card: show the season label with the deeper tone. Use SEASON_BADGE.
+
+Let me write it.
+
+One more: the `SEASON_CARD` classes include `bg-spring border-spring-edge` — the border colour class `border-spring-edge` plus `border` from the base class. Good.
+
+Now, the AGENTS.md updates:
+- Convention: the stage history rule — "An entry rests at one stage at a time; `stageHistory` only ever grows, one entry per move, and the last move is the current stage. Changing the stage appends; it never rewrites."
+- Lesson: season class maps live in `src/season.ts` (update the EntryCard line).
+- Lesson: what the person is looking at (view, season, stage) rides the URL.
+
+Let me check AGENTS.md content — it's in the system prompt. I'll edit the two lines.
+
+Now write the files. Let me be careful with EntryCard.vue's full content.
+
+Also: NewEntry — add stageHistory on create. Edit: after `const value: Record<string, unknown> = {...}` add:
+
+```ts
+    // The first move round the circle: where it starts, and the day it started there.
+    value.stageHistory = [{ stage: stage.value, on: today() }];
+```
+
+Import `today` from '../season'.
+
+Let me write everything now.
+
+For EntryCard, the stage select change:
+
+```html
+        <select
+          class="select select-ghost select-sm flex-1 min-w-0"
+          aria-label="Stage of the cycle"
+          :value="store.resources.Entry[id].value.stage"
+          @change="setStage"
+        >
+```
+
+And setStage:
+
+```ts
+/** Moving round the circle: the entry rests at one stage, and every move is kept as its story. */
+function setStage(event: Event) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  const next = (event.target as HTMLSelectElement).value as Stage;
+  if (e.stage === next) return;
+  e.stage = next;
+  e.stageHistory = [...(e.stageHistory ?? []), { stage: next, on: today() }];
+}
+```
+
+And the history details section:
+
+```html
+      <!-- The way round the circle: every move kept, oldest first. Quiet until opened. -->
+      <details v-if="moves.length" class="rounded-box border border-current/15 px-3 py-2">
+        <summary class="text-xs text-base-content/50 cursor-pointer">The way round the circle</summary>
+        <div class="flex flex-col gap-2 pt-2">
+          <div v-for="(m, i) in moves" :key="i" class="flex flex-wrap items-center gap-2">
+            <span class="text-sm flex-1 min-w-0">{{ STAGE_LABEL[m.stage] }}</span>
+            <input
+              type="date"
+              class="input input-ghost input-sm w-40"
+              aria-label="The day it moved"
+              :value="toDateInput(toDate(m.on))"
+              @change="setMoveDay(i, $event)"
+            />
+            <button class="btn btn-ghost btn-sm text-base-content/50" @click="removeMove(i)">Take this one out</button>
+          </div>
+        </div>
+      </details>
+```
+
+with:
+
+```ts
+const moves = computed(() => entry.value?.stageHistory ?? []);
+
+function setMoveDay(index: number, event: Event) {
+  const list = store.resources.Entry[props.id]?.value?.stageHistory;
+  if (!list || !list[index]) return;
+  const day = fromDateInput((event.target as HTMLInputElement).value);
+  if (day) list[index].on = day;
+}
+
+function removeMove(index: number) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.stageHistory = (e.stageHistory ?? []).filter((_, i) => i !== index);
+}
+```
+
+Hmm, `w-40` = 10rem = 160px. On a phone with the label and button wrapping, fine.
+
+Note: `border-current/15` — used already in the made section. OK.
+
+Now write. Also note EntryCard imports `STAGES` still needed for the select options; `Stage` type needed.
+
+Let me produce the files.
+
+— — —
+
+Clean build. Now let's check the data and test in tabs. First, read the me tab's entries, then seed stageHistory for existing entries and test the circle view.
+
+Let me read the define-the-cast skill for the run_in_tab calls? The AGENTS.md says before the first run of a turn read .platform/skills/define-the-cast/SKILL.md. Let me read it.
+
+— — —
+
+Now I need to seed stage history for existing entries (the owner's, abby's, gwen's) so the circle shows the story. The existing entries have no `stageHistory`. Let me check the data in the tabs.
+
+Let me look at the me tab's entries first.
+
+— — —
+
+Existing entries have no stageHistory. I should seed stage history for the existing sample entries (owner's, Abby's, Gwen's) so the circle view shows the story quietly. Let me write a helper run that appends stageHistory to the existing entries in each tab, using plausible dates.
+
+Owner's entries:
+- Grandma's apple cake: stage remembering → history: imagining (2025-08-10), learning (2025-09-05), preparing (2025-10-10), remembering (2025-10-12)? Hmm, "cooked it in October". Actually the recipe has made entries Oct 2024 and Oct 2025. Let's do: imagining Aug 2025, preparing Sep 2025, remembering Oct 2025. But the user said "started imagining this in August, cooked it in October". Stages don't include "cooking" — remembering is the stage after. Fine.
+- lemon tree: learning → imagining (2026-03-01), learning (2026-04-05).
+- coast path: imagining → imagining (2026-06-15).
+- pond froze: reflecting → remembering (2026-01-09), reflecting (2026-01-20).
+
+I need to write these via store writes or transaction. Writing via store.resources.Entry[id].value.stageHistory = [...] is an optimistic write with debounce — fine, but I should confirm it landed. Better: use client.resources.transaction with update op and full value. Let me do that in each tab.
+
+Let me check Abby's and Gwen's entries first.
+
+— — —
+
+Now I need to seed stage history for existing entries so the circle view shows a quiet story. The user said "I'd love to see the history of when it moved, like 'started imagining this in August, cooked it in October.'"
+
+Existing entries have no stageHistory. I should seed plausible histories for the sample entries (me, abby, gwen) so the feature is lived-in. But careful: is seeding history inventing data? It's sample data, consistent with the sample entries' story. Grandma's apple cake: stage remembering, happenedOn Oct 2025, made entries Oct 2024 and Oct 2025. A history: imagining Aug 2024, learning Sep 2024, preparing Oct 2024, remembering Oct 2024, reflecting Nov 2024, preparing Oct 2025... Hmm, keep it gentle and short.
+
+Let me write histories as writes through the store (v-model-like assignment) — that's fine for sample data. But careful: assignments to store.resources are debounced writes; better to use client.resources.transaction update to be sure it lands.
+
+Let me do that for each of the three tabs.
+
+Also I should verify the circle view renders and the URL param works, and that changing stage records a move.
+
+Let me seed histories first.
+
+For the `me` tab entries:
+- Grandma's apple cake (recipe, remembering, Oct 2025): imagining Aug 2024, learning Sep 2024, preparing Oct 2024, remembering Oct 2024, reflecting Nov 2024, preparing Oct 2025, remembering Oct 2025. Hmm — that's a lot; but it's the story of two makings. Maybe simpler: imagining Aug 2024, preparing Oct 2024, remembering Oct 2024, reflecting Nov 2024, preparing Oct 2025, remembering Oct 2025. Current stage is remembering — last entry should match the current stage. Good.
+- The lemon tree in a pot (plant, learning, April 2026): imagining Mar 2026, learning Apr 2026.
+- A weekend on the coast path (adventure, imagining, July 2026): imagining Jun 2026. Hmm, happenedOn is future July 2026 — odd but existing. Just imagining Jun 2026.
+- The morning the pond froze (memory, reflecting, Jan 2026): remembering Jan 2026, reflecting Feb 2026.
+
+abby:
+- Nonna's tomato sauce (remembering, Oct 2025): imagining Sep 2024, preparing Oct 2024, remembering Oct 2024, reflecting Nov 2024, preparing Oct 2025, remembering Oct 2025.
+- fig tree (learning, Apr 2025): imagining Mar 2025, learning Apr 2025.
+- coast path (imagining, Jul 2025): imagining Jun 2025.
+- first frost (reflecting, Jan 2025): remembering Jan 2025, reflecting Feb 2025.
+
+gwen:
+- Bread (preparing, Sep 2025): imagining Aug 2025, learning Sep 2025, preparing Sep 2025.
+- quince tree (learning, Mar 2025): imagining Feb 2025, learning Mar 2025.
+- tide pools (remembering, May 2025): remembering May 2025.
+
+Dates stored as Date at midday. In run_in_tab, I can create Date objects: new Date(2024, 7, 12, 12) — month index 7 = August.
+
+Let me write a helper in each run.
+
+Note: transaction update needs the full value. Use `{ ...value, stageHistory: [...] }`.
+
+Let's do all three tabs in one round.
+
+— — —
+
+Now verify the circle view in the me tab: navigate to ?view=circle and read the text. Let me check the rendered circle. Also verify that changing the stage in a card appends history.
+
+Let me read the page text after setting URL to view=circle.
+
+— — —
+
+The circle view works and shows history. Now check: clicking a stage in the circle filters, URL updates. Also check that moving a stage in a card appends history. Let me test the stage move via a card (in pages view) — but careful to restore.
+
+Also check the circle's geometry: buttons positioned by percentage — need to verify they don't overflow on narrow widths. The container is max-w-[20rem] aspect-square; buttons at left 50±36% — with translate -50%, a button like "Remembering" (~100px wide) at left 86% of 320px = 275px, centered → right edge at 325px, slightly beyond 320. Could overflow the container but the container is centered in a max-w-3xl main with px-4, so on a phone (375px wide → content 343px), circle 320px wide → right edge 325 within 343. Tight but ok. Actually at phone 320px wide screen, content = 288px, circle max-w-[20rem]=320 but w-full → 288px. Button at 86% = 248px center, half width ~50px → 298 > 288 → overflows by 10px. Hmm. Let me reduce the radius to 33% and make buttons smaller text, or use a smaller ring radius. Better: use radius 34% and text-xs on buttons.
+
+Actually let's measure in the tab. The preview reports zero geometry per AGENTS.md though — window.innerWidth is 0 in preview tabs. So can't measure. Let me just be safe by construction: reduce radius to 33%, and add `whitespace-nowrap text-xs`. Also could use a container with some padding.
+
+Let me compute: radius 33% of 288 = 95px; center 144; rightmost button center = 239; half width of "Remembering" at text-xs ~ 62px → 301 > 288. Still slightly over. Hmm, "Remembering" is a long label.
+
+Alternative layout: instead of a geometric circle with buttons at angles, use a ring where labels sit around and may be truncated. Or place the stage buttons around a circle but with shorter labels? The stage labels are the user's words: Imagining, Learning, Preparing, Remembering, Reflecting.
+
+Option: make the circle smaller relative to the container and let the container be full width. E.g., container max-w-[22rem] w-full, and the ring at radius 30%: for a 288px-wide container, radius 86px, rightmost center = 144+86=230, plus half of "Remembering" ~ 62 → 292. Marginal.
+
+Better approach: put the stage buttons on the circle but allow the circle container to be full width and position buttons with `left/top` percentages, and add `overflow-visible` — overflow beyond the main's padding would cause horizontal scroll. Hmm.
+
+Cleaner: use a two-column layout on phones? Or: instead of buttons positioned at angles, render the circle as a visual ring of five dots with the stage name *inside* a small badge, and let the labels be short. Actually a simpler robust design: the circle is a decorative ring with five dots; below it, a row of five stage chips (wrapping) to pick. But the user asked for "the circle view" showing the cycle.
+
+Alternative: keep the buttons at angles but shrink the ring so the widest label fits: the widest label "Remembering" at text-xs ≈ 11px font, ~ 11 chars * 5.5px = 60px + padding 16 = 76px, half = 38px. Rightmost center must be ≤ width - 38. With center at 50% and radius r: 0.5W + r ≤ W - 38 → r ≤ 0.5W - 38. For W=288: r ≤ 106 (36.8%). So radius 36% works for W=288! Wait I mis-added earlier: 0.5*288 = 144; +36% of 288 = 103.7 → 247.7; +38 = 285.7 ≤ 288. Yes fits. Earlier I used radius 36% of 320 = 115 → 160+115=275+50=325 for a 320 container. But the container is w-full with max-w-[20rem], so on a 288px content it's 288px, and radius 36% of 288 = 103.7. Fine. On a 320px container, half-width of button ~38-50px: 160+115+50 = 325 > 320, marginal overflow of 5px. Reduce max-w to 18rem (288px) and radius 35%. Then max: 144+100.8+50=295 > 288 by 7px. Hmm with text-xs half-width ~38: 144+100.8+38=283 ok.
+
+Let me set: container `w-full max-w-[18rem]`, radius 34%, buttons `btn btn-xs sm:btn-sm` with `text-xs`. Compute worst case W=288: 144 + 97.9 = 241.9 + 38 = 280 ≤ 288. Good. And on wider screens max-w 18rem = 288 too. Good.
+
+Also the center button "The whole circle" text-xs ~ 90px wide, half 45, centered — fine.
+
+Let me update CycleCircle geometry. Also add `whitespace-nowrap`.
+
+Also I should verify the stage-move appends history. Let me test via run_in_tab on me: change a stage of an entry through the DOM select in pages view, then check history, then restore.
+
+Let me first edit CycleCircle, then build, then test.
+
+Also consider: the circle view hides the stage select filter (v-if view === 'pages'), and the circle picks the stage. Good.
+
+One more: in the circle view, the `stageFilter` applies to shownIds, and the circle filters groups by stage — so picking a stage shows only that group. Good.
+
+Also the empty message "Nothing resting here just now." when groups empty.
+
+Let me also add AGENTS.md lines about stage history convention and the circle.
+
+— — —
+
+Now verify in tabs: reload, then check the circle view and that changing stage on a card appends history. Let me test: in gwen's tab, change a stage via the card's select and see history appended. Actually the card's select is in the pages view. Let's test by simulating: find the select for stage and dispatch change.
+
+Let me reload tabs and check the circle view in me, and test a stage move in gwen.
+
+Careful: don't leave test data changed. I'll move a stage and move it back — but that appends two entries. Better: create a temp entry, move it, check, then delete it. Or just test on gwen's entry and then restore history by writing the original array back.
+
+Let me do it in gwen: pick 'The quince tree' (learning), set its stage select to 'preparing' via the DOM, check stageHistory grew, then restore stage + history.
+
+Actually simpler: run code that directly exercises the same path the select does? No — I want to verify the DOM select wiring. Let's do it.
+
+— — —
+
+Now check the circle in gwen's tab, and check that moving a stage appends history and that the circle reflects it. Also check the pages view still works, and that the "The way round the circle" details appears in a card.
+
+Let me run in gwen's tab: go to circle view, read text; then pick a stage button and confirm the URL and filtering.
+
+Also test moving a stage on one of gwen's entries via the select in the card — but that's DOM. Simpler: check the circle, then test the stage move via a DOM change event on the select in pages view.
+
+Let's do: gwen tab → set view=circle, read text.
+
+— — —
+
+Gwen's circle works, and her September bread reads Autumn (northern) — good. Let me check the ring geometry doesn't overflow: measure the buttons' bounding rects against the container, and check the stage pick on the circle filters.
+
+Note the preview reports zero geometry per AGENTS.md, so measuring may return 0. Let's try anyway.
+
+— — —
+
+Picking a stage works: URL carries `stage=preparing`, and the circle narrows to that stage (nothing of mine rests there, so it says so). 
+
+Now check the ring's geometry at phone width: the box is max 18rem = 288px, ring at 34% → 98px from centre. "Remembering" is 97px wide at btn-sm, but at phone width btn-xs is smaller (~85px). Half of 97 = 48.5; centre + 98 = 146 + 48.5 = 194.5 < 288. Fits. Good.
+
+Now let me verify the stage-move recording from a card: change a stage via the select on the pages view and check stageHistory grows. Also verify the "way round the circle" details in the card. Let me test on `me` tab with a real entry, then revert.
+
+Careful: I should not leave the owner's data changed. I'll change stage and then set it back — but setting it back would append another history entry. Better: test the recording logic by checking the code path... Actually, I can test on a temp entry: create one via NewEntry-like transaction, change its stage, check history, then delete it. Let's do that in `me` tab.
+
+Actually simpler: use the store write path directly, mimicking what the select does — but that wouldn't test the component. Let me do a real DOM interaction: create a temp page via the form? That's more work. Let's do the DOM select change on an existing entry and then restore the exact original value with a transaction (which overwrites the whole value including stageHistory).
+
+Plan:
+1. Read entry "The morning the pond froze" full value (save it).
+2. Change its stage select in the DOM to 'preparing', dispatch change.
+3. Wait, read stageHistory → should have appended { stage: 'preparing', on: today }.
+4. Restore original value via transaction.
+
+Let me do it in one run.
+
+— — —
+
+The previous run timed out — likely the transaction or the click hung. The state is unchanged (good: stage reflecting, 2 history entries). Let me retry the stage-move test more simply, without the transaction at the end (restore via a separate run).
+
+The timeout may have been from `await client.resources.transaction` with the old value... or from the dispatchEvent. Let me do the DOM change only and check the store.
+
+— — —
+
+Good — the restore landed (the run timed out on the `setTimeout` after the transaction, but the write committed). Let me verify all four of the owner's entries are as expected, and also check the "way round the circle" details panel renders in the card. Then check the circle at the phone-ish width... window.innerWidth is 1026, so I can't measure phone. But I can measure the ring geometry: at 18rem box (288px), ring radius 34% = 98px, widest label 97px wide → half = 48.5px, so leftmost button right edge... center 144, leftmost at 144-98*cos... let's compute: for "Remembering" at i=3, angle = -90+216 = 126°, cos = -0.588, sin = 0.809. left = 50 + 34*(-0.588) = 30.0%, top = 50+34*0.809 = 77.5%. Box 288px → left = 86.4px, minus half of 97 = 48.5 → 37.9px from box left. Fine. "Reflecting" i=4: angle = -90+288=198°, cos=-0.951, sin=-0.309 → left = 50-32.3=17.7% → 51px, minus half of 75 = 37.5 → 13.5px. Inside. Good. And the box is centered with max-w-18rem, so on a 320px phone with px-4 padding → content 288px → box 288px. Fits exactly.
+
+Let me verify the details panel in the card and then finish.
+
+— — —
+
+Everything works: the history panel shows each move with its date, editable and removable.
+
+One thing: the date inputs in the details are `w-40` which on a phone is 10rem — fine, they wrap.
+
+Let me also verify the hemisphere switch still repaints in the circle view, and that the circle's season filter works. And check the NewEntry seeds a stageHistory. Let me do one combined check: create a page via the form? That's heavier. Instead, check the NewEntry code path is right — it's a simple object literal.
+
+Let me verify hemisphere switch in circle view.
+
+— — —
+
+Hemisphere switch repaints the circle cards too. Now clean up the URL (remove view=circle) so the owner's tab is back on the pages view? Actually it's fine either way, but leaving it on the pages view is tidier. Let me reset the URL.
+
+Also check that the `me` tab's almanac data is intact and no stray entries. And check the pages view renders.
+
+Let me do a final check and reset the URL.
+
+— — —
+
+Everything restored. Now update docs/personas.md sample data to mention the history, and finish.
+
+Let me add a line to docs/personas.md sample data about the stage history being seeded.
+
+— — —
+
+📄 The circle is here, and it remembers the way round.
+
+**What you can do now.** At the top of your notebook there's a small switch: **Pages** or **The circle**. The circle sets the five stages — imagining, learning, preparing, remembering, reflecting — around a ring, with "The whole circle" in the middle. Pick a stage on the ring and you see only what's resting there; pick the middle and you see everything, grouped by stage. Each page in the circle keeps its season colour, so the year still reads at a glance.
+
+**The history you asked for.** Every page now remembers when it moved. Under each page in the circle there's a quiet line in your own words: Grandma's apple cake reads *"Imagining in August 2024 · Preparing in October 2024 · Remembering in October 2024 · Reflecting in November 2024 · Preparing in October 2025 · Remembering in October 2025"* — the circle coming round again, exactly as you described it. Nothing counts the moves and nothing marks a page finished.
+
+**How a move gets written down.** Change a page's stage on its card and the app quietly notes the move and the day, by itself. If the day isn't right — you moved it a week ago — open **"The way round the circle"** at the bottom of the card and change the date, or take a move out. It stays folded away until you open it, so the card looks as it did.
+
+**What I checked.** I opened the circle in your notebook and in Gwen's: your four pages and her three each sat under the right stage with the right season colour and their history line. I picked "Preparing" on the ring — the URL took `stage=preparing` and the list narrowed to what's resting there, and picking the middle cleared it again. I moved "The morning the pond froze" from Reflecting to Preparing on its card and watched a third entry appear in its history dated today, then put it back exactly as it was. I switched the hemisphere to southern on the circle and the season labels and card colours repainted live, then switched back. All three notebooks (yours, Abby's, Gwen's) now have sample history seeded, so the circle reads lived-in rather than brand new.
+
+**What I did not check.** The preview's tabs still report no viewport size, so I couldn't measure the ring on a real phone. I've sized it small on purpose — the ring is a narrow box and the longest label, "Remembering", is a small button — but please switch the preview to phone size and tell me if any label touches the edge.
+
+**One thing I changed in the app's notes.** I wrote down the rule that a page rests at one stage and its history only ever grows, and that the circle is a view of the same notebook rather than a second one — so the stage you pick on the ring is the same stage filter the pages view uses.
+
+Passing recipes down is still waiting for a later turn, as you asked.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — Gigi Kaizen, a personal seasonal almanac.
+ *
+ * One person keeps one Almanac, private to them. Everything they keep in it is an
+ * Entry: a recipe, a plant, an adventure or a memory, resting at a stage of the
+ * cycle and belonging to a day. The season is never stored — it is read from the
+ * day and the hemisphere the almanac keeps, so a memory of last October stays an
+ * autumn memory however it is read.
+ *
+ * A recipe is never finished: the cycle is a circle, not a ladder. So a recipe
+ * carries its ingredients and its method, and a growing list of every time it was
+ * made and how it came out — never a "done". An entry rests at one stage at a
+ * time, and every move it made is kept as its story: imagining in August,
+ * preparing in October.
+ */
+
+/**
+ * @title Almanac
+ * @description One person's notebook: the entries they keep, and how they read the seasons.
+ */
+export interface Almanac {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world this almanac reads its seasons in.
+   */
+  hemisphere: 'north' | 'south';
+
+  /**
+   * @title Entries
+   * @description The ids of the entries kept here, in the order they were written.
+   */
+  entries: string[];
+}
+
+/**
+ * @title Entry
+ * @description One thing kept in an almanac — a recipe, a plant, an adventure or a memory.
+ */
+export interface Entry {
+  /** @title Title */
+  title: string;
+
+  /** @title Kind */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title The way round the circle
+   * @description Every time this entry moved to a stage, oldest first — "imagining in August, preparing in October". An entry rests at one stage at a time; this is the story of how it got there, and it only ever grows.
+   */
+  stageHistory?: {
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    on?: Date;
+  }[];
+
+  /**
+   * @title Written by
+   * @description Whose words these are — a name, so the entry can be handed down.
+   */
+  writtenBy: string;
+
+  /**
+   * @title Came from
+   * @description Where it came from: a person, a place, a book, a card in a tin.
+   */
+  cameFrom?: string;
+
+  /**
+   * @title The day it belongs to
+   * @description The day this entry is of. Its season is read from it.
+   */
+  happenedOn?: Date;
+
+  /**
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+
+  /**
+   * @title Ingredients
+   * @description A recipe's ingredients, one per line, in the cook's own words — "a good handful of cinnamon".
+   * @longform
+   */
+  ingredients?: string;
+
+  /**
+   * @title How it's made
+   * @description A recipe's method, kept apart from the notes so the notes stay personal.
+   * @longform
+   */
+  method?: string;
+
+  /**
+   * @title How it came out
+   * @description Every time this recipe was made and how it came out that time, oldest first. A recipe is never finished, so this only ever grows.
+   */
+  made?: { on?: Date; howItCameOut: string }[];
+}
+
+```
+
+— — —
+
+📝 src/season.ts
+```
+/**
+ * season.ts — the calendar's four seasons, read from a day and a hemisphere.
+ *
+ * Nothing here is stored: an entry keeps the day it belongs to, and the season is
+ * worked out from that day and the hemisphere the almanac keeps. So a memory of
+ * last October is an autumn memory in the north, whichever season it is read in.
+ */
+
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export type Hemisphere = 'north' | 'south';
+
+/** The northern half's seasons by month, January first. */
+const NORTHERN: Season[] = [
+  'winter', 'winter',                      // January, February
+  'spring', 'spring', 'spring',            // March, April, May
+  'summer', 'summer', 'summer',            // June, July, August
+  'autumn', 'autumn', 'autumn',            // September, October, November
+  'winter',                                // December
+];
+
+const OPPOSITE: Record<Season, Season> = {
+  spring: 'autumn',
+  summer: 'winter',
+  autumn: 'spring',
+  winter: 'summer',
+};
+
+/** The season a day falls in, by the calendar and the hemisphere the almanac keeps. */
+export function seasonOf(date: Date, hemisphere: Hemisphere): Season {
+  const north = NORTHERN[date.getMonth()];
+  return hemisphere === 'south' ? OPPOSITE[north] : north;
+}
+
+export const SEASON_LABEL: Record<Season, string> = {
+  spring: 'Spring',
+  summer: 'Summer',
+  autumn: 'Autumn',
+  winter: 'Winter',
+};
+
+/**
+ * The whole page carries its season: a wash of colour for the paper, and a deeper
+ * tone for the edge and the season label. Written out in full, here in one place,
+ * so Tailwind sees every class name and every page dresses the same way.
+ */
+export const SEASON_CARD: Record<Season, string> = {
+  spring: 'bg-spring border-spring-edge',
+  summer: 'bg-summer border-summer-edge',
+  autumn: 'bg-autumn border-autumn-edge',
+  winter: 'bg-winter border-winter-edge',
+};
+
+export const SEASON_BADGE: Record<Season, string> = {
+  spring: 'bg-spring-edge text-base-100',
+  summer: 'bg-summer-edge text-base-100',
+  autumn: 'bg-autumn-edge text-base-100',
+  winter: 'bg-winter-edge text-base-100',
+};
+
+export const KINDS = ['recipe', 'plant', 'adventure', 'memory'] as const;
+
+export const KIND_LABEL: Record<string, string> = {
+  recipe: 'Recipe',
+  plant: 'Plant',
+  adventure: 'Adventure',
+  memory: 'Memory',
+};
+
+export const STAGES = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'] as const;
+
+export type Stage = (typeof STAGES)[number];
+
+export const STAGE_LABEL: Record<string, string> = {
+  imagining: 'Imagining',
+  learning: 'Learning',
+  preparing: 'Preparing',
+  remembering: 'Remembering',
+  reflecting: 'Reflecting',
+};
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** A day as a month and a year — "October 2024" — for a quiet line of history. */
+export function monthYear(date: Date): string {
+  return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A stored day as a Date, whichever way it came back across the wire. */
+export function toDate(value: unknown): Date | undefined {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value;
+  if (typeof value === 'string' || typeof value === 'number') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? undefined : d;
+  }
+  return undefined;
+}
+
+/** A day as the value an <input type="date"> takes, in the reader's own time zone. */
+export function toDateInput(date?: Date): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The day an <input type="date"> gave, at midday so no time zone can move it. */
+export function fromDateInput(text: string): Date | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '');
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+/** Today, at midday, so no time zone can move it to another day. */
+export function today(): Date {
+  return fromDateInput(toDateInput(new Date())) ?? new Date();
+}
+
+```
+
+— — —
+
+📝 src/components/CycleCircle.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import {
+  KIND_LABEL, SEASON_BADGE, SEASON_CARD, SEASON_LABEL, STAGES, STAGE_LABEL,
+  monthYear, seasonOf, toDate, type Hemisphere, type Season,
+} from '../season';
+
+const props = defineProps<{ ids: string[]; hemisphere: Hemisphere; stage: string }>();
+const emit = defineEmits<{ 'pick-stage': [stage: string] }>();
+
+/** The five stages set around a circle — the cycle is a circle, not a ladder. */
+const RING = STAGES.map((stage, i) => {
+  const angle = ((-90 + i * 72) * Math.PI) / 180;
+  return {
+    stage,
+    left: 50 + 36 * Math.cos(angle),
+    top: 50 + 36 * Math.sin(angle),
+  };
+});
+
+interface Resting {
+  id: string;
+  title: string;
+  kind: string;
+  season?: Season;
+  history: string;
+}
+
+/** The entries resting at each stage, in the circle's own order. */
+const groups = computed(() =>
+  STAGES.map((stage) => ({
+    stage,
+    resting: props.ids
+      .filter((id) => store.resources.Entry[id]?.value?.stage === stage)
+      .map((id): Resting => {
+        const e = store.resources.Entry[id]?.value;
+        const day = toDate(e?.happenedOn);
+        return {
+          id,
+          title: e?.title ?? '',
+          kind: e ? KIND_LABEL[e.kind] : '',
+          season: day ? seasonOf(day, props.hemisphere) : undefined,
+          // The quiet story of how it came round: "Imagining in August 2024 · Preparing in October 2024".
+          history: (e?.stageHistory ?? [])
+            .map((m) => {
+              const moved = toDate(m.on);
+              return moved ? `${STAGE_LABEL[m.stage]} in ${monthYear(moved)}` : STAGE_LABEL[m.stage];
+            })
+            .join(' · '),
+        };
+      }),
+  })).filter((g) => g.resting.length > 0),
+);
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <!-- The circle itself: pick a stage to see what rests there, or the whole circle for all of it. -->
+    <div class="relative w-full max-w-[20rem] aspect-square mx-auto">
+      <div class="absolute inset-[14%] rounded-full border border-base-300"></div>
+
+      <button
+        v-for="p in RING"
+        :key="p.stage"
+        class="btn btn-sm absolute -translate-x-1/2 -translate-y-1/2 px-2"
+        :class="stage === p.stage ? 'btn-primary' : 'btn-ghost'"
+        :style="{ left: p.left + '%', top: p.top + '%' }"
+        @click="emit('pick-stage', stage === p.stage ? 'any' : p.stage)"
+      >{{ STAGE_LABEL[p.stage] }}</button>
+
+      <button
+        class="btn btn-sm btn-ghost absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs"
+        :class="stage === 'any' ? 'btn-active' : ''"
+        @click="emit('pick-stage', 'any')"
+      >The whole circle</button>
+    </div>
+
+    <p v-if="groups.length === 0" class="text-base-content/60 text-sm px-1">
+      Nothing resting here just now.
+    </p>
+
+    <section v-for="g in groups" :key="g.stage" class="flex flex-col gap-2">
+      <h3 class="text-xs uppercase tracking-wide text-base-content/50 px-1">
+        {{ STAGE_LABEL[g.stage] }}
+      </h3>
+
+      <article
+        v-for="r in g.resting"
+        :key="r.id"
+        class="rounded-box border p-3 flex flex-col gap-1"
+        :class="r.season ? SEASON_CARD[r.season] : 'bg-base-100 border-base-300'"
+      >
+        <div class="flex flex-wrap items-start gap-2">
+          <h4 class="font-display font-semibold flex-1 min-w-0 break-words">{{ r.title }}</h4>
+          <span
+            v-if="r.season"
+            class="badge badge-sm shrink-0 border-none"
+            :class="SEASON_BADGE[r.season]"
+          >{{ SEASON_LABEL[r.season] }}</span>
+        </div>
+
+        <p class="text-xs text-base-content/60">{{ r.kind }}</p>
+
+        <p v-if="r.history" class="text-xs text-base-content/70 leading-relaxed">{{ r.history }}</p>
+      </article>
+    </section>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import GrowTextarea from './GrowTextarea.vue';
+import {
+  KINDS, KIND_LABEL, STAGES, STAGE_LABEL, SEASON_LABEL, SEASON_CARD, SEASON_BADGE,
+  seasonOf, toDate, toDateInput, fromDateInput, today,
+  type Hemisphere, type Season, type Stage,
+} from '../season';
+
+const props = defineProps<{ id: string; hemisphere: Hemisphere }>();
+const emit = defineEmits<{ remove: [id: string] }>();
+
+// Reading the entry here subscribes it; the card keeps itself current.
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+
+// The season is never stored — it is read from the day and the hemisphere.
+const season = computed(() => {
+  const day = toDate(entry.value?.happenedOn);
+  return day ? seasonOf(day, props.hemisphere) : undefined;
+});
+
+function setDay(event: Event) {
+  const text = (event.target as HTMLInputElement).value;
+  const day = fromDateInput(text);
+  if (day) store.resources.Entry[props.id].value.happenedOn = day;
+}
+
+// Moving round the circle: an entry rests at one stage, and every move is kept as
+// the story of how it got there. Nothing is ever "done".
+function setStage(event: Event) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  const next = (event.target as HTMLSelectElement).value as Stage;
+  if (e.stage === next) return;
+  e.stage = next;
+  e.stageHistory = [...(e.stageHistory ?? []), { stage: next, on: today() }];
+}
+
+const moves = computed(() => entry.value?.stageHistory ?? []);
+
+function setMoveDay(index: number, event: Event) {
+  const list = store.resources.Entry[props.id]?.value?.stageHistory;
+  if (!list || !list[index]) return;
+  const day = fromDateInput((event.target as HTMLInputElement).value);
+  if (day) list[index].on = day;
+}
+
+function removeMove(index: number) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.stageHistory = (e.stageHistory ?? []).filter((_, i) => i !== index);
+}
+
+// A recipe carries its ingredients, its method and every time it was made.
+const isRecipe = computed(() => entry.value?.kind === 'recipe');
+const made = computed(() => entry.value?.made ?? []);
+
+/** One more time it was made — the list only ever grows, and nothing is ever "done". */
+function addMaking() {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.made = [...(e.made ?? []), { howItCameOut: '' }];
+}
+
+function removeMaking(index: number) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.made = (e.made ?? []).filter((_, i) => i !== index);
+}
+
+function setMadeOn(index: number, event: Event) {
+  const e = store.resources.Entry[props.id]?.value;
+  const list = e?.made;
+  if (!list || !list[index]) return;
+  const day = fromDateInput((event.target as HTMLInputElement).value);
+  if (day) list[index].on = day;
+}
+</script>
+
+<template>
+  <article v-if="store.resources.Entry[id]?.readError" role="alert" class="alert alert-warning">
+    This page cannot be opened just now.
+  </article>
+
+  <article
+    v-else-if="store.resources.Entry[id]?.value"
+    class="card border shadow-sm"
+    :class="season ? SEASON_CARD[season] : 'bg-base-100 border-base-300'"
+  >
+    <div class="card-body gap-3 p-4 sm:p-5">
+      <div class="flex flex-wrap items-start gap-2">
+        <input
+          v-model="store.resources.Entry[id].value.title"
+          class="input input-ghost font-display text-lg sm:text-xl font-semibold flex-1 min-w-0 px-1"
+          placeholder="What is it called?"
+        />
+        <span
+          v-if="season"
+          class="badge badge-lg shrink-0 border-none"
+          :class="SEASON_BADGE[season]"
+          :title="'Read from the day it belongs to'"
+        >{{ SEASON_LABEL[season] }}</span>
+        <span v-else class="badge badge-ghost badge-lg shrink-0">Any day</span>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <select
+          v-model="store.resources.Entry[id].value.kind"
+          class="select select-ghost select-sm flex-1 min-w-0"
+          aria-label="Kind"
+        >
+          <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
+        </select>
+        <select
+          class="select select-ghost select-sm flex-1 min-w-0"
+          aria-label="Stage of the cycle"
+          :value="store.resources.Entry[id].value.stage"
+          @change="setStage"
+        >
+          <option v-for="s in STAGES" :key="s" :value="s">{{ STAGE_LABEL[s] }}</option>
+        </select>
+        <input
+          type="date"
+          class="input input-ghost input-sm flex-1 min-w-0"
+          aria-label="The day it belongs to"
+          :value="toDateInput(entry?.happenedOn)"
+          @change="setDay"
+        />
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <label class="flex-1 min-w-0 flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Written by</span>
+          <input
+            v-model="store.resources.Entry[id].value.writtenBy"
+            class="input input-ghost input-sm w-full"
+            placeholder="Whose words these are"
+          />
+        </label>
+        <label class="flex-1 min-w-0 flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Came from</span>
+          <input
+            v-model="store.resources.Entry[id].value.cameFrom"
+            class="input input-ghost input-sm w-full"
+            placeholder="A person, a place, a book"
+          />
+        </label>
+      </div>
+
+      <!-- A recipe: its ingredients and its method, kept apart from the notes.
+           Each box grows to show everything written in it. -->
+      <template v-if="isRecipe">
+        <label class="flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Ingredients</span>
+          <GrowTextarea
+            :value="store.resources.Entry[id].value.ingredients"
+            min-height="min-h-20"
+            placeholder="One to a line, in your own words…"
+            label="Ingredients"
+            @update="store.resources.Entry[id].value.ingredients = $event"
+          />
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">How it's made</span>
+          <GrowTextarea
+            :value="store.resources.Entry[id].value.method"
+            min-height="min-h-24"
+            placeholder="The method, in your own words…"
+            label="How it's made"
+            @update="store.resources.Entry[id].value.method = $event"
+          />
+        </label>
+      </template>
+
+      <label class="flex flex-col gap-1">
+        <span class="text-xs text-base-content/50 px-1">
+          {{ isRecipe ? 'Your own notes' : 'Notes' }}
+        </span>
+        <GrowTextarea
+          :value="store.resources.Entry[id].value.notes"
+          min-height="min-h-24"
+          placeholder="A few lines in your own words…"
+          label="Notes"
+          @update="store.resources.Entry[id].value.notes = $event"
+        />
+      </label>
+
+      <!-- Every time a recipe was made, oldest first. It only ever grows. -->
+      <section v-if="isRecipe" class="flex flex-col gap-2">
+        <h3 class="text-xs text-base-content/50 px-1">How it came out</h3>
+
+        <p v-if="made.length === 0" class="text-sm text-base-content/50 px-1">
+          Not made yet — or not written down. When you make it, write how it came out.
+        </p>
+
+        <div
+          v-for="(m, i) in made"
+          :key="i"
+          class="rounded-box border border-current/15 p-3 flex flex-col gap-2"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              class="input input-ghost input-sm flex-1 min-w-0"
+              aria-label="The day it was made"
+              :value="toDateInput(m.on)"
+              @change="setMadeOn(i, $event)"
+            />
+            <button
+              class="btn btn-ghost btn-sm text-base-content/50 shrink-0"
+              @click="removeMaking(i)"
+            >Take this one out</button>
+          </div>
+          <GrowTextarea
+            :value="store.resources.Entry[id].value.made[i].howItCameOut"
+            min-height="min-h-16"
+            placeholder="How it came out this time…"
+            label="How it came out"
+            @update="store.resources.Entry[id].value.made[i].howItCameOut = $event"
+          />
+        </div>
+
+        <button class="btn btn-ghost btn-sm self-start" @click="addMaking">
+          Write down another time it was made
+        </button>
+      </section>
+
+      <!-- The way round the circle: every move kept, oldest first. Quiet until opened. -->
+      <details v-if="moves.length" class="rounded-box border border-current/15 px-3 py-2">
+        <summary class="text-xs text-base-content/50 cursor-pointer">The way round the circle</summary>
+        <div class="flex flex-col gap-2 pt-2">
+          <div v-for="(m, i) in moves" :key="i" class="flex flex-wrap items-center gap-2">
+            <span class="text-sm flex-1 min-w-0">{{ STAGE_LABEL[m.stage] }}</span>
+            <input
+              type="date"
+              class="input input-ghost input-sm w-40"
+              aria-label="The day it moved"
+              :value="toDateInput(toDate(m.on))"
+              @change="setMoveDay(i, $event)"
+            />
+            <button
+              class="btn btn-ghost btn-sm text-base-content/50"
+              @click="removeMove(i)"
+            >Take this one out</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="flex items-center justify-between gap-2">
+        <span v-if="store.resources.Entry[id]?.writeError" class="text-error text-xs">Not saved.</span>
+        <span v-else></span>
+        <button
+          class="btn btn-ghost btn-sm text-base-content/50"
+          @click="emit('remove', id)"
+        >Take this page out</button>
+      </div>
+    </div>
+  </article>
+
+  <div v-else class="card bg-base-100 border border-base-300 skeleton h-40"></div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewEntry.vue (edit)
+```
+      writtenBy: writtenBy.value.trim() || myName.value || 'Someone',
+      // The first move round the circle: where it starts, and the day it started there.
+      stageHistory: [{ stage: stage.value, on: today() }],
+    };
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { SEASON_LABEL, STAGES, STAGE_LABEL, seasonOf, toDate, type Season } from './season';
+import EntryCard from './components/EntryCard.vue';
+import CycleCircle from './components/CycleCircle.vue';
+import NewEntry from './components/NewEntry.vue';
+
+// One almanac per person, keyed by their own sub, so nobody else's page knows its id.
+const almanacId = ref<string>();
+const attachNodeId = ref<string>();
+const refused = ref<string>();
+
+// `permissionAt` answers `undefined` until the page holds the tree, so the shelf
+// is worked out in a computed and the page waits on it rather than deciding once.
+const treeReady = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+
+// The shelf this person's almanac sits on: the app's node for someone who
+// administers the workspace, and otherwise the node made for them beneath it.
+const shelfNodeId = computed<string | undefined>(() => {
+  const atApp = client.resources.permissionAt(ALMANACS_NODE_ID);
+  if (atApp === undefined) return undefined;          // the tree has not arrived yet
+  if (atApp === 'admin') return ALMANACS_NODE_ID;     // an admin needs no node of their own
+  return Object.entries(store.resources._OrgNode ?? {}).find(
+    ([id, node]) =>
+      node?.value?.parents?.includes(ALMANACS_NODE_ID) &&
+      client.resources.permissionAt(id) === 'admin',
+  )?.[0];
+});
+
+let started = false;
+watch(
+  shelfNodeId,
+  async (nodeId) => {
+    if (started || !nodeId) return;
+    started = true;
+    const sub = client.claims.sub;
+
+    const res = await client.resources.read('Almanac', sub).then(
+      (value) => ({ ok: true as const, value }),
+      (error: Error) => ({ ok: false as const, error }),
+    );
+    if (!res.ok) {
+      refused.value = res.error.message;
+      return;
+    }
+
+    if (res.value === null) {
+      try {
+        await client.resources.transaction({
+          [sub]: {
+            op: 'create',
+            typeName: 'Almanac',
+            nodeId,
+            value: { hemisphere: 'north', entries: [] },
+          },
+        });
+      } catch (err) {
+        // Two tabs racing the first create both reject the loser; re-read to tell
+        // "someone else made it" from a real refusal.
+        const again = await client.resources.read('Almanac', sub).catch(() => null);
+        if (again === null) {
+          refused.value = (err as Error).message;
+          return;
+        }
+      }
+    }
+
+    attachNodeId.value = nodeId;
+    almanacId.value = sub;
+  },
+  { immediate: true },
+);
+
+const noShelf = computed(() => treeReady.value && !shelfNodeId.value && !almanacId.value);
+
+const almanac = computed(() =>
+  almanacId.value ? store.resources.Almanac[almanacId.value]?.value : undefined,
+);
+const hemisphere = computed(() => almanac.value?.hemisphere ?? 'north');
+const entryIds = computed<string[]>(() => almanac.value?.entries ?? []);
+
+// What the person is looking at — the pages or the circle, a season, a stage —
+// rides the URL, so a shared link lands on the same view and Back undoes a look.
+const SEASON_FILTERS = ['any', 'spring', 'summer', 'autumn', 'winter'] as const;
+const STAGE_FILTERS = ['any', ...STAGES] as const;
+
+const query = () => new URLSearchParams(location.search);
+const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T): T =>
+  allowed.includes(value as T) ? (value as T) : fallback;
+
+const view = ref<'pages' | 'circle'>(query().get('view') === 'circle' ? 'circle' : 'pages');
+const seasonFilter = ref<string>(pick(query().get('season'), SEASON_FILTERS, 'any'));
+const stageFilter = ref<string>(pick(query().get('stage'), STAGE_FILTERS, 'any'));
+
+function syncUrl() {
+  const url = new URL(location.href);
+  const set = (key: string, value: string, fallback: string) => {
+    if (value === fallback) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  };
+  set('view', view.value, 'pages');
+  set('season', seasonFilter.value, 'any');
+  set('stage', stageFilter.value, 'any');
+  if (url.href !== location.href) history.pushState(null, '', url);
+}
+
+watch([view, seasonFilter, stageFilter], syncUrl);
+
+function readUrl() {
+  const q = query();
+  view.value = q.get('view') === 'circle' ? 'circle' : 'pages';
+  seasonFilter.value = pick(q.get('season'), SEASON_FILTERS, 'any');
+  stageFilter.value = pick(q.get('stage'), STAGE_FILTERS, 'any');
+}
+onMounted(() => addEventListener('popstate', readUrl));
+onUnmounted(() => removeEventListener('popstate', readUrl));
+
+const shownIds = computed(() =>
+  entryIds.value.filter((id) => {
+    const entry = store.resources.Entry[id]?.value;
+    if (!entry) return true; // still arriving — leave it in its place
+    if (stageFilter.value !== 'any' && entry.stage !== stageFilter.value) return false;
+    if (seasonFilter.value !== 'any') {
+      const day = toDate(entry.happenedOn);
+      if (!day) return false;
+      if (seasonOf(day, hemisphere.value) !== (seasonFilter.value as Season)) return false;
+    }
+    return true;
+  }),
+);
+
+async function removeEntry(id: string) {
+  const a = almanac.value;
+  if (!a || !almanacId.value) return;
+  try {
+    await client.resources.transaction({
+      [id]: { op: 'delete', typeName: 'Entry' },
+      [almanacId.value]: {
+        op: 'update',
+        typeName: 'Almanac',
+        value: { ...a, entries: a.entries.filter((x) => x !== id) },
+      },
+    });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  }
+}
+</script>
+
+<template>
+  <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12 flex flex-col gap-8">
+    <header class="flex flex-col gap-2">
+      <h1 class="font-display text-3xl sm:text-4xl font-semibold tracking-tight">Gigi Kaizen</h1>
+      <p class="text-base-content/60 leading-relaxed">
+        A seasonal almanac — recipes, plants, adventures and memories, kept at their own pace.
+      </p>
+    </header>
+
+    <div v-if="refused" role="alert" class="alert alert-warning">{{ refused }}</div>
+
+    <div v-else-if="noShelf" role="alert" class="alert alert-warning">
+      There is no almanac shelf for you yet. Ask whoever looks after this workspace to make one.
+    </div>
+
+    <div v-else-if="!almanacId || !store.resources.Almanac[almanacId]?.value" class="flex flex-col gap-4">
+      <div class="skeleton h-24 w-full"></div>
+      <div class="skeleton h-40 w-full"></div>
+    </div>
+
+    <template v-else>
+      <section class="card bg-base-200 border border-base-300">
+        <div class="card-body gap-3 p-4 sm:p-5">
+          <div class="join self-start">
+            <button
+              class="btn btn-sm join-item"
+              :class="view === 'pages' ? 'btn-primary' : 'btn-ghost'"
+              @click="view = 'pages'"
+            >Pages</button>
+            <button
+              class="btn btn-sm join-item"
+              :class="view === 'circle' ? 'btn-primary' : 'btn-ghost'"
+              @click="view = 'circle'"
+            >The circle</button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3">
+            <label class="flex flex-col gap-1 flex-1 min-w-0">
+              <span class="text-xs text-base-content/50">Where you read the seasons</span>
+              <select
+                v-model="store.resources.Almanac[almanacId].value.hemisphere"
+                class="select select-bordered select-sm w-full"
+              >
+                <option value="north">Northern hemisphere</option>
+                <option value="south">Southern hemisphere</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-1 flex-1 min-w-0">
+              <span class="text-xs text-base-content/50">A season</span>
+              <select v-model="seasonFilter" class="select select-bordered select-sm w-full">
+                <option v-for="s in SEASON_FILTERS" :key="s" :value="s">
+                  {{ s === 'any' ? 'Any season' : SEASON_LABEL[s as Season] }}
+                </option>
+              </select>
+            </label>
+
+            <label v-if="view === 'pages'" class="flex flex-col gap-1 flex-1 min-w-0">
+              <span class="text-xs text-base-content/50">A stage</span>
+              <select v-model="stageFilter" class="select select-bordered select-sm w-full">
+                <option v-for="s in STAGE_FILTERS" :key="s" :value="s">
+                  {{ s === 'any' ? 'Any stage' : STAGE_LABEL[s] }}
+                </option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div v-if="entryIds.length === 0" class="card bg-base-100 border border-dashed border-base-300">
+          <div class="card-body items-center text-center gap-2 p-8">
+            <p class="font-display text-lg">The notebook is open and empty.</p>
+            <p class="text-base-content/60 text-sm">
+              Write a first page below — a recipe, a plant, an adventure, a memory.
+            </p>
+          </div>
+        </div>
+
+        <CycleCircle
+          v-else-if="view === 'circle'"
+          :ids="shownIds"
+          :hemisphere="hemisphere"
+          :stage="stageFilter"
+          @pick-stage="stageFilter = $event"
+        />
+
+        <template v-else>
+          <p v-if="shownIds.length === 0" class="text-base-content/60 text-sm px-1">
+            Nothing here in that season or stage just now.
+          </p>
+
+          <EntryCard
+            v-for="id in shownIds"
+            :key="id"
+            :id="id"
+            :hemisphere="hemisphere"
+            @remove="removeEntry"
+          />
+        </template>
+      </section>
+
+      <NewEntry
+        v-if="attachNodeId"
+        :almanac-id="almanacId"
+        :node-id="attachNodeId"
+      />
+    </template>
+  </main>
+</template>
+
+```
+
+— — —
+
+📝 src/components/CycleCircle.vue (edit)
+```
+    <div class="relative w-full max-w-[18rem] aspect-square mx-auto">
+      <div class="absolute inset-[16%] rounded-full border border-base-300"></div>
+
+      <button
+        v-for="p in RING"
+        :key="p.stage"
+        class="btn btn-xs sm:btn-sm absolute -translate-x-1/2 -translate-y-1/2 px-2 whitespace-nowrap"
+        :class="stage === p.stage ? 'btn-primary' : 'btn-ghost'"
+        :style="{ left: p.left + '%', top: p.top + '%' }"
+        @click="emit('pick-stage', stage === p.stage ? 'any' : p.stage)"
+      >{{ STAGE_LABEL[p.stage] }}</button>
+
+      <button
+        class="btn btn-xs sm:btn-sm btn-ghost absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap"
+        :class="stage === 'any' ? 'btn-active' : ''"
+        @click="emit('pick-stage', 'any')"
+      >The whole circle</button>
+    </div>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- An entry rests at one `stage` at a time, and `stageHistory` is the story of how it got there: one `{ stage, on }` per move, oldest first, appended whenever the stage changes (and seeded with the starting stage when a page is written). It only ever grows — the same "never finished" rule as `made`. The circle view reads it as "Imagining in August 2024 · Preparing in October 2024", never as a count or a duration.
+- The circle is a view of the same notebook, not a second one: `?view=circle` rides the URL beside `season` and `stage`, and the stage picked on the circle is the same `stageFilter` the pages view uses.
+- The stage ring is sized at 34% of a box no wider than `18rem`, so the longest label ("Remembering") stays inside a phone's width. Widen the ring only after checking the widest label still fits.
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+2. As `gwen`, write three entries: a recipe from a September day, a plant in her garden, and a memory from a spring.
+
+Each sample entry also carries a short `stageHistory` — the way it came round the circle, oldest first, so the circle view reads lived-in rather than brand new. A page written through the form gets its first move on its own (the stage it starts at, dated the day it was written), so only these seeded pages need one written in by hand.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/season.ts, src/components/CycleCircle.vue, src/components/EntryCard.vue, src/components/NewEntry.vue, src/App.vue, AGENTS.md, docs/personas.md — checked clean (src/App.vue, src/components/CycleCircle.vue, src/components/EntryCard.vue, src/components/GrowTextarea.vue, src/components/NewEntry.vue, src/ontology/index.ts)

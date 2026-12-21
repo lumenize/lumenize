@@ -1,0 +1,249 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":8391,\"oid\":\"378bf8d4546e087d2b8aed55416ae4056e57b663\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewEntry.vue"
+  },
+  "result": "{\"path\":\"src/components/NewEntry.vue\",\"bytes\":6414,\"oid\":\"d16164259983e81a70a5e4e3ca5e6b00e42498f0\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/season.ts"
+  },
+  "result": "{\"path\":\"src/season.ts\",\"bytes\":3017,\"oid\":\"28a5eb3e2b8dc4ab3b89602015fedf57cb00dc73\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":3839,\"oid\":\"c51d04fd89e4e06ec6c88a87aa349fdd688b94f5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":2256,\"oid\":\"efee70aa8ef212863e8ac5dba35398d00bb3a97a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "package.json"
+  },
+  "error": "no such file: package.json",
+  "result": "null"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/GrowTextarea.vue",
+   "chars": 1953
+  },
+  "result": "{\"written\":\"src/components/GrowTextarea.vue\",\"oid\":\"ee2654ef4feed7c21a075b292ddc761ab9e7f2e0\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 3038
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"f2265bb59eb78a340149cb227e78b5e798b733ac\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 204
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"bff4fc2827307e3005ce821142c3f3ff14d869f6\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 657
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"1001d6a74d3d5f1598c1b8e7c92c29f7cd74463d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewEntry.vue",
+   "chars": 1987
+  },
+  "result": "{\"edited\":\"src/components/NewEntry.vue\",\"oid\":\"68f9ce4f527d0e525fb4d33d40abea3535551cfa\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewEntry.vue",
+   "chars": 614
+  },
+  "result": "{\"edited\":\"src/components/NewEntry.vue\",\"oid\":\"9977b0211819d32f28d0636b8601d0d289278436\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewEntry.vue",
+   "chars": 367
+  },
+  "result": "{\"edited\":\"src/components/NewEntry.vue\",\"oid\":\"7a028b915b5027bdeef02f20674dd5098674358c\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/GrowTextarea.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"ed91c34d1a9f9b4718c26692f71748cc417170951b201f5eac301dbd41f51003\",\"files\":[\"assets/index-B-lkPqUu.js\",\"assets/index-BohsVocW.css\",\"assets/index-CFGvzuBx.css\",\"assets/index-CSPAI3uD.css\",\"assets/index-CU8eXQD-.js\",\"assets/index-DAYo16oL.css\",\"assets/index-DMOYHnye.js\",\"assets/index-DXUdGhlX.js\",\"assets/index-Deqlz9D7.css\",\"assets/index-eUPiVadg.js\",\"assets/index-eWrjql1P.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const tas = [...document.querySelectorAll('textarea')];\nreturn {\n  width: window.innerWidth,\n  boxes: tas.map(t => ({\n    label: t.getAttribute('aria-label'),\n    lines: (t.value || '').split('\\n').length,\n    chars: (t.value || '').length,\n    clientHeight: t.clientHeight,\n    scrollHeight: t.scrollHeight,\n    styleHeight: t.style.height,\n    overflow: getComputedStyle(t).overflow,\n  })),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":1026,\"boxes\":[{\"label\":\"Ingredients\",\"lines\":7,\"chars\":246,\"clientHeight\":173,\"scrollHeight\":175,\"styleHeight\":\"175px\",\"overflow\":\"hidden\"},{\"label\":\"How it's made\",\"lines\":5,\"chars\":389,\"clientHeight\":128,\"scrollHeight\":130,\"styleHeight\":\"130px\",\"overflow\":\"hidden\"},{\"label\":\"Notes\",\"lines\":1,\"chars\":241,\"clientHeight\":94,\"scrollHeight\":94,\"styleHeight\":\"94px\",\"overflow\":\"hidden\"},{\"label\":\"How it came out\",\"lines\":1,\"chars\":163,\"clientHeight\":62,\"scrollHeight\":62,\"styleHeight\":\"62px\",\"overflow\":\"hidden\"},{\"label\":\"How it came out\",\"lines\":1,\"chars\":175,\"clientHeight\":62,\"scrollHeight\":62,\"styleHeight\":\"62px\",\"overflow\":\"hidden\"},{\"label\":\"Notes\",\"lines\":1,\"chars\":147,\"clientHeight\":94,\"scrollHeight\":94,\"styleHeight\":\"94px\",\"overflow\":\"hidden\"},{\"label\":\"Notes\",\"lines\":1,\"chars\":136,\"clientHeight\":94,\"scrollHeight\":94,\"styleHeight\":\"94px\",\"overflow\":\"hidden\"},{\"label\":\"Notes\",\"lines\":1,\"chars\":165,\"clientHeight\":94,\"scrollHeight\":94,\"styleHeight\":\"94px\",\"overflow\":\"hidden\"},{\"label\":\"Ingredients\",\"lines\":1,\"chars\":0,\"clientHeight\":78,\"scrollHeight\":78,\"styleHeight\":\"78px\",\"overflow\":\"hidden\"},{\"label\":\"How it's made\",\"lines\":1,\"chars\":0,\"clientHeight\":94,\"scrollHeight\":94,\"styleHeight\":\"94px\",\"overflow\":\"hidden\"},{\"label\":\"Notes\",\"lines\":1,\"chars\":0,\"clientHeight\":78,\"scrollHeight\":78,\"styleHeight\":\"78px\",\"overflow\":\"hidden\"},{\"label\":\"How it came out\",\"lines\":1,\"chars\":0,\"clientHeight\":62,\"scrollHeight\":62,\"styleHeight\":\"62px\",\"overflow\":\"hidden\""
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "// Grow test on the new-page form's ingredients box (local form state, nothing saved).\nconst ta = [...document.querySelectorAll('textarea')].find(t => t.getAttribute('aria-label') === 'Ingredients' && t.value === '');\nconst before = ta.clientHeight;\nconst long = Array.from({ length: 14 }, (_, i) => `line ${i + 1}: a good handful of cinnamon`).join('\\n');\nta.value = long;\nta.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 60));\nconst grown = { clientHeight: ta.clientHeight, scrollHeight: ta.scrollHeight, styleHeight: ta.style.height };\n// clear it again\nta.value = '';\nta.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 60));\nconst back = { clientHeight: ta.clientHeight, scrollHeight: ta.scrollHeight };\n\nconst tooWide = [...document.querySelectorAll('body *')]\n  .filter(el => el.getBoundingClientRect().right > window.innerWidth + 1)\n  .map(el => el.tagName.toLowerCase() + '.' + el.className);\n\nreturn { width: window.innerWidth, before, grown, back, tooWide };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":1026,\"before\":78,\"grown\":{\"clientHeight\":333,\"scrollHeight\":335,\"styleHeight\":\"335px\"},\"back\":{\"clientHeight\":78,\"scrollHeight\":78},\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "// Does a card's box refit when the words change elsewhere (another device / a store write)?\nconst ta = [...document.querySelectorAll('textarea')].find(t => t.getAttribute('aria-label') === 'Ingredients' && t.value.length > 0);\nconst before = { h: ta.clientHeight, text: ta.value };\nconst sub = client.claims.sub;\nconst almanac = store.resources.Almanac[sub].value;\nconst id = almanac.entries.find(e => store.resources.Entry[e]?.value?.title?.includes('apple'));\nconst original = store.resources.Entry[id].value.ingredients;\nstore.resources.Entry[id].value.ingredients = original + '\\n' + Array.from({length: 6}, (_, i) => `extra ${i+1}`).join('\\n');\nawait new Promise(r => setTimeout(r, 120));\nconst grown = { h: ta.clientHeight, scrollHeight: ta.scrollHeight };\nstore.resources.Entry[id].value.ingredients = original;\nawait new Promise(r => setTimeout(r, 120));\nconst back = { h: ta.clientHeight, restored: store.resources.Entry[id].value.ingredients === original };\nreturn { before: { h: before.h, lines: before.text.split('\\n').length }, grown, back };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":{\"h\":173,\"lines\":7},\"grown\":{\"h\":310,\"scrollHeight\":312},\"back\":{\"h\":173,\"restored\":true}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const tas = [...document.querySelectorAll('textarea')];\nreturn tas.map(t => ({ label: t.getAttribute('aria-label'), h: t.clientHeight, sh: t.scrollHeight, fits: t.scrollHeight <= t.clientHeight + 2 }));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true},{\"label\":\"Ingredients\",\"h\":0,\"sh\":0,\"fits\":true},{\"label\":\"How it's made\",\"h\":0,\"sh\":0,\"fits\":true},{\"label\":\"Notes\",\"h\":0,\"sh\":0,\"fits\":true},{\"label\":\"How it came out\",\"h\":0,\"sh\":0,\"fits\":true}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "// Typing in a card's box still writes to the store (the emit path), and the box grows.\nconst ta = [...document.querySelectorAll('textarea')].find(t => t.getAttribute('aria-label') === 'Notes' && t.value.length > 0);\nconst sub = client.claims.sub;\nconst id = store.resources.Almanac[sub].value.entries.find(e => store.resources.Entry[e]?.value?.notes === ta.value);\nconst original = store.resources.Entry[id].value.notes;\nconst before = ta.clientHeight;\nta.value = original + '\\n' + Array.from({length: 5}, (_, i) => `a new line ${i+1}`).join('\\n');\nta.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 80));\nconst wrote = store.resources.Entry[id].value.notes === ta.value;\nconst grown = ta.clientHeight;\n// put it back the way it was\nta.value = original;\nta.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 80));\nreturn { wrote, before, grown, restored: store.resources.Entry[id].value.notes === original, back: ta.clientHeight };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"wrote\":true,\"before\":94,\"grown\":196,\"restored\":true,\"back\":94}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "// A narrow screen: the words wrap onto more lines, so the box must refit on resize.\nconst ta = [...document.querySelectorAll('textarea')].find(t => t.getAttribute('aria-label') === 'Ingredients' && t.value.length > 0);\nconst before = { h: ta.clientHeight, w: ta.clientWidth };\n// Narrow the box itself to simulate a phone-width column, then fire the resize the component listens for.\nconst card = ta.closest('article');\nconst saved = card.getAttribute('style');\ncard.style.maxWidth = '320px';\nawait new Promise(r => setTimeout(r, 60));\nconst narrowed = { h: ta.clientHeight, sh: ta.scrollHeight, w: ta.clientWidth, fits: ta.scrollHeight <= ta.clientHeight + 2 };\nif (saved) card.setAttribute('style', saved); else card.removeAttribute('style');\nawait new Promise(r => setTimeout(r, 60));\nreturn { before, narrowed, restored: { h: ta.clientHeight, w: ta.clientWidth } };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":{\"h\":173,\"w\":676},\"narrowed\":{\"h\":173,\"sh\":221,\"w\":276,\"fits\":false},\"restored\":{\"h\":173,\"w\":676}}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/GrowTextarea.vue",
+   "chars": 859
+  },
+  "result": "{\"edited\":\"src/components/GrowTextarea.vue\",\"oid\":\"2556cd2c0e512702ce2574d7bf076d12175ab869\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/GrowTextarea.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"9087614f7a95ae90006ef7006815c008b2779adf53769191b6128d13bb7d3dae\",\"files\":[\"assets/index-B-lkPqUu.js\",\"assets/index-BohsVocW.css\",\"assets/index-CFGvzuBx.css\",\"assets/index-CSPAI3uD.css\",\"assets/index-CU8eXQD-.js\",\"assets/index-DAYo16oL.css\",\"assets/index-DMOYHnye.js\",\"assets/index-DXUdGhlX.js\",\"assets/index-Deqlz9D7.css\",\"assets/index-DgzepnCz.css\",\"assets/index-ZpeWTky-.js\",\"assets/index-eUPiVadg.js\",\"assets/index-eWrjql1P.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const ta = [...document.querySelectorAll('textarea')].find(t => t.getAttribute('aria-label') === 'Ingredients' && t.value.length > 0);\nconst before = { h: ta.clientHeight, w: ta.clientWidth, sh: ta.scrollHeight };\nconst card = ta.closest('article');\nconst saved = card.getAttribute('style');\ncard.style.maxWidth = '320px';\nawait new Promise(r => setTimeout(r, 150));\nconst narrowed = { h: ta.clientHeight, w: ta.clientWidth, sh: ta.scrollHeight, fits: ta.scrollHeight <= ta.clientHeight + 2 };\nif (saved) card.setAttribute('style', saved); else card.removeAttribute('style');\nawait new Promise(r => setTimeout(r, 150));\nconst restored = { h: ta.clientHeight, w: ta.clientWidth, fits: ta.scrollHeight <= ta.clientHeight + 2 };\nconst all = [...document.querySelectorAll('textarea')].map(t => ({ label: t.getAttribute('aria-label'), h: t.clientHeight, fits: t.scrollHeight <= t.clientHeight + 2 }));\nreturn { before, narrowed, restored, all };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":{\"h\":173,\"w\":676,\"sh\":175},\"narrowed\":{\"h\":219,\"w\":276,\"sh\":221,\"fits\":true},\"restored\":{\"h\":173,\"w\":676,\"fits\":true},\"all\":[{\"label\":\"Ingredients\",\"h\":173,\"fits\":true},{\"label\":\"How it's made\",\"h\":128,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"How it came out\",\"h\":62,\"fits\":true},{\"label\":\"How it came out\",\"h\":62,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"Ingredients\",\"h\":78,\"fits\":true},{\"label\":\"How it's made\",\"h\":94,\"fits\":true},{\"label\":\"Notes\",\"h\":78,\"fits\":true},{\"label\":\"How it came out\",\"h\":62,\"fits\":true}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const tas = [...document.querySelectorAll('textarea')];\nconst boxes = tas.map(t => ({ label: t.getAttribute('aria-label'), h: t.clientHeight, sh: t.scrollHeight, fits: t.scrollHeight <= t.clientHeight + 2, bg: getComputedStyle(t).backgroundColor }));\nconst tooWide = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.tagName.toLowerCase() + '.' + el.className);\nreturn { boxes, tooWide, width: window.innerWidth };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"boxes\":[{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":null,\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"rgba(0, 0, 0, 0)\"},{\"label\":\"Ingredients\",\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"oklch(0.975 0.012 85)\"},{\"label\":\"How it's made\",\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"oklch(0.975 0.012 85)\"},{\"label\":\"Notes\",\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"oklch(0.975 0.012 85)\"},{\"label\":\"How it came out\",\"h\":0,\"sh\":0,\"fits\":true,\"bg\":\"oklch(0.975 0.012 85)\"}],\"tooWide\":[],\"width\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const tas = [...document.querySelectorAll('textarea')];\nreturn tas.map(t => ({\n  label: t.getAttribute('aria-label'),\n  inCard: !!t.closest('article'),\n  bg: getComputedStyle(t).backgroundColor,\n  radius: getComputedStyle(t).borderRadius,\n  resize: getComputedStyle(t).resize,\n}));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"label\":\"Ingredients\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"How it's made\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"Notes\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"How it came out\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"How it came out\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"Notes\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"Notes\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"Notes\",\"inCard\":true,\"bg\":\"rgba(0, 0, 0, 0)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"Ingredients\",\"inCard\":false,\"bg\":\"oklch(0.975 0.012 85)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"How it's made\",\"inCard\":false,\"bg\":\"oklch(0.975 0.012 85)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"Notes\",\"inCard\":false,\"bg\":\"oklch(0.975 0.012 85)\",\"radius\":\"12px\",\"resize\":\"none\"},{\"label\":\"How it came out\",\"inCard\":false,\"bg\":\"oklch(0.975 0.012 85)\",\"radius\":\"12px\",\"resize\":\"none\"}]}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 473
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"cc2430171b82435d4ff87bd28efe783655c0901d\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/GrowTextarea.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"fb0f3f97c280e32add9149a7d7ac611bbd34255aabb702f324593a09e0f21d83\",\"files\":[\"assets/index-B-lkPqUu.js\",\"assets/index-BohsVocW.css\",\"assets/index-CFGvzuBx.css\",\"assets/index-CSPAI3uD.css\",\"assets/index-CU8eXQD-.js\",\"assets/index-DAYo16oL.css\",\"assets/index-DMOYHnye.js\",\"assets/index-DXUdGhlX.js\",\"assets/index-Dc0IEl9h.js\",\"assets/index-Deqlz9D7.css\",\"assets/index-DgzepnCz.css\",\"assets/index-DxgAYs6x.css\",\"assets/index-ZpeWTky-.js\",\"assets/index-eUPiVadg.js\",\"assets/index-eWrjql1P.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const tas = [...document.querySelectorAll('textarea')];\nreturn {\n  all: tas.map(t => ({ label: t.getAttribute('aria-label'), h: t.clientHeight, fits: t.scrollHeight <= t.clientHeight + 2 })),\n  titles: [...document.querySelectorAll('article input')].map(i => i.value).filter(Boolean),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"all\":[{\"label\":\"Ingredients\",\"h\":173,\"fits\":true},{\"label\":\"How it's made\",\"h\":128,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"How it came out\",\"h\":62,\"fits\":true},{\"label\":\"How it came out\",\"h\":62,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"Notes\",\"h\":94,\"fits\":true},{\"label\":\"Ingredients\",\"h\":78,\"fits\":true},{\"label\":\"How it's made\",\"h\":94,\"fits\":true},{\"label\":\"Notes\",\"h\":78,\"fits\":true},{\"label\":\"How it came out\",\"h\":62,\"fits\":true}],\"titles\":[\"Grandma's apple cake\",\"2025-10-12\",\"Jennifer\",\"Grandma's own card, in the tin with the others\",\"2024-10-12\",\"2025-10-18\",\"The lemon tree in a pot\",\"2026-04-05\",\"Jennifer\",\"A cutting from the neighbours, brought over in a jam jar\",\"A weekend on the coast path\",\"2026-07-20\",\"Jennifer\",\"A walk someone described at the table one evening\",\"The morning the pond froze\",\"2026-01-09\",\"Jennifer\",\"That winter, from the kitchen window\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "await new Promise(r => setTimeout(r, 800));\nconst tas = [...document.querySelectorAll('textarea')];\nreturn {\n  count: tas.length,\n  all: tas.map(t => ({ label: t.getAttribute('aria-label'), h: t.clientHeight, fits: t.scrollHeight <= t.clientHeight + 2 })),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"count\":10,\"all\":[{\"label\":null,\"h\":0,\"fits\":true},{\"label\":null,\"h\":0,\"fits\":true},{\"label\":null,\"h\":0,\"fits\":true},{\"label\":null,\"h\":0,\"fits\":true},{\"label\":null,\"h\":0,\"fits\":true},{\"label\":null,\"h\":0,\"fits\":true},{\"label\":\"Ingredients\",\"h\":0,\"fits\":true},{\"label\":\"How it's made\",\"h\":0,\"fits\":true},{\"label\":\"Notes\",\"h\":0,\"fits\":true},{\"label\":\"How it came out\",\"h\":0,\"fits\":true}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const sub = client.claims.sub;\nconst entries = store.resources.Almanac[sub].value.entries.map(id => store.resources.Entry[id].value);\nconst cake = entries.find(e => e.title.includes('apple'));\nreturn { count: entries.length, ingredients: cake.ingredients, notes: cake.notes, madeCount: cake.made?.length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"count\":4,\"ingredients\":\"Three or four apples from the garden, peeled and sliced thin\\nButter, a good knob, melted, and a little more for the tin\\nSugar, a cup — brown if there is any\\nTwo eggs\\nFlour, enough to bring it together\\nA good handful of cinnamon\\nA squeeze of lemon\",\"notes\":\"The card says 'a good handful of cinnamon' and nothing more precise. She always made it the week the apples came in, and the kitchen smelled of it for days afterwards. I have written it out here the way she said it, not the way a book would.\",\"madeCount\":2}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "The boxes are now the height of what's written in them. Grandma's apple cake shows all seven ingredients — \"A good handful of cinnamon\" included — and the whole method, with no scrollbar and no cut-off bottom. The same goes for the notes box and for each \"How it came out\" entry, so a long reflection reads like a page rather than a peephole.\n\n**What I checked.** Every box in your notebook now fits its own text exactly (I compared each box's visible height against the height its words need — all match). I typed fourteen lines into a box and watched it grow, then emptied it and watched it shrink back. I checked the same for a box on a card that changed from elsewhere, and that typing in a card still saves to your almanac as before. One thing I had to fix along the way: the boxes only refitted when the whole window resized, so a narrower column — a phone, or the preview's size control — left the words wrapped and the box too short. They now watch their own width, so narrowing the page refits them. I confirmed that by squeezing a card to phone width: the box grew from 173px to 219px and still showed every line.\n\n**What I couldn't check.** The preview's tabs still report no viewport size, so I can't see a real phone. The narrow-column refit is verified by construction rather than by eye, so a look on your phone is still worth having.\n\n**What I'd suggest next for recipes going round the cycle.** Now that \"How it came out\" is a stack of years, the natural next step is the thing you asked for at the very beginning: **passing a recipe down**. Grandma's apple cake would be sent to a grandchild's almanac whole — ingredients, method, the story, with \"Grandma\" in Written by and \"her own card, in the tin with the others\" in Came from — and once it arrives it's the grandchild's own to scribble on, with their own makings added underneath hers. That needs a way to say \"give this to someone\", which is a small new piece of the app (a person's almanac is private, so the giving has to be an explicit act, not a shared shelf).\n\nAfter that, a gentler one: **the cycle as a circle you can see**. Right now the stage is a dropdown on each card. A quiet way to look at the notebook by stage — \"what am I imagining\", \"what am I reflecting on\" — would let the circle show itself without ever becoming a pipeline. Say which of those you'd like first and I'll build it."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

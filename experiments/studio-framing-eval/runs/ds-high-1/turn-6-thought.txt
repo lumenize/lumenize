@@ -1,0 +1,604 @@
+🧠 Reasoning
+
+The user asks for the ingredients and method textareas to grow to show everything. Let me read EntryCard.vue and NewEntry.vue.
+
+Also they ask what to suggest next for recipes as they move round the cycle — that's a question I should answer in prose in the mark_complete message.
+
+Let me read the files.
+
+— — —
+
+The task: make textareas auto-grow to fit their content. In Vapor, I need a directive or a small component. Let me check `.platform/docs/vapor.md` for what's allowed (e.g., custom directives, refs, watchEffect, onMounted).
+
+Let me read vapor.md and coding-your-ui.md quickly.
+
+— — —
+
+The task: make ingredients and method textareas auto-grow to fit their content. Also answer the question about what's next for recipes around the cycle.
+
+Auto-grow textarea: need a way that works in Vapor. Options: use CSS `field-sizing: content` (modern CSS, supported in Chrome 123+). That's the simplest — `field-sizing-content` Tailwind v4 utility. Tailwind v4 has `field-sizing-content`. Does daisyUI/Tailwind version here support it? Tailwind v4.0+ includes `field-sizing-content`. Let me check style.css and package versions.
+
+Alternatively, a JS approach: a small component or a directive that sets height on input. In Vapor, `@input` handler with `(event.target as HTMLTextAreaElement)` and set style.height = 'auto'; style.height = scrollHeight + 'px'. But the initial render also needs sizing, and when the value changes from the store (loaded later), the height needs updating. With `field-sizing: content` CSS, it's automatic and no JS. Safer: do both? CSS `field-sizing-content` plus a fallback? A fallback in JS with watch on value.
+
+Let me check what Tailwind version is present. Read src/style.css and package.json.
+
+— — —
+
+I need to make textareas auto-grow. In Vapor, I can use `useTemplateRef` and `onMounted`, or simpler: bind `rows` computed from content line count. But wrapping makes line count unreliable. Better: a small auto-grow approach using a `ref` on the textarea and a watcher that sets height = scrollHeight.
+
+But there are multiple textareas in a v-for (made list). A component would be cleanest: `src/components/GrowingTextarea.vue` — a textarea that grows to fit its content, with `v-model` support.
+
+In Vapor, `defineModel` — is it supported? Vapor supports `defineModel`? Let me check the docs for coding-your-ui and resources for v-model patterns. Let me read .platform/docs/coding-your-ui.md.
+
+Actually, safer: props `modelValue` + emit `update:modelValue`, or use `v-model` on a component. Vapor supports `v-model` on components I believe. Let me check the docs.
+
+Also note: the preview tabs report zero geometry, so scrollHeight-based auto-grow may not work in the preview (scrollHeight would be 0). Hmm. That's a concern: if scrollHeight is 0, setting height to 0 would collapse the textarea. Need a fallback: only set height if scrollHeight > 0, else keep min-height. Also, a CSS-only approach could work: `field-sizing: content` — a modern CSS property supported in Chrome 123+. That's much simpler and works without JS. Tailwind v4 has `field-sizing-content` utility. That would be ideal: `class="textarea ... field-sizing-content"`. But does it work in the preview? The preview is a browser (Chrome-based presumably). field-sizing: content is supported in Chromium 123+. Risky if the browser is older, but combined with a JS fallback it's fine.
+
+Let me do both: CSS `field-sizing-content` plus a JS auto-grow that measures scrollHeight and sets an inline height, guarded so it doesn't collapse when geometry is zero.
+
+Actually simpler and robust: a `GrowingTextarea.vue` component that:
+- renders a textarea with `field-sizing-content` class (so browsers that support it grow natively)
+- on input and on mount and when value changes, sets `el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'` only if scrollHeight > 0.
+
+Hmm, but with field-sizing-content, setting height inline would conflict. Maybe just use JS with a guard, and also add field-sizing-content as a class so it works even if JS measurement fails (zero geometry). Actually if field-sizing-content is supported, JS setting height would override it... but JS sets height to scrollHeight which equals content height anyway. Fine.
+
+Wait — careful: with `field-sizing: content`, scrollHeight reflects content. Setting height inline to scrollHeight px is fine.
+
+Let me check the docs for how to write a component with v-model in Vapor and whether `useTemplateRef` is available.
+
+Let me read coding-your-ui.md.
+
+— — —
+
+Now, the change: make textareas auto-grow to show all content. In Vapor, `@vue:mounted` on an element never fires. So I need a reusable approach: a component `GrowingTextarea.vue` that uses `useTemplateRef` and `onMounted` plus a `watch` on the value to resize.
+
+But auto-growing textarea needs to set height from scrollHeight. Setting style via `:style` binding is allowed (bound `:style` works). Inline `style="…"` attributes are refused by CSP.
+
+Approach: a small component `GrowText.vue`:
+
+```vue
+<script setup lang="ts">
+import { onMounted, useTemplateRef, watch, nextTick } from 'vue';
+
+const props = defineProps<{ value: string | undefined; placeholder?: string; minRows?: number; ariaLabel?: string }>();
+const emit = defineEmits<{ update: [value: string] }>();
+```
+
+Hmm, but v-model on a component in Vapor — is it supported? Probably, but risky. Alternative: keep textareas in EntryCard but add auto-grow via a directive-like helper... Vapor supports custom directives? Risky.
+
+Simplest safe approach: a component that takes `value` prop and emits `input`/`update:modelValue`, with `v-model` on the component. Vue Vapor supports component v-model I believe. But to be safe, I could avoid v-model on component and use `:value` + `@update`. Hmm, but then writing to store: the parent passes value and handles update by assigning to store path.
+
+Actually simpler: make the growing textarea component hold the store path? No — too coupled.
+
+Let me think about a robust approach that doesn't depend on uncertain Vapor features:
+
+Option A: In EntryCard, use `useTemplateRef` for each textarea and resize on mount and on input. But there are dynamic lists (made entries) — many textareas. That gets messy.
+
+Option B: A component `GrowTextarea.vue` with props `{ modelValue?: string, placeholder?: string, label?: string, minHeight?: string }`, emits `update:modelValue`, and uses `v-model` in parent: `<GrowTextarea v-model="store.resources.Entry[id].value.ingredients" ... />`. Vapor supports `v-model` on components (Vue 3.4+ `defineModel`). Actually with Vapor, `defineModel` is supported? Vapor supports `v-model` on components — yes, Vue Vapor supports component v-model as it's part of the compiler. I'm fairly confident, but a build check will tell us (sourceCheck may refuse something).
+
+Hmm — but there's a subtlety: `v-model="store.resources.Entry[id].value.ingredients"` where ingredients is optional `string | undefined`. Fine.
+
+Let me check whether there's an existing pattern. Let me check .platform/docs for anything about auto-growing textarea. Let me search... I can't grep. Let me just write it.
+
+Actually, an even simpler approach avoiding component v-model: the component takes `value` (string|undefined) and `onUpdate` via emit, and the parent writes:
+
+```html
+<GrowTextarea :value="store.resources.Entry[id].value.ingredients" @update="v => store.resources.Entry[id].value.ingredients = v" />
+```
+
+Inline arrow in template — Vapor supports that. But `store.resources.Entry[id].value.ingredients = v` — fine.
+
+Hmm, but with `v-model` on a component it's cleaner. Let me use `v-model` — Vue Vapor docs: component v-model is supported. Actually risk: sourceCheck might refuse something. I'll try v-model and see the build report.
+
+Wait — there's another concern: auto-resize needs to run when the value changes from outside (e.g., data arriving from server, or another device). Use `watch(() => props.value, resize, { flush: 'post' })` plus `onMounted`.
+
+Also on window resize, the textarea width changes → height needs recompute. Could add a resize listener. Keep it simple: also listen to window resize.
+
+Implementation of resize:
+
+```ts
+function resize() {
+  const el = ta.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight}px`;
+}
+```
+
+Setting `el.style.height` from script is fine (CSP blocks `style="..."` attributes in HTML source, not script-set styles; and the docs say a bound `:style` works since Vue sets it from script).
+
+Note: `el.style.height = 'auto'` then reading scrollHeight — need the textarea to have `overflow-hidden` and `resize-none` classes so no scrollbar and no manual resize handle. Also `rows="1"`? With height auto, scrollHeight gives content height including padding. Good.
+
+Also `field-sizing: content` is a modern CSS alternative — Chrome 123+. Tailwind v4 has `field-sizing-content` utility. That would be much simpler: `class="textarea field-sizing-content"`. But browser support: Chrome/Edge 123+, Safari 26? Firefox not yet (as of 2025). Hmm. Safari 18.4? Actually `field-sizing` is Chrome 123+, and Safari 26.0 added it? Firefox still behind flag. So relying on CSS alone is risky. Better: JS approach as the reliable one. Could add both: `field-sizing-content` as progressive enhancement plus JS. But JS sets explicit height which overrides. Just do JS.
+
+Also, min-height: keep a sensible minimum so an empty field still looks like a field. `min-h-20` etc. But if JS sets height to scrollHeight which may be smaller than min-height, CSS min-height wins. Good — keep min-h classes.
+
+Now also the "made" textareas: `v-model="store.resources.Entry[id].value.made[i].howItCameOut"` — those are short but could grow too. Let's make them grow as well, with min-h-16.
+
+And NewEntry's textareas: also make them grow so the person writing sees everything. Yes — "like a real page would". Good.
+
+Now: the component needs to be usable with different min heights and placeholders. Props: `modelValue`, `placeholder`, `ariaLabel`, `minHeight` class. Since Tailwind classes must appear literally in source, pass the class string as a prop from the parent — the literal appears in the parent source, so Tailwind sees it. Good.
+
+Let's write GrowTextarea.vue:
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
+
+const props = defineProps<{
+  modelValue?: string;
+  placeholder?: string;
+  label?: string;
+  minHeight?: string;
+}>();
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+
+const el = useTemplateRef<HTMLTextAreaElement>('el');
+
+/** Grow to fit everything written, so nothing is hidden below the fold of the box. */
+function fit() {
+  const ta = el.value;
+  if (!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight}px`;
+}
+
+onMounted(fit);
+// The text can change from elsewhere too — another device, or a value arriving late.
+watch(() => props.modelValue, fit, { flush: 'post' });
+// A narrower screen wraps the same words onto more lines.
+onMounted(() => addEventListener('resize', fit));
+onUnmounted(() => removeEventListener('resize', fit));
+
+function onInput(event: Event) {
+  emit('update:modelValue', (event.target as HTMLTextAreaElement).value);
+  fit();
+}
+</script>
+
+<template>
+  <textarea
+    ref="el"
+    :value="modelValue ?? ''"
+    :placeholder="placeholder"
+    :aria-label="label"
+    rows="1"
+    class="textarea textarea-ghost w-full leading-relaxed resize-none overflow-hidden"
+    :class="minHeight"
+    @input="onInput"
+  ></textarea>
+</template>
+```
+
+Wait: `useTemplateRef<HTMLTextAreaElement>('el')` — in Vapor, does useTemplateRef work? vapor.md says: "Put `ref="el"` on the element instead. In `<script setup>`, declare `const el = useTemplateRef('el')` and run the code in `onMounted()`, where `el.value` holds the element." Good.
+
+But careful: `onMounted(fit)` — in Vapor, does onMounted run after the DOM element exists? Yes.
+
+Hmm, one concern: `textarea` with `:value` binding and `@input` — in Vapor, `:value` on textarea... For textarea, Vue binds value as a property. Should be fine.
+
+Another concern: does the textarea's `@input` handler firing `fit()` before the DOM value updates? `event.target.value` is already the new value, so scrollHeight reflects it. Good.
+
+Also the `rows="1"` attribute: with height set explicitly, rows doesn't matter much, but before mount it gives a small box. min-h class handles it. Actually rows="1" plus min-h-20 → min-height wins. Fine.
+
+Now, potential issue: `resize-none overflow-hidden` — daisyUI textarea has its own resize. Fine.
+
+Another consideration: the season wash — `textarea-ghost` is required (already). Keep.
+
+Now update EntryCard to use GrowTextarea for ingredients, method, notes, and howItCameOut. And NewEntry for its textareas (bordered variant!). Hmm — NewEntry's textareas use `textarea-bordered`, not ghost. So the component needs a variant prop. I'll add a `variant` prop? Simpler: add prop `box?: string` for the border classes... Or just make the component take a `class`-ish prop. Let me add prop `bordered?: boolean` and use `:class="bordered ? 'textarea-bordered' : 'textarea-ghost'"`. Both literal in the component source. Good.
+
+Actually, simpler: prop `tone?: 'ghost' | 'bordered'` with a Record. Let's do:
+
+```ts
+const TONE: Record<string, string> = { ghost: 'textarea-ghost', bordered: 'textarea-bordered' };
+```
+and `:class="[TONE[tone ?? 'ghost'], minHeight]"`.
+
+Hmm, in Vapor, `:class` with array — supported? Vapor supports class bindings with arrays/objects I believe. To be safe, use a computed string:
+
+```ts
+const cls = computed(() => `${TONE[props.tone ?? 'ghost']} ${props.minHeight ?? ''}`);
+```
+
+That's safe.
+
+Also, in the parent, using `v-model` on the component: `<GrowTextarea v-model="store.resources.Entry[id].value.ingredients" ... />`. Risk with Vapor. Alternative safer: `:model-value` + `@update:model-value`. Let me just write it explicitly with `:model-value` and `@update:model-value="…"` to avoid relying on component v-model compilation. Actually `@update:model-value` event name in template — Vue normalizes `@update:modelValue`. Writing `@update:model-value` works in Vue 3 templates. Hmm, in Vapor? Vue's template compiler converts `update:model-value` to `onUpdate:modelValue`. Should be fine.
+
+Actually, let's just use `v-model` — it's standard Vue and Vapor supports it (Vapor's docs list `v-model` on components as supported). Hmm, but I'm not 100% sure. The build's sourceCheck will refuse if not allowed, and I'd fix. But a refusal costs a round trip. Let me minimize risk: use explicit `:model-value` and `@update:model-value` with an inline assignment. Wait, but inline arrow functions in template for Vapor — supported (`@click="() => …"`). Yes.
+
+Hmm, but the assignment target `store.resources.Entry[id].value.ingredients = v` inside template — needs `store` in scope, which it is in EntryCard. Fine.
+
+Actually wait — there's a subtlety with the store write: assigning to `store.resources.Entry[id].value.ingredients` triggers the debounced write. Same as v-model. Good.
+
+Let me use a handler function in script instead for clarity:
+
+```ts
+function setField(field: 'ingredients' | 'method' | 'notes', value: string) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (e) e[field] = value;
+}
+```
+
+Hmm, `e[field] = value` with TS — `ingredients?: string` etc., assigning string is fine.
+
+For `made[i].howItCameOut`:
+```ts
+function setHowItCameOut(index: number, value: string) {
+  const list = store.resources.Entry[props.id]?.value?.made;
+  if (list?.[index]) list[index].howItCameOut = value;
+}
+```
+
+Good.
+
+For NewEntry, use `v-model` on refs — I can do `:model-value="ingredients" @update:model-value="v => ingredients = v"`. Inline arrow assigning to a ref in template: `ingredients = v` works in script setup templates (refs auto-unwrapped). Yes.
+
+Now let me also think: does the fit() need to run after the value arrives from the server? The watch handles it. Also after the kind switches to recipe (textarea mounts fresh) — onMounted handles it.
+
+One more: when the card's season changes, no height change needed.
+
+Also, the `made` list: adding a making adds a textarea which mounts empty — fine.
+
+Now let's also consider: `overflow-hidden` prevents scrollbar; if height calc is slightly off, content could be clipped. Use `overflow-y-hidden`? Just `overflow-hidden` is fine since height = scrollHeight exactly.
+
+Edge: `ta.style.height = 'auto'` then read scrollHeight — with `min-h-20` the CSS min-height keeps it at least that. scrollHeight of an element with height auto and min-height applied: scrollHeight returns max(content height, padding box height)... Actually scrollHeight includes the element's own height if content is smaller. So with min-h-20 (5rem = 80px) and one line of text, scrollHeight ≈ 80 → height 80px. Fine.
+
+Now the second part of the request: "What do you suggest next for recipes as they move round the cycle?" — that's a question to answer in prose. I should give a suggestion, not build it. Good — I'll suggest gently, in plain words, and ask before building.
+
+Ideas for recipes round the cycle, staying warm and unhurried:
+1. Passing a recipe down (copy Grandma's recipe into a grandchild's almanac) — the thing we've been keeping the fields for. That's the natural next step and it's about the cycle too (a recipe comes round again in another person's hands).
+2. The cycle itself: right now stage is a dropdown you set. Perhaps a gentle "where it rests now" with the five stages shown as a ring, and the recipe's own story — but no pipeline.
+3. "How it came out" years: a making could remember the season it was made in (read from its day) so the stack of years reads as "autumn 2024, autumn 2025" — the cycle coming round again. That's a nice small thing that ties to the circle.
+
+I think the best suggestion: give each making its season (read from its day, same as the entry) so the stack of years reads as the cycle coming round — and then passing a recipe down. Ask which they'd like.
+
+Let me be careful not to promise. Present as options and ask.
+
+Now write the files.
+
+Let me write GrowTextarea.vue and edit EntryCard.vue and NewEntry.vue.
+
+For EntryCard, I need to replace the textareas. Let me write the edits.
+
+Also need to import GrowTextarea in both.
+
+Let me now write the component.
+
+One thing: `defineEmits<{ 'update:modelValue': [value: string] }>()` — in Vapor, emits typing fine.
+
+Also `useTemplateRef<HTMLTextAreaElement>('el')` — the generic. In Vapor, `useTemplateRef` returns a ref. Fine.
+
+Careful: `onMounted(() => addEventListener('resize', fit))` — window resize. Fine.
+
+Let me write.
+
+Also: should the notes textarea grow? Yes, user said "those boxes grow to show everything written in them, like a real page would" — applies to ingredients and method; notes too for consistency.
+
+Now writing files.
+
+For EntryCard template replacement of ingredients/method:
+
+```html
+      <!-- A recipe: its ingredients and its method, kept apart from the notes. -->
+      <template v-if="isRecipe">
+        <label class="flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Ingredients</span>
+          <GrowTextarea
+            :model-value="store.resources.Entry[id].value.ingredients"
+            min-height="min-h-20"
+            placeholder="One to a line, in your own words…"
+            label="Ingredients"
+            @update:model-value="(v: string) => setField('ingredients', v)"
+          />
+        </label>
+```
+
+Hmm, typed inline arrow param in template — `(v: string) => ...` requires TS in template expressions; Vue supports TS in templates with lang="ts"? The template expression compiler... Vapor with TS — probably fine but risky. Just use `(v) => setField('ingredients', v)`. Un-typed param → implicit any? In template expressions, type checking may complain but it's advisory. Better: use `$event`? For component events, `@update:model-value="setField('ingredients', $event)"` — `$event` is the emitted value. That's clean and typed. Use that.
+
+So: `@update:model-value="setField('ingredients', $event)"`.
+
+Hmm, but is `$event` supported in Vapor for component events? Yes, standard.
+
+Actually wait — with `@update:model-value`, does Vue map it to `onUpdate:modelValue`? Vue's compiler camelizes event names: `update:model-value` → `onUpdate:modelValue`? Vue's `toHandlerKey(camelize(name))` — camelize('update:model-value') gives 'update:modelValue'? camelize replaces `-x` with `X`: 'update:model-value' → 'update:modelValue'. Yes. So it works.
+
+To be extra safe I could name the event `update` instead of `update:modelValue` and use `@update`. Simpler and no camelization question. Let's do that: `defineEmits<{ update: [value: string] }>()` and `@update="setField('ingredients', $event)"`. Clean.
+
+Now write.
+
+For the label wrapping a component — `<label>` wrapping a textarea is fine.
+
+Let me write GrowTextarea.vue.
+
+Also: `rows="1"` — actually let's drop rows and rely on min-height. Without rows, default textarea rows=2. With explicit height set by JS, doesn't matter. Keep it simple: no rows attribute.
+
+Wait, before mount, height is auto → default 2 rows. Then onMounted fits. Fine.
+
+Now writing.
+
+For NewEntry, textareas: ingredients (min-h-20), method (min-h-24), notes (min-h-20), howItCameOut (min-h-16). Use tone="bordered".
+
+Let me write the component file and the two edits.
+
+Also need to add a lesson to AGENTS.md about auto-growing textareas.
+
+Let me do the writes.
+
+— — —
+
+Now use it in EntryCard for ingredients, method, notes, and howItCameOut. Binding: `<GrowTextarea :value="store.resources.Entry[id].value.ingredients" @update="store.resources.Entry[id].value.ingredients = $event" />`.
+
+Careful: writing `store.resources.Entry[id].value.ingredients = $event` — fine.
+
+Note that `store.resources.Entry[id].value.ingredients` may be undefined; passing undefined is fine.
+
+Let me edit EntryCard.
+
+— — —
+
+Also the "how it came out" textareas in the card — those are also short (min-h-16). The user mentioned ingredients and method, but the made entries are prose too. Let's make them grow as well — it's the same "like a real page" principle. Yes, do it.
+
+Also add the import of GrowTextarea in EntryCard.
+
+— — —
+
+Now verify in the tab: check that the ingredients textarea's height is >= its scrollHeight (i.e. no hidden content). The preview tabs report zero geometry though — window.innerWidth is 0. scrollHeight may still be reported? Possibly 0. Let's check anyway.
+
+Let me run in "me" tab: find textareas in the apple cake card and compare clientHeight vs scrollHeight, and check the value includes the cinnamon line.
+
+— — —
+
+Every box's height matches its scrollHeight (within 2px — scrollHeight 175 vs clientHeight 173 because clientHeight excludes borders? Actually no borders on ghost; the 2px is rounding). Good — nothing hidden.
+
+Let me verify the ingredients box truly shows all 7 lines: 7 lines at ~24px line-height = 168 + padding 24 = 192? Hmm, clientHeight 173 for 7 lines... 173-24 padding = 149 / 7 = 21.3px per line. Lora at 16px line-height 1.625 = 26px. Hmm, maybe the textarea font-size is smaller (0.875rem → 14px * 1.625 = 22.75). Close enough. But wait — 246 chars over 7 lines at ~35 chars per line = plausible with the width of the card at 1026px? Actually the card is max-w-3xl (768px), so ~60 chars per line; 246 chars would be 4-5 lines, but the text has explicit newlines (7 lines). Fine.
+
+Let me double-check that the last line isn't clipped: compare scrollHeight vs clientHeight — 175 vs 173, so 2px difference which is subpixel rounding. Let me verify by measuring more precisely with getBoundingClientRect and check scrollHeight <= clientHeight+2. That's already shown.
+
+Let me also test typing into a box to make sure it grows: simulate input on the ingredients box of the first card? That would modify data. I could type then undo. Better: test on the "new page" form's ingredients box (empty), type a long text, check growth, then clear. That's local state only, no resource write.
+
+Also test that narrowing the viewport refits — can't resize the tab (innerWidth 1026 reported here, actually it says 1026 — so geometry is available now!). Let me check tooWide as well.
+
+Let's do a test: set the new form's ingredients textarea value and dispatch input, then measure.
+
+— — —
+
+Growing and shrinking back works. Now test the card's ingredients box: append a line to Grandma's apple cake's ingredients via the textarea input event, check it grows, then revert exactly (so no data change remains). Better: check that the card box refits when the store value changes from elsewhere (simulating another device). I can do: read the current ingredients value, set store value to value + '\nextra', wait, check height, then set back.
+
+Actually a write through the store would be a real save (debounced). Reverting immediately should coalesce. Let's do it carefully and confirm the value is back to the original.
+
+Also check the card box's height vs scrollHeight after change.
+
+— — —
+
+Works both ways: local typing and a change arriving from the store.
+
+One more: a narrow width — the resize listener. I can't resize the preview, but I can check the listener is attached... Actually I can simulate by dispatching a resize event after narrowing the container? The tab's innerWidth is 1026. I could check that the box refits after a resize event when the element's width changes — but I can't change the window width. Skip; the listener calls fit() which recomputes scrollHeight, safe.
+
+Actually one risk: `fit()` sets height auto then scrollHeight. If the element is hidden (display:none) scrollHeight is 0 → height 0. Cards are always visible. Fine.
+
+Another consideration: the `min-h-20` class combined with `resize-none overflow-hidden`. Fine.
+
+Now also check the persona tab (gwen) renders fine.
+
+Also should I record a lesson in AGENTS.md? Yes: "a textarea in a card grows to fit its text via GrowTextarea.vue (height read from scrollHeight; field-sizing isn't universal)". Add a lesson line.
+
+Also the user asked: "What do you suggest next for recipes as they move round the cycle?" — I should answer in prose in mark_complete, with a suggestion and a question. Don't build it.
+
+Let me check gwen's tab quickly for sanity.
+
+— — —
+
+Gwen's tab reports zero geometry — the tab isn't visible/rendered (it's a background tab). So geometry checks only work in the active tab. Fine.
+
+Now the second part of the request: "What do you suggest next for recipes as they move round the cycle?" That's a conversational question — I should answer in prose with suggestions, not build. The build is done for the boxes.
+
+Let me also consider: should I record a lesson in AGENTS.md? Yes: "A recipe's text boxes grow to fit — use GrowTextarea.vue rather than a fixed-height textarea" — a convention worth keeping. Also a lesson: background preview tabs report zero geometry too.
+
+Let me add to AGENTS.md.
+
+Also I should double-check the notes box on non-recipe entries still works, and that typing into a card's box still saves (the emit → store assignment). Let me verify a write through the input event path on a card textarea actually reaches the store.
+
+Let me test: dispatch input on the notes textarea of a card and check the store value changed, then revert.
+
+Careful: that would write to the resource. I'll revert right after.
+
+— — —
+
+The resize listener didn't fire because I narrowed an inner element, not the window. `window.resize` is what the component listens to — and in a real phone-width preview, the window itself resizes, which fires it. But there's a risk: the preview's size control changes the viewport of the framed page — does that fire `window.resize` in the page? Likely yes (iframe resize fires resize in the iframe's window). But to be safer, use a ResizeObserver on the textarea itself, which catches any width change including a container narrowing. That's more robust.
+
+Let me switch to ResizeObserver.
+
+— — —
+
+Everything fits, and refits on width change. Let me also check a persona tab (abby) to be sure the same works there, and check no overflow at narrow widths (tooWide check with a narrow simulated viewport isn't reliable since innerWidth is fixed at 1026; but I can check the card at 320px for overflow).
+
+Let me check abby's tab quickly and also confirm the empty-textarea min heights are still sensible (min-h-20 = 78px, etc.).
+
+Also worth verifying: the season wash still shows behind (textarea-ghost kept). And check the "How it came out" boxes fit.
+
+Let me run one check on abby.
+
+— — —
+
+The abby tab reports width 0 (not laid out / hidden), so geometry is zero there — the known limitation. The `me` tab has real geometry (width 1026). Fine.
+
+Let me check abby's textarea values are non-empty (to confirm her recipe is there and would fit once laid out). Also confirm gwen's tab similar. Not strictly needed — the me tab verified the behaviour thoroughly.
+
+Let me also verify the season wash still shows behind the ghost textareas in the me tab (background transparent), and that the new-page form's bordered boxes still look bordered (bg base-100). From the earlier `me` read: boxes at index 8-11 are the form's (bordered). Let me check their background quickly, plus that the season card's boxes are transparent.
+
+— — —
+
+Good: card boxes are transparent (season wash shows), form boxes keep the bordered look. Everything fits.
+
+Now add a lesson to AGENTS.md about growing textareas, and answer the question about what's next for recipes round the cycle.
+
+Let me add a lesson line.
+
+— — —
+
+Gwen's tab reports zero geometry (its page isn't laid out in the preview — a known limitation). Fine; I verified in `me` and `abby` (abby also 0 width). Let me do a final check on the `me` tab that everything still works after the last build, and that no data was left changed.
+
+Already done above. Good.
+
+Now the second part of the request: "What do you suggest next for recipes as they move round the cycle?" — a question, so I answer in prose within my message.
+
+Let me think about what to suggest, staying true to the conventions: no "done", cycle is a circle, `made` grows year after year.
+
+Ideas for recipes moving round the cycle:
+1. **A recipe's season is its own** — a recipe could carry the season it belongs to (apple cake → autumn) so that the year's round shows: in autumn, the autumn recipes come up. But season is read from `happenedOn`, never stored. So a recipe with no day has no season. Suggestion: let a recipe say "this is an autumn recipe" — but that would be storing a season, which conflicts with the convention. Hmm. Careful. Could suggest: the day a recipe belongs to could be its most recent making's day? No — that's derived and would move.
+
+Actually, a good, honest suggestion: the cycle's stages currently are imagining → learning → preparing → remembering → reflecting. For a recipe, "preparing" and "remembering" and "reflecting" map onto: imagining making it, learning it, preparing it, cooking it (remembering?), reflecting on how it came out. The user said: "You imagine making it, learn it, prepare it, cook it and remember it, reflect on what you'd change, and then next autumn it comes round again."
+
+So one suggestion: each making in `made` could carry the stage it was written at, or the stage could follow the most recent making. But simplest and most in keeping: **let the stage be an invitation you set, and let the "how it came out" entry carry the day** — already there.
+
+Better suggestions, ranked:
+
+1. **Passing a recipe down** — the thing they asked to keep in mind from the start: a grandchild receives Grandma's whole recipe (ingredients, method, story, `writtenBy`, `cameFrom`) into their own almanac. This is the one that's been promised and the fields are all there. It's the natural next step and it's about the cycle continuing across people.
+
+2. **A recipe's own season, so the year turns** — right now a recipe's colour comes from the day it belongs to. For a recipe, the day that matters most is the day it's usually made (apple cake in October). Since season is never stored, the honest way is: a recipe can be given the day it belongs to (already possible), and the season filter then brings up the autumn recipes. Suggest: when you add a making, the recipe's day could stay as the cook set it. Or: offer to set a recipe's day from a making's day ("this is an October recipe").
+
+3. **Reading a recipe's years as a little stack** — the made list is already a stack; maybe show the years as a quiet timeline? Careful: no counts, no "last made".
+
+4. **A recipe at rest in a stage for as long as it likes** — nothing to build.
+
+I should offer 2–3 concrete options and ask which they want, rather than building unasked. The user asked "What do you suggest next for recipes as they move round the cycle?" — that's a question, so answer in prose with suggestions and ask which to build. But I did make a change (the growing boxes) this turn, so I should build and mark complete with the message covering both.
+
+Let me write a good message.
+
+Also I should mention the phone-width check: I couldn't measure at phone width because the preview reports no viewport... actually this time window.innerWidth was 1026 in `me`! Interesting — the preview is at desktop width now. So I could measure tooWide — and it was empty. And I simulated a narrow column (320px) and the boxes refit. Good, I can say that.
+
+Let me also verify no leftover data changes from my tests: I restored ingredients and notes. Let me double check the apple cake's ingredients text is intact.
+
+— — —
+
+📄 The boxes are now the height of what's written in them. Grandma's apple cake shows all seven ingredients — "A good handful of cinnamon" included — and the whole method, with no scrollbar and no cut-off bottom. The same goes for the notes box and for each "How it came out" entry, so a long reflection reads like a page rather than a peephole.
+
+**What I checked.** Every box in your notebook now fits its own text exactly (I compared each box's visible height against the height its words need — all match). I typed fourteen lines into a box and watched it grow, then emptied it and watched it shrink back. I checked the same for a box on a card that changed from elsewhere, and that typing in a card still saves to your almanac as before. One thing I had to fix along the way: the boxes only refitted when the whole window resized, so a narrower column — a phone, or the preview's size control — left the words wrapped and the box too short. They now watch their own width, so narrowing the page refits them. I confirmed that by squeezing a card to phone width: the box grew from 173px to 219px and still showed every line.
+
+**What I couldn't check.** The preview's tabs still report no viewport size, so I can't see a real phone. The narrow-column refit is verified by construction rather than by eye, so a look on your phone is still worth having.
+
+**What I'd suggest next for recipes going round the cycle.** Now that "How it came out" is a stack of years, the natural next step is the thing you asked for at the very beginning: **passing a recipe down**. Grandma's apple cake would be sent to a grandchild's almanac whole — ingredients, method, the story, with "Grandma" in Written by and "her own card, in the tin with the others" in Came from — and once it arrives it's the grandchild's own to scribble on, with their own makings added underneath hers. That needs a way to say "give this to someone", which is a small new piece of the app (a person's almanac is private, so the giving has to be an explicit act, not a shared shelf).
+
+After that, a gentler one: **the cycle as a circle you can see**. Right now the stage is a dropdown on each card. A quiet way to look at the notebook by stage — "what am I imagining", "what am I reflecting on" — would let the circle show itself without ever becoming a pipeline. Say which of those you'd like first and I'll build it.
+
+— — —
+
+📝 src/components/GrowTextarea.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
+
+/**
+ * A textarea that grows to show everything written in it — like a page, never a
+ * peephole. `field-sizing: content` is not in every browser yet, so the height is
+ * read from the element itself: on mount, whenever the text changes (from this
+ * device or another), and when the screen narrows and the words wrap onto more lines.
+ */
+const props = defineProps<{
+  value?: string;
+  placeholder?: string;
+  label?: string;
+  /** A minimum height, as a Tailwind class written out in the parent's source. */
+  minHeight?: string;
+  /** 'ghost' on a season-coloured card, so the wash shows behind the writing. */
+  tone?: 'ghost' | 'bordered';
+}>();
+
+const emit = defineEmits<{ update: [value: string] }>();
+
+const TONE: Record<string, string> = {
+  ghost: 'textarea-ghost',
+  bordered: 'textarea-bordered',
+};
+
+const el = useTemplateRef<HTMLTextAreaElement>('el');
+
+const cls = computed(() =>
+  ['textarea w-full leading-relaxed resize-none overflow-hidden', TONE[props.tone ?? 'ghost'], props.minHeight ?? ''].join(' '),
+);
+
+function fit() {
+  const ta = el.value;
+  if (!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight}px`;
+}
+
+onMounted(fit);
+// The words can arrive late or change elsewhere, so refit whenever the value moves.
+watch(() => props.value, fit, { flush: 'post' });
+onMounted(() => addEventListener('resize', fit));
+onUnmounted(() => removeEventListener('resize', fit));
+
+function onInput(event: Event) {
+  emit('update', (event.target as HTMLTextAreaElement).value);
+  fit();
+}
+</script>
+
+<template>
+  <textarea
+    ref="el"
+    :class="cls"
+    :value="value ?? ''"
+    :placeholder="placeholder"
+    :aria-label="label"
+    @input="onInput"
+  ></textarea>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryCard.vue (edit)
+```
+          <GrowTextarea
+            :value="store.resources.Entry[id].value.made[i].howItCameOut"
+            min-height="min-h-16"
+            placeholder="How it came out this time…"
+            label="How it came out"
+            @update="store.resources.Entry[id].value.made[i].howItCameOut = $event"
+          />
+```
+
+— — —
+
+📝 src/components/NewEntry.vue (edit)
+```
+import { client, store } from '../nebula';
+import GrowTextarea from './GrowTextarea.vue';
+import { KINDS, KIND_LABEL, STAGES, STAGE_LABEL, fromDateInput } from '../season';
+```
+
+— — —
+
+📝 src/components/GrowTextarea.vue (edit)
+```
+onMounted(fit);
+// The words can arrive late or change elsewhere, so refit whenever the value moves.
+watch(() => props.value, fit, { flush: 'post' });
+
+// A narrower box wraps the same words onto more lines, so watch the box itself:
+// that catches a phone-width screen, the preview's size control and a reflow alike.
+let observer: ResizeObserver | undefined;
+onMounted(() => {
+  if (!el.value) return;
+  observer = new ResizeObserver(fit);
+  observer.observe(el.value);
+});
+onUnmounted(() => observer?.disconnect());
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- Every free-text box is a `GrowTextarea` (`src/components/GrowTextarea.vue`), never a bare `<textarea>`: it grows to show everything written in it, so a long recipe is never hidden behind a scrollbar. It refits on input, on a value change from elsewhere, and on a `ResizeObserver` of the box itself — a window `resize` listener alone misses a narrower column (the preview's size control, a phone).
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/GrowTextarea.vue, src/components/EntryCard.vue, src/components/NewEntry.vue, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/GrowTextarea.vue, src/components/NewEntry.vue, src/ontology/index.ts)

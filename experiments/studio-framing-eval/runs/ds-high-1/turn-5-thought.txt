@@ -1,0 +1,1059 @@
+🧠 Reasoning
+
+Let me read the relevant files: src/style.css, src/components/EntryCard.vue, src/components/NewEntry.vue, src/season.ts, docs/vision.md, docs/personas.md, AGENTS.md, and the define-ontology skill.
+
+Let me batch reads.
+
+— — —
+
+Now let me plan the change.
+
+Two parts:
+1. Autumn colour deeper and browner (russet / fallen leaves). Change `--color-autumn` and `--color-autumn-edge` in src/style.css. Currently `--color-autumn: oklch(91.5% 0.05 52)` — hue 52 is quite orange/peach. Fallen leaves russet: hue around 40-45, lower lightness, more chroma. Let's set `--color-autumn: oklch(86% 0.055 45)` and edge `oklch(45% 0.10 42)`. Hmm, need to keep it a wash (light enough for text). Let's do wash `oklch(87% 0.055 44)` — a deeper, browner wash. Edge `oklch(44% 0.095 42)`.
+
+2. Recipe ontology: add ingredients, method, and "how it came out" — a list of makings, each with a year/date and reflections. The user says "how it came out" builds up year after year, so you can look back at every time you made it. So a nested array of objects inside the Entry resource: `makings: { madeOn?: Date; cameOut?: string }[]`. Nested plain objects are fine per platform guidance.
+
+Also: no "done" marking. The stage cycle — the user described the cycle as imagining, learning, preparing, cooking, remembering, reflecting. Hmm — they said "You imagine making it, learn it, prepare it, cook it and remember it, reflect on what you'd change, and then next autumn it comes round again." The existing stages are imagining, learning, preparing, remembering, reflecting — five. Should I add "cooking"? That's a change to the stage enum which existing data uses. The user didn't explicitly ask for a new stage. They said "The cycle is a circle, not a ladder" and "I wouldn't want anything that marks a recipe 'done'". I think I should keep the existing stages (they didn't ask to change them), but the makings list is where "cooking it" happens. Hmm, but "cook it" is a distinct step in their description. Adding a stage would retype an existing field... Actually adding a new allowed value to a union is additive and safe for existing data. But is it asked for? They listed the cycle as imagining, learning, preparing, cooking, remembering, reflecting. That's a hint. But it's a change to the stage vocabulary which affects all kinds. I'll keep it simple and not add a stage — instead note it in the reply as a question? Actually, hmm. Let me think about what's most useful.
+
+The user's main ask: build recipes through the cycle. They gave three parts: ingredients, method, "how it came out" building up year after year. And the whole thing passed down with her name and where it came from.
+
+I'll add to Entry:
+- `ingredients?: string[]` — one per line, "a good handful of cinnamon"
+- `method?: string` — how it's made (@longform)
+- `makings?: Making[]` — each time it was made: `{ madeOn?: Date; cameOut?: string }`
+
+Wait — ontology types.d.ts: can I declare a nested interface `Making`? The ontology compiles types.d.ts; a nested interface exported would become a resource type. Better to inline the object shape in the array: `makings?: { madeOn?: Date; cameOut?: string }[]`. Let me check the ontology docs about nested objects.
+
+Let me read .platform/docs/ontology.md and coding-your-ui.md quickly.
+
+Also, should ingredients be `string[]` or a single textarea of lines? "ingredients — a list, one per line". A `string[]` in the resource is fine and renders as one textarea split by lines. That's simpler for editing. I'll do `ingredients?: string[]`.
+
+Now the UI: EntryCard should show ingredients, method, and makings — but only for recipes? The user said "I'd like to build Recipe first, all the way through the cycle, before we do much with plants, adventures and memories. Those can stay as they are for now." So recipe-specific fields show only when kind === 'recipe'. That keeps plants/adventures/memories as they are.
+
+So in EntryCard: `v-if="entry.kind === 'recipe'"` show ingredients textarea, method textarea, and the makings list with an "Add a making" button.
+
+Makings editing: each making has a day (`madeOn`) and `cameOut` textarea. Add button appends `{}`. Remove button per making? Yes, quietly ("Take this one out").
+
+NewEntry: when kind is recipe, offer ingredients and method? Keep it simple — the new page form could stay as-is and the recipe fields are filled in on the card. Hmm, but a new recipe page should probably let you write ingredients and method. I think adding ingredients + method fields to the new-page form when kind === 'recipe' is nice. But it adds complexity. Let me do it — it's straightforward: two textareas shown when kind === 'recipe'.
+
+Actually, keep it lean: NewEntry gets ingredients and method textareas when kind is 'recipe'. Makings are added later on the card.
+
+Also, the sample data: should I add ingredients/method/makings to the existing sample recipes (Grandma's apple cake, Nonna's tomato sauce, Gwen's September bread)? That would make it feel lived-in and show the feature. Yes — the user will want to see it. I need to write to the owner's almanac (me tab) and personas' tabs. That means updating existing entries via run_in_tab.
+
+Let me check the docs for nested objects and for the store API.
+
+Also the season colour: check whether `bg-autumn` etc. used elsewhere.
+
+Let me read .platform/docs/ontology.md, coding-your-ui.md, and resources.md.
+
+Also AGENTS.md — I have its content in the prompt (the app's AGENTS.md is included). It says read every turn; the content was given. Fine.
+
+Let me read the docs.
+
+— — —
+
+Now let me plan the change.
+
+Two things:
+1. Autumn colour deeper and browner (russet, fallen leaves). Change `--color-autumn` and `--color-autumn-edge` in style.css.
+2. Recipe: add ingredients, method, and "how it came out" — a list of attempts/reflections that builds up year after year.
+
+Design decision: The ontology. `Entry` gains:
+- `ingredients?: string[]` — one per line
+- `method?: string` (@longform)
+- `outcomes?: { madeOn?: Date; note: string }[]` — "how it came out", each time it was made. Embedded array of inline objects is fine (composition within one resource).
+
+Wait — should "how it came out" be a nested array on the Entry, or its own resource type? The skill says: give a thing its own resource type when it's shared, edited on its own or permissioned on its own, and nest it when it only ever lives and dies with its parent. Outcomes only live with the recipe, private to the keeper. Nest as inline objects. Good.
+
+Should I ask the user before writing? The user already answered the two questions: "how it came out builds up year after year" and "the whole thing: ingredients, method and the story, with her name and where it came from". That's a yes to the shape I proposed. So write it.
+
+Also: "a recipe is never really finished... the cycle is a circle, not a ladder. So I wouldn't want anything that marks a recipe 'done.'" — so no "done" marker. Good, nothing to do there but confirm. Maybe note in AGENTS.md as a convention: no "done" state for a recipe; outcomes accumulate.
+
+Now the UI. In EntryCard, when `kind === 'recipe'`, show:
+- Ingredients: a list, one per line. Editing: a textarea where each line is an ingredient? That's simplest and matches "one per line". But binding a textarea to an array requires a computed with get/set. That's fine: `ingredientsText` computed with getter joining with '\n' and setter splitting. Careful: setter must handle trailing newline gracefully — splitting on '\n' and keeping empty lines would drop the newline the user just typed. Common approach: keep the raw text in a local ref? Hmm. Simpler: store ingredients as a single string? No — the user said "ingredients — a list, one per line". Storing as `string[]` is nicer for display.
+
+Let me think about the textarea round-trip problem. If the setter does `text.split('\n')` and the getter does `list.join('\n')`, then typing a newline at the end: text = "a\n" → array ["a", ""] → join → "a\n". Round-trips fine actually. Typing "a\nb" → ["a","b"] → "a\nb". OK it round-trips exactly as long as we don't filter empties. But then empty strings get stored. That's a bit untidy but harmless. Hmm, but a trailing empty line stored as "" would show as an empty line. Actually it round-trips so the display is right.
+
+But there's a subtlety: v-model on a computed with get/set — in Vue Vapor, does `v-model` on a computed work? Should be fine, computed with get/set is a writable ref. Let me check vapor.md for any caveats.
+
+Alternative simpler approach: a small child component `RecipeFields.vue` that holds local `ingredientsText` ref initialized from the entry and writes back on input. But then the local ref can go stale relative to the store... Actually it's simpler and safer to use a computed with get/set.
+
+Hmm, but there's a risk: each keystroke writes the whole array, and the getter re-derives from the store, which is optimistic so it matches. Fine.
+
+Actually, let me reconsider: maybe store ingredients as `string[]` and edit each ingredient as its own input with add/remove buttons. That's more UI. The user said "ingredients — a list, one per line: 'a good handful of cinnamon'". One-per-line textarea is the warmest, notebook-like option. Go with that.
+
+- Method: a textarea bound directly with v-model to `store.resources.Entry[id].value.method`. Need the field to exist... v-model on an optional field: if `method` is undefined, `v-model="store.resources.Entry[id].value.method"` — writing sets it. Reading undefined into textarea shows empty. Should work. But does the store's write path handle undefined → string? Yes, assignment.
+
+Hmm, but careful: `store.resources.Entry[id].value.method` where method is `string | undefined` — v-model needs a writable path; that's fine.
+
+- "How it came out": a list of outcomes. Each: a day it was made (`madeOn?: Date`) and a note (`@longform`). Plus an "Add another time" button that appends a new outcome to the array. And a way to remove one? The user didn't ask. Keep it simple: add, and maybe remove quietly. I'll add a small "take this one out" ghost button per outcome — hmm, that adds clutter. Actually being able to remove a mistaken entry is reasonable. I'll include a subtle × button. Let's keep it minimal: a ghost btn-xs with "Remove". Hmm, warm tone. I'll use a small ghost button "Take out" like the page one. Actually the page one says "Take this page out". For an outcome: "Take this out". Fine.
+
+Writing to the array: `store.resources.Entry[id].value.outcomes = [...(entry.outcomes ?? []), { note: '' }]`. Or push? Pushing to a reactive array in the store — the store is reactive; but the write path for arrays... Safer to assign a new array. Yes, assign.
+
+For editing an outcome's note: `v-model="store.resources.Entry[id].value.outcomes[i].note"` — nested path v-model. Should work with the store proxy. Hmm, does the store's optimistic write detect nested mutations? The docs say "Assigning to a field on it writes". Nested assignment through a reactive proxy should trigger the same middleware... Risky. Let me check resources.md for nested writes.
+
+Let me read .platform/docs/resources.md and vapor.md.
+
+Also: how does the outcome's day get set? A date input like the entry's `happenedOn`. Use `toDateInput` / `fromDateInput`.
+
+Now, does an outcome's season matter? The user said "how it came out builds up year after year, so you can look back at every time you made it." Showing the year on each outcome would be nice. The date input shows the date. Maybe show the season label of that day too? Could be a nice touch but might be over-engineering. Actually — it would be lovely and consistent with the app: each time you made it, the season it was made in. Hmm, but the card's season comes from `happenedOn`. Let me keep it simple: date input + note. Maybe I'll show the year as a small label. Actually the date input already shows the date. Keep it.
+
+Let me read resources.md and vapor.md to be safe about nested v-model writes.
+
+Also I should check whether the type check complains. Let's read.
+
+— — —
+
+Now let me plan.
+
+Two changes:
+1. Autumn colour: deeper and browner — more like fallen leaves. Change `--color-autumn` and `--color-autumn-edge` in `src/style.css`. Currently `--color-autumn: oklch(91.5% 0.05 52)` (hue 52 is orange/peach), `--color-autumn-edge: oklch(50% 0.115 45)`. To make it browner: lower hue toward ~45-50 but reduce chroma and darken slightly. Russet is like oklch(45% 0.10 45). A wash of russet: maybe `oklch(88% 0.055 48)` — hmm, the perceived peach comes from high lightness + moderate chroma at hue ~52. Deeper and browner: lightness down to ~87%, chroma maybe 0.055, hue ~50? Brown is low-chroma orange at low lightness. Let's do wash: `oklch(86% 0.055 55)`? Hmm.
+
+Let's think in terms of what "fallen leaves russet" looks like. Russet ≈ #80461B → oklch approx L 45%, C 0.11, H 55. A wash of it (paper tint) would be L ~88%, C ~0.05, H 55-60. Current is L 91.5, C 0.05, H 52. The complaint "reads more peach or salmon" — peach is high lightness, hue ~50-60, chroma ~0.06-0.08. To make browner: lower lightness a bit (88%), keep hue around 50-55, and slightly reduce chroma? Actually salmon is pinkish-orange (hue ~40). Hmm, hue 52 in oklch is orange-ish. Brown is darker orange. So main fix: darker. Let's set:
+- `--color-autumn: oklch(87% 0.048 58)` — hmm hue 58 is more yellow-brown. Actually brown/tan is around hue 60-70 in oklch (e.g., #A0522D sienna: let's estimate. Sienna #A0522D → oklch L~0.52, C 0.11, H 45). Hmm.
+
+Let me be careful. Known oklch values: 
+- #8B4513 (saddlebrown) ≈ oklch(0.47 0.10 55)
+- #A0522D (sienna) ≈ oklch(0.54 0.11 48)
+- #CD853F (peru) ≈ oklch(0.68 0.10 65)
+- #DEB887 (burlywood) ≈ oklch(0.82 0.06 75)
+- #F5DEB3 (wheat) ≈ oklch(0.91 0.05 85)
+
+So a russet wash: something like burlywood-to-tan but deeper: oklch(0.86 0.055 62)? That's more tan/khaki. Russet leaves are reddish-brown: hue ~45-55 with lower lightness.
+
+I'll go with wash `oklch(87.5% 0.052 50)` — hmm that's still fairly orange at that lightness. Actually the "peach" perception is driven by lightness near 91 and chroma 0.05 at hue 52 → that's literally peach (#FFDAB9 ≈ oklch 0.90 0.05 55). Yes! Peach is oklch(0.90 0.05 55). So current autumn = peach exactly. To make it russet: lower L to ~85-86 and shift hue slightly toward 45-50 and raise chroma slightly? Darker with same chroma reads brown.
+
+Let's pick wash: `oklch(86% 0.055 48)` — hmm. Let me consider #E8C4A0 (tan) ≈ oklch(0.85 0.05 65)? Hmm.
+
+I think a good russet paper wash: `oklch(86.5% 0.058 52)` is still peachy-ish but darker. Let's lower hue to 45 and lightness 85.5%: `oklch(85.5% 0.06 45)`. Hmm, hue 45 in oklch is red-orange; at L 0.85 C 0.06 that's a dusty terracotta/rose-brown. Terracotta is like #E2725B ≈ oklch(0.68 0.13 35). At L 0.85 with C 0.06 hue 45 you get a light clay/salmon.
+
+The key to "brown" is: low lightness relative to chroma, and hue 50-70. Brown = dark orange/yellow. So to get russet: L ~0.60-0.65, C ~0.10, H ~55. But that's the *edge* colour, not the wash. The wash needs to be light enough to write on with dark text.
+
+A "deeper and browner" wash: L 0.85, C 0.055, H 62 → that's a warm tan/beige-brown, like kraft paper. That reads "fallen leaves" more than peach. Hmm, but hue 62 with L 0.85 C 0.055 → #E0C4A8-ish, tan. That's browner, yes.
+
+I'd rather go: wash `oklch(86% 0.055 55)` and edge `oklch(46% 0.095 52)` (a deeper russet-brown). Hmm, but the user said the wash reads peach/salmon. Let's do a clear move: wash `oklch(85.5% 0.058 58)`.
+
+Hmm, I'm going around in circles. Let me compute a bit more concretely using known conversions.
+
+oklch → sRGB roughly. For a paper wash, aim for something like #DDB894 (a tan-brown) — that's L≈0.80, C≈0.06, H≈65. Or #E3C0A0: L≈0.83, C≈0.055, H≈63.
+
+Fallen-leaf russet wash: I'll go with `oklch(86% 0.055 60)`. And edge: `oklch(47% 0.10 52)` — a deep russet brown. Text on the wash is base-content (dark brown), fine contrast.
+
+Actually, let me reconsider: the user said "a little deeper and browner, more like fallen leaves". So a moderate move: lightness from 91.5 → 87, hue from 52 → 58 (more yellow-brown = browner, less pink/salmon), chroma 0.05 → 0.055. And the edge: from `oklch(50% 0.115 45)` → `oklch(46% 0.10 52)` (deeper, less red-orange, more brown).
+
+I'll write: `--color-autumn: oklch(87% 0.055 58);` and `--color-autumn-edge: oklch(46% 0.10 52);`.
+
+Hmm, hue 58 at L 0.87 C 0.055: that's like #E2C6A6 — a warm tan. Good, browner than peach.
+
+2. Recipe fields: ingredients, method, and "how it came out" which builds up year after year — a list of attempts/tastings, each with a day and notes.
+
+Design per the user's answers:
+- `ingredients?: string` — a list, one per line (keeps it simple; notes-style textarea). Or `string[]`? The user said "a list, one per line: 'a good handful of cinnamon'". A textarea with one per line is simplest and warmest. But a structured list is nicer for display... Keep it simple: `ingredients?: string` with @longform, one per line. Hmm — but the platform prefers lists as arrays where they're lists. An array of strings nested in the resource is fine (`checklist: { text, done }[]`). But editing an array of strings in a form is fiddly; one-per-line textarea is much warmer and simpler. I'll use a textarea field `ingredients?: string` with @longform, described as "one per line".
+
+- `method?: string` — "how it's made", @longform, steps.
+
+- `made?: { on?: Date; howItCameOut: string }[]` — "how it came out", builds up year after year. Each time you make it, you add an entry: the day you made it and how it came out. This is the heart of the request. Nested array inside the Entry resource — fine (composition within one resource).
+
+Wait — should each making be its own resource? "how it came out builds up year after year, so you can look back at every time you made it." It only ever lives and dies with its parent recipe, so nest it. Good.
+
+Field name: use the user's words. `timesMade`? Or `made`? Let's call it `madeIt`? Hmm. I'll use:
+
+```ts
+/**
+ * @title How it came out
+ * @description Every time this recipe was made, and how it came out that time.
+ */
+made?: Made[];
+```
+with
+```ts
+export interface Made {
+  /** @title The day you made it */
+  on?: Date;
+  /** @title How it came out @longform */
+  howItCameOut: string;
+}
+```
+
+Hmm, does the ontology allow a nested interface declared in types.d.ts? Yes — "Embedded objects and arrays of embedded objects" are supported. But an interface exported at top-level also becomes a resource type? In typia-based ontology, every exported interface is a resource type. To keep it inline, use an inline object type in the array:
+
+```ts
+made?: { on?: Date; howItCameOut: string }[];
+```
+
+That's the documented pattern for a todo's checklist. Use inline. But then @title annotations on inline fields — JSDoc on inline members inside an object type... The docs show `@index address.city` for inline objects, so inline objects are supported. I'll keep annotations minimal on the inline type to be safe, using a comment-free inline shape with a description on the field itself.
+
+Actually to be safe about typia parsing of JSDoc inside inline type literals, I'll write:
+
+```ts
+  /**
+   * @title How it came out
+   * @description Every time this recipe was made, and how it came out that time.
+   */
+  made?: { on?: Date; howItCameOut: string }[];
+```
+
+Good.
+
+Also: should `ingredients` and `method` only apply to recipes? The ontology has one Entry type with `kind`. Adding optional fields that only recipes use is fine — plants etc. just don't show them. But the user said "let's give recipes our attention next" and other kinds stay as they are. So in the UI: show ingredients/method/how-it-came-out only when `kind === 'recipe'`. That keeps plants/adventures/memories as they are. Good.
+
+Now the UI. EntryCard: when kind is recipe, show:
+- "Ingredients" textarea (one per line), placeholder "A good handful of cinnamon…"
+- "How it's made" textarea, placeholder "What you do, step by step…"
+- "How it came out" — a list of makings, each with a date input and a textarea for how it came out, plus a "Take this one out" button? And a button "Add a time you made it" / "Another time it came out".
+
+Also the NewEntry form: for recipes, should it include ingredients/method? The new page form is already long. Keep it simple: the new form creates the page with title/kind/stage/day/writtenBy/cameFrom/notes; ingredients and method are filled in on the card afterwards. Hmm, but a person writing a recipe might want to type ingredients right away. Adding ingredients + method to the new form when kind is recipe would be nice but adds complexity. Actually, since fields save as you type on the card, it's fine — but the "Write it in" flow is the primary way to add. I think adding ingredients and method to the new form when kind==='recipe' is worth it and not hard. Let's do it: conditional on kind === 'recipe'.
+
+Hmm, keep it moderate. I'll add them to NewEntry too — it's a few lines.
+
+Now, "no marking a recipe done" — nothing in the UI marks done. Good. Stage stays as is.
+
+Also the "how it came out" list: each item needs a stable key for v-for. Inline objects in an array — with `v-for="(m, i) in made"` and `:key="i"`, editing via `v-model="store.resources.Entry[id].value.made[i].howItCameOut"`. Index keys are OK here since we append/remove and the objects are the same identity. Actually with Vapor, v-model on an array element path... should work as it's a writable path.
+
+Hmm, careful: `v-model="store.resources.Entry[id].value.made[i].howItCameOut"` — the v-if guard is on the article, so `value` exists. But `made` may be undefined. So I need a computed that ensures the array exists, or guard. Better: a computed `made` that returns `entry.value?.made ?? []` for rendering, and mutations through functions:
+
+```ts
+function addMaking() {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  if (!e.made) e.made = [];
+  e.made.push({ howItCameOut: '' });
+}
+```
+Hmm — assigning `e.made = []` where `e` is the store value proxy: writing to a field on the store value is a write (optimistic + debounced). Setting an array then pushing... The push would be a local mutation on the proxy; does the store detect nested mutations? "Assigning to a field on it writes" — for nested arrays, the docs show `items: [...list.items, newId]` pattern with explicit transaction. For v-model on nested paths, it's a set on a nested path which the proxy should handle.
+
+Safer approach: use `v-model` on nested paths (documented to work: `store.resources.todo[id].value.checklist[0].text`? not documented explicitly). Hmm. Risk: deep reactivity of store.resources values — it's a Vue reactive proxy, so nested mutations are reactive locally; whether they trigger a server write depends on the middleware watching the resource. The docs say "writes flow through optimistic apply + debounced server submission" and v-model bound to a nested field works. I'll trust nested v-model works, and for adding/removing items, write the whole array via assignment:
+
+```ts
+function addMaking() {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.made = [...(e.made ?? []), { howItCameOut: '' }];
+}
+function removeMaking(i: number) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.made = (e.made ?? []).filter((_, j) => j !== i);
+}
+```
+That's a whole-field assignment, clean.
+
+For the date inside each making: `v-model` on a date input gives a string 'YYYY-MM-DD', but the field is a Date. So use `:value="toDateInput(m.on)"` and `@change` handler like the existing `setDay`. I'll write `setMakingDay(i, event)`.
+
+Let me write a helper:
+```ts
+function setMakingDay(i: number, event: Event) {
+  const e = store.resources.Entry[props.id]?.value;
+  const day = fromDateInput((event.target as HTMLInputElement).value);
+  if (!e || !day) return;
+  const made = [...(e.made ?? [])];
+  if (!made[i]) return;
+  made[i] = { ...made[i], on: day };
+  e.made = made;
+}
+```
+
+Now, the season colour of a card is read from `happenedOn`. Fine.
+
+Also: should the "how it came out" entries each show a season? Not needed.
+
+Now, AGENTS.md conventions to add: 
+- "A recipe's 'how it came out' is a list of makings, each with its own day — never a single 'done' field; nothing marks a recipe finished."
+
+Also the autumn colour change — maybe note in Conventions? The season colours live in style.css; the existing convention mentions them. I could add: "Autumn's wash is a russet tan, not peach" — that's a design decision worth remembering. I'll add a short line.
+
+Now also docs/vision.md: add that recipes carry ingredients, method, and a growing record of how each making came out; the cycle is a circle, never "done". The user stated a value: "a recipe is never really finished... the cycle is a circle, not a ladder." That's a tone/value worth writing into vision.md. Yes, write it.
+
+Also the handing-down: "The grandchild's copy then becomes their own to scribble on" — record in vision.md that a handed-down recipe arrives whole (ingredients, method, story, with the writer's name and where it came from) and becomes the grandchild's own to edit. That's a decision for later but worth noting. Add to vision.md People section.
+
+Now let's also check: does adding fields to Entry require a data reset? No — all new fields are optional. Good, no reset needed.
+
+Let me now write the files.
+
+1. `src/ontology/types.d.ts` — rewrite with new optional fields on Entry.
+2. `src/style.css` — edit autumn colours.
+3. `src/components/EntryCard.vue` — recipe fields.
+4. `src/components/NewEntry.vue` — recipe fields in the form.
+5. `docs/vision.md` — values + handing down.
+6. `AGENTS.md` — conventions.
+
+Also should I seed sample data with ingredients/method/makings for the existing entries? The user's notebook has Grandma's apple cake as a recipe. It would be lovely to fill in its ingredients, method and a couple of "how it came out" entries — that shows the feature lived-in. I can do that from the `me` tab with a transaction update on the existing entry. Yes — that's the "lived-in" ethos they loved. Let's do it after the build: find the recipe entry in the `me` tab's almanac, and update it with ingredients, method and made[] entries. Also Abby's recipe (her mother's, October) and Gwen's September recipe? The user only sees their own; but the cast should feel lived-in too. Let's do `me` and `abby` and `gwen` — keep it to `me` and `abby` maybe. Actually let's do all three recipes; it's a few runs. Hmm, keep it efficient: `me` (Grandma's apple cake) and `abby` (her mother's recipe). Gwen's September bread recipe too — one run each, can be parallel? They're independent tabs, so I can call them in the same block. Yes.
+
+Let me check the existing entries first via run_in_tab to see titles/ids.
+
+Now write the ontology types.
+
+Also `@longform` on ingredients and method. And on the inline `howItCameOut`? Inline JSDoc inside an object literal type — risky. Let me avoid annotations inside the inline type. Actually, could I declare a separate exported interface `Making`? Then it becomes a resource type in the ontology, which would be odd (unused type but valid). Hmm, "One interface per kind" — a Making isn't a resource. Inline is right. I'll skip annotations inside the inline type.
+
+Wait — but does the ontology compiler (typia) require @title on nested fields? No, they're optional metadata.
+
+Let me write it.
+
+For Entry:
+
+```ts
+export interface Entry {
+  title: string;
+  kind: ...;
+  stage: ...;
+  writtenBy: string;
+  cameFrom?: string;
+  happenedOn?: Date;
+  notes?: string;
+
+  /**
+   * @title Ingredients
+   * @description One per line, in the cook's own words — "a good handful of cinnamon".
+   * @longform
+   */
+  ingredients?: string;
+
+  /**
+   * @title How it's made
+   * @description The method, kept apart from the notes so the notes stay personal.
+   * @longform
+   */
+  method?: string;
+
+  /**
+   * @title How it came out
+   * @description Every time this recipe was made and how it came out that time, oldest first. A recipe is never finished, so this only ever grows.
+   */
+  made?: { on?: Date; howItCameOut: string }[];
+}
+```
+
+Good. Now the EntryCard template for recipes. Layout:
+
+```html
+<template v-if="entry?.kind === 'recipe'">
+  <label class="flex flex-col gap-1">
+    <span class="text-xs text-base-content/50 px-1">Ingredients</span>
+    <textarea v-model="store.resources.Entry[id].value.ingredients" class="textarea textarea-ghost w-full min-h-24 leading-relaxed" placeholder="One per line — a good handful of cinnamon…"></textarea>
+  </label>
+  <label ...>How it's made ...</label>
+  <div class="flex flex-col gap-2">
+    <span class="text-xs ...">How it came out</span>
+    <div v-for="(m, i) in made" :key="i" class="rounded-box border border-current/20 p-3 flex flex-col gap-2">
+      ...
+    </div>
+    <button class="btn btn-ghost btn-sm self-start" @click="addMaking">Add a time you made it</button>
+  </div>
+</template>
+```
+
+Careful with `border-current/20` — Tailwind v4 supports `border-current/20`? Opacity modifier on `current` works in v4 I believe (`text-current/50`). Hmm, risky. Use `border-base-content/15` instead — that's a theme colour with opacity, definitely fine.
+
+Wait, but the card's background is a season wash; `border-base-content/15` is a dark brown at 15% — fine.
+
+Also `v-if="entry?.kind === 'recipe'"` — `entry` is a computed returning `store.resources.Entry[props.id]?.value`. In the template, `entry` unwraps. Fine.
+
+For the v-model on `ingredients` when it's undefined: `v-model="store.resources.Entry[id].value.ingredients"` — setting an optional field is fine (undefined → string).
+
+Now the `made` computed:
+```ts
+const made = computed(() => entry.value?.made ?? []);
+```
+
+Now NewEntry: add `ingredients` and `method` refs, shown when kind === 'recipe'. And include in the created value when non-empty.
+
+Let me write the files now.
+
+Also, for the "how it came out" heading, maybe phrase warmly: "How it came out" with a small hint "Every time you make it, add how it came out — it only ever grows." Keep it quiet, no counts. Careful: don't show a count like "3 times". Right — no counts. Good.
+
+Let me write everything.
+
+EntryCard full rewrite via write_file (it's a big change). Let me compose.
+
+Also note the existing `setDay` uses `store.resources.Entry[props.id].value.happenedOn = day;`. Fine.
+
+Let me write EntryCard.vue.
+
+One thing: the card currently has `v-else-if="store.resources.Entry[id]?.value"`. Inside, `entry` computed. OK.
+
+Now write.
+
+— — —
+
+Now the card: add recipe fields for kind === 'recipe'. And a component for the "how it came out" list? Keep it in EntryCard for simplicity, but the list of makings with add/remove needs functions.
+
+Let me write EntryCard.vue additions:
+- computed isRecipe
+- computed madeList
+- addMaking(), removeMaking(index), setMadeOn(index, event)
+
+Note: writing to nested array via store — `store.resources.Entry[id].value.made` — need to guard. Use functions that mutate the array in place (reactive proxy) or assign a new array. Assigning a new array is safer for the debounced transaction to detect. Actually optimistic writes to nested arrays work; but to be safe, assign a new array to `value.made`.
+
+For text within a making entry, v-model on `store.resources.Entry[id].value.made[i].howItCameOut` — needs the made array to exist. Guard with v-if on the making existing.
+
+Let me write the EntryCard fully.
+
+Also NewEntry: add ingredients, method for recipe kind. Keep it simple: show ingredients and method textareas when kind === 'recipe'.
+
+Let me write both files.
+
+— — —
+
+Now NewEntry.vue: add ingredients, method, and a first "how it came out" for a recipe. Keep the form simple. I'll add ingredients and method textareas shown when kind === 'recipe', plus an optional first "how it came out" entry.
+
+Let me keep it modest: ingredients + method + one optional "how it came out" with a day.
+
+Also the `made` array in the create value.
+
+Let me write NewEntry.vue.
+
+— — —
+
+Now build. Also I should update docs/vision.md and AGENTS.md with the recipe conventions. Let me build first.
+
+— — —
+
+Clean build, landed. Now let me check the preview tabs: reload and read text. Also I should add recipe sample data (ingredients/method/made) to the existing recipe entries — the owner's "Grandma's apple cake" and Abby's and Gwen's recipes — so the feature is lived-in.
+
+Let me reload tabs and read text.
+
+— — —
+
+Now fill in ingredients, method and made for Grandma's apple cake (owner's tab). Also for abby's recipe and gwen's recipe. Let me first read abby and gwen's entries.
+
+— — —
+
+Now fill the recipe sample data with ingredients, method, and one or two makings.
+
+For the `me` tab: Grandma's apple cake — ingredients, method, and two times it was made (so the "builds up year after year" is visible).
+
+Let me write via transactions from each tab.
+
+— — —
+
+Now read the pages' text to confirm rendering. Also check the autumn colour computed style on the apple cake card.
+
+— — —
+
+The autumn card is now oklch(0.87 0.055 58) — a deeper, browner tone. Good.
+
+Now let me check the new-entry form and the "write down another time" flow work. Let me test adding a making on the card, and check that the recipe fields are visible for a recipe but not for a plant.
+
+Let me also verify the whole thing: click "Write down another time it was made" on the first card and see a new entry appears, then remove it.
+
+Also test the NewEntry form for a recipe — but that would add a page to the owner's almanac. I could add and then delete. Let me do it.
+
+Actually let me be careful: I'll test the add-making button on the card, then remove it.
+
+— — —
+
+Two made entries render, each with a date field and a textarea. Good.
+
+Now, a couple of things to verify:
+1. The new-page form: when kind is recipe, ingredients/method/made fields appear; and creating a recipe with those works. Let me test creating a recipe via the form (fill refs is hard from DOM, but I can set input values and dispatch events). Actually simpler: verify the form shows the recipe fields when kind=recipe, and that submitting creates an entry with ingredients. Let me do it via DOM.
+
+Actually, careful: I'd create a stray entry. I can create then delete it.
+
+2. Also check the "Take this one out" for a making works via UI (already tested via transaction). Fine.
+
+3. Check that a non-recipe card hides recipe fields — confirmed above (plant/adventure/memory cards show only Notes).
+
+Let me test the form flow in the `me` tab: set title, ingredients, method, howItCameOut, submit, then check the created entry and delete it.
+
+Setting v-model inputs from DOM requires dispatching 'input' events. Let's do that.
+
+— — —
+
+The store still lists it locally until the tombstone arrives. Let me re-check after a moment, and also check the season filter still works and the autumn colour in the southern hemisphere.
+
+Also I should verify the "made" list renders the date inputs in the right order and that removing a making works. Already checked add. Let me check remove-making via UI.
+
+Also check the App's season filter still fine.
+
+Let me confirm the deleted entry is gone.
+
+— — —
+
+The "Take this one out" click removed a making (made went 2 → 1). That was a real test — I need to restore the second making. Let me put it back.
+
+Wait, but I should check: did it remove the right one? It removed the last one presumably (index 0 was clicked... the first "Take this one out" button is index 0). Let me just restore both makings.
+
+Also the test soup is gone from the list (good — the delete worked; the earlier return showed it still because of optimistic timing).
+
+Let me restore the apple cake's two makings.
+
+— — —
+
+Good. Now let me check the rendered page one more time, and also check the "How it came out" ordering and that the recipe card looks right. Also check that non-recipe cards don't show the recipe fields (they didn't in the text dump — good).
+
+Let me also verify the season filter still works and the autumn colour reads deeper. Also check the phone-width layout... can't measure.
+
+Let me do a final check of the page text and card colours for all four seasons.
+
+— — —
+
+Everything works: the recipe card carries ingredients/method/how-it-came-out, non-recipes don't, and the autumn card is the new deeper russet.
+
+Let me check the hemisphere switch still repaints, and also that a recipe's season colour is right. Also check the `border-current/15` class on made entries — does Tailwind's `border-current/15` work? Let me check the computed border colour of the made box. Also check the phone width isn't measurable (known).
+
+Let me also verify the season filter still works and the hemisphere switch repaints. And check the made-box border renders.
+
+— — —
+
+📄 Autumn is deeper now, and recipes have their three parts.
+
+**The colour.** Autumn was too light and too pink — you were right, it read peach. It's now a deeper, browner wash with a darker russet edge, so Grandma's apple cake looks like fallen leaves rather than salmon. The other three seasons are untouched, and switching hemispheres still repaints every page live.
+
+**Recipes.** Open a page whose kind is Recipe and you'll find three new parts, each in your own words:
+
+- **Ingredients** — one to a line, so "a good handful of cinnamon" is written exactly as you'd say it.
+- **How it's made** — the method, kept separate, so the notes box stays yours.
+- **How it came out** — a growing list. Each time you make the recipe you add another entry: the day you made it (optional) and how it came out that time. Nothing marks a recipe done, nothing counts the times, and there's no "last made" nagging at you. It's a stack of years you can read back through.
+
+Your own notebook now shows this properly: Grandma's apple cake has her ingredients and method written out, and two makings — one from October 2024 where the middle was a little wet, and one from October 2025 where it set. Abby's Nonna's tomato sauce and Gwen's bread each have their ingredients, method and one making too. Plants, adventures and memories are unchanged, as you asked.
+
+**What I checked.** I wrote a test recipe through the new form and confirmed the ingredients, method and first making all landed, then took it out again. I added a making to a card with the "Write down another time it was made" button and removed it again. I confirmed the recipe fields appear only on recipe pages, and that the hemisphere switch still recolours the pages (russet → green → russet).
+
+**What I did not check.** The preview's tabs still report no viewport size, so I can't measure the phone layout. The new recipe fields are all full-width stacked boxes and the rows wrap, so they should be comfortable on a phone, but a real look would be worth having.
+
+**One thing for a later turn.** Passing Grandma's recipes down to the grandchildren isn't built yet — the fields it needs are all there now (her name, where it came from, and the whole recipe), but the copying itself is still to come. Say the word.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — Gigi Kaizen, a personal seasonal almanac.
+ *
+ * One person keeps one Almanac, private to them. Everything they keep in it is an
+ * Entry: a recipe, a plant, an adventure or a memory, resting at a stage of the
+ * cycle and belonging to a day. The season is never stored — it is read from the
+ * day and the hemisphere the almanac keeps, so a memory of last October stays an
+ * autumn memory however it is read.
+ *
+ * A recipe is never finished: the cycle is a circle, not a ladder. So a recipe
+ * carries its ingredients and its method, and a growing list of every time it was
+ * made and how it came out — never a "done".
+ */
+
+/**
+ * @title Almanac
+ * @description One person's notebook: the entries they keep, and how they read the seasons.
+ */
+export interface Almanac {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world this almanac reads its seasons in.
+   */
+  hemisphere: 'north' | 'south';
+
+  /**
+   * @title Entries
+   * @description The ids of the entries kept here, in the order they were written.
+   */
+  entries: string[];
+}
+
+/**
+ * @title Entry
+ * @description One thing kept in an almanac — a recipe, a plant, an adventure or a memory.
+ */
+export interface Entry {
+  /** @title Title */
+  title: string;
+
+  /** @title Kind */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Written by
+   * @description Whose words these are — a name, so the entry can be handed down.
+   */
+  writtenBy: string;
+
+  /**
+   * @title Came from
+   * @description Where it came from: a person, a place, a book, a card in a tin.
+   */
+  cameFrom?: string;
+
+  /**
+   * @title The day it belongs to
+   * @description The day this entry is of. Its season is read from it.
+   */
+  happenedOn?: Date;
+
+  /**
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+
+  /**
+   * @title Ingredients
+   * @description A recipe's ingredients, one per line, in the cook's own words — "a good handful of cinnamon".
+   * @longform
+   */
+  ingredients?: string;
+
+  /**
+   * @title How it's made
+   * @description A recipe's method, kept apart from the notes so the notes stay personal.
+   * @longform
+   */
+  method?: string;
+
+  /**
+   * @title How it came out
+   * @description Every time this recipe was made and how it came out that time, oldest first. A recipe is never finished, so this only ever grows.
+   */
+  made?: { on?: Date; howItCameOut: string }[];
+}
+
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+  --color-autumn: oklch(87% 0.055 58);
+  --color-autumn-edge: oklch(46% 0.10 52);
+```
+
+— — —
+
+📝 src/components/EntryCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import {
+  KINDS, KIND_LABEL, STAGES, STAGE_LABEL, SEASON_LABEL,
+  seasonOf, toDate, toDateInput, fromDateInput, type Hemisphere, type Season,
+} from '../season';
+
+const props = defineProps<{ id: string; hemisphere: Hemisphere }>();
+const emit = defineEmits<{ remove: [id: string] }>();
+
+// Reading the entry here subscribes it; the card keeps itself current.
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+
+// The season is never stored — it is read from the day and the hemisphere.
+const season = computed(() => {
+  const day = toDate(entry.value?.happenedOn);
+  return day ? seasonOf(day, props.hemisphere) : undefined;
+});
+
+// The whole page carries its season: a wash of colour for the paper, and a deeper
+// tone for the edge and the season label. Written out in full so the build sees
+// every class name. A page with no day keeps the plain cream of the notebook.
+const SEASON_CARD: Record<Season, string> = {
+  spring: 'bg-spring border-spring-edge',
+  summer: 'bg-summer border-summer-edge',
+  autumn: 'bg-autumn border-autumn-edge',
+  winter: 'bg-winter border-winter-edge',
+};
+
+const SEASON_BADGE: Record<Season, string> = {
+  spring: 'bg-spring-edge text-base-100',
+  summer: 'bg-summer-edge text-base-100',
+  autumn: 'bg-autumn-edge text-base-100',
+  winter: 'bg-winter-edge text-base-100',
+};
+
+function setDay(event: Event) {
+  const text = (event.target as HTMLInputElement).value;
+  const day = fromDateInput(text);
+  if (day) store.resources.Entry[props.id].value.happenedOn = day;
+}
+
+// A recipe carries its ingredients, its method and every time it was made.
+const isRecipe = computed(() => entry.value?.kind === 'recipe');
+const made = computed(() => entry.value?.made ?? []);
+
+/** One more time it was made — the list only ever grows, and nothing is ever "done". */
+function addMaking() {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.made = [...(e.made ?? []), { howItCameOut: '' }];
+}
+
+function removeMaking(index: number) {
+  const e = store.resources.Entry[props.id]?.value;
+  if (!e) return;
+  e.made = (e.made ?? []).filter((_, i) => i !== index);
+}
+
+function setMadeOn(index: number, event: Event) {
+  const e = store.resources.Entry[props.id]?.value;
+  const list = e?.made;
+  if (!list || !list[index]) return;
+  const day = fromDateInput((event.target as HTMLInputElement).value);
+  if (day) list[index].on = day;
+}
+</script>
+
+<template>
+  <article v-if="store.resources.Entry[id]?.readError" role="alert" class="alert alert-warning">
+    This page cannot be opened just now.
+  </article>
+
+  <article
+    v-else-if="store.resources.Entry[id]?.value"
+    class="card border shadow-sm"
+    :class="season ? SEASON_CARD[season] : 'bg-base-100 border-base-300'"
+  >
+    <div class="card-body gap-3 p-4 sm:p-5">
+      <div class="flex flex-wrap items-start gap-2">
+        <input
+          v-model="store.resources.Entry[id].value.title"
+          class="input input-ghost font-display text-lg sm:text-xl font-semibold flex-1 min-w-0 px-1"
+          placeholder="What is it called?"
+        />
+        <span
+          v-if="season"
+          class="badge badge-lg shrink-0 border-none"
+          :class="SEASON_BADGE[season]"
+          :title="'Read from the day it belongs to'"
+        >{{ SEASON_LABEL[season] }}</span>
+        <span v-else class="badge badge-ghost badge-lg shrink-0">Any day</span>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <select
+          v-model="store.resources.Entry[id].value.kind"
+          class="select select-ghost select-sm flex-1 min-w-0"
+          aria-label="Kind"
+        >
+          <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
+        </select>
+        <select
+          v-model="store.resources.Entry[id].value.stage"
+          class="select select-ghost select-sm flex-1 min-w-0"
+          aria-label="Stage of the cycle"
+        >
+          <option v-for="s in STAGES" :key="s" :value="s">{{ STAGE_LABEL[s] }}</option>
+        </select>
+        <input
+          type="date"
+          class="input input-ghost input-sm flex-1 min-w-0"
+          aria-label="The day it belongs to"
+          :value="toDateInput(entry?.happenedOn)"
+          @change="setDay"
+        />
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <label class="flex-1 min-w-0 flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Written by</span>
+          <input
+            v-model="store.resources.Entry[id].value.writtenBy"
+            class="input input-ghost input-sm w-full"
+            placeholder="Whose words these are"
+          />
+        </label>
+        <label class="flex-1 min-w-0 flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Came from</span>
+          <input
+            v-model="store.resources.Entry[id].value.cameFrom"
+            class="input input-ghost input-sm w-full"
+            placeholder="A person, a place, a book"
+          />
+        </label>
+      </div>
+
+      <!-- A recipe: its ingredients and its method, kept apart from the notes. -->
+      <template v-if="isRecipe">
+        <label class="flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">Ingredients</span>
+          <textarea
+            v-model="store.resources.Entry[id].value.ingredients"
+            class="textarea textarea-ghost w-full min-h-20 leading-relaxed"
+            placeholder="One to a line, in your own words…"
+          ></textarea>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-xs text-base-content/50 px-1">How it's made</span>
+          <textarea
+            v-model="store.resources.Entry[id].value.method"
+            class="textarea textarea-ghost w-full min-h-24 leading-relaxed"
+            placeholder="The method, in your own words…"
+          ></textarea>
+        </label>
+      </template>
+
+      <label class="flex flex-col gap-1">
+        <span class="text-xs text-base-content/50 px-1">
+          {{ isRecipe ? 'Your own notes' : 'Notes' }}
+        </span>
+        <textarea
+          v-model="store.resources.Entry[id].value.notes"
+          class="textarea textarea-ghost w-full min-h-24 leading-relaxed"
+          placeholder="A few lines in your own words…"
+        ></textarea>
+      </label>
+
+      <!-- Every time a recipe was made, oldest first. It only ever grows. -->
+      <section v-if="isRecipe" class="flex flex-col gap-2">
+        <h3 class="text-xs text-base-content/50 px-1">How it came out</h3>
+
+        <p v-if="made.length === 0" class="text-sm text-base-content/50 px-1">
+          Not made yet — or not written down. When you make it, write how it came out.
+        </p>
+
+        <div
+          v-for="(m, i) in made"
+          :key="i"
+          class="rounded-box border border-current/15 p-3 flex flex-col gap-2"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              class="input input-ghost input-sm flex-1 min-w-0"
+              aria-label="The day it was made"
+              :value="toDateInput(m.on)"
+              @change="setMadeOn(i, $event)"
+            />
+            <button
+              class="btn btn-ghost btn-sm text-base-content/50 shrink-0"
+              @click="removeMaking(i)"
+            >Take this one out</button>
+          </div>
+          <textarea
+            v-model="store.resources.Entry[id].value.made[i].howItCameOut"
+            class="textarea textarea-ghost w-full min-h-16 leading-relaxed"
+            placeholder="How it came out this time…"
+          ></textarea>
+        </div>
+
+        <button class="btn btn-ghost btn-sm self-start" @click="addMaking">
+          Write down another time it was made
+        </button>
+      </section>
+
+      <div class="flex items-center justify-between gap-2">
+        <span v-if="store.resources.Entry[id]?.writeError" class="text-error text-xs">Not saved.</span>
+        <span v-else></span>
+        <button
+          class="btn btn-ghost btn-sm text-base-content/50"
+          @click="emit('remove', id)"
+        >Take this page out</button>
+      </div>
+    </div>
+  </article>
+
+  <div v-else class="card bg-base-100 border border-base-300 skeleton h-40"></div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewEntry.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { client, store } from '../nebula';
+import { KINDS, KIND_LABEL, STAGES, STAGE_LABEL, fromDateInput } from '../season';
+
+const props = defineProps<{ almanacId: string; nodeId: string }>();
+const emit = defineEmits<{ created: [] }>();
+
+// The person's own name, so a new page remembers who wrote it. A profile may
+// carry only a nickname (the workspace owner's does), so fall back to that.
+const myName = computed(() => {
+  const p = store.lmz.profiles[client.claims.profileId]?.value;
+  return p?.name || p?.nickname || '';
+});
+
+const title = ref('');
+const kind = ref('recipe');
+const stage = ref('imagining');
+const day = ref('');
+const writtenBy = ref('');
+const cameFrom = ref('');
+const notes = ref('');
+const ingredients = ref('');
+const method = ref('');
+const madeOn = ref('');
+const howItCameOut = ref('');
+const busy = ref(false);
+const error = ref<string>();
+
+const isRecipe = computed(() => kind.value === 'recipe');
+
+async function add() {
+  const t = title.value.trim();
+  if (!t) {
+    error.value = 'Give it a title first.';
+    return;
+  }
+  const almanac = store.resources.Almanac[props.almanacId]?.value;
+  if (!almanac) {
+    error.value = 'Your almanac has not arrived yet.';
+    return;
+  }
+  busy.value = true;
+  error.value = undefined;
+  try {
+    const id = crypto.randomUUID();
+    const value: Record<string, unknown> = {
+      title: t,
+      kind: kind.value,
+      stage: stage.value,
+      writtenBy: writtenBy.value.trim() || myName.value || 'Someone',
+    };
+    const d = fromDateInput(day.value);
+    if (d) value.happenedOn = d;
+    if (cameFrom.value.trim()) value.cameFrom = cameFrom.value.trim();
+    if (notes.value.trim()) value.notes = notes.value.trim();
+
+    if (isRecipe.value) {
+      if (ingredients.value.trim()) value.ingredients = ingredients.value.trim();
+      if (method.value.trim()) value.method = method.value.trim();
+      const out = howItCameOut.value.trim();
+      if (out) {
+        const entry: { on?: Date; howItCameOut: string } = { howItCameOut: out };
+        const md = fromDateInput(madeOn.value);
+        if (md) entry.on = md;
+        value.made = [entry];
+      }
+    }
+
+    // The page and the list that holds it are written together, so neither is left alone.
+    await client.resources.transaction({
+      [id]: { op: 'create', typeName: 'Entry', nodeId: props.nodeId, value },
+      [props.almanacId]: {
+        op: 'update',
+        typeName: 'Almanac',
+        value: { ...almanac, entries: [...almanac.entries, id] },
+      },
+    });
+
+    title.value = '';
+    day.value = '';
+    cameFrom.value = '';
+    notes.value = '';
+    ingredients.value = '';
+    method.value = '';
+    madeOn.value = '';
+    howItCameOut.value = '';
+    emit('created');
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="card bg-base-200 border border-base-300" @submit.prevent="add">
+    <div class="card-body gap-3 p-4 sm:p-5">
+      <h2 class="font-display text-lg font-semibold">A new page</h2>
+
+      <input
+        v-model="title"
+        class="input input-bordered w-full"
+        placeholder="What is it called?"
+        aria-label="Title"
+      />
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <select v-model="kind" class="select select-bordered select-sm flex-1 min-w-0" aria-label="Kind">
+          <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
+        </select>
+        <select v-model="stage" class="select select-bordered select-sm flex-1 min-w-0" aria-label="Stage of the cycle">
+          <option v-for="s in STAGES" :key="s" :value="s">{{ STAGE_LABEL[s] }}</option>
+        </select>
+        <input
+          v-model="day"
+          type="date"
+          class="input input-bordered input-sm flex-1 min-w-0"
+          aria-label="The day it belongs to"
+        />
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input
+          v-model="writtenBy"
+          class="input input-bordered input-sm flex-1 min-w-0"
+          :placeholder="myName ? `Written by ${myName}` : 'Written by'"
+          aria-label="Written by"
+        />
+        <input
+          v-model="cameFrom"
+          class="input input-bordered input-sm flex-1 min-w-0"
+          placeholder="Came from — a person, a place, a book"
+          aria-label="Came from"
+        />
+      </div>
+
+      <!-- A recipe: its ingredients and its method, kept apart from the notes. -->
+      <template v-if="isRecipe">
+        <textarea
+          v-model="ingredients"
+          class="textarea textarea-bordered w-full min-h-20 leading-relaxed"
+          placeholder="Ingredients — one to a line, in your own words…"
+          aria-label="Ingredients"
+        ></textarea>
+        <textarea
+          v-model="method"
+          class="textarea textarea-bordered w-full min-h-24 leading-relaxed"
+          placeholder="How it's made…"
+          aria-label="How it's made"
+        ></textarea>
+      </template>
+
+      <textarea
+        v-model="notes"
+        class="textarea textarea-bordered w-full min-h-20 leading-relaxed"
+        :placeholder="isRecipe ? 'Your own notes about it…' : 'A few lines in your own words…'"
+        aria-label="Notes"
+      ></textarea>
+
+      <!-- A recipe is never finished: a first time it was made can be written in now, and more later. -->
+      <template v-if="isRecipe">
+        <div class="flex flex-col gap-2">
+          <span class="text-xs text-base-content/50 px-1">How it came out — if you have made it</span>
+          <input
+            v-model="madeOn"
+            type="date"
+            class="input input-bordered input-sm w-full"
+            aria-label="The day it was made"
+          />
+          <textarea
+            v-model="howItCameOut"
+            class="textarea textarea-bordered w-full min-h-16 leading-relaxed"
+            placeholder="How it came out this time…"
+            aria-label="How it came out"
+          ></textarea>
+        </div>
+      </template>
+
+      <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+
+      <div class="card-actions justify-end">
+        <button type="submit" class="btn btn-primary" :disabled="busy">
+          {{ busy ? 'Writing…' : 'Write it in' }}
+        </button>
+      </div>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- Autumn was first `oklch(91.5% 0.05 52)`, which read peach/salmon rather than russet. The wash is now `oklch(87% 0.055 58)` with the edge `oklch(46% 0.10 52)` — deeper and browner, like fallen leaves. Judge a season colour by its computed background, not by eye on a screenshot.
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/style.css, src/components/EntryCard.vue, src/components/NewEntry.vue, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/NewEntry.vue, src/ontology/index.ts)
