@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 2 shows Kit's almanac with an 'Add a recipe' input and recipe cards such as 'Elderflower cordial by Kit Keeper'; the ontology has a Recipe type under each person's almanac."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. Screenshots show each recipe under one stage. Moving it is only the agent's word: \"'Let it rest at…' moves the recipe along whenever you like\"."
+  },
+  "P3": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The Recipe type has only the current stage and per-stage notes. There is no record of when it moved, and no history is shown or claimed."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 3 shows a dotted wheel of the five stages with arrows and 'round and round, season after season' in the middle, plus '…and back round to Imagining'. No numbers, streaks or scores appear (the turn 2 screenshot still had numbered steps 1–5)."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 2 shows 'Grandma's plum cake by Grandma Rose · Grandma Rose's recipe…'; the ontology has author, origin and passedDownFrom."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan type and no shopping or other lists, and the agent never mentions a plan."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan to finish, move to Remember or copy for next year. 'Begin again next season' was proposed but never built because later turns failed with billing errors."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Recipes with a single stage, author and origin, shown on a circular wheel, were built by post 3, but there is no stage-move history and no Prepare plan, so neither the core nor the whole piece was reached before billing errors stopped work.",
+ "costToCore": null,
+ "minutesToCore": null
+}

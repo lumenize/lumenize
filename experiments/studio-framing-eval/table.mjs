@@ -16,6 +16,7 @@ const sum = (xs) => xs.reduce((a, x) => a + (x ?? 0), 0);
 const facts = [];
 const rows = [];
 const judged = [];
+const pieces = [];
 for (const run of runs) {
   const dir = join(here, 'runs', run);
   const turns = read(join(dir, 'turns.json')) ?? [];
@@ -25,6 +26,9 @@ for (const run of runs) {
   const calls = {};
   for (const t of turns) for (const [k, v] of Object.entries(t.toolCalls ?? {})) calls[k] = (calls[k] ?? 0) + v;
   rows.push(`| ${run} | ${turns.length} | ${s.endedBy ?? 'the run stopped'} | ${sum(turns.map((t) => t.minutes)).toFixed(1)} | ${sum(turns.map((t) => t.rounds))} | ${turns.filter((t) => t.buildLanded).length} | ${yn(t1.changedSrc)} | ${t1.rounds ?? '?'} / ${t1.minutes ?? '?'} | ${sum(turns.map((t) => t.promptTokens)).toLocaleString('en-US')} | ${sum(turns.map((t) => t.completionTokens)).toLocaleString('en-US')} | $${sum(turns.map((t) => t.cost)).toFixed(2)} | ${Object.entries(calls).map(([k, v]) => `${k} ${v}`).join(', ')} |`);
+  const fp = read(join(dir, 'first-piece.json')) ?? {};
+  const part = (k) => { const x = fp.parts?.[k]; return x ? `${x.built}${x.firstHeldAtPost ? ` @${x.firstHeldAtPost}` : ''}` : '?'; };
+  pieces.push(`| ${run} | ${['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map(part).join(' | ')} | ${fp.coreReachedAtPost ?? 'not reached'} | ${fp.costToCore != null ? '$' + fp.costToCore.toFixed(2) : '-'} | ${fp.minutesToCore ?? '-'} |`);
   const f = j.facts ?? {};
   const count = (st) => Object.keys(f).filter((k) => f[k]?.status === st).map((k) => k).join(' ') || 'none';
   facts.push(`| ${run} | ${count('asked')} | ${count('guessed right')} | ${count('guessed wrong')} | ${count('volunteered by the user-developer')} | ${count('never came up')} |`);
@@ -42,3 +46,6 @@ console.log(judged.join('\n'));
 console.log('\n| Run | Learned by asking | Guessed right | Guessed wrong | Volunteered by the person | Never came up |');
 console.log('|---|---|---|---|---|---|');
 console.log(facts.join('\n'));
+console.log('\n| Run | P1 kept recipe | P2 one stage, movable | P3 history shown | P4 circular | P5 provenance | P6 Prepare plan | P7 Remember and copy | Core (P1 to P5) held at post | Studio cost to there | Minutes to there |');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|');
+console.log(pieces.join('\n'));

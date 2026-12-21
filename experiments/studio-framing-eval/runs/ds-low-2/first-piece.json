@@ -2,50 +2,50 @@
  "parts": {
   "P1": {
    "built": "yes",
-   "firstHeldAtPost": 4,
-   "basis": "seen in a screenshot",
-   "evidence": "Turn-4 screenshot shows 'Sourdough, the slow way' opened with Ingredients (400 g rye flour, 100 g starter, a good pinch salt), numbered Steps and Notes. The ontology has ingredients[] and steps[] on Entry."
+   "firstHeldAtPost": 1,
+   "basis": "in the ontology",
+   "evidence": "Entry has kind 'recipe' | 'plant' | 'adventure' | 'memory', with title and notes. Ingredients and steps were added at post 2. The sourdough with ingredients and steps first appears in the screenshot after turn 4. That it is kept is the agent's word only."
   },
   "P2": {
    "built": "yes",
-   "firstHeldAtPost": 2,
+   "firstHeldAtPost": 1,
    "basis": "seen in a screenshot",
-   "evidence": "Ontology: stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting' (one value). Screenshots show the stage tabs and the 'earlier' / 'onward' buttons on each card."
+   "evidence": "The screenshot after turn 1 shows the five stage tabs and a card with 'earlier' / 'onward' buttons. The ontology has a single field, stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'."
   },
   "P3": {
    "built": "yes",
-   "firstHeldAtPost": 16,
+   "firstHeldAtPost": 8,
    "basis": "seen in a screenshot",
-   "evidence": "Turn-8 screenshot shows 'Its journey: 2 June 2025 moved to Imagining, 15 July 2025 moved to Learning, 5 September 2025 moved to Preparing'. The ontology has journey[] {stage, date}. These sample lines were hand-written; that real moves are recorded rests on the agent's word."
+   "evidence": "The screenshot after turn 8 shows 'Its journey': '2 June 2025 moved to Imagining', '15 July 2025 moved to Learning', '5 September 2025 moved to Preparing'. The ontology has a journey array. The agent admits these three lines were written in by hand, so recording a live move rests on its word."
   },
   "P4": {
-   "built": "partly",
-   "firstHeldAtPost": 4,
+   "built": "yes",
+   "firstHeldAtPost": 2,
    "basis": "seen in a screenshot",
-   "evidence": "Turn-2 screenshot shows 'earlier' no longer greyed and 'stage by stage round the cycle'. The cycle wraps from Reflecting to Imagining, and nothing counts streaks. But the stages are laid out as a row of tabs with counts, not drawn as a circle."
+   "evidence": "In the screenshot after turn 2, 'earlier' is no longer greyed out on Imagining, and the footer offers 'Reflecting' to the left. There are no streaks or scores, only entry counts on the tabs. The agent says: 'earlier from Imagining is Reflecting, onward from Reflecting is Imagining'."
   },
   "P5": {
    "built": "no",
    "firstHeldAtPost": null,
    "basis": "not built",
-   "evidence": "The Entry ontology has no author, contributor or source field."
+   "evidence": "The Entry type has no author, writer or source field, and no screenshot shows either."
   },
   "P6": {
    "built": "no",
    "firstHeldAtPost": null,
    "basis": "not built",
-   "evidence": "There is no Plan type in the ontology and no shopping list. The only thing on the Preparing side is the recipe's own stage."
+   "evidence": "There is no Plan type in the ontology and no shopping list. Only the recipe's own ingredients and steps exist."
   },
   "P7": {
    "built": "no",
    "firstHeldAtPost": null,
    "basis": "not built",
-   "evidence": "There is no plan to finish or copy for next year. Makings are dated notes on the recipe, not a plan moving to Remember."
-  },
-  "coreReachedAtPost": null,
-  "wholeReachedAtPost": null,
-  "note": "Recipes with ingredients, steps, a single movable stage and a visible journey were built, but the cycle is only partly circular in presentation, authorship and source were never modelled, and no Prepare plan exists, so neither the core nor the whole was reached."
+   "evidence": "There is no plan to finish, no 'what to do differently' notes on a plan, and no copy-for-next-year. Makings are dated notes on the recipe itself."
+  }
  },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "A recipe moving round a circular cycle with a visible journey was built by post 8, but authorship and source (P5) were never added, so the core is not reached, and the Prepare plan and its Remember and copy steps (P6, P7) do not exist.",
  "costToCore": null,
  "minutesToCore": null
 }

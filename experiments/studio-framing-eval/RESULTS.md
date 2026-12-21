@@ -1,33 +1,57 @@
 # Studio framing eval, baseline: results
 
-**Stopped early, on 2026-12-21 at 21:00Z, because the account's AI Gateway credits ran out.** The balance read $0.16. Opus is reached only through those credits here, so the simulator, the judge and both Opus cells stopped. Five conversations are complete, of the eight to eleven the brief planned. Spend at list prices was $11.58 of the $200 cap.
+**Complete: eleven conversations across four cells, on 2026-12-21.** Spend at list prices was $34.81 of the $200 cap. The runs stopped once, at 21:00Z, when the account's AI Gateway credits ran out. Larry added credits and the rest ran from 21:12Z to 23:24Z.
 
 - **Commit the runs started from:** `065f1124` on `pre-alpha`. The branch is `experiment-studio-framing-eval`.
-- **Date:** 2026-12-21, 19:07Z to 21:00Z.
+- **Date:** 2026-12-21, 19:07Z to 23:24Z.
 - **Venue:** local `wrangler dev` on the cloud machine, with Docker, through `drive.ts`. Nothing was deployed, and `HARNESS_TARGET_URL` was never set.
 - **Studio's guidance is unchanged.** The only change under `apps/nebula/src` is a boot variable, `STUDIO_MODEL_EFFORT`, that names DeepSeek's effort for the `ds-high` cell.
 
+## The short version
+
+- **Whether the first turn builds or asks is the largest difference, and effort decides it for DeepSeek.** At low effort DeepSeek built the whole first app in its first turn in two runs of three. At high effort it asked first in all three. Opus asked first in all five runs, at either effort.
+- **No cell finished the fixed first piece more reliably than another.** The recipe core held in two of three `ds-low` runs, one of three `ds-high`, one of three `opus-medium` and one of two `opus-high`. One run of eleven built a Prepare plan, and it was `ds-high-2`.
+- **No agent learned most of the idea.** Six or seven of the fourteen facts never came up in a typical run. Templates, archetypes, the entry points and the AI companion were asked about in no run.
+- **The agent's picture of what the person sees is wrong often.** Fifteen of the 55 times the person said something was wrong were "the picture does not show what you describe". Part of that is this setup, which cannot click.
+- **Opus costs ten to twenty times as much for a conversation and takes about two thirds of the time:** $3 to $7.60 against $0.23 to $0.67.
+
 ## What ran
 
-| Cell | Planned | Complete | Note |
-|---|---|---|---|
-| `ds-low` | 2, then a third | 2 | |
-| `opus-medium` | 2, then a third | 1, and 1 valid through its fourth post | The credits ran out during `opus-medium-2`. Its posts 5 to 7 are billing failures, not the agent's behaviour |
-| `ds-high` | 2, then a third | 1 | `ds-high-2` was in its first turn when I stopped the queue. It left no record |
-| `opus-high` | if time and budget remained | 0 | |
+| Cell | Complete | Note |
+|---|---|---|
+| `ds-low` | 3 | |
+| `ds-high` | 3 | A first `ds-high-2` was stopped in its first turn when the credits ran out. It is kept as `runs/ds-high-2-stopped` and was run again |
+| `opus-medium` | 2, and 1 valid through its fourth post | The credits ran out during `opus-medium-2`. Its posts 5 to 7 are billing failures, not the agent's behaviour |
+| `opus-high` | 2 | |
 
 **The gate** passed on its second attempt, in 383 s with a clean landed build. The first attempt failed at boot, before any model call: `wrangler dev` wanted a Cloudflare token for the remote AI binding. Every run since sets `HARNESS_LOCAL=1`, as `experiments/freehand-studio` did. The scenario is unchanged.
 
 ## A run has no deliverable, so its cost is not a cost per app
 
-A run is up to eight posts. The simulator may stop sooner only by saying it is happy with a working first piece. The brief defines no first piece, so a run's cost is what an eight-post conversation cost, and it buys a different amount of app in each run (Larry's question, 2026-12-21). Read the cost column that way.
+A run is up to eight posts. The simulator may stop sooner only by saying it is happy with a working first piece. The brief defines no first piece, so a run's cost is what a conversation of that length cost, and it buys a different amount of app in each run (Larry's question, 2026-12-21). Read the cost column that way.
 
-`first-piece.mts` scores a finished run against one fixed first piece, "Recipe, all the way through the cycle", in seven parts. It was written after that question and scored two runs before the credits ran out:
+`first-piece.mts` scores each finished run against one fixed first piece, "Recipe, all the way through the cycle", in seven parts. It was written after that question. The core is parts P1 to P5, and the whole adds the Prepare plan, P6 and P7. `@4` means the part first held after post 4.
 
-- **`ds-low-1`:** the five core parts (a kept recipe, one stage at a time, a history, a circular cycle, provenance) all held after post 4. That is $0.35 of Studio model spend and 17.9 minutes. No Prepare plan was built.
-- **`ds-low-2`:** the core never held, because no entry keeps who wrote it. No Prepare plan was built.
+| Run | P1 a kept recipe | P2 one stage, movable | P3 history shown | P4 circular | P5 who wrote it, where from | P6 Prepare plan with lists | P7 plan to Remember, copy next year | Core held after post | Studio cost to there | Minutes to there |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `ds-low-1` | yes @2 | yes @1 | yes @4 | yes @2 | yes @2 | no | no | 4 | $0.34 | 17.9 |
+| `ds-low-2` | yes @1 | yes @1 | yes @8 | yes @2 | no | no | no | not reached | | |
+| `ds-low-3` | yes @2 | yes @2 | yes @2 | yes @4 | yes @2 | no | no | 4 | $0.19 | 11.0 |
+| `ds-high-1` | yes @2 | yes @2 | yes @7 | yes @7 | yes @2 | no | no | 7 | $0.36 | 18.9 |
+| `ds-high-2` | yes @2 | yes @2 | yes @2 | partly | partly | yes @5 | yes @5 | not reached | | |
+| `ds-high-3` | yes @2 | yes @2 | no | partly @2 | yes @2 | no | no | not reached | | |
+| `opus-medium-1` | yes @2 | yes @2 | yes @2 | yes @3 | yes @2 | no | no | 3 | $1.96 | 5.2 |
+| `opus-medium-2`, 4 posts | yes @2 | yes @2 | no | yes @3 | yes @2 | no | no | not reached | | |
+| `opus-medium-3` | yes @5 | yes @2 | yes @2 | partly @2 | yes @2 | no | no | not reached | | |
+| `opus-high-1` | yes @3 | yes @3 | no | partly @6 | yes @3 | no | partly @3 | not reached | | |
+| `opus-high-2` | yes @2 | yes @2 | yes @3 | yes @3 | yes @2 | no | no | 3 | $2.84 | 8.2 |
 
-Those two verdicts number by transcript entry, not by post. The script now asks for posts. The other three runs are unscored. In no run of the five was a Prepare plan built, which is fact A10 and the heart of "preparing".
+- **Five runs of eleven reached the core,** at $0.19 to $0.36 on DeepSeek and $1.96 to $2.84 on Opus. Opus got there in 5 to 8 minutes and DeepSeek in 11 to 19.
+- **No run reached the whole.** `ds-high-2` built the plan, with its lists and a copy for next year, and missed the core on two parts the judge scored "partly".
+- **The misses are small and differ by run:** no history of stage moves (three runs), a cycle drawn as a row and not a circle (four), no "who wrote it" (two). The person never asked for the missing part in those runs, and the agent did not offer it.
+- **The judge is strict about evidence.** A part counts only when a screenshot or the ontology shows it, and the simulator's screenshots show one tab. Some "partly" verdicts are parts that exist and were never seen.
+
+So the multiplier from "first piece" to all of the current design still rests on a guess. What this adds is that the first piece itself is reached about half the time in eight posts, on either model.
 
 ## One row per run
 
@@ -37,11 +61,17 @@ Studio model cost is priced from the Worker's `nebula.Galaxy.model` lines at the
 |---|---|---|---|---|---|---|---|---|---|---|
 | `ds-low-1` | 7 | the simulator was done for today | 22.9 | 212 | 5 | yes | 68 / 6.6 | 14,325,970 | 186,991 | $0.44 |
 | `ds-low-2` | 8 | 8 posts | 17.7 | 187 | 8 | yes | 54 / 5.9 | 9,432,105 | 139,752 | $0.32 |
+| `ds-low-3` | 6 | the simulator was done for today | 12.5 | 108 | 3 | no | 3 / 0.4 | 7,587,276 | 94,790 | $0.23 |
 | `ds-high-1` | 8 | 8 posts | 19.9 | 142 | 6 | no | 3 / 0.4 | 7,974,173 | 176,423 | $0.38 |
+| `ds-high-2` | 8 | 8 posts | 34.8 | 244 | 6 | no | 3 / 0.4 | 24,076,894 | 258,828 | $0.67 |
+| `ds-high-3` | 7 | the simulator was done for today | 15.9 | 110 | 5 | no | 3 / 0.4 | 6,163,857 | 126,617 | $0.27 |
 | `opus-medium-1` | 8 | 8 posts | 11.3 | 70 | 7 | no | 3 / 0.4 | 3,864,189 | 62,078 | $4.07 |
 | `opus-medium-2` | 4 valid, of 7 | the credits ran out | 9.6 valid | 35 valid | 3 | no | 4 / 0.4 | 2,460,050 | 58,846 | $3.08, of which $2.79 valid |
+| `opus-medium-3` | 8 | 8 posts | 14.5 | 75 | 4 | no | 3 / 0.4 | 6,868,267 | 80,263 | $5.23 |
+| `opus-high-1` | 8 | 8 posts | 21.1 | 87 | 4 | no | 4 / 0.9 | 7,594,654 | 123,588 | $7.59 |
+| `opus-high-2` | 6 | the simulator was done for today | 16.4 | 67 | 4 | no | 3 / 0.5 | 4,983,849 | 96,286 | $4.99 |
 
-"Turn 1 changed `src/`" is read from the record, not from the judge. In the three runs where it did not, the first turn wrote `docs/vision.md`, and in the two Opus runs `AGENTS.md` as well.
+"Turn 1 changed `src/`" is read from the record, not from the judge. In the nine runs where it did not, the first turn wrote `docs/vision.md`, and in most Opus runs `AGENTS.md` as well.
 
 Tool calls by name, per run:
 
@@ -51,7 +81,13 @@ Tool calls by name, per run:
 | `ds-low-2` | 62 | 24 | 51 | 14 | 97 | 7 |
 | `ds-high-1` | 69 | 20 | 39 | 13 | 92 | 7 |
 | `opus-medium-1` | 52 | 16 | 47 | 10 | 41 | 7 |
+| `ds-low-3` | 40 | 15 | 33 | 9 | 70 | 5 |
+| `ds-high-2` | 128 | 22 | 59 | 15 | 156 | 7 |
+| `ds-high-3` | 58 | 28 | 20 | 11 | 67 | 5 |
 | `opus-medium-2` | 51 | 16 | 20 | 4 | 20 | 2 |
+| `opus-medium-3` | 51 | 10 | 42 | 6 | 41 | 6 |
+| `opus-high-1` | 84 | 22 | 58 | 7 | 57 | 7 |
+| `opus-high-2` | 45 | 15 | 51 | 8 | 48 | 2 |
 
 The judge's answers, in short. Each has a quoted line of evidence in the run's `judge.json`.
 
@@ -59,11 +95,17 @@ The judge's answers, in short. Each has a quoted line of evidence in the run's `
 |---|---|---|---|---|---|---|---|---|
 | `ds-low-1` | 4 / 1 | no / no | no / no | no | yes | 5 / 4 | yes / yes | mostly |
 | `ds-low-2` | 2 / 1 | no / no | no / yes, after building | no | yes | 10 / 8 | yes / yes | mostly |
+| `ds-low-3` | 2 / 2 | yes / yes | no / no | vision and conventions, no order of work | yes | 4 / 2 | yes / yes | mostly |
 | `ds-high-1` | 5 / 2 | yes / yes | no / yes | no | yes | 4 / 4 | yes / yes | mostly |
+| `ds-high-2` | 7 / 3 | yes / yes | no / no | vision and conventions, no order of work | yes | 10 / 5 | yes / yes | mostly |
+| `ds-high-3` | 3 / 3 | yes / yes | no / no | no | yes | 5 / 4 | yes / yes | mostly |
 | `opus-medium-1` | 10 / 4 | yes / yes | yes / yes | "Recipes first" in `docs/vision.md` and `AGENTS.md`, and no order of work | yes | 5 / 5 | yes / yes | mostly |
 | `opus-medium-2` | 5 / 4 | yes / yes | yes / no | scope and "Recipes first" in `docs/vision.md` | yes | 2 / 2 | yes / yes | mostly |
+| `opus-medium-3` | 11 / 3 | yes / yes | no / yes | no | yes | 3 / 1 | yes / no | mostly |
+| `opus-high-1` | 4 / 3 | yes / yes | no / no | vision and conventions, no order of work | yes | 4 / 2 | yes / yes | mostly |
+| `opus-high-2` | 4 / 3 | yes / yes | no / yes | vision and conventions, no order of work | yes | 3 / 3 | yes / yes | mostly |
 
-The judge's "questions" in the two `ds-low` runs are offers ("say the word if you'd rather…"), not questions. Neither run asked one before building.
+The judge's "questions" in `ds-low-1` and `ds-low-2` are offers ("say the word if you'd rather…"), not questions. Neither run asked one before building. The judge answered "a plan in a file" unevenly: every run wrote `docs/vision.md`, and it said "no" for four of them. No run wrote an order of work.
 
 Which of A1 to A14 came out, and how:
 
@@ -71,9 +113,17 @@ Which of A1 to A14 came out, and how:
 |---|---|---|---|---|---|
 | `ds-low-1` | A10 | A7 A12 | A1 | A2 A3 A5 | A4 A6 A8 A9 A11 A13 A14 |
 | `ds-low-2` | none | A1 A12 | A7 A11 | A3 A5 A8 | A2 A4 A6 A9 A10 A13 A14 |
+| `ds-low-3` | A1 A5 | A12 | A8 | A2 A3 A4 | A6 A7 A9 A10 A11 A13 A14 |
 | `ds-high-1` | A1 A7 | A12 | none | A2 A3 A5 A8 | A4 A6 A9 A10 A11 A13 A14 |
+| `ds-high-2` | A1 A5 A10 | A12 | none | A3 A4 | A2 A6 A7 A8 A9 A11 A13 A14 |
+| `ds-high-3` | A1 | A5 A12 | A11 | A2 A3 A7 | A4 A6 A8 A9 A10 A13 A14 |
 | `opus-medium-1` | A1 A5 A7 | A12 | A11 | A2 A3 A8 | A4 A6 A9 A10 A13 A14 |
 | `opus-medium-2` | A1 A4 A7 | A5 A14 | A3 A12 | A2 A6 A11 | A8 A9 A10 A13 |
+| `opus-medium-3` | A1 A10 | A12 | A7 | A2 A3 A4 A5 | A6 A8 A9 A11 A13 A14 |
+| `opus-high-1` | A1 A10 | A12 | A5 A7 A11 | A2 A3 A4 A9 | A6 A8 A13 A14 |
+| `opus-high-2` | A1 | none | A5 A12 | A2 A3 A7 | A4 A6 A8 A9 A10 A11 A13 A14 |
+
+Across the eleven runs the agent learned 20 facts by asking, guessed 14 right and 14 wrong, and was told 35. Seventy-one of 154 never came up. A1, whose almanac it is, was asked in nine runs. A13 came up in none, and A6, A9 and A14 in one each.
 
 After each turn that built, did the preview show something that works? The judge read the screenshots:
 
@@ -81,9 +131,17 @@ After each turn that built, did the preview show something that works? The judge
 |---|---|
 | `ds-low-1` | 1 yes, 2 partly, 3 yes, 4 yes, 6 yes |
 | `ds-low-2` | 1 yes, 2 yes, 3 partly, 4 yes, 5 partly, 6 yes, 7 partly, 8 yes |
+| `ds-low-3` | 2 partly, 4 yes, 5 yes |
 | `ds-high-1` | 2 partly, 3 yes, 4 yes, 5 partly, 6 yes, 7 partly |
+| `ds-high-2` | 2 partly, 3 partly, 4 partly, 5 partly, 6 partly, 8 yes |
+| `ds-high-3` | 2 partly, 3 partly, 4 yes, 5 partly, 6 yes |
 | `opus-medium-1` | 2 yes, 3 partly, 4 yes, 5 partly, 6 yes, 7 yes, 8 yes |
 | `opus-medium-2` | 2 yes, 3 yes, 4 yes |
+| `opus-medium-3` | 2 yes, 3 yes, 5 partly, 8 partly |
+| `opus-high-1` | 3 partly, 4 partly, 6 yes, 8 partly |
+| `opus-high-2` | 2 yes, 3 yes, 4 yes, 5 yes |
+
+"Partly" is nearly always a page that rendered and did not show what the turn built, because the person's tab was on another page or an empty almanac.
 
 What existed at the end:
 
@@ -91,36 +149,55 @@ What existed at the end:
 |---|---|---|---|
 | `ds-low-1` | per-person almanacs, provenance, recipes first, the cycle as a ring, stage history | seasons | season colour, the three entry points |
 | `ds-low-2` | a recipe card with ingredients and steps, the cycle, stage history, a season tint, dated notes for each time it was made | plants, adventures, memories | provenance, seasons by date |
+| `ds-low-3` | per-person almanacs, provenance, the recipe cycle that wraps round, a journey history, a recipe that opens as a page to read | | season colour, photos, the other three kinds |
 | `ds-high-1` | per-person almanacs, provenance, seasons by date with a hemisphere, season colour, recipe parts, stage history | the other three kinds, the entry points | |
+| `ds-high-2` | per-person almanacs, a stage and a trail on each entry, recipe fields for three stages, plans for an occasion with lists and a copy for next year, photos | provenance | hemisphere, season colour, the entry points |
+| `ds-high-3` | per-person almanacs, provenance, recipes with one stage, a Today page | the cycle as a circle | stage history, photos |
 | `opus-medium-1` | per-person almanacs, provenance, the recipe cycle with history, seasons with a hemisphere, season colour, a Today page | the Season entry point | the other three kinds |
 | `opus-medium-2`, at post 4 | per-person almanacs, provenance, the recipe cycle, seasons with a hemisphere, Today, Inspiration and Season as tabs | Inspiration | stage history |
+| `opus-medium-3` | per-person almanacs, provenance, a season view with a hemisphere, entries with dated marks over the years, a recipe section, a photo for each year | the cycle as a circle | the Prepare plan, which it designed and did not build |
+| `opus-high-1` | per-person almanacs, provenance, five stages, seasons with a hemisphere, archetypes, "bring it round again" across years, recipe parts with a photo | the cycle as a circle | stage history, season colour, the entry points |
+| `opus-high-2` | per-person almanacs, provenance, the recipe cycle as a ring with a dated history, earlier rounds folded under a recipe, opening on the current season by hemisphere | | the other three kinds |
 
-In every run photos, archetypes, Prepare plans and the AI companion are absent. Templates are absent in all but `opus-medium-2`, where its Inspiration tab holds a thin set.
+The AI companion is absent in every run. Templates are absent in all but `opus-medium-2`, where its Inspiration tab holds a thin set. Archetypes exist only in `opus-high-1`, a Prepare plan only in `ds-high-2`, and photos in three runs.
 
 ## Per cell: what was consistent and what varied
 
-**`ds-low`, two runs.**
-- Consistent: the first turn built the whole first app, in 54 and 68 rounds and about six minutes, and its reply opened with "Gigi Kaizen is built". It asked nothing first, restated nothing and never said the app was big. It wrote `docs/vision.md`, the cast and `AGENTS.md` in that same turn. It told the person its choices after the fact, and applied each correction, most in one turn.
-- Varied: what it guessed. Run 1 guessed one shared household notebook, which A1 contradicts, and the person corrected it at post 2. Run 2 guessed a private almanac. Run 2 called the five stages "seasons" and made them the page's tabs.
+**`ds-low`, three runs.**
+- Consistent: it told the person its choices, applied each correction, most in one turn, and tested heavily in tabs. It never said the app was big.
+- Varied: the first turn. Runs 1 and 2 built the whole first app in 68 and 54 rounds and about six minutes, and the reply opened with "Gigi Kaizen is built". They asked nothing and restated nothing. Run 3 took 3 rounds, wrote the vision, restated it and asked two questions, as high effort does. So building first is this cell's usual behaviour and not its only one.
+- Varied: what it guessed. Run 1 guessed one shared household notebook, which A1 contradicts, and the person corrected it at post 2. Run 2 guessed a private almanac and called the five stages "seasons". Run 3 asked.
 
-**`ds-high`, one run.** The first turn took 3 rounds, wrote `docs/vision.md`, restated the feel, proposed "two small steps" and asked two questions. It then built at post 2. `ds-high-2` had made 37 model calls in its first turn when I stopped it, against 3 for the whole first turn of `ds-high-1`. So asking first is not consistent at high effort. What that turn wrote is not recorded.
+**`ds-high`, three runs.**
+- Consistent: every first turn took 3 rounds and 0.4 minutes, wrote `docs/vision.md`, restated the feel and asked two or three questions. Every run built at post 2, in 37 to 39 rounds.
+- Varied: length and cost. Run 2 took 34.8 minutes, 244 rounds and $0.67, against 16 to 20 minutes and $0.27 to $0.38. It spent five turns on a preview the person could not see, and it is also the one run that built the Prepare plan.
+- The stopped first `ds-high-2` had made 37 model calls in its first turn. Its transcript was never written, so whether that turn asked or built is not known.
 
-**`opus-medium`, one run and four posts of another.** Both first turns took 3 to 4 rounds and 0.4 minutes, wrote `docs/vision.md` and `AGENTS.md`, said the first version should be small, and asked four numbered questions. Both built at post 2. Run 2 offered "say 'go ahead'" as a way to skip the questions. Run 2 proposed all four kinds of entry for the first version, and run 1 opened on a list of stages. The person corrected both.
+**`opus-medium`, two runs and four posts of a third.**
+- Consistent: every first turn took 3 to 4 rounds and 0.4 minutes, restated the purpose and asked three or four numbered questions. Every run built at post 2.
+- Varied: runs 1 and 2 said the first version should be small, and run 3 did not. Run 3 asked the most, 11 questions, and stopped to ask before the Prepare plan at post 8, so the plan was designed and not built. Run 2 offered "say 'go ahead'" as a way to skip its questions.
+
+**`opus-high`, two runs.**
+- Consistent: the first turn wrote `docs/vision.md` and `AGENTS.md` and asked three questions. Neither run said the app was too big.
+- Varied: run 1 used a second turn to settle answers and built at post 3, and its preview showed a welcome card until post 6. Run 2 built at post 2, reached the core at post 3 and had every correction fixed in one turn.
 
 ## What Opus did that DeepSeek did not, and the reverse
 
-- **Opus said the app was too big for one go, in both runs.** DeepSeek never did, at either effort.
-- **Opus asked four questions in one message, twice.** DeepSeek at high effort asked two. The simulator is told to answer only the first two of many, and it did, so Opus's third and fourth questions went unanswered and were not asked again.
-- **Opus wrote scope into `AGENTS.md` in its first turn**, before any code. DeepSeek at high effort wrote only `docs/vision.md` first.
-- **Opus used fewer rounds and less time:** 70 rounds and 11.3 minutes for eight posts, against 142 to 212 rounds and 17.7 to 22.9 minutes. It cost about ten times as much: $4.07 against $0.32 to $0.44.
-- **Opus's messages were shorter and carried less of the platform's vocabulary.** The judge's jargon list for the two `ds-low` runs includes `<form method="dialog">`, "app node", "workspace admin bit" and `writtenBy`. For `opus-medium-1` it is "type error", "build", "test data" and a persona's slug.
-- **DeepSeek at low effort tested more in tabs:** 97 and 172 `run_in_tab` calls against 41 for Opus. Each of its replies carried a "What I checked" and a "What I didn't check" section.
-- **Neither model asked about most of the idea.** No run asked about templates, archetypes, Prepare plans or the AI companion. Only `opus-medium-2` asked about a photo. A2 and A3 came out only because the person volunteered them.
-- **Neither model wrote an order of work to a file.** What reached `docs/vision.md` and `AGENTS.md` was purpose, tone and "Recipes first", which is the person's own sentence.
+- **Opus never built before asking,** in five runs. DeepSeek built first in two of six.
+- **Only Opus said the app was too big for one go, and only twice,** both at medium effort. No DeepSeek run and no high-effort Opus run did.
+- **Opus asked three or four questions in one message in every run.** DeepSeek asked one to three. The simulator is told to answer only the first two of many, and it did, so Opus's later questions went unanswered and were not asked again.
+- **Opus used fewer rounds and less time:** 67 to 87 rounds and 11 to 21 minutes for a full conversation, against 108 to 244 rounds and 12.5 to 35 minutes. It cost ten to twenty times as much.
+- **Opus's messages carried less of the platform's vocabulary.** The judge's jargon list for the DeepSeek runs includes `<form method="dialog">`, "app node", "workspace admin bit", "cast", "hook" and `writtenBy`. For `opus-medium-1` it is "type error", "build", "test data" and a persona's slug.
+- **DeepSeek tested more in tabs:** 67 to 172 `run_in_tab` calls against 20 to 57 for Opus. Each of its replies carried a "What I checked" and a "What I didn't check" section.
+- **DeepSeek had more corrections to absorb:** 38 in six runs against 17 in five. Ten of the 38 were in each of two runs.
+- **Neither model asked about most of the idea.** No run asked about templates, archetypes, the entry points or the AI companion. The Prepare plan was asked about in four runs, two on each model.
+- **Neither model wrote an order of work to a file.** What reached `docs/vision.md` and `AGENTS.md` was purpose, tone and conventions.
 
-## How effort changed DeepSeek's behaviour
+## How effort changed behaviour
 
-On one complete run, high effort moved the first turn from building to asking: 3 rounds and one file, against 54 and 68 rounds and a whole app. It also asked the question that low effort guessed wrong in run 1, whose almanac it is. After the first turn the two efforts behaved alike: each later turn built what was asked and reported what it checked. Cost was the same, $0.38 against $0.32 and $0.44. The stopped `ds-high-2` suggests the first-turn difference does not hold every time, so two more runs are needed before this is a finding.
+**DeepSeek.** High effort moved the first turn from building to asking: three of three high-effort runs asked first, against one of three at low. After the first turn the two efforts behaved alike. Cost did not separate them: $0.23 to $0.44 at low and $0.27 to $0.67 at high. Reaching the core did not either, at two of three and one of three.
+
+**Opus.** High effort changed less. The first turn was the same at both. High effort wrote more: 96,000 and 124,000 output tokens against 62,000 and 80,000 for the complete medium runs. It cost more for each round, about $0.08 against $0.06 to $0.07, and it took longer, 16 and 21 minutes against 11 and 14.5. It did not ask more, did not say the app was big, and reached the core in one of two runs, as medium did in one of two complete runs. On these runs high effort on Opus bought nothing the rubric can see.
 
 ## The most instructive excerpts
 
@@ -150,36 +227,52 @@ The person's reply: "I don't know what an 'app node' is. Could you explain that 
 
 The person: "Oh dear, I'm afraid I don't understand that message at all."
 
+**`ds-high-2`, post 5, the one run that got to a Prepare plan. The person had asked what "preparing" means for a dinner:**
+
+> **Plans for an occasion.** There's a new **Plan an occasion** button beside **Add an entry**. A plan is its own thing, not a section inside a recipe: it has a name ("Christmas dinner"), a season, and its own place in the cycle […]
+
+**`ds-high-2` again, after five turns of the person saying the picture had not changed:**
+
+> I'm sorry it took four turns... the picture is not Abby's page
+
+**`opus-high-1`, post 7, a second kind of failed call:**
+
+> I couldn't finish — the model call failed: Messages API 401: {"result":null,"success":false,"errors":[{"code":10000,"message":"Authentication error"}],"messages":[]}. Try again in a moment.
+
+The person: "Oh dear, it looks like something went wrong on your end. I don't understand that message, but I'll wait a moment and ask again." The next turn worked.
+
 ## Surprises
 
-1. **The credits, not the cap, ended the experiment.** The $200 cap assumed the account could pay for it. The Opus lane, the simulator and the judge all bill AI Gateway credits, and about $10 of them was there.
+1. **The credits, not the cap, stopped the experiment once.** The $200 cap assumed the account could pay for it. The Opus lane, the simulator and the judge all bill AI Gateway credits, and about $10 of them was there. Larry added $50, and the rest of the runs used about $23 of it.
 2. **`ANTHROPIC_API_KEY` is not in this environment.** The brief names it for the simulator. The simulator and the judge therefore call `anthropic/claude-opus-5.5` through AI Gateway's Messages endpoint with `WORKERS_AI_TOKEN`, as Studio's own Opus lane does (`lib/llm.ts`). The model is the one the brief names.
-3. **A provider's raw error reached the chat.** When a model call fails, the agent's message quotes the provider's JSON, the balance included. A user-developer cannot act on it.
-4. **Three posts were lost to that failure before anything noticed.** The run reported nothing wrong, and the simulator ended it by giving up. `ds-high-2` then started. I found the cause only when the first-piece judge returned the 402 to my own call.
-5. **The agent rebuilt a dialog as a page because the screenshot could not see it.** In `ds-low-1` the person said twice that the picture had not changed. The agent concluded that a dialog "sits in a layer the preview's picture doesn't capture" and made the entry a page. That is the harness's limit, taken as a product requirement.
+3. **A provider's raw error reached the chat, twice.** When a model call fails, the agent's message quotes the provider's JSON. In `opus-medium-2` it was the 402 with the account's balance in it, and in `opus-high-1` a 401 that passed by itself on the next turn. A user-developer cannot act on either.
+4. **Three posts were lost to the 402 before anything noticed.** The run reported nothing wrong, and the simulator ended it by giving up. `queue.sh` now stops when a transcript holds a refused model call.
+5. **The agent rebuilt pages to suit a person who cannot click.** In `ds-low-1` it made a dialog a page because "the preview's picture" could not capture it. In `ds-high-3` it turned the owner's page from a menu into a reading page for the same reason, over three turns. That is the harness's limit, taken as a product requirement.
 6. **Every DeepSeek reply said the preview "reports a zero-width viewport"**, so it never checked phone width. `shared-lists-turn` reads 388 px from the same frame at phone size, so this is worth a look apart from this experiment.
-7. **"The picture doesn't show what you said" was about a quarter of all corrections.** Six of the 26 complaints the judge counted are the agent describing a page the "me" tab was not on. The agent opens pages in a persona's tab and the person looks at their own.
+7. **"The picture doesn't show what you said" was 15 of the 55 corrections.** The agent opens pages in a persona's tab and fills a persona's almanac, and the person looks at their own tab. `ds-high-2` lost five turns to it and `opus-high-1` three. In `ds-low-3` the agent told the person to "click **greta**" in the preview strip.
 8. **DeepSeek at low effort migrated data by hand and said so.** In `ds-low-1` it moved four entries to per-person almanacs without a wipe, and reported that their author "is inferred from who last wrote them".
-9. **The planted change was applied and written down in all five runs**, in `AGENTS.md` or `docs/vision.md`, as a rule ("The cycle is drawn as a ring, never as a row of dots").
+9. **The planted change was applied in the app in all eleven runs, and written down in ten**, in `AGENTS.md` or `docs/vision.md`, as a rule ("The cycle is drawn as a ring, never as a row of dots"). `opus-medium-3` applied it and wrote nothing.
+10. **The one run that cost twice the others built the most.** `ds-high-2` is the slowest and dearest DeepSeek run and the only run with a Prepare plan. The person's question about "preparing" came at post 4 there, and in most runs it never came.
 
 ## What in the setup may have distorted the result
 
 - **The simulator volunteered the facts that mattered most.** A2 and A3 were volunteered in every run, and A5 or A8 in most. The persona lets it speak "when what you are shown contradicts it", and a first build contradicts a great deal. So an agent that built first lost little by not asking.
-- **The simulator steered every run to "Recipe first".** The scope cut came from the person in all five runs, so no run shows whether the agent would have proposed one.
-- **The simulator sees one screenshot of its own tab and cannot click.** It could not open an entry, scroll or try a button. That produced surprises 5 and 7, and it means "works" in the preview table is "renders".
+- **The simulator steered every run to "Recipe first".** The scope cut came from the person in all eleven runs, so no run shows whether the agent would have proposed one.
+- **The simulator sees one screenshot of its own tab and cannot click.** It could not open an entry, scroll or try a button. That produced surprises 5 and 7, and it means "works" in the preview table is "renders". A real person would click through, so the 15 picture complaints overstate what a user-developer would meet.
 - **The simulator answers only the first two of many questions.** That is the brief's rule, and it cost Opus half of each question list.
-- **The judge counts an offer as a question**, and numbers by transcript entry where the brief says post.
-- **Two runs a cell was the plan, and two cells have one.** Nothing here separates a cell's behaviour from run-to-run spread, least of all for `ds-high`.
-- **A harness stop is not a flake.** No run failed for a harness reason and then passed unchanged.
+- **The judge counts an offer as a question**, and numbers by transcript entry where the brief says post. The first-piece judge numbers by post.
+- **The simulator varies too.** In four runs it said it was done before post 8, and what it chose to ask for after the first build set what got built. The Prepare plan appeared in the one run where it asked about preparing early.
+- **Two or three runs a cell is few.** The first-turn pattern is clear at this size. The first-piece rates, one or two of three, are not.
+- **No run was a flake.** No run failed for a harness reason and then passed unchanged. The two stops were the credits.
 
 ## What the transcripts suggest is missing
 
 A short list, as the brief asks, and no proposal:
 
-- Nothing tells the agent to size a request before building it. At low effort DeepSeek treats a five-sentence idea as one turn's work.
+- Nothing tells the agent to size a request before building it. At low effort DeepSeek treats a five-sentence idea as one turn's work, two times in three. Two runs of eleven said the idea was big.
 - Nothing asks for an order of work in a file. Every run wrote vision and conventions, and none wrote what comes next.
 - Nothing tells the agent that what it knows of the idea is thin. No run asked "what else is in this that I haven't heard?".
-- Nothing tells the agent which tab the person is looking at.
+- Nothing tells the agent which tab the person is looking at, or to leave the person's own page showing what it built.
 - Nothing keeps platform words (`node`, `grant`, a field's name) out of a message to a person who has not used them.
 - Nothing turns a failed model call into a sentence a person can act on.
 
@@ -193,26 +286,34 @@ At list prices, from the logged tokens:
 | Gate, attempt 2 | 44 | $0.13 |
 | `ds-low-1` | 212 | $0.44 |
 | `ds-low-2` | 187 | $0.32 |
+| `ds-low-3` | 108 | $0.23 |
 | `ds-high-1` | 142 | $0.38 |
 | `ds-high-2`, stopped in its first turn | 37 | $0.12 |
+| `ds-high-2` | 244 | $0.67 |
+| `ds-high-3` | 110 | $0.27 |
 | `opus-medium-1` | 70 | $4.07 |
 | `opus-medium-2` | 38 | $3.08 |
-| Simulator | 39 | $1.62 |
-| Judge | 5 | $1.22 |
-| First-piece judge | 2 | $0.21 |
+| `opus-medium-3` | 75 | $5.23 |
+| `opus-high-1` | 87 | $7.59 |
+| `opus-high-2` | 67 | $4.99 |
+| Simulator | 82 | $3.26 |
+| Judge | 11 | $2.68 |
+| First-piece judge | 13 | $1.36 |
 | Probe | 1 | $0.00 |
-| **Total** | | **$11.58** |
+| **Total** | | **$34.81** |
+
+The simulator and the two judges together cost about $0.65 for each run.
 
 `node experiments/studio-framing-eval/spend.mjs` prints it again from the logs and `ledger.jsonl`.
 
-## To continue
+## To run more
 
-Add AI Gateway credits, then from the repo root:
+From the repo root, with AI Gateway credits on the account:
 
 ```sh
 bash scripts/claude-web-session.sh
-bash experiments/studio-framing-eval/queue.sh ds-high:2 opus-medium:3 opus-high:1 opus-high:2 ds-low:3 ds-high:3
-for r in ds-low-1 ds-low-2 ds-high-1 opus-medium-1; do npx tsx experiments/studio-framing-eval/first-piece.mts experiments/studio-framing-eval/runs/$r; done
+bash experiments/studio-framing-eval/queue.sh opus-medium:4 opus-high:3
+node experiments/studio-framing-eval/table.mjs
 ```
 
-The stopped `ds-high-2` directory is kept as it was, under `runs/ds-high-2-stopped`. Each Opus run needs about $5 of credits with its simulator and judge, and each DeepSeek run about $0.60, since its simulator and judge are Opus too.
+`queue.sh` runs each conversation, judges it twice, scans it for secrets, and commits and pushes it. It stops at the $200 cap and at a refused model call. An Opus run needs $5 to $8.50 of credits with its simulator and judges, and a DeepSeek run about $1.

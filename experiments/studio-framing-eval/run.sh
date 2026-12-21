@@ -37,5 +37,6 @@ echo "$CODE" > "$DIR/drive.exit"
 echo "▸ $RUN drive exit $CODE at $(date -u +%FT%TZ)"
 if [ -f "$DIR/turns.json" ] && [ "$(node -e "console.log(JSON.parse(require('fs').readFileSync('$DIR/turns.json','utf8')).length)")" != "0" ]; then
   npx tsx "$HERE/judge.mts" "$DIR" 2>&1 | tail -3
+  npx tsx "$HERE/first-piece.mts" "$DIR" 2>&1 | tail -1
 fi
 node "$HERE/spend.mjs" | tail -1

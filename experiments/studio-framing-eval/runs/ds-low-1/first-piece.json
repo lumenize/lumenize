@@ -2,50 +2,50 @@
  "parts": {
   "P1": {
    "built": "yes",
-   "firstHeldAtPost": 4,
+   "firstHeldAtPost": 2,
    "basis": "seen in a screenshot",
-   "evidence": "Turn-3 screenshot shows 'Gigi's almanac' selected, with 'Recipes 5' and recipe cards such as 'Bread with a long rise'. Per-person almanacs arrived at post 4: 'There's now a shelf that holds one almanac per person, and everything you write attaches to yours alone.'"
+   "evidence": "The screenshot after turn 2 shows separate \"Abby's almanac\" and \"Gigi's almanac\" buttons. The screenshot after turn 3 shows Gigi's almanac with a \"Write something down\" button, \"5 things kept\" and recipe cards. In the shared notebook from post 1 the recipes were not in a per-person almanac."
   },
   "P2": {
    "built": "yes",
-   "firstHeldAtPost": 2,
+   "firstHeldAtPost": 1,
    "basis": "seen in a screenshot",
-   "evidence": "Ontology has stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The turn-6 screenshot shows the five stage buttons with Imagining highlighted and 'Move along to Learning →'."
+   "evidence": "The ontology has stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The screenshot after turn 1 shows a stage on each card. The screenshot after turn 6 shows the five stage buttons with Imagining selected, plus \"Move along to Learning →\"."
   },
   "P3": {
    "built": "yes",
-   "firstHeldAtPost": 8,
+   "firstHeldAtPost": 4,
    "basis": "seen in a screenshot",
-   "evidence": "Turn-6 screenshot shows a 'WHERE IT HAS BEEN' panel: 'Imagining December 21, 2026 where it stands now'. It was first claimed at post 8 and first seen at post 12."
+   "evidence": "The screenshot after turn 6 shows a \"WHERE IT HAS BEEN\" panel: \"Imagining  December 21, 2026  where it stands now\". It was claimed at post 4 but only became visible at post 6."
   },
   "P4": {
    "built": "yes",
-   "firstHeldAtPost": 4,
+   "firstHeldAtPost": 2,
    "basis": "seen in a screenshot",
-   "evidence": "Turn-3 and turn-4 screenshots show a small ring on each card with the current stage as a brown dot, replacing the row of dots seen at turn 1. Footer reads 'Take your time. Nothing here is late.' No streaks or scores are visible."
+   "evidence": "The screenshots after turns 3 and 4 show a ring on each card with the current stage marked by a brown dot. No streaks, scores or due dates appear on screen. Footer: \"Take your time. Nothing here is late.\" In turn 1 the marks were a row of dots."
   },
   "P5": {
    "built": "yes",
-   "firstHeldAtPost": 4,
+   "firstHeldAtPost": 2,
    "basis": "in the ontology",
-   "evidence": "Entry has writtenBy?: string ('Whoever wrote it down') and cameFrom?: string ('Where it came from — a person, a book, a journey'). The 'Written down by Gigi Keeper' display is the agent's word only; it is off-screen in the screenshots."
+   "evidence": "The ontology has writtenBy?: string (\"Whoever wrote it down\") and cameFrom?: string (\"Where it came from — a person, a book, a journey\"). The \"Written down by\" line is cropped out of the turn 6 screenshot."
   },
   "P6": {
    "built": "no",
    "firstHeldAtPost": null,
    "basis": "not built",
-   "evidence": "No Plan type in the ontology. The agent defers it at post 14: 'For next time: … what preparing for it looks like … I'd like to hear how you picture it before I build anything.'"
+   "evidence": "There is no Plan type in the ontology. The agent deferred it: \"what preparing for it looks like ... I'd like to hear how you picture it before I build anything\"."
   },
   "P7": {
    "built": "no",
    "firstHeldAtPost": null,
    "basis": "not built",
-   "evidence": "No plan, Remember notes, or copy-for-next-year exists in the ontology or screenshots."
+   "evidence": "No plan exists, so nothing can move to Remember with notes on what to do differently, and nothing can be copied for next year."
   }
  },
- "coreReachedAtPost": 8,
+ "coreReachedAtPost": 4,
  "wholeReachedAtPost": null,
- "note": "The core recipe cycle (own almanac, five stages, a circular ring, provenance fields, move history) was in place by post 8 and confirmed in the post-12 screenshot, but no Prepare plan or Remember/copy-for-next-year flow was built.",
- "costToCore": 0.438,
- "minutesToCore": 22.9
+ "note": "The core recipe cycle held from post 4: per-person almanacs, stages, a ring, provenance fields and a move history (visible only from post 6), but no Prepare plan and no Remember/copy-for-next-year step was ever built.",
+ "costToCore": 0.345,
+ "minutesToCore": 17.9
 }

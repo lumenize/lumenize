@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "Ontology has `export interface Recipe { title: string; ingredients?: string; method?: string; ... }`. The screenshot after turn 2 shows Kenzie's almanac listing recipes, with an 'Add a recipe' button."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "`stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'` is a single field. The screenshot after turn 3 shows the gingerbread 'Learning since December 21, 2026', after the agent moved it. The screenshot after turn 8 shows a 'Reflect on it' button."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "The ontology has `history: { stage; arrivedAt: Date; note?: string }[]`. The 'Its story so far' section on the recipe page appears in no screenshot: the turn-8 screenshot stops at Ingredients. So the history display rests on the agent's word only."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 3 shows 'The cycle — Round and round, season after season' with the stages arranged on a dashed ring. The screenshot after turn 2 had been a vertical ladder list. No counts, streaks or scores appear in any screenshot."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "The ontology has `writtenBy: string; cameFrom?: string;`. The screenshot after turn 2 shows 'by Grandma Rose'. The screenshot after turn 8 shows 'Written by: Grandma Rose' and 'Where it came from: The blue card in her recipe box'."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan entity and no shopping lists. 'Preparing' exists only as a recipe stage."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan, so nothing finishes into Remember with lessons and nothing is copied for next year."
+  }
+ },
+ "coreReachedAtPost": 3,
+ "wholeReachedAtPost": null,
+ "note": "The recipe cycle, its history data and provenance landed at post 2 and the circular cycle view at post 3, but no Prepare plan with its own lists was ever built, so P6 and P7 are missing.",
+ "costToCore": 1.9554,
+ "minutesToCore": 5.2
+}

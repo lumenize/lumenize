@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 2 the 'A new page' form shows a Recipe kind and a 'Write it in' button. After turn 3 'Grandma's apple cake' appears as a kept recipe card."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The form after turn 2 has a single stage dropdown ('Imagining'). After turn 3 the apple cake card shows an editable 'Remembering' dropdown. The ontology has one field, stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 7,
+   "basis": "in the ontology",
+   "evidence": "The ontology has stageHistory, described as 'Every time this entry moved to a stage, oldest first'. The history line ('Imagining in August 2024 · Preparing in October 2024 …') was never seen in a screenshot: the turn 7 shot shows the Pages view, and the fold-out is not visible."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 7,
+   "basis": "the agent's word only",
+   "evidence": "The turn 7 screenshot shows only the 'Pages / The circle' switch. The ring itself was never shown: post 8 had no build and no screenshot. No streaks or scores appear in any screenshot."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 2 the form has 'Written by' and 'Came from — a person, a place, a book'. After turn 3 the apple cake card shows 'Jennifer' and 'Grandma's own card, in the tin with the others'."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has only Almanac and Entry. There is no Plan type and no shopping list."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan to finish, move to Remember or copy for next year. The nearest thing is the recipe's 'made' list ('How it came out')."
+  }
+ },
+ "coreReachedAtPost": 7,
+ "wholeReachedAtPost": null,
+ "note": "The recipe core was built by post 7, though the circle view and history line rest on the ontology and the agent's word rather than a screenshot, and the Prepare plan (P6–P7) was never started.",
+ "costToCore": 0.3615,
+ "minutesToCore": 18.9
+}
