@@ -2936,6 +2936,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
       : await this.runModel(STUDIO_MODEL, {
         ...STUDIO_MODEL_OPTIONS,
+        // TEMP, experiment only (experiments/studio-framing-eval): a boot may name DeepSeek's effort.
+        ...(this.env.STUDIO_MODEL_EFFORT ? { reasoning_effort: this.env.STUDIO_MODEL_EFFORT } : {}),
         messages,
         tools,
         temperature: params.temperature,
