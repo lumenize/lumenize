@@ -1,0 +1,404 @@
+🧠 Reasoning
+
+Let me read the relevant files: RecipeDetail.vue, RecipeCard.vue, NewRecipe.vue, almanac.ts, AGENTS.md, docs/vision.md, and the ontology types (given). Also the coding-your-ui doc maybe.
+
+The user asks for two things: (1) recipe detail reads as a page, edit behind an "Edit" button; (2) separate "comes from" (Grandma) and "written down by" (Greta).
+
+The ontology already has `cameFrom` and `writtenBy`. So maybe the issue is that `cameFrom` holds "Grandma's kitchen, Vienna" and writtenBy holds Greta. The user wants both clearly: who it comes from (Grandma) and who wrote it down (Greta). Hmm — the current `cameFrom` is a free text field ("Grandma's kitchen, Vienna"). Perhaps we should add a field `comesFrom` (person) separate from `cameFrom` (place)? That's an ontology change. Let's think: the user says "I think we may need both: who the recipe really comes from (Grandma) and who wrote it down (Greta)."
+
+Currently cameFrom = "Grandma's kitchen, Vienna" — a place/story. writtenBy = "Greta Gardener". So the detail page shows "Written by: Greta Gardener" and "Where it came from: Grandma's kitchen, Vienna". The user reads "Written by Greta Gardener" and thinks it's wrong for Grandma's recipe. They want a distinct field for the person it comes from.
+
+So: add `fromWhom` (title "Who it comes from") to the ontology? Or rename cameFrom? Adding a field is an ontology change (new version). Let's add `fromWhom?: string` — "Who it comes from" — while keeping cameFrom as "Where it came from" (place/story). Hmm, but two similar fields might be confusing. Alternative: keep cameFrom as the story/place, and add `fromWhom`. I think that's right and matches the user's request: both.
+
+Let me read the files first.
+
+Also need to check the define-ontology skill since we're changing the ontology. Let me read files in one round.
+
+— — —
+
+Two changes:
+
+1. RecipeDetail should open as a read view (soft page) with an "Edit" toggle revealing the form fields.
+2. Add a field for who the recipe comes from — `cameFrom` already exists as "Where it came from" (text like "Grandma's kitchen, Vienna"). The user wants "who the recipe really comes from (Grandma)" and "who wrote it down (Greta)". So add a new field, e.g. `fromWhom?: string` — "From whom"? Let's name it in plain words. Ontology field: `cameFromWhom?: string`? Better: `from?: string`? Let's use `fromWhom` with `@title From whom` and description "The person the recipe really comes from — Grandma, an aunt, a friend." Keep `cameFrom` as "Where it came from" (place/book). Hmm, but `cameFrom` currently holds "Grandma's kitchen, Vienna" which is a place. Good.
+
+So add `fromWhom?: string`.
+
+Also update the existing sample data? The three Greta recipes have `cameFrom: "Grandma's kitchen, Vienna"` and `writtenBy: "Greta Gardener"`. I should set `fromWhom: 'Grandma'` on the apple cake at least. Let's do that via run_in_tab in greta's tab.
+
+Also NewRecipe form should ask "Who it comes from" maybe. Yes — add a field there.
+
+Also RecipeCard could show "From Grandma" — currently shows `From {{ recipe.cameFrom }}`. Let's show fromWhom if present: "From Grandma" and cameFrom as "Grandma's kitchen, Vienna". Let's do: `From {{ recipe.fromWhom ?? recipe.cameFrom }}`? Better to show both lines maybe. Keep simple: if fromWhom → "From Grandma"; and cameFrom → "Grandma's kitchen, Vienna" as a second line? That may be redundant. I'll show `From Grandma` when fromWhom, else `From <cameFrom>`.
+
+Let me now write the ontology change. Adding a field is a new ontology version — additive, existing data fine.
+
+Let me check the read view design. Read view: title as heading, season/stage badges, journey, notes in serif with whitespace-pre-line, cameFrom/fromWhom/writtenBy as soft lines. Edit button toggles `editing` ref (not URL — it's what they're doing, not looking at; a draft/edit state stays out of URL). Good.
+
+"Move along to…" stays in read view (it's the main action).
+
+Let me write RecipeDetail.vue fully.
+
+Also need to check `store.resources.Recipe[id].value.notes` etc. Fine.
+
+Now write files.
+
+Ontology types.d.ts: add fromWhom.
+
+Let me write.
+
+— — —
+
+Now rewrite RecipeDetail.vue: read view by default, "Edit" toggles the form. Also show "From Grandma" and "Written down by Greta".
+
+Design: reading view — title (font-display, large), season/stage badges, journey as soft list, notes as prose (whitespace-pre-line), cameFrom and fromWhom and writtenBy as soft lines. Edit button (if not readOnly) toggles editing state — local ref, not URL (what they're doing stays out of URL).
+
+Also "Move along to…" button should stay visible in reading view (it's an action, not a form). Keep it.
+
+Let me write the file.
+
+Also NewRecipe should ask "From whom" too? The user asked for both fields. Add a "From whom" field to NewRecipe. Good.
+
+Let me write RecipeDetail.
+
+— — —
+
+Now NewRecipe: add "From whom" field. And RecipeCard: show "From Grandma" maybe. Also existing data: Grandma's apple cake has cameFrom "Grandma's kitchen, Vienna" and writtenBy "Greta Gardener". Should set fromWhom = "Grandma" on that recipe via run_in_tab? That's data in greta's tab. Let me add the field to NewRecipe and card, then build, then set fromWhom on the sample recipes.
+
+Also need the "From whom" in the new recipe form.
+
+— — —
+
+Now update sample data: Grandma's apple cake should have fromWhom: 'Grandma'. Let me check greta's recipes via run_in_tab after build. First build.
+
+Also AGENTS.md convention update.
+
+— — —
+
+Now I should add `fromWhom` to the sample data: Grandma's apple cake should have fromWhom "Grandma". Let me check the data in greta's tab and the me tab. Let me run in tab to see the recipes and update them.
+
+Let me read define-the-cast skill? The lesson says the cast building calls. But I just need to patch one field. Let me run in greta tab.
+
+— — —
+
+The "me" tab is still standing in Greta's almanac (URL has ?almanac=). I should write fromWhom into Grandma's apple cake — as Greta (it's her recipe). Use transaction with spread.
+
+Also should I write "Grandma" into the recipe? Yes, that's the point. Let me do it in greta's tab.
+
+Also, the "me" tab is showing Greta's almanac — that's from previous turn intentionally. But the user says "I can see it" — fine. Should I reset the preview to their own almanac? They didn't ask. Hmm, previous turn I set it to Greta's. Now they'd probably like to see the new reading page. Let's keep Greta's with the cake open so they can see the new read-first layout. Actually the "me" tab URL — let me check what it is.
+
+— — —
+
+Need the update op shape. Let me read api-reference for update op.
+
+— — —
+
+The transaction op for a full-value write is 'update' with value. Let me set fromWhom on Grandma's apple cake in greta's tab, and also on my own two recipes maybe (Sunday morning pancakes — from whom? Maybe leave). Actually the me tab shows greta's recipes because the preview URL is ?almanac=<greta>. Hmm, the me tab's store holds all recipes it's subscribed to.
+
+Let me update Grandma's apple cake with fromWhom: 'Grandma'.
+
+Also, "writtenBy" for Grandma's apple cake is "Greta Gardener" — that's right: Greta wrote it down, Grandma is who it comes from. Good.
+
+Let me do the update via transaction with op 'update' and spread value.
+
+Also I should verify the detail page renders read-only view. Let me check the me tab shows the recipe open — the URL has recipe=a0459047. Let's update and then read the innerText.
+
+— — —
+
+Now also set fromWhom for the other two? Elderflower cordial came from a neighbour — fromWhom: "A neighbour on the allotment" is already cameFrom. Maybe leave. Let's set the cordial's fromWhom to "A neighbour" and sourdough none. Actually keep it simple: only the cake gets Grandma, which is the case they mentioned. Maybe add fromWhom to cordial: "A neighbour". Fine, do it.
+
+Then check the me tab shows the recipe page (not editing) — the preview is on me tab with recipe open. Let's verify text.
+
+— — —
+
+The page now reads softly. Note the card for Elderflower shows "From A neighbour on the allotment" and then the cameFrom line duplicates it. Let me fix the card: show fromWhom as "From X" and cameFrom only when it differs. Actually simpler: keep cameFrom line only when cameFrom differs from fromWhom.
+
+Also the sourdough card has no fromWhom — fine.
+
+Let me adjust RecipeCard.
+
+— — —
+
+Also the "Elderflower cordial" fromWhom duplicates cameFrom — maybe set fromWhom to "A neighbour" instead. Let's fix that data: fromWhom 'A neighbour'. Also sourdough cameFrom 'A book I keep meaning to open' — fromWhom could be 'A book'. Let me adjust elderflower to 'A neighbour'.
+
+Also check the Edit button works — can't click in tab? We can simulate by clicking DOM. Let's try clicking Edit and read text.
+
+— — —
+
+Everything works. Build again to land the card tweak.
+
+Also check my own tab's recipes — should I add fromWhom to "Sunday morning pancakes"? Not needed. Build.
+
+— — —
+
+Everything looks good. Also should I add a "From whom" to my own recipes? Not necessary. Maybe add fromWhom to the two recipes in "me" almanac? They're mine, so no from-whom needed.
+
+Done. Call mark_complete.
+
+— — —
+
+📄 A recipe now opens as a page you read, not a form — and every recipe remembers both who it came from and who wrote it down.
+
+**Reading first.** Open Grandma's apple cake and you see the title, the season and stage as small badges, her notes as plain prose, "Its journey so far" in its soft panel, and then a quiet list underneath: *From Grandma · Where it came from Grandma's kitchen, Vienna · Written down by Greta Gardener*. The **Move along to Reflecting** button is still right there, and beside it a small **Edit**. Only when you press Edit do the boxes come out, headed "Changing this one", with **Done** to tuck them away again. Letting a recipe go lives in there too, so it's never one stray click away while you're just reading.
+
+**Both names, as you suggested.** I added a **From whom** field, separate from **Where it came from** and from **Written down by**. So Grandma's apple cake now reads *From Grandma*, *Grandma's kitchen, Vienna*, *Written down by Greta Gardener* — the person it truly comes from, the place, and the hand that wrote it. That's exactly what passing an almanac down will need. You can fill it in when you begin a recipe or later under Edit. I wrote it into the two Greta recipes that had a person behind them (Grandma; and "A neighbour" for the elderflower cordial, whose place stays "A neighbour on the allotment").
+
+**What I checked.** I read your tab as a real page: the recipe opens as a page, Edit swaps in the boxes, Done swaps back, and the values are all still there afterwards. I also confirmed the new field saves and shows on the shelf cards (a card shows "From Grandma" and only repeats the place when it says something different). The build is clean — no type findings, no refusals.
+
+**One thing to know.** The recipes you already had won't have a "From whom" until you add one — press Edit on one and it's the fourth box down. And the two recipes in your own almanac are still there, untouched.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /** @title Written by */
+  writtenBy?: string;
+
+  /**
+   * @title From whom
+   * @description The person the recipe really comes from — Grandma, an aunt, a friend.
+   */
+  fromWhom?: string;
+
+  /** @title Where it came from */
+  cameFrom?: string;
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { client, store } from '../nebula';
+import { SEASONS, SEASON_LABEL, STAGES, STAGE_LABEL, STAGE_PAST, nextStage } from '../almanac';
+import type { Season, Stage } from '../ontology';
+import Pencil from '~icons/lucide/pencil';
+
+const props = defineProps<{ id: string; readOnly?: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+
+const recipe = computed(() => store.resources.Recipe[props.id]?.value);
+const confirming = ref(false);
+/** Whether the boxes are out. What a person is doing stays out of the URL, so this
+ *  is local: a recipe opens as a page to read, and Edit brings the boxes out. */
+const editing = ref(false);
+
+const journey = computed(() => {
+  const steps = recipe.value?.journey ?? [];
+  return steps.map((step: { stage: string; season: string }) => ({
+    text: `${STAGE_PAST[step.stage as Stage]} in ${SEASON_LABEL[step.season as Season].toLowerCase()}`,
+  }));
+});
+
+/** Move the recipe to a stage, remembering the season it moved in. */
+function setStage(stage: Stage) {
+  if (props.readOnly) return;
+  const snap = store.resources.Recipe[props.id];
+  if (!snap?.value) return;
+  snap.value.stage = stage;
+  snap.value.journey = [...(snap.value.journey ?? []), { stage, season: snap.value.season }];
+}
+
+function onStageChange(event: Event) {
+  const value = (event.target as HTMLSelectElement).value as Stage;
+  if (STAGES.includes(value)) setStage(value);
+}
+
+function moveAlong() {
+  const current = recipe.value?.stage as Stage | undefined;
+  if (current) setStage(nextStage(current));
+}
+
+async function letGo() {
+  if (props.readOnly) return;
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Recipe' } });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'That one could not be let go just now. Try again?', color: 'warning' });
+  }
+}
+</script>
+
+<template>
+  <div class="modal-box max-w-xl">
+    <div v-if="store.resources.Recipe[id]?.readError" role="alert" class="alert alert-warning">
+      {{ store.resources.Recipe[id].readError.message }}
+    </div>
+    <div v-else-if="!recipe" class="skeleton h-40 w-full"></div>
+
+    <template v-else>
+      <!-- The page: read it first, softly. -->
+      <template v-if="!editing">
+        <div class="mb-4 flex items-start gap-2">
+          <h3 class="min-w-0 flex-1 break-words font-display text-2xl font-semibold sm:text-3xl">
+            {{ recipe.title }}
+          </h3>
+          <button type="button" class="btn btn-ghost btn-sm" @click="emit('close')">Close</button>
+        </div>
+
+        <div class="flex flex-col gap-5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="badge badge-secondary badge-sm">{{ SEASON_LABEL[recipe.season] }}</span>
+            <span class="badge badge-outline badge-sm">{{ STAGE_LABEL[recipe.stage] }}</span>
+          </div>
+
+          <p v-if="readOnly" class="rounded-box bg-base-200 p-3 text-sm text-base-content/70">
+            This is someone else's almanac, so you are reading it, not changing it.
+          </p>
+
+          <p v-if="recipe.notes" class="whitespace-pre-line text-base leading-relaxed text-base-content/90">
+            {{ recipe.notes }}
+          </p>
+          <p v-else class="text-base-content/50 italic">Nothing written down here yet.</p>
+
+          <div v-if="journey.length" class="rounded-box bg-base-200/70 p-4">
+            <p class="mb-1 text-sm text-base-content/70">Its journey so far</p>
+            <ol class="flex flex-col gap-1">
+              <li v-for="(step, i) in journey" :key="i" class="text-sm">{{ step.text }}</li>
+            </ol>
+          </div>
+
+          <dl class="flex flex-col gap-2 text-sm">
+            <div v-if="recipe.fromWhom" class="flex gap-2">
+              <dt class="text-base-content/60">From</dt>
+              <dd class="min-w-0 break-words">{{ recipe.fromWhom }}</dd>
+            </div>
+            <div v-if="recipe.cameFrom" class="flex gap-2">
+              <dt class="text-base-content/60">Where it came from</dt>
+              <dd class="min-w-0 break-words">{{ recipe.cameFrom }}</dd>
+            </div>
+            <div v-if="recipe.writtenBy" class="flex gap-2">
+              <dt class="text-base-content/60">Written down by</dt>
+              <dd class="min-w-0 break-words">{{ recipe.writtenBy }}</dd>
+            </div>
+          </dl>
+
+          <div v-if="!readOnly" class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn btn-primary" @click="moveAlong">
+              {{ recipe.stage === 'reflecting' ? 'Begin imagining it again' : `Move along to ${STAGE_LABEL[nextStage(recipe.stage)]}` }}
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="editing = true">
+              <Pencil class="size-4" />
+              Edit
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <!-- The boxes, only when someone actually wants to change something. -->
+      <template v-else>
+        <div class="mb-4 flex items-start gap-2">
+          <h3 class="min-w-0 flex-1 break-words font-display text-2xl font-semibold">Changing this one</h3>
+          <button type="button" class="btn btn-ghost btn-sm" @click="editing = false">Done</button>
+        </div>
+
+        <div class="flex flex-col gap-4">
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Title</span>
+            <input v-model="store.resources.Recipe[id].value.title" class="input w-full" />
+          </label>
+
+          <div class="flex flex-col gap-4 sm:flex-row">
+            <label class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-sm text-base-content/70">Season</span>
+              <select v-model="store.resources.Recipe[id].value.season" class="select w-full">
+                <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+              </select>
+            </label>
+            <label class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-sm text-base-content/70">Stage</span>
+              <select :value="recipe.stage" class="select w-full" @change="onStageChange">
+                <option v-for="s in STAGES" :key="s" :value="s">{{ STAGE_LABEL[s] }}</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">From whom</span>
+            <input
+              v-model="store.resources.Recipe[id].value.fromWhom"
+              class="input w-full"
+              placeholder="Grandma, an aunt, a friend…"
+            />
+          </label>
+
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Where it came from</span>
+            <input
+              v-model="store.resources.Recipe[id].value.cameFrom"
+              class="input w-full"
+              placeholder="Grandma's kitchen, a friend, a book…"
+            />
+          </label>
+
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Written down by</span>
+            <input
+              v-model="store.resources.Recipe[id].value.writtenBy"
+              class="input w-full"
+              placeholder="Who wrote this one down"
+            />
+          </label>
+
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Notes</span>
+            <textarea
+              v-model="store.resources.Recipe[id].value.notes"
+              class="textarea min-h-28 w-full"
+              placeholder="Anything worth remembering."
+            ></textarea>
+          </label>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button v-if="!confirming" type="button" class="btn btn-ghost btn-sm" @click="confirming = true">
+              Let this one go
+            </button>
+            <template v-else>
+              <span class="text-sm text-base-content/70">Let this one go?</span>
+              <button type="button" class="btn btn-error btn-sm" @click="letGo">Yes, let it go</button>
+              <button type="button" class="btn btn-ghost btn-sm" @click="confirming = false">Keep it</button>
+            </template>
+          </div>
+        </div>
+      </template>
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewRecipe.vue (edit)
+```
+      <label class="flex flex-col gap-1">
+        <span class="text-sm text-base-content/70">From whom</span>
+        <input v-model="fromWhom" class="input w-full" placeholder="Grandma, an aunt, a friend…" />
+      </label>
+
+      <label class="flex flex-col gap-1">
+        <span class="text-sm text-base-content/70">Where it came from</span>
+```
+
+— — —
+
+📝 src/components/RecipeCard.vue (edit)
+```
+      <p v-if="recipe.fromWhom" class="text-sm text-base-content/70">From {{ recipe.fromWhom }}</p>
+      <p v-if="recipe.cameFrom && recipe.cameFrom !== recipe.fromWhom" class="text-sm text-base-content/60">
+        {{ recipe.cameFrom }}
+      </p>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- Every entry remembers `writtenBy` and `cameFrom` — the almanac is meant to be passed down one day. `fromWhom` is the person the recipe really comes from (Grandma), `writtenBy` is who wrote it down (Greta); both are kept, because passing an almanac on needs both.
+- A recipe opens as a page to read — title, notes, journey, provenance laid out softly. The input boxes are tucked behind an "Edit" button, and `editing` is local state (what someone is doing, not what they are looking at), so it stays out of the URL.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/components/RecipeDetail.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)

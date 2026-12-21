@@ -1,0 +1,690 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/wire-a-view/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/wire-a-view/SKILL.md\",\"bytes\":5203,\"oid\":\"a46ee7556b3c5e98cd41afb14fac470a5c49fbe7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":1338,\"oid\":\"9f31eb37c40cc26d069788c701db319e9d710e67\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":132740,\"oid\":\"2bfd443ff405a86f007e50623c163560b1082fd2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":30,\"oid\":\"a2dddad7107a4d241dee5c6ddd2e2b44590c57fd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1424,\"oid\":\"c546ebb75d54bc38bc1fe531b3e7fb81fd8ffdbf\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1116,\"oid\":\"ece0a67dc94ba80378f04041b7877c7f626e5df1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":542,\"oid\":\"e16233140a532ab62fc51fe017028015a81305ba\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":380,\"oid\":\"2422ac069e4f5a4aa53890fbd671611a38450e36\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "index.html"
+  },
+  "result": "{\"path\":\"index.html\",\"bytes\":489,\"oid\":\"e6183038a9c3c60e1f34eaded2220ef984582770\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/access-control.md"
+  },
+  "result": "{\"path\":\".platform/docs/access-control.md\",\"bytes\":22609,\"oid\":\"c619d20f0a41be43dfcca7ce79ac8764f6f766ee\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 1204
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"472e31992cd2b7e87d35daa21aee7b449685c62d\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/index.ts",
+   "chars": 644
+  },
+  "result": "{\"written\":\"src/ontology/index.ts\",\"oid\":\"53a36c9852869d1a392de52f4eeadf7ea8c64ef8\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 1430
+  },
+  "result": "{\"written\":\"src/almanac.ts\",\"oid\":\"3a8a93a4395c6256d220c63a9755caf566337930\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 2006
+  },
+  "result": "{\"written\":\"src/style.css\",\"oid\":\"1acb180eba836669543dabc79e5ec9985a103faf\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "index.html",
+   "chars": 870
+  },
+  "result": "{\"written\":\"index.html\",\"oid\":\"04afe3e478249fe16933a2e1a4fa9e59d3f6b2ad\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/nebula.ts"
+  },
+  "result": "{\"path\":\"src/nebula.ts\",\"bytes\":2457,\"oid\":\"45bc957dd03904395208f3fda76f5e17dc57dc50\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/main.ts"
+  },
+  "result": "{\"path\":\"src/main.ts\",\"bytes\":443,\"oid\":\"03b1af7fc072daff0ea8e3db4c025399090fa35c\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue",
+   "chars": 1608
+  },
+  "result": "{\"written\":\"src/components/RecipeCard.vue\",\"oid\":\"c9e4e2bf10462aa932b2493dc97c2b816ea6853a\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 5591
+  },
+  "result": "{\"written\":\"src/components/RecipeDetail.vue\",\"oid\":\"2e49896da7fe9404fc19cc24bb54d38c3a808b45\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/NewRecipe.vue",
+   "chars": 3734
+  },
+  "result": "{\"written\":\"src/components/NewRecipe.vue\",\"oid\":\"ca52e35d5ea47163b8618c6f6d1cc1dd803f6ca3\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 8664
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"e50b732503a4a6c06761551302bcae5833d709c8\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"6c852a839a845988aa36d4deaca703d002dd6562e8765a667d056e24878c9953\",\"files\":[\"assets/index-CFWv9MuW.css\",\"assets/index-tpX1v0M8.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"0d73c8628fd83d530f4cd14d3ddec236596ecc2e\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 1148
+  },
+  "result": "{\"written\":\"docs/personas.md\",\"oid\":\"e0883fc6b8a52402dfb130e2a4e364a2f80a0c59\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 1832
+  },
+  "result": "{\"written\":\"docs/permissions.md\",\"oid\":\"f9a7cbac54d5f46d86b6f4e66d7958eeadee2a27\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 2031
+  },
+  "result": "{\"written\":\"docs/vision.md\",\"oid\":\"5763d1c03287034219cb71356d849993e21e4d6b\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const ALMANACS = 'a1b2c3d4-0000-4000-8000-00000000a001';\nconst gretas = crypto.randomUUID();\nawait client.orgTree.ensureNode(gretas, ALMANACS, 'almanac-greta', \"Greta's almanac\");\nconst invited = await client.resources.invite([\n  { email: await client.personaAddress('greta'), grants: [{ nodeId: gretas, permission: 'admin' }] },\n]);\nconst admin = await client.invite(client.claims.aud, [{ email: await client.personaAddress('abby'), scopeAdmin: true }]);\nreturn { gretas, invited, admin };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"gretas\":\"c351171e-9487-430f-91da-9255e531d600\",\"invited\":{\"accepted\":1,\"errors\":[]},\"admin\":{\"results\":[{\"email\":\"abby--dev.gigi-kaizen.test-1221-gigiw1b13s@lumenize-test.dev\",\"sub\":\"4279538a-a211-4da9-92e3-b1686ac0de07\",\"outcome\":\"invited\"}],\"errors\":[]}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await client.patchMyProfile({ name: 'Abby Admin' }); return client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"4279538a-a211-4da9-92e3-b1686ac0de07\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "await client.patchMyProfile({ name: 'Greta Gardener' }); return client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"99a85b2d-ae65-47d9-9d62-5f279dab8974\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const ALMANACS = 'a1b2c3d4-0000-4000-8000-00000000a001';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) =>\n  n?.value?.parents.includes(ALMANACS) && client.resources.permissionAt(id) === 'admin')?.[0];\nif (!node) return 'no node';\nconst recipes = [\n  { title: \"Grandma's apple cake\", season: 'autumn', stage: 'remembering',\n    cameFrom: \"Grandma's kitchen, Vienna\", writtenBy: 'Greta Gardener',\n    notes: 'The one she made every October. Butter, not margarine, and the apples cut thick.',\n    journey: [{ stage: 'imagining', season: 'spring' }, { stage: 'learning', season: 'summer' }, { stage: 'preparing', season: 'autumn' }, { stage: 'remembering', season: 'autumn' }] },\n  { title: 'Elderflower cordial', season: 'summer', stage: 'preparing',\n    cameFrom: 'A neighbour on the allotment', writtenBy: 'Greta Gardener',\n    notes: 'Pick the heads on a dry morning. Steep two days, no longer.',\n    journey: [{ stage: 'imagining', season: 'spring' }, { stage: 'learning', season: 'summer' }, { stage: 'preparing', season: 'summer' }] },\n  { title: 'Sourdough from a jar on the windowsill', season: 'winter', stage: 'imagining',\n    cameFrom: 'A book I keep meaning to open', writtenBy: 'Greta Gardener',\n    notes: 'Someday. No hurry at all.',\n    journey: [{ stage: 'imagining', season: 'winter' }] },\n];\nconst ops = {};\nconst ids = [];\nfor (const r of recipes) { const id = crypto.randomUUID(); ids.push(id); ops[id] = { op: 'create', typeName: 'Recipe', nodeId: node, value: r }; }\nawait client.resources.transaction(ops);\nreturn { node, ids };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"node\":\"c351171e-9487-430f-91da-9255e531d600\",\"ids\":[\"a0459047-cc41-4008-82d2-05d7f29725aa\",\"4ec3e81e-6030-41a4-8c76-f88878cc18d8\",\"0f9b7c03-2c5d-47a7-96fe-83c0451dc5e6\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to open\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to open\\n  \\n\\n\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 2608
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"8a03ff24c646c26eb8275b7dcc360625c6af1804\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1713
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"2143a7b16d4f045167bdde210a8980c425bdf22e\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"c47cb84008ca59a2640a92bf3c3655e3d08c8b43d78725366e3fdf94bd17c8e5\",\"files\":[\"assets/index-BTdHP9Z1.js\",\"assets/index-CFWv9MuW.css\",\"assets/index-CqMGK0Ek.css\",\"assets/index-tpX1v0M8.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 800);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind.Your almanac is waiting to be opened This is where your own recipes will live, and nobody else's. Open it and it is yours.  Open my almanac \\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "return document.body.innerText.slice(0, 800);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to open\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 5),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":0,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const btn = [...document.querySelectorAll('button.card')].find((b) => b.innerText.includes('Sourdough'));\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, text: document.body.innerText.slice(-700) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=0f9b7c03-2c5d-47a7-96fe-83c0451dc5e6\",\"text\":\" here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to openSourdough from a jar on the windowsillCloseTitleSeasonSpringSummerAutumnWinterStageImaginingLearningPreparingRememberingReflecting Move along to LearningIts journey so farimagined in winterWhere it came fromWritten byNotes Let this one go \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const move = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Move along'));\nmove?.click();\nawait new Promise((r) => setTimeout(r, 1500));\nconst id = new URLSearchParams(location.search).get('recipe');\nconst v = store.resources.Recipe[id]?.value;\nreturn { stage: v?.stage, journey: v?.journey };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"stage\":\"learning\",\"journey\":[{\"stage\":\"imagining\",\"season\":\"winter\"},{\"stage\":\"learning\",\"season\":\"winter\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = new URLSearchParams(location.search).get('recipe');\nstore.resources.Recipe[id].value.stage = 'imagining';\nstore.resources.Recipe[id].value.journey = [{ stage: 'imagining', season: 'winter' }];\nawait new Promise((r) => setTimeout(r, 2000));\nreturn { stage: store.resources.Recipe[id].value.stage, journey: store.resources.Recipe[id].value.journey };"
+  },
+  "result": "{\"ok\":false,\"error\":\"DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = new URLSearchParams(location.search).get('recipe');\nconst cur = store.resources.Recipe[id].value;\nawait client.resources.transaction({\n  [id]: { op: 'update', typeName: 'Recipe', value: { ...cur, stage: 'imagining', journey: [{ stage: 'imagining', season: 'winter' }] } },\n});\nreturn { stage: store.resources.Recipe[id].value.stage, journey: store.resources.Recipe[id].value.journey };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"stage\":\"imagining\",\"journey\":[{\"stage\":\"imagining\",\"season\":\"winter\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "history.pushState(null, '', location.pathname); dispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 300));\nconst begin = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Begin a recipe'));\nbegin?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, tail: document.body.innerText.slice(-400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?new=1\",\"tail\":\"rFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to openBegin a recipeTitleSeasonSpringSummerAutumnWinterWhere it came fromNotesIt starts out imagining.Keep itNot now\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const input = document.querySelector('.modal-box input.input');\ninput.value = 'Rosehip syrup';\ninput.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 200));\nconst keep = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Keep it');\nkeep?.click();\nawait new Promise((r) => setTimeout(r, 1500));\nconst id = new URLSearchParams(location.search).get('recipe');\nreturn { url: location.search, value: id ? store.resources.Recipe[id]?.value : null };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=cebfa25f-d172-437f-8719-5d8a6c927d51\",\"value\":{\"title\":\"Rosehip syrup\",\"season\":\"winter\",\"stage\":\"imagining\",\"journey\":[{\"stage\":\"imagining\",\"season\":\"winter\"}]}}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipe.vue",
+   "chars": 964
+  },
+  "result": "{\"edited\":\"src/components/NewRecipe.vue\",\"oid\":\"dcb9a1206b7275de57783993f55168b056e2e48d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipe.vue",
+   "chars": 206
+  },
+  "result": "{\"edited\":\"src/components/NewRecipe.vue\",\"oid\":\"0f4f33ba7d7591a2324dcc7fd801ceec920350e1\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"69c2cdb5bf1e7a5919c79bd5f53f28a6943ee60377541fb7d3be6364489ae8a9\",\"files\":[\"assets/index-BTdHP9Z1.js\",\"assets/index-BwMaDIwW.js\",\"assets/index-CFWv9MuW.css\",\"assets/index-CqMGK0Ek.css\",\"assets/index-tpX1v0M8.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = [...Object.keys(store.resources.Recipe ?? {})].find((k) => store.resources.Recipe[k]?.value?.title === 'Rosehip syrup');\nif (!id) return 'not found';\nconst cur = store.resources.Recipe[id].value;\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Recipe', value: { ...cur, writtenBy: 'Greta Gardener' } } });\nreturn store.resources.Recipe[id].value;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"title\":\"Rosehip syrup\",\"season\":\"winter\",\"stage\":\"imagining\",\"journey\":[{\"stage\":\"imagining\",\"season\":\"winter\"}],\"writtenBy\":\"Greta Gardener\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const begin = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Begin a recipe'));\nbegin?.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst input = document.querySelector('.modal-box input.input');\ninput.value = 'Bramble jelly';\ninput.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 200));\nconst keep = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Keep it');\nkeep?.click();\nawait new Promise((r) => setTimeout(r, 2000));\nconst id = new URLSearchParams(location.search).get('recipe');\nreturn { id, value: id ? store.resources.Recipe[id]?.value : null };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"id\":\"2a2f79dd-e3e6-48d6-a7b8-595330debcfd\",\"value\":{\"title\":\"Bramble jelly\",\"season\":\"winter\",\"stage\":\"imagining\",\"journey\":[{\"stage\":\"imagining\",\"season\":\"winter\"}],\"writtenBy\":\"Greta Gardener\"}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = [...Object.keys(store.resources.Recipe ?? {})].find((k) => store.resources.Recipe[k]?.value?.title === 'Bramble jelly');\nif (id) await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Recipe' } });\nhistory.pushState(null, '', location.pathname); dispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 600));\nreturn document.body.innerText.slice(0, 700);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 2 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaRosehip syrupWinterImaginingimagined in winterSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to open\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = [...Object.keys(store.resources.Recipe ?? {})].find((k) => store.resources.Recipe[k]?.value?.title === 'Rosehip syrup');\nif (id) await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Recipe' } });\nawait new Promise((r) => setTimeout(r, 500));\nreturn Object.values(store.resources.Recipe ?? {}).map((s) => s?.value?.title);"
+  },
+  "result": "{\"ok\":true,\"value\":[\"Rosehip syrup\",\"Sourdough from a jar on the windowsill\",\"Elderflower cordial\",\"Grandma's apple cake\",\"Bramble jelly\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const open = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Open my almanac'));\nopen?.click();\nawait new Promise((r) => setTimeout(r, 2000));\nreturn document.body.innerText.slice(0, 600);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind.Your almanac is waiting to be opened This is where your own recipes will live, and nobody else's. Open it and it is yours.  Open my almanac \\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const ALMANACS = 'a1b2c3d4-0000-4000-8000-00000000a001';\nlet err = null;\ntry {\n  await client.orgTree.ensureNode(crypto.randomUUID(), ALMANACS, 'almanac-test-x', 'Test');\n} catch (e) { err = { name: e.name, message: e.message }; }\nreturn { perm: client.resources.permissionAt(ALMANACS), err, nodes: Object.entries(store.resources._OrgNode ?? {}).map(([id, n]) => [id, n?.value?.slug, n?.value?.parents]) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"perm\":\"admin\",\"err\":null,\"nodes\":[[\"00000000-0000-4000-8000-000000000000\",\"root\",[]],[\"286d17f2-d5ce-4f57-abe1-fc1a81575feb\",\"about\",[\"00000000-0000-4000-8000-000000000000\"]],[\"a1b2c3d4-0000-4000-8000-00000000a001\",\"almanacs\",[\"00000000-0000-4000-8000-000000000000\"]],[\"c351171e-9487-430f-91da-9255e531d600\",\"almanac-greta\",[\"a1b2c3d4-0000-4000-8000-00000000a001\"]],[\"1b6f9350-f3db-4c35-b0dd-b056fb2dc0f7\",\"almanac-4279538a\",[\"a1b2c3d4-0000-4000-8000-00000000a001\"]]]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "return Object.entries(store.resources.Recipe ?? {}).map(([id, s]) => [s?.value?.title, !!s?.meta?.deleted]);"
+  },
+  "result": "{\"ok\":true,\"value\":[[\"Rosehip syrup\",true],[\"Sourdough from a jar on the windowsill\",false],[\"Elderflower cordial\",false],[\"Grandma's apple cake\",false],[\"Bramble jelly\",true]]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await new Promise((r) => setTimeout(r, 500));\nreturn document.body.innerText.slice(0, 700);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind.Your almanac is waiting to be opened This is where your own recipes will live, and nobody else's. Open it and it is yours.  Open my almanac \\n  \\n\\n\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1441
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"d342a1995ea3150e7b95adef54f0cc76ebdc46b0\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 207
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"36d210dbcc10463d8c573164a976741b8b717e5a\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"b158e91687166283d7c0618854a4f21124ca94aab789bf81a5e7e95bf5c75f7d\",\"files\":[\"assets/index-BTdHP9Z1.js\",\"assets/index-BwMaDIwW.js\",\"assets/index-CFWv9MuW.css\",\"assets/index-CqMGK0Ek.css\",\"assets/index-DKpDBvx3.js\",\"assets/index-tpX1v0M8.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 900);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer Autumn Winter  Begin a recipe Nothing written down yet Whenever something comes to mind — a dish someone made, a recipe to try one day — begin it here. It can rest as long as it likes.  Begin a recipe \\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "return document.body.innerText.slice(0, 500);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith('Autumn'));\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, text: document.body.innerText.slice(0, 500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=autumn\",\"text\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Grandma's apple cakeAutumnRememberingimagined in spring, learned in summer, prepared in autumn, remembered in autumnFrom Grandma's kitchen, Vienna\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "history.pushState(null, '', location.pathname); dispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nconst card = [...document.querySelectorAll('button.card')].find((b) => b.innerText.includes('apple cake'));\ncard?.click();\nawait new Promise((r) => setTimeout(r, 500));\nreturn {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 5),\n  text: document.body.innerText.slice(-450),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":0,\"tooWide\":[],\"text\":\" in autumn, remembered in autumnFrom Grandma's kitchen, ViennaSourdough from a jar on the windowsillWinterImaginingimagined in winterFrom A book I keep meaning to openGrandma's apple cakeCloseTitleSeasonSpringSummerAutumnWinterStageImaginingLearningPreparingRememberingReflecting Move along to ReflectingIts journey so farimagined in springlearned in summerprepared in autumnremembered in autumnWhere it came fromWritten byNotes Let this one go \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const close = [...document.querySelectorAll('.modal-box button')].find((b) => b.innerText.trim() === 'Close');\nclose?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, modalGone: !document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=a0459047-cc41-4008-82d2-05d7f29725aa\",\"modalGone\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "await new Promise((r) => setTimeout(r, 1000));\nreturn { url: location.search, modalGone: !document.querySelector('.modal-box'), dialogOpen: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=a0459047-cc41-4008-82d2-05d7f29725aa\",\"modalGone\":false,\"dialogOpen\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const d = document.querySelector('dialog');\nreturn { open: d?.open, cls: d?.className, html: d?.outerHTML?.slice(0, 300) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"open\":false,\"cls\":\"modal\",\"html\":\"<dialog class=\\\"modal\\\"><div class=\\\"modal-box max-w-xl\\\"><div class=\\\"mb-4 flex items-start gap-2\\\"><h3 class=\\\"min-w-0 flex-1 break-words text-2xl font-semibold\\\">Grandma's apple cake</h3><form method=\\\"dialog\\\"><button class=\\\"btn btn-ghost btn-sm\\\">Close</button></form></div><div class=\\\"flex flex-col gap-4\\\"\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "await new Promise((r) => setTimeout(r, 1500));\nreturn { url: location.search, dialogOpen: document.querySelector('dialog')?.open, log: log.slice(-4).map((l) => l.message) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=a0459047-cc41-4008-82d2-05d7f29725aa\",\"dialogOpen\":false,\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const d = document.querySelector('dialog');\nd?.dispatchEvent(new Event('close'));\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, dialogOpen: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const card = [...document.querySelectorAll('button.card')].find((b) => b.innerText.includes('apple cake'));\ncard?.click();\nawait new Promise((r) => setTimeout(r, 600));\nconst d = document.querySelector('dialog');\nlet fired = false;\nd?.addEventListener('close', () => { fired = true; });\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.innerText.trim() === 'Close');\nclose?.click();\nawait new Promise((r) => setTimeout(r, 800));\nreturn { url: location.search, dialogOpen: document.querySelector('dialog')?.open, fired };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=a0459047-cc41-4008-82d2-05d7f29725aa\",\"dialogOpen\":false,\"fired\":false}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 287
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"8cf1c7e5024844e18be5f9b79f2cfe2a019ce1b5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 852
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"08f2894c38d751590b24de7a302e5a95fd908a54\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"0391d9c62116ecf8122701229e860bfaca30602d67c522eeb205ef558c74d1e9\",\"files\":[\"assets/index-BTdHP9Z1.js\",\"assets/index-BwMaDIwW.js\",\"assets/index-CFWv9MuW.css\",\"assets/index-CqMGK0Ek.css\",\"assets/index-DKpDBvx3.js\",\"assets/index-tpX1v0M8.js\",\"assets/index-wFNcOU9v.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const card = [...document.querySelectorAll('button.card')].find((b) => b.innerText.includes('apple cake'));\ncard?.click();\nawait new Promise((r) => setTimeout(r, 600));\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.innerText.trim() === 'Close');\nclose?.click();\nawait new Promise((r) => setTimeout(r, 600));\nreturn { url: location.search, dialogOpen: document.querySelector('dialog')?.open ?? null, modalBox: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"\",\"dialogOpen\":null,\"modalBox\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = Object.keys(store.resources.Recipe).find((k) => store.resources.Recipe[k]?.value?.title === 'Sourdough from a jar on the windowsill');\nhistory.pushState(null, '', `${location.pathname}?recipe=${id}`); dispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 600));\nconst letGo = [...document.querySelectorAll('.modal-box button')].find((b) => b.innerText.includes('Let this one go'));\nletGo?.click();\nawait new Promise((r) => setTimeout(r, 300));\nconst yes = [...document.querySelectorAll('.modal-box button')].find((b) => b.innerText.includes('Yes, let it go'));\nyes?.click();\nawait new Promise((r) => setTimeout(r, 1200));\nreturn { url: location.search, deleted: store.resources.Recipe[id]?.meta?.deleted, titles: Object.values(store.resources.Recipe ?? {}).filter((s) => !s?.meta?.deleted).map((s) => s?.value?.title) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"\",\"deleted\":true,\"titles\":[\"Grandma's apple cake\",\"Elderflower cordial\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "const id = Object.keys(store.resources.Recipe).find((k) => store.resources.Recipe[k]?.value?.title === 'Sourdough from a jar on the windowsill');\nawait client.resources.transaction({ [id]: { op: 'undelete', typeName: 'Recipe' } });\nawait new Promise((r) => setTimeout(r, 800));\nreturn Object.values(store.resources.Recipe ?? {}).filter((s) => !s?.meta?.deleted).map((s) => [s?.value?.title, s?.value?.stage, s?.value?.writtenBy]);"
+  },
+  "result": "{\"ok\":true,\"value\":[[\"Grandma's apple cake\",\"remembering\",\"Greta Gardener\"],[\"Sourdough from a jar on the windowsill\",\"imagining\",\"Greta Gardener\"],[\"Elderflower cordial\",\"preparing\",\"Greta Gardener\"]]}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1071
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"ac89fd6f353682196d7602acdad7e999304214ad\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1014
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"1a523ede3d66607dcbd669fcb83f646a9afc57df\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "greta",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 5),\n  text: document.body.innerText.slice(0, 300),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":0,\"tooWide\":[],\"text\":\"\\n    Gigi KaizenYour almanacRecipes, kept season by season. Nothing here is ever behind. All seasons Spring Summer 1Autumn 1Winter 1 Begin a recipe Elderflower cordialSummerPreparingimagined in spring, learned in summer, prepared in summerFrom A neighbour on the allotmentGrandma's apple cakeAutumnRe\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Your almanac is open, and Recipe is built all the way through the cycle.\n\n**What you can do now.** Open the app and you land in your own almanac. Press **Begin a recipe**, give it a name, a season and where it came from, and it starts out *imagining* — the first stage of the cycle. Click any recipe to open it: you can change its title, season, notes, where it came from and who wrote it down, and press **Move along to…** to carry it to the next stage. Every move is remembered, so the card keeps a little line under its title — *\"imagined in spring, prepared in autumn\"* — and the open recipe shows the whole journey as a list. The season buttons at the top filter the shelf; the filter, the open recipe and the new-recipe form all live in the address bar, so Back closes a panel and a link lands on the same view. Nothing anywhere counts down, scores you or turns red. Letting a recipe go asks first, in plain words.\n\n**The feel.** I gave the app its own theme rather than the default: warm paper, soft ink, terracotta and sage, with a serif for headings. If it's not quite your kitchen table, say warmer, cooler, or name a colour and I'll change the theme — it restyles the whole app at once.\n\n**Who's in the preview.** Two tabs. `greta` — Greta Gardener — keeps her own almanac; she has three recipes in it, one in each of imagining, preparing and remembering, so you can see the journey lines. `abby` — Abby Admin — looks after the workspace; she sees every almanac and has one of her own, empty, waiting. Nobody shares anything yet, as you asked, but each almanac is already a thing of its own that can be handed on: passing Grandma's recipes to a grandchild later is one grant, not a rebuild. Every recipe already remembers who wrote it and where it came from.\n\n**What I checked and fixed.** I read both tabs as the real pages and confirmed each person sees only their own almanac, that a recipe can be begun, opened, moved along, edited and let go, and that the season filter and Back button behave. Three things I found and fixed along the way: an admin landed in someone else's almanac (they now get their own); the \"written by\" field came out blank because the name hadn't loaded yet (it now waits for it); and the Close button closed the panel without updating the address bar (fixed).\n\n**What I did not do.** Plant, Adventure and Memory are not built — you asked for one kind to feel right first, and when you're happy with Recipe, the next one is a small job. I also did not test on a real phone width — the preview reported a viewport of 0, so the layout is written phone-first but unverified at that size; tell me if anything looks cramped when you switch the preview to phone."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

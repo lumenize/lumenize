@@ -1,0 +1,95 @@
+🧠 Reasoning
+
+The user is looking at the preview and sees an empty shelf. They want to see Greta's almanac with three recipes. Let me read the define-the-cast skill and check the current state of the data.
+
+Let me read the skill and check tabs.
+
+— — —
+
+The user is looking at the preview. They're the person whose tab is "me" — the app owner (abby? Actually "me" is the own page of the person whose post this turn took up). The user says "I think I might be looking at Abby's empty almanac instead?" Hmm — the user is the app owner, whose tab is "me". The "me" tab is the own page of the person. So the user is looking at their own almanac, which is empty — the admin's own almanac.
+
+They want to see Greta's. Options: switch to greta's tab in the preview (they can click the tab). But they're asking us to show them. Hmm. We can't change their URL... Actually we could: the preview has tabs; the greta tab is a separate page. The user is asking "Could you show me Greta's, and maybe one of her recipes opened up?"
+
+What can we actually do? We could:
+1. Check whether greta's data actually exists (maybe the data was lost / never built). Let's check with run_in_tab on greta.
+2. Possibly the issue: the user is on "me" tab which is the admin's own empty almanac. We could give the admin's own almanac some sample data too? No — better: point them at the greta tab. But also we could make the "me" tab show Greta's? No, that violates access model.
+
+Actually wait — is the person in the chat the app owner? The "me" tab is the own page of the person whose post this turn took up — human 1. So human 1 sees their own almanac, which is empty (they're the workspace admin). Greta's tab exists in the preview.
+
+Best action: verify Greta's tab shows her three recipes with journey lines, and open one recipe in her tab so it's visible? But opening in her tab via URL wouldn't show to the user unless they look at that tab. Hmm, but they can switch tabs. Actually a nice thing: we could check whether the preview's tabs are visible to the user — yes, "a strip of tabs" in the preview. So the user can click the `greta` tab.
+
+But maybe better: the user wants to see the data. Perhaps also worth seeding the admin's own almanac? No — they didn't ask for that; they asked to see Greta's.
+
+Let me first check the state of greta's tab: does she have 3 recipes with journey lines? Let's run.
+
+Also possibly a real bug: maybe the "me" tab person is actually... let me check. Let's run code in greta's tab to read the page text, and in me to see what's there.
+
+Let me do both in one round.
+
+— — —
+
+So Greta's tab has the data. The user is looking at their own page ("me") which is Abby's empty almanac — the user is the workspace owner. They want to see Greta's. I can't change what their tab shows without changing the app... but the app is "each person has their own almanac and nobody shares". The user wants to see Greta's shelf and one recipe opened with history and "Move along to…".
+
+Options: open Greta's tab in the preview for them — I can't control their view. But I can navigate their tab? run_in_tab "me" runs in their page; I could push a URL... but their page queries only their own almanac node.
+
+Hmm. The real answer: the preview has a tab for `greta` — the user should switch to the Greta tab. But the user says "I think I might be looking at Abby's empty almanac instead?" — indeed, the user IS Abby (workspace owner, `me`). So I should tell them: click the `greta` tab in the preview strip.
+
+But also they asked to see one of her recipes opened up. I could open it in Greta's tab by navigating her tab to `?recipe=<id>`, so when the user switches to Greta's tab it's already open. That's a nice touch. Let me do that in greta's tab: push URL with the recipe param for Grandma's apple cake.
+
+Also, should I do anything to the app? Maybe: since the workspace admin (abby, the user) sees every almanac, but the page only shows their own. Could the page offer a way to look at other almanacs? That would be a change to the app: for an admin, show a way to peek at other almanacs. Hmm — but the convention says each person has their own almanac and nobody shares. The user asked "Could you show me Greta's" — the simplest, honest answer is to point them to the Greta tab. But maybe they'd like it in their own view. Adding a "look at another almanac" would change the app's model and isn't asked for as a feature; they just want to see the sample data.
+
+Let me also verify the recipe detail panel renders with history and "Move along to…" in Greta's tab, by navigating and reading text. Do it in one run: set URL, wait, read text. Navigation via history.pushState won't trigger popstate sync... Actually the app listens to popstate only. pushState doesn't fire popstate. So I need to dispatch a popstate event, or set location.href (reload). Let's use location.href = url with recipe param, then reload; but the run returns before load. Better: history.pushState then dispatch new PopStateEvent('popstate'), then wait a tick and read text.
+
+Let me do that.
+
+— — —
+
+Everything works in Greta's tab. The user's own tab (`me`) is Abby's empty almanac — that's what they're seeing. I should explain: switch to the `greta` tab in the preview. And I've opened Grandma's apple cake in Greta's tab so they can see it.
+
+Note: the preview's tab is per-person; the user is viewing `me`. I can't change what their tab shows (their own almanac is genuinely empty). I can tell them to click the Greta tab.
+
+Should I do anything else? Maybe the open recipe in greta's tab persists — yes, URL has ?recipe=... so when they click the greta tab they'll see it open. Good.
+
+Let me also verify the "Move along to" works — it's there. No code change needed.
+
+Should I write anything to AGENTS.md? Maybe a lesson: the user's own tab shows their own empty almanac; to show sample data, point them at the persona tab. That's arguably useful. Small line.
+
+Let me add a lesson line and then mark complete. No build needed since no code changed — but AGENTS.md edit doesn't require a build. Actually a build isn't needed; last build stands.
+
+— — —
+
+Now, the user asks "Could you show me Greta's, and maybe one of her recipes opened up". The preview tab for them is "me" — their own page. I can't change their page to show Greta's almanac (nobody shares). But I could tell them to switch to the greta tab. Alternatively, I could make their own page land on greta's? No — each person has their own almanac, nobody shares.
+
+Hmm, but could I make "me" open Greta's recipe? The `me` page queries only their own node. So no.
+
+Option: open the recipe in greta's tab (done) and tell them to click the `greta` tab in the preview. That's the honest answer. Also, maybe their own almanac being empty is fine — they could also begin a recipe themselves.
+
+Should I also consider: maybe the user wants sample data in their own almanac? No, they asked to see Greta's.
+
+Let me verify greta's tab shows the detail properly — yes it does. Good. No build needed since no code changed.
+
+Also check: the detail panel shows "Move along to Reflecting" — good.
+
+Let me mark complete.
+
+— — —
+
+📄 You were looking at your own almanac — that's the `me` tab, and it's empty on purpose, waiting for your first recipe. Greta's is a separate tab in the preview strip along the top: click **greta** and you'll see her shelf with the three recipes and their journey lines.
+
+I've opened one of hers for you there: **Grandma's apple cake**, in autumn, resting in *remembering*. Click it in the greta tab and you'll see its whole journey — imagined in spring, learned in summer, prepared in autumn, remembered in autumn — along with where it came from (Grandma's kitchen, Vienna), who wrote it down, and the **Move along to…** control, which for that one offers *Reflecting*. Her other two are *Elderflower cordial* (summer, preparing) and *Sourdough from a jar on the windowsill* (winter, imagining — only one step into its journey so far).
+
+Nothing in the app needed changing for this — each person's almanac is their own and nobody shares, so the only way to see Greta's is her tab. If you'd rather your own tab had something in it to play with, say so and I'll write a couple of recipes into yours, or just press **Begin a recipe** and start one yourself.
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- The person you are working for has an almanac of their own and it is empty; the sample recipes live in `greta`'s tab. When they want to see sample data, open the record in `greta`'s tab (push the `?recipe=` param so it lands open) and tell them to switch to the `greta` tab in the preview.
+```
+
+— — —
+
+🔧 mark_complete
+Files: AGENTS.md — no build this turn

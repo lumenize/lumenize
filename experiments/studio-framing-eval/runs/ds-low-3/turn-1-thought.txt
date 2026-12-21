@@ -1,0 +1,90 @@
+🧠 Reasoning
+
+The user is asking a question — "How do you think we should start?" This is a conversational opener. But it's also an app's first build. The guidance says: when a request names data the ontology does not yet hold, define-ontology comes first. And every app has a cast, so define-the-cast comes next on an app's first build.
+
+But the user is asking a question about how to start. Should I just answer in prose, or should I read the skills and start building? The user asks "How do you think we should start?" — that's a genuine question. I think the right move is to read the relevant skills/docs to give a grounded answer, and probably propose a plan. But should I build? The user hasn't given a concrete data shape yet — they described four kinds of things (recipes, plants, adventures, memories) and a cycle of five stages.
+
+Let me read the define-ontology skill and docs/vision.md to answer well. Let me also read the app's AGENTS.md (already in prompt) and docs files.
+
+Let me read: .platform/skills/define-ontology/SKILL.md, .platform/skills/define-the-cast/SKILL.md, docs/vision.md, docs/personas.md, docs/permissions.md.
+
+Actually the question is "how should we start?" — a good answer: propose the shape and ask a couple of clarifying questions. The define-ontology skill "decides, from the prompt, whether to propose a shape and build or to ask first."
+
+Let me read the skill.
+
+— — —
+
+The user is asking "How do you think we should start?" — a conversation. They're not a programmer. The ontology carries no shape hints really: recipes, plants, adventures, memories, each moving through a cycle of imagining, learning, preparing, remembering, reflecting, season by season.
+
+Per the define-ontology skill: prompt carries some hints (kinds named, cycle named). It says when it carried hints, show the interfaces in prose and wait. But also this is a first-turn question: "How do you think we should start?" They're asking for a plan. I think the right move: answer in prose with a proposed shape and ask one or two questions, no tool calls (no writes). Also I could write docs/vision.md since the conversation settled purpose and tone — that's a legitimate write. Hmm, but should I? The guidance says write vision.md when the conversation settles what the app is for and tone. It has settled: personal seasonal almanac, warm unhurried notebook, nothing that nags. Writing it is a small, safe action that captures their words. But the build must be run for it to matter... docs aren't bundled. Writing docs/vision.md doesn't require a build (it's not source). But then I'd end the turn with mark_complete? The tool contract: mark_complete is for when app is finished and last build report acceptable; "When the request needs no change — a question, a conversation — answer it in prose and call no tool." So for a pure question, call no tool. But I can write vision.md and then... mark_complete? Hmm, "For an answer that changed nothing, the message is the answer." If I write vision.md, something changed. I think writing vision.md is good — it captures their stated purpose and tone, which the platform asks for. Then mark_complete with the message being my answer. That seems fine and honest.
+
+Actually, careful: does writing docs/vision.md require a build? No, docs aren't built. mark_complete requires "the last build report is acceptable" — no build has been run in this turn; the app is at the seed state. I think it's fine to write vision.md and call mark_complete with my prose answer.
+
+Let me decide the proposed shape to describe in prose.
+
+Things: Recipe, Plant, Adventure, Memory. Plus a shared notion of "season" and the "cycle stage". Options: one type `Entry` with a `kind` field, or four types. The user said "keeps their recipes, plants, adventures and memories. Each one moves gently through a cycle". Four separate types would each need the same cycle fields. A single `Entry` type with `kind` (recipe | plant | adventure | memory) plus fields... but recipes need ingredients, plants need where planted, etc. For a first step, simplest: one type per kind is more faithful to their words, but four types each with a stage field. Hmm.
+
+I think the gentlest proposal: a single `Entry` type with kind, title, notes, season, stage — and later, when they want recipes to have ingredients, we add a `Recipe` type. That's less to decide now, and it matches "a well-loved notebook" — pages in one notebook. But the skill says prefer the user-developer's own words for names. Their words are recipes, plants, adventures, memories.
+
+I'll propose: four types (Recipe, Plant, Adventure, Memory) sharing the same gentle fields, and ask one question: whether they want them as four separate kinds of page or one kind of page with a label. Actually that's the one real choice open. And a second question about seasons: which seasons (four, or their own)? Keep to two questions max — the skill says never a questionnaire.
+
+Also mention the cast question? Sharing: is this just for them, or do they share with someone (a partner, a friend)? That's relevant for define-the-cast. But keep it light — I could ask that too, but three questions is a lot. I'll mention it as something we'll get to, or fold it in briefly. Actually the platform says define-the-cast comes on an app's first build. Since we're not building yet, I'll note we'll decide who else can see it when we build. Maybe ask it as part of the two questions? I'll ask the shape question and the seasons question, and mention the sharing question as the next thing we'll settle — that's honest and not a questionnaire.
+
+Let me write vision.md first, then answer.
+
+Vision.md content: Purpose, People (not yet named — leave the heading with a note? The file says write when cast is named. I'll leave People as-is or a short line saying not yet settled). Tone and values — fill in.
+
+I'll write it.
+
+— — —
+
+Now reply in prose: propose the shape, ask the one or two questions that matter. Per skill: the prompt carries hints (four kinds of entry, five stages, seasons, personal). Ask one or two questions, then propose. Since it's personal ("someone keeps their..."), the cast question matters: is it just them, or do they share? That's the define-the-cast question.
+
+I'll propose the shape in prose and ask 2 questions. No build needed. Also I recorded the tone in vision.md — mention that.
+
+Let me write the reply.
+
+— — —
+
+📄 I've written down what you told me about how it should feel — that's the part I most want to get right, and it now lives in the app's vision notes so it guides everything we build later: warm and unhurried, nothing that nags, seasons rather than dates.
+
+Here's how I'd start, in plain words.
+
+**The things the almanac holds.** Four kinds of entry, in your own words: a **Recipe**, a **Plant**, an **Adventure** and a **Memory**. They're all the same sort of thing really — something you keep and tend over time — so I'd give each one a title, a few lines of notes, the season it belongs to, and the stage it's resting in. Each stage would be one of your five: imagining, learning, preparing, remembering, reflecting. No due dates, no "days since", nothing that could ever turn red.
+
+**One thing I'd like to ask you before I write it down.** You said "someone keeps their recipes, plants, adventures and memories" — is this a notebook for **one person alone**, or do you imagine **sharing** parts of it (a recipe with a friend, a plant with whoever waters it while you're away)? That changes how I set up who can see what, and it's much easier to decide now than later.
+
+**And one more, smaller one.** Should each entry pick just **one** stage, or could a recipe be "remembering" while a plant is "preparing"? Either works; one stage each is simpler and calmer, which sounds more like what you described.
+
+Once you answer those two, I'll build the first version: a quiet page where you can add an entry, see it sitting in its season and stage, and move it along whenever it feels right — no buttons urging you on. If I've got any of the four kinds wrong (maybe you'd call them something else, or there's a fifth), just say so and it's a one-line change.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+Gigi Kaizen is a personal seasonal almanac: one person's place to keep their recipes, plants, adventures and memories. Each entry moves gently through a cycle of five stages — imagining, learning, preparing, remembering, reflecting — and is tied to a season rather than to a date or a deadline. It is a notebook to return to across the years, not a tracker to keep up with.
+
+## People
+
+Not yet settled — the first build's cast will name who keeps an almanac and whether anyone else reads it. See `personas.md`.
+
+## Tone and values
+
+- Warm and unhurried: a well-loved notebook on the kitchen table, not a productivity tool.
+- Nothing nags. No streaks, no reminders, no overdue badges, no counters that make a person feel behind.
+- The cycle is a gentle place to be, not a pipeline to finish. An entry may rest in one stage for a whole season, or for years, and that is fine.
+- Season by season is the rhythm: entries belong to a season, and the app speaks in seasons rather than in dates.
+- Plain, human words in the interface — the same words the person uses for their own things.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

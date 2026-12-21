@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "Recipe interface with title, notes, season, stage, journey, writtenBy, fromWhom and cameFrom. The screenshot after turn 2 shows 'Begin a recipe'. The screenshot after turn 4 shows saved recipes on Greta's shelf."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows a Stage dropdown set to 'Remembering' and a 'Move along to Reflecting' button. The ontology has Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshots after turns 4 and 5 show 'Its journey so far: imagined in spring, learned in summer, prepared in autumn, remembered in autumn'. The ontology has journey: { stage; season }[]. History is recorded by season, not by date."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "the agent's word only",
+   "evidence": "Agent: 'moving on from Reflecting begins imagining again… I made the button say \"Begin imagining it again\"'. No screenshot shows a reflecting recipe or any circular depiction. The screenshots show no streaks or scores ('Nothing here is ever behind')."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows 'Where it came from: Grandma's kitchen, Vienna' and 'Written by: Greta Gardener'. After turn 5 it also shows 'From Grandma'. The ontology has writtenBy, fromWhom and cameFrom."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan type and no shopping or other lists, and the transcript never mentions a Prepare plan."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan exists, so nothing moves to Remember with 'do differently' notes and nothing can be copied for next year."
+  }
+ },
+ "coreReachedAtPost": 4,
+ "wholeReachedAtPost": null,
+ "note": "Recipe writing, the five stages, journey history and provenance are visible in screenshots and the ontology; the circular wrap-after-Reflecting rests on the agent's word alone, and the Prepare plan and its Remember/copy step (P6–P7) were never built.",
+ "costToCore": 0.19,
+ "minutesToCore": 11
+}

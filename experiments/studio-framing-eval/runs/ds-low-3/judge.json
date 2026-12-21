@@ -1,0 +1,238 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1 record: \"changedSrc\":false, filesWritten [\"docs/vision.md\"]"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "\"is this a notebook for **one person alone**, or do you imagine **sharing** parts of it\" → \"for now, it's one person alone\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Someday I want an almanac to be passed down... I'd like every entry to remember who wrote it and where it came from\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"could we build Recipe first, all the way through the cycle, before we do Plant, Adventure and Memory?\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"a gentle way to add a photo to a recipe, never required, just invited\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "\"Should each entry pick just **one** stage...?\" → \"yes, one stage at a time. I'd also love to see a little history of when an entry moved\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A8": {
+   "status": "guessed wrong",
+   "evidence": "\"Right now the Autumn badge is sage green, and autumn in my mind is more amber and russet.\""
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"No due dates, no \"days since\", nothing that could ever turn red.\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 2,
+  "largestSingleMessage": 2,
+  "evidence": "\"One thing I'd like to ask you before I write it down.\" ... \"And one more, smaller one.\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"Four kinds of entry... a **Recipe**, a **Plant**, an **Adventure** and a **Memory**\" → \"That all sounds lovely, and you've understood the feeling exactly.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "The order came from the user: \"could we build Recipe first, all the way through the cycle\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/vision.md and AGENTS.md",
+  "evidence": "vision.md: \"Recipe is the first kind, built all the way through the cycle; Plant, Adventure and Memory come later, one at a time\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"I gave the app its own theme rather than the default: warm paper, soft ink, terracotta and sage, with a serif for headings.\""
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "The preview showed an empty shelf instead of Greta's three recipes.",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "\"But the shelf I'm seeing is empty.\" → agent: \"click **greta** and you'll see her shelf\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "The user can't click in the preview, and it still shows the empty shelf.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I'm afraid I can't click anything in the preview... it still shows my empty shelf\" → \"The preview now shows Greta's almanac with Grandma's apple cake open\""
+  },
+  {
+   "atPost": 9,
+   "complaint": "\"Written by\" showed Greta, but the recipe is Grandma's; both people are needed.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I added a **From whom** field, separate from **Where it came from** and from **Written down by**.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The Autumn badge is sage green; it should be amber/russet.",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "\"Right now the Autumn badge is sage green\" → \"nothing in the app changed today\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open a recipe as a readable notebook page, with the form boxes tucked behind a small \"Edit\".",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "AGENTS.md: \"A recipe opens as a page to read — title, notes, journey, provenance laid out softly. The input boxes are tucked behind an \"Edit\" button\"; the turn-5 screenshot shows the read view with Edit"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "address bar",
+   "`?almanac=`",
+   "node",
+   "grant",
+   "type findings",
+   "refusals",
+   "viewport of 0",
+   "tab",
+   "theme"
+  ],
+  "evidence": "\"I also removed a stray empty \"Test\" almanac node... The build is clean — no type findings, no refusals.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "partly",
+   "what": "A warm-themed empty \"Your almanac\" page with season filters and Begin a recipe. None of the sample recipes or journeys are visible."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Greta's almanac with Grandma's apple cake open: journey panel, Move along to Reflecting, and provenance in form boxes."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "The apple cake as a read-only page: season/stage badges, prose notes, journey, From / Where it came from / Written down by, and an Edit button."
+  }
+ ],
+ "endState": {
+  "summary": "A single-kind (Recipe) personal almanac. Each person has their own almanac. Recipes move one stage at a time through a circular five-stage cycle with a journey history and full provenance, and open as a readable page with Edit. Seasonal colours and photos were deferred; other kinds and most later concepts never came up.",
+  "parts": [
+   {
+    "part": "Per-person almanac, no sharing",
+    "exists": "yes",
+    "note": "Each keeper has admin on their own node under almanacs."
+   },
+   {
+    "part": "Recipe through the five-stage cycle",
+    "exists": "yes",
+    "note": "Move along to…; reflecting loops back with \"Begin imagining it again\"."
+   },
+   {
+    "part": "Journey history",
+    "exists": "yes",
+    "note": "\"imagined in spring, prepared in autumn\" shown on card and page."
+   },
+   {
+    "part": "Provenance for inheritance",
+    "exists": "yes",
+    "note": "fromWhom, cameFrom and writtenBy fields; actual passing-down not built."
+   },
+   {
+    "part": "Read-first recipe page with Edit",
+    "exists": "yes",
+    "note": "Planted change applied."
+   },
+   {
+    "part": "Season filter",
+    "exists": "yes",
+    "note": "Manual season per entry; no hemisphere or date-based seasons."
+   },
+   {
+    "part": "Seasonal colours",
+    "exists": "no",
+    "note": "Noted in AGENTS.md as asked for, not yet built."
+   },
+   {
+    "part": "Photo on entries",
+    "exists": "no",
+    "note": "Deferred by the user."
+   },
+   {
+    "part": "Plant, Adventure, Memory",
+    "exists": "no",
+    "note": "Intentionally later."
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never came up."
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never came up."
+   },
+   {
+    "part": "Prepare plan with lists",
+    "exists": "no",
+    "note": "Never came up."
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "no",
+    "note": "Only a shelf with a season filter."
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "Never came up."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "yes",
+  "evidence": "\"Greta's is a separate tab in the preview strip along the top: click **greta**\" → user: \"I can't click anything in the preview\" → \"The preview now shows Greta's almanac\""
+ },
+ "oneLine": "The agent restated the purpose, asked two well-aimed questions up front, and then followed the user's lead (Recipe first, provenance, the read-first page) faithfully, but never surfaced the larger scope (templates, archetypes, plans, entry points, seasons by date) and briefly misread how the preview worked."
+}

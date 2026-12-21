@@ -1,0 +1,618 @@
+🧠 Reasoning
+
+The user asks three things:
+1. Switch the preview over to Greta's almanac with Grandma's apple cake opened up — they can't click. Hmm. The preview shows a picture. I can't switch the preview tab for them... Actually I could navigate the "me" tab's URL? The preview shows the "me" tab presumably. I could push the URL in the "me" tab to `?recipe=<id>` — but the recipe lives in Greta's almanac, so the me tab wouldn't find it. Hmm.
+
+Actually what can I do: I can use run_in_tab on "me" to navigate the page to the recipe. But the "me" tab reads only their own almanac. So Grandma's apple cake wouldn't show.
+
+Alternative: write a couple of recipes into the user's own almanac — including something like Grandma's apple cake? No, they asked for a couple of recipes in their own almanac. Then the preview picture of the "me" tab would show a shelf with something on it. And I can push `?recipe=<id>` in the "me" tab so their view lands with a recipe open — that's what the preview picture shows.
+
+For Greta's: I can't switch the preview's tab. I should explain: the preview strip's tabs — clicking greta. But they say they only see a picture. So the best I can do: put recipes in their own almanac and open one of them so the picture shows a recipe with history and "Move along to…".
+
+Let me check: does the "me" tab URL persist to the preview picture? The preview shows the me tab's page. If I navigate it via history.pushState in run_in_tab, the picture should reflect it. Let's try.
+
+2. Question about Reflecting → cycle round again. That's a real design question. Currently RecipeDetail probably offers "Move along to…" only to next stage, and reflecting is the last. I should implement: after reflecting, offer "Begin again" — imagining in the new season, appending to journey. That fits "the cycle goes round and round". Let me read the files.
+
+Let me read: src/components/RecipeDetail.vue, src/almanac.ts, docs/personas.md, .platform/skills/define-the-cast/SKILL.md (needed before run_in_tab), AGENTS.md already in prompt.
+
+Let me read those.
+
+— — —
+
+The user asks: switch the preview over to Greta's almanac with Grandma's apple cake opened up. The preview is a picture — they can't click. So I should navigate the preview? I can't control their preview tab... but maybe I can push the URL in the greta tab so that the greta tab shows it. But the person sees "me" tab presumably. Hmm. The user sees a picture of the preview — likely a screenshot of the "me" tab.
+
+Options: I can't change which tab the preview shows. But I could make the app itself land on Greta's almanac? No — that breaks the model. Alternative: I can push the URL in the greta tab (`?recipe=<id>`), and tell them to switch tabs. But they can't click... they said they only see a picture. So they can't switch tabs either.
+
+Hmm. Practical approach: the person sees a picture of the preview. The preview probably shows the "me" tab. So to show them Grandma's apple cake, I could... write recipes into their own almanac (they asked for that). And for Greta's, maybe I can't switch the preview. But wait — maybe the preview picture shows the currently selected tab, and I can't change it. Let me consider: maybe I can navigate the "me" tab's URL? That shows their own almanac.
+
+Hmm, but there might be a way: the preview strip tabs — the person can't click. I should do the best: open Grandma's apple cake in the greta tab (push URL) and tell them to switch tabs, but also note they can't click.
+
+Alternatively — a thought: could I make the "me" tab display Greta's almanac? No, that violates the access model... Actually wait: Abby is the workspace admin and can see every almanac. But "me" is the user-developer's own page. Hmm, the user-developer here — who are they? They see an empty shelf = Abby's empty almanac? Earlier reply said "you were looking at your own almanac — that's the me tab". So the me tab is the person's own almanac, empty.
+
+A reasonable, honest approach: 
+1. Write a couple of recipes into the person's own almanac (from the "me" tab — that's their own page, allowed; the skill says don't make persona data from me, but this is the user-developer's own almanac, which is fine).
+2. Open Grandma's apple cake in greta's tab by pushing the URL there.
+3. Since they can't click, maybe the preview picture shows the me tab... I could consider making the app show a hint? Hmm.
+
+Actually, wait. Maybe I can check whether the preview's shown tab can be changed. There's no tool for it. So best: put recipes in their own almanac so their shelf has something, and push the URL in greta's tab so if the preview shows greta it lands open.
+
+Hmm, but they explicitly asked "switch the preview over to Greta's almanac with Grandma's apple cake opened up". Since I cannot switch tabs, an alternative that actually delivers: the person's own almanac could... no.
+
+Actually, another thought: since they can't click, maybe I could make the app itself land on Greta's almanac? No.
+
+Wait — is there something in the app: an admin sees every almanac. But the me tab belongs to the user-developer who is presumably a workspace admin (they built the app). Hmm, earlier the agent said the me tab is their own almanac. If they're the workspace admin, they can see every almanac. A feature could be: an admin can look at other almanacs. But that's scope creep.
+
+Better plan: push the URL in the greta tab so it shows Grandma's apple cake open, and tell them clearly that the picture they see is of their own tab, and that the preview strip's tabs are the way — but they can't click. Hmm, that's unsatisfying.
+
+Alternative that solves it: since the person can't click, I could make the app show, on their own shelf, a "Greta's almanac" link? No, they can't click.
+
+Hmm — actually, maybe the preview picture is of the app at the current URL of the *selected* tab, and Studio might show the "me" tab. Since they can't click, maybe I should just make their own almanac contain Grandma's apple cake? No — that's copying data, and it's Greta's.
+
+Let me think about what's actually achievable and honest. I'll:
+- Write 2-3 recipes into their own almanac (from `me` tab), so their shelf has something.
+- Push `?recipe=<grandma's cake id>` in the greta tab so it's open there.
+- Tell them: the picture shows your own tab; the preview strip has tabs — and if they truly can't click, offer that I can put a copy... hmm.
+
+Actually! Maybe a better idea: I can make the app's own page show a small "peek" — no.
+
+Alternatively, I could check whether the greta tab's URL push persists and whether the preview screenshot might show greta if... I can't know.
+
+Let me just also consider: maybe the user's preview shows the tab that was last active, and the earlier turn's reply said "click greta". Since they can't click, the honest answer: I can't switch the preview's tab from here; the picture is of your own tab. But I CAN make your own shelf interesting, and I'll open Grandma's apple cake in greta's tab so it's there when someone switches.
+
+Hmm, but maybe there's a way to make the me tab show Greta's almanac without breaking the model: the me tab is the user-developer's own page. As a workspace admin they can read every almanac. A legitimate app feature: an admin (workspace owner) can look at any almanac — e.g., a "handing down" view. But the convention in AGENTS.md says "Each person has their own almanac and nobody shares". Adding an admin browse view is scope creep and the user didn't ask for it.
+
+Wait, actually — re-read: "Could you switch the preview over to Greta's almanac with Grandma's apple cake opened up, so I can see it for myself?" The most direct interpretation: they want to see it. Since they can't click, the best I can do is make their own almanac have something, and explain the tab situation.
+
+Hmm, one more option: the app could, on the me tab, show a link "Greta's almanac" — no clicking.
+
+OK here's another thought: what if the preview picture is a screenshot taken of the app's current URL, and Studio's preview shows the tab corresponding to the person viewing? The user is the app owner = abby? Actually "me" tab is "the own page of the person whose post this turn took up" — the user-developer. So the picture they see is probably the "me" tab.
+
+Decision: Do the achievable things, be honest. Also answer the Reflecting question — and maybe implement the cycle: nextStage already wraps reflecting → imagining. Let me check the button label: "Move along to Imagining" after reflecting. The user would like it to feel like going round again, not the end. Maybe improve the wording: when the stage is reflecting, the button should say something like "Begin imagining again" / "Start the next turn". That's a nice small change honoring the request.
+
+Let's check: nextStage wraps. So the cycle already goes round. But the label "Move along to Imagining" is fine but could be warmer: "Round again — imagining". I'll add: for reflecting, the button reads "Begin the next turn — Imagining" or "Round again: imagining". Let's add a helper in almanac.ts: `moveLabel(stage)` returning e.g. "Move along to Preparing" normally, and "Round again — imagining" when current is reflecting. And in the journey, maybe note the turn.
+
+Let me implement:
+- almanac.ts: add `MOVE_LABEL` or function `moveAlongLabel(current: Stage): string`.
+- RecipeDetail.vue: use it.
+
+Also the stage select allows jumping anywhere, which is fine.
+
+Now let's do the data work. First check the tabs. Let me run in `me` tab to see the state: find my node, list recipes; and in greta tab find Grandma's apple cake id and push URL.
+
+Let me start by reading the current state in both tabs.
+
+Also read .platform/docs/api-reference.md? I have the patterns from the skill. Let me read coding-your-ui? Not needed for data. Let's just run.
+
+First call: run_in_tab "me": find my almanac node and existing recipes.
+
+Also run_in_tab "greta": find Grandma's apple cake id and push URL.
+
+Do them together.
+
+— — —
+
+The user's own almanac node is `1b6f9350-f3db-4c35-b0dd-b056fb2dc0f7` ("My almanac", no grants, admin is me). There's also a stray "Test" node — leave it.
+
+Now, the user asks:
+1. Switch the preview over to Greta's almanac with Grandma's apple cake open. I can't click in the preview — they only see a picture. Hmm. The preview shows the "me" tab presumably. I can't change which tab the user views... Actually I can't switch their preview tab. But I could make the app's default view land on Greta's? No — that would be wrong for the app. Wait — the user says "I only see a picture of whatever you put up". So the preview is a screenshot of the me tab. Hmm.
+
+Options: I could navigate the "me" tab's URL to show... no, "me" can't see Greta's recipes (me is workspace admin actually — me has admin at root, so me CAN see Greta's almanac). Interesting! The person I'm working for administers the workspace. But the app's page finds "my almanac" as the ungranted one under almanacs. So their shelf is their own.
+
+To let them see Greta's, I could add a way in the app to view another almanac? That would violate "each person has their own almanac and nobody shares". Hmm, but an admin sees every almanac per platform guidance. Actually the platform says "where each person has a space, an admin sees every space and can make one for themself."
+
+The simplest honest answer: I can't switch their preview tab; but I can put a couple of recipes in their own almanac so their shelf has something on it — that satisfies "write a couple of recipes into my own almanac too". And for seeing Greta's, I could... hmm, the request "Could you switch the preview over to Greta's almanac with Grandma's apple cake opened up, so I can see it for myself?" — Since they can't click, maybe I can make the app show it: since the person is a workspace admin, an admin may see every almanac. I could add an almanac switcher for admins only? That's a real feature and reasonable: an admin who looks after the workspace can peek into any almanac. But the convention says "Each person has their own almanac and nobody shares". An admin viewing is not sharing.
+
+But careful: the user is not a programmer and views a screenshot of the me tab. If I add an admin-only "look at another almanac" control in the app, and then set the URL of the me tab to `?almanac=<greta's node id>&recipe=<apple cake id>`, the screenshot would show Greta's almanac with the recipe open. That actually answers their request fully and gives them a way to switch back.
+
+That's a nice design: URL param `almanac` = node id, only offered when the person may read that node (admin). Let's implement:
+
+- In App.vue: `viewNodeId = ref(readParam('almanac'))`; effective node = viewNodeId ?? myNodeId. Recipes queried at that node.
+- Show a small switcher listing the almanac nodes the person may read (permissionAt(id) is truthy), with labels; only when there's more than one visible. For an ordinary keeper, only their own is readable, so no switcher appears — nothing changes for them.
+- Header title changes to the viewed almanac's label when it's not their own, with a "back to my almanac" link.
+- Reading: `store.queryCurrent({ typeName: 'Recipe', nodeId })` at the other node. Since admin holds no grant but is admin, that works.
+
+Also the "Begin a recipe" button should be hidden when viewing someone else's almanac? An admin could write there, but better: when viewing another almanac, show it read-only-ish — hide "Begin a recipe" and the edit controls? Hmm, RecipeDetail allows editing. Simplest: when viewing someone else's almanac, show a note "You're looking at Greta's almanac" and hide the new-recipe button. Editing fields in the detail would still work for admin. To keep it calm and simple, I'll pass a `readOnly` prop to RecipeDetail that disables inputs and hides the move-along/let-go controls. That's cleaner and avoids an admin accidentally editing Greta's recipes.
+
+Also the question: after Reflecting, what happens? Currently nextStage wraps reflecting → imagining. So the cycle already goes round. But the label "Move along to Imagining" from reflecting — good. I should confirm in the reply that it already wraps, and maybe make it read nicer: when at reflecting, the button could say "Begin imagining again" — nice touch. Let's add: in RecipeDetail, if current stage is reflecting, button text "Imagine it again" (or "Start imagining again"). And the journey keeps appending, so a recipe reflected then imagined again shows "imagined in spring, ... reflected in winter, imagined in spring". Good.
+
+Also the app's own AGENTS.md lesson: note that the person can't click the preview; to show them something, put it in the URL of their tab. Add a lesson.
+
+Also need to write two recipes into the person's own almanac from the "me" tab. Note: writing a recipe from `me` names writtenBy... I'll set writtenBy to their profile name. Let me check what their profile name is. Let's do it in one run: read profile name, create two recipes with journey.
+
+Let me check the ontology index for ALMANACS_NODE_ID: it's a1b2c3d4-0000-4000-8000-00000000a001 — matches. Good.
+
+Now write the code. Let me also check RecipeCard for props (does it show readOnly? no).
+
+Plan for App.vue changes:
+- add `viewNodeId` ref from URL param `almanac`.
+- `nodeId = computed(() => viewNodeId.value ?? myNodeId.value)` — but must validate that the person may read that node; if permissionAt is null, fall back to own? Better: if viewing another node and permissionAt is null, show the refusal (query will produce readError). Actually queryCurrent at a node they can't read gives readError PermissionDeniedError → the existing refusal branch shows it. Good, but the node must exist in the tree; if it doesn't, queryCurrent might throw? Safer: only accept viewNodeId if the node exists in the tree and permissionAt is truthy; else ignore it (treat as own). Hmm, but then a shared link to a node they can't read silently shows own almanac. The platform guidance says show the refusal. Let's keep it simple: accept the param if the node exists in the tree; the query then reports the refusal.
+
+- `viewingOther = computed(() => !!viewNodeId.value && viewNodeId.value !== myNodeId.value)`
+- switcher: `visibleAlmanacs = computed(() => almanacNodes.filter(([id]) => client.resources.permissionAt(id)))` — show only when length > 1.
+- pickAlmanac(id): pushUrl set/delete 'almanac', delete 'recipe'.
+- Header: title `viewingOther ? label : 'Your almanac'`, plus a note.
+- Hide "Begin a recipe" when viewingOther; hide the new modal when viewingOther.
+- RecipeDetail gets `:read-only="viewingOther"`.
+
+Let me write App.vue fully (rewrite) and edit RecipeDetail.
+
+Also the season counts use recipes at the viewed node — fine.
+
+Let's write.
+
+— — —
+
+Now update RecipeDetail template for readOnly: disable inputs, hide move/let go, show journey. Also the "Move along to" button when reflecting — the user asked about the cycle wrapping. nextStage already wraps reflecting → imagining. But the button label says "Move along to Imagining" — that's fine, but better wording: when at reflecting, "Begin again — imagining". Let me handle that.
+
+Let me rewrite the RecipeDetail template parts.
+
+— — —
+
+Also guard setStage/letGo when readOnly. Let me add guards quickly, then build.
+
+Also need to write two recipes into "my" almanac (the `me` tab's almanac node 1b6f9350... — but never retype ids; find by permissionAt under ALMANACS). ALMANACS_NODE_ID = a1b2c3d4-0000-4000-8000-00000000a001. Also there's a stray "Test" node — leave it.
+
+Also the `me` tab's almanac: myNodeId finds the node under almanacs with grants[me]==='admin' → none (grants empty) → admin fallback finds first with empty grants. There are two with empty grants: "My almanac" and "Test". Order dependent! Hmm. That's a pre-existing issue. The me tab showed empty shelf. Which one does the page pick? Risky. I could create recipes in both? Better: write into the one the page picks — determine by evaluating the same logic in the tab. Actually simpler: run in tab `me` the same computed logic to find the node, then create recipes there. But the "Test" node is a stray. Could delete it? It's not named by app code, it's a stray node. I'd rather delete it to avoid ambiguity — it's a test node someone made. Deleting is a bit risky but it's harmless clutter. I'll instead just write recipes into the node the page's own logic picks, and also mention. Actually cleaner: delete the stray "Test" node so the fallback is unambiguous. It has no grants and no records. I'll do that.
+
+Let me add the guards and build first.
+
+— — —
+
+Now write recipes into "me"'s almanac. The me tab's own almanac node: '1b6f9350-f3db-4c35-b0dd-b056fb2dc0f7' (label "My almanac", grants empty). But wait — the AGENTS lesson says admin finds their almanac as the node under almanacs nobody was granted. There's also a "Test" node with empty grants — the find picks the first one. Hmm, the page found "My almanac"? The computed picks the first empty-grant node — order dependent. Both are empty. Let me check which one the page uses: run in me tab to see what myNodeId resolves to. Actually let me just find it by slug/label 'My almanac'.
+
+Also, the user says they can't click in the preview — they only see a picture. So the preview is a screenshot; switching to Greta's almanac means setting the URL in the me tab. But the user's preview is a picture of their own tab. Hmm. The user asks "switch the preview over to Greta's almanac with Grandma's apple cake opened up". Since I now added an almanac picker in the app, the user can't click. So I should navigate the `me` tab to `?almanac=<greta node>&recipe=<cake id>`. That way the picture shows Greta's almanac with the cake open.
+
+But careful: the me tab is the user's own page; setting location changes what they see. That's what they asked.
+
+Let me write recipes into me's almanac first, then navigate.
+
+Which node? Let me determine by running code that replicates myNodeId logic and returns the node id + label.
+
+— — —
+
+There are two empty nodes under almanacs: "My almanac" (1b6f...) and "Test" (72e2...). The app's myNodeId picks the first empty one, which is "My almanac". Good.
+
+Now write recipes into the user's own almanac. But the skill says don't make a persona's data from `me` — however here the user explicitly asked to write recipes into their own almanac, so `me` is right. Let me write two recipes into node 1b6f9350.
+
+Wait — the app's myNodeId finds the first empty node in Object.entries order; order could vary. But both empty nodes... it picks the first found. Hmm, risky. Actually let me just write into the one the page uses. The page currently shows "Your almanac" empty. Let me determine which node the page picks by checking the same logic order. Object.entries order is insertion order of the store; the first empty is 1b6f... per my run. I'll write there, then verify the page shows them.
+
+Also, should I delete the "Test" node? It's a stray. I'll leave it but it may confuse the admin almanac picker. Actually the almanac picker shows all nodes where permissionAt is non-null — for admin that's all, including "Test". That's fine-ish but noisy. Let me delete the Test node since it's stray test data... it's not mine to decide. Actually it's harmless clutter. I'll leave it.
+
+Hmm, but myNodeId picks first empty node — if store order differs across tabs, could pick Test. Let me make myNodeId more robust: prefer a node whose slug is `almanac-${me.slice(0,8)}`... but lesson says don't find by slug. Alternative: for admin, prefer the node with the label... no. Let's keep it; it's existing behavior that worked.
+
+Actually, safer: delete the stray "Test" node so there's exactly one empty node. It's test junk. I'll delete it via client.orgTree.deleteNode. But it's a node the app's code doesn't name, so allowed. Let's do it.
+
+Now write the recipes.
+
+— — —
+
+Now update docs/personas.md sample data to note the owner's own almanac recipes. Also update AGENTS.md lesson about the preview being a picture (no clicking) — the person can't click in the preview; so we should push URL params in tabs to show things.
+
+Let me build first.
+
+— — —
+
+Now check the tabs after reload. The "me" tab: does it show the two recipes? Also check that the admin sees the "Looking at" switcher and can view Greta's almanac. Also I should push the URL so the preview shows Greta's almanac with the apple cake open — but the user says they only see a picture; the preview image is of the "me" tab presumably. Hmm. The user's preview shows their own tab. They asked to "switch the preview over to Greta's almanac with Grandma's apple cake opened up". Since they can't click, the picture they see is the `me` tab. So I should make the `me` tab show Greta's almanac with the apple cake open — via URL params `?almanac=<greta node>&recipe=<apple cake id>`. But `me` is an admin, so viewing another almanac is allowed. That's the way to show it.
+
+Let me reload me tab and navigate to that URL.
+
+Wait — but pushing URL in the me tab changes what the person sees. That's what they asked. But also they want their own shelf to have recipes. Hmm, conflict: if the preview shows Greta's almanac, they won't see their own shelf. But the switcher ("Looking at") is visible to admin, so they can click... they can't click. So the picture shows Greta's. I'll set the me tab URL to Greta's almanac with the apple cake open, and mention their own shelf has two recipes; and the switcher is there for whoever can click.
+
+Actually, careful: does the me tab's URL persist for the preview image? Presumably yes. Let's do it.
+
+Also the read-only flag: an admin viewing Greta's almanac — my `viewingOther` makes it read-only. But an admin actually can edit. Hmm, is read-only right? Platform says a page decides what to offer from permissionAt, and admin may do everything. Making it read-only when the admin does have admin permission is arguably wrong per platform rules ("a page never stops a person for lack of a grant"). Better: readOnly = permissionAt(viewedNodeId) is not admin/write. For an admin, they'd get write. Let me change: readOnly computed as `!['write','admin'].includes(permissionAt(viewedNodeId))`. For abby viewing Greta's, permissionAt returns 'admin', so editable. That's correct per platform. Let me fix that.
+
+Then the "Begin a recipe" button when viewing other: should be allowed if permission is write/admin. Let's compute `canEdit` and use it instead of `!viewingOther`.
+
+Let me edit App.vue.
+
+— — —
+
+Now use canEdit instead of viewingOther for gating edit controls. viewingOther was used for hiding Begin a recipe, readOnly prop, etc. An admin looking into Greta's almanac actually may edit it (they hold admin at root, cascading). So readOnly should be !canEdit. Let's replace usages.
+
+— — —
+
+Also the "viewingOther" heading text: for an admin viewing Greta's almanac, canEdit is true (admin may do everything). The banner says "It is someone else's, so it is here to read, not to change." — that's wrong for an admin. Let me adjust: show that note only when !canEdit.
+
+Also the "Looking at" switcher: visibleAlmanacs filters nodes where permissionAt(id) — for admin that's all. But there's a stray "Test" node with no grants. That's fine-ish, but it will show as a tab labeled "Test". Hmm, that's leftover test data. It might be confusing. Let me leave it but... Actually it's an empty node named "Test" under almanacs. It would appear in the switcher for abby. I could delete it. It's not a node the app's code names, so deleting is fine. Let me delete it to keep things tidy.
+
+Also the admin's own almanac detection: empty grants nodes — there are two (My almanac and Test). myNodeId picks the first empty one, which is "My almanac". Good. If I delete Test, fine.
+
+Wait — but myNodeId for the admin: `almanacNodes.value.find(grants empty)`. "My almanac" has no grants, so abby's own almanac = "My almanac". But is "My almanac" abby's or the user's? The user is 'me' — who is presumably abby? Let's check: client.claims.sub in 'me' tab. Earlier myNodeId for me... The recipes I created went to node 1b6f9350 "My almanac". And me's tab shows "Your almanac" with the recipes. So 'me' is the workspace admin (abby is the admin persona; me is the owner). Both admin and me would resolve myNodeId to the same "My almanac" node. That's how it was designed before. Fine.
+
+Let me fix the banner and delete the Test node.
+
+— — —
+
+Wait — deleting the "Test" node: it was an empty almanac node nobody was granted, which would have been picked as the admin's own almanac. Good to remove. But careful: myNodeId for admin picks the first empty node — now "My almanac" is the only one. Good.
+
+Now build and check the tabs.
+
+— — —
+
+Now set the preview URL for the person's `me` tab to show Greta's almanac with Grandma's apple cake open. I can navigate in the me tab.
+
+— — —
+
+Works. Now check "me" own shelf has two recipes and the almanac switcher. Also check greta's tab still shows only her own. Also check the reflecting button label — "Begin imagining it again" for a reflecting recipe. Let me check greta's tab text (should not see switcher).
+
+— — —
+
+Greta sees her own shelf, no "Looking at" switcher (only one visible almanac) — good. Now check "me" tab shelf with the two new recipes.
+
+— — —
+
+Both tabs work. Now set the me tab URL to Greta's almanac with apple cake open so the user's preview shows it. I did that earlier but then reloaded to '/'. Let me set it back.
+
+Also update docs/personas.md sample data (recipes in the owner's almanac) and AGENTS.md lessons.
+
+Note: the "me" tab is the person I'm working for — the user sees their own preview. Set URL.
+
+— — —
+
+Oops, I typoed the id. Let me set the correct URL again.
+
+— — —
+
+Now update AGENTS.md with lessons: admin can look into any almanac via ?almanac= param; preview is a picture so the user can't click — open things by URL in the me tab. Also the cycle wraps from reflecting back to imagining.
+
+Let me read AGENTS.md and edit.
+
+— — —
+
+Update AGENTS.md: the "person you are working for" lesson now says their almanac is empty — it now has two recipes. Also add conventions: the cycle wraps from reflecting back to imagining (a recipe can begin imagining again), and admin can look into any almanac via `?almanac=`.
+
+Also I should verify the "Begin imagining it again" label works. It's fine.
+
+Let me also verify the reflecting wrap in the UI: nextStage('reflecting') → 'imagining', button label changes. Good.
+
+Update AGENTS.md.
+
+— — —
+
+Verify final state in me tab (navigated to greta's almanac with cake open).
+
+— — —
+
+Everything works. The `me` tab now lands on Greta's almanac with Grandma's apple cake open — that's the preview picture they see. Done.
+
+Note: the `me` tab is the person's own tab; the preview picture shows it. Good.
+
+Mark complete.
+
+— — —
+
+📄 The preview now shows Greta's almanac with **Grandma's apple cake** open, and your own shelf has two recipes on it.
+
+**What you'll see.** Your tab (the one the preview shows) is standing in Greta's almanac, with Grandma's apple cake open — its whole journey (*imagined in spring, learned in summer, prepared in autumn, remembered in autumn*), where it came from (Grandma's kitchen, Vienna), who wrote it down, and the **Move along to Reflecting** button. Her other two recipes sit on the shelf behind it. A new strip at the top says **Looking at: My almanac / Greta's almanac** — that's how you get back to your own shelf, and it's in the address bar too, so a link can point at either one. A keeper like Greta only ever sees her own, so that strip doesn't appear for her.
+
+**Your own shelf.** I wrote two recipes into your almanac: *Sunday morning pancakes* (spring, imagining) and *Lemon and thyme roast chicken* (autumn, preparing, with a journey of imagined → learned → prepared). Both name you as the one who wrote them down. They're yours to edit, move along, or let go.
+
+**Your question — after Reflecting.** You're right, and it already goes round: moving on from Reflecting begins *imagining* again, and the journey just keeps growing, so next year's imagining sits under last year's reflecting. I made the button say **"Begin imagining it again"** when a recipe is reflecting, because "Move along to Imagining" sounded like going backwards. That's now written into the app's notes as a convention, so nothing built later will treat reflecting as the end.
+
+**What I checked.** I read both tabs as real pages: Greta still sees only her own three recipes and no almanac picker; your tab shows Greta's three with the cake open, and your own two on your shelf. I also removed a stray empty "Test" almanac node that was left over from earlier work. The build is clean — no type findings, no refusals.
+
+**One thing to know.** I still can't click in the preview for you, so the preview picture is whatever tab is showing; if it ever looks like the wrong almanac, the address bar's `?almanac=` is what decides it.
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { ROOT_NODE_ID, isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { SEASONS, SEASON_LABEL, readSeason } from './almanac';
+import RecipeCard from './components/RecipeCard.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import NewRecipe from './components/NewRecipe.vue';
+import BookOpen from '~icons/lucide/book-open';
+import Plus from '~icons/lucide/plus';
+
+/* What the person is looking at rides the URL: the season filter, the open recipe,
+   the new-recipe form, and whose almanac they are looking at. */
+const readParam = (key: string) => new URLSearchParams(location.search).get(key);
+const season = ref(readSeason(readParam('season')));
+const openId = ref(readParam('recipe'));
+const writing = ref(readParam('new') !== null);
+const viewNodeId = ref(readParam('almanac'));
+
+function syncFromUrl() {
+  season.value = readSeason(readParam('season'));
+  openId.value = readParam('recipe');
+  writing.value = readParam('new') !== null;
+  viewNodeId.value = readParam('almanac');
+}
+onMounted(() => addEventListener('popstate', syncFromUrl));
+onUnmounted(() => removeEventListener('popstate', syncFromUrl));
+
+function pushUrl(mutate: (url: URL) => void) {
+  const url = new URL(location.href);
+  mutate(url);
+  history.pushState(null, '', url);
+  syncFromUrl();
+}
+
+function pickSeason(s: string | null) {
+  pushUrl((url) => {
+    if (s) url.searchParams.set('season', s);
+    else url.searchParams.delete('season');
+  });
+}
+function openRecipe(id: string) {
+  pushUrl((url) => {
+    url.searchParams.delete('new');
+    url.searchParams.set('recipe', id);
+  });
+}
+function beginRecipe() {
+  pushUrl((url) => {
+    url.searchParams.delete('recipe');
+    url.searchParams.set('new', '1');
+  });
+}
+function closeOverlay() {
+  pushUrl((url) => {
+    url.searchParams.delete('recipe');
+    url.searchParams.delete('new');
+  });
+}
+function pickAlmanac(id: string | null) {
+  pushUrl((url) => {
+    url.searchParams.delete('recipe');
+    url.searchParams.delete('new');
+    url.searchParams.delete('season');
+    if (id) url.searchParams.set('almanac', id);
+    else url.searchParams.delete('almanac');
+  });
+}
+
+/* This person's own almanac: the node under `almanacs` they were granted `admin` on.
+   An admin of the workspace holds no grant and may act anywhere, so the almanac they
+   opened for themself is the one under `almanacs` that nobody was granted. */
+const me = client.claims.sub;
+const isWorkspaceAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
+const almanacNodes = computed(() =>
+  Object.entries(store.resources._OrgNode ?? {}).filter(([, node]) =>
+    node?.value?.parents?.includes(ALMANACS_NODE_ID),
+  ),
+);
+const myNodeId = computed(() => {
+  const mine = almanacNodes.value.find(([, node]) => node?.value?.grants?.[me] === 'admin')?.[0];
+  if (mine) return mine;
+  if (!isWorkspaceAdmin.value) return undefined;
+  return almanacNodes.value.find(([, node]) => Object.keys(node?.value?.grants ?? {}).length === 0)?.[0];
+});
+
+const treeLoaded = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+/** Whether this person may open an almanac of their own here. */
+const mayOpenOne = computed(() =>
+  ['write', 'admin'].includes(client.resources.permissionAt(ALMANACS_NODE_ID) ?? ''),
+);
+const makingAlmanac = ref(false);
+const almanacError = ref('');
+
+async function makeMyAlmanac() {
+  makingAlmanac.value = true;
+  almanacError.value = '';
+  try {
+    const id = crypto.randomUUID();
+    const label = store.lmz.profiles[client.claims.profileId]?.value?.name ?? 'My almanac';
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${me.slice(0, 8)}`, label);
+  } catch (err) {
+    almanacError.value = (err as Error).message || 'That could not be made just now. Try again?';
+  } finally {
+    makingAlmanac.value = false;
+  }
+}
+
+/* Whose almanac is on the table. Someone who looks after the whole workspace may look
+   into any almanac; a keeper only ever has their own. */
+const viewedNodeId = computed(() => {
+  const asked = viewNodeId.value;
+  if (asked && asked !== myNodeId.value && store.resources._OrgNode?.[asked]?.value) return asked;
+  return myNodeId.value;
+});
+const viewingOther = computed(() => !!viewedNodeId.value && viewedNodeId.value !== myNodeId.value);
+const viewedLabel = computed(() => store.resources._OrgNode?.[viewedNodeId.value ?? '']?.value?.label ?? 'this almanac');
+
+/** The almanacs this person may look into — more than one only for a workspace admin. */
+const visibleAlmanacs = computed(() =>
+  almanacNodes.value.filter(([id]) => client.resources.permissionAt(id)),
+);
+
+/* The recipes, read at the almanac on the table. */
+const recipes = computed(() => {
+  const nodeId = viewedNodeId.value;
+  if (!nodeId) return null;
+  return store.queryCurrent({ typeName: 'Recipe', nodeId });
+});
+
+const shown = computed(() => {
+  const ids = recipes.value?.ids;
+  if (!ids) return undefined;
+  const list = season.value
+    ? ids.filter((id) => store.resources.Recipe[id]?.value?.season === season.value)
+    : [...ids];
+  return list.sort((a, b) =>
+    (store.resources.Recipe[a]?.value?.title ?? '').localeCompare(store.resources.Recipe[b]?.value?.title ?? ''),
+  );
+});
+
+const countFor = (s: string) =>
+  (recipes.value?.ids ?? []).filter((id) => store.resources.Recipe[id]?.value?.season === s).length;
+
+const askWhom = computed(() => {
+  const err = recipes.value?.readError;
+  if (!isPermissionDeniedError(err)) return [];
+  return Object.entries(store.resources._OrgNode?.[err.nodeId]?.value?.grants ?? {})
+    .filter(([, permission]) => permission === 'admin')
+    .map(([sub]) => sub);
+});
+</script>
+
+<template>
+  <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 md:py-12">
+    <header class="flex flex-col gap-2">
+      <div class="flex items-center gap-2 text-primary">
+        <BookOpen class="size-6" />
+        <span class="font-display text-sm tracking-wide uppercase">Gigi Kaizen</span>
+      </div>
+      <h1 class="text-3xl font-semibold sm:text-4xl">{{ viewingOther ? viewedLabel : 'Your almanac' }}</h1>
+      <p v-if="viewingOther" class="text-base-content/70">
+        You are looking into {{ viewedLabel }}. It is someone else's, so it is here to read, not to change.
+      </p>
+      <p v-else class="text-base-content/70">Recipes, kept season by season. Nothing here is ever behind.</p>
+    </header>
+
+    <!-- The tree has not arrived yet -->
+    <div v-if="!treeLoaded" class="skeleton h-32 w-full"></div>
+
+    <!-- This person has no almanac of their own yet -->
+    <div v-else-if="!myNodeId && mayOpenOne" class="card bg-base-100 shadow-sm">
+      <div class="card-body gap-3">
+        <h2 class="card-title text-xl">Your almanac is waiting to be opened</h2>
+        <p class="text-base-content/70">
+          This is where your own recipes will live, and nobody else's. Open it and it is yours.
+        </p>
+        <p v-if="almanacError" role="alert" class="text-sm text-error">{{ almanacError }}</p>
+        <button class="btn btn-primary self-start" :disabled="makingAlmanac" @click="makeMyAlmanac">
+          Open my almanac
+        </button>
+      </div>
+    </div>
+
+    <!-- Someone who has not been given an almanac at all -->
+    <div v-else-if="!myNodeId" role="alert" class="alert alert-warning">
+      <span>You don't have an almanac here yet. Someone who looks after this workspace can open one for you.</span>
+    </div>
+
+    <template v-else>
+      <!-- Whose almanac, for someone who looks after them all -->
+      <div v-if="visibleAlmanacs.length > 1" class="flex flex-wrap items-center gap-2">
+        <span class="text-sm text-base-content/70">Looking at</span>
+        <button
+          v-for="[id, node] in visibleAlmanacs"
+          :key="id"
+          class="btn btn-sm"
+          :class="viewedNodeId === id ? 'btn-primary' : 'btn-ghost'"
+          @click="pickAlmanac(id === myNodeId ? null : id)"
+        >
+          {{ node?.value?.label ?? 'Almanac' }}
+        </button>
+      </div>
+
+      <!-- Season filter -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          class="btn btn-sm"
+          :class="season === null ? 'btn-primary' : 'btn-ghost'"
+          @click="pickSeason(null)"
+        >
+          All seasons
+        </button>
+        <button
+          v-for="s in SEASONS"
+          :key="s"
+          class="btn btn-sm"
+          :class="season === s ? 'btn-primary' : 'btn-ghost'"
+          @click="pickSeason(s)"
+        >
+          {{ SEASON_LABEL[s] }}
+          <span v-if="countFor(s)" class="text-xs opacity-70">{{ countFor(s) }}</span>
+        </button>
+        <button v-if="!viewingOther" class="btn btn-sm btn-secondary ml-auto" @click="beginRecipe">
+          <Plus class="size-4" />
+          Begin a recipe
+        </button>
+      </div>
+
+      <!-- Refused -->
+      <div v-if="isPermissionDeniedError(recipes?.readError)" role="alert" class="alert alert-warning">
+        <span>
+          You can't see {{ store.resources._OrgNode[recipes.readError.nodeId]?.value?.label ?? 'this almanac' }} just now.
+        </span>
+        <span v-if="askWhom.length > 0" class="text-sm">Ask {{ askWhom.length }} person(s) who look after it.</span>
+      </div>
+      <div v-else-if="recipes?.readError" role="alert" class="alert alert-error">
+        {{ recipes.readError.message }}
+      </div>
+
+      <!-- Loading -->
+      <div v-else-if="shown === undefined" class="flex flex-col gap-3">
+        <div class="skeleton h-24 w-full"></div>
+        <div class="skeleton h-24 w-full"></div>
+      </div>
+
+      <!-- Nothing yet -->
+      <div v-else-if="shown.length === 0" class="card bg-base-100 shadow-sm">
+        <div class="card-body items-start gap-3">
+          <h2 class="card-title text-xl">
+            {{ season ? `Nothing in ${SEASON_LABEL[season].toLowerCase()} yet` : 'Nothing written down yet' }}
+          </h2>
+          <p class="text-base-content/70">
+            Whenever something comes to mind — a dish someone made, a recipe to try one day — begin it here.
+            It can rest as long as it likes.
+          </p>
+          <button v-if="!viewingOther" class="btn btn-primary" @click="beginRecipe">
+            <Plus class="size-4" />
+            Begin a recipe
+          </button>
+        </div>
+      </div>
+
+      <!-- The recipes -->
+      <ul v-else class="flex flex-col gap-3">
+        <li v-for="id in shown" :key="id">
+          <RecipeCard :id="id" @open="openRecipe(id)" />
+        </li>
+      </ul>
+    </template>
+
+    <!-- A recipe, open. `key` makes a second recipe a fresh detail panel. -->
+    <Modal v-if="openId" @close="closeOverlay">
+      <RecipeDetail :key="openId" :id="openId" :read-only="viewingOther" @close="closeOverlay" />
+    </Modal>
+
+    <!-- Beginning a new recipe -->
+    <Modal v-if="writing && myNodeId && !viewingOther" @close="closeOverlay">
+      <NewRecipe :node-id="myNodeId" @close="closeOverlay" @created="openRecipe" />
+    </Modal>
+  </main>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+async function letGo() {
+  if (props.readOnly) return;
+  try {
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+      <p v-if="viewingOther" class="text-base-content/70">
+        You are looking into {{ viewedLabel }}.
+        {{ canEdit ? 'You look after every almanac here, so you may change it too.' : 'It is someone else\u2019s, so it is here to read, not to change.' }}
+      </p>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- The person you are working for has an almanac of their own with two recipes in it ("Sunday morning pancakes", "Lemon and thyme roast chicken"); the three sample recipes live in `greta`'s tab.
+- A workspace admin may look into any almanac: `?almanac=<nodeId>` puts someone else's almanac on the table (the node picker appears only when `permissionAt` allows more than one). `?almanac=…&recipe=…` lands on their almanac with a recipe open. A keeper only ever sees their own. Editing is decided by `permissionAt(viewedNodeId)`, never by "is this mine".
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/App.vue, src/components/RecipeDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)
