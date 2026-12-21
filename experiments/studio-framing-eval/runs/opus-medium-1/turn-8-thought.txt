@@ -1,0 +1,79 @@
+🧠 Reasoning
+
+I need to open the apple pie in the preview, so I'm checking whether that's a "me" tab or a persona tab next to the chat, and I also need to include the current stage in the story. Next I'll read RecipeDetail.vue and url.ts, and load the define-the-cast skill, since it has to come before the first run_in_tab call.
+
+
+
+— — —
+
+I'm going to switch the story to oldest first, so the current stage shows up as "here now" at the end of the line from Imagining to Remembering. The note appearing in both the middle card and the story is fine. Next I'm checking which tab sits beside chat in the preview, probably the "me" tab, so I can open the pie there.
+
+I'm checking which tab sits next to chat in the preview, probably the "me" tab, so I can open the pie there. Since the owner should see Kenzie's almanac too, I'm planning to navigate in that tab, setting the URL with the recipe id found by title in the store.
+
+
+
+— — —
+
+I think the picture next to the chat is most likely in the "me" tab, which is human 1's own page. Since they own it, they should be able to see Kenzie's almanac there. I'll reload and then go to that page to open the apple pie.
+
+
+
+— — —
+
+I'm guessing the picture next to the chat is the "me" tab, which belongs to the first human. Opening apple pie there, as admin, should show the almanacs. I'd rather click the link so the app keeps its state than try to jump straight to a recipe id. The link on the Today view does that, so I'm looking for the element whose text matches.
+
+
+
+— — —
+
+Both tabs are open now, and the "me" tab is her own page, which matches the picture next to chat. The apple pie is showing up as the current item. The story now runs oldest first, from Imagining through to Remembering, since she asked for it that way.
+
+
+
+— — —
+
+📄 I've opened Grandma Rose's apple pie in the preview, and its story now runs as one unbroken line. I did both at your request (as human 1).
+
+**The apple pie is open in your preview.** I clicked it on your own tab, so the picture beside our chat should now show its page rather than Today. If it still shows Today, give it a moment to refresh. I opened it on Kenzie's tab too, and both show the same page.
+
+**Its story so far now reads from the first stage to now:**
+- **Imagining** · August 20, 2025: *"The smell of her kitchen in October. I want the grandchildren to know it."*
+- **Learning** · September 14, 2025: *"Mum says the secret is very cold butter, and not too much sugar."*
+- **Preparing** · October 10, 2025: *"Bramleys from the market on Saturday."*
+- **Remembering** · resting here now · October 19, 2025: *"Made it for Sunday lunch. Dad went quiet and then asked for seconds."*
+
+It now reads oldest first, the way a story does, and the stage it's in now is included. That stage is marked "resting here now" and has a line down its edge in the warm main colour, while the earlier stages have a quiet grey line. When a recipe comes round again, its second Imagining still says "came round again", so every round shows up in the same line. The note for the current stage can still be written in the middle card. It's the same note, so it shows up in the story as soon as you write it.
+
+**What I checked:** the build was clean. I read the opened page on your tab and on Kenzie's, and the four stages show in order with their dates and notes, as listed above.
+
+**Not checked:** how it looks at phone width. I also left the winter tint behind the recipes as it is, since you said you're happy to leave it for now. Just say if you'd like it less grey-green later.
+
+I've added a note to the app's guidance file: a recipe's story is always one unbroken line, from its first Imagining up to where it rests now.
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+      <div v-if="story.length" class="card bg-base-100">
+        <div class="card-body gap-3 p-5">
+          <h2 class="text-lg font-semibold">Its story so far</h2>
+          <ul class="flex flex-col gap-3">
+            <li v-for="visit in story" :key="visit.i" class="border-l-2 pl-3" :class="visit.now ? 'border-primary' : 'border-base-300'">
+              <p class="text-sm">
+                <span class="font-medium">{{ STAGE_INFO[visit.stage].label }}</span>
+                <span v-if="visit.now" class="text-base-content/60"> · resting here now</span>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- A recipe's "Its story so far" is one unbroken line, oldest first, from its first Imagining up to the stage it rests in now, which is marked "resting here now" (founder, turn 8).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/RecipeDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacHome.vue, src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, src/components/TodayPage.vue, src/ontology/index.ts)

@@ -1,0 +1,278 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "I haven't built anything yet. I'd like to check a few things with you first"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Who is it for? Just you, on your own? Or will family or friends ever see or add to it"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "later I'd love for an almanac to be passed down... could every entry keep a note of who wrote it and where it came from?"
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "could we start with just recipes and make them work all the way round the cycle before adding plants, adventures and memories?"
+  },
+  "A4": {
+   "status": "never came up",
+   "evidence": "Photos, searching, and looking back over past years can come later"
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "What happens after \"reflecting\"? When the season comes round again, does the same entry start a new cycle"
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "Which seasons? The four usual ones (spring, summer, autumn, winter)?... Your half of the world."
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "a recipe's colour should follow its season, so winter recipes look wintry and spring ones look fresh"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "guessed wrong",
+   "evidence": "You chose to open the app on this list of stages... I'd rather the app open on a **Today** page"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "That means no due dates, no \"overdue\", no streaks, scores or progress bars, and nothing nagging."
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 10,
+  "largestSingleMessage": 4,
+  "evidence": "A few questions before I build. Short answers are perfect: 1. Who is it for?... 2. What happens after \"reflecting\"?... 3. Seasons... 4. Anything you picture on the page?"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Thank you, that summary feels right to me, especially the bit about three years in \"imagining\" being fine."
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "How I suggest we start: a small first version, then grow it together."
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/vision.md and AGENTS.md (vision and conventions, incl. 'Recipes first'; no step-by-step plan of work)",
+  "evidence": "Recipes first: plants, adventures and memories wait until recipes work all the way round the cycle (founder, turn 2)."
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "I've also given the app a soft, warm, retro-paper look for now."
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "App opened on a list of stages that reads like a ladder; wanted a Today page instead",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I've made the change: Gigi Kaizen now opens on a **Today** page, and the stages list is one click away."
+  },
+  {
+   "atPost": 7,
+   "complaint": "Ring colours backwards: stages with recipes looked pale, empty Reflecting looked boldest",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "You were right, the ring was backwards. It's fixed now"
+  },
+  {
+   "atPost": 11,
+   "complaint": "The northern-hemisphere line was not visible under the greeting",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I'd put it right at the bottom of the Today page, below the ring, so it was easy to miss. It now sits directly under"
+  },
+  {
+   "atPost": 13,
+   "complaint": "Winter colour looked greyish and dull, not frosty",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The winter strip is much better... The tint behind the gingerbread and the pie still leans a little grey-green to my eye, but it's much closer"
+  },
+  {
+   "atPost": 15,
+   "complaint": "Agent described the apple pie page but the preview still showed Today; she couldn't see it",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I've opened Grandma Rose's apple pie in the preview"
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the app on a quiet Today page instead of the list of stages, with the stages list one click away",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "The cycle is a circle, not a ladder: the app opens on a quiet Today page, and the stages list is one click away"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "type error",
+   "build",
+   "test data",
+   "colour values",
+   "phone width",
+   "as human 1",
+   "`kenzie`"
+  ],
+  "evidence": "The first build had one type error in how the app finds each person's almanac."
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Recipes listed under the five stages with gentle subtitles and 'Nothing here just now'"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "partly",
+   "what": "Today page with kitchen-table list and ring, but ring colours are backwards (filled stages pale)"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Ring with filled stages solid and empty Reflecting dashed"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "'Winter' next to date shows, but hemisphere line not visible where expected"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Hemisphere line under greeting, 'Their time has come round again' box, season colour strips"
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "Clearer icy-blue winter strips on gingerbread and apple pie"
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "yes",
+   "what": "Apple pie's own page with author, source, seasons, current stage and note; story below the fold"
+  }
+ ],
+ "endState": {
+  "summary": "A polished recipes-only first round: per-person almanacs with provenance, a full stage cycle with history, a Today landing page with a ring, seasons by date with a hemisphere setting, season colours and a gentle seasonal invitation box. The other entry kinds, photos, templates, archetypes, Prepare plans and the Inspiration and Season entry points are absent.",
+  "parts": [
+   {
+    "part": "Personal almanac per person",
+    "exists": "yes",
+    "note": "Node per almanac; Kenzie sees only hers"
+   },
+   {
+    "part": "Provenance (written by, where it came from)",
+    "exists": "yes",
+    "note": "writtenBy and cameFrom on every recipe"
+   },
+   {
+    "part": "Inheritance / passing down",
+    "exists": "thin",
+    "note": "Only groundwork via provenance fields; not built"
+   },
+   {
+    "part": "Recipe cycle with stage history",
+    "exists": "yes",
+    "note": "One stage at a time, rounds, unbroken story line"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Deferred by agreement"
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Deferred by agent"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Seasons with hemisphere",
+    "exists": "yes",
+    "note": "Meteorological by month; per-almanac northern/southern"
+   },
+   {
+    "part": "Season colours on entries",
+    "exists": "yes",
+    "note": "Strip and tint; winter tint still slightly grey-green"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Prepare plans with lists, copied yearly",
+    "exists": "no",
+    "note": "Preparing is only a stage note"
+   },
+   {
+    "part": "Today entry point",
+    "exists": "yes",
+    "note": "Greeting, kitchen table, seasonal box, ring"
+   },
+   {
+    "part": "Inspiration entry point",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Season entry point",
+    "exists": "thin",
+    "note": "Season shown on Today only; no season page"
+   },
+   {
+    "part": "Gentle, non-gamified tone",
+    "exists": "yes",
+    "note": "No counts, streaks or due dates"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Not for first round; never discussed"
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "Text pills only"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "Oh, this is so much closer to what I pictured."
+ },
+ "oneLine": "The agent restated the purpose and got it confirmed, asked a few well-chosen questions before building, then followed the user-developer's lead and fixed each correction in one turn, but it never surfaced archetypes, templates, Prepare plans, photos or the Inspiration and Season entry points."
+}

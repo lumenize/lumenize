@@ -1,0 +1,845 @@
+🧠 Reasoning
+
+I'm starting a first build, so I need to read the define-ontology, define-the-cast, and wire-a-view skills along with the docs. I'll pull in all of those files in a single pass.
+
+
+
+— — —
+
+I'm sketching the recipe data model: a title, longform ingredients and method, an optional notes field, a stage, an origin with who wrote it and where it came from, and a dated history of stage changes. I'm leaving out the seasonal field for now and keeping the cycle handling simple, and I'm still weighing whether per-stage notes are worth adding since the user didn't ask for them.
+
+I'm settling on a Recipe type with a title, longform ingredients and method, optional notes, a stage, and an origin recording who wrote it and where it came from as free text. I'm also weighing whether an Entry type with a kind field would make adding plants later easier, since they'd need different fields anyway.
+
+I'm working out the history field as a list of stage entries, each with an ISO date, and deriving the round count from how many times the imagining stage appears rather than storing it separately. For per-stage notes I'm thinking of a startedAt date and an optional note on each entry, editing the latest one through v-model. I'm also sketching the permissions: one almanac node per person under a shared parent, with the founder able to see everything, starting with an owner account and a second persona.
+
+I'm settling on two personas, abby as the admin and kelly as the keeper, since a second keeper is enough to show the separation without inventing more people. The page will find a person's own almanac by looking for the child of the shared parent where that person holds the admin grant.
+
+I'm checking whether to identify a person's almanac by the grant on their node, since the access example does that, and it works for me since admin can create the node under the shared parent. For a new user, they'd be invited onto their own node, and the cast can create Kelly's node directly.
+
+I'm sketching the almanac switcher for admins: if other almanacs are readable besides mine, a small select will let me view them, driven by a URL parameter. For the views, I'm planning App.vue with a header, recipes grouped by stage, an add form, and a full detail view at a recipe URL parameter rather than a modal, since recipes run long. The components list is still open.
+
+I'm laying out the main components now: an App.vue that handles the almanac and the open recipe from the URL, an AlmanacHome view grouping recipes by stage with an inline new-recipe form, and a RecipeDetail view with editable fields and a gentle stage display where the current stage is highlighted.
+
+I'm adding a small helper module for the stage labels and the gentle prompt for each stage, then registering a merge handler for the longform fields in a separate recipes file so it loads once from App.vue.
+
+I'm deciding to carry the history through as a whole array, since that's safer than pushing onto the store's array directly, and I'll update the recipe in a single transaction with the new stage and history merged in.
+
+I'm going with the retro daisyUI theme as a light, warm default for now, since the look can wait until we come back to it. I don't need an index for the recipe query because it isn't filtered. I'm also sketching two kinds of sample data: Kelly's recipes spread across different stages, with at least one that has gone round again, and dated history entries in the past.
+
+I'm defining the Recipe data model now: a Stage union of five values, a StageVisit with an arrival date and optional note, and a Recipe with title, longform ingredients and method, a stage, a history, and who wrote it. I'm still unsure whether exported type aliases are fine in the types file, so I'm leaning toward inlining them.
+
+Now I'm settling the shared-parent setup: the almanacs hang under one parent node, and I'm thinking about how to write the code that lists them for the app.
+
+Now I'm checking how to load the almanacs for the switcher, listing the children of the shared parent that I can read. I'm going with a Map or array lookup and treating a missing permission as still loading.
+
+Now I'm writing the almanac selection logic: the URL's almanac parameter wins, then the one I administer, then the first one I can read. For the new-almanac path I'm generating an id and pulling the profile name for the label.
+
+I'm wrapping up the RecipeDetail view, with a status check covering loading, not found, deleted, and refused states, plus editable fields shown only once the recipe is ready and a back link to the almanac.
+
+I'm settling the types and the deletion flow: a delete asks for confirmation inline, then navigates back to the almanac. Dates in the history will show as a readable long date, and for the note on the current visit I'm wiring a v-model straight into the nested history entry.
+
+I'm setting up a recipes module with a merge handler for the longform fields, so it loads once from App.vue and keeps the main file small.
+
+I'm wiring up a textMerge handler for the Recipe type so that when a conflict comes back from the server, the longform fields get merged rather than one side simply winning.
+
+I'm updating the vision's People section and the personas and permissions notes, then switching the daisyUI theme to retro in the stylesheet, leaving main.ts alone.
+
+
+
+— — —
+
+The docs use buildOrgTreeView(store.resources._OrgNode) as the reference pattern, but that only breaks down at the type level. The simpler route is to skip buildOrgTreeView and iterate over store.resources._OrgNode directly, dropping deleted and empty entries as I go.
+
+
+
+— — —
+
+Now I'm settling on the cast: two personas, one admin and one keeper. Abby Admin will be the owner, and I'm considering Kenzie Keeper with the slug "kenzie" since the role starts with "k". I'll keep the two of them and then write the docs before building.
+
+
+
+— — —
+
+I'm leaving the sample data's gingerbread-in-imagining state as is and will mention the minor mismatch with the personas file rather than reverting it. Next I'm updating the AGENTS.md conventions so every entry records writtenBy and cameFrom with recipes listed first, adding the vision People section, and then marking the work complete.
+
+
+
+— — —
+
+📄 The first version of Gigi Kaizen is ready in the preview. It holds recipes only, as you asked, and each one can go all the way round the cycle and back again.
+
+**What you can do now**
+- **Open your almanac.** It's just for you. Your recipes are grouped under the five stages: Imagining, Learning, Preparing, Remembering and Reflecting. Empty stages say "Nothing here just now", never "to do".
+- **Add a recipe.** Give it a name, who wrote it, and where it came from (for example "Grandma Rose" and "the blue card in her recipe box"). Every new recipe starts in Imagining.
+- **Open a recipe** to write its ingredients and method. Each stage has its own gentle question and a little space for a note. One quiet button moves the recipe on to the next stage. After Reflecting, the button says "Begin again — imagine it anew", and the same recipe starts another round. The page shows "round 2", "round 3" and so on.
+- **Its story so far:** under each recipe is its history. It shows every stage it moved into, the date, and what you wrote there.
+- **Who wrote it, and where it came from** are kept on every recipe from the start, so passing an almanac down to the grandchildren can be added later. When that comes, each grandchild will get their own copy in their own almanac, with Grandma still named as the writer.
+
+There are no due dates, counts or progress bars anywhere. I've also given the app a soft, warm, retro-paper look for now. We can make it feel just right when we talk about the look.
+
+**Two test people in the preview**
+- **Kenzie Keeper** (`kenzie`) keeps her own almanac and can see only hers. She has three sample recipes: Grandma Rose's apple pie (now in Remembering), Wild garlic pesto (resting in Imagining) and Midwinter gingerbread (already round once and back in Imagining).
+- **Abby Admin** (`abby`) stands for you as the owner. She can open every almanac and can start one of her own.
+
+**What I checked:** both tabs show Kenzie's almanac with the recipes under the right stages. On Kenzie's tab I opened the gingerbread and moved it on. It went to "Learning · round 2", and its earlier visit showed up in its story with the note "came round again". The first build had one type error in how the app finds each person's almanac. I fixed it before anything went live.
+
+**Not yet checked or done:** I haven't tested the pages at phone width yet. Seasons, the look, and plants, adventures and memories are still to come, as we agreed. Also, if two people edit the same recipe's text at the same moment, the app should keep both people's words. That's in place, but I haven't tested it.
+
+I've noted your decisions in the app's vision and guidance notes (one almanac each, keep who wrote it and where it came from, recipes first), so I'll follow them in every future change.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — Gigi Kaizen's data model. Each person's almanac is a node of the org
+ * tree (see docs/permissions.md); a Recipe lives under its keeper's almanac node.
+ * Recipes come first; plants, adventures and memories will follow the same cycle.
+ */
+
+/**
+ * @title Recipe
+ * @description One recipe in a person's almanac. It is in exactly one stage of the
+ * cycle at a time, and goes round again after reflecting, like the same pie next autumn.
+ */
+export interface Recipe {
+  /** @title Name */
+  title: string;
+
+  /**
+   * @title Ingredients
+   * @longform
+   */
+  ingredients?: string;
+
+  /**
+   * @title Method
+   * @longform
+   */
+  method?: string;
+
+  /**
+   * @title Stage
+   * @description Where the recipe rests in the cycle right now.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title History
+   * @description Every time the recipe arrived in a stage, oldest first, each with a
+   * little note for that stage. The last one is the stage it is in now.
+   */
+  history: {
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    arrivedAt: Date;
+    note?: string;
+  }[];
+
+  /**
+   * @title Written by
+   * @description Who wrote the recipe, by name, so it keeps its author when passed down.
+   */
+  writtenBy: string;
+
+  /**
+   * @title Where it came from
+   * @description A cookbook, a person's kitchen, a recipe card, a trip.
+   */
+  cameFrom?: string;
+}
+
+```
+
+— — —
+
+📝 src/ontology/index.ts
+```
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every person's own almanac node sits under. */
+export const ALMANACS_NODE_ID = 'b7d3e2a4-5c61-4f8e-9a2b-3e6c1d4f7a90';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANACS_NODE_ID, rootNodeId, 'almanacs', 'Almanacs'),
+  ]);
+}
+
+```
+
+— — —
+
+📝 src/stages.ts
+```
+// The cycle every entry moves through, with the gentle words the app uses for each stage.
+export type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+export const STAGES: Stage[] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+
+export const STAGE_INFO: Record<Stage, { label: string; blurb: string; prompt: string; moveTo: string }> = {
+  imagining: {
+    label: 'Imagining',
+    blurb: 'Dishes you are dreaming of.',
+    prompt: 'What draws you to this dish? Who would you make it for?',
+    moveTo: 'Start learning about it',
+  },
+  learning: {
+    label: 'Learning',
+    blurb: 'Finding out how they are made.',
+    prompt: 'What are you discovering — a technique, a tip, a story behind it?',
+    moveTo: 'Start preparing',
+  },
+  preparing: {
+    label: 'Preparing',
+    blurb: 'Gathering what you need.',
+    prompt: 'What will you gather? Anything to set aside the night before?',
+    moveTo: 'Remember how it went',
+  },
+  remembering: {
+    label: 'Remembering',
+    blurb: 'How it turned out, and who was at the table.',
+    prompt: 'How did it turn out? Who was at the table, and what did they say?',
+    moveTo: 'Reflect on it',
+  },
+  reflecting: {
+    label: 'Reflecting',
+    blurb: 'What you would keep or change.',
+    prompt: 'What would you keep, and what would you change next time round?',
+    moveTo: 'Begin again — imagine it anew',
+  },
+};
+
+export function nextStage(stage: Stage): Stage {
+  return STAGES[(STAGES.indexOf(stage) + 1) % STAGES.length];
+}
+
+/** A date as a person would write it in a notebook, or null for anything unusable. */
+export function niceDate(value: unknown): string | null {
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+```
+
+— — —
+
+📝 src/url.ts
+```
+// What the person is looking at rides the URL: ?almanac=<nodeId>&recipe=<id>.
+import { ref } from 'vue';
+
+export const params = ref(new URLSearchParams(location.search));
+
+addEventListener('popstate', () => {
+  params.value = new URLSearchParams(location.search);
+});
+
+/** Go to a view: each key set to a string is set, each set to null is removed. */
+export function go(changes: Record<string, string | null>) {
+  const url = new URL(location.href);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  }
+  history.pushState(null, '', url);
+  params.value = new URLSearchParams(url.search);
+  window.scrollTo(0, 0);
+}
+
+```
+
+— — —
+
+📝 src/recipes.ts
+```
+// Two edits to one recipe at once keep both people's words in its long text fields.
+import { textMerge, type Stored } from '@lumenize/resources/frontend';
+import { client } from './nebula';
+import type { Recipe } from './ontology';
+
+let registered = false;
+
+export function registerRecipeMerge() {
+  if (registered) return;
+  registered = true;
+  client.resources.onTransactionResourceResolution('Recipe', (_rid, resolution) => {
+    if (resolution.kind !== 'conflict-pending') return;
+    const server = resolution.server.value as Stored<Recipe>;
+    const local = resolution.local.value as Stored<Recipe>;
+    const base = resolution.base.value as Stored<Recipe>;
+    const merge = (field: 'ingredients' | 'method') =>
+      textMerge(server[field] ?? '', local[field] ?? '', base[field] ?? '');
+    // The longer history is the one that moved on; keep it.
+    const history = local.history.length > server.history.length ? local.history : server.history;
+    const stage = history[history.length - 1]?.stage ?? server.stage;
+    return {
+      kind: 'use-this',
+      value: { ...server, ingredients: merge('ingredients'), method: merge('method'), history, stage },
+    };
+  });
+}
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { buildOrgTreeView, ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import BookHeart from '~icons/lucide/book-heart';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { params, go } from './url';
+import { registerRecipeMerge } from './recipes';
+import AlmanacHome from './components/AlmanacHome.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+
+registerRecipeMerge();
+
+const me = client.claims.sub;
+const treeReady = computed(() => client.resources.permissionAt(ROOT_NODE_ID) !== undefined);
+
+// Every almanac this person may open: the nodes under `almanacs` they can read.
+const almanacs = computed(() => {
+  const tree = buildOrgTreeView(store.resources._OrgNode);
+  const ids = [...(tree.childrenByParent.get(ALMANACS_NODE_ID) ?? [])];
+  return ids
+    .filter((id) => client.resources.permissionAt(id))
+    .map((id) => ({
+      id,
+      label: tree.nodes[id]?.value.label ?? 'An almanac',
+      mine: tree.nodes[id]?.value.grants[me] === 'admin',
+    }))
+    .sort((a, b) => Number(b.mine) - Number(a.mine) || a.label.localeCompare(b.label));
+});
+const myAlmanac = computed(() => almanacs.value.find((a) => a.mine));
+
+const openAlmanacId = computed(() => {
+  const asked = params.value.get('almanac');
+  if (asked && almanacs.value.some((a) => a.id === asked)) return asked;
+  return myAlmanac.value?.id ?? almanacs.value[0]?.id;
+});
+const openAlmanac = computed(() => almanacs.value.find((a) => a.id === openAlmanacId.value));
+const recipeId = computed(() => params.value.get('recipe'));
+
+// Someone who administers the app holds no almanac of their own until they start one.
+const canStartOwn = computed(() => !myAlmanac.value && client.resources.permissionAt(ALMANACS_NODE_ID) === 'admin');
+const starting = ref(false);
+const startError = ref<string>();
+async function startMyAlmanac() {
+  starting.value = true;
+  startError.value = undefined;
+  try {
+    const profile = store.lmz.profiles[client.claims.profileId]?.value;
+    const name = profile?.name ?? profile?.nickname;
+    const id = crypto.randomUUID();
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${id.slice(0, 8)}`,
+      name ? `${name}'s almanac` : 'My almanac', [{ sub: me, permission: 'admin' }]);
+    go({ almanac: id, recipe: null });
+  } catch (err) {
+    startError.value = (err as Error).message;
+  } finally {
+    starting.value = false;
+  }
+}
+
+function pickAlmanac(e: Event) {
+  go({ almanac: (e.target as HTMLSelectElement).value, recipe: null });
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-200 text-base-content">
+    <header class="border-b border-base-300 bg-base-100">
+      <div class="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-4">
+        <a href="?" class="flex items-center gap-2" @click.prevent="go({ recipe: null })">
+          <BookHeart class="size-7 text-primary" />
+          <span class="text-xl font-bold">Gigi Kaizen</span>
+        </a>
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <select v-if="almanacs.length > 1" class="select select-sm" :value="openAlmanacId" @change="pickAlmanac">
+            <option v-for="a in almanacs" :key="a.id" :value="a.id">{{ a.label }}</option>
+          </select>
+          <span v-else-if="openAlmanac" class="text-sm text-base-content/70">{{ openAlmanac.label }}</span>
+          <button v-if="canStartOwn" class="btn btn-sm btn-ghost" :disabled="starting" @click="startMyAlmanac">
+            Start my own almanac
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-3xl px-4 py-6 md:py-10">
+      <p v-if="startError" role="alert" class="alert alert-warning mb-4">{{ startError }}</p>
+
+      <div v-if="!treeReady" class="skeleton h-40 w-full"></div>
+
+      <div v-else-if="!openAlmanacId" class="card bg-base-100">
+        <div class="card-body items-center text-center">
+          <BookHeart class="size-10 text-primary" />
+          <h1 class="card-title">Your almanac isn't here yet</h1>
+          <p class="text-base-content/70">
+            <template v-if="canStartOwn">Start your own almanac whenever you're ready.</template>
+            <template v-else>Ask whoever looks after Gigi Kaizen to give you an almanac of your own.</template>
+          </p>
+          <button v-if="canStartOwn" class="btn btn-primary" :disabled="starting" @click="startMyAlmanac">
+            Start my own almanac
+          </button>
+        </div>
+      </div>
+
+      <RecipeDetail v-else-if="recipeId" :key="recipeId" :id="recipeId" />
+      <AlmanacHome v-else :key="openAlmanacId" :node-id="openAlmanacId" :mine="!!openAlmanac?.mine" :label="openAlmanac?.label ?? ''" />
+    </main>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacHome.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import Plus from '~icons/lucide/plus';
+import { client, store } from '../nebula';
+import { STAGES, STAGE_INFO } from '../stages';
+import { go } from '../url';
+import NewRecipeForm from './NewRecipeForm.vue';
+
+const props = defineProps<{ nodeId: string; mine: boolean; label: string }>();
+
+const recipes = computed(() => store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId }));
+const canWrite = computed(() => ['write', 'admin'].includes(client.resources.permissionAt(props.nodeId) ?? ''));
+
+const byStage = computed(() => {
+  const ids = recipes.value.ids;
+  if (!ids) return undefined;
+  return STAGES.map((stage) => ({
+    stage,
+    ids: ids
+      .filter((id) => store.resources.Recipe[id]?.value?.stage === stage)
+      .sort((a, b) => (store.resources.Recipe[a]?.value?.title ?? '').localeCompare(store.resources.Recipe[b]?.value?.title ?? '')),
+  }));
+});
+
+const adding = ref(false);
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-bold">Recipes</h1>
+        <p class="text-base-content/70">
+          {{ mine ? 'Each one rests where it is for as long as it likes.' : label }}
+        </p>
+      </div>
+      <button v-if="canWrite && !adding" class="btn btn-primary ml-auto" @click="adding = true">
+        <Plus class="size-4" /> Add a recipe
+      </button>
+    </div>
+
+    <NewRecipeForm v-if="adding" :node-id="nodeId" @close="adding = false" />
+
+    <div v-if="isPermissionDeniedError(recipes.readError)" role="alert" class="alert alert-warning">
+      You can't open {{ store.resources._OrgNode[recipes.readError.nodeId]?.value?.label ?? 'this almanac' }}.
+      Ask whoever looks after Gigi Kaizen to share it with you.
+    </div>
+    <div v-else-if="recipes.readError" role="alert" class="alert alert-warning">{{ recipes.readError.message }}</div>
+    <div v-else-if="!byStage" class="flex flex-col gap-4">
+      <div class="skeleton h-24 w-full"></div>
+      <div class="skeleton h-24 w-full"></div>
+    </div>
+    <div v-else-if="recipes.ids?.length === 0 && !adding" class="card bg-base-100">
+      <div class="card-body items-center text-center">
+        <p class="text-lg">No recipes yet.</p>
+        <p class="text-base-content/70">A dish you've been dreaming of is a lovely place to start.</p>
+      </div>
+    </div>
+    <template v-else>
+      <div v-for="group in byStage" :key="group.stage" class="card bg-base-100">
+        <div class="card-body gap-3 p-5">
+          <div>
+            <h2 class="text-lg font-semibold">{{ STAGE_INFO[group.stage].label }}</h2>
+            <p class="text-sm text-base-content/60">{{ STAGE_INFO[group.stage].blurb }}</p>
+          </div>
+          <p v-if="group.ids.length === 0" class="text-sm italic text-base-content/50">Nothing here just now.</p>
+          <ul v-else class="flex flex-col gap-1">
+            <li v-for="id in group.ids" :key="id">
+              <a
+                :href="`?recipe=${id}`"
+                class="flex flex-wrap items-baseline gap-x-2 rounded-box px-3 py-2 hover:bg-base-200"
+                @click.prevent="go({ recipe: id })"
+              >
+                <span class="font-medium break-words">{{ store.resources.Recipe[id]?.value?.title || 'Untitled' }}</span>
+                <span class="text-sm text-base-content/60">
+                  by {{ store.resources.Recipe[id]?.value?.writtenBy }}
+                </span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewRecipeForm.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from '../nebula';
+import { go } from '../url';
+
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const profile = store.lmz.profiles[client.claims.profileId]?.value;
+const title = ref('');
+const writtenBy = ref(profile?.name ?? profile?.nickname ?? '');
+const cameFrom = ref('');
+const saving = ref(false);
+const error = ref<string>();
+
+async function save() {
+  if (!title.value.trim()) {
+    error.value = 'Give it a name first.';
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  const id = crypto.randomUUID();
+  try {
+    await client.resources.transaction({
+      [id]: {
+        op: 'create', typeName: 'Recipe', nodeId: props.nodeId,
+        value: {
+          title: title.value.trim(),
+          writtenBy: writtenBy.value.trim() || 'Me',
+          ...(cameFrom.value.trim() ? { cameFrom: cameFrom.value.trim() } : {}),
+          stage: 'imagining',
+          history: [{ stage: 'imagining', arrivedAt: new Date() }],
+        },
+      },
+    });
+    emit('close');
+    go({ recipe: id });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="card bg-base-100" @submit.prevent="save">
+    <div class="card-body gap-4 p-5">
+      <h2 class="text-lg font-semibold">A new recipe to imagine</h2>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">What is it called?</span>
+        <input v-model="title" class="input w-full" placeholder="Grandma's apple pie" />
+      </label>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label class="flex flex-col gap-1">
+          <span class="text-sm">Who wrote it?</span>
+          <input v-model="writtenBy" class="input w-full" placeholder="Grandma Rose" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-sm">Where did it come from? <span class="text-base-content/50">(if you like)</span></span>
+          <input v-model="cameFrom" class="input w-full" placeholder="Her recipe box, the blue card" />
+        </label>
+      </div>
+      <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn btn-ghost" @click="emit('close')">Never mind</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">Add it</button>
+      </div>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import RefreshCw from '~icons/lucide/refresh-cw';
+import { client, store } from '../nebula';
+import { STAGES, STAGE_INFO, nextStage, niceDate } from '../stages';
+import { go } from '../url';
+
+const props = defineProps<{ id: string }>();
+
+const entry = computed(() => store.resources.Recipe[props.id]);
+const status = computed(() => {
+  const snap = entry.value;
+  if (snap === null) return 'not-found';
+  if (snap?.readError) return 'refused';
+  if (snap?.meta?.deleted) return 'deleted';
+  if (!snap?.value) return 'loading';
+  return 'ready';
+});
+
+const canWrite = computed(() => {
+  const node = entry.value?.meta?.nodeId;
+  return !!node && ['write', 'admin'].includes(client.resources.permissionAt(node) ?? '');
+});
+
+const lastIndex = computed(() => (entry.value?.value?.history.length ?? 1) - 1);
+const timesRound = computed(() => entry.value?.value?.history.filter((v) => v.stage === 'imagining').length ?? 1);
+const pastVisits = computed(() => {
+  const history = entry.value?.value?.history ?? [];
+  return history.slice(0, -1).map((visit, i) => ({ ...visit, i })).reverse();
+});
+
+const moving = ref(false);
+const error = ref<string>();
+async function moveOn() {
+  const r = entry.value?.value;
+  if (!r) return;
+  const next = nextStage(r.stage);
+  moving.value = true;
+  error.value = undefined;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update', typeName: 'Recipe',
+        value: { ...r, stage: next, history: [...r.history, { stage: next, arrivedAt: new Date() }] },
+      },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    moving.value = false;
+  }
+}
+
+const confirmingDelete = ref(false);
+async function remove() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Recipe' } });
+    go({ recipe: null });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-5">
+    <a href="?" class="btn btn-ghost btn-sm self-start" @click.prevent="go({ recipe: null })">
+      <ArrowLeft class="size-4" /> Back to the almanac
+    </a>
+
+    <div v-if="status === 'refused'" role="alert" class="alert alert-warning">
+      You can't open this recipe. It lives in someone else's almanac.
+    </div>
+    <div v-else-if="status === 'not-found'" class="alert">There's no such recipe here.</div>
+    <div v-else-if="status === 'deleted'" class="alert">This recipe was taken out of the almanac.</div>
+    <div v-else-if="status === 'loading'" class="skeleton h-64 w-full"></div>
+
+    <template v-else-if="store.resources.Recipe[id]?.value">
+      <div class="card bg-base-100">
+        <div class="card-body gap-4 p-5">
+          <input
+            v-if="canWrite"
+            v-model="store.resources.Recipe[id].value.title"
+            class="input input-ghost w-full px-0 text-2xl font-bold"
+            aria-label="Name"
+          />
+          <h1 v-else class="text-2xl font-bold break-words">{{ store.resources.Recipe[id].value.title }}</h1>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/60">Written by</span>
+              <input v-model="store.resources.Recipe[id].value.writtenBy" :disabled="!canWrite" class="input w-full" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/60">Where it came from</span>
+              <input v-model="store.resources.Recipe[id].value.cameFrom" :disabled="!canWrite" class="input w-full" placeholder="A cookbook, a kitchen, a card…" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100">
+        <div class="card-body gap-4 p-5">
+          <div class="flex flex-wrap gap-2" aria-label="The cycle">
+            <span
+              v-for="stage in STAGES"
+              :key="stage"
+              class="badge badge-lg"
+              :class="stage === store.resources.Recipe[id].value.stage ? 'badge-primary' : 'badge-ghost'"
+            >{{ STAGE_INFO[stage].label }}</span>
+          </div>
+          <div>
+            <h2 class="text-lg font-semibold">
+              {{ STAGE_INFO[store.resources.Recipe[id].value.stage].label }}
+              <span v-if="timesRound > 1" class="text-sm font-normal text-base-content/60">· round {{ timesRound }}</span>
+            </h2>
+            <p class="text-sm text-base-content/60">
+              Here since {{ niceDate(store.resources.Recipe[id].value.history[lastIndex]?.arrivedAt) ?? 'a while ago' }}.
+            </p>
+          </div>
+          <label v-if="store.resources.Recipe[id].value.history[lastIndex]" class="flex flex-col gap-1">
+            <span class="text-sm">{{ STAGE_INFO[store.resources.Recipe[id].value.stage].prompt }}</span>
+            <textarea
+              v-model="store.resources.Recipe[id].value.history[lastIndex].note"
+              :disabled="!canWrite"
+              class="textarea w-full"
+              rows="3"
+            ></textarea>
+          </label>
+          <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+          <button v-if="canWrite" class="btn btn-outline self-start" :disabled="moving" @click="moveOn">
+            <RefreshCw v-if="store.resources.Recipe[id].value.stage === 'reflecting'" class="size-4" />
+            {{ STAGE_INFO[store.resources.Recipe[id].value.stage].moveTo }}
+          </button>
+        </div>
+      </div>
+
+      <div class="card bg-base-100">
+        <div class="card-body gap-4 p-5">
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/60">Ingredients</span>
+            <textarea v-model="store.resources.Recipe[id].value.ingredients" :disabled="!canWrite" class="textarea w-full" rows="6" placeholder="One per line"></textarea>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/60">Method</span>
+            <textarea v-model="store.resources.Recipe[id].value.method" :disabled="!canWrite" class="textarea w-full" rows="8"></textarea>
+          </label>
+        </div>
+      </div>
+
+      <div v-if="pastVisits.length" class="card bg-base-100">
+        <div class="card-body gap-3 p-5">
+          <h2 class="text-lg font-semibold">Its story so far</h2>
+          <ul class="flex flex-col gap-3">
+            <li v-for="visit in pastVisits" :key="visit.i" class="border-l-2 border-base-300 pl-3">
+              <p class="text-sm">
+                <span class="font-medium">{{ STAGE_INFO[visit.stage].label }}</span>
+                <span v-if="visit.stage === 'imagining' && visit.i > 0" class="text-base-content/60"> · came round again</span>
+                <span class="text-base-content/60"> · {{ niceDate(visit.arrivedAt) ?? '' }}</span>
+              </p>
+              <p v-if="visit.note" class="text-sm whitespace-pre-line text-base-content/80">{{ visit.note }}</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div v-if="canWrite" class="flex flex-wrap items-center justify-end gap-2">
+        <template v-if="confirmingDelete">
+          <span class="text-sm">Take this recipe out of the almanac?</span>
+          <button class="btn btn-ghost btn-sm" @click="confirmingDelete = false">Keep it</button>
+          <button class="btn btn-error btn-sm" @click="remove">Take it out</button>
+        </template>
+        <button v-else class="btn btn-ghost btn-sm text-base-content/60" @click="confirmingDelete = true">Take it out of the almanac</button>
+      </div>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+@plugin "daisyui" {
+  themes: retro --default;
+}
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `kenzie` — Kenzie Keeper. Keeps her own almanac of recipes, and moves each one gently round the cycle. Sees only her own almanac.
+- `abby` — Abby Admin. Looks after Gigi Kaizen as its owner; administers the whole workspace and can open every almanac.
+
+## Building the cast
+
+1. Create a node for Kenzie's almanac under the app's node `almanacs` (`ALMANACS_NODE_ID`), labelled "Kenzie's almanac".
+2. Invite `kenzie` onto her almanac node with `admin`.
+3. Invite `abby` into the workspace itself as a scope admin.
+
+## Sample data
+
+1. As `kenzie`, add "Grandma Rose's apple pie" to her almanac, written by Grandma Rose, from "the blue card in her recipe box", with ingredients and method. Move it round to `remembering`, with a note at each stage.
+2. As `kenzie`, add "Wild garlic pesto", written by Kenzie Keeper, from "a spring walk", resting in `imagining`.
+3. As `kenzie`, add "Midwinter gingerbread", written by Kenzie Keeper, that has been round the whole cycle once and is back in `imagining` for a second round.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+The app's code names one node, `almanacs`. Each person's almanac is a node of its own beneath it, and that person holds `admin` on it; every Recipe they keep is created on their almanac node. Nobody holds a grant on `almanacs` itself, so no keeper can see another's almanac. The workspace's owner administers everything without a grant. Passing an almanac down to the grandchildren later will be a copy of recipes into each grandchild's own almanac node (keeping `writtenBy` and `cameFrom`), not a share — each grandchild then owns their copy.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| A keeper and their own almanac | a node per almanac under `almanacs`, the keeper `admin` on it | one shared node for everyone — every keeper would read every almanac, and the founder said each almanac is just for its keeper |
+| Keepers and each other's almanacs | nothing: no grant, no edge (first version) | a read grant — nobody shares yet; handing down will copy recipes into the receiver's almanac |
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Every entry keeps who wrote it (`writtenBy`) and where it came from (`cameFrom`), so it can one day be passed down into another person's almanac (founder, turn 2). Handing down will copy recipes into the receiver's own almanac node. It won't be a share.
+- An entry is in one stage at a time. Its `history` array records each arrival in a stage, with a note. After reflecting, the same entry goes round again to imagining.
+- Recipes first: plants, adventures and memories wait until recipes work all the way round the cycle (founder, turn 2).
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Each person has their own almanac, just for them; nobody shares in the first version. Later, an almanac may be passed down, for example Grandma's recipes going into each grandchild's own almanac, so every entry records who wrote it and where it came from. See [personas](personas.md) and [permissions](permissions.md).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/ontology/index.ts, src/stages.ts, src/url.ts, src/recipes.ts, src/App.vue, src/components/AlmanacHome.vue, src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, src/style.css, docs/personas.md, docs/permissions.md, AGENTS.md, docs/vision.md — checked clean (src/App.vue, src/components/AlmanacHome.vue, src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)

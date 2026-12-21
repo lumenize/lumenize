@@ -1,0 +1,322 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1,
+   "edit_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 47732,
+  "cachedTokens": 28625,
+  "cacheWriteTokens": 19099,
+  "completionTokens": 2103,
+  "largestPrompt": 19101,
+  "cost": 0.1433,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 3.51,
+  "answered": true,
+  "rounds": 11,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 14,
+   "write_file": 11,
+   "edit_file": 5,
+   "build": 2,
+   "run_in_tab": 9,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/stages.ts",
+   "src/url.ts",
+   "src/recipes.ts",
+   "src/App.vue",
+   "src/components/AlmanacHome.vue",
+   "src/components/NewRecipeForm.vue",
+   "src/components/RecipeDetail.vue",
+   "src/style.css",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 11,
+  "promptTokens": 1464970,
+  "cachedTokens": 1314845,
+  "cacheWriteTokens": 150099,
+  "completionTokens": 22471,
+  "largestPrompt": 150101,
+  "cost": 1.463,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 1.31,
+  "answered": true,
+  "rounds": 7,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 5,
+   "write_file": 1,
+   "edit_file": 7,
+   "build": 2,
+   "run_in_tab": 5
+  },
+  "filesWritten": [
+   "src/components/TodayPage.vue",
+   "src/App.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 7,
+  "promptTokens": 191354,
+  "cachedTokens": 156433,
+  "cacheWriteTokens": 34903,
+  "completionTokens": 7159,
+  "largestPrompt": 34905,
+  "cost": 0.3491,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 0.66,
+  "answered": true,
+  "rounds": 7,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "edit_file": 2,
+   "build": 1,
+   "run_in_tab": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/TodayPage.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 7,
+  "promptTokens": 168925,
+  "cachedTokens": 141049,
+  "cacheWriteTokens": 27860,
+  "completionTokens": 2369,
+  "largestPrompt": 27862,
+  "cost": 0.215,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 1.82,
+  "answered": true,
+  "rounds": 14,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "write_file": 3,
+   "edit_file": 6,
+   "build": 2,
+   "run_in_tab": 11,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/seasons.ts",
+   "src/components/TodayPage.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 14,
+  "promptTokens": 863388,
+  "cachedTokens": 794341,
+  "cacheWriteTokens": 69017,
+  "completionTokens": 8994,
+  "largestPrompt": 69019,
+  "cost": 0.684,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 2.22,
+  "answered": true,
+  "rounds": 15,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 12,
+   "edit_file": 20,
+   "build": 1,
+   "run_in_tab": 7,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/style.css",
+   "src/seasons.ts",
+   "src/components/TodayPage.vue",
+   "src/components/RecipeDetail.vue",
+   "src/components/AlmanacHome.vue",
+   "docs/personas.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 2,
+  "modelCalls": 15,
+  "promptTokens": 698608,
+  "cachedTokens": 644458,
+  "cacheWriteTokens": 54118,
+  "completionTokens": 12950,
+  "largestPrompt": 54120,
+  "cost": 0.6586,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 0.71,
+  "answered": true,
+  "rounds": 7,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 3,
+   "build": 1,
+   "run_in_tab": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/style.css",
+   "src/seasons.ts",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 7,
+  "promptTokens": 230715,
+  "cachedTokens": 194769,
+  "cacheWriteTokens": 35930,
+  "completionTokens": 2859,
+  "largestPrompt": 35932,
+  "cost": 0.2758,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-7-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 8,
+  "minutes": 0.66,
+  "answered": true,
+  "rounds": 6,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "edit_file": 3,
+   "build": 1,
+   "run_in_tab": 4,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/RecipeDetail.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 6,
+  "promptTokens": 198497,
+  "cachedTokens": 162043,
+  "cacheWriteTokens": 36440,
+  "completionTokens": 3173,
+  "largestPrompt": 36442,
+  "cost": 0.2781,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-8-preview.png",
+  "consoleErrors": []
+ }
+]

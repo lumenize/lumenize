@@ -1,0 +1,65 @@
+🧠 Reasoning
+
+I need to open TodayPage.vue and style.css next.
+
+
+
+— — —
+
+I'm trying to work out why the Reflecting button looks darkest when the btn-soft with btn-primary in retro should come out pale. Since the remembering button also has apple pie, it's not clear the Reflecting one overlaps anything. Maybe the btn-ghost and bg-base-200 classes are conflicting in Tailwind, with btn-ghost setting the background to transparent.
+
+I'm planning to make the filled stages a solid btn-primary and the empty ones a quiet dashed ghost button with a muted border. I also want to check the computed styles in the browser after the build, since it's odd that Reflecting looks darkest and the remembering button might be just as pale. I'll also add a title attribute like "a recipe resting here."
+
+
+
+— — —
+
+The filled stages now read as solid primary with dark text, and the empty ones are pale with faded text, so that looks right. The earlier problem came from btn-soft having too faint a tint, while the empty state used btn-ghost with full-strength text. I'm not sure the darkest-looking element was down to hover or focus, but the fix is in place either way. Next I want to talk through the seasons and ask a couple of questions, and I'm also wondering whether this deserves a convention note in AGENTS.md.
+
+I'm also weighing whether the fix for the stage colours should get a short lesson in AGENTS.md, since it isn't obvious that filled stages need to stand out more than empty ones. Guidance suggests recording non-obvious fixes like this, so a single line seems worth it, even if skipping it would save a little time.
+
+
+
+— — —
+
+📄 You were right, the ring was backwards. It's fixed now (done at your request, as human 1).
+
+**What was wrong:** I'd given stages with a recipe a "soft" style. With this colour theme, that came out paler than the plain style I'd given empty stages, so the busy stages looked faint and the empty ones looked bold.
+
+**What you'll see now:**
+- **Stages with a recipe in them** are solid in the warm main colour of the theme, with clear dark lettering. For Kenzie, that's Imagining, Learning and Remembering.
+- **Empty stages** are quiet: a dashed outline on paper-white, with faded lettering. For Kenzie, that's Preparing and Reflecting. If you hover over one, it says "Nothing here just now".
+
+**What I checked:** the build went through cleanly. I reloaded Kenzie's page and read the colours the five stages actually show. The three stages with recipes share the solid colour, and the two empty ones are pale. One small correction to what you remembered: the apple pie sits in Remembering, so that stage is coloured too. Reflecting is empty and now looks it. I haven't checked this at phone width.
+
+I've added a note to the app's guidance file: a stage with a recipe must always look stronger than an empty one. That way this won't slip back.
+
+**Seasons next.** I'd love to. To make Today know it's midwinter, a few short answers would help:
+1. **Which seasons?** The four usual ones (spring, summer, autumn, winter)? Or gentler, more local names, like "the dark months", "first green" or "harvest"? If you have your own names, tell me them and roughly when each starts.
+2. **Your half of the world.** December 21st being midwinter suggests the northern hemisphere. Is that right? And should each person's almanac be able to choose its own, say for a grandchild in Australia?
+3. **What should a season do on Today?** For example, a few words about the season at the top ("Midwinter — the shortest day"). Or gently bringing forward recipes that belong to this time of year. Or both?
+4. **Do recipes belong to seasons?** For example, gingerbread to winter and wild garlic pesto to spring, so the almanac can say "this is its time again". A recipe could belong to more than one season, or to none.
+
+— — —
+
+📝 src/components/TodayPage.vue (edit)
+```
+              :class="hasAny(r.stage)
+                ? 'btn-primary shadow-sm'
+                : 'border border-dashed border-base-300 bg-base-100 font-normal text-base-content/50 shadow-none'"
+              :title="hasAny(r.stage) ? 'Something is resting here' : 'Nothing here just now'"
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A stage that holds a recipe must always look stronger than an empty one. `btn-soft` on the retro theme came out paler than an empty `btn-ghost bg-base-200`, so the ring looked backwards (founder, turn 4). Filled stages use solid `btn-primary`. Empty stages are dashed and faded.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/TodayPage.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacHome.vue, src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, src/components/TodayPage.vue, src/ontology/index.ts)

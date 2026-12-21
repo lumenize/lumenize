@@ -1,0 +1,77 @@
+🧠 Reasoning
+
+The user wants a recommendation on how to begin, and since this is a first build I'm going to start with define-ontology and then define-the-cast. Before I propose anything or ask questions, I want to read those two skill files along with vision.md and personas.md so I know whether a shape is already clear enough to build from.
+
+
+
+— — —
+
+I'm weighing whether to ask questions or propose something first, since the request hints at a personal almanac across recipes, plants, and memories. The user seems non-technical and wants me to lead, so I'm leaning toward writing a vision.md now and asking a couple of questions before building.
+
+I'm weighing a few questions: whether each tracked thing is one lasting entry that cycles through stages every year, whether this is just for one person or shared with family, and whether the seasons follow the northern or southern hemisphere. I'm also planning to write the vision file and add a note on tone before answering.
+
+
+
+— — —
+
+📄 What a lovely idea. Gigi Kaizen already has a clear heart, and that's the best place to start. I haven't built anything yet. I'd like to check a few things with you first, so the first version feels right and not just "close enough".
+
+**Here's what I took from your message.** I've written it into the app's vision notes so I'll keep it in mind every time we work on it:
+- It's a personal seasonal almanac. Each entry is a recipe, a plant, an adventure or a memory.
+- Each entry moves gently through five stages: **imagining → learning → preparing → remembering → reflecting**. Then it can come round again next season.
+- It should feel warm and unhurried, like a notebook on the kitchen table. That means no due dates, no "overdue", no streaks, scores or progress bars, and nothing nagging. If an entry sits in "imagining" for three years, that's perfectly fine.
+
+**How I suggest we start:** a small first version, then grow it together.
+1. A home page laid out by season, showing what's in your almanac right now.
+2. A way to add an entry: choose its kind (recipe, plant, adventure, memory), give it a name and some notes, and see which stage it's in.
+3. A gentle way to move an entry to its next stage, with a little space for notes at each stage. For example, what you learned, or how it turned out.
+4. A warm look: soft paper-like colours and a friendly, bookish typeface.
+
+Photos, searching, and looking back over past years can come later, once the basics feel good.
+
+**A few questions before I build. Short answers are perfect:**
+1. **Who is it for?** Just you, on your own? Or will family or friends ever see or add to it, for example a partner sharing the recipes?
+2. **What happens after "reflecting"?** When the season comes round again, does the same entry start a new cycle (making the same pie again next autumn)? Or does each round become a new entry that remembers the earlier ones?
+3. **Seasons:** are the four seasons (spring, summer, autumn, winter) right for you? Or would you like something gentler or more local, such as "early spring", "harvest" or "the dark months"? And are you in the northern or southern hemisphere?
+4. **Anything you picture on the page?** Any colours, a feeling ("linen and pressed flowers", "a farmhouse kitchen"), or a notebook you love that I could take inspiration from?
+
+Once you've answered, I'll build the first version and tell you what to try in the preview.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+Gigi Kaizen is a personal seasonal almanac. A person keeps their recipes, plants, adventures and memories in it, and gently moves each one through a cycle — imagining it, learning about it, preparing for it, remembering it, and reflecting on it — season after season. "Kaizen" here means quiet, continuous growth over the years, not optimisation.
+
+## People
+
+Not yet settled — first question open: is it for one person alone, or shared with family or friends?
+
+## Tone and values
+
+- Warm and unhurried, like a well-loved notebook on the kitchen table.
+- Never a productivity tool: no due dates, overdue badges, streaks, scores, progress bars, reminders that nag, or red "to do" counts.
+- A thing resting in one stage for a long time is fine; the app never implies the person is behind.
+- Gentle language over task language ("imagining", "remembering" — not "pending", "complete").
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Tone (from the founder, turn 1): warm and unhurried, like a kitchen-table notebook. Never productivity-tool UI — no due dates, overdue flags, streaks, scores, progress bars or nagging. See docs/vision.md § Tone and values.
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

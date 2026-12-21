@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: retro --default;
+}
+/* The four seasons' colours, part of the theme, so a recipe can wear its season. */
+@theme {
+  --color-spring: oklch(0.74 0.13 140);
+  --color-spring-content: oklch(0.25 0.05 140);
+  --color-summer: oklch(0.82 0.14 85);
+  --color-summer-content: oklch(0.28 0.06 70);
+  --color-autumn: oklch(0.64 0.14 45);
+  --color-autumn-content: oklch(0.98 0.02 60);
+  --color-winter: oklch(0.80 0.10 225);
+  --color-winter-content: oklch(0.28 0.06 240);
+}
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
