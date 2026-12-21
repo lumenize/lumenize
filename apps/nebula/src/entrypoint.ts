@@ -4,7 +4,7 @@
  *  1. **The platform host's own routes.** On `platform.lumenize.dev`, `/` and every path under
  *     `/auth/` go to the `PlatformHost` entrypoint through its self-referencing binding: login and
  *     signup, Home, a link's page and its consume, acceptance, logout and the refresh.
- *  2. **The routes every host answers by path.** `/_version`, `/pictures` and `/gateway/*`; and
+ *  2. **The routes every host answers by path.** `/_version`, `/pictures`, `/files/{id}` and `/gateway/*`; and
  *     `/auth/*`, which every host but the platform host answers with a 404, so a page step's
  *     single-page fallback never answers it with a 200. On a scope's host or a persona's,
  *     `/gateway/{id}` is a Client's upgrade to the node that host spells, which hosts it.
@@ -31,6 +31,7 @@ import { createRouter } from './route-pipeline';
 import { deploymentOrigin, hostOrigin, parseHost, pageContentSecurityPolicy, type HostTarget, type PolicyPage } from '@lumenize/mesh/client';
 import { NOTHING_BUILT_STYLE_HASH } from './serve';
 import { handlePictureUpload, servePicture } from './profile-pictures';
+import { serveFile, storeFile } from './files';
 import { forwardPage } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 
@@ -154,6 +155,9 @@ const router = createRouter([
   // the serve is public by design — an <img> carries no credential, and `picture` is a public field.
   { path: '/pictures', method: 'PUT', steps: [(request) => handlePictureUpload(request, env)] },
   { path: '/pictures/:key', method: 'GET', steps: [(_request, state) => servePicture(state.params.key, env)] },
+  // A file's bytes (`files.ts`): each row checks a file ticket a mesh node signed, and wakes no node.
+  { path: '/files/:id', method: 'PUT', steps: [(request, state) => storeFile(request, env, state.params.id)] },
+  { path: '/files/:id', method: 'GET', steps: [(request, state) => serveFile(request, env, state.params.id)] },
   {
     path: '/gateway/*',
     steps: [async (request) => {

@@ -14,6 +14,14 @@ import { isV4Uuid } from './org-ops';
 /** The `typ` claim every file ticket carries. */
 export const FILE_TICKET_TYP = 'file-ticket';
 
+/** The `Authorization` scheme a ticket is sent under, `Authorization: FileTicket <ticket>`, which no access token uses. */
+export const FILE_TICKET_SCHEME = 'FileTicket';
+
+/** The `Authorization` header value that sends `ticket`. */
+export function fileTicketAuthorization(ticket: string): string {
+  return `${FILE_TICKET_SCHEME} ${ticket}`;
+}
+
 /** How long a ticket lives, in seconds. */
 export const FILE_TICKET_TTL_SECONDS = 300;
 

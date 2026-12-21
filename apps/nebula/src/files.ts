@@ -1,0 +1,92 @@
+/**
+ * A file's bytes, stored and served by the Worker for a file ticket. A page asks its mesh node for a
+ * ticket over the mesh, and the node signs one only after its orgTree check (`Resources.requests.files`).
+ * The Worker checks the ticket's signature and its claims against the request, and moves the bytes
+ * between the page and R2. It wakes no mesh node.
+ *
+ * The key is `files/{scope}/{id}`, built here from the scope the host spells and the id in the path,
+ * so a request names only an id. A host's scope is the one a page there acts at: a scope's own, or a
+ * persona host's `.dev` Star. Bytes are written once: a second `PUT` for an id is refused, since an
+ * earlier version of the resource holding the file names the same id, and a browser that cached the
+ * bytes would go on showing them.
+ *
+ * Every answer to a `GET` is `application/octet-stream` with `nosniff` and a `sandbox` policy, so an
+ * uploaded HTML or SVG file opened at its address runs no script on the host. The file's type lives
+ * in the `_File` value, and the page's client sets it on the blob it makes.
+ *
+ * No log line carries the `Authorization` header, the ticket or the request's URL.
+ */
+import { debug } from '@lumenize/debug';
+import { deploymentOrigin, parseHost } from '@lumenize/mesh/client';
+import { FILE_TICKET_SCHEME, isFileId, verifyFileTicket, type FileTicketClaims, type FileTicketOp } from '@lumenize/resources';
+
+/** The headers every served file carries. */
+const SERVED_HEADERS = {
+  'Content-Type': 'application/octet-stream',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': 'sandbox',
+  'Cache-Control': 'private, max-age=31536000, immutable',
+} as const;
+
+function refuse(status: number, error: string): Response {
+  return Response.json({ error }, { status });
+}
+
+/** The scope a page on this host acts at, or `undefined` on a host that has none: the apex, the platform host. */
+function hostScope(request: Request, env: Env): string | undefined {
+  const target = parseHost(new URL(request.url).host, deploymentOrigin(env));
+  return target?.kind === 'scope' || target?.kind === 'persona' ? target.scope : undefined;
+}
+
+/**
+ * The ticket's claims when it was signed for this host's scope, this id and this op, or the refusal
+ * to answer. The key is built from the host's scope, never the ticket's, so a ticket that names
+ * another scope reads no other scope's key even before the comparison.
+ */
+async function checkTicket(
+  request: Request, env: Env, id: string, op: FileTicketOp,
+): Promise<{ claims: FileTicketClaims; key: string } | Response> {
+  const scope = hostScope(request, env);
+  if (!scope || !isFileId(id)) return new Response('Not Found', { status: 404 });
+  const auth = request.headers.get('Authorization') ?? '';
+  const prefix = `${FILE_TICKET_SCHEME} `;
+  const claims = auth.startsWith(prefix) ? await verifyFileTicket(auth.slice(prefix.length), env) : null;
+  if (!claims) return refuse(401, 'invalid_ticket');
+  if (claims.scope !== scope || claims.id !== id || claims.op !== op) return refuse(403, 'wrong_ticket');
+  return { claims, key: `files/${scope}/${id}` };
+}
+
+/**
+ * `PUT /files/{id}`: stores the body once, at the size its ticket names. Answers `201`, or `409`
+ * with the stored size when the id already holds bytes, so a retry whose first `PUT` stored them
+ * can tell its own bytes from someone else's.
+ */
+export async function storeFile(request: Request, env: Env, id: string): Promise<Response> {
+  const log = debug('nebula.files.store');
+  const checked = await checkTicket(request, env, id, 'store');
+  if (checked instanceof Response) return checked;
+  const { claims, key } = checked;
+  // The runtime holds an incoming body to its `Content-Length`, so the header is the body's length.
+  const length = request.headers.get('Content-Length');
+  if (length === null) return refuse(411, 'length_required');
+  if (Number(length) !== claims.size) return refuse(400, 'size_mismatch');
+  const stored = await env.BLOBS.put(key, request.body, {
+    onlyIf: new Headers({ 'If-None-Match': '*' }),
+  });
+  if (stored === null) {
+    const existing = await env.BLOBS.head(key);
+    log.warn('refused a second store', { scope: claims.scope, id });
+    return Response.json({ error: 'already_stored', size: existing?.size }, { status: 409 });
+  }
+  log.info('stored', { scope: claims.scope, id, size: stored.size });
+  return new Response(null, { status: 201 });
+}
+
+/** `GET /files/{id}`: the stored bytes, under the headers that keep them from running as a page. */
+export async function serveFile(request: Request, env: Env, id: string): Promise<Response> {
+  const checked = await checkTicket(request, env, id, 'read');
+  if (checked instanceof Response) return checked;
+  const object = await env.BLOBS.get(checked.key);
+  if (!object) return new Response('Not Found', { status: 404 });
+  return new Response(object.body, { headers: SERVED_HEADERS });
+}

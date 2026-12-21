@@ -18,6 +18,8 @@
   "kv_namespaces": [
     { "binding": "REFRESH_TOKEN_KV", "id": "nebula-baseline-refresh-token-kv-test" }
   ],
+  // The platform's one blob bucket: profile pictures and every file's bytes (`src/files.ts`).
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "nebula-baseline-blobs-test" }],
   "exports": {
     "Universe": { "type": "durable-object", "storage": "sqlite" },
     "GalaxyTest": { "type": "durable-object", "storage": "sqlite" },

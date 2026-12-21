@@ -535,9 +535,10 @@ Sometimes, a `scopeAdmin` grant is made for a Star before anything has addressed
 
 ## Routes outside both sequences
 
-Two paths answer on every `lumenize.dev` host, outside the mesh and outside the Registry: `/pictures` and `/_version`. The Worker matches them by path before it looks at the host at all.
+Some paths answer outside the mesh and the Registry: `/pictures`, `/files/{id}` and `/_version`.
 
-- **`PUT /pictures` is the one HTTP route that reads an access token.** A page uploads a picture's bytes with its access token as `Authorization: Bearer`. The Worker verifies the token, stores the bytes in R2 under a random key tagged with the token's `profileId`, and answers the path `/pictures/{key}`. The verified token says whose upload it is. Any valid one carrying a `profileId` will do, since all it buys is one stored image. It is an HTTP route so the bytes go straight from the Worker to the bucket rather than through a socket and a Durable Object; the browser uploading to R2 through a short-lived signed URL would retire it.
+- **`PUT /pictures` is the one HTTP route that reads an access token.** A page uploads a picture's bytes with its access token as `Authorization: Bearer`. The Worker verifies the token, stores the bytes in R2 under a random key tagged with the token's `profileId`, and answers the path `/pictures/{key}`. Any valid token carrying a `profileId` will do, since all it buys is one stored image. It is an HTTP route so the bytes go straight from the Worker to the bucket rather than through a socket and a Durable Object.
 - **The page then writes the path where it belongs, and that write is the access control:** a person's into their Profile (§ *Profiles*), an account's or app's into its `_About`.
 - **`GET /pictures/{key}` needs nothing.** An `<img>` carries no access token, and holding the key is the capability, as holding a `profileId` is for a Profile's public fields.
+- **`PUT` and `GET /files/{id}` move a file's bytes for a file ticket**, signed by a mesh node after its orgTree check. The Worker checks that the ticket names the host's scope, the path's id and the method's op. It wakes no mesh node.
 - **`/_version` answers which build is deployed**, for the deploy scripts to check.

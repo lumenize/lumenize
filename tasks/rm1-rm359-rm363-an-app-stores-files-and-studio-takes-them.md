@@ -354,3 +354,23 @@ None. Each question raised is now a row in § *Decisions*.
   - any `typ` accepted when one is asked for: the ticket check takes the access token.
   - no `iss` check: the other deployment's ticket passes.
   - the test's `setSystemTime` deleted: the expired ticket passes.
+
+### Phase 3
+
+- **Changed from the file: the header the ticket rides is built in one place.** `FILE_TICKET_SCHEME` and `fileTicketAuthorization(ticket)` live in `file-tickets.ts` beside the verify, so the client of Phase 4 writes the header the Worker parses. The parse stays in `files.ts`.
+- **A `PUT` with no body stores an empty object.** R2's `put` takes a `null` value, so a ticket for size 0 needs no fallback body.
+- **`docs/vision/auth.md` § *Routes outside both sequences*** lists `/files/{id}` and opens with no count. Its `/pictures` bullet lost the sentence on a signed URL retiring it, to stay inside the file's 80 KB budget; backlog row RM209 still says so. RM209 also no longer calls `PUT /pictures` the last authenticated route outside `/auth/`.
+- **Seen by `/simplify` and not edited, as backlog candidates.**
+  - The rule that a persona's host acts at its `.dev` Star's scope is written in `files.ts`'s `hostScope`, the Worker's `/gateway/*` step, `worker-token.ts` and `test-auth.ts`. One helper beside `parseHost` in `packages/mesh/src/auth/hosts.ts` would hold it. The Worker's gateway step is on every page's path, so the merge would widen this phase's runs.
+  - A served file carries no `ETag` and answers no `Range` or conditional request, so a video seeks by downloading it whole. `BLOBS.get(key, { range: request.headers, onlyIf: request.headers })` is the shape.
+  - `files.ts` refuses with `{ error }`, and `profile-pictures.ts` with `{ error, error_description }`.
+- **The pass on one untouched file picked `packages/resources/src/org-tree.ts`** and made no edit: nearly every scenario reads the orgTree, so an edit there would widen the phase's runs.
+- **Runs.** The suites of `resources` and `apps/nebula` are green. The Worker's route table changed, so four scenarios that drive its host routing and the picture route ran by name, all green: `hosts-and-frames`, `host-rule`, `persona-host`, `studio-shows-names`.
+- **Mutations.** Each of these reds `file-bytes.test.ts`:
+  - no scope comparison: the Galaxy's ticket stores on its `.dev` Star's host and on a persona host.
+  - no id comparison: a ticket for one id stores another.
+  - no op comparison: a read ticket stores, and a store ticket reads.
+  - no `If-None-Match` condition: the second `PUT` answers 201.
+  - no length comparison: the short and the long body are stored.
+  - each of the four served headers removed: its own assertion.
+  - a persona host taken as its own label's scope: its `PUT` is refused.
