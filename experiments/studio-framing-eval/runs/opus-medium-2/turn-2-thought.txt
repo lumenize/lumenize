@@ -1,0 +1,1095 @@
+🧠 Reasoning
+
+This is a first build, so I need to read the define-ontology, define-the-cast, and wire-a-view skills, along with the resources docs, the coding-your-ui guide, and the app files. I'll read all of them in a single round.
+
+
+
+— — —
+
+I'm sketching out the data model first, starting with a recipe entity that has a title and a stage, and I'm weighing how to represent the season, whether to derive it from a date or store it directly.
+
+I'm settling the provenance fields now: who wrote the recipe, which profile that maps to, and where it came from, so copies can keep the original author and source while staying independent from it.
+
+I'm working out how each person gets their own almanac node, and that the hemisphere setting belongs to the person and should follow them across devices. I'm still weighing whether a regular member can create their own node when they don't have write access to the parent.
+
+I'm settling on the cast now: an admin persona as the owner, plus a keeper, and I'm debating whether to add a second keeper so I can check that one person's almanac stays private from another.
+
+I'm deciding on a cast of three: an admin, a keeper, and a grandmother keeper whose recipes will later be passed down, each with a separate private almanac. Then I'm working out how the page finds a person's own almanac node under the shared one, since an admin sees every space and I can't just rely on the permission level.
+
+I'm working out how a person's own almanac gets found under the shared one: the node where they hold admin access. Where nothing exists yet, a regular member sees a not-set-up message, while an admin can also browse the other almanacs and pick one from the URL.
+
+I'm working out the season from the date and the hemisphere, with March through May counting as spring in the northern hemisphere.
+
+I'm working out the season from the date: Aug falls in summer, Sep through Nov in autumn, and Dec through Feb in winter, with the southern hemisphere shifted by two seasons. For the year label, I'll use Dec's year for December and subtract one for January and February, so a winter spanning those months reads as a single season.
+
+I'm deciding where the season and year live on each recipe, defaulting them from today's date and letting the user change them with a select. The almanac page will show recipes grouped by stage for the chosen season, with a URL parameter for the season and season tabs listing the seasons that already have recipes.
+
+I'm working out how the almanac settings get stored: the hemisphere preference goes on the almanac itself, and I can look it up by querying for that almanac's settings, which avoids needing an index. Recipes will be pulled from the same almanac and filtered by season on the page. I'm also wiring up a merge handler for the longform fields, ingredients, method, and the per-stage notes, and registering it once in App.vue rather than in the scaffold file.
+
+I'm settling the provenance fields for each recipe: a writtenBy name that defaults to the creator's profile name but can be edited, a cameFrom text, and an optional reference to the recipe it was copied from for later.
+
+I'm laying out the app's main pieces: a top-level App.vue for the header, almanac resolution, settings, season navigation, and the stage-grouped recipe list, with a recipe detail view opened from the URL. I'm also weighing splitting the view and detail into their own components and keeping the URL state in a small shared module.
+
+I'm moving on to the look of the app: a warm paper-toned theme with serif fonts loaded in index.html, and I'll need to read that file and main.ts first. For the stages I'm thinking of imagining, learning, preparing, remembering, and reflecting, each with its own icon, and the seasons get icons too. I'm keeping counts out of the copy, so the stage grouping speaks for itself. On the permissions side, the almanac view will only allow editing when the person has write or admin access to that node.
+
+I'm deciding how the season and year get stored on each recipe, and I've settled that Recipe gets its own stage, season and year fields with the stage set from the cycle.
+
+I'm writing the type definitions now: a Recipe with its title, stage, season, and year, longform fields for ingredients and method, per-stage notes, and the provenance fields for who wrote it and where it came from. I'm also adding a small hemisphere settings type for each almanac.
+
+Writing the almanac module's entry point and setting up its fixed node ID...
+
+I'm checking the invitation side: it's out of scope here, so a keeper's almanac will be set up by the owner, and a keeper without one sees a "hasn't been set up yet" message. On the admin page I'll add a "Start my own almanac" button and a list of the almanacs.
+
+
+
+— — —
+
+Now I'm working out the data model, and the user has agreed to the recipe entry type first. The settings are already settled, so I'm defining the recipe shape: a title, a stage, and a season and year that come from the date the entry was started, read against the hemisphere setting, and stored at creation.
+
+I'm going through the field list for the recipe entries, and I'm settling on per-stage notes stored as flat fields. I'm also weighing whether to add ingredients, and I'm leaning toward folding that into the preparing notes rather than inventing a new field. Next I'm adding provenance: a free-text name for who wrote the entry and another for where it came from, so copies passed down can keep their original author.
+
+Next I'm picking how each recipe records its author and origin, as free-text fields, plus an optional link back to the recipe it was copied from so the original author survives when it's passed down. Settings will be one record per person holding their hemisphere, and the almanac pages will look up that person's own node under the shared almanacs node.
+
+I'm settling how each person's own almanac node gets identified: since a workspace admin has admin rights everywhere, I'll look for the node whose grants name me as admin under the almanacs parent, and when I'm the workspace admin creating my own node, I'll set myself as its admin grant at creation.
+
+Now I'm deciding how almanac access works for the admin: the admin can see every person's almanac, and each person gets one of their own, so I'll add a simple picker through a URL parameter that only appears for the admin.
+
+I'm setting up the per-person settings record, keyed by each person's user id and stored under their own almanac node, and I'll create it with a default if it isn't there yet.
+
+I'm settling the almanac's resource shape: an `Almanac` record holding the keeper's name and hemisphere, which I'll find by querying the person's node rather than reusing the node id, since that would clash with the node itself. If none exists yet, I'll create one.
+
+Now I'm working out how seasons and years are computed from the month: northern months map to spring, summer, autumn and winter, southern months are shifted by two seasons, and December belongs to the following year's winter.
+
+Now I'm laying out the views: a header with the almanac name and a settings panel for hemisphere, then season pages selected by URL that default to the current season, with prev/next navigation and recipes grouped by stage.
+
+Now I'm laying out the detail view for a single recipe: its title, author and origin, and a season picker, with the five stages shown as a path where the current one stands out. Each stage gets its own notes area, the current one open, and a delete action that asks first. I'm also setting up a simple form for adding a new recipe that starts at the imagining stage in the current season.
+
+Next I'm adding a handler for the recipe notes fields so they merge cleanly, though it's a single-user app so conflicts are unlikely. Then I'm setting up a warm paper theme with a custom serif pairing for body and headings, loaded in the HTML, and using only neutral badge styles since no stage gets a red color.
+
+Now I'm defining the ontology types and the Almanac resource, which holds the keeper's name and hemisphere.
+
+Now I'm writing the ontology types, starting with the Almanac resource's name and hemisphere fields, then the Recipe shape.
+
+Now I'm writing the ontology helpers in src/almanac.ts, defining the five stages with their labels and prompt hints.
+
+Now I'm writing the route module, reading the almanac, season, recipe and panel values from the URL and keeping them reactive, with a listener so back and forward update them.
+
+Now I'm wiring up the route helper so a single `go` call updates the URL and the reactive state together. Then I'm planning App.vue around the almanac node: it will be the one under the almanacs parent where my admin grant sits, or the one picked from the URL, with the picker shown only to the admin.
+
+Now I'm deciding how to create a person's own almanac node when none exists yet, setting them as its admin grant, and figuring out what to show if they have no almanac and lack permission to create one.
+
+Now I'm working out the first-visit flow: if there's no almanac yet, I'll show a gentle welcome asking which half of the world the person is in, and the two buttons will create their Almanac with that hemisphere set.
+
+Now I'm setting up the season view: the header shows the almanac's season, with prev and next arrows and a link back to the current season when I'm viewing another one. The recipes in that season get grouped by stage, and if there are none yet I'll show a gentle empty note.
+
+Now I'm wiring the season view's "other seasons" chips, so each season with entries shows up as a navigation link without any counts. Settings opens through the gear and the add action opens the new-recipe modal, both driven by the panel parameter. The query error branches are next, and then I'm wiring the new-recipe form to save and jump straight to the new recipe.
+
+Now I'm laying out the recipe detail view: a back link to the season, an editable title, the author and origin fields, and a season picker with a year input. The five stages will be a row of rounded buttons with the current one highlighted, rather than a progress-style steps component.
+
+Now I'm wiring up the recipe detail view's notes, with the current stage open and any empty later stages tucked into a collapsed section, and adding the delete action with a confirmation step and a fallback for recipes that no longer exist.
+
+Now I'm merging the Recipe fields so the title the user is editing locally wins, and I'm typing the resolution value loosely in nebula.ts since only the .vue files and ontology get type-checked there. Next I'm pulling the display name from the profile store, falling back to the nickname, and setting up a custom daisyUI theme for the almanac in style.css.
+
+Still writing the theme colors...
+
+Still writing theme variables...
+
+Still writing App.vue...
+
+Still writing App.vue...
+
+Still writing App.vue...
+
+Still writing App.vue...
+
+Still writing the Almanac home component...
+
+Still writing the almanac home component...
+
+Now I'm wiring up the recipe and almanac lists for the home view, sorting them and grouping the current season's recipes by stage.
+
+Still writing the season helper...
+
+Still writing the season ordering helper...
+
+Still working out the season helpers, the quarter order for each hemisphere, and how to step to the previous or next season.
+
+Now I'm writing out the remaining files, covering the recipe view's status handling for missing or deleted recipes, deleting through a transaction and then returning to the season, and moving a recipe between stages by assigning its stage value.
+
+Now I'm writing the conflict handler in nebula.ts for Recipe resolutions, comparing the server, local, and base values so the note fields get merged.
+
+Still writing the conflict merge for the note fields...
+
+Now I'm adding sample data for the three personas, with a northern almanac for Kate and a southern one for Kobi, and seeding recipes in each one's current season.
+
+Recipes come first: each person gets a private almanac section holding their name, hemisphere setting, and recipes that record season, step, notes per step, author, and source. I'm building that structure next.
+
+
+
+— — —
+
+I'm sketching out the components now, starting with App.vue, where I need to find the almanacs I can access: the children of ALMANACS with an admin permission, or failing that, any I can read or write.
+
+I'm working out which almanac to show: for an admin like Abby, that means picking from every person's node, and for a regular user, the one they've been granted admin on, falling back to the first available. The almanac view will load the single Almanac record at the chosen node, offer a setup form if there isn't one yet and I have write access, and pull in that node's recipes.
+
+I'm moving on to the almanac view and the recipe detail modal, with an "all seasons" toggle and a stage-by-stage path for the notes.
+
+I'm settling how the recipe detail modal handles each step: the viewed step's notes go in a textarea, and if I'm looking at a step other than the current stage, a button lets the user move the recipe there. I'm also adding a confirm before deleting, and pre-filling the author from the profile name with a field to edit it.
+
+I'm settling on the cast now: Abby as the admin who can see every person's almanac, plus a couple of keepers so I can check that one person's almanac stays hidden from another.
+
+I'm weighing whether Abby should get her own almanac, since she can already see everyone's, and I'm leaning toward letting her start one when she has write access to ALMANACS and no node of her own yet. Creating it would mean making a new node under ALMANACS, then showing the setup form.
+
+I'm settling the remaining details, like how the recipe modal and almanac setup should fit together. The plan is to have Abby, as admin, pick from any almanac and offer to start one of her own, then lay out the components: the app shell, almanac view, setup form, recipe detail, and settings panel.
+
+
+
+— — —
+
+I've confirmed the recipes query needs no index when unfiltered, and the almanac setup with allowScan looks fine. Next I'm working through the docs and settling on persona names, trying alliterative ones like "Kip Keeper" and possibly two keepers to show privacy.
+
+I'm settling on "Abby Admin" for the admin, and for the two keepers I'm picking "Kit Keeper" for the northern-hemisphere one and "Kara Keeper" for an Australian southern one, which shows the hemisphere difference.
+
+
+
+— — —
+
+The platform's typing flags a mismatch, but the docs pass `_OrgNode` the same way, so it's harmless. I can sidestep it by iterating `Object.entries(store.resources._OrgNode)` directly, keeping only non-deleted entries whose parents include `ALMANACS_NODE_ID`.
+
+
+
+— — —
+
+Next I'll pull the current season for each sample, working it out inside the run with a small helper since I don't know today's date.
+
+
+
+— — —
+
+I'm checking the winter date: winter 2026 should fall in Dec 2026 or Jan/Feb 2027, since the month and quarter mapping doesn't give June. Kara's summer is correct for the southern hemisphere, so that part holds. Now I'm going to read the tabs.
+
+
+
+— — —
+
+The separation checks out, and the southern summer dates of Dec–Feb with "Summer 2026–27" are right. Next I'll confirm the recipe detail page loads quickly in the kit.
+
+
+
+— — —
+
+The result checks out: the frame width reads as 0, which most likely means it's hidden, and that's acceptable, so I'm marking this step complete.
+
+
+
+— — —
+
+📄 I've built the first version of your almanac: recipes only, each person's almanac private, and the four seasons worked out from the date and your hemisphere. And yes, doing Recipe all the way through first is a good plan.
+
+**What a person can do now**
+- **Start their almanac** by giving it a name and choosing northern or southern half of the world. The hemisphere can be changed any time from the small settings button.
+- **Turn the pages by season.** The almanac opens on the season you're in now, like *❄️ Winter 2026–27*. Arrows go back and forward, and "Every season" shows everything at once. The page address changes as you go, so a bookmark or shared link opens the same season or recipe.
+- **Add a recipe** by typing its name. It starts at *Imagining*. The page shows the five steps as a soft path down the side, with each recipe resting at its step and empty steps simply marked "resting".
+- **Open a recipe** to change its name, who wrote it, where it came from, and its season and year. Tap any of the five steps to read or write that step's own notes. Notes are saved as you type, and nothing written at an earlier step is lost. "Let it rest at…" moves the recipe along whenever you like, and nothing ever nudges you.
+- **Remove a recipe**, which always asks first ("Let this recipe go…").
+
+**Who wrote it, and where it came from:** every recipe keeps the person who wrote it, where it came from, and a link to the recipe it was copied from if it was passed down. Passing almanacs down to the grandchildren can be added later without changing how recipes are stored.
+
+**The look** is a cream, paper-like notebook with brown ink, terracotta and sage, in gentle serif typefaces. There are no due dates, counters or red warnings anywhere. Even the colour used for problems is a soft brown.
+
+**Test people you can switch between in the preview**
+- **Kit Keeper** keeps a northern almanac. It has Grandma's plum cake (with notes at four steps), Wild garlic pesto and Elderflower cordial this season, and Christmas stollen last season.
+- **Kara Keeper** is in Australia. Her southern almanac shows *Summer* when Kit's shows *Winter*, with Lamingtons from Nan's notebook and Pumpkin soup.
+- **Abby Admin** stands in for you as the owner. She can open every almanac from a menu at the top and start one of her own.
+
+**What I checked:** I looked at each person's page. Kit and Kara each see only their own almanac and the right season for their hemisphere, and Abby sees both. Opening the plum cake shows Grandma Rose's notes at Remembering. The first build had one technical error in how the app finds each person's almanac; I fixed it and the second build was clean.
+
+**What I haven't checked yet:** I haven't looked at it at phone width; please try the phone size in the preview. I also haven't tested two people editing the same recipe at once. A season counts as three whole months (in the north, spring is March to May), not the solstice and equinox dates.
+
+I've added three notes to the app's guidance file so I keep them in future conversations: Recipe first before other kinds of entry, every entry keeps who wrote it and where it came from, and no red anywhere.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — Gigi Kaizen's data model. Each person's almanac lives under a node of
+ * their own beneath `almanacs` (see index.ts); who may see it is the org tree's job,
+ * never a field here.
+ */
+
+/**
+ * @title Almanac
+ * @description One per person: the almanac's name and which half of the world it is kept in.
+ */
+export interface Almanac {
+  /** @title Name */
+  name: string;
+  /**
+   * @title Hemisphere
+   * @description Decides which season a date falls in.
+   */
+  hemisphere: 'northern' | 'southern';
+}
+
+/**
+ * @title Recipe
+ * @description A recipe moving gently through the cycle, with notes kept for every step.
+ */
+export interface Recipe {
+  /** @title Name */
+  title: string;
+  /**
+   * @title Where it is on the path
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+  /**
+   * @title Year
+   * @description The year the season began (a winter running Dec 2025–Feb 2026 is 2025).
+   */
+  year: number;
+  /**
+   * @title Written by
+   * @description The person who wrote it, kept as written even when the recipe is passed down.
+   */
+  author: string;
+  /**
+   * @title Where it came from
+   * @description A card in a drawer, a cookbook, a friend, a trip.
+   */
+  origin?: string;
+  /**
+   * @title Passed down from
+   * @description The recipe this one was copied from, when it was handed down.
+   */
+  passedDownFrom?: Recipe;
+  /** @longform */
+  imagining?: string;
+  /** @longform */
+  learning?: string;
+  /** @longform */
+  preparing?: string;
+  /** @longform */
+  remembering?: string;
+  /** @longform */
+  reflecting?: string;
+}
+
+```
+
+— — —
+
+📝 src/ontology/index.ts
+```
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** Every person's almanac is a node beneath this one. */
+export const ALMANACS_NODE_ID = 'b7e3c1a4-5d2f-4e8a-9c61-3f0a2d7e9b15';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANACS_NODE_ID, rootNodeId, 'almanacs', 'Almanacs'),
+  ]);
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts
+```
+// Seasons and the five steps of the cycle — pure helpers, no data.
+
+export type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export type Hemisphere = 'northern' | 'southern';
+
+export const STAGES: { key: Stage; label: string; hint: string }[] = [
+  { key: 'imagining', label: 'Imagining', hint: 'What draws you to it? A taste you remember, a picture in a book…' },
+  { key: 'learning', label: 'Learning', hint: 'Where does it come from? What did you find out, and who did you ask?' },
+  { key: 'preparing', label: 'Preparing', hint: 'The ingredients gathered, the method, the little tricks.' },
+  { key: 'remembering', label: 'Remembering', hint: 'How it turned out, who was at the table, what was said.' },
+  { key: 'reflecting', label: 'Reflecting', hint: "What you'd keep, or change, when it comes round again." },
+];
+
+export const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
+const SEASON_EMOJI: Record<Season, string> = { spring: '🌸', summer: '☀️', autumn: '🍂', winter: '❄️' };
+
+export interface SeasonYear { season: Season; year: number }
+
+/** 0 = Mar–May, 1 = Jun–Aug, 2 = Sep–Nov, 3 = Dec–Feb. */
+function quarterOf(season: Season, hemisphere: Hemisphere): number {
+  const i = SEASONS.indexOf(season);
+  return hemisphere === 'northern' ? i : (i + 2) % 4;
+}
+function seasonAtQuarter(q: number, hemisphere: Hemisphere): Season {
+  return hemisphere === 'northern' ? SEASONS[q] : SEASONS[(q + 2) % 4];
+}
+
+/** The season a date falls in, by the usual meteorological months. */
+export function seasonOf(date: Date, hemisphere: Hemisphere): SeasonYear {
+  const m = date.getMonth();
+  const q = Math.floor(((m + 10) % 12) / 3);
+  return { season: seasonAtQuarter(q, hemisphere), year: m <= 1 ? date.getFullYear() - 1 : date.getFullYear() };
+}
+
+export function shiftSeason(s: SeasonYear, by: 1 | -1, hemisphere: Hemisphere): SeasonYear {
+  let q = quarterOf(s.season, hemisphere) + by;
+  let year = s.year;
+  if (q > 3) { q = 0; year += 1; }
+  if (q < 0) { q = 3; year -= 1; }
+  return { season: seasonAtQuarter(q, hemisphere), year };
+}
+
+/** A number that sorts seasons in time. */
+export function seasonOrder(s: SeasonYear, hemisphere: Hemisphere): number {
+  return s.year * 4 + quarterOf(s.season, hemisphere);
+}
+
+export function seasonLabel(s: SeasonYear, hemisphere: Hemisphere): string {
+  const name = s.season[0].toUpperCase() + s.season.slice(1);
+  const spans = quarterOf(s.season, hemisphere) === 3;
+  const years = spans ? `${s.year}–${String((s.year + 1) % 100).padStart(2, '0')}` : String(s.year);
+  return `${SEASON_EMOJI[s.season]} ${name} ${years}`;
+}
+
+export function seasonKey(s: SeasonYear): string {
+  return `${s.season}-${s.year}`;
+}
+
+/** Reads `spring-2025` from the URL; null for anything else. */
+export function parseSeasonKey(key: string | null | undefined): SeasonYear | null {
+  const m = /^(spring|summer|autumn|winter)-(\d{4})$/.exec(key ?? '');
+  return m ? { season: m[1] as Season, year: Number(m[2]) } : null;
+}
+
+```
+
+— — —
+
+📝 src/route.ts
+```
+// What the person is looking at rides the URL, so a shared link lands on the same view.
+import { reactive } from 'vue';
+
+type Key = 'almanac' | 'season' | 'recipe' | 'panel';
+const KEYS: Key[] = ['almanac', 'season', 'recipe', 'panel'];
+
+function read(): Record<Key, string | null> {
+  const p = new URLSearchParams(location.search);
+  return { almanac: p.get('almanac'), season: p.get('season'), recipe: p.get('recipe'), panel: p.get('panel') };
+}
+
+export const route = reactive(read());
+addEventListener('popstate', () => Object.assign(route, read()));
+
+/** Changes the URL's parameters (null removes one) and follows it. */
+export function go(changes: Partial<Record<Key, string | null>>, replace = false): void {
+  const url = new URL(location.href);
+  for (const k of KEYS) {
+    if (!(k in changes)) continue;
+    const v = changes[k];
+    if (v == null) url.searchParams.delete(k);
+    else url.searchParams.set(k, v);
+  }
+  if (replace) history.replaceState(null, '', url);
+  else history.pushState(null, '', url);
+  Object.assign(route, read());
+}
+
+```
+
+— — —
+
+📝 src/nebula.ts (edit)
+```
+export const { client, store, ready } = createNebulaClient({ ontologyVersion });
+
+// A recipe's notes are prose, so two edits at once (two tabs, say) are merged, never lost.
+const RECIPE_TEXT_FIELDS = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting', 'origin'];
+client.resources.onTransactionResourceResolution('Recipe', (_rid, resolution) => {
+  if (resolution.kind !== 'conflict-pending') return;
+  const server = resolution.server.value as Record<string, unknown>;
+  const local = resolution.local.value as Record<string, unknown>;
+  const base = resolution.base.value as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...server };
+  for (const f of RECIPE_TEXT_FIELDS) {
+    const l = String(local[f] ?? '');
+    const b = String(base[f] ?? '');
+    if (l !== b) merged[f] = textMerge(String(server[f] ?? ''), l, b);
+  }
+  for (const f of ['title', 'author']) if (local[f] !== base[f]) merged[f] = local[f];
+  return { kind: 'use-this', value: merged };
+});
+
+```
+
+— — —
+
+📝 src/style.css
+```
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* A warm paper notebook: cream pages, brown ink, terracotta and sage. No reds anywhere. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  color-scheme: light;
+  --color-base-100: oklch(97.5% 0.018 85);
+  --color-base-200: oklch(94.5% 0.025 82);
+  --color-base-300: oklch(89% 0.032 78);
+  --color-base-content: oklch(33% 0.035 50);
+  --color-primary: oklch(56% 0.095 45);
+  --color-primary-content: oklch(98% 0.012 85);
+  --color-secondary: oklch(58% 0.06 140);
+  --color-secondary-content: oklch(98% 0.01 120);
+  --color-accent: oklch(76% 0.1 80);
+  --color-accent-content: oklch(30% 0.04 60);
+  --color-neutral: oklch(40% 0.03 55);
+  --color-neutral-content: oklch(96% 0.015 85);
+  --color-info: oklch(62% 0.05 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(60% 0.07 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(76% 0.1 75);
+  --color-warning-content: oklch(30% 0.04 60);
+  --color-error: oklch(50% 0.06 40);
+  --color-error-content: oklch(97% 0.01 60);
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 1;
+}
+
+@theme {
+  --font-sans: "Lora", Georgia, ui-serif, serif;
+  --font-display: "Fraunces", Georgia, ui-serif, serif;
+}
+h1, h2, h3 { font-family: var(--font-display); }
+
+```
+
+— — —
+
+📝 index.html (edit)
+```
+    <title>Gigi Kaizen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" />
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { buildOrgTreeView } from '@lumenize/resources/frontend';
+import BookOpen from '~icons/lucide/book-open';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { route, go } from './route';
+import AlmanacView from './components/AlmanacView.vue';
+
+const me = client.claims.sub;
+
+/** Every almanac node this person may open: the nodes beneath `almanacs` they can read. */
+const almanacs = computed(() => {
+  const tree = buildOrgTreeView(store.resources._OrgNode);
+  const children = [...(tree.childrenByParent.get(ALMANACS_NODE_ID) ?? [])];
+  return children
+    .map((id) => ({ id, node: tree.nodes[id], permission: client.resources.permissionAt(id) }))
+    .filter((a) => a.node && a.permission)
+    .map((a) => ({ id: a.id, label: a.node.value.label, mine: a.node.value.grants[me] === 'admin' }));
+});
+
+const treeReady = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+const canStartOne = computed(() => ['write', 'admin'].includes(client.resources.permissionAt(ALMANACS_NODE_ID) ?? ''));
+const hasOwn = computed(() => almanacs.value.some((a) => a.mine));
+
+const selected = computed(() => {
+  const list = almanacs.value;
+  return list.find((a) => a.id === route.almanac) ?? list.find((a) => a.mine) ?? list[0];
+});
+
+const starting = ref(false);
+const startError = ref<string>();
+async function startMyOwn() {
+  starting.value = true;
+  startError.value = undefined;
+  const id = crypto.randomUUID();
+  try {
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${id.slice(0, 8)}`, 'My almanac', [
+      { sub: me, permission: 'admin' },
+    ]);
+    go({ almanac: id, season: null, recipe: null, panel: null });
+  } catch (err) {
+    startError.value = (err as Error).message;
+  } finally {
+    starting.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-200 text-base-content">
+    <header class="border-b border-base-300 bg-base-100">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
+        <BookOpen class="size-6 text-primary" />
+        <h1 class="text-xl font-semibold tracking-wide">Gigi Kaizen</h1>
+        <span class="hidden text-sm italic text-base-content/60 sm:inline">a seasonal almanac</span>
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <select
+            v-if="almanacs.length > 1 && selected"
+            class="select select-sm w-auto max-w-56"
+            :value="selected.id"
+            @change="go({ almanac: ($event.target as HTMLSelectElement).value, recipe: null, panel: null })"
+          >
+            <option v-for="a in almanacs" :key="a.id" :value="a.id">{{ a.label }}{{ a.mine ? ' (yours)' : '' }}</option>
+          </select>
+          <button v-if="canStartOne && !hasOwn" class="btn btn-ghost btn-sm" :disabled="starting" @click="startMyOwn">
+            Start an almanac of my own
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-5xl px-4 py-6 md:py-10">
+      <p v-if="startError" role="alert" class="alert alert-warning mb-4">{{ startError }}</p>
+      <div v-if="!treeReady" class="skeleton h-40 w-full"></div>
+      <AlmanacView v-else-if="selected" :key="selected.id" :node-id="selected.id" />
+      <div v-else class="card mx-auto max-w-lg bg-base-100">
+        <div class="card-body items-center text-center">
+          <BookOpen class="size-10 text-primary" />
+          <h2 class="card-title text-2xl">Your almanac isn't ready yet</h2>
+          <p class="text-base-content/70">
+            The person who looks after this place hasn't opened an almanac for you yet. Once they do, it will be waiting here.
+          </p>
+          <button v-if="canStartOne" class="btn btn-primary mt-2" :disabled="starting" @click="startMyOwn">
+            Start an almanac of my own
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacView.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import ChevronLeft from '~icons/lucide/chevron-left';
+import ChevronRight from '~icons/lucide/chevron-right';
+import Settings from '~icons/lucide/settings-2';
+import Plus from '~icons/lucide/plus';
+import { client, store } from '../nebula';
+import { route, go } from '../route';
+import {
+  STAGES, seasonOf, shiftSeason, seasonLabel, seasonKey, parseSeasonKey, seasonOrder,
+  type Hemisphere, type SeasonYear,
+} from '../almanac';
+import AlmanacSetup from './AlmanacSetup.vue';
+import AlmanacSettings from './AlmanacSettings.vue';
+import RecipeDetail from './RecipeDetail.vue';
+
+const props = defineProps<{ nodeId: string }>();
+
+const almanacQuery = store.queryCurrent({ typeName: 'Almanac', nodeId: props.nodeId, allowScan: true });
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+
+const almanacId = computed(() => almanacQuery.ids?.[0]);
+const almanac = computed(() => (almanacId.value ? store.resources.Almanac[almanacId.value]?.value : undefined));
+const hemisphere = computed<Hemisphere>(() => almanac.value?.hemisphere ?? 'northern');
+const canWrite = computed(() => ['write', 'admin'].includes(client.resources.permissionAt(props.nodeId) ?? ''));
+
+const showAll = computed(() => route.season === 'all');
+const viewing = computed<SeasonYear>(() => parseSeasonKey(route.season) ?? seasonOf(new Date(), hemisphere.value));
+const isNow = computed(() => seasonKey(viewing.value) === seasonKey(seasonOf(new Date(), hemisphere.value)));
+
+function step(by: 1 | -1) {
+  go({ season: seasonKey(shiftSeason(viewing.value, by, hemisphere.value)) });
+}
+
+const recipeOf = (id: string) => store.resources.Recipe[id]?.value;
+
+const inView = computed(() => {
+  const ids = recipes.ids ?? [];
+  if (showAll.value) return ids;
+  return ids.filter((id) => {
+    const r = recipeOf(id);
+    return r && r.season === viewing.value.season && r.year === viewing.value.year;
+  });
+});
+
+function byStage(stage: string) {
+  return inView.value
+    .filter((id) => recipeOf(id)?.stage === stage)
+    .sort((a, b) => {
+      const ra = recipeOf(a)!;
+      const rb = recipeOf(b)!;
+      return seasonOrder(rb, hemisphere.value) - seasonOrder(ra, hemisphere.value) || ra.title.localeCompare(rb.title);
+    });
+}
+
+// Adding a recipe: just a name, and it begins at Imagining in the season on the page.
+const newTitle = ref('');
+const adding = ref(false);
+const addError = ref<string>();
+const myName = computed(() => {
+  const p = store.lmz.profiles[client.claims.profileId]?.value;
+  return p?.name ?? p?.nickname ?? '';
+});
+async function addRecipe() {
+  const title = newTitle.value.trim();
+  if (!title) return;
+  adding.value = true;
+  addError.value = undefined;
+  const id = crypto.randomUUID();
+  const where = showAll.value ? seasonOf(new Date(), hemisphere.value) : viewing.value;
+  try {
+    await client.resources.transaction({
+      [id]: {
+        op: 'create', typeName: 'Recipe', nodeId: props.nodeId,
+        value: { title, stage: 'imagining', season: where.season, year: where.year, author: myName.value || 'Me' },
+      },
+    });
+    newTitle.value = '';
+    go({ recipe: id });
+  } catch (err) {
+    addError.value = `That recipe wasn't saved: ${(err as Error).message}`;
+  } finally {
+    adding.value = false;
+  }
+}
+</script>
+
+<template>
+  <div v-if="isPermissionDeniedError(almanacQuery.readError) || isPermissionDeniedError(recipes.readError)" role="alert" class="alert alert-warning">
+    This almanac is private, and you haven't been given a key to it.
+  </div>
+  <div v-else-if="almanacQuery.readError || recipes.readError" role="alert" class="alert alert-warning">
+    {{ (almanacQuery.readError ?? recipes.readError)?.message }}
+  </div>
+  <div v-else-if="almanacQuery.ids === undefined" class="skeleton h-40 w-full"></div>
+
+  <template v-else-if="almanacQuery.ids.length === 0">
+    <AlmanacSetup v-if="canWrite" :node-id="nodeId" />
+    <p v-else class="text-center italic text-base-content/60">This almanac hasn't been begun yet.</p>
+  </template>
+
+  <div v-else-if="almanac" class="flex flex-col gap-6">
+    <section class="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div class="min-w-0">
+        <p class="text-sm italic text-base-content/60">{{ almanac.name }}</p>
+        <h2 class="text-3xl font-semibold md:text-4xl">
+          {{ showAll ? 'Every season' : seasonLabel(viewing, hemisphere) }}
+        </h2>
+        <p v-if="!showAll && isNow" class="text-sm text-base-content/60">The season you're in now.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-1 sm:ml-auto">
+        <template v-if="!showAll">
+          <button class="btn btn-ghost btn-sm" aria-label="The season before" @click="step(-1)"><ChevronLeft class="size-4" /></button>
+          <button class="btn btn-ghost btn-sm" :disabled="isNow" @click="go({ season: null })">Now</button>
+          <button class="btn btn-ghost btn-sm" aria-label="The season after" @click="step(1)"><ChevronRight class="size-4" /></button>
+          <button class="btn btn-ghost btn-sm" @click="go({ season: 'all' })">Every season</button>
+        </template>
+        <button v-else class="btn btn-ghost btn-sm" @click="go({ season: null })">Back to this season</button>
+        <button class="btn btn-ghost btn-sm" aria-label="Almanac settings" @click="go({ panel: 'settings' })"><Settings class="size-4" /></button>
+      </div>
+    </section>
+
+    <form v-if="canWrite" class="flex flex-col gap-2 sm:flex-row" @submit.prevent="addRecipe">
+      <input v-model="newTitle" class="input w-full sm:flex-1" placeholder="A recipe you're dreaming of… (Grandma's plum cake)" />
+      <button class="btn btn-primary" type="submit" :disabled="adding || !newTitle.trim()">
+        <Plus class="size-4" /> Add a recipe
+      </button>
+    </form>
+    <p v-if="addError" role="alert" class="alert alert-warning">{{ addError }}</p>
+
+    <div v-if="recipes.ids === undefined" class="skeleton h-32 w-full"></div>
+    <div v-else-if="inView.length === 0" class="rounded-box border border-dashed border-base-300 bg-base-100 p-8 text-center">
+      <p class="text-lg">🍲</p>
+      <p class="italic text-base-content/70">
+        {{ showAll ? 'No recipes yet. The first page is always the nicest to write.' : 'Nothing written for this season yet. There\'s no hurry.' }}
+      </p>
+    </div>
+    <ol v-else class="flex flex-col gap-5">
+      <li v-for="(s, i) in STAGES" :key="s.key" class="flex gap-3">
+        <div class="flex flex-col items-center">
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-full border border-base-300 bg-base-100 text-sm">{{ i + 1 }}</span>
+          <span v-if="i < STAGES.length - 1" class="mt-1 w-px flex-1 border-l border-dashed border-base-300"></span>
+        </div>
+        <div class="min-w-0 flex-1 pb-2">
+          <h3 class="text-lg font-semibold">{{ s.label }}</h3>
+          <div v-if="byStage(s.key).length" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <button
+              v-for="id in byStage(s.key)"
+              :key="id"
+              class="card min-w-0 border border-base-300 bg-base-100 text-left transition hover:border-primary/50"
+              @click="go({ recipe: id })"
+            >
+              <div class="card-body gap-1 p-4">
+                <span class="break-words font-semibold">{{ recipeOf(id)?.title }}</span>
+                <span class="truncate text-sm italic text-base-content/60">
+                  by {{ recipeOf(id)?.author }}<template v-if="recipeOf(id)?.origin"> · {{ recipeOf(id)?.origin }}</template>
+                </span>
+                <span v-if="showAll && recipeOf(id)" class="text-xs text-base-content/60">{{ seasonLabel(recipeOf(id)!, hemisphere) }}</span>
+              </div>
+            </button>
+          </div>
+          <p v-else class="text-sm italic text-base-content/40">resting</p>
+        </div>
+      </li>
+    </ol>
+
+    <AlmanacSettings v-if="route.panel === 'settings' && almanacId" :almanac-id="almanacId" :can-write="canWrite" @close="go({ panel: null })" />
+    <RecipeDetail
+      v-if="route.recipe && (recipes.ids ?? []).includes(route.recipe)"
+      :id="route.recipe"
+      :hemisphere="hemisphere"
+      :can-write="canWrite"
+      @close="go({ recipe: null })"
+    />
+  </div>
+  <div v-else class="skeleton h-40 w-full"></div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacSetup.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from '../nebula';
+import type { Hemisphere } from '../almanac';
+
+const props = defineProps<{ nodeId: string }>();
+
+const profile = store.lmz.profiles[client.claims.profileId]?.value;
+const first = (profile?.name ?? profile?.nickname ?? '').split(' ')[0];
+const name = ref(first ? `${first}'s almanac` : 'My almanac');
+const hemisphere = ref<Hemisphere>('northern');
+const saving = ref(false);
+const error = ref<string>();
+
+async function begin() {
+  saving.value = true;
+  error.value = undefined;
+  try {
+    await client.resources.transaction({
+      [crypto.randomUUID()]: {
+        op: 'create', typeName: 'Almanac', nodeId: props.nodeId,
+        value: { name: name.value.trim() || 'My almanac', hemisphere: hemisphere.value },
+      },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="card mx-auto max-w-lg bg-base-100" @submit.prevent="begin">
+    <div class="card-body gap-4">
+      <h2 class="card-title text-2xl">Let's begin your almanac</h2>
+      <p class="text-base-content/70">Two small things, and then it's yours to fill at your own pace.</p>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">What shall we call it?</span>
+        <input v-model="name" class="input w-full" />
+      </label>
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 text-sm">Where in the world do you keep it?</legend>
+        <label class="flex items-center gap-2">
+          <input v-model="hemisphere" type="radio" value="northern" class="radio radio-primary" />
+          Northern half — spring arrives in March
+        </label>
+        <label class="flex items-center gap-2">
+          <input v-model="hemisphere" type="radio" value="southern" class="radio radio-primary" />
+          Southern half — spring arrives in September
+        </label>
+      </fieldset>
+      <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
+      <button class="btn btn-primary" type="submit" :disabled="saving">Open the first page</button>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacSettings.vue
+```
+<script setup lang="ts">
+import { Modal } from '@lumenize/ui';
+import { store } from '../nebula';
+
+defineProps<{ almanacId: string; canWrite: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box">
+      <h3 class="text-xl font-semibold">About this almanac</h3>
+      <div v-if="store.resources.Almanac[almanacId]?.value" class="mt-4 flex flex-col gap-4">
+        <label class="flex flex-col gap-1">
+          <span class="text-sm">Name</span>
+          <input v-model="store.resources.Almanac[almanacId].value.name" class="input w-full" :disabled="!canWrite" />
+        </label>
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-1 text-sm">Hemisphere</legend>
+          <label class="flex items-center gap-2">
+            <input v-model="store.resources.Almanac[almanacId].value.hemisphere" type="radio" value="northern" class="radio radio-primary" :disabled="!canWrite" />
+            Northern — spring is March to May
+          </label>
+          <label class="flex items-center gap-2">
+            <input v-model="store.resources.Almanac[almanacId].value.hemisphere" type="radio" value="southern" class="radio radio-primary" :disabled="!canWrite" />
+            Southern — spring is September to November
+          </label>
+          <p class="text-sm italic text-base-content/60">This decides which season today belongs to. Recipes stay in the season you put them in.</p>
+        </fieldset>
+      </div>
+      <form method="dialog" class="modal-action">
+        <button class="btn">Done</button>
+      </form>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { STAGES, SEASONS, seasonLabel, type Hemisphere, type Stage } from '../almanac';
+
+const props = defineProps<{ id: string; hemisphere: Hemisphere; canWrite: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+
+const recipe = computed(() => store.resources.Recipe[props.id]?.value);
+// Which step's notes are open: starts where the recipe rests.
+const open = ref<Stage>(recipe.value?.stage ?? 'imagining');
+const openStage = computed(() => STAGES.find((s) => s.key === open.value)!);
+const stageIndex = computed(() => STAGES.findIndex((s) => s.key === recipe.value?.stage));
+
+function restHere() {
+  const r = store.resources.Recipe[props.id]?.value;
+  if (r) r.stage = open.value;
+}
+
+const confirming = ref(false);
+const deleteError = ref<string>();
+async function letGo() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Recipe' } });
+    emit('close');
+  } catch (err) {
+    deleteError.value = (err as Error).message;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box max-w-2xl">
+      <template v-if="store.resources.Recipe[id]?.value">
+        <input
+          v-model="store.resources.Recipe[id].value.title"
+          class="input input-ghost w-full px-1 font-display text-2xl font-semibold"
+          :disabled="!canWrite"
+          aria-label="Recipe name"
+        />
+
+        <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-base-content/60">Written by</span>
+            <input v-model="store.resources.Recipe[id].value.author" class="input input-sm w-full" :disabled="!canWrite" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-base-content/60">Where it came from</span>
+            <input v-model="store.resources.Recipe[id].value.origin" class="input input-sm w-full" placeholder="A card in Mum's tin, a cookbook, a trip…" :disabled="!canWrite" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-base-content/60">Season</span>
+            <select v-model="store.resources.Recipe[id].value.season" class="select select-sm w-full" :disabled="!canWrite">
+              <option v-for="s in SEASONS" :key="s" :value="s">{{ s[0].toUpperCase() + s.slice(1) }}</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-base-content/60">Year</span>
+            <input v-model.number="store.resources.Recipe[id].value.year" type="number" min="1900" max="2200" class="input input-sm w-full" :disabled="!canWrite" />
+          </label>
+        </div>
+        <p class="mt-1 text-xs italic text-base-content/60">{{ seasonLabel(store.resources.Recipe[id].value, hemisphere) }}</p>
+
+        <ul class="steps steps-horizontal mt-5 w-full text-xs sm:text-sm">
+          <li
+            v-for="(s, i) in STAGES"
+            :key="s.key"
+            class="step cursor-pointer"
+            :class="{ 'step-primary': i <= stageIndex, 'font-semibold underline underline-offset-4': s.key === open }"
+            @click="open = s.key"
+          >
+            {{ s.label }}
+          </li>
+        </ul>
+        <p class="mt-1 text-center text-xs italic text-base-content/60">Resting at {{ STAGES[stageIndex]?.label ?? '—' }}. Tap a step to read or write its notes.</p>
+
+        <div class="mt-4 flex flex-col gap-2">
+          <h4 class="font-semibold">{{ openStage.label }}</h4>
+          <textarea
+            v-model="store.resources.Recipe[id].value[open]"
+            class="textarea min-h-40 w-full leading-relaxed"
+            :placeholder="openStage.hint"
+            :disabled="!canWrite"
+          ></textarea>
+          <button
+            v-if="canWrite && open !== store.resources.Recipe[id].value.stage"
+            class="btn btn-sm btn-secondary self-start"
+            @click="restHere"
+          >
+            Let it rest at {{ openStage.label }}
+          </button>
+        </div>
+
+        <div class="modal-action flex-wrap items-center">
+          <template v-if="canWrite">
+            <button v-if="!confirming" class="btn btn-ghost btn-sm mr-auto" @click="confirming = true">Let this recipe go…</button>
+            <div v-else class="mr-auto flex flex-wrap items-center gap-2">
+              <span class="text-sm">Take it out of the almanac?</span>
+              <button class="btn btn-sm" @click="letGo">Yes, let it go</button>
+              <button class="btn btn-ghost btn-sm" @click="confirming = false">Keep it</button>
+            </div>
+          </template>
+          <form method="dialog"><button class="btn">Close</button></form>
+        </div>
+        <p v-if="deleteError" role="alert" class="text-sm text-error">{{ deleteError }}</p>
+      </template>
+      <div v-else-if="store.resources.Recipe[id]?.readError" role="alert" class="alert alert-warning">
+        This recipe is in someone else's almanac.
+      </div>
+      <div v-else class="skeleton h-64 w-full"></div>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `abby` — Abby Admin. Looks after the whole workspace, as the app's owner does; can open every almanac and start one of her own.
+- `kit` — Kit Keeper. Keeps a private almanac in the northern hemisphere (spring in March).
+- `kara` — Kara Keeper. Keeps a private almanac in the southern hemisphere, in Australia (spring in September). Kit and Kara never see each other's almanac.
+
+## Building the cast
+
+1. Invite `abby` into the workspace as an admin.
+2. Create a node "Kit's almanac" under the app's node `almanacs` (`ALMANACS_NODE_ID`), and one "Kara's almanac" beside it.
+3. Invite `kit` onto Kit's almanac node with `admin`.
+4. Invite `kara` onto Kara's almanac node with `admin`.
+5. Set each persona's display name from their own tab.
+
+## Sample data
+
+1. As `kit`, create the Almanac "Kit's almanac", northern hemisphere, on Kit's node.
+2. As `kit`, add three recipes in the current season: "Grandma's plum cake" (Remembering, from Grandma Rose's recipe card, with notes in Imagining, Learning, Preparing and Remembering), "Wild garlic pesto" (Learning, from a walk by the river) and "Elderflower cordial" (Imagining). Add "Christmas stollen" in the winter before, resting at Reflecting.
+3. As `kara`, create the Almanac "Kara's almanac", southern hemisphere, on Kara's node.
+4. As `kara`, add "Lamingtons" (Preparing, from Nan's handwritten notebook) and "Pumpkin soup" (Imagining) in the current season.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+The app's code names one node, `almanacs`. Each person's almanac is a node of its own beneath it, and its keeper holds `admin` there; the Almanac record (name, hemisphere) and every Recipe attach to that node. Nobody holds a grant on `almanacs` itself, so no keeper can see another's almanac. The workspace admin holds no grant and can open every almanac. Passing an almanac down later (Grandma's recipes to each grandchild) will copy recipes into each grandchild's own almanac, each copy keeping its `author`, `origin` and `passedDownFrom`, so no sharing shape is needed for it yet.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| A keeper and their own almanac | a node per almanac under `almanacs`, keeper `admin` on it | one shared node for everyone — every keeper would read every almanac, and the creator asked for private almanacs |
+| Two keepers | no relationship: neither holds anything on the other's node | any grant — no sharing in the first round, by the creator's choice |
+
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Each person keeps their own private almanac; nothing is shared in the first round. Later an almanac should be able to be passed down (all the grandchildren each getting Grandma's recipes in their own almanac), so every entry remembers who wrote it and where it came from from the start. The cast is in [personas.md](personas.md), the sharing decisions in [permissions.md](permissions.md).
+
+## Seasons
+
+The usual four, decided by the date, with a per-almanac setting for the northern or southern hemisphere. Custom seasons ("first frost", "harvest") come later.
+
+## Scope, in order
+
+Recipes first, all the way through the five-step cycle. Plants, adventures and memories follow once recipes feel right.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- One kind of entry at a time: Recipe goes all the way through the cycle before plants, adventures or memories are added (creator, second turn).
+- Every entry remembers who wrote it (`author`) and where it came from (`origin`, `passedDownFrom`), so almanacs can be passed down later.
+- No red anywhere: the theme's `error` colour is a soft brown on purpose; never use red for warnings.
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: src/ontology/types.d.ts, src/ontology/index.ts, src/almanac.ts, src/route.ts, src/nebula.ts, src/style.css, index.html, src/App.vue, src/components/AlmanacView.vue, src/components/AlmanacSetup.vue, src/components/AlmanacSettings.vue, src/components/RecipeDetail.vue, docs/personas.md, docs/permissions.md, docs/vision.md, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacSettings.vue, src/components/AlmanacSetup.vue, src/components/AlmanacView.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)

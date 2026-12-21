@@ -1,0 +1,2 @@
+🔧 the model call failed: Messages API 402: {"type":"error","error":{"type":"invalid_request_error","message":"Insufficient unified billing balance for this request. Your available balance is $0.64. Add credits on the AI Gateway Cloudflare dashboard, or use your own provider key (BYOK)."}}
+Files: (none) — no build this turn

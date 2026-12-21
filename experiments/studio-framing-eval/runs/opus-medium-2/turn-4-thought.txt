@@ -1,0 +1,233 @@
+🧠 Reasoning
+
+I'm working out how to handle the three entry points: Today, Inspiration, and Season, with Today as the landing page. The "no hurry" comment on Begin again is ambiguous, so I'll focus on the explicit request to change the first page. Inspiration hasn't been defined, so rather than invent it I'm leaning toward asking about it and adding Today and Season tabs for now.
+
+I'm weighing whether to add a placeholder Inspiration tab with a "not written yet" note and ask what the user has in mind, or just build Today and Season. Next I'm going to read route.ts, AlmanacView.vue, almanac.ts, stageIcons.ts, and StageWheel.vue to see how the current pages are wired.
+
+
+
+— — —
+
+I'm planning a `view` URL parameter with three options: today (the default), inspiration, and season, shown as tabs inside AlmanacView once the almanac has loaded. The Today page would carry a greeting, the current season, a calm line, and a few resting recipes as gentle mentions rather than a to-do list, and Inspiration is just a "coming soon" placeholder for now.
+
+I'm weighing whether to add Inspiration as a quiet placeholder tab or to ask first, and I'm leaning toward the placeholder, labelled as a page still being imagined. The Today page will greet by time of day, name the season, and show this season's resting recipes as soft cards, plus a small "a year ago this season" mention if one exists. Links will lead to the full season view, and the tabs will use daisyUI's tabs-box with a tablist role.
+
+I'm going to put the Today page in its own TodayView component, taking the resting recipe ids, hemisphere, and almanac name as props and navigating directly. The Inspiration tab stays as an inline placeholder in AlmanacView. The empty Today state will invite the user to add something on the Season page, and the season controls will only show in the season view, while the header and tabs stay on every view.
+
+
+
+— — —
+
+I'm checking the StageWheel props, specifically the marked and pick emit. The marked array's type is getting messy with the undefined filter, and I'm not sure older TypeScript narrows with `s != null`, so I'll switch to flatMap to keep it safe and then see what the type check says. Next, I'm turning to AlmanacView to add Today, Inspiration, and Season tabs and render TodayView based on the active view.
+
+I'm setting up AlmanacView so that it shows TodayView when no view is selected and an Inspiration placeholder for the 'inspiration' view. The season page will show for 'season', and an old `season` link without a view will also count as season view. I'll wrap the season sections in a template v-if to make that work.
+
+
+
+— — —
+
+I'm checking that the "Every season" and "Now" buttons keep the view on season, and that the Today link and the almanac change don't reset it, and they all hold up. Then I'll rename the CalendarRange import to Leaf, since the old name is misleading even though it works.
+
+I'm leaving the CalendarRange import as it is, since the name is a little misleading but harmless, and skipping the rename. Next I'll run the build.
+
+
+
+— — —
+
+The southern-hemisphere label looks right to me: Dec–Feb spans two years, so "Summer 2026–27" is fine and nothing needs changing there. Now I'm working out whether "a year ago" and the earlier winter season line up.
+
+The stollen timing doesn't need pinning down here: if it was last winter, that's a year ago, and the earlier reply already called it "last season," so I'll leave it alone. Next I'm checking the Season tab click.
+
+
+
+— — —
+
+The fix is working, so next I'll add a line about it to the conventions section of AGENTS.md.
+
+
+
+— — —
+
+📄 Done. The almanac now opens on a gentle **Today** page, and the season page is one tap away. I made this change on your say-so as the app's creator.
+
+**What you'll see now**
+- **Three ways in**, as small tabs at the top of the almanac: **Today**, **Inspiration** and **Season**. Each has a little picture: a sun, a lightbulb and a leaf. The settings button now sits beside them, so you can reach it from any of the three.
+- **Today** is the first page anyone lands on. It shows:
+  - the date and a soft greeting, like *"Monday, December 21 · Good evening"*
+  - *"It's ❄️ Winter 2026–27 in Kit's almanac."*
+  - the same wheel, with the stages that have something resting at them coloured in
+  - **"Here's what's resting with you this season"**: each recipe as a quiet card with its stage picture and *"resting at Remembering"*. Tap a card to open the recipe.
+  - If a recipe was kept in this same season last year, a small line says *"This time last year, you had with you: …"*. It's just a memory, not a nudge.
+  - If nothing is resting, it says *"Nothing is resting with you just now. That's a fine way for a season to be."*
+  - At the bottom, *"Turn to the whole season's page →"*.
+- **Season** is the page you already know, with the arrows, "Every season" and adding a recipe. Nothing on it has changed.
+- **Inspiration** is a placeholder for now. It says the page is *"still being imagined"*, because I didn't want to guess what you have in mind for it.
+
+The page address still follows where you are, so a bookmark to the Season page opens the Season page. Old links that named a season still open that season.
+
+**What I checked:** the build was clean. I opened Kit's and Kara's pages fresh, and both landed on Today. Kit sees Elderflower cordial, Grandma's plum cake and Wild garlic pesto resting this winter. Kara, in Australia, sees Lamingtons and Pumpkin soup in her summer. Tapping Season showed Kit's full season page, and tapping Inspiration showed the placeholder.
+
+**What I didn't check:** I haven't looked at the phone size myself. The three tabs and the settings button share one row, which should fit a phone, but please tell me if anything looks cramped. The "this time last year" line won't show for anyone yet, because none of the test recipes is from last winter. Kit's stollen is from the season before, not the year before.
+
+**When you're ready, two things to decide:**
+1. **Inspiration:** what should live there? It could be ideas you've jotted down, recipes from family, or something else.
+2. **"Begin again next season":** I'll add it whenever you say.
+
+I've added a note to the app's guidance file: the almanac has three ways in, and it always opens on Today.
+
+— — —
+
+📝 src/route.ts (edit)
+```
+// `view` is which way into the almanac: absent = Today, or 'inspiration' / 'season'.
+type Key = 'almanac' | 'view' | 'season' | 'recipe' | 'panel';
+const KEYS: Key[] = ['almanac', 'view', 'season', 'recipe', 'panel'];
+
+function read(): Record<Key, string | null> {
+  const p = new URLSearchParams(location.search);
+  return { almanac: p.get('almanac'), view: p.get('view'), season: p.get('season'), recipe: p.get('recipe'), panel: p.get('panel') };
+}
+```
+
+— — —
+
+📝 src/components/TodayView.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { go } from '../route';
+import { STAGES, seasonOf, seasonLabel, type Hemisphere } from '../almanac';
+import { STAGE_ICONS } from '../stageIcons';
+import StageWheel from './StageWheel.vue';
+
+const props = defineProps<{ ids: string[]; hemisphere: Hemisphere; name: string }>();
+
+const now = computed(() => seasonOf(new Date(), props.hemisphere));
+const recipeOf = (id: string) => store.resources.Recipe[id]?.value;
+const stageLabel = (key: string) => STAGES.find((s) => s.key === key)?.label ?? key;
+
+const greeting = computed(() => {
+  const h = new Date().getHours();
+  if (h < 5) return 'A quiet night';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+});
+
+const dateLine = computed(() =>
+  new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+);
+
+/** What is resting with this person in the season they are in now. */
+const resting = computed(() =>
+  props.ids
+    .filter((id) => {
+      const r = recipeOf(id);
+      return r && r.season === now.value.season && r.year === now.value.year;
+    })
+    .sort((a, b) => recipeOf(a)!.title.localeCompare(recipeOf(b)!.title)),
+);
+
+/** The same season, a year ago — a small memory, never a task. */
+const aYearAgo = computed(() =>
+  props.ids.filter((id) => {
+    const r = recipeOf(id);
+    return r && r.season === now.value.season && r.year === now.value.year - 1;
+  }),
+);
+
+const marked = computed(() => [...new Set(resting.value.map((id) => recipeOf(id)?.stage).filter((s) => s != null))]);
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <section class="text-center sm:text-left">
+      <p class="text-sm italic text-base-content/60">{{ dateLine }}</p>
+      <h2 class="text-3xl font-semibold md:text-4xl">{{ greeting }}</h2>
+      <p class="mt-1 text-lg text-base-content/80">It's {{ seasonLabel(now, hemisphere) }} in {{ name }}.</p>
+    </section>
+
+    <div class="flex flex-col gap-6 md:flex-row md:items-start">
+      <div class="mx-auto w-full max-w-72 md:mx-0 md:w-72 md:shrink-0">
+        <StageWheel :marked="marked">
+          <p class="text-xs italic leading-snug text-base-content/60">round and round, season after season</p>
+        </StageWheel>
+      </div>
+
+      <section class="flex min-w-0 flex-1 flex-col gap-4">
+        <h3 class="text-xl font-semibold">Here's what's resting with you this season</h3>
+
+        <div v-if="resting.length === 0" class="rounded-box border border-dashed border-base-300 bg-base-100 p-6 text-center">
+          <p class="text-lg">🍵</p>
+          <p class="italic text-base-content/70">
+            Nothing is resting with you just now. That's a fine way for a season to be.
+          </p>
+          <button class="btn btn-ghost btn-sm mt-2" @click="go({ view: 'season', season: null })">Open this season's page</button>
+        </div>
+
+        <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            v-for="id in resting"
+            :key="id"
+            class="card min-w-0 border border-base-300 bg-base-100 text-left transition hover:border-primary/50"
+            @click="go({ recipe: id })"
+          >
+            <div class="card-body flex-row items-center gap-3 p-4">
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-full border border-base-300 text-primary">
+                <component :is="STAGE_ICONS[recipeOf(id)!.stage]" class="size-4" />
+              </span>
+              <span class="min-w-0">
+                <span class="block break-words font-semibold">{{ recipeOf(id)?.title }}</span>
+                <span class="block text-sm italic text-base-content/60">resting at {{ stageLabel(recipeOf(id)!.stage) }}</span>
+              </span>
+            </div>
+          </button>
+        </div>
+
+        <div v-if="aYearAgo.length" class="rounded-box bg-base-100/60 p-4">
+          <p class="text-sm italic text-base-content/70">This time last year, you had with you:</p>
+          <p class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            <button
+              v-for="id in aYearAgo"
+              :key="id"
+              class="link link-hover text-primary"
+              @click="go({ recipe: id })"
+            >{{ recipeOf(id)?.title }}</button>
+          </p>
+        </div>
+
+        <p>
+          <button class="link link-hover text-sm italic text-base-content/60" @click="go({ view: 'season', season: null })">
+            Turn to the whole season's page →
+          </button>
+        </p>
+      </section>
+    </div>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacView.vue (edit)
+```
+    </ul>
+    </div>
+    </template>
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- Three ways into the almanac: Today, Inspiration and Season (`?view=`). The app opens on Today, a calm "what's resting with you this season" page with no to-do lists. Season is one tap away (creator, fourth turn).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/route.ts, src/components/TodayView.vue, src/components/AlmanacView.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacSettings.vue, src/components/AlmanacSetup.vue, src/components/AlmanacView.vue, src/components/RecipeDetail.vue, src/components/StageWheel.vue, src/components/TodayView.vue, src/ontology/index.ts)

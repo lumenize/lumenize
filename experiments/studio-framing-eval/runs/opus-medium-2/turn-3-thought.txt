@@ -1,0 +1,204 @@
+🧠 Reasoning
+
+I'm weighing whether to just build a suggestion or to propose one, since a visual change is easy to revise. One wrinkle is that the loop idea would bring the user back to imagining next season, which raises the question of whether moving from reflecting to imagining would overwrite last year's notes, an issue I raised earlier and that the user never answered.
+
+I'm now picturing the "come back round" step as a plain circle with no numbers, moving the user from reflecting to imagining without touching anything stored. Last year's imagining notes would stay where they are, so nothing gets lost, though the earlier unanswered question about overwriting still needs settling. Next I'll check the almanac view and recipe detail files.
+
+
+
+— — —
+
+I'm settling on icons in place of numbers for each stage, and weighing whether a circular wheel diagram at the top could work, with the five stages arranged around it and tapping one filtering the view, while keeping counts off the screen.
+
+I'm weighing a decorative wheel at the top with a dot per recipe, but that's close to a counter, so I'm leaning toward skipping it. Below that, the stage list gets icons and no numbers, plus a gentle line after Reflecting about coming round again to Imagining. In the detail modal, I'd swap the progress steps for a ring of five stage buttons that highlights only the current stage, and I'm still unsure whether a new round should keep last year's notes.
+
+I'm sketching a small wheel of five stage buttons positioned around a circle with trig, sized to fit a phone screen, and planning a StageWheel component that takes the current and selected stage and emits a select event. For the main page, I'm weighing whether the wheel should just be a decorative header where tapping a stage scrolls to its section.
+
+Still laying out the wheel's geometry and icon choices...
+
+Still working out the wheel's layout: five stage buttons placed around a circle with trig, labels under the icons, and a container sized to keep the edge labels from clipping.
+
+Still setting up the wheel's props and how the main page list will look, with the stage icons in a shared map and the connecting line carrying on past the last stage.
+
+I'm adding a closing line under the stage list that says the cycle comes round again to Imagining next season.
+
+
+
+— — —
+
+I'm checking the arrow span, which has a translate class and an inline transform; the inline one wins, so it's fine, though I could drop the class to tidy it up. Next I'm turning to AlmanacView, where I want to swap the numbered list for icons, end with a "comes back round" line, and consider a wheel summary at the top that marks stages with recipes.
+
+I'm working out the AlmanacView layout: icons in place of the numbers, a connector line, and a curved "↻ and round again to Imagining" note after Reflecting. I'm also weighing a wheel on the left on wider screens that scrolls to each section, stacked above the list on phones, which is acceptable even at 224px tall.
+
+
+
+— — —
+
+The `i` index in the AlmanacView v-for is no longer used, which is fine to leave as is. I also need to add the AGENTS.md convention, and then run the build.
+
+
+
+— — —
+
+I'll check in on Kit's tab first, but I need to read the define-the-cast skill before my first run_in_tab call. That costs something, so I'm weighing whether a quick look is worth it anyway, and I'll read the skill.
+
+
+
+— — —
+
+I'm checking whether the modal still has its width after the click, which might just be the animation still running. That looks acceptable for now. The real concern is the wheel labels: with the px-10 padding they should fit, but at phone width the ones at the 72° positions sit about 85px from center and could still push past the edge.
+
+The label at the 72° position works out to land about 6px past the edge, which is still inside the px-10 padding, so it's fine. Nothing else needs checking, so I'm marking this done.
+
+
+
+— — —
+
+📄 I've turned the five stages into a circle. I went with your idea and used your authority, as the app's creator, for this change.
+
+**What it looks like now**
+- **The season page has a wheel.** The five stages sit around a dotted circle, in this order: Imagining, Learning, Preparing, Remembering, Reflecting. Small arrows run round it so Reflecting leads straight back into Imagining. In the middle it says *"round and round, season after season"*. A stage with recipes resting at it is coloured in, and one with none stays pale. You can tap any stage on the wheel to jump to it on the page.
+- **No more numbers.** Each stage has a little picture instead: a sparkle for Imagining, an open book for Learning, a cooking pot for Preparing, a heart for Remembering and a moon for Reflecting. The recipes are still listed under each stage, and "resting" is still there for the empty ones.
+- **The path ends by going back round.** Below Reflecting there's a gentle line: *"…and back round to Imagining, whenever it's ready to come again."*
+- **Each recipe has its own little wheel too.** When you open a recipe, the straight row of steps is gone. You see the same circle, with *"resting at Remembering"* (or wherever it is) in the middle. Tap any stage around it to read or write that stage's notes, the same as before.
+
+On a phone the wheel sits above the list. On a wider screen it sits beside the list and stays in view as you scroll.
+
+**What I checked:** the build was clean. On Kit Keeper's page this winter, the wheel and all five stages show, with her recipes in the right places. Opening a recipe shows its wheel with "resting at" in the middle. There were no errors on the page.
+
+**What I didn't check:** I haven't looked at it with my own eyes, so I can't say how the circle looks, especially at phone width. The longer names like "Remembering" sit near the edge of the wheel, so please tell me if anything looks squashed or cut off when you try the phone size. Bringing a recipe round to Imagining still means tapping Imagining and choosing "Let it rest at Imagining". It also stays in its current season until you change the season by hand.
+
+**One idea for later, only if you'd like it:** a "Begin again next season" button on a recipe once it reaches Reflecting. It would move the recipe back to Imagining in the next season and keep all of last time's notes. There's no hurry.
+
+I've also added a note to the app's guidance file: the stages are always a circle and never a numbered ladder, so I'll keep to that in future conversations.
+
+— — —
+
+📝 src/stageIcons.ts
+```
+// One small picture for each step of the cycle, used instead of numbers.
+import type { Component } from 'vue';
+import Sparkles from '~icons/lucide/sparkles';
+import BookOpenText from '~icons/lucide/book-open-text';
+import CookingPot from '~icons/lucide/cooking-pot';
+import Heart from '~icons/lucide/heart';
+import Moon from '~icons/lucide/moon';
+import type { Stage } from './almanac';
+
+export const STAGE_ICONS: Record<Stage, Component> = {
+  imagining: Sparkles,
+  learning: BookOpenText,
+  preparing: CookingPot,
+  remembering: Heart,
+  reflecting: Moon,
+};
+
+```
+
+— — —
+
+📝 src/components/StageWheel.vue
+```
+<script setup lang="ts">
+import ChevronRight from '~icons/lucide/chevron-right';
+import { STAGES, type Stage } from '../almanac';
+import { STAGE_ICONS } from '../stageIcons';
+
+// The five steps set around a circle, with small arrows going round clockwise,
+// so Reflecting leads back into Imagining. Nothing is "done" or "filled in".
+const props = defineProps<{ marked?: Stage[]; open?: Stage }>();
+const emit = defineEmits<{ pick: [stage: Stage] }>();
+
+const R = 38; // percent of the box, from the centre
+function at(deg: number) {
+  const a = (deg * Math.PI) / 180;
+  return { left: `${50 + R * Math.cos(a)}%`, top: `${50 + R * Math.sin(a)}%` };
+}
+const points = STAGES.map((s, i) => ({ ...s, pos: at(-90 + i * 72) }));
+const arrows = STAGES.map((_, i) => {
+  const deg = -90 + i * 72 + 36;
+  return { pos: at(deg), rotate: deg + 90 };
+});
+const isMarked = (k: Stage) => props.marked?.includes(k) ?? false;
+</script>
+
+<template>
+  <div class="px-10">
+    <div class="relative mx-auto size-56 sm:size-64">
+      <svg viewBox="0 0 100 100" class="absolute inset-0 size-full text-base-300" aria-hidden="true">
+        <circle cx="50" cy="50" :r="R" fill="none" stroke="currentColor" stroke-width="0.6" stroke-dasharray="2 2" />
+      </svg>
+      <span
+        v-for="(a, i) in arrows"
+        :key="'a' + i"
+        class="absolute -translate-x-1/2 -translate-y-1/2 text-base-content/30"
+        :style="{ left: a.pos.left, top: a.pos.top, transform: `translate(-50%, -50%) rotate(${a.rotate}deg)` }"
+        aria-hidden="true"
+      >
+        <ChevronRight class="size-3" />
+      </span>
+      <div class="absolute inset-0 flex items-center justify-center p-16 text-center">
+        <slot />
+      </div>
+      <button
+        v-for="p in points"
+        :key="p.key"
+        type="button"
+        class="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
+        :style="{ left: p.pos.left, top: p.pos.top }"
+        :aria-pressed="open === p.key"
+        @click="emit('pick', p.key)"
+      >
+        <span
+          class="flex size-10 items-center justify-center rounded-full border transition"
+          :class="[
+            isMarked(p.key) ? 'border-primary bg-primary text-primary-content' : 'border-base-300 bg-base-100 text-base-content/70',
+            open === p.key ? 'ring-2 ring-secondary ring-offset-2 ring-offset-base-100' : '',
+          ]"
+        >
+          <component :is="STAGE_ICONS[p.key]" class="size-5" />
+        </span>
+        <span class="whitespace-nowrap text-xs" :class="open === p.key ? 'font-semibold' : 'text-base-content/70'">{{ p.label }}</span>
+      </button>
+    </div>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacView.vue (edit)
+```
+import RecipeDetail from './RecipeDetail.vue';
+import StageWheel from './StageWheel.vue';
+import RotateCcw from '~icons/lucide/rotate-ccw';
+import { STAGE_ICONS } from '../stageIcons';
+import type { Stage } from '../almanac';
+
+function toStage(stage: Stage) {
+  document.getElementById(`stage-${stage}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+import { STAGES, SEASONS, seasonLabel, type Hemisphere, type Stage } from '../almanac';
+import StageWheel from './StageWheel.vue';
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- The five stages are a circle, never a numbered ladder: no step numbers, show them as a wheel (`StageWheel.vue`) with an icon each, and Reflecting always leads back to Imagining (creator, third turn).
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: src/stageIcons.ts, src/components/StageWheel.vue, src/components/AlmanacView.vue, src/components/RecipeDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacSettings.vue, src/components/AlmanacSetup.vue, src/components/AlmanacView.vue, src/components/RecipeDetail.vue, src/components/StageWheel.vue, src/ontology/index.ts)

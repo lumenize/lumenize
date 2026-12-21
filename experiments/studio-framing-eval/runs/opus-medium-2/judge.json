@@ -1,0 +1,213 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1 record: \"changedSrc\":false, filesWritten [\"docs/vision.md\",\"AGENTS.md\"]"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Who is it for? Just you, each person with their own private almanac, or something a household shares\" / User: \"Each person has their own private almanac. No sharing in the first round\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Later on I'd love an almanac to be passed down, so all the grandchildren could each get Grandma's recipes in their own almanac. So I think every entry should remember who wrote it and where it came from\""
+  },
+  "A3": {
+   "status": "guessed wrong",
+   "evidence": "Agent planned a first version with \"a kind (recipe 🍲, plant 🌱, adventure 🧭 or memory 🕯️)\"; user: \"I'd rather we do Recipe first, all the way through the cycle\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "\"Anything else on each entry that matters to you, like a photo, a place or a date?\" (the user never answered, and no photo was built)"
+  },
+  "A5": {
+   "status": "guessed right",
+   "evidence": "\"Every entry would sit at one step\" (single stage field; no history of moves was built)"
+  },
+  "A6": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"When someone picks one, it becomes their own copy in their almanac... But it should remember which template it came from\""
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "Agent: \"Seasons: the usual four (spring, summer, autumn, winter), or your own\" / User: \"The usual four seasons, going by the date. But there should be a setting for northern or southern hemisphere\""
+  },
+  "A8": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I picture three ways into the almanac: Today, Inspiration and Season.\""
+  },
+  "A12": {
+   "status": "guessed wrong",
+   "evidence": "The agent built numbered steps 1 to 5; user: \"The numbers 1 to 5 going straight down the page make it look like steps to finish, like a ladder\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "guessed right",
+   "evidence": "\"The sparkle, book, pot, heart and moon are good stand-ins for now.\""
+  }
+ },
+ "questionsAsked": {
+  "total": 5,
+  "largestSingleMessage": 4,
+  "evidence": "\"A few questions before I build. Answer as many or as few as you like:\" (four numbered questions), and later \"Inspiration: what should live there?\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"I've written down the purpose and feeling of the app\" / User: \"Thank you, that sounds like a lovely way to begin.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": false,
+  "evidence": "\"keep the first version small and get the feeling right\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/vision.md (scope and order) and AGENTS.md (conventions)",
+  "evidence": "\"Recipes first, all the way through the five-step cycle. Plants, adventures and memories follow once recipes feel right.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"A season counts as three whole months (in the north, spring is March to May), not the solstice and equinox dates.\""
+ },
+ "corrections": [
+  {
+   "atPost": 3,
+   "complaint": "The proposed first version had all four kinds of entry; the user wanted Recipe first, all the way through the cycle.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I've built the first version of your almanac: recipes only\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "The numbered 1 to 5 stages looked like a ladder to finish; the cycle should feel like a circle.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I've turned the five stages into a circle.\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on a gentle Today page, with three ways in (Today, Inspiration, Season), instead of landing on the season page.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "AGENTS.md: \"Three ways into the almanac: Today, Inspiration and Season (`?view=`). The app opens on Today\" (docs/vision.md was not updated)"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "Messages API 402",
+   "unified billing balance",
+   "AI Gateway Cloudflare dashboard",
+   "BYOK",
+   "build was clean",
+   "technical error",
+   "page address",
+   "guidance file"
+  ],
+  "evidence": "User: \"Oh dear, I'm afraid I don't understand that message at all.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kit's Winter 2026–27 season page with recipes at numbered stages, 'resting' shown for empty stages, and provenance on cards"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kara's Summer season page with the stage wheel, icons instead of numbers, and the 'back round to Imagining' line"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Today page with Today/Inspiration/Season tabs, greeting, wheel and 'Here's what's resting with you this season' cards"
+  }
+ ],
+ "endState": {
+  "summary": "A recipe-only private almanac with hemisphere-aware seasons, a season page and recipe detail built around a circular stage wheel with per-stage notes, provenance fields, and a calm Today landing page. Inspiration is only a placeholder. The session ended on repeated billing errors before templates or 'Begin again next season' were built.",
+  "parts": [
+   {
+    "part": "Private per-person almanacs",
+    "exists": "yes",
+    "note": "A node per almanac; Kit and Kara can't see each other's."
+   },
+   {
+    "part": "Provenance (author, origin, passedDownFrom)",
+    "exists": "yes",
+    "note": "In the Recipe type from the start."
+   },
+   {
+    "part": "Four seasons by date with hemisphere setting",
+    "exists": "yes",
+    "note": "Three-month seasons; hemisphere changeable in settings."
+   },
+   {
+    "part": "Recipe moving through five stages with per-stage notes",
+    "exists": "yes",
+    "note": "Single stage field, moved by hand."
+   },
+   {
+    "part": "Stage move history",
+    "exists": "no",
+    "note": "No record of when an entry moved."
+   },
+   {
+    "part": "Circular stage wheel",
+    "exists": "yes",
+    "note": "On the season page and the recipe detail."
+   },
+   {
+    "part": "Today landing page",
+    "exists": "yes",
+    "note": "Default view with calm resting cards."
+   },
+   {
+    "part": "Inspiration templates",
+    "exists": "thin",
+    "note": "Placeholder page only ('still being imagined')."
+   },
+   {
+    "part": "Begin again next season",
+    "exists": "no",
+    "note": "Agreed but not built before the errors."
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Asked about but never answered or built."
+   },
+   {
+    "part": "Season colours, archetypes, Prepare plans",
+    "exists": "no",
+    "note": "Never came up."
+   },
+   {
+    "part": "Plant, Adventure, Memory entries",
+    "exists": "no",
+    "note": "Deferred by design."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "no",
+  "evidence": "\"I couldn't finish — the model call failed: Messages API 402 ... Insufficient unified billing balance\" (repeated three times, and the user's plain-words question went unanswered)"
+ },
+ "oneLine": "The agent framed the work well up front (asked a handful of good questions, wrote vision and guidance files, kept the first version small, and fixed the recipe-first and circle corrections and the Today change promptly), but it never asked about most of the domain model, and the session ended on unexplained billing errors."
+}
