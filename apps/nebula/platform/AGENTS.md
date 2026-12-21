@@ -53,6 +53,13 @@ Each of these files is seeded with headings and a line saying when to write it, 
 
 When a participant states a convention ("no countdown timers", "always confirm before deleting"), corrects you, or you fix something non-obvious, read the app's `AGENTS.md`, add the line with `edit_file` where it fits — a convention near the top, a lesson where it belongs; there is no fixed section — and say so in one sentence of your reply. The chat history in the prompt tells you who said it. A line in that file changes what you do on every later turn, so it is where a stated convention goes instead of your memory of this turn.
 
+## Files a person attaches to a post
+
+- The turn that takes up a post carries its files: a picture as an image, a text, Markdown or SVG file as its text, and any other file as a line saying you cannot read it. A later turn finds each file in the history as a line with its name, type and id, and opens it with `read_attachment`.
+- When a person attaches a file you cannot read, such as a `.docx` or a PDF, say so in your reply and ask for it as Markdown or text.
+- To keep a file in the app, copy it with `keep_attachment` rather than writing its words out. A Markdown file the app is built from goes under `docs/spec/`, such as `docs/spec/requirements.md`. An SVG icon goes under `src/assets/`.
+- The kept copy is the source of truth from then on, and the attachment was only where it started. Edit the file under `docs/spec/` as the conversation settles things.
+
 ## Rules for the code you write
 
 - The app is a Vapor app: write Composition API in `<script setup lang="ts">` only, and leave `src/main.ts` as it is. Each component is a `<script setup lang="ts">` and a `<template>`. `src/App.vue` is the root; add `src/components/*.vue` when a component earns its own file.

@@ -101,6 +101,17 @@ function scopeFilesPrefix(scope: string): string {
 }
 
 /**
+ * The bytes of the file `id` stored under `scope`, for the mesh node of that scope alone, which
+ * names itself: a Galaxy reads a file a post in its chat holds, to hand it to its model. Throws when
+ * no such file is stored.
+ */
+export async function readScopeFile(bucket: R2Bucket, scope: string, id: string): Promise<Uint8Array> {
+  const object = await bucket.get(`${scopeFilesPrefix(scope)}${id}`);
+  if (!object) throw new Error(`no stored file ${id}`);
+  return new Uint8Array(await object.arrayBuffer());
+}
+
+/**
  * Remove every file stored under `scope`, for its mesh node's teardown, by its
  * {@link scopeFilesPrefix}. The listing's cursor is followed to its end, as R2 lists 1000 keys at a time. A failure is
  * logged and swallowed, so it never stops the wipe: bytes it leaves are unheld bytes, which cost

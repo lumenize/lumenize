@@ -346,7 +346,7 @@ export function drawPngs(page: Page, n: number, width = 64, height = 64): Promis
 /** `page` at `url`, once its page's Client is connected, as an app waits on the factory's `ready`. */
 export async function openConnected(page: Page, url: string): Promise<Page> {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await within(page.waitForFunction(() => window.__lmz?.client?.connectionState === 'connected', undefined, { timeout: 0 }),
+  await within(page.waitForFunction(() => (window as unknown as { __lmz?: { client?: { connectionState?: string } } }).__lmz?.client?.connectionState === 'connected', undefined, { timeout: 0 }),
     `the page's client connecting at ${page.url()}`, 65_000);
   return page;
 }

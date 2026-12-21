@@ -141,6 +141,8 @@ function harness(
       build: async (opts) => ({ report: await (build ?? (async () => cleanReport()))(opts) }),
       invite: async (email, scopeAdmin) => ({ invited: email, as: scopeAdmin ? 'admin' as const : 'collaborator' as const, note: 'sent' }),
       run_in_tab: run_in_tab ?? (() => {}),
+      read_attachment: async () => { throw new Error('no attachments here'); },
+      keep_attachment: async () => { throw new Error('no attachments here'); },
     },
     validateToolArgs: async () => ({ ok: true }),
     rounds: memoryRoundStore(),
@@ -473,7 +475,7 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
     expect(JSON.stringify(r.toolCalls[0])).not.toContain('wishlist');
     // The model DID get it, as the tool result.
     const toolMsg = r.messages.find((m) => m.role === 'tool' && m.tool_call_id === 'r1');
-    expect(JSON.parse(toolMsg!.content)).toEqual({ path: 'docs/vision.md', content: VISION });
+    expect(JSON.parse(toolMsg!.content as string)).toEqual({ path: 'docs/vision.md', content: VISION });
     expect(r.appliedPaths).toEqual([]); // a read applies nothing
   });
 
@@ -595,9 +597,10 @@ describe('prompt assembly (re-derived for the cache) + per-call params', () => {
     expect(system.content).not.toContain('add a priority field');
     expect(user.role).toBe('user');
     // Ontology, then the current source, then the request marked with its poster.
-    const ontologyAt = user.content.indexOf('interface Todo { title: string }');
-    const sourceAt = user.content.indexOf('<template>X</template>');
-    const requestAt = user.content.indexOf('User request (human 2): add a priority field');
+    const userText = user.content as string;
+    const ontologyAt = userText.indexOf('interface Todo { title: string }');
+    const sourceAt = userText.indexOf('<template>X</template>');
+    const requestAt = userText.indexOf('User request (human 2): add a priority field');
     expect(ontologyAt).toBeGreaterThanOrEqual(0);
     expect(sourceAt).toBeGreaterThan(ontologyAt);
     expect(requestAt).toBeGreaterThan(sourceAt);

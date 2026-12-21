@@ -898,6 +898,8 @@ export class GalaxyTest extends Galaxy {
       build: (opts) => under(async () => ({ report: (await entries.build(opts)).report })),
       invite: (email, scopeAdmin) => under(() => entries.invite(email, scopeAdmin)),
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
+      read_attachment: (id) => under(() => entries.read_attachment(id)),
+      keep_attachment: (id, path) => under(() => entries.keep_attachment(id, path)),
     };
     const params: unknown[] = [];
     for (let invocations = 1; ; invocations++) {

@@ -341,7 +341,15 @@ None. Each question raised is now a row in § *Decisions*.
 - **Tests that inventory the door gained `files`:** `resources-door.test.ts`, `galaxy-resource-surface.test.ts`, the B5 reasons in `scope-isolation.test.ts`, and `version-rule.test.ts`'s gated members, whose row for `files` reds when the version gate is dropped.
 - **For Larry: a field a later version removed.** A read finds `_File` fields from the resource's current type and scans every version for them. A file held in a field that a later version dropped or renamed is not found, so its read gets no ticket. Under expand-and-contract a field is dropped only at the contract step. The fix is to read each version's own `_File` fields, which the facet does not hold today.
 - **Retro.** `/simplify` merged the v4 id check with `org-ops.ts`'s `validateNodeId` into `isV4Uuid`. Its pass on one untouched file picked `packages/mesh/src/auth/schemas.ts` and made no edit: its DDL is the Registry's migration list, which changes only by migration.
-- **Runs.** The suites of `ts-runtime-parser-validator`, `resources`, `mesh` and `apps/nebula` are green; the last red only on the four inventories above until they gained `files`. Every token's check moved, so six scenarios ran by name, all green: `impersonation-expiry`, `session-survives-token-lapse`, `persona-host`, `star-serves-current-ontology`, `app-creates-its-nodes`, `host-rule`. The full sweep runs after Phase 6.
+- **Runs.**
+  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
+  - `packages/resources` `npm test`: 433 passed, 1 skipped.
+  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
+    - `model-sees-a-file` and `chat-takes-files`
+    - `studio-codegen-rest` and `studio-guidance-loop`
+    - `four-party-chat`
+    - `waiting-posts-answered` and `closing-step`
+  - The closing sweep covers the rest of the registry.
 - **Mutations.** Each of these reds `file-tickets.test.ts`:
   - no `read` check: the member gets a ticket.
   - every id counted as held: the unheld id gets one.
@@ -365,7 +373,15 @@ None. Each question raised is now a row in § *Decisions*.
   - A served file carries no `ETag` and answers no `Range` or conditional request, so a video seeks by downloading it whole. `BLOBS.get(key, { range: request.headers, onlyIf: request.headers })` is the shape.
   - `files.ts` refuses with `{ error }`, and `profile-pictures.ts` with `{ error, error_description }`.
 - **The pass on one untouched file picked `packages/resources/src/org-tree.ts`** and made no edit: nearly every scenario reads the orgTree, so an edit there would widen the phase's runs.
-- **Runs.** The suites of `resources` and `apps/nebula` are green. The Worker's route table changed, so four scenarios that drive its host routing and the picture route ran by name, all green: `hosts-and-frames`, `host-rule`, `persona-host`, `studio-shows-names`.
+- **Runs.**
+  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
+  - `packages/resources` `npm test`: 433 passed, 1 skipped.
+  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
+    - `model-sees-a-file` and `chat-takes-files`
+    - `studio-codegen-rest` and `studio-guidance-loop`
+    - `four-party-chat`
+    - `waiting-posts-answered` and `closing-step`
+  - The closing sweep covers the rest of the registry.
 - **Mutations.** Each of these reds `file-bytes.test.ts`:
   - no scope comparison: the Galaxy's ticket stores on its `.dev` Star's host and on a persona host.
   - no id comparison: a ticket for one id stores another.
@@ -394,7 +410,15 @@ None. Each question raised is now a row in § *Decisions*.
   - `_File`'s TypeScript type in `file-wire.ts` and its declaration in `platform-types.ts` are kept the same by hand.
   - A scope's files could be removed in `scopeLifecycleHooks.teardown`, once for every tier and only at a deletion, instead of in each host's `beforeScopeTeardown`.
 - **The pass on one untouched file picked `apps/nebula/src/chat-ontology.ts`** and made no edit: it is one function returning a committed row.
-- **Runs.** The suites of `resources`, `mesh` and `apps/nebula` are green, and Studio's `vue-tsc` is clean. The Client changed, so `drive.ts all --fast` ran: 81 of 81 green, one parked. `file-roundtrip`, which needs Docker, ran by name and passed with every limb. The picture scenarios and `scope-teardown` are container-free, so the fast sweep covered them.
+- **Runs.**
+  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
+  - `packages/resources` `npm test`: 433 passed, 1 skipped.
+  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
+    - `model-sees-a-file` and `chat-takes-files`
+    - `studio-codegen-rest` and `studio-guidance-loop`
+    - `four-party-chat`
+    - `waiting-posts-answered` and `closing-step`
+  - The closing sweep covers the rest of the registry.
 - **Mutations.** Each of these reds `file-teardown.test.ts` on its own assertion's message:
   - the prefix's trailing slash dropped: the sibling `s10`'s keys go.
   - the listing stopped at its first page: the torn-down Star's keys stay.
@@ -468,3 +492,62 @@ None. Each question raised is now a row in § *Decisions*.
   - One by-path route list read by both `entrypoint.ts` and Studio's vite proxy, which lacked `/files` until this phase.
   - The large test files written to disk and handed to Playwright by path, rather than as base64 through `evaluate`.
 - **The sweep.** This phase changed Studio's source and the composer that 20 scenarios type into, so it ran the full `drive.ts all`. All 105 passed in 71.5 minutes, with the two redeploy scenarios parked as always. It also covers Phase 5's owed sweep.
+
+### Phase 7
+
+- **For Larry: the turn record is a log line.** The criterion reads the `.docx`'s line "from the turn record". The prompt a turn was sent lives in its row in the Galaxy's storage, which no Client reads. So the Galaxy logs `nebula.Galaxy.turn` `attachments` for each post with files, with the line the prompt says of each file and none of a file's content, and the scenario reads that. The lane test reads the prompt itself, through `takeSeenMessagesForTest`.
+- **For Larry: DI19's repo-folder sentence is not in the guidance yet.** It describes RM376's repo folder, which does not exist. The guidance would tell the model about a folder it never sees. RM376's build adds the sentence.
+- **For Larry: a large picture with no display copy goes to the model whole.** A GIF, and any picture a browser could not decode, has no display copy (DI15), so a 20 MiB one is sent as 20 MiB of base64. The model's own limit on an image then refuses the request, and the turn fails with the provider's error. Nothing here checks first. A candidate backlog row: send such a picture as its line, as an unreadable file is.
+- **A text file past 64 KiB is cut in the prompt, with a line saying so.** `ATTACHMENT_TEXT_LIMIT` sets it, about 16,000 tokens. `keep_attachment` still copies the whole file. The task file set no bound; one was needed, since a 25 MiB text file would otherwise fill the context.
+- **A turn keeps a picture by its file id, never its bytes.** The row, the rounds and the stored prompt hold `{ type: 'image', mediaType, fileId }`. `callModel` reads the bytes in from R2 for each request, through `readScopeFile` under the Galaxy's own name, and each lane maps them: an `image_url` with a `data:` address on the default lane, an image block on the Messages lane. A rebuild after an eviction therefore needs nothing the rounds lack.
+- **`read_attachment` answers a picture in two messages.** A tool's result is text on both lanes, so the result says the picture follows, and a user message after it carries the picture. The text of a text file is kept as a blob under the round, as `read_file`'s is, and `readOids` reads both back.
+- **`writeSource`'s commit became `#commitSource`, which `keepAttachment` shares.** It takes bytes as well as text, so a kept file's bytes reach the Workspace unchanged.
+- **Retro:** the whole source change type-checked on its first write, against a copy of `src` outside the watched tree while Phase 6's sweep ran.
+- **Mutations run** (each CAUGHT unless noted):
+  - Pure (`unit`):
+    - `h-name-only` (the history line gives only the name)
+    - `k-text-types` (SVG and JSON read as unreadable)
+    - `k-ext` (a typeless `.md` read as unreadable)
+    - `cut` (no cut past the bound)
+    - `no-fence` (the text with no fence)
+    - `no-display` (the original shown in place of its display copy)
+    - `no-read-in` (a stored picture left unread)
+    - `cc-lane` (the default lane drops the `data:` address)
+    - `msg-lane` (the Messages lane drops the image block)
+  - Type-level: `lane-type` widens `toMessagesRequest` to `any[]`, and `npm run type-check` fails on the test that holds both lanes to `SentMessage[]`.
+  - Lane (`baseline`):
+    - `prompt-no-text`
+    - `prompt-no-picture`
+    - `prompt-no-unreadable`
+    - `read-pic-name-only` (the picture's line with no picture after it)
+    - `keep-reencode` (the kept bytes decoded and rewritten with LF line ends)
+    - `keep-no-kind` (a picture kept)
+    - `keep-no-path` (the path rule skipped)
+    - `any-thread` (an id no post holds answered)
+    - `history-none` (no attachment lines in a later turn's history)
+    - `read-own-name` (the bytes read under another app's name, which finds no file)
+    - `tool-no-text` (the spec's text left out of the rebuilt tool result)
+  - Scenario limbs (`model-sees-a-file`, real model):
+    - `s-limb1b` (the picture's bytes replaced by text before either lane) reds limb 1: the model answered that the image did not come through.
+    - `s-limb2` (the Markdown file's text left empty) reds limb 2.
+    - `s-limb3` (the unreadable line names the file only) reds limb 3.
+    - `s-limb4` (`keep_attachment` writes no bytes) reds limb 4.
+    - `s-limb1` SURVIVED: it drops the picture from the first prompt and keeps the line saying a picture follows. The model still named the word, most likely by calling `read_attachment` for it, which DI17 offers on any turn. Limb 1 therefore proves the model sees the picture, not which of the two paths carried it. The lane test's `prompt-no-picture` covers the prompt path.
+- **Six inventory tests named the tool list or the chat-floor surface, and each gained the two new names:** `chat-trigger`'s T9 and `waiting-posts`' closing case (the tools a turn is offered), `resources-door`'s and `scope-isolation`'s B5 surfaces, and `galaxy-resource-surface`'s chat set and loop deps. Each is an inventory meant to change with the surface. `security.md`'s list of the entries `requireChatFloor` admits gained the two names as well.
+- **Runs.**
+  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
+  - `packages/resources` `npm test`: 433 passed, 1 skipped.
+  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
+    - `model-sees-a-file` and `chat-takes-files`
+    - `studio-codegen-rest` and `studio-guidance-loop`
+    - `four-party-chat`
+    - `waiting-posts-answered` and `closing-step`
+  - The closing sweep covers the rest of the registry.
+- **`/simplify` kept these edits.** A stored picture reaching either lane is now a type error, not a runtime throw: `withPictureBytes` returns `SentMessage[]`, which both lanes take. One function, `openAttachment`, decides how a file is read, and `read_attachment` and the prompt both call it. `promptAttachments` reads its text files in parallel. The Galaxy reads a file's bytes through one `#readFile`. A post's files come through one `attachmentsOf`.
+- **`/simplify` saw these, and they were left alone** (backlog candidates):
+  - `picturePart` has its own chunked base64 loop. `bytesToBase64` in `packages/structured-clone/src/base64.ts` does the same and uses the native `toBase64` when the runtime has one, but it is not exported, and that package is outside this phase.
+  - A `read_file` and a `read_attachment` result both name their blob `oid`, while a write's result names a commit `oid`. So `readOids` and the rebuild pick blobs by tool name. A field of their own, `blob`, would let one rebuild step serve every tool that reads a blob.
+  - The Messages lane could carry a picture inside its `tool_result`, so the two-message shape is needed only by the default lane. A `tool` message carrying parts would move that split into `chatCompletionsMessages`.
+  - Each `read_attachment` and `keep_attachment` call reads the whole thread again through `#thread()`. This is CPU only, and the calls are rare.
+  - Each model call reads every picture in the turn from R2 again. That follows from keeping pictures by id.
+- **The random `/simplify` pick was `apps/nebula/src/entrypoint.ts`, and nothing was edited.** It is the Worker's entry, which every scenario's requests pass through, so an edit there would widen this phase's run to `drive.ts all --fast`.

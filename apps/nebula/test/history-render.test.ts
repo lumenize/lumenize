@@ -30,3 +30,28 @@ describe('renderHistoryBundle', () => {
     expect(renderHistoryBundle([e]).split('\n').at(-1)).toBe(line);
   });
 });
+
+describe('a post\'s attachments in the history', () => {
+  // Mutation: render the file's name alone → the type and id are missing from its line.
+  // Mutation: put a file's text into its line → no line may hold the file's words.
+  it('adds one line for each, holding its name, type and id, and never its content', () => {
+    const post: HistoryEntry = {
+      speaker: 'human 1', content: 'Here is the spec and a sketch.', postId: 'p1',
+      attachments: [
+        { id: 'f-spec', name: 'spec.md', type: 'text/markdown' },
+        { id: 'f-sketch', name: 'sketch.png', type: 'image/png' },
+      ],
+    };
+    const lines = renderHistoryBundle([post]).split('\n').slice(1);
+    expect(lines, 'the attachment lines').toEqual([
+      '- human 1 (post p1): Here is the spec and a sketch.',
+      '  - attached spec.md (text/markdown, id f-spec)',
+      '  - attached sketch.png (image/png, id f-sketch)',
+    ]);
+  });
+
+  it('adds no line for a post with none', () => {
+    expect(renderHistoryBundle([{ speaker: 'human 1', content: 'hi', postId: 'p1' }]).split('\n')).toHaveLength(2);
+  });
+});
+

@@ -1,0 +1,137 @@
+/**
+ * What the model is told of a file a person attached to a post: a picture as an image, a text file
+ * as its text, and any other file as a line naming it unreadable. The turn that takes up the post
+ * gets each file this way, and `read_attachment` answers one the same way on a later turn.
+ */
+import type { _File } from '@lumenize/resources';
+import type { AttachmentRead, ChatMessage, SentImagePart, SentMessage, StoredImagePart } from './codegen-loop';
+
+/** The picture types the model reads as an image. An SVG is not among them: it is text, and the model reads it as text. */
+const MODEL_PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+/** The text types, beside every `text/` type, that the model reads as they are. */
+const TEXT_TYPES = new Set(['image/svg+xml', 'application/json']);
+
+/** The names a browser often sends with no type, read as text by their extension. */
+const TEXT_EXTENSIONS = /\.(md|markdown|txt|svg|json|csv)$/i;
+
+/**
+ * The most bytes of a text file the model is handed in one piece. A file past it is cut there, with a
+ * line that says so, and `keep_attachment` still copies it whole. A Markdown spec runs to a few
+ * KiB, and 64 KiB is about 16,000 tokens.
+ */
+export const ATTACHMENT_TEXT_LIMIT = 64 * 1024;
+
+/** A file as the model's lines name it. */
+export type NamedFile = Pick<_File, 'id' | 'name' | 'type'>;
+
+/** How the model reads `file`: as a picture, as text, or not at all (a `.docx`, a PDF). */
+export function attachmentKind(file: Pick<_File, 'name' | 'type'>): 'picture' | 'text' | 'unreadable' {
+  if (MODEL_PICTURE_TYPES.has(file.type)) return 'picture';
+  if (file.type.startsWith('text/') || TEXT_TYPES.has(file.type)) return 'text';
+  if (file.type === '' && TEXT_EXTENSIONS.test(file.name)) return 'text';
+  return 'unreadable';
+}
+
+/** The picture the model is shown of `file`: the display copy when it has one. */
+export function shownPicture(file: _File): StoredImagePart {
+  const shown = file.display ?? file;
+  return { type: 'image', fileId: shown.id, mediaType: shown.type };
+}
+
+/** `file` by name, type and id, as every line the model reads names it. The id is what the tools take. */
+export function attachmentLabel(file: NamedFile): string {
+  return `${file.name} (${file.type || 'no type'}, id ${file.id})`;
+}
+
+/** What the model is told of a file it cannot read, and what to ask for instead. */
+export function cannotRead(file: NamedFile): string {
+  return `${attachmentLabel(file)}: you cannot read this kind of file. Ask for it as Markdown or text.`;
+}
+
+/** A text file's content for the model, cut at {@link ATTACHMENT_TEXT_LIMIT} with a line saying so. */
+export function attachmentText(bytes: Uint8Array): string {
+  if (bytes.length <= ATTACHMENT_TEXT_LIMIT) return new TextDecoder().decode(bytes);
+  const head = new TextDecoder().decode(bytes.subarray(0, ATTACHMENT_TEXT_LIMIT));
+  return `${head}\n[cut at ${ATTACHMENT_TEXT_LIMIT} of ${bytes.length} bytes; keep_attachment copies the whole file]`;
+}
+
+/**
+ * A picture's bytes as an image part the model reads. It is the one place a picture becomes
+ * something the model sees, whether it came from a post or from the workspace.
+ */
+export function picturePart(bytes: Uint8Array, mediaType: string): SentImagePart {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { type: 'image', mediaType, data: btoa(binary) };
+}
+
+/**
+ * `file` as the model reads it: its text, the picture it is shown, or `unreadable` for a file it
+ * cannot read. `read_attachment` and a turn's prompt both open a file here, so they cannot differ.
+ */
+export async function openAttachment(
+  file: _File, read: (id: string) => Promise<Uint8Array>,
+): Promise<AttachmentRead | { file: NamedFile; unreadable: true }> {
+  const named: NamedFile = { id: file.id, name: file.name, type: file.type };
+  const kind = attachmentKind(file);
+  if (kind === 'picture') return { file: named, picture: shownPicture(file) };
+  if (kind === 'text') return { file: named, text: attachmentText(await read(file.id)) };
+  return { file: named, unreadable: true };
+}
+
+/** `text` in a fence no line of it can close. */
+function fenced(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/**
+ * A post's attachments as its turn's prompt carries them: a block of text, the pictures after it,
+ * and the lines its log records, which name each file and hold none of its content.
+ * `read` answers the bytes of a text file.
+ */
+export async function promptAttachments(files: readonly _File[], read: (id: string) => Promise<Uint8Array>): Promise<{
+  text: string; pictures: StoredImagePart[]; lines: string[];
+}> {
+  const items: string[] = [];
+  const pictures: StoredImagePart[] = [];
+  const lines: string[] = [];
+  for (const opened of await Promise.all(files.map((file) => openAttachment(file, read)))) {
+    const label = attachmentLabel(opened.file);
+    if ('picture' in opened) {
+      pictures.push(opened.picture);
+      items.push(`- ${label}: picture ${pictures.length} after this text`);
+      lines.push(`${label}: picture`);
+    } else if ('text' in opened) {
+      items.push(`- ${label}, whose text is:\n${fenced(opened.text)}`);
+      lines.push(`${label}: text`);
+    } else {
+      const line = `Attached ${cannotRead(opened.file)}`;
+      items.push(`- ${line}`);
+      lines.push(line);
+    }
+  }
+  return { text: items.length > 0 ? `Files attached to this request:\n${items.join('\n')}` : '', pictures, lines };
+}
+
+/**
+ * `messages` with every stored picture's bytes read in, as a model call sends them. A message with
+ * no picture is passed on as it is. `read` answers a file's bytes by its id.
+ */
+export async function withPictureBytes(
+  messages: ChatMessage[], read: (fileId: string) => Promise<Uint8Array>,
+): Promise<SentMessage[]> {
+  return Promise.all(messages.map(async ({ content, ...m }): Promise<SentMessage> => {
+    if (typeof content === 'string') return { ...m, content };
+    return { ...m, content: await Promise.all(content.map(async (p) =>
+      p.type === 'image' && 'fileId' in p ? picturePart(await read(p.fileId), p.mediaType) : p)) };
+  }));
+}
+
+/** `messages` in the chat-completions shape the default lane sends: a picture as an `image_url` part holding a `data:` address. */
+export function chatCompletionsMessages(messages: SentMessage[]): unknown[] {
+  return messages.map((m) => (typeof m.content === 'string' ? m : { ...m, content: m.content.map((p) =>
+    p.type === 'text' ? p : { type: 'image_url', image_url: { url: `data:${p.mediaType};base64,${p.data}` } }) }));
+}

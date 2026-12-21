@@ -91,6 +91,8 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
       build: async () => { w.builds++; return { report: w.buildScript.shift() ?? report() }; },
       invite: async (email) => ({ invited: email, as: 'collaborator' as const, note: 'sent' }),
       run_in_tab: () => {},
+      read_attachment: async () => { throw new Error('no attachments here'); },
+      keep_attachment: async () => { throw new Error('no attachments here'); },
     },
   };
 }
@@ -345,7 +347,7 @@ describe('an invocation continues the turn the one before it left', () => {
     expect(w.writes).toEqual(['c.vue']);
     const toolMessages = seen[0]![0].filter((m) => m.role === 'tool');
     expect(toolMessages.map((m) => m.tool_call_id)).toEqual(['w1', 'w2', 'w3']);
-    expect(JSON.parse(toolMessages[1]!.content)).toEqual({ error: INTERRUPTED_CALL_ERROR });
+    expect(JSON.parse(toolMessages[1]!.content as string)).toEqual({ error: INTERRUPTED_CALL_ERROR });
   });
 
   // MUTATION: count an interrupted call in the identical-call detector → the model's retry of the
