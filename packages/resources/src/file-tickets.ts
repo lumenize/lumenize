@@ -9,24 +9,10 @@
  * token, which names none, and a ticket never pass for each other whatever claims either gains.
  */
 import { deploymentOrigin, platformOrigin, signDeploymentJwt, verifyDeploymentJwt } from '@lumenize/mesh';
-import { isV4Uuid } from './org-ops';
+import { FILE_TICKET_TTL_SECONDS, isFileId } from './file-wire';
 
 /** The `typ` claim every file ticket carries. */
 export const FILE_TICKET_TYP = 'file-ticket';
-
-/** The `Authorization` scheme a ticket is sent under, `Authorization: FileTicket <ticket>`, which no access token uses. */
-export const FILE_TICKET_SCHEME = 'FileTicket';
-
-/** The `Authorization` header value that sends `ticket`. */
-export function fileTicketAuthorization(ticket: string): string {
-  return `${FILE_TICKET_SCHEME} ${ticket}`;
-}
-
-/** How long a ticket lives, in seconds. */
-export const FILE_TICKET_TTL_SECONDS = 300;
-
-/** The largest file a mesh node signs a store for, in bytes: 25 MiB. */
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /** What a ticket lets through: reading a file's bytes, or storing them once. */
 export type FileTicketOp = 'read' | 'store';
@@ -43,11 +29,6 @@ export interface FileTicketClaims {
   size?: number;
   iat: number;
   exp: number;
-}
-
-/** Whether `id` has the shape a file's id must have. The mesh node and the Worker each refuse any other. */
-export function isFileId(id: unknown): id is string {
-  return typeof id === 'string' && isV4Uuid(id);
 }
 
 /** Sign a ticket for `scope`'s file `id`, valid for {@link FILE_TICKET_TTL_SECONDS} from now. */

@@ -19,6 +19,7 @@ import { ScopedMeshDO } from '@lumenize/mesh';
 import { Resources } from '@lumenize/resources';
 import type { OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
+import { removeScopeFiles } from './files';
 
 export class Star extends ScopedMeshDO implements ResourcesHost {
   #resources!: Resources
@@ -38,6 +39,11 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
    */
   protected syncPageFigures(): SyncPageFigures | undefined {
     return undefined
+  }
+
+  /** Before a teardown wipes this Star, remove the files stored under its scope (`files.ts`). */
+  protected override async beforeScopeTeardown(): Promise<void> {
+    await removeScopeFiles(this.env.BLOBS, this.lmz.instanceName!);
   }
 
   /**

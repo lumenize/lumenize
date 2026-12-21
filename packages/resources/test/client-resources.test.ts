@@ -253,6 +253,11 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     // A Client with no version holds no tree, so there is nothing to wait for.
     open: ['maybe-promise', []],
   };
+  // Each refuses its argument: `upload` wants a File or a Blob, and `url` a resource's id.
+  const FILES: Record<string, unknown[]> = {
+    upload: [undefined, { nodeId: ROOT_NODE_ID }],
+    url: ['', { id: crypto.randomUUID(), name: 'x', type: 'image/png', size: 1 }],
+  };
 
   // Mutations: restore the throw in any one method, such as `queryCurrent`'s `refuseClauseKeys`
   // outside the Promise, and it throws here; add a member to `client.orgTree` and the pinned set reds.
@@ -260,12 +265,16 @@ describe('a method refuses through what it returns, never by throwing', { timeou
     using client = await versionlessClient(await loginAt(uniqueScope('t')));
     const resources = client.resources as unknown as Record<string, (...a: unknown[]) => unknown>;
     const tree = client.orgTree as unknown as Record<string, (...a: unknown[]) => unknown>;
-    expect(Object.keys(resources).sort()).toEqual(Object.keys(RESOURCES).sort());
+    expect(Object.keys(resources).sort()).toEqual([...Object.keys(RESOURCES), 'files'].sort());
     expect(Object.keys(tree).sort()).toEqual(Object.keys(ORG_TREE).sort());
-    // `permissionAt` answers for the page's own tree alone, so another mesh node's surface has none.
-    // Mutation: hand `instance.api` back whole in `surfaceOf`, and each surface has it.
+    const files = client.resources.files as unknown as Record<string, (...a: unknown[]) => unknown>;
+    expect(Object.keys(files).sort()).toEqual(Object.keys(FILES).sort());
+    // `permissionAt` answers for the page's own tree alone, and `files` asks the page's own host for
+    // tickets, so another mesh node's surface has neither.
+    // Mutation: hand `instance.api` back whole in `surfaceOf`, and each surface has both.
     for (const target of [{ bindingName: 'GALAXY', instanceName: 'acme.crm' }, client.resolveAddress()!]) {
       expect(Object.keys(client.at(target).resources), JSON.stringify(target)).not.toContain('permissionAt');
+      expect(Object.keys(client.at(target).resources), JSON.stringify(target)).not.toContain('files');
     }
 
     const settled: Array<Promise<unknown>> = [];
@@ -296,6 +305,12 @@ describe('a method refuses through what it returns, never by throwing', { timeou
       } else {
         expect(returned === undefined || returned instanceof Promise, name).toBe(true);
       }
+    }
+    for (const [name, args] of Object.entries(FILES)) {
+      let returned: unknown;
+      expect(() => { returned = files[name]!(...args); }, `files.${name}`).not.toThrow();
+      expect(returned, `files.${name}`).toBeInstanceOf(Promise);
+      settled.push((returned as Promise<unknown>).then(() => `files.${name} resolved`, () => undefined));
     }
     let roster!: { ready: Promise<void> } & Disposable;
     expect(() => { roster = client.subscribeCurrentSubscribers({ typeName: 'Deal', nodeId: ROOT_NODE_ID, filter: {} }); }).not.toThrow();

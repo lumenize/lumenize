@@ -49,7 +49,8 @@ import { applyMergePatch, postprocess, preprocess, stringify } from '@lumenize/s
 import type { JsonValue, MergePatch } from '@lumenize/structured-clone';
 import { buildOrgTreeView, getEffectivePermission, nodeOf, ORG_TREE_QUERY, resolvePermission } from './org-ops';
 import type { OrgNodes, OrgNodeValue, PermissionTier, NodeGrant, EnsureNodeResult } from './org-ops';
-import type { NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
+import type { FileTicketsAnswer, FileTicketsRequest, NodeInvitee, NodeInviteAck, ResourcesRequests } from './resources';
+import { ClientFiles } from './client-files';
 // Type-only: the Client this composes into, whose forwarders every result handler is rooted at.
 import type { NebulaClient } from './nebula-client';
 import { resourceKey, resourceKeyOf } from './resource-key';
@@ -494,6 +495,9 @@ export interface ClientResourcesOptions {
   /** How the Client stops for good with an Error of the plane's own, an `OutOfSyncError` when its
    *  batches with a host keep failing. `NebulaClient` passes its protected `stop`. */
   stop: (error: Error) => void;
+  /** Where `resources.files` moves a file's bytes: the Client's own `baseUrl` and `fetch`, else the
+   *  page's origin and the global `fetch`. */
+  http?: { baseUrl?: string; fetch?: typeof fetch };
 }
 
 /** The `sessionStorage` key the ontology reload guard writes (`ReloadGuard`). */
@@ -785,6 +789,8 @@ class MeshNodeResources {
   #stoppedWith: Error | undefined;
   /** Stops the Client for good; see `ClientResourcesOptions.stop`. */
   readonly #stopClient: (error: Error) => void;
+  /** See `ClientResourcesOptions.http`. */
+  readonly #http: ClientResourcesOptions['http'];
   /**
    * How many batches with this host failed in a row. A wait a disconnect ended is no failure, nor
    * is a refusal that leaves nothing to send again. The count carries across a reconnect, and a batch whose step is applied sets it to zero. At
@@ -839,6 +845,7 @@ class MeshNodeResources {
     this.#onShouldRefreshUI = options.onShouldRefreshUI;
     this.#sessionStorage = options.sessionStorage ?? pageSessionStorage();
     this.#stopClient = options.stop;
+    this.#http = options.http;
     // The engine over the store adapter and the mesh submit. Store effects delegate to
     // `#storeAdapter`, read fresh each call so `bindStore` can swap it. The engine's structural
     // `Snapshot` ({ value, meta.validFrom }) is satisfied at runtime by the real wire snapshots it
@@ -1470,6 +1477,16 @@ class MeshNodeResources {
        * inside a `computed`, it follows the store's tree. The host still checks every call, so this
        * decides what a page offers and never what a call may do.
        */
+      /**
+       * A file's bytes, stored and read back through the page's own host (`client-files.ts`). Only
+       * the Client's own mesh node signs a ticket the page's host takes, so no surface `at` hands
+       * back carries it.
+       */
+      files: {
+        upload: (...args: Parameters<ClientFiles['upload']>) => this.#clientFiles().upload(...args),
+        url: (...args: Parameters<ClientFiles['url']>) => this.#clientFiles().url(...args),
+      },
+
       permissionAt: (nodeId: string): PermissionTier | null | undefined => {
         const claims = this.#client.claims as Readonly<AuthClaims> | null;
         const nodes = this.#treeSource ? this.#treeSource() : this.#treeNodes();
@@ -1485,6 +1502,30 @@ class MeshNodeResources {
 
   /** The queries already told that their filter names who last wrote a resource, by hash. */
   readonly #writerWarned = new Set<string>();
+
+  #files?: ClientFiles;
+
+  /** `resources.files`, built at its first use. */
+  #clientFiles(): ClientFiles {
+    return this.#files ??= new ClientFiles({
+      tickets: (request) => this.#fileTickets(request),
+      origin: () => {
+        const base = this.#http?.baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
+        if (!base) throw new InvalidArgumentError('resources.files needs the Client\'s baseUrl outside a browser');
+        return base.replace(/\/$/, '');
+      },
+      fetch: (input, init) => (this.#http?.fetch ?? fetch)(input, init),
+    });
+  }
+
+  /** `resources.files.tickets` at this mesh node, under the page's version (ADR-024). Each repeat signs afresh, so it is idempotent. */
+  async #fileTickets(request: FileTicketsRequest): Promise<FileTicketsAnswer> {
+    const version = this.#version;
+    const outcome = await this.#versioned(() => this.#hostCallAsync<FileTicketsAnswer>(
+      this.#client.ctn<ResourcesHostNode>().resources.files.tickets(version, request), { idempotent: true }));
+    if ('stale' in outcome) throw outcome.stale;
+    return outcome.value;
+  }
 
   /**
    * Say in the page's console, once per query, that a filter naming `meta.recordedClaims.sub` or
@@ -2735,8 +2776,8 @@ class MeshNodeResources {
  * `client.resources` and `client.orgTree` are, and what a page asks of what it holds there.
  */
 export interface MeshNodeSurface {
-  /** The resources namespace, less `permissionAt`, which answers only for the page's own mesh node. */
-  resources: Omit<MeshNodeResources['api'], 'permissionAt'>;
+  /** The resources namespace, less `permissionAt` and `files`, which answer only for the page's own mesh node. */
+  resources: Omit<MeshNodeResources['api'], 'permissionAt' | 'files'>;
   orgTree: MeshNodeResources['orgTree'];
   isSubscribed(resourceType: string, resourceId: string): boolean;
   isHeldByQuery(resourceId: string): boolean;
@@ -3043,8 +3084,8 @@ export class ClientResources {
 
 /** The surface of a mesh node whose instance is in hand. */
 function surfaceOf(instance: MeshNodeResources): MeshNodeSurface {
-  // `permissionAt` answers for the page's own tree alone, so no surface `at` hands back carries it.
-  const { permissionAt: _ownTreeOnly, ...resources } = instance.api;
+  // `permissionAt` and `files` answer for the page's own mesh node alone, so no surface `at` hands back carries either.
+  const { permissionAt: _ownTreeOnly, files: _ownHostOnly, ...resources } = instance.api;
   return {
     resources,
     orgTree: instance.orgTree,

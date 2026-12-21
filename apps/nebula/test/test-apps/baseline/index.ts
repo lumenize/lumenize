@@ -72,6 +72,7 @@ import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from
 import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
 import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
+import { removeScopeFiles } from '../../../src/files';
 import type { TurnRow } from '../../../src/galaxy';
 import type { CertificateApi, CertificatePack, CertificateResult } from '../../../src/certificate';
 
@@ -140,6 +141,9 @@ export const KV_REFUSE_BATCHES = 'test:refuseBatches';
 /** The figures a batch's pages use at {@link StarTest}. A test writes them in the Star with
  *  `runInDurableObject`, so a page ends on a handful of rows: no running system does. */
 export const KV_SYNC_PAGE = 'test:syncPage';
+
+/** The Stars whose teardown is handed a bucket that refuses every `delete`, by name. */
+export const failingFileBuckets = new Set<string>();
 
 export class StarTest extends Star {
   /** The figures {@link KV_SYNC_PAGE} holds, or none, and the plane's own serve. */
@@ -214,11 +218,15 @@ export class StarTest extends Star {
 
   /** Test-only: a Star named `*.explode` fails its teardown before it wipes anything — the
    *  failure the scope lifecycle hooks must log by name while the other targets still wipe. One
-   *  named `*.slow` waits a second before it wipes, as a Galaxy waits on its certificate order. */
+   *  named `*.slow` waits a second before it wipes, as a Galaxy waits on its certificate order.
+   *  One named in {@link failingFileBuckets} removes its files from a bucket whose `delete` throws. */
   protected override async beforeScopeTeardown(): Promise<void> {
     if (this.lmz.instanceName?.endsWith('.explode')) throw new Error('injected teardown failure (test)');
     if (this.lmz.instanceName?.endsWith('.slow')) await new Promise((r) => setTimeout(r, 1000));
-    await super.beforeScopeTeardown();
+    if (!failingFileBuckets.has(this.lmz.instanceName ?? '')) return super.beforeScopeTeardown();
+    const bucket = this.env.BLOBS;
+    const refusing = { list: bucket.list.bind(bucket), delete: () => Promise.reject(new Error('the bucket refused the delete')) };
+    await removeScopeFiles(refusing as unknown as R2Bucket, this.lmz.instanceName!);
   }
 
   /**

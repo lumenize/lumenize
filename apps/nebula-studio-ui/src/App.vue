@@ -30,7 +30,7 @@ import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
 import { Modal } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
-import { ABOUT_ID, ABOUT_NODE_ID } from "@lumenize/resources/frontend";
+import { ABOUT_ID, ABOUT_NODE_ID, drawSmallerPicture } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
@@ -418,23 +418,14 @@ function closeProfile() { navigate({ profile: false }); }
 async function saveProfile(patch: ProfilePatch): Promise<void> {
   await nebula.value!.client.patchMyProfile(patch);
 }
-/** Shrink to an avatar before upload — the server caps bytes, but a phone photo is 10× that and
- *  nobody needs it at full size next to a chat bubble. Falls back to the original if decoding
- *  fails (an odd container the browser cannot draw); the server still sniffs and bounds it. */
-async function downscaleImage(file: File, max = 512): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size <= 256 * 1024) return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not encode the picture"))), "image/png"));
-  } catch {
-    return file;
-  }
+/** An avatar's longer side, in pixels: a phone photo is ten times that, and nobody needs it at
+ *  full size next to a chat bubble. */
+const AVATAR_MAX_PIXELS = 512;
+
+/** Shrink to an avatar before upload, re-encoding as PNG anything over 256 KB. The original goes up
+ *  when the browser cannot draw it, and the server still sniffs and bounds it. */
+async function downscaleImage(file: File): Promise<Blob> {
+  return (await drawSmallerPicture(file, { max: AVATAR_MAX_PIXELS, type: "image/png", force: file.size > 256 * 1024 })) ?? file;
 }
 
 const previewStar = (s: string) => `${s}.dev`;

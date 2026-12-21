@@ -53,7 +53,7 @@ async function checkTicket(
   const claims = auth.startsWith(prefix) ? await verifyFileTicket(auth.slice(prefix.length), env) : null;
   if (!claims) return refuse(401, 'invalid_ticket');
   if (claims.scope !== scope || claims.id !== id || claims.op !== op) return refuse(403, 'wrong_ticket');
-  return { claims, key: `files/${scope}/${id}` };
+  return { claims, key: `${scopeFilesPrefix(scope)}${id}` };
 }
 
 /**
@@ -89,4 +89,37 @@ export async function serveFile(request: Request, env: Env, id: string): Promise
   const object = await env.BLOBS.get(checked.key);
   if (!object) return new Response('Not Found', { status: 404 });
   return new Response(object.body, { headers: SERVED_HEADERS });
+}
+
+/**
+ * The R2 prefix of every file stored under `scope`, `files/acme.crm.s1/`. It keeps its trailing
+ * slash, since scope names extend one another: a listing of `files/acme.crm.s1/` leaves
+ * `files/acme.crm.s10/` alone.
+ */
+function scopeFilesPrefix(scope: string): string {
+  return `files/${scope}/`;
+}
+
+/**
+ * Remove every file stored under `scope`, for its mesh node's teardown, by its
+ * {@link scopeFilesPrefix}. The listing's cursor is followed to its end, as R2 lists 1000 keys at a time. A failure is
+ * logged and swallowed, so it never stops the wipe: bytes it leaves are unheld bytes, which cost
+ * cents and which no ticket reaches once the scope is gone.
+ */
+export async function removeScopeFiles(bucket: R2Bucket, scope: string): Promise<void> {
+  const log = debug('nebula.files.teardown');
+  const prefix = scopeFilesPrefix(scope);
+  let removed = 0;
+  try {
+    let cursor: string | undefined;
+    do {
+      const listed = await bucket.list({ prefix, cursor });
+      if (listed.objects.length > 0) await bucket.delete(listed.objects.map((o) => o.key));
+      removed += listed.objects.length;
+      cursor = listed.truncated ? listed.cursor : undefined;
+    } while (cursor);
+    log.info('removed a scope\'s files', { scope, removed });
+  } catch (error) {
+    log.error('removing a scope\'s files failed', { scope, removed, error });
+  }
 }

@@ -27,7 +27,8 @@
 
 import { env } from 'cloudflare:workers';
 import { FILE_TYPE } from './platform-types';
-import { isFileId, MAX_FILE_BYTES, signFileTicket } from './file-tickets';
+import { signFileTicket } from './file-tickets';
+import { isFileId, MAX_FILE_BYTES } from './file-wire';
 import type { FileTicketOp } from './file-tickets';
 import { debug } from '@lumenize/debug';
 import { addressOf, newContinuation, requireDominionHere, splitAddress } from '@lumenize/mesh';

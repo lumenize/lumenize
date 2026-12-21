@@ -374,3 +374,45 @@ None. Each question raised is now a row in § *Decisions*.
   - no length comparison: the short and the long body are stored.
   - each of the four served headers removed: its own assertion.
   - a persona host taken as its own label's scope: its `PUT` is refused.
+
+### Phase 4
+
+- **Changed from the file: the teardown limb lives in `file-roundtrip`, not in `scope-teardown`.** A read ticket is signed only for a file some version of a resource holds in a `_File` field, so the limb needs an app whose ontology declares one. `scope-teardown` builds no app and boots without Docker, and `file-roundtrip` already builds one. The limb holds a read ticket for the deleted app's picture, which answers `200` before the deletion and `404` after it. The second app builds nothing either, so its file is checked by a fresh store ticket: the `PUT` answers `409` with the stored size, which the Worker reads from the object's `head`.
+- **Changed from the file: the client-safe half of `file-tickets.ts` moved to `file-wire.ts`.** `file-tickets.ts` imports the `@lumenize/mesh` root barrel to sign, which a page cannot load (`mesh.md` § *Package dependency direction*). `file-wire.ts` holds `_File` and `isFileId`. It also holds the header's scheme and builder, the 25 MiB constant and the ticket's lifetime. Each importer takes them from there. `@lumenize/resources/client` exports `fileTicketAuthorization`, which the scenario's own `PUT`s use.
+- **An edit outside the packages the file names: `@lumenize/mesh/client` exports `createNetworkError`.** `upload` and `url` reject a failed `fetch` with the web's `NetworkError`, as ADR-026 asks, and the factory was not exported.
+- **A page's policy refuses a `fetch` of a `blob:` address, and lets an `<img>` load one.** `img-src` lists `blob:` and `connect-src` does not (`packages/mesh/src/auth/page-policy.ts`). So `url`'s address works where an app uses it, and the scenario reads the bytes from the Blob the page kept, through an init script that records each `URL.createObjectURL`.
+- **`upload` resends a `PUT` once after a network failure, and takes a `409` whose stored size equals its bytes' as stored.** A `PUT` whose answer was lost may have stored the bytes, and only the retry learns that. A lane test, `file-upload.test.ts`, holds it, since no running system can drop an answer on cue. Its header says so.
+- **`resources.files` is on the page's own surface only.** `surfaceOf` leaves it out, as it does `permissionAt`, because a ticket is good only on the host that signed it. The surface inventory in `client-resources.test.ts` lists `files`, checks that each member rejects rather than throws, and checks that another mesh node's surface lacks it.
+- **The criterion's `retryable` is read as ADR-026 reads it.** Each rejection the scenario meets carries `retryable` only where the same call may succeed later with nothing changed. B's `PermissionDeniedError` carries no `retryable` key, and the scenario asserts its absence, since B's `url` succeeds only after A changes the grant.
+- **A creation's teardown removes the scope's files too.** `teardownScope` runs at a creation as at a deletion, so a new scope lists its own prefix once. That is why the mutation widening the prefix to every scope reds early: creating the second app removes the first app's picture.
+- **`/simplify` kept these edits.** `#fetchFile` holds the `GET` and the `PUT`. `scopeFilesPrefix` holds the trailing slash for the ticket's key and the teardown. The Star passes `env.BLOBS` itself, and the failing bucket is the baseline Star's own `beforeScopeTeardown`, no longer a production seam only a test used. The guard in `#clientFiles` for another mesh node went, since `surfaceOf` leaves `files` off every other surface.
+- **Seen by `/simplify` and not edited, as backlog candidates.**
+  - `url` hands back only a `blob:` address, so an app that wants the bytes, to hash or draw them, cannot get them past the page's policy. A `blob(resourceId, file)` beside `url`, with `url` built on it, closes the gap.
+  - The origin `ClientResources` builds a file's address from repeats `MeshClient`'s `baseUrl` default, and the new `http` option threads `baseUrl` and `fetch` past it. A read-only origin and `fetch` on `MeshClient` would let the plane take both from its Client. That is Mesh product feedback.
+  - `refusalOf` in `client-files.ts` and `uploadRefusal` in `apps/nebula/src/studio-client.ts` both map a refused answer to an Error, and differ on a `401`: the first marks it `retryable`, the second makes it a `LoginRequiredError`.
+  - The same file asked for in one tick is fetched once per call, and its read ticket asked for once per call. A list showing one photo on every row pays for each.
+  - `_File`'s TypeScript type in `file-wire.ts` and its declaration in `platform-types.ts` are kept the same by hand.
+  - A scope's files could be removed in `scopeLifecycleHooks.teardown`, once for every tier and only at a deletion, instead of in each host's `beforeScopeTeardown`.
+- **The pass on one untouched file picked `apps/nebula/src/chat-ontology.ts`** and made no edit: it is one function returning a committed row.
+- **Runs.** The suites of `resources`, `mesh` and `apps/nebula` are green, and Studio's `vue-tsc` is clean. The Client changed, so `drive.ts all --fast` ran: 81 of 81 green, one parked. `file-roundtrip`, which needs Docker, ran by name and passed with every limb. The picture scenarios and `scope-teardown` are container-free, so the fast sweep covered them.
+- **Mutations.** Each of these reds `file-teardown.test.ts` on its own assertion's message:
+  - the prefix's trailing slash dropped: the sibling `s10`'s keys go.
+  - the listing stopped at its first page: the torn-down Star's keys stay.
+  - the removal's error let escape: the wiped Star's probe stays.
+  - the Galaxy's call removed: the torn-down Galaxy's keys stay.
+  - the Star's call removed: the torn-down Star's keys stay.
+
+  Each of these reds `file-upload.test.ts`:
+  - no resend after a network failure.
+  - a `409` refused as a failure.
+  - any `409` taken as stored, whatever its size.
+  - no check of the 25 MiB limit.
+
+  Each of these reds `file-roundtrip` on its own limb's `✗` line:
+  - `url` serving the display copy for the original.
+  - `upload` drawing no display copy.
+  - the tickets call signing a read without the `read` check.
+  - the `PUT` with no `If-None-Match` condition.
+  - `url` sending a tickets call per call.
+  - the Star's file removal skipped.
+  - the teardown's prefix widened to every scope.

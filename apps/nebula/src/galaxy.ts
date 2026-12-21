@@ -45,6 +45,7 @@ import { GATEWAY_PREFIX, InvalidArgumentError, ScopedMeshDO, hasDominionOver, re
 import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
+import { removeScopeFiles } from './files';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
@@ -1437,7 +1438,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * state: a container still running could otherwise name the fresh object. Unlike
    * {@link #destroyBuildContainer}, which is deliberately not awaited, and gating on nothing,
    * since `running` can be stale (`containers.md`). Every failure is tolerated and no build marker
-   * is logged.
+   * is logged. Last, remove the files stored under this Galaxy's scope (`files.ts`).
    */
   protected override async beforeScopeTeardown(): Promise<void> {
     // The certificate's steps lead (certificate.ts `teardownSteps`): `disarm` runs before any
@@ -1450,6 +1451,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       else if (step === 'deletePacksNamingHost') await this.#deletePacksNamingHost();
     }
     try { await this.ctx.container?.destroy(); } catch { /* nothing running, or the 1006 */ }
+    await removeScopeFiles(this.env.BLOBS, this.lmz.instanceName!);
   }
 
   // ─── The certificate pack (certificate.ts) ──────────────────────────────────
