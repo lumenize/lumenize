@@ -19,6 +19,7 @@ import { chromium, type Browser, type Page, type Request } from 'playwright';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { hearBrowser } from './page-check';
+import { within } from './within';
 import { claimedUniverses, nameOfSlug } from '../../test/lib/email-login';
 import { NEW_HOST_TIMEOUT_MS } from './wait-for-host';
 import type { ScenarioApp } from './kept-apps';
@@ -310,6 +311,43 @@ export async function answerAboutForm(page: Page, answer: string | 'later'): Pro
     await page.getByTestId('about-save').click();
   }
   await page.getByTestId('about-name').waitFor({ state: 'hidden', timeout: 30_000 });
+}
+
+/**
+ * The link in the invite letter `to` receives once `send` has sent it, with the letter's `&amp;`
+ * read as `&`. The waiter starts before `send`, so a fast letter is not missed.
+ */
+export async function invitedLink(testToken: string, to: string, send: () => Promise<void>): Promise<string> {
+  const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
+  try {
+    await send();
+    return extractMagicLink(await waiter.emailPromise).replace(/&amp;/g, '&');
+  } finally {
+    waiter.cleanup();
+  }
+}
+
+/** `page` at `url`, once its page's Client is connected, as an app waits on the factory's `ready`. */
+export async function openConnected(page: Page, url: string): Promise<Page> {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await within(page.waitForFunction(() => window.__lmz?.client?.connectionState === 'connected', undefined, { timeout: 0 }),
+    `the page's client connecting at ${page.url()}`, 65_000);
+  return page;
+}
+
+/**
+ * Follow an emailed invite as sent, in a browser context of its own, and accept it on the consent
+ * card as `nickname`, as an invitee does. Resolves with the page once it has landed on the invite's
+ * scope at `scopeOrigin`.
+ */
+export async function acceptInviteInBrowser(browser: Browser, invite: string, nickname: string, scopeOrigin: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(invite, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('consent-checkbox').check();
+  await page.getByTestId('consent-nickname').fill(nickname);
+  await page.getByTestId('consent-accept').click();
+  await page.waitForURL((u) => u.origin === scopeOrigin, { timeout: 60_000 });
+  return page;
 }
 
 /** What {@link holdFrames} did, filled in as the page's frames arrive. */

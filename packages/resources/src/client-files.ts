@@ -8,9 +8,9 @@
  * spells, so only the page's own mesh node signs a ticket this page can use. That is why no
  * surface `client.at(...)` hands back carries `files`.
  */
-import { InvalidArgumentError, createNetworkError, createQuotaExceededError } from '@lumenize/mesh/client';
+import { InvalidArgumentError, createAbortError, createNetworkError, createQuotaExceededError } from '@lumenize/mesh/client';
 import type { _File } from './file-wire';
-import { MAX_FILE_BYTES, fileTicketAuthorization } from './file-wire';
+import { FILE_TICKET_TTL_SECONDS, MAX_FILE_BYTES, fileTicketAuthorization } from './file-wire';
 import type { FileReadRequest, FileStoreRequest, FileTicketAnswer, FileTicketsAnswer, FileTicketsRequest } from './resources';
 
 /** The longer side of a picture's display copy, in pixels. A picture no larger gets none. */
@@ -24,6 +24,26 @@ const COPIED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
  * is `application/octet-stream`, so a link to it saves it and never opens it as a page.
  */
 const PICTURE_TYPES = new Set([...COPIED_TYPES, 'image/gif', 'image/svg+xml']);
+
+/**
+ * How long after asking `url` treats a read ticket as good: its lifetime less half a minute, so a
+ * ticket is not spent on a `GET` that reaches the Worker after it lapsed.
+ */
+const READ_TICKET_GOOD_MS = (FILE_TICKET_TTL_SECONDS - 30) * 1000;
+
+/** What `url` takes beside the file. */
+export interface FileUrlOptions {
+  /** The original's address, where the value names a display copy too. */
+  original?: boolean;
+  /**
+   * The bytes are fetched only once this settles. The ticket is asked for at once, so the calls a
+   * list makes as it mounts share one request, and asked for again if it has lapsed by then. A
+   * component passes a promise its first sight of the viewport resolves.
+   */
+  fetchAfter?: Promise<unknown>;
+  /** Aborting it rejects the call with `AbortError`, and cancels a `GET` under way. */
+  signal?: AbortSignal;
+}
 
 /** What `ClientFiles` needs from the mesh node and the page. */
 export interface ClientFilesHost {
@@ -131,12 +151,21 @@ export class ClientFiles {
    * The `url` calls a task makes share one request for tickets. The caller releases the address
    * with `URL.revokeObjectURL` once nothing shows it.
    */
-  async url(resourceId: string, file: _File, options?: { original?: boolean }): Promise<string> {
+  async url(resourceId: string, file: _File, options?: FileUrlOptions): Promise<string> {
     if (typeof resourceId !== 'string' || resourceId === '') throw new InvalidArgumentError('files.url needs the id of the resource that holds the file');
     if (typeof file?.id !== 'string') throw new InvalidArgumentError('files.url takes the `_File` value the resource holds');
+    const signal = options?.signal;
     const shown = !options?.original && file.display ? file.display : file;
-    const ticket = ticketOf(await this.#readTicket({ resourceId, fileId: shown.id }));
-    const res = await this.#fetchFile('GET', shown.id, ticket);
+    const request = { resourceId, fileId: shown.id };
+    const ask = async () => ticketOf(await untilAborted(this.#readTicket(request), signal));
+    const askedAt = Date.now();
+    let ticket = await ask();
+    if (options?.fetchAfter) {
+      await untilAborted(options.fetchAfter, signal);
+      // A ticket lives five minutes, and a picture far down a list can wait longer than that.
+      if (Date.now() - askedAt > READ_TICKET_GOOD_MS) ticket = await ask();
+    }
+    const res = await this.#fetchFile('GET', shown.id, ticket, undefined, signal);
     if (!res.ok) throw await refusalOf(res, 'read');
     const bytes = await res.blob();
     const type = PICTURE_TYPES.has(shown.type) ? shown.type : 'application/octet-stream';
@@ -185,16 +214,34 @@ export class ClientFiles {
   }
 
   /** `GET` or `PUT` `/files/{id}` with `ticket`. A `fetch` that got no answer rejects as a `NetworkError` a page can retry. */
-  async #fetchFile(method: 'GET' | 'PUT', id: string, ticket: string, body?: Blob): Promise<Response> {
+  async #fetchFile(method: 'GET' | 'PUT', id: string, ticket: string, body?: Blob, signal?: AbortSignal): Promise<Response> {
     try {
       return await this.#host.fetch(`${this.#host.origin()}/files/${id}`, {
-        method, body, headers: { Authorization: fileTicketAuthorization(ticket) },
+        method, body, signal, headers: { Authorization: fileTicketAuthorization(ticket) },
       });
     } catch (error) {
-      if ((error as { name?: unknown } | null)?.name === 'AbortError') throw error;
+      // The Client's own `AbortError`, so an abort rejects alike whichever wait it ended.
+      if ((error as { name?: unknown } | null)?.name === 'AbortError') throw urlAborted();
       throw createNetworkError(`${method} /files/${id} got no response`, error);
     }
   }
+}
+
+const urlAborted = () => createAbortError('files.url was aborted');
+
+/** `promise`, or a rejection with `AbortError` once `signal` aborts, whichever comes first. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    // Nobody waits on `promise` now, and its own rejection must not go unhandled.
+    promise.catch(() => {});
+    return Promise.reject(urlAborted());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(urlAborted());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 /** The ticket in `answer`, or the mesh node's refusal thrown as it arrived. */

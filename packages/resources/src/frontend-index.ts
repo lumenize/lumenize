@@ -20,7 +20,7 @@ export * from './client-index';
 export { isPersonSub } from '@lumenize/mesh/client';
 
 // Vue-reactive factory + helpers (this entry pulls in `vue`).
-export { createNebulaClient } from './frontend/create-nebula-client';
+export { createNebulaClient, clientOf } from './frontend/create-nebula-client';
 export type { CreateNebulaClientConfig, FactoryResult, NebulaClientClass, RunAnswer } from './frontend/create-nebula-client';
 export type { Middleware, WriteContext, NebulaStore, StoreEntry, StoreResources, Stored } from './frontend/types';
 export { textMerge, makeLongformResolver } from './frontend/text-merge';

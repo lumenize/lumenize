@@ -96,3 +96,38 @@ describe('files.upload', () => {
     client[Symbol.dispose]();
   });
 });
+
+describe('files.url', () => {
+  // Why this lane: the limb needs a `fetchAfter` that never settles, held while the abort lands,
+  // and a count of the `GET`s the page sent. `file-image-shows` drives the component that passes
+  // both, and a real lapse of the ticket, on a running stack.
+  // Mutation: ignore `fetchAfter` → the GET is sent before the abort.
+  // Mutation: drop the abort race on the wait → the call never settles, and the test times out.
+  it('fetches nothing until fetchAfter settles, and an abort meanwhile rejects with AbortError', async () => {
+    let gets = 0;
+    const { client } = await setup((realFetch, input, init) => {
+      if (String(input).includes('/files/') && init?.method === 'GET') gets++;
+      return realFetch(input, init);
+    });
+    const file = await client.resources.files.upload(new Blob(['a picture, say'], { type: 'image/png' }), { nodeId: ROOT_NODE_ID });
+    const entry = crypto.randomUUID();
+    await client.resources.transaction({ [entry]: { op: 'create', typeName: 'Entry', nodeId: ROOT_NODE_ID, value: { text: 'a', photos: [file] } } });
+    let seen!: () => void;
+    const fetchAfter = new Promise<void>((resolve) => { seen = resolve; });
+    const held = new AbortController();
+    const waiting = client.resources.files.url(entry, file, { fetchAfter, signal: held.signal }).then(() => 'resolved', (e: Error) => e.name);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(gets, 'the GETs sent before fetchAfter settled').toBe(0);
+    held.abort();
+    expect(await waiting).toBe('AbortError');
+    // A second call on the same promise fetches once it settles. Its answer is not read: workerd may
+    // not make a `blob:` address, which only a page needs.
+    const shown = client.resources.files.url(entry, file, { fetchAfter }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(gets, 'the GETs sent before fetchAfter settled').toBe(0);
+    seen();
+    await shown;
+    expect(gets, 'the GETs sent once fetchAfter settled').toBe(1);
+    client[Symbol.dispose]();
+  });
+});

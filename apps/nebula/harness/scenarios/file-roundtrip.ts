@@ -41,7 +41,7 @@
  */
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
-import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { FileTicketsAnswer } from '@lumenize/resources';
 import { ROOT_NODE_ID, fileTicketAuthorization, type _File } from '@lumenize/resources/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -50,7 +50,7 @@ import type { BuildReport } from '../../src/build-report';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { scenarioApp, deleteAsOwner } from '../lib/kept-apps';
-import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
+import { acceptInviteInBrowser, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { servedOntologyVersion } from '../lib/own-app';
 import { waitForDebugLines } from '../lib/stdio';
 import { within } from '../lib/within';
@@ -139,10 +139,7 @@ export async function run(stack: DevStack): Promise<void> {
         window.__sha256 = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
           .map((b) => b.toString(16).padStart(2, '0')).join('');
       });
-      await page.goto(`${vite.scopeUrl(dev)}/`, { waitUntil: 'domcontentloaded' });
-      await within(page.waitForFunction(() => window.__lmz?.client?.connectionState === 'connected', undefined, { timeout: 60_000 }),
-        `the .dev page's client connecting at ${page.url()}`, 65_000);
-      return page;
+      return openConnected(page, `${vite.scopeUrl(dev)}/`);
     };
     const a1 = await openDev(await owner.page.context().newPage());
 
@@ -239,24 +236,12 @@ export async function run(stack: DevStack): Promise<void> {
 
     // B, invited by A to `lobby` only, accepts in a browser of their own.
     const bEmail = uniqueTestEmail();
-    const waiter = waitForEmail({ testToken, to: bEmail, timeout: 120_000 });
-    let invite: string;
-    try {
+    const invite = await invitedLink(testToken, bEmail, async () => {
       const ack = await within(a1.evaluate(async ({ email, lobby }) =>
         window.__lmz!.client.resources.invite([{ email, grants: [{ nodeId: lobby, permission: 'read' }] }]), { email: bEmail, lobby }), 'A inviting B');
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `the invite: ${JSON.stringify(ack)}`);
-      const href = /href="([^"]+)"/.exec((await waiter.emailPromise).html ?? '')?.[1];
-      assert.ok(href, 'the invite letter carried no link');
-      invite = href.replace(/&amp;/g, '&');
-    } finally {
-      waiter.cleanup();
-    }
-    const bPage = await (await browser.newContext()).newPage();
-    await bPage.goto(invite, { waitUntil: 'domcontentloaded' });
-    await bPage.getByTestId('consent-checkbox').check();
-    await bPage.getByTestId('consent-nickname').fill('Bea');
-    await bPage.getByTestId('consent-accept').click();
-    await bPage.waitForURL((u) => u.origin === vite.scopeUrl(dev), { timeout: 60_000 });
+    });
+    const bPage = await acceptInviteInBrowser(browser, invite, 'Bea', vite.scopeUrl(dev));
     await openDev(bPage);
     const bSub = await bPage.evaluate(() => window.__lmz!.client.claims.sub as string);
 
