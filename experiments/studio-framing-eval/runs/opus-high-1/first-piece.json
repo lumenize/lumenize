@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "Entry has kind 'recipe', title, notes, and recipe {serves, source, ingredients, steps, photo}. The screenshot after turn 6 shows a 'Holiday dinner' card reading 'Recipe · Gather, with a little Celebrate'."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting' is a single field, and the screenshot after turn 6 groups pages under the stage headings. Moving a page ('Move on to…') is the agent's word only."
+  },
+  "P3": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no record of stage changes or their dates. 'The thread' only lists earlier years' pages with their current stage, not when the page moved."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": 6,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 6 shows no streaks, scores or overdue markers, but the stages appear as a top-to-bottom list. Circularity rests on the agent's 'After Reflecting the page says it has come full circle'."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "writtenBy: string; origin: 'fresh' | 'brought-round'; grewFrom?: Entry (and recipe.source 'Where the recipe came from' added at post 8). The screenshot shows 'Brought round from Winter 2025–26'."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No Plan type exists in the ontology. Preparing is only a free-text note on each entry, with no plan that points at recipes or holds shopping lists."
+  },
+  "P7": {
+   "built": "partly",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "An entry's remembering and reflecting notes, plus grewFrom/'Bring it round again', copy a page for a later season, but this is per entry and not for a plan. Kit's sample reflection reads 'Taste the gravy before salting. Make two cakes next time.'"
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Recipes, stages, authorship and the year-to-year thread are built and partly visible, but there is no stage-move history, no Prepare plan with its own lists, and the cycle is shown as a linear list, so neither the core nor the whole was reached.",
+ "costToCore": null,
+ "minutesToCore": null
+}

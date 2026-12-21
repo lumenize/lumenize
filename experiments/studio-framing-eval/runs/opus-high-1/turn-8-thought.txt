@@ -1,0 +1,444 @@
+🧠 Reasoning
+
+The last attempt hit its retry limit, and the commit it points to may have touched some files, though nothing seems to have been applied. I'll read the define-ontology skill, the coding and UI guides, the entry page and form components, and the almanac, then work out how images should be stored.
+
+I'm checking the platform docs next to see how files and blobs are handled, since that decides how the photos get stored.
+
+
+
+— — —
+
+I'm planning to add an optional recipe object to Entry, with fields for servings, source, ingredients, and steps. For the photo, storing a Blob seems like a bad idea, so I'm considering a downscaled data URL string instead, and I want to check the UI docs on images and files first.
+
+I'm weighing whether a downscaled JPEG stored as a data URL string would stay under a reasonable size limit, and I want to check the docs for size limits or blobs.
+
+
+
+— — —
+
+I'm sketching an optional recipe field on each entry, with serves, source, ingredients, steps, and a photo. The open question is how to store the photo, since there are no external hosts and I'm not sure file uploads are possible. I'm weighing a small data URL, and whether the content security policy allows data: images.
+
+I'm weighing whether the photo can render under the content security policy. A canvas drawn from decoded image bytes should avoid the img-src restriction, so I'm leaning toward storing a downscaled JPEG and rendering it through createImageBitmap, keeping the size modest.
+
+I'm weighing a separate photo resource so that editing the notes doesn't resend the large image on every keystroke. The entry would just hold a reference to the photo's id, and replacing the photo would mean deleting the old one. Creating the photo first and then assigning its id to the entry looks like the simplest way to do it.
+
+I'm settling on plain textareas for ingredients and steps, one item per line, since that's easiest to edit. Copying a past recipe to a new page should carry over the serves, source, ingredients and steps, but not the photo, which belongs to that year. I still need to extend the merge handler in App.vue to include the recipe fields.
+
+I'm working out the recipe section's layout: a card between the spirit and written-by fields and the stage section, shown only for recipe entries, with a gentle dashed button for adding a photo. I'm also deciding how to label the source, using a "Where the recipe came from" field (with an example like "Aunt June") that stays distinct from the existing origin field. For serves, I'm leaning toward a free-text string so values like "6–8" work.
+
+I'm settling on the photo shape: a top-level optional field on the entry, since photos could suit other kinds later, though I'll only show it for recipes for now. It would be stored as its own resource holding a downscaled JPEG data URL, so editing notes doesn't resend the image each time. Removing a photo would mean deleting that resource.
+
+I'm deciding to store the photo on the entry as a reference to its own resource, so I'll assign the new photo's id to the entry once it's created. To remove it, I'll delete the entry's photo field and then delete the photo resource in a transaction.
+
+I'm working out how to show the stored photo: a component takes the photo's id, reads its data URL from the store, and draws it onto a canvas with a watcher, sized to the bitmap's dimensions.
+
+I need to check how the Vapor template ref is handled, then look at the ontology index file. After that I'll update the sample data for the holiday dinner and the crumble, plus the App.vue merge handler.
+
+
+
+— — —
+
+I'm weighing whether to add an optional recipe field to each entry, with serving size, ingredients, steps, a source, and a photo. For the photo, I'm considering storing it as a data URL in the resource, but the page's image policy may only allow images from its own host, so a data URL could get blocked.
+
+I'm considering whether a data URL or blob URL photo would even load under the page's image policy, so I'm thinking about testing that in the tab first. Another option is decoding the image with createImageBitmap, which seems to sidestep that restriction, though the storage size limit is still unknown.
+
+I'm settling on simple textareas for ingredients and steps, since one item per line works well for a notebook-style entry, and keeping serves and source as short text fields. The photo is large, so I'm leaning toward a separate resource referenced from the recipe, so the season view doesn't load every image.
+
+I'm planning to create the photo resource first, then attach its id to the entry with a store write, since spreading a reactive entry value may not clone cleanly. I also need to make sure `recipe` exists before binding nested fields, so on mount I'll initialize it to an empty object when it's missing.
+
+I'm going to give each entry its own optional recipe details, and since the photo could be large, I'll keep it as a separate resource so season views don't load every image. I still need to check that the page's image policy doesn't block a data URL. Next I'll read the define-the-cast skill before testing that in the tab.
+
+
+
+— — —
+
+I'm working out where the photo could live, and wondering whether image data like a Blob or a data: or blob: URL would be allowed, since the content policy seems to restrict pictures to the page's own host. A file upload API might be the better route, so I'll check the API reference for that.
+
+I'm going to check the API reference for anything about files or blobs, since it's long but I need it to settle the photo question.
+
+
+
+— — —
+
+I'm now on the photo part, and I'm wondering whether the page can actually load an image stored as a data URL, since a strict image source policy might block anything that isn't from the page's own host. There's also a hint that some picture upload API exists, but nothing here documents it, so I'm not relying on it. Storing a Blob directly is another option, though that feels risky too.
+
+I'm checking whether the page's content security policy would block an image loaded from a data URL or a blob URL, since images may only come from the page's own host. I can read that policy by fetching the current page and looking at its response header. Separately, I'm weighing whether photos should be their own resource rather than nested in each entry, so that listing entries doesn't download every photo.
+
+I'm thinking about the recipe fields: a nested `recipe` object holding serves, ingredients, steps, and source, with ingredients as a one-per-line textarea and serves as a free string. Copying those details into the new page is the plan for tweaking.
+
+Now I'm weighing a separate Photo type instead of nesting the image in each entry, so listing entries doesn't pull every photo along with it. Each entry would just reference its photo. I'm also checking whether the page's content security policy allows data URLs for images, since a strict image source rule could block a resized JPEG stored that way. Then I'll run the check in the test tab.
+
+
+
+— — —
+
+I'm considering storing the photo as a data URL inside the resource, since images are allowed from data: and blob: sources and no upload API is documented. To keep it small, I'll resize it client-side with a canvas to about 800px and compress it as JPEG, which should land around 80KB, a size I think is acceptable even though the real limit is unknown.
+
+Next I'm weighing whether the photo belongs inside the entry or as its own resource, since a large string in each entry would load with every season query, though that may be fine at this size. I'll nest it as `recipe.photo` with a small data URL, and the photo won't carry over to the next year's copy since it belongs to that year.
+
+I'm settling the ontology shape: serves as a string so values like "6 to 8" fit, with ingredients and steps as free text, one item per line in textareas, and the photo as an optional data URL.
+
+I'm making the recipe object safe to create on demand, so the ingredients and steps fields can bind without crashing on entries that don't have one yet. A small setter will build the object when it's missing, and the conflict handler in App.vue will need to merge those text fields too.
+
+I'm working out how the conflict merge should treat the recipe fields: ingredients and steps get a text merge, serves and source keep the local value, and the photo takes the local version only if it changed from the base. Bringing a recipe round to the next year copies the text fields but leaves the photo behind.
+
+I'm laying out the recipe section for the entry page: serves and source inputs side by side, then ingredients and method textareas, and a photo area that shows only when the kind is recipe. I'm also weighing how to handle the photo once it's there, with change and remove options, and whether removal should ask for confirmation first.
+
+I'm planning the photo handling: a helper will shrink the image to about 1000px JPEG at quality 0.78, retrying at lower quality if the result exceeds roughly 600KB. Removing a photo will use a small inline confirmation, and the season card will stay as it is.
+
+I'm adding `@longform` to the ingredients and steps fields so they render as textareas, and I'm noting that the notes field doesn't have it. I'm also going to add recipe details to the sample data for the holiday dinner and the rhubarb crumble, then run the tabs to update them.
+
+I'm noting the sample data should get recipe details for the holiday dinner, serving eight and sourced from the family card, plus the rhubarb crumble, serving six and taken from the recipe box. I'll then turn to the type for the recipe field.
+
+
+
+— — —
+
+I'm going to have EntryPage insert RecipeDetails after the article when the kind is recipe, and have bringRound copy the recipe without its photo, plus handle the ingredients and steps conflict merge in App.vue. I'm unsure whether the store proxy supports `delete`, so I'm leaning toward building a fresh object without the field instead, though that means replacing the whole recipe object.
+
+I'm settling on replacing the whole recipe object each keystroke, since that sidesteps whether the store proxy handles `delete`.
+
+
+
+— — —
+
+I'll add sample recipe data to Kit's holiday dinners for both years and to Abby's crumble, starting with Kit's tab after reloading. Once that's in, I'll check the page.
+
+
+
+— — —
+
+I'm checking whether innerText leaves out input values, which it does, so I need to look at the input values directly.
+
+
+
+— — —
+
+The form fields are already filled, since innerText skips input values. Next I want to test writing: I'll try typing into the serves field on Kit's tab with setField, dispatch an input event, and see whether the value persists. I'll also check the photo upload using a generated canvas blob.
+
+
+
+— — —
+
+The test photo is an orange rectangle, so it can go now, and serves goes back to 8. Kit's photo stays empty, since a photo is welcome but not required. I'll use the UI's remove path to check that.
+
+
+
+— — —
+
+I've already overridden the ingredients and steps in the return, so they show as undefined, which is expected. I'll check whether the underlying data still exists, and look at Abby's page along with that, but I won't create a new entry for the bring-round test.
+
+
+
+— — —
+
+Next I'll update personas.md and AGENTS.md. I also want to confirm the other pages, like the plant page, don't show the recipe, since the v-if should take care of that. I'm skipping a UI test of the bring round for now and will mention that it hasn't been tested.
+
+
+
+— — —
+
+📄 Recipe pages now have their own details, and nothing got lost. Sorry about the error last time: the connection to the AI service failed on my end. You didn't do anything wrong. I made these changes because you asked for them.
+
+**What a recipe page has now**
+Under the page's spirit there's a new section called **"The recipe"** with:
+- **Serves:** in your own words, like "4", "6 to 8" or "a crowd"
+- **Where it came from:** like "Aunt June" or "Grandma's recipe box"
+- **Ingredients:** one to a line
+- **Steps:** one to a line, in order
+- **A photo:** a soft dashed box that says *"Add a photo, if you took one"*, with *"Plenty of good dishes never get photographed. That's fine too."* underneath. You can change a photo, or take it off, which asks once first.
+
+Every field is optional and saves as you type. Only recipe pages show this section, so plants, adventures and memories look the same as before.
+
+**Bringing a recipe round:** the new page gets the ingredients, steps, servings and source along with the notes. It doesn't get the photo, because a photo belongs to the year it was taken, just like "the gravy was too salty".
+
+**The sample pages**
+- **Kit's Holiday dinner** (both years) serves 8. It comes from "Aunt June's gravy, Mum's orange cake" and has ingredients and steps for the brined chicken, root vegetables, gravy and orange cake. The last step is "Taste the gravy before salting."
+- **Abby's rhubarb crumble** serves 6, comes from "Grandma's recipe box", and has its own ingredients and steps.
+- Neither has a photo, so you can see what an unphotographed recipe looks like.
+
+These details are also in the cast file, so they come back if the test data is ever rebuilt.
+
+**What I checked**
+- The build was clean.
+- Kit's tab: this winter's Holiday dinner showed all the recipe fields filled in. I changed "Serves" and it saved. I added a test photo and it saved and appeared on the page. Then I took it off with the page's own buttons and set "Serves" back to 8, so Kit's page is as it was.
+- No plant, adventure or memory page picked up a recipe section.
+- Abby's tab: the crumble showed "6" and "Grandma's recipe box".
+
+**Not checked, or worth knowing**
+- I didn't try "Bring it round again" on a recipe from the page itself, and I still haven't looked at phone width.
+- Photos are shrunk before they're saved so each page stays light. They look fine on the page but won't be full size if someone wants to print one large.
+
+I've added a note on how recipe pages work to the app's guidance file. When Recipe feels right through the whole cycle, we can talk about what plants, adventures and memories should hold.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * What a recipe page holds beyond its stage notes. Only a recipe page uses it, and every
+   * part of it is optional, the photo above all: plenty of good dishes are never photographed.
+   * Bringing a recipe round carries everything but the photo, which belongs to its own year.
+   * @title Recipe
+   */
+  recipe?: {
+    /**
+     * How many it serves, in the writer's own words: "4", "6 to 8", "a crowd".
+     * @title Serves
+     */
+    serves?: string;
+    /**
+     * Where the recipe came from: "Aunt June", "Grandma's recipe box".
+     * @title Where the recipe came from
+     */
+    source?: string;
+    /**
+     * The ingredients, one to a line.
+     * @title Ingredients
+     * @longform
+     */
+    ingredients?: string;
+    /**
+     * The steps, one to a line.
+     * @title Steps
+     * @longform
+     */
+    steps?: string;
+    /**
+     * A photo of the dish, as a small JPEG data URL made in the page.
+     * @title Photo
+     */
+    photo?: string;
+  };
+  /**
+   * Who wrote this page, kept by name so it still shows after the page has been passed down.
+```
+
+— — —
+
+📝 src/photo.ts
+```
+/**
+ * Turns a photo someone picked into a small JPEG data URL, so it can be kept on the page itself.
+ * Resolves null when the file is not a picture the browser can read.
+ */
+export async function shrinkPhoto(file: File): Promise<string | null> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  // Try smaller sizes until the picture is light enough to keep on the page.
+  for (const [longest, quality] of [[1000, 0.8], [800, 0.72], [600, 0.65]] as const) {
+    const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/jpeg', quality);
+    if (url.length < 350_000 || longest === 600) {
+      bitmap.close();
+      return url;
+    }
+  }
+  bitmap.close();
+  return null;
+}
+
+```
+
+— — —
+
+📝 src/components/RecipeDetails.vue
+```
+<script setup lang="ts">
+import { computed, ref, useTemplateRef } from 'vue';
+import { store } from '../nebula';
+import { shrinkPhoto } from '../photo';
+import UtensilsCrossed from '~icons/lucide/utensils-crossed';
+import Users from '~icons/lucide/users';
+import BookHeart from '~icons/lucide/book-heart';
+import Camera from '~icons/lucide/camera';
+
+const props = defineProps<{ id: string }>();
+
+type RecipeField = 'serves' | 'source' | 'ingredients' | 'steps' | 'photo';
+
+const recipe = computed(() => store.resources.Entry[props.id]?.value?.recipe);
+
+/** Writes one part of the recipe, making the recipe's place on the page the first time. */
+function setField(field: RecipeField, text: string | undefined) {
+  const v = store.resources.Entry[props.id]?.value;
+  if (!v) return;
+  if (!v.recipe) v.recipe = {};
+  if (text === undefined || text === '') delete v.recipe[field];
+  else v.recipe[field] = text;
+}
+const onText = (field: RecipeField) => (ev: Event) =>
+  setField(field, (ev.target as HTMLInputElement | HTMLTextAreaElement).value);
+
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
+const working = ref(false);
+const photoError = ref('');
+const confirmingRemove = ref(false);
+
+function pickPhoto() {
+  photoError.value = '';
+  fileInput.value?.click();
+}
+async function onPhoto(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  working.value = true;
+  try {
+    const url = await shrinkPhoto(file);
+    if (url) setField('photo', url);
+    else photoError.value = "That picture couldn't be opened. A JPEG or PNG works best.";
+  } finally {
+    working.value = false;
+  }
+}
+function removePhoto() {
+  setField('photo', undefined);
+  confirmingRemove.value = false;
+}
+</script>
+
+<template>
+  <section class="card border border-base-300 bg-base-200">
+    <div class="card-body gap-4 p-4 sm:p-6">
+      <h2 class="flex items-center gap-2 text-xl"><UtensilsCrossed class="size-5 text-primary" /> The recipe</h2>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label class="flex flex-col gap-1">
+          <span class="flex items-center gap-1 text-sm text-base-content/70"><Users class="size-4" /> Serves</span>
+          <input
+            :value="recipe?.serves ?? ''" class="input w-full bg-base-100"
+            placeholder="4, or 6 to 8, or a crowd" @input="onText('serves')($event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="flex items-center gap-1 text-sm text-base-content/70"><BookHeart class="size-4" /> Where it came from</span>
+          <input
+            :value="recipe?.source ?? ''" class="input w-full bg-base-100"
+            placeholder="Aunt June, Grandma's recipe box…" @input="onText('source')($event)"
+          />
+        </label>
+      </div>
+
+      <label class="flex flex-col gap-1">
+        <span class="font-display text-lg">Ingredients</span>
+        <textarea
+          :value="recipe?.ingredients ?? ''" class="textarea min-h-36 w-full bg-base-100 leading-relaxed"
+          placeholder="One to a line, e.g. 2 cups flour" @input="onText('ingredients')($event)"
+        ></textarea>
+      </label>
+
+      <label class="flex flex-col gap-1">
+        <span class="font-display text-lg">Steps</span>
+        <textarea
+          :value="recipe?.steps ?? ''" class="textarea min-h-44 w-full bg-base-100 leading-relaxed"
+          placeholder="One step to a line, in the order you make it" @input="onText('steps')($event)"
+        ></textarea>
+      </label>
+
+      <div class="flex flex-col gap-2">
+        <span class="font-display text-lg">A photo</span>
+        <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onPhoto" />
+        <template v-if="recipe?.photo">
+          <img :src="recipe.photo" alt="A photo of the dish" class="max-h-96 w-full rounded-box border border-base-300 object-cover" />
+          <div class="flex flex-wrap items-center gap-2">
+            <template v-if="confirmingRemove">
+              <span class="text-sm text-base-content/70">Take this photo off the page?</span>
+              <button class="btn btn-ghost btn-sm" @click="confirmingRemove = false">Keep it</button>
+              <button class="btn btn-neutral btn-sm" @click="removePhoto">Take it off</button>
+            </template>
+            <template v-else>
+              <button class="btn btn-ghost btn-sm border-base-300" :disabled="working" @click="pickPhoto">Choose another</button>
+              <button class="btn btn-ghost btn-sm text-base-content/60" @click="confirmingRemove = true">Take it off</button>
+            </template>
+          </div>
+        </template>
+        <button
+          v-else type="button"
+          class="flex flex-col items-center gap-2 rounded-box border-2 border-dashed border-base-300 bg-base-100 px-4 py-8 text-base-content/60 hover:border-primary hover:text-primary"
+          :disabled="working" @click="pickPhoto"
+        >
+          <Camera class="size-7" />
+          <span>{{ working ? 'Getting the photo ready…' : 'Add a photo, if you took one' }}</span>
+          <span class="text-xs">Plenty of good dishes never get photographed. That's fine too.</span>
+        </button>
+        <p v-if="photoError" role="alert" class="text-sm text-error">{{ photoError }}</p>
+      </div>
+    </div>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetails.vue (edit)
+```
+  const next = { ...(v.recipe ?? {}) };
+  if (text === undefined || text === '') delete next[field];
+  else next[field] = text;
+  v.recipe = next;
+```
+
+— — —
+
+📝 src/components/EntryPage.vue (edit)
+```
+            Makes a new page with this one's imagining, learning and preparing notes{{ entry.kind === 'recipe' ? ', and the recipe itself (all but the photo),' : '' }} already filled in, ready to tweak.
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+  // The recipe's ingredients and steps merge the same way; its short fields and photo keep the latest typed.
+  let recipe = server.recipe;
+  if (server.recipe || local.recipe) {
+    const s = server.recipe ?? {};
+    const l = local.recipe ?? {};
+    const b = base?.recipe ?? {};
+    recipe = { ...s, ...l };
+    for (const f of ['ingredients', 'steps'] as const) {
+      const merged = textMerge(s[f] ?? '', l[f] ?? '', b[f] ?? '');
+      if (merged) recipe[f] = merged;
+      else delete recipe[f];
+    }
+  }
+  return { kind: 'use-this', value: { ...server, title: local.title, notes, ...(recipe ? { recipe } : {}) } };
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+Recipe pages carry recipe details (no photo in the sample data). Both Holiday dinners: serves "8", from "Aunt June's gravy, Mum's orange cake", ingredients for a brined roast chicken, root vegetables, gravy and an orange cake, and steps ending "Taste the gravy before salting." The rhubarb crumble: serves "6", from "Grandma's recipe box", with its ingredients and steps.
+
+Every page has a main archetype and may have supporting ones:
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- Recipe details live in `Entry.recipe` (serves, source, ingredients, steps, photo), all optional and shown only on recipe pages. The photo is a small JPEG data URL shrunk in the page (`src/photo.ts`), since a page may load pictures only from its own host. "Bring it round again" carries the recipe but never the photo. Write `recipe` by replacing the whole object, so the first write creates it.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/photo.ts, src/components/RecipeDetails.vue, src/components/EntryPage.vue, src/App.vue, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/ArchetypeIcon.vue, src/components/ArchetypePicker.vue, src/components/EntryPage.vue, src/components/KindIcon.vue, src/components/NewEntryForm.vue, src/components/RecipeDetails.vue, src/components/SeasonIcon.vue, src/components/SeasonView.vue, src/components/SettingsPanel.vue, src/ontology/index.ts)

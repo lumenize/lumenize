@@ -1,0 +1,88 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryPage.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryPage.vue\",\"bytes\":13572,\"oid\":\"b96ac9d55f5afff9ed2e8e8b45091cfa22dffb01\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":5991,\"oid\":\"26e595510c27c70a9eb285ca5c57e6e1f3e6f4d9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":2116,\"oid\":\"3b52343805dae4b940987e5658ed0910a13a1296\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":515,\"oid\":\"570b92c5609036ee7f91531181c5d571b7d3db4a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":132740,\"oid\":\"2bfd443ff405a86f007e50623c163560b1082fd2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const tiny = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';\nconst tryLoad = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res('ok'); i.onerror = () => res('error'); i.src = src; setTimeout(() => res('timeout'), 3000); });\nconst dataRes = await tryLoad(tiny);\nconst blob = await (await fetch(tiny)).blob();\nconst blobRes = await tryLoad(URL.createObjectURL(blob));\nreturn { dataRes, blobRes, logTail: log.slice(-3).map(l => l.message) };"
+  },
+  "result": "{\"ok\":false,\"error\":\"TypeError: Failed to fetch\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const tiny = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';\nconst tryLoad = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res('ok'); i.onerror = () => res('error'); i.src = src; setTimeout(() => res('timeout'), 3000); });\nconst dataRes = await tryLoad(tiny);\nconst c = document.createElement('canvas'); c.width = 2; c.height = 2;\nconst blob = await new Promise(r => c.toBlob(r, 'image/jpeg'));\nconst blobRes = await tryLoad(URL.createObjectURL(blob));\nconst csp = log.filter(l => /Content-Security/.test(l.message)).slice(-3).map(l => ({ m: l.message, d: l.data }));\nreturn { dataRes, blobRes, csp };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"dataRes\":\"ok\",\"blobRes\":\"ok\",\"csp\":[{\"m\":\"blocked by the Content-Security-Policy\",\"d\":{\"directive\":\"connect-src\",\"blocked\":\"data\",\"line\":6}}]}}"
+ }
+]

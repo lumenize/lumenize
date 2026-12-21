@@ -1,0 +1,104 @@
+🧠 Reasoning
+
+I'm reading the define-ontology and define-the-cast skill files, plus the vision, personas, and permissions docs and the ontology index, so I can answer how we should start. One batch of reads should cover it.
+
+
+
+— — —
+
+I'm weighing whether to ask a couple of clarifying questions first or to propose a shape and build a first version right away, since the user is not a programmer and seems to lean on me for direction. The prompt includes hints about four kinds of content and five stages, which I need to account for in how I structure the start.
+
+I'm still deciding whether this is for one person or shared with family, and whether the four kinds are one entry type with a kind field or separate types. Rather than stall on questions, I'm leaning toward building a first version with sensible defaults, since the user would have something concrete to react to. The app would have one persona plus an admin, so I'm picking a name for the keeper role.
+
+I'm setting up the permissions next: each person gets their own almanac node under an app-level `almanacs` node, with Kit invited as admin on her own and Abby as workspace admin. Then I'm weighing whether to build the first version now or ask first, and I've decided to build it, since something concrete gives a non-programmer something to react to. I'm sketching the Entry type with a kind field, a stage field, an optional season and year, and a set of per-stage notes. Before going further I want to check the ontology, resources, UI, and access-control docs to confirm a union literal type is allowed.
+
+I'm going to read the ontology, resources, UI, and access-control docs to check whether a union literal type is allowed for the kind and stage fields, and whether nested notes per stage are workable. I'm also wondering whether to replace the starter Item type outright, since there's no data yet to lose. Seasons are the trickier part: once an entry reaches reflecting, it might need to cycle back to imagining for the next season, but overwriting the notes would lose the earlier pass, so I'll keep the model simple for now and flag it.
+
+
+
+— — —
+
+I'm weighing whether to ask a couple of questions before proposing a shape, since the prompt hints at a lot already. One thought pulls toward building without asking, because an app aimed at a single kind of user has a clear persona. It looks like a personal seasonal almanac, but whether it's meant for sharing is still unclear.
+
+I'm settling on a reply that proposes a shape in plain words and asks a couple of questions, rather than building yet. The open points are whether the four kinds share one structure, whether entries repeat each season, and whether this is just for one person or shared with family.
+
+I'm going to write the shape out in plain words, sketching one kind of entry that carries its kind, title, stage, season and year, with notes on each stage, then decide whether the seasons repeat.
+
+I'm sketching out the rounds idea: each entry cycles through the stages once per season, and next year starts a new round while keeping the earlier reflections. I'll ask whether each thing should carry its past years forward like rings, or start a fresh page each season. I also want to know whether this is just for one person or shared with a partner or family who could read or add to it. Whether the four kinds need their own fields can wait; a shared set of fields is a reasonable starting point.
+
+
+
+— — —
+
+I'm weighing whether to ask the one or two questions the prompt's hints leave open before proposing anything. The user's question is conversational, so I'm leaning toward sketching the shape in prose and asking a couple of things. One open point is whether this is purely personal or shared, since "personal" points to a single user; I'd like to know if anyone else, like a partner sharing a garden, would see it.
+
+I'm settling on a single entry type with a kind field, a stage and a season, and I'm weighing whether each season should reuse the same entry or start a new one. I'd also like to know whether the garden is just for one person or shared with someone else, and whether notes should be kept per stage or as one running note.
+
+
+
+— — —
+
+📄 I've written down what Gigi Kaizen is for in the app's vision file, including how you want it to feel. I also added a standing rule to the app's guidance file so I follow it on every future change: **nothing in the app should nag or make anyone feel behind.** That means no overdue markers, streaks, countdowns or warning colours.
+
+I haven't built any screens yet. Here's how I suggest we start, with three quick questions at the end.
+
+**What the almanac keeps**
+
+Recipes, plants, adventures and memories all move through the same five stages, so I'd treat each one as a single kind of thing, an **entry**. Each entry would have:
+- **A kind:** recipe, plant, adventure or memory
+- **A title**
+- **Where it is in the cycle:** imagining, learning, preparing, remembering or reflecting
+- **A season:** spring, summer, autumn or winter (and the year)
+- **A page of notes for each stage**, so what you jot while imagining is still there when you come to reflect
+
+Later we can give each kind its own details, such as ingredients for a recipe or where something is planted. They'd all still share the same cycle.
+
+**How it looks**
+
+I'll start with a warm paper-and-ink look: a cream background, soft earthy colours and a gentle serif font for headings. The main screen would open on the current season, with entries grouped by stage. Moving an entry to the next stage would be a quiet tap, never a checkbox you have to keep up with.
+
+**Three questions before I build**
+
+1. **Is it just for one person, or shared?** For example, could a partner or family member see the garden or add to the recipes? Or is it a private notebook?
+2. **What happens after "reflecting"?** Does the same entry come round again next season, so your autumn soup collects notes from every year? Or does each season start fresh with new entries?
+3. **Does the list of five stages, four kinds and four seasons feel right,** or would you add or rename anything?
+
+Answer however you like, even with just "private, comes round again, looks good", and I'll build the first version.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+Gigi Kaizen is a personal seasonal almanac. A person keeps their recipes, plants, adventures and memories in it, and gently moves each one through a cycle: imagining it, learning about it, preparing for it, remembering it, and reflecting on it, season after season.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+- Warm and unhurried: a well-loved notebook on the kitchen table, not a productivity tool.
+- Nothing nags or makes the person feel behind: no overdue markers, streaks, red counts, countdowns or "you haven't…" prompts.
+- The seasons set the pace, not deadlines.
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Tone first: warm, unhurried, notebook-like. Never nag or make the person feel behind — no overdue states, streaks, warning colours for "late" items, countdowns or guilt prompts (asked for by the user-developer, first turn).
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

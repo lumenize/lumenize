@@ -1,0 +1,83 @@
+🧠 Reasoning
+
+I'm opening the skill docs, the ontology and vision files, the personas and permissions, the ontology index, and the style and HTML files, all in one batch.
+
+
+
+— — —
+
+I'm weighing whether to build now, since my earlier message promised a first version. But the shape of the ontology depends on how they answer question 2, which they haven't yet. The
+
+I'm weighing whether to propose a design and build it straight away, or check the design with the user first. The define-ontology approach suggests asking the remaining questions and then proposing, and the user has asked for a suggestion directly, so I could offer one and build it with a correction easily made. They're not a programmer and said it's a lot at once, though, so a concrete thing to look at may help more than more questions.
+
+I'm deciding whether to build now or check the design first. The ontology's shape hinges on the answer to question 2, and the user wants a suggestion but has said it's a lot at once, so I'll answer in prose and wait for their go-ahead before writing anything.
+
+I'm settling on a design: an entry is the lasting thing, holding its kind, title, author, and where it came from, and each year it comes round gets its own page, copied from last year's so I can tweak it while the old one stays as a record.
+
+I'm working out how ownership should carry over, so that when a recipe passes from Grandma to a grandchild, the copy still credits her as the original author while the grandchild's tweaks stay separate. I'll keep the author and the source almanac on each entry, along with the id of the entry it was copied from. Each person also gets a private space that nobody else can see into.
+
+I'm also making sure the sample almanac-keeper I'll set up is something they can see as a user would, and keeping that light. I'll ask whether the design feels right and offer to build the first version once they say yes, with the third question saved for later.
+
+
+
+— — —
+
+I'm weighing whether to answer with a suggestion and ask for a go-ahead before building, since they asked what I'd suggest rather than asking me to build. Their note about coming back to the third question after this round suggests I shouldn't jump ahead.
+
+I'm settling on a hybrid: each season becomes a fresh entry that links back to the one it grew from, with a "bring it round again" action that copies the plan notes over. Last year's entry stays as a memory, and the chain of entries shows how things carried forward. I'm also keeping track of where each entry came from, so that provenance survives even if the original is gone. Privacy comes from each person having their own entry, and I'll keep the explanation plain.
+
+
+
+— — —
+
+📄 Thank you. I've added both answers to the vision file: almanacs are private for now, and the cycle is circular. I also added a standing rule that **every entry remembers who wrote it and where it came from**, starting with the first version, so passing an almanac down later is easy to add. I haven't built anything yet because your second question deserves a proper answer first.
+
+**My suggestion: a fresh copy each time, linked to the one before**
+
+Each season gets its own page. When the holiday dinner comes round again, you'd tap **"Bring it round again"** on last year's page. That makes a new page for this season with last year's plan already filled in, ready to tweak. Last year's page stays exactly as you left it.
+
+Why I think this fits better than reusing the same entry:
+- **What you remember stays put.** Notes like "the gravy was too salty" belong to that year. If you kept editing one page, they'd slowly get written over.
+- **Each year links to the one before.** Every page remembers which one it grew from. So the holiday dinner becomes a thread you can walk back through: this year, last year, the year before.
+- **It's the same idea as passing things down.** A page brought round from your own last year and a recipe received from Grandma both say "this came from there". So each entry would record:
+  - **Who wrote it**, kept by name, so it still shows after the page has been passed down
+  - **Where it came from:** started fresh, brought round from an earlier page, or (someday) received from someone
+
+Nothing would ever prompt you to bring something round. The button just waits there for when you're ready.
+
+**Who's in the preview**
+
+Because each almanac is private, the preview will have two test people:
+- **Kit Keeper**, someone keeping their own almanac
+- **Abby Admin**, who stands in for you as the app's owner
+
+Each person's entries live in a private space only they can open. When passing things down arrives, we'd give one person's space a way to send pages into another's.
+
+If this sounds right, just say "yes, build it". I'll make the first version with the paper-and-ink look, including the "Bring it round again" thread. After that we can come back to the stages, kinds and seasons, as you asked.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- The seasons set the pace, not deadlines.
+- The cycle is circular, not a list of steps to finish. Things come back around: last year's holiday dinner plan is there to copy and tweak this year.
+
+## Privacy and passing things down
+
+- For now each almanac is private: every person has their own, and nobody shares.
+- Someday an almanac should be able to be passed down, for example Grandma's recipes going into each grandchild's own almanac. So from the start, every entry remembers who wrote it and where it came from.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Every entry records who wrote it and where it came from, from the very first version, so almanacs can later be passed down (e.g. Grandma's recipes to each grandchild). Almanacs are private per person for now (user-developer, second turn).
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

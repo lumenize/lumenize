@@ -1,0 +1,40 @@
+🧠 Reasoning
+
+I'm working out what the recipe entry needs: ingredients, steps, servings, where the recipe came from, and an optional photo. For the photo, I'm checking whether the system has file or blob storage, since so far I only know of resources. I'll read the ontology skill, the resources and UI docs, and the entry page and form code to see how images are handled.
+
+Next I'm reading the docs and code all at once.
+
+
+
+— — —
+
+I'm wondering how to store a photo, since resources take structured-clone values and a Blob probably won't work. I'll check the docs on files and images, starting with coding-your-ui.md and ontology.md for photo, blob or image guidance, and maybe the API reference too.
+
+
+
+— — —
+
+I'm working out how to store the photo, since resources can hold structured clone values and a Blob might not survive reliably. A downscaled data URL string is an option, but the page's CSP only lets pictures load from its own host, so data: URLs may be refused. I'm also weighing canvas rendering or a blob: URL, which could be blocked too, so I'll check the api-reference for a file-handling route.
+
+I'm going to look for a blob or file storage option in the api-reference, since the rest of the options might be blocked. I'll scan it for "Blob", "image", and "file", and check vapor.md as well.
+
+
+
+— — —
+
+I'm wondering whether the page can load a picture stored as a Blob, since it can only load pictures from its own host. A data URL looks likely to be refused, and I'm not sure Blob survives structured clone.
+
+I'm going to test whether the page will render a data: image or a blob: image, since the content security policy may refuse both, using a quick check in the tab.
+
+
+
+— — —
+
+The data URL fetch is being blocked by the CSP's connect-src directive, so I'm checking whether img-src permits data: URLs.
+
+
+
+— — —
+
+🔧 the model call failed: Messages API 401: {"result":null,"success":false,"errors":[{"code":10000,"message":"Authentication error"}],"messages":[]}
+Files: (none) — no build this turn

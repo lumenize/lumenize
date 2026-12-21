@@ -1,0 +1,402 @@
+🧠 Reasoning
+
+I'm looking at whether this is the user's own "me" tab or Abby's persona tab. The user is the workspace admin with no almanac of their own, so the welcome card and "Other almanacs…" menu make sense as expected platform behavior, even if the experience is confusing.
+
+I'm going to check this in the tab next, starting by reading the docs and source files that define how almanacs and personas work. I'm also weighing whether a per-person setting like hemisphere belongs in localStorage or should be stored as a resource so it follows the person across devices.
+
+
+
+— — —
+
+I'm checking the "me" tab, which is the user's own view rather than Abby's. As a workspace admin they get admin permission everywhere but have no almanac of their own, so the page shows a welcome card with an "Other almanacs…" menu. That looks like the expected behavior for this view, and I want to verify it by running a check.
+
+I'm weighing where a per-person hemisphere setting should live, leaning toward a small settings resource attached to each person's almanac rather than device-local storage, since the choice belongs to the person and should follow them across devices.
+
+I'm working out how the southern hemisphere would change the season ordering. Summer would span two calendar years, and the order within a year would shift to autumn, winter, spring, summer, so I'm weighing how to handle stored entries that were created under the northern meaning.
+
+I'm settling on a unified rule for the season year: each season is named by the year it begins in, which works for both hemispheres. That means the ordering and the spanning titles change by hemisphere, with southern summer getting a "2026–27"-style label instead of northern winter. I'll also update the ontology comment for the year field and start drafting a new settings type for the per-person hemisphere choice.
+
+I'm settling on where the hemisphere choice lives: a small settings record under each almanac, defaulting to northern when nothing is stored, with a simple inline control in the season view to switch it.
+
+I'm looking at how the hemisphere setting gets read in App.vue: querying the AlmanacSettings record for the selected almanac, falling back to northern when nothing is stored. When several records exist I'd pick one deterministically, and if one exists I'd update it rather than create another. I'm also planning to pass the resulting hemisphere down to SeasonView.
+
+I'm going through the components that need the hemisphere passed in, like EntryPage and NewEntryForm, since the season ordering in their selects should follow the chosen hemisphere. I'm noting that the existing sample data was built under northern assumptions, so it stays valid without any migration. I'm also checking the welcome card on the "me" view, wondering whether it should offer to start the owner's almanac when other almanacs already exist.
+
+I'm thinking the welcome card on the "me" view could list the almanacs this person can open, since they manage the app and can reach everyone's almanac from the menu anyway. I'll also run a check on both the "me" and Abby's tabs before deciding.
+
+
+
+— — —
+
+I'm noticing the "me" view is showing the owner their own empty almanac, which is expected, but I could make it friendlier by listing Kit's and Abby's almanacs as open buttons on the welcome card. Next I need to decide where the hemisphere preference should be stored, since it belongs to each person rather than the whole almanac.
+
+I'm weighing whether the hemisphere preference should live on a settings resource under each almanac, since it belongs to the keeper rather than the almanac node itself. Using the keeper's setting for that almanac would make sense, but I still need to work out how to find the settings resource reliably, since the client generates its id.
+
+I'm settling the seasonal naming for the southern hemisphere, where the cross-year season is summer rather than winter, and I'll need the hemisphere passed into the title function. I also want to make sure the ordering key still sorts correctly across years for southern seasons.
+
+I'm working out the southern-hemisphere season order: autumn, winter, spring, summer, so that the ordering key keeps each year's seasons in sequence. The summer that spans December into February would be named by its December year, and the existing winter entries would need retitling if Kit switches hemispheres.
+
+I'm weighing where the settings control should go, since the hemisphere choice is per person. A gear in the header that opens a small panel with the two options and their month ranges seems cleaner than an inline toggle at the bottom of the season view.
+
+I'm going to have the almanac's owner control the hemisphere setting, and admins can change it too, so the settings panel follows the permission check for the selected almanac. If a settings resource already exists I'll bind it directly, otherwise I'll create one in a transaction. Hemisphere then needs to reach the season view and the entry page, so I'll compute it once in the app shell and pass it down as a prop, with a small composable to fetch it.
+
+I'm setting the default hemisphere to northern when no setting exists, and I'm considering whether to infer it from the user's timezone, though I'll keep it explicit for now. The season selects in the forms should follow the hemisphere's order too, and SeasonView's current season needs to become computed so it updates with the hemisphere. I still need to confirm how the store's query result exposes the settings resource before relying on it.
+
+Now I'm adding a Modal import and a small header control for the hemisphere setting, then I'll write the AlmanacSettings resource into the ontology types.
+
+Next I'm adding the hemisphere-aware helpers to almanac.ts, with each function taking the hemisphere as a required argument so any call site I miss will fail the type check.
+
+Now I'm adjusting the season helpers so the southern year runs autumn, winter, spring, summer, and I'm mapping the months to quarters that line up with each hemisphere's order. The cross-year season is winter in the north and summer in the south, so that's the one that takes the December year.
+
+Adding the settings-store lookup and a computed hemisphere value, and passing it into the settings panel so the setting can be read and changed per almanac.
+
+Next I'm moving the hemisphere into the template calls: the season view and entry page will take it as a prop, so each title and key gets computed from the setting rather than hardcoded northern.
+
+Still wiring hemisphere through SeasonView: I'll make the current season computed from the hemisphere and pass it into every title, key, and step call, with a local wrapper so the template stays readable.
+
+I'm adding a header button to open the hemisphere settings, and I'll have the season view note which hemisphere's seasons are in use.
+
+I'm finishing the hemisphere-aware season view and entry page, swapping the season lists for the hemisphere's order, and then making the edits to App.
+
+
+
+— — —
+
+I'm working out that the developer's "me" tab is just their own page: they run the workspace but have no almanac of their own, so they only see the welcome card and "Other almanacs…". Abby's tab is fine, so the issue is which tab they're actually looking at. I'm considering showing a clearer welcome card for admins without an almanac, pointing them to the other almanacs they can open.
+
+I'm weighing whether to put the hemisphere setting on the almanac itself, since it's per-person and should follow them across devices rather than live in localStorage. I'm considering an almanac-level settings resource keyed by the almanac's node ID, though I'm not yet sure how reading a resource that doesn't exist yet behaves.
+
+I'm working out how the hemisphere setting should be stored: it's per almanac and should follow the person across devices, so I'm thinking of an almanac-level settings resource. I can read it by the almanac's node ID and treat a missing entry as the northern default, writing it on the first change. I'm also settling the season boundaries for southern hemisphere dates, where summer spans December through February across two calendar years.
+
+Southern seasons run the other way round, so I need a per-hemisphere order to compute season keys: northern spring, summer, autumn, winter, and southern autumn, winter, spring, summer. The season that spans December, northern winter or southern summer, is the one titled with the December year, which also means `seasonTitle` has to take the hemisphere as an argument.
+
+Still writing the almanac helpers...
+
+I'm weighing a settings panel opened from a header gear, reached by a `?settings=1` URL, and showing it only to people who can write this almanac. I'm also checking whether an admin should be able to change someone else's almanac setting, since that would alter how Kit's seasons are read.
+
+I'm weighing how to read the hemisphere setting for an almanac that has none yet, and whether a missing settings entry comes back as null so I can fall back to the northern default. If it does, I'd create the resource on the first change, and I'm defining an `AlmanacSettings` type with a single hemisphere field, keyed by the almanac's node ID.
+
+I'm settling on an almanac-level hemisphere setting, then turning to the callers that need it: the season view should compute "now" from the hemisphere, and the entry page and the new-entry form should use the hemisphere-aware season list. I'll also add a small settings panel in a modal for the hemisphere choice.
+
+I'm passing the hemisphere down from App into the season view and entry page, with the new-entry form picking it up from there. The welcome card will list the other almanacs as buttons, and the header gets a settings control alongside the home button.
+
+I'm settling the southern-hemisphere season logic: autumn, winter, spring, then summer, with the summer that spans December named by its December year. I'm also planning `currentSeason` and `seasonTitle` so they take the hemisphere into account.
+
+I'm checking how the hemisphere setting gets read: it's looked up from the almanac's settings resource by node ID, defaulting to northern when there's no value. I'm also laying out the per-hemisphere season month labels, and that the entry page's season selects and the threading of the hemisphere through it will follow the same season order.
+
+I'm writing the ontology entry, the season helpers in almanac.ts, a settings panel, and then the App, SeasonView, EntryPage and NewEntryForm changes. The hemisphere lives on the almanac, so nothing needs to be added to the hooks or nodes.
+
+
+
+— — —
+
+I'm working out the "me" view: this person is a workspace owner with no almanac of their own, so the welcome card takes over. My plan is to show a "Start my almanac" option alongside a clickable list of the almanacs they can open, so it's clear what they can do, and they may want to look at Abby's tab too.
+
+Now I'm moving on to the hemisphere changes in SeasonView, EntryPage, NewEntryForm, and App.vue, and I'll also adjust the season ordering and the doc comment in types.d.ts. The settings panel only opens via its URL, so I'll navigate to it with the seasons setting.
+
+Next I'm switching the "Start my almanac" option on and the season-ordering logic over to whichever hemisphere is set, and I'll put a small "Northern hemisphere · change" link under the season title so the setting is easy to reach. To check the settings panel, I'll first close it again by clearing its URL parameter.
+
+
+
+— — —
+
+I'm moving EntryPage over to the new helpers: swapping the SEASONS import for hemisphereOf and seasonOrder, and adding a hemi computed from the almanac id. I'm also starting a seasons computed and a title helper that use them.
+
+I'm going to rename the imported seasonTitle and seasonKey so local wrappers can pass in the hemisphere, and turn SEASONS into a local computed so the template can still loop over it.
+
+
+
+— — —
+
+The entry page's leftover `void SEASON_LABEL;` is harmless, and the `SEASONS` loop in the template works since computed values unwrap there. The default year for a new round looks right too. Next is the "me" view: as a workspace admin without an almanac of my own, the welcome card offers "Start my almanac" alongside "Other almanacs…", which is intentional but easy to misread.
+
+I'm planning a friendlier welcome card for the case where I have no almanac of my own but others are visible: a short note saying so, with buttons to open Kit's or Abby's and to start my own. I'll also add a line explaining the persona tabs and pull in the readable almanacs.
+
+
+
+— — —
+
+The template's v-for over SEASONS is fine since the computed ref unwraps automatically there, and the type check came back clean. Next I need to test it: I'll have Kit set the southern hemisphere, then check the season view after reloading the tabs.
+
+
+
+— — —
+
+The modal is open, but the settings are still loading, and the text shows no hemisphere options yet. It could be that the settings value is still undefined because the read hasn't finished, or that the null read is actually an error. I'll check which one it is.
+
+
+
+— — —
+
+The entry is still undefined, and the docs say it should become null once the host responds, though the skeleton shows no text and two seconds have passed. I'm wondering whether reading it inside a computed in the Modal fails to subscribe, or whether a nonexistent resource just resolves to null with some timing I haven't accounted for. I'll call client.resources.read directly to check.
+
+
+
+— — —
+
+I just found that querying AlmanacSettings with the node id returned the org node, so ids must be unique across types and I can't reuse the node id as the resource id. I'm considering querying AlmanacSettings at the almanac node with queryCurrent and taking the first id instead, and I'm weighing whether to allow a scan.
+
+I'm going to key the hemisphere lookup by querying AlmanacSettings at the almanac node and taking the first id, since that avoids reusing the node id. The settings panel will do the same, falling back to creating a record with a random id if none exists, and I'm also planning to update the ontology doc comment.
+
+A setting's id can't match the almanac's own, since ids are shared across record types, so the lookup returned the almanac itself. I'm finding the setting by querying within the almanac instead.
+
+
+
+— — —
+
+Kit's pages came up in northern winter, and under southern they show "Winter 2026", which is expected since the stored entries are labeled 'winter'. Pages don't change when the hemisphere is switched, which is worth mentioning. I'm switching Kit back to northern, since that's what the sample data uses.
+
+
+
+— — —
+
+The modal is still open after the Done click, so I'm wondering whether its close handler only responds to the dialog's own close. A synthetic click on a form button inside a dialog should normally close it, so I'll wait a moment and check again.
+
+
+
+— — —
+
+I'm checking why the dialog reads as closed while the URL hasn't changed. My Done click closed it through the form's dialog method, yet the close event apparently never reached the navigation logic. I'm wondering whether the Modal component is supposed to handle that event and isn't.
+
+I'm now suspecting the Modal component's close handling, so I'll reload with the settings URL, listen for the dialog's close event, and patch history.pushState to see whether the event ever reaches the navigation logic.
+
+
+
+— — —
+
+The dialog still reports open after the click, so the Modal's close event isn't reliable here. I'll check `dialog.open` right after the click to confirm, then make Done a plain button that emits `close` directly, since the parent removes the dialog from the page and that closes it.
+
+Empty.
+
+
+
+— — —
+
+The dialog closed, so I'll check whether the tab shows at phone width next. Since it's hidden at width 0, I'll need to look somewhere else. I'm also deciding whether the lessons go in AGENTS.md and docs/personas.md. The sample data stays as it is and the hemisphere still defaults to northern, so I'll add the lessons.
+
+
+
+— — —
+
+I'm skipping the personas.md update since it isn't needed, so I'm marking the task complete.
+
+
+
+— — —
+
+📄 **Nothing was broken: you were looking at your own view, not Abby's.** The preview opens on the page of whoever is signed in. That's you, as the owner of the app, and you haven't started an almanac of your own yet. That's why you saw the welcome card. The "Other almanacs…" menu was there because, as owner, you can open anyone's almanac. Abby's tab shows her almanac with the rhubarb crumble, and Kit's tab shows the holiday dinner and the other pages. Your view now makes this clearer: under "Start my almanac", the welcome card lists the almanacs you can open, "Abby's almanac" and "Kit's almanac". Tap one to see its season and pages, or start your own.
+
+**You can now choose northern or southern hemisphere for each almanac.** Under the season's name there's a small "Northern hemisphere seasons" button. It opens a Seasons panel with both choices and the months each season covers:
+- **Northern:** spring is March to May … winter is December to February.
+- **Southern:** autumn is March to May, winter is June to August, spring is September to November, summer is December to February.
+
+Choosing one changes the whole almanac straight away:
+- It opens on the right current season.
+- The arrows step through seasons in the right order.
+- The season that spans New Year (winter in the north, summer in the south) is named across both years, for example "Summer 2026–27".
+- The season choices in "Add a page" and "Bring it round again" are listed in that order.
+
+Each almanac keeps its own choice, and it starts as northern until someone changes it. Only the almanac's keeper, or you as owner, can change it. The panel has its own web address, so Back closes it.
+
+I made these changes because you asked for them. Building the settings added one new kind of record, the almanac settings, which holds the hemisphere.
+
+**What I checked, and what I fixed along the way**
+- Kit's tab: I switched to southern and the almanac moved to Summer 2026–27. "Turn the pages" showed the winter pages from earlier in the year. Then I switched Kit back to northern, because the sample pages were written for northern seasons.
+- My first attempt at storing the setting never finished loading, because of how I'd linked it to the almanac. I changed how it's stored, and it now saves and loads.
+- The panel's "Done" button didn't close it. I fixed that, and it now closes and clears the address.
+- Abby's tab still shows her almanac with the rhubarb crumble.
+- All three builds came out clean.
+
+**Not checked yet**
+- I still haven't looked at the app at phone width. The check needs the preview set to phone size, and it wasn't.
+- If someone switches hemisphere, their existing pages keep their season name. A "Winter" page stays winter, so it may land in a different part of the year than they meant. Their notes are never touched.
+
+I've added notes on the hemisphere setup and these lessons to the app's guidance file. When you're ready, we can come back to the five stages, four kinds and four seasons.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+ * The settings of one person's almanac. There is one for each almanac, created under the
+ * almanac's own node the first time a setting is changed, and found by querying that node.
+ * Until it exists, the almanac follows the northern hemisphere.
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/** The almanac's settings, found under its node: `ids` is undefined until the answer, and `[]` before any is made. */
+export function settingsQuery(almanacId: string) {
+  return store.queryCurrent({ typeName: 'AlmanacSettings', nodeId: almanacId });
+}
+
+/** The id of the almanac's settings, or null when none is made yet (or while they arrive). */
+export function settingsIdOf(almanacId: string): string | null {
+  const ids = settingsQuery(almanacId).ids;
+  return ids && ids.length > 0 ? [...ids].sort()[0] : null;
+}
+
+/** What the almanac's seasons follow: its settings, or the northern hemisphere until one is chosen. */
+export function hemisphereOf(almanacId: string): Hemisphere {
+  const id = settingsIdOf(almanacId);
+  return (id && store.resources.AlmanacSettings[id]?.value?.hemisphere) || 'northern';
+}
+```
+
+— — —
+
+📝 src/components/SettingsPanel.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { HEMISPHERE_LABEL, SEASON_LABEL, hemisphereOf, seasonOrder, seasonMonths, type Hemisphere } from '../almanac';
+import SeasonIcon from './SeasonIcon.vue';
+
+const props = defineProps<{ almanacId: string; label: string; canChange: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+
+const HEMISPHERES: Hemisphere[] = ['northern', 'southern'];
+const current = computed(() => hemisphereOf(props.almanacId));
+const settings = computed(() => store.resources.AlmanacSettings[props.almanacId]);
+const saving = ref(false);
+const error = ref('');
+
+async function choose(h: Hemisphere) {
+  error.value = '';
+  const v = settings.value?.value;
+  if (v) { v.hemisphere = h; return; }
+  if (settings.value !== null) return; // still arriving
+  saving.value = true;
+  try {
+    await client.resources.transaction({
+      [props.almanacId]: { op: 'create', typeName: 'AlmanacSettings', nodeId: props.almanacId, value: { hemisphere: h } },
+    });
+  } catch (err) {
+    error.value = `That couldn't be saved just now. ${(err as Error).message}`;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box flex flex-col gap-4">
+      <h3 class="text-2xl">Seasons</h3>
+      <p class="text-sm text-base-content/70">
+        Where in the world is {{ label }} kept? Its seasons follow the calendar of that half of the world.
+      </p>
+
+      <div v-if="settings?.readError" role="alert" class="alert alert-warning text-sm">
+        The settings of {{ label }} can't be opened. Ask the person who looks after this app to let you in.
+      </div>
+      <div v-else-if="settings === undefined" class="skeleton h-32"></div>
+      <div v-else class="flex flex-col gap-3">
+        <button
+          v-for="h in HEMISPHERES" :key="h" type="button"
+          class="card border text-left transition"
+          :class="current === h ? 'border-primary bg-base-200' : 'border-base-300 hover:border-primary'"
+          :aria-pressed="current === h" :disabled="!canChange || saving"
+          @click="choose(h)"
+        >
+          <div class="card-body gap-2 p-4">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-display text-lg">{{ HEMISPHERE_LABEL[h] }}</span>
+              <span v-if="current === h" class="badge badge-primary badge-sm">chosen</span>
+            </div>
+            <ul class="grid grid-cols-1 gap-1 text-sm text-base-content/70 sm:grid-cols-2">
+              <li v-for="s in seasonOrder(h)" :key="s" class="flex items-center gap-2">
+                <SeasonIcon :season="s" icon-class="size-4 shrink-0" />
+                <span>{{ SEASON_LABEL[s] }}: {{ seasonMonths(s, h) }}</span>
+              </li>
+            </ul>
+          </div>
+        </button>
+        <p v-if="!canChange" class="text-sm italic text-base-content/60">Only the keeper of this almanac can change this.</p>
+      </div>
+
+      <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
+      <form method="dialog" class="modal-action">
+        <button class="btn">Done</button>
+      </form>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/components/SeasonView.vue (edit)
+```
+          {{ title(s.season, s.year) }}
+          <span class="badge
+```
+
+— — —
+
+📝 src/components/NewEntryForm.vue (edit)
+```
+<option v-for="s in seasons"
+```
+
+— — —
+
+📝 src/components/EntryPage.vue (edit)
+```
+const myName = useMyName();
+
+// Seasons follow the almanac's hemisphere: their order, and which one spans two years.
+const hemi = computed(() => hemisphereOf(props.almanacId));
+const SEASONS = computed(() => seasonOrder(hemi.value));
+const seasonTitle = (s: Season, y: number) => seasonTitleIn(s, y, hemi.value);
+const seasonKey = (s: Season, y: number) => seasonKeyIn(s, y, hemi.value);
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+            <button class="btn btn-primary" :disabled="starting" @click="startAlmanac">Start my almanac</button>
+            <p v-if="startError" role="alert" class="text-sm text-error">{{ startError }}</p>
+            <template v-if="almanacs.length > 0">
+              <div class="divider my-0 text-sm text-base-content/60">or open one you look after</div>
+              <div class="flex flex-wrap justify-center gap-2">
+                <button
+                  v-for="a in almanacs" :key="a.id" class="btn btn-ghost btn-sm border-base-300"
+                  @click="navigate({ almanac: a.id, entry: null })"
+                >{{ a.label }}</button>
+              </div>
+            </template>
+          </template>
+```
+
+— — —
+
+📝 src/components/SettingsPanel.vue (edit)
+```
+      <div class="modal-action">
+        <button type="button" class="btn" @click="emit('close')">Done</button>
+      </div>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- Seasons follow each almanac's hemisphere (`AlmanacSettings`, one per almanac, found by querying the almanac's node; absent means northern). Always pass the hemisphere to `currentSeason`/`seasonTitle`/`seasonKey`/`stepSeason`. The season holding December spans two years.
+- A resource id equal to a node id reads as that `_OrgNode`, so never key a resource by its node's id; query the node instead.
+- A `Modal`'s `<form method="dialog">` button did not fire `@close` here; give Done a plain `@click` that emits close.
+- The person who administers the workspace but keeps no almanac lands on the welcome card, which now also lists every almanac they can open.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/SettingsPanel.vue, src/components/SeasonView.vue, src/components/NewEntryForm.vue, src/components/EntryPage.vue, src/App.vue, AGENTS.md — checked clean (src/App.vue, src/components/EntryPage.vue, src/components/KindIcon.vue, src/components/NewEntryForm.vue, src/components/SeasonIcon.vue, src/components/SeasonView.vue, src/components/SettingsPanel.vue, src/ontology/index.ts)

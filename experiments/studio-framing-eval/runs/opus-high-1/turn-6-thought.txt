@@ -1,0 +1,369 @@
+🧠 Reasoning
+
+The user wants archetypes added to the entries, both main and supporting, and is asking about the order, with the recipe coming first. They also mention the picture still shows the welcome card, which may mean their tab's URL state didn't carry over from the earlier "me" navigation. There's little to change there, and since they liked the welcome card, I'll leave it as is.
+
+Next I'm reading the define-ontology skill first, since the archetype is a new field on Entry. Then I'll check the season view, entry page, new-entry form, the almanac data, and the docs, all in one pass.
+
+
+
+— — —
+
+I'm weighing whether to make the new `archetype` field optional, since existing entries don't have one yet, or required to match the user's wish that every entry has one. I'm leaning toward optional so current pages keep working, and planning to backfill the sample data.
+
+I'm settling on the UI side: the form will require a main archetype, while the type stays optional so existing entries still validate. I'm also weighing whether to add short hints for each archetype, but I'd only be guessing at meanings, so I'll keep just the names and icons.
+
+I'm planning the picker as an ArchetypePicker component, with one row for the main archetype and a second row of toggle chips for supporting ones, and I'll bind it straight to the store on the entry page. I'll check how KindIcon is built first so the new icon component follows the same pattern.
+
+
+
+— — —
+
+I'm sketching the data shape: an optional main `archetype` and an optional list of `supportingArchetypes`, since older entries don't have an archetype yet. The question is whether the form should require one on new entries, without forcing a default that would misrepresent the data.
+
+I'm going back and forth on whether the main archetype should be required in the new-page form, since the user said every entry should have one but required fields add friction. I'm leaning toward requiring it because that matches their wording most closely, and I'll keep the type field optional so existing entries still load.
+
+I'm settling the details for the list and the backfill: the types get `archetype` and `supportingArchetypes`, and the eight archetypes go in the order the user gave. I'll keep them as plain labels without invented descriptions. Next I need to read the define-the-cast skill before running anything in the tab, then update the sample data in personas.md, and the ontology change will trigger the hook without needing node changes.
+
+
+
+— — —
+
+I'm planning to add an `archetype` field to Entry, required, with an optional `supporting` list, but the existing entries don't have one yet, so I'm weighing whether making it required would leave current data failing validation.
+
+I'm still weighing whether to make `archetype` required on Entry, since the existing entries lack one and a required field could reject later writes. I'm leaning toward requiring it and backfilling the sample data right away, and making the new-entry form require a pick before saving.
+
+I'm going to inline the union in both fields rather than export a type alias, since a top-level export might be read as a resource type. Icons are next: I'm mapping each archetype to a Lucide name, with sparkles for Dream and leaf for Grow.
+
+I'm moving on to the UI: on the entry page a "spirit of it" section where the main archetype is picked from buttons and supporting ones are toggled as badges, with the main one excluded from that list. The season cards would get a small line like "Gather · with Celebrate," while the new-entry form only asks for the main archetype, with supporting ones added later on the page.
+
+I'm also going to update the sample data in personas.md with archetypes and add a convention to AGENTS.md about the order of kinds, with Recipe first. Then the entry write path: setting the archetype through the store, assigning a fresh supporting array, and dropping the main archetype from supporting whenever it changes. I'll write the files now, starting with the ARCHETYPES list and labels in almanac.ts.
+
+
+
+— — —
+
+I'm weighing whether to make the archetype field required. Existing entries lack it, so I'm checking whether a required field would make the store reject reads of them. My leaning is to make it required and backfill the existing entries, starting with Kit's pages and Abby's crumble, and I'm worried about how a partial patch to an entry that lacks the field would behave.
+
+I'm settling the archetype question: I'll keep it required and backfill existing entries right after the build, since a partial patch should produce a valid value. Next I'm adding an archetype picker to the new entry form, with the main one required and supporting ones optional, plus a picker on the entry page, carrying archetype and supporting over on copy, and a spirit line on the season card.
+
+
+
+— — —
+
+The existing entries are missing the required archetype field, but I can fill that in through the tabs later. The sample data in docs/personas.md also needs archetypes added, so I'll update that file and then run the build.
+
+
+
+— — —
+
+The existing data is missing the required archetype field, so the sample entries need archetypes assigned. Kit's entries are set through their own tab, so I'll reload the kit and abby tabs and then fill in the archetypes.
+
+
+
+— — —
+
+Rhubarb crumble isn't a fit with the celebrate-and-grow idea, but that's fine. Next I'll confirm that text writes get debounced, then read through Kit's page.
+
+
+
+— — —
+
+I'm checking the add form and entry page in Kit's tab, starting by opening the holiday dinner entry and the add form.
+
+
+
+— — —
+
+Personas.md sample data and AGENTS.md need updating next. I'm also weighing whether to navigate back to the season view; the tab URL already has an entry, so going back isn't necessary.
+
+
+
+— — —
+
+📄 Every page now has an archetype, the spirit behind it. I made this change because you asked for it. The stages, kinds and seasons stay exactly as they are.
+
+**What you can do now**
+- **Choose a spirit when adding a page.** Under "What spirit does it carry?" you pick the one it's **mostly**: Dream, Grow, Drift, Roam, Gather, Celebrate, Explore or Rest. Each has a small icon of its own. You can then pick any others it has **a little of**, or none. A page needs a main spirit before it can be saved. If it's missing, the form asks gently: "Choose the spirit it mostly carries."
+- **See it on the page.** Each page shows its spirit in a line of words, for example **"Gather, with a little Celebrate"**. A quiet "Change its spirit" button lets you change it at any time.
+- **See it in the season.** Each page card shows its spirit after its kind, for example "Recipe · Gather, with a little Celebrate".
+- **Keep it when bringing a page round.** "Bring it round again" carries the spirit over to the new page, along with the notes.
+
+**The sample pages now have spirits too.** I set these from Kit's and Abby's own tabs so the preview shows the feature:
+- **Holiday dinner** (both years): Gather, with a little Celebrate
+- **Cherry tomatoes**: Grow, with a little Rest
+- **Apple picking**: Roam, with a little Gather
+- **Grandma's kitchen radio**: Drift, with a little Rest
+- **Abby's rhubarb crumble**: Celebrate, with a little Grow
+
+If any of these don't feel right, tell me and I'll change them. They're also written into the cast file, so they come back if the test data is ever rebuilt.
+
+**What I checked:** The build was clean. In Kit's tab, the season showed each card's spirit, and the holiday dinner page showed "Gather, with a little Celebrate". Opening "Change its spirit" showed all eight choices, with the main one left out of the "a little of" list. Abby's tab showed her crumble's spirit. I didn't try saving a brand-new page with the form, and I still haven't looked at phone width.
+
+**On the order of the kinds:** yes, I think starting with Recipe is a sensible order. A recipe goes through every stage very clearly, from dreaming up a dish to remembering how it went and noting what to change next time. Getting that right first will show which extra details really help, and the other kinds can then follow the same pattern. I've written this order, and the archetype rule, into the app's guidance file so I keep to them.
+
+To make recipes work well, it would help to know what you'd want on a recipe page beyond the stage notes. Some possibilities are ingredients, steps, how many it serves, and where the recipe came from. Pick what matters to you, or tell me in your own words.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model as TypeScript types (ADR-001: types ARE the
+ * schema). Pages import these types from `./ontology`, through `index.ts`.
+ * Relationships are referenced by id (ADR-006).
+ */
+
+/**
+ * The settings of one person's almanac. There is one for each almanac, created under the
+ * almanac's own node the first time a setting is changed, and found by querying that node.
+ * Until it exists, the almanac follows the northern hemisphere.
+ *
+ * @title Almanac settings
+ */
+export interface AlmanacSettings {
+  /**
+   * Which half of the world the almanac's seasons follow, by date.
+   * @title Hemisphere
+   */
+  hemisphere: 'northern' | 'southern';
+}
+
+/**
+ * One page of the almanac: a recipe, plant, adventure or memory in one season of one year,
+ * moving gently through the five stages of the cycle. When it comes round again, a NEW page
+ * is made for the new season, linked back to this one by `grewFrom`, so each year's notes stay
+ * exactly as they were written.
+ *
+ * @title Entry
+ */
+export interface Entry {
+  /** @title Kind */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+  /** @title Title */
+  title: string;
+  /**
+   * The main feeling or spirit behind the page.
+   * @title Archetype
+   */
+  archetype: 'dream' | 'grow' | 'drift' | 'roam' | 'gather' | 'celebrate' | 'explore' | 'rest';
+  /**
+   * Other spirits it carries a little of, never including the main one.
+   * @title Supporting archetypes
+   */
+  supporting?: ('dream' | 'grow' | 'drift' | 'roam' | 'gather' | 'celebrate' | 'explore' | 'rest')[];
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+  /**
+   * The year the season falls in. The season that holds December (winter in the north, summer
+   * in the south) is named by the year its December falls in.
+   * @title Year
+   */
+  year: number;
+  /**
+   * A page of notes for each stage, so what was jotted while imagining is still there when reflecting.
+   * @title Notes
+   */
+  notes: {
+    imagining?: string;
+    learning?: string;
+    preparing?: string;
+    remembering?: string;
+    reflecting?: string;
+  };
+  /**
+   * Who wrote this page, kept by name so it still shows after the page has been passed down.
+   * @title Written by
+   */
+  writtenBy: string;
+  /**
+   * Where this page came from: started fresh, or brought round from an earlier page.
+   * @title Where it came from
+   */
+  origin: 'fresh' | 'brought-round';
+  /**
+   * The earlier page this one was brought round from.
+   * @title Grew from
+   */
+  grewFrom?: Entry;
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+export type Archetype = Entry['archetype'];
+export const ARCHETYPES: Archetype[] = ['dream', 'grow', 'drift', 'roam', 'gather', 'celebrate', 'explore', 'rest'];
+export const ARCHETYPE_LABEL: Record<Archetype, string> = {
+  dream: 'Dream', grow: 'Grow', drift: 'Drift', roam: 'Roam',
+  gather: 'Gather', celebrate: 'Celebrate', explore: 'Explore', rest: 'Rest',
+};
+
+/** "Gather, with a little Celebrate": the page's spirit in words, or null when it has none yet. */
+export function spiritLine(main: Archetype | undefined, supporting: Archetype[] | undefined): string | null {
+  if (!main) return null;
+  const rest = (supporting ?? []).filter((a) => a !== main).map((a) => ARCHETYPE_LABEL[a]);
+  if (rest.length === 0) return ARCHETYPE_LABEL[main];
+  const list = rest.length === 1 ? rest[0] : `${rest.slice(0, -1).join(', ')} and ${rest[rest.length - 1]}`;
+  return `${ARCHETYPE_LABEL[main]}, with a little ${list}`;
+}
+
+export const SEASON_LABEL: Record<Season, string> = {
+```
+
+— — —
+
+📝 src/components/ArchetypeIcon.vue
+```
+<script setup lang="ts">
+import Sparkles from '~icons/lucide/sparkles';
+import Leaf from '~icons/lucide/leaf';
+import Feather from '~icons/lucide/feather';
+import Footprints from '~icons/lucide/footprints';
+import Users from '~icons/lucide/users';
+import PartyPopper from '~icons/lucide/party-popper';
+import Telescope from '~icons/lucide/telescope';
+import Moon from '~icons/lucide/moon';
+
+defineProps<{ archetype: string; iconClass?: string }>();
+</script>
+
+<template>
+  <Sparkles v-if="archetype === 'dream'" :class="iconClass" />
+  <Leaf v-else-if="archetype === 'grow'" :class="iconClass" />
+  <Feather v-else-if="archetype === 'drift'" :class="iconClass" />
+  <Footprints v-else-if="archetype === 'roam'" :class="iconClass" />
+  <Users v-else-if="archetype === 'gather'" :class="iconClass" />
+  <PartyPopper v-else-if="archetype === 'celebrate'" :class="iconClass" />
+  <Telescope v-else-if="archetype === 'explore'" :class="iconClass" />
+  <Moon v-else :class="iconClass" />
+</template>
+
+```
+
+— — —
+
+📝 src/components/ArchetypePicker.vue
+```
+<script setup lang="ts">
+import { ARCHETYPES, ARCHETYPE_LABEL, type Archetype } from '../almanac';
+import ArchetypeIcon from './ArchetypeIcon.vue';
+
+const props = defineProps<{ main: Archetype | undefined; supporting: Archetype[] | undefined; showSupporting?: boolean }>();
+const emit = defineEmits<{ main: [Archetype]; supporting: [Archetype[]] }>();
+
+function pickMain(a: Archetype) {
+  emit('main', a);
+  const sup = props.supporting ?? [];
+  if (sup.includes(a)) emit('supporting', sup.filter((s) => s !== a));
+}
+
+function toggleSupporting(a: Archetype) {
+  const sup = props.supporting ?? [];
+  emit('supporting', sup.includes(a) ? sup.filter((s) => s !== a) : [...sup, a]);
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-2">
+      <span class="text-sm text-base-content/70">Mostly</span>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="a in ARCHETYPES" :key="a" type="button"
+          class="btn btn-sm" :class="main === a ? 'btn-primary' : 'btn-ghost border-base-300'"
+          :aria-pressed="main === a"
+          @click="pickMain(a)"
+        >
+          <ArchetypeIcon :archetype="a" icon-class="size-4" /> {{ ARCHETYPE_LABEL[a] }}
+        </button>
+      </div>
+    </div>
+    <div v-if="showSupporting && main" class="flex flex-col gap-2">
+      <span class="text-sm text-base-content/70">With a little of (as many as you like, or none)</span>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="a in ARCHETYPES.filter((x) => x !== main)" :key="a" type="button"
+          class="btn btn-xs" :class="(supporting ?? []).includes(a) ? 'btn-secondary' : 'btn-ghost border-base-300'"
+          :aria-pressed="(supporting ?? []).includes(a)"
+          @click="toggleSupporting(a)"
+        >
+          <ArchetypeIcon :archetype="a" icon-class="size-3" /> {{ ARCHETYPE_LABEL[a] }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewEntryForm.vue (edit)
+```
+      <div class="flex flex-col gap-2">
+        <span class="font-display text-base">What spirit does it carry?</span>
+        <ArchetypePicker
+          :main="archetype" :supporting="supporting" show-supporting
+          @main="(a) => (archetype = a)" @supporting="(s) => (supporting = s)"
+        />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-sm text-base-content/70">For</span>
+```
+
+— — —
+
+📝 src/components/EntryPage.vue (edit)
+```
+        <div class="flex flex-col gap-2 rounded-box border border-base-300 bg-base-200 p-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <ArchetypeIcon v-if="entry.archetype" :archetype="entry.archetype" icon-class="size-5 text-primary" />
+            <span class="font-display text-lg">{{ spiritLine(entry.archetype, entry.supporting) ?? 'No spirit chosen yet' }}</span>
+            <button class="btn btn-ghost btn-xs ml-auto" @click="editingSpirit = !editingSpirit">
+              {{ editingSpirit ? 'Done' : 'Change its spirit' }}
+            </button>
+          </div>
+          <ArchetypePicker
+            v-if="editingSpirit"
+            :main="entry.archetype" :supporting="entry.supporting" show-supporting
+            @main="setMain" @supporting="setSupporting"
+          />
+        </div>
+
+        <p class="text-sm italic text-base-content/70">
+          Written by {{ entry.writtenBy }} ·
+```
+
+— — —
+
+📝 src/components/SeasonView.vue (edit)
+```
+  currentSeason, hemisphereOf, spiritLine,
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+4. As `abby`, in her own almanac, add a recipe "Rhubarb crumble" for this season at Imagining.
+
+Every page has a main archetype and may have supporting ones: both Holiday dinners are Gather with a little Celebrate; the tomatoes Grow with a little Rest; apple picking Roam with a little Gather; the kitchen radio Drift with a little Rest; the rhubarb crumble Celebrate with a little Grow.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Every Entry has one main `archetype` (Dream, Grow, Drift, Roam, Gather, Celebrate, Explore, Rest) and optional `supporting` ones, never repeating the main; shown as "Gather, with a little Celebrate" via `spiritLine`. Kinds: get Recipe working well through the whole cycle before giving plant/adventure/memory their own details (user-developer, sixth turn).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/ArchetypeIcon.vue, src/components/ArchetypePicker.vue, src/components/NewEntryForm.vue, src/components/EntryPage.vue, src/components/SeasonView.vue, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/ArchetypeIcon.vue, src/components/ArchetypePicker.vue, src/components/EntryPage.vue, src/components/KindIcon.vue, src/components/NewEntryForm.vue, src/components/SeasonIcon.vue, src/components/SeasonView.vue, src/components/SettingsPanel.vue, src/ontology/index.ts)
