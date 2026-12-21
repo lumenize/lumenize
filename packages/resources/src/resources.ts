@@ -26,6 +26,9 @@
  */
 
 import { env } from 'cloudflare:workers';
+import { FILE_TYPE } from './platform-types';
+import { isFileId, MAX_FILE_BYTES, signFileTicket } from './file-tickets';
+import type { FileTicketOp } from './file-tickets';
 import { debug } from '@lumenize/debug';
 import { addressOf, newContinuation, requireDominionHere, splitAddress } from '@lumenize/mesh';
 import type { AnyContinuation, BroadcastTarget, Continuation, LmzApi } from '@lumenize/mesh';
@@ -516,6 +519,8 @@ export interface ResourcesRequests {
    * with no version runs. Throws a stale version's `OntologyStaleError`.
    */
   orgTree(ontologyVersion?: string): OrgTree;
+  /** A page's files, whose bytes the Worker moves for a ticket this host signs ({@link FileRequests}). */
+  readonly files: FileRequests;
   /**
    * Erase a `.dev` Star's test data, for a caller holding dominion over it: every Resource, node,
    * grant and subscription, and the installed ontology. It throws on any other host, and before
@@ -534,6 +539,37 @@ export interface ResourcesRequests {
    * with `OntologyStaleError` naming the version that replaced the run.
    */
   installOntologyVersion(row: OntologyVersionRow): Promise<InstallOntologyVersionAnswer>;
+}
+
+/** One file a page asks to read: the resource that holds it, and the file's id or its display copy's. */
+export interface FileReadRequest { resourceId: string; fileId: string }
+
+/** One file a page asks to store: the orgTree node of the resource that will hold it, a new id, and its exact size in bytes. */
+export interface FileStoreRequest { nodeId: string; fileId: string; size: number }
+
+/** The answer for one file, in the place its request held: a ticket, or the typed Error that refused it. */
+export type FileTicketAnswer = { ticket: string } | { error: Error };
+
+/** What a page asks `resources.files.tickets` for: the files to read and the files to store. */
+export interface FileTicketsRequest { reads?: FileReadRequest[]; stores?: FileStoreRequest[] }
+
+/** `resources.files.tickets`' answer, one entry per request in the order the request held them. */
+export interface FileTicketsAnswer { reads: FileTicketAnswer[]; stores: FileTicketAnswer[] }
+
+/**
+ * The files member of {@link ResourcesRequests}: `resources.files.tickets(version, { reads, stores })`.
+ * A ticket's scope is this host's own name, never one the caller sends.
+ */
+export interface FileRequests {
+  /**
+   * A ticket for each file this caller may move, one answer per request in its order. A read is
+   * signed when the caller may `read` the resource and any of its versions holds the file in a
+   * field its type declares as `_File` or `_File[]`. A store is signed when the id is a v4 UUID not
+   * named before, the size is at most `MAX_FILE_BYTES`, and the caller may `write` at the node.
+   * Reads are judged by the version rule against each resource's current type, and stores by none,
+   * so a stale version throws `OntologyStaleError` for the whole call.
+   */
+  tickets(ontologyVersion: string | undefined, request: FileTicketsRequest): Promise<FileTicketsAnswer>;
 }
 
 /** The DAG permission vocabulary, as a runtime gate — mesh args are compile-time typed but
@@ -994,12 +1030,89 @@ export class Resources {
         if (stale) throw stale;
         return tree();
       },
+      files: {
+        tickets: (ontologyVersion, request) => this.#fileTickets(ontologyVersion, request),
+      },
       resetDevData: () => {
         requireDominionHere({ lmz: this.#lmz() });
         this.#closeConnections(this.#wipe());
       },
       installOntologyVersion: (row) => this.#installForInstaller(row),
     };
+  }
+
+  /**
+   * {@link FileRequests.tickets}. Every check runs before the first signature, synchronously, so
+   * the answers are as of one moment; the signing then awaits only `crypto.subtle`.
+   */
+  async #fileTickets(ontologyVersion: string | undefined, request: FileTicketsRequest): Promise<FileTicketsAnswer> {
+    const reads = Array.isArray(request?.reads) ? request.reads : [];
+    const stores = Array.isArray(request?.stores) ? request.stores : [];
+    const stale = this.#gateClientOp(ontologyVersion, () => reads.map((r) => this.#snapshots.currentTypeName(r?.resourceId)));
+    if (stale) throw stale;
+    const scope = this.#hostName();
+    // Plain: every host the Gateway routes a Client to has a name.
+    if (!scope) throw new Error('A file ticket needs the host\'s name');
+    const refusal = (judge: () => void): Error | undefined => {
+      try { judge(); return undefined; } catch (error) { return error instanceof Error ? error : new Error(String(error)); }
+    };
+    // A page asks for many files of one resource at once, so each resource is judged once.
+    const heldByResource = new Map<string, Set<string> | Error>();
+    const readRefusals = reads.map((r) => refusal(() => this.#mayReadFile(r, heldByResource)));
+    const storeRefusals = stores.map((r) => refusal(() => this.#mayStoreFile(r)));
+    const sign = async (refused: Error | undefined, ticket: { id: string; op: FileTicketOp; size?: number }): Promise<FileTicketAnswer> =>
+      refused ? { error: refused } : { ticket: await signFileTicket(env, { scope, ...ticket }) };
+    const answers = await Promise.all([
+      ...reads.map((r, i) => sign(readRefusals[i], { id: r.fileId, op: 'read' })),
+      ...stores.map((r, i) => sign(storeRefusals[i], { id: r.fileId, op: 'store', size: r.size })),
+    ]);
+    const answer = { reads: answers.slice(0, reads.length), stores: answers.slice(reads.length) };
+    debug('nebula.Resources.files').debug('tickets', {
+      instanceName: scope, reads: reads.length, stores: stores.length,
+      signed: answers.filter((a) => 'ticket' in a).length,
+    });
+    return answer;
+  }
+
+  /**
+   * Throws unless the caller may read `resourceId` and one of its versions holds `fileId` in a
+   * `_File` field. `heldByResource` keeps each resource's answer for the rest of one call.
+   */
+  #mayReadFile(request: FileReadRequest, heldByResource: Map<string, Set<string> | Error>): void {
+    const { resourceId, fileId } = request ?? ({} as FileReadRequest);
+    if (typeof resourceId !== 'string' || !isFileId(fileId)) {
+      throw new InvalidArgumentError('A file read names a resource id and the file\'s id, a v4 UUID');
+    }
+    let held = heldByResource.get(resourceId);
+    if (!held) {
+      try { held = this.#fileIdsHeld(resourceId); } catch (error) { held = error instanceof Error ? error : new Error(String(error)); }
+      heldByResource.set(resourceId, held);
+    }
+    if (held instanceof Error) throw held;
+    if (!held.has(fileId)) throw new InvalidArgumentError(`No version of resource '${resourceId}' holds file '${fileId}'`);
+  }
+
+  /** The ids of every file any version of `resourceId` holds, once the caller's `read` there passes. */
+  #fileIdsHeld(resourceId: string): Set<string> {
+    // `read` at the resource's node, a deleted one's included, as a read by id asks it.
+    const latest = this.#snapshots.read(resourceId);
+    // A host with no ontology installed holds only platform types, and none of them holds a file.
+    if (!latest || !this.#installedVersion()) return new Set();
+    const fields = this.#ensureFacet().row.fields?.[latest.meta.typeName] ?? {};
+    const fileFields = Object.entries(fields)
+      .filter(([, info]) => info.declared === FILE_TYPE || info.declared === `${FILE_TYPE}[]`)
+      .map(([name]) => name);
+    return this.#snapshots.fileIdsHeld(resourceId, fileFields);
+  }
+
+  /** Throws unless `request` names a new v4 id, a size the limit allows, and a node the caller may `write` at. */
+  #mayStoreFile(request: FileStoreRequest): void {
+    const { nodeId, fileId, size } = request ?? ({} as FileStoreRequest);
+    if (!isFileId(fileId)) throw new InvalidArgumentError(`A file's id must be a v4 UUID (crypto.randomUUID()), not '${String(fileId)}'`);
+    if (!Number.isInteger(size) || size < 0) throw new InvalidArgumentError('A file\'s size is a whole number of bytes');
+    if (size > MAX_FILE_BYTES) throw new InvalidArgumentError(`A file is at most ${MAX_FILE_BYTES} bytes, and this one is ${size}`);
+    if (typeof nodeId !== 'string') throw new InvalidArgumentError('A file store names the orgTree node of the resource that will hold it');
+    this.#orgTree.requirePermission(nodeId, 'write');
   }
 
   /**

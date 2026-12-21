@@ -393,6 +393,7 @@ const REQUESTS_REASONS: Record<string, string> = {
   resetDevData: 'requires dominion over the host, and refuses any host but a `.dev` Star',
   installOntologyVersion: 'admits only the installer the host\'s source names, and the chat source the Galaxy and the Universe hand the plane names none',
   orgTree: 'each OrgTree method checks itself — classified below',
+  files: 'signs a read only for a file a resource holds where the caller has `read`, and a store only where the caller has `write`; a ticket names this host\'s scope alone',
 };
 const ORG_TREE_REASONS: Record<string, string> = {
   requirePermission: 'answers only about the caller\'s own grants',

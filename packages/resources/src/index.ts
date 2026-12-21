@@ -11,8 +11,12 @@
 export { Resources, MAX_LIVE_QUERIES_PER_TYPE } from './resources';
 export type {
   OntologySource, InstalledOntology, ResourcesHost, ResourcesRequests, ResourcesResults, NodeInvitee, NodeInviteGrant, NodeInviteAck,
-  InstallOntologyVersionAnswer,
+  InstallOntologyVersionAnswer, FileRequests, FileReadRequest, FileStoreRequest, FileTicketAnswer, FileTicketsRequest, FileTicketsAnswer,
 } from './resources';
+
+// File tickets: what a mesh node signs and the Worker checks before it moves a file's bytes
+export { signFileTicket, verifyFileTicket, isFileId, FILE_TICKET_TYP, FILE_TICKET_TTL_SECONDS, MAX_FILE_BYTES } from './file-tickets';
+export type { FileTicketClaims, FileTicketOp } from './file-tickets';
 
 // The ontology a plane installs — TYPES only; the compiler stays out of every Worker's graph
 export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-version';

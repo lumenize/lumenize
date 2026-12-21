@@ -111,6 +111,7 @@ export {
   noPassageMessage,
 } from './auth/parse-id';
 export type { VerdictClaims } from './auth/parse-id';
+export { signDeploymentJwt, verifyDeploymentJwt } from './auth/deployment-keys';
 export { parseHost, platformOrigin, deploymentOrigin, hostOrigin, checkedReturnTo, isPersonaSlug, personaAddress, personaMailDomain, personaSlugOfAddress, PERSONA_STAR_SLUGS } from './auth/hosts';
 export type { HostTarget } from './auth/hosts';
 export { pageContentSecurityPolicy } from './auth/page-policy';

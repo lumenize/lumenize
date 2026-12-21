@@ -752,6 +752,31 @@ export class Snapshots {
     };
   }
 
+  /**
+   * The ids of every file any snapshot of `resourceId`, past or latest, holds in one of
+   * `fileFields`, each a field declared `_File` or `_File[]`: each value's `id` and its
+   * `display.id`. No permission check: a caller asks `read` through {@link read} first.
+   */
+  fileIdsHeld(resourceId: string, fileFields: string[]): Set<string> {
+    const ids = new Set<string>();
+    if (fileFields.length === 0) return ids;
+    const add = (file: unknown): void => {
+      if (typeof file !== 'object' || file === null) return;
+      const f = file as { id?: unknown; display?: { id?: unknown } };
+      if (typeof f.id === 'string') ids.add(f.id);
+      if (typeof f.display?.id === 'string') ids.add(f.display.id);
+    };
+    for (const row of this.#ctx.storage.sql.exec(`SELECT value FROM Snapshots WHERE resourceId = ? AND deleted = 0`, resourceId)) {
+      const value = parse(row.value as string) as Record<string, unknown> | null;
+      if (typeof value !== 'object' || value === null) continue;
+      for (const field of fileFields) {
+        const held = value[field];
+        if (Array.isArray(held)) held.forEach(add); else add(held);
+      }
+    }
+    return ids;
+  }
+
   read(resourceId: string): Snapshot | null {
     const snapshot = this.#getCurrentSnapshot(resourceId);
     if (!snapshot) return null;

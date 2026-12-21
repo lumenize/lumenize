@@ -3,17 +3,10 @@
  * token layer, and the app entrypoint. Extracted from `router.ts` so `router.ts` and `worker-token.ts`
  * can both import it without an import cycle.
  */
-import { verifyJwt, verifyJwtWithRotation, importPublicKey } from '@lumenize/crypto';
 import { isAtOrAbove } from './parse-id';
 import { deploymentOrigin, platformOrigin } from './hosts';
+import { verifyDeploymentJwt } from './deployment-keys';
 import type { AuthClaims } from './types';
-
-async function getPublicKeys(env: object): Promise<CryptoKey[]> {
-  const e = env as { JWT_PUBLIC_KEY_BLUE?: string; JWT_PUBLIC_KEY_GREEN?: string };
-  const pems = [e.JWT_PUBLIC_KEY_BLUE, e.JWT_PUBLIC_KEY_GREEN].filter(Boolean) as string[];
-  if (pems.length === 0) throw new Error('No JWT public keys found in env');
-  return Promise.all(pems.map(pem => importPublicKey(pem)));
-}
 
 /**
  * Verify a Nebula access token: signature, standard claims, and the internal-consistency check that
@@ -25,12 +18,9 @@ export async function verifyAccessToken(
   token: string,
   env: object,
 ): Promise<AuthClaims | null> {
-  const publicKeys = await getPublicKeys(env);
-
-  const rawPayload = publicKeys.length === 1
-    ? await verifyJwt(token, publicKeys[0]!)
-    : await verifyJwtWithRotation(token, publicKeys);
-
+  // An access token names no `typ`, so a token that names one, such as a file ticket, is refused
+  // whatever else it carries.
+  const rawPayload = await verifyDeploymentJwt(token, env);
   if (!rawPayload) return null;
 
   // A single legal downcast: `AuthClaims` is structurally a `JwtPayload` (registered

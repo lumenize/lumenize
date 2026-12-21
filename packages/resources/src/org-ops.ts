@@ -130,8 +130,13 @@ export function buildOrgTreeView(given: OrgNodes | undefined): OrgTreeView {
   return { nodes, parentsByChild, childrenByParent }
 }
 
-/** v4 UUID shape (what `crypto.randomUUID()` produces). */
-const NODE_ID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+/** v4 UUID shape (what `crypto.randomUUID()` produces), which a node's id and a file's id both take. */
+const V4_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+/** Whether `id` has the v4 UUID shape `crypto.randomUUID()` makes. */
+export function isV4Uuid(id: string): boolean {
+  return V4_UUID_REGEX.test(id)
+}
 
 const TIER_RANK: Record<PermissionTier, number> = { read: 1, write: 2, admin: 3 }
 
@@ -155,7 +160,7 @@ export interface EnsureNodeResult { created: boolean; node: OrgNodeEntry }
 
 /** Reject a client-supplied nodeId that isn't a v4 UUID — the server must not trust the client to send a well-formed id (guards virtual-sentinel collision). */
 export function validateNodeId(nodeId: string): void {
-  if (!NODE_ID_REGEX.test(nodeId)) {
+  if (!isV4Uuid(nodeId)) {
     throw new InvalidArgumentError(`Invalid nodeId '${nodeId}': must be a v4 UUID (crypto.randomUUID())`)
   }
 }

@@ -22,7 +22,8 @@
  * passes only the hash to the registry.
  */
 import { debug } from '@lumenize/debug';
-import { signJwt, importPrivateKey, generateRandomString, hashString } from '@lumenize/crypto';
+import { generateRandomString, hashString } from '@lumenize/crypto';
+import { signDeploymentJwt } from './deployment-keys';
 import { buildAuthClaims, toRecordedClaims } from './access-claims';
 import { hasDominionOver, isAtOrAbove, isPlatformScope, parseId } from './parse-id';
 import { verifyAccessToken } from './verify';
@@ -340,13 +341,6 @@ export async function mintAccessToken(
     ttlSeconds?: number;
   },
 ): Promise<{ accessToken: string; effectiveTtlSeconds: number }> {
-  const activeKey = ((env as any).PRIMARY_JWT_KEY || 'BLUE') as 'BLUE' | 'GREEN';
-  const privateKeyPem = activeKey === 'GREEN'
-    ? (env as any).JWT_PRIVATE_KEY_GREEN
-    : (env as any).JWT_PRIVATE_KEY_BLUE;
-  if (!privateKeyPem) throw new Error(`JWT private key not configured for ${activeKey}`);
-
-  const privateKey = await importPrivateKey(privateKeyPem);
   // Widened: a Worker that sets no `AUTH_ACCESS_TOKEN_TTL` generates an `Env` without it.
   const effectiveTtlSeconds = clampTtlSeconds(opts.ttlSeconds, accessTokenCeiling(env as Env & { AUTH_ACCESS_TOKEN_TTL?: string }), {
     sub: opts.sub, activeScope: opts.activeScope,
@@ -361,7 +355,7 @@ export async function mintAccessToken(
     actor: opts.actor,
     ttlSeconds: effectiveTtlSeconds,
   });
-  return { accessToken: await signJwt(payload, privateKey, activeKey), effectiveTtlSeconds };
+  return { accessToken: await signDeploymentJwt(env, payload), effectiveTtlSeconds };
 }
 
 // ── email-magic-link (request) ─────────────────────────────────────────────────────────────────
