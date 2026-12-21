@@ -26,7 +26,7 @@
 | RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
 | RM359 | **Studio takes text files the model reads** — a user-developer gives Studio a Markdown or text file, and the model reads it on that turn and can open it on any later one. A `.docx` or a PDF is stored and not converted | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
 | RM363 | **The model sees a picture a user-developer gives it** — in the chat | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
-| RM376 | **Studio reads a spec from a git repo** — a user-developer names a repo of Markdown and pictures, and the model reads it on every turn | [rm376-studio-reads-a-spec-from-a-git-repo.md](rm376-studio-reads-a-spec-from-a-git-repo.md) | Pass 1 written, Larry's read next | deploy |
+| RM376 | **Studio clones and pulls an external git repo** — a user-developer names a repo in the chat, such as one that holds a spec, and the model clones it, reads it, and pulls it when asked | [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md) | Pass 1, in pen rounds with Larry | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
@@ -65,9 +65,9 @@
 
 **Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
-## RM376: Studio reads a spec from a git repo
+## RM376: Studio clones and pulls an external git repo
 
-**Its design is in [rm376-studio-reads-a-spec-from-a-git-repo.md](rm376-studio-reads-a-spec-from-a-git-repo.md).** RM360's plan is written from this repo, so it builds before RM360.
+**Its design is in [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md).** RM360's plan is written from this repo, so it builds before RM360.
 
 ## RM360: A build too big for one turn is planned in stages
 
@@ -83,7 +83,7 @@
 
 A run stops at 256 rounds or 14 minutes, and a model asked for all of that at once builds a thin copy of each part.
 
-**Before the first invite** (Claude, 2026-12-19), after RM359 and RM376. The plan is written from an app's spec, which is RM376's repo folder or the files RM359 brings in.
+**Before the first invite** (Claude, 2026-12-19), after RM359 and RM376. The plan is written from an app's spec, which is a repo RM376 clones or the files RM359 brings in.
 
 **What exists:**
 
@@ -94,7 +94,7 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 
 **The shape, not yet designed:**
 
-- **The plan is a file, `docs/plan.md`**, which the user-developer can read and change by asking. Each stage names what a person can do in the preview when it is done, and the chapters of the spec it reads, in the repo folder or under `docs/spec/`.
+- **The plan is a file, `docs/plan.md`**, which the user-developer can read and change by asking. Each stage names what a person can do in the preview when it is done, and the chapters of the spec it reads, in a cloned repo or under `docs/spec/`.
 - **A new skill writes it.** The model reads the skill when a request is larger than one turn, and how it tells is the hardest part to specify.
 - **The cast and the ontology come first**, for the whole app. Every later stage hangs on them, and a stage that changes them late costs the most.
 - **Each stage ends with a build that passes**, and the model marks the stage done in the plan.

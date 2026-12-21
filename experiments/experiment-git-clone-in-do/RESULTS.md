@@ -32,7 +32,7 @@ The time is `curl`'s total for the request. A Durable Object's own clock stands 
 
 ## A second run: what changed between two shallow commits
 
-Run 2026-12-21, deployed, for a claim in `tasks/rm376-studio-reads-a-spec-from-a-git-repo.md` § *Design intent*. `GET /shallowdiff?name=<object>&repo=<owner/name>&to=<ref>` clones the default branch at `depth: 1`, fetches `to` at `depth: 1`, sets the folder to it with `reset({ hard: true })`, and asks `diffSummary` for the files that differ.
+Run 2026-12-21, deployed, for a claim in `tasks/rm376-studio-clones-and-pulls-an-external-git-repo.md` § *Design intent*. `GET /shallowdiff?name=<object>&repo=<owner/name>&to=<ref>` clones the default branch at `depth: 1`, fetches `to` at `depth: 1`, sets the folder to it with `reset({ hard: true })`, and asks `diffSummary` for the files that differ.
 
 - **The git client lists what changed between two commits of a shallow clone.** `adam-p/markdown-here`, from `master` to the tag `v2.15.0`, answered 50 files added, 42 modified and 4 deleted. GitHub's own compare of the two, in the other direction, says 4 added, 42 modified and 50 removed. The request took 5.5 s.
 - **The folder moved with no merge.** After the reset, the folder's head was the fetched commit, and `status` listed nothing.

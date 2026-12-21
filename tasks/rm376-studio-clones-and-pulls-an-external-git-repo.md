@@ -1,0 +1,146 @@
+# Studio clones and pulls an external git repo
+
+**Status:** Pass 1, in pen rounds with Larry since 2026-12-21. It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
+
+## Conventions
+
+Each list item carries an ID: `B` for a blocker in today's code, `DI` for an item of design intent, `C` for a checkable claim, `Q` for an open question and `D` for a decision. Each series is numbered in the order its items were raised, and a number is never reused. So DI3 is the third item of design intent written, wherever it sits, and a gap is an item removed or answered. An answered `Q` becomes a `D` whose row says which `Q` it was.
+
+## Objective
+
+**Studio's model clones a git repo that a user-developer names, reads it, and pulls it again when asked.**
+
+Studio keeps a copy of the repo, which this task calls a reference. The model reads the copy and never writes a file in it. The copy moves only when the model pulls. A repo is the first kind of reference, and there may eventually be other kinds.
+
+In Studio:
+
+1. **The user-developer gives a repo's address in the chat.** Jennifer's is `https://github.com/jmaccherone/gigikaizen`.
+2. **The model clones it and says whether that worked.** A wrong address or a private repo is an error the model reads, and it tells the user-developer what to do.
+3. **The clone is a folder the model reads when a request bears on it,** as it reads any file. It lists a folder and opens what it needs, such as `.references/gigikaizen/docs/gigi-kaizen/vision/06-seasonal-archetypes.md`.
+4. **The model sees a picture the way it sees an attached one.** Chapter 9 shows `assets/09-icons-and-emblems/media/seasonal-archetype-cards.png`, and the model opens that path and gets an image.
+5. **The model pulls when it is asked to, or when it has reason to.** She says "I changed chapter 6", and the model pulls and is told which files changed.
+
+## Context
+
+**Jennifer's spec for Gigi Kaizen is in a GitHub repo** (Larry, 2026-12-20). Each chapter is a Markdown file, and each picture is a file near its chapter. The files task ([rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)) lets a user-developer attach a file to a post. Her spec is 39 files in folders, with pictures the chapters name by path, so attaching it would be 39 attachments with their paths lost.
+
+**A spec is one use of an external repo.** Another is a repo the app has to agree with, such as the code of a protocol it speaks. Larry has Claude Code read the MCP repo and a few others that way. So the capability is to clone and pull a repo, and what the repo is for is the user-developer's to say.
+
+The repo may well stop changing once she builds in Studio, since the model then keeps what it learns in the workspace. So a pull is something the model does on request, and no turn pays for one by default.
+
+Her repo, read on 2026-12-21 with Larry's login, shapes the design:
+
+- **It is private.** It has to be public before the model can clone it (D5). We may leave it private until the model first tries, to see how the model deals with that.
+- **The spec is one folder of it, and the model gets the whole repo** (D6). `docs/gigi-kaizen/` holds 39 files, most of them Markdown and a few of them pictures, the largest 395 KB. The rest of the repo is an ASP.NET project with a copy of Bootstrap. It is a template site whose home page says "Coming Soon". Jennifer put it up to prove her custom address worked.
+
+These things in today's code stand in the way:
+
+- **B1. A Galaxy's git client has no remote.** `createGitClient()` in `apps/nebula/src/galaxy.ts` only inits the workspace and commits to it. Nothing there clones or fetches.
+- **B2. The model reads two trees, and neither is this one.** `read_file` reads a workspace path, or a path under the `.platform/` mount. `.universe/` is reserved and answers an error.
+- **B5. The model has no way to list a folder.** It knows the workspace's paths from the scaffold and from what it wrote. A repo's paths are whatever its owner chose.
+
+§ *Goals* comes next. § *Design intent* then says what a reference is, how the model clones and pulls one, and how the model reads it.
+
+## Goals
+
+- **The model decides when to read a reference and when to pull it.** It is a folder of files, and the model treats it as one. Nothing is fetched and nothing is added to a prompt on a turn that does not need it.
+- **A pull tells the model what changed.** A part built from chapter 6 last week is wrong if chapter 6 changed since, and the list of changed files is what tells the model to look.
+- **A reference is its owner's.** Nothing in Studio writes to it, commits to it or pushes to it.
+- **The model walks a person through the rough spots.** A private repo, or a repo that has gone away, is an error the model reads, and the model tells the user-developer what to do about it.
+
+## Relationships
+
+A row cited by number alone is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
+
+- **After the files task,** [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md). Its § *Design intent* writes the function that hands the model a picture (DI17 there), and this task calls it. It also decides whose each home of a spec is (D8 there): a document under `docs/spec/` is the workspace's and the model edits it, and the repo is the user-developer's and wins where they disagree. That file says "repo folder" for what this task calls a reference, and its wording follows D3 here.
+- **Before RM360.** Its plan of stages names, for each stage, the chapters that stage is built from. For an app with a reference those are paths under the mount.
+- **`experiments/experiment-git-clone-in-do/RESULTS.md`** is the evidence that a clone fits and that a pull can list what changed. The Worker it deployed can be deleted from the dashboard.
+
+## Current state
+
+Built already:
+
+- **The Workspace and its git client,** `new Workspace({ storage, git: createGitClient(), … })` in `#constructWorkspace`. Carried over. The client's `clone`, `fetch`, `reset` and `diffSummary` are there and unused. The same file system holds each clone, in a folder outside `/workspace`.
+- **A folder beside the workspace.** `DEV_SERVED_DIR`, `/dist-dev`, already sits outside `/workspace`. So the build box never mounts it, `assertModelPath` never names it, and the workspace's git never commits it. The references' folder follows it.
+- **The reserved mounts of `read_file`,** `.platform/` and `.universe/`. Adapted: one more mount answers from the references.
+- **`assertModelPath`.** Carried over. It already refuses a write to a path whose first segment starts with a dot, so the model cannot write under the new mount.
+- **The loop's tools,** `CODEGEN_TOOLS` in `apps/nebula/src/codegen-loop.ts` and `LOOP_TOOL_ENTRIES` in `galaxy.ts`. Adapted: a few tools are added, and each is a thin wrapper over a Galaxy method, as the others are.
+- **The app's own `AGENTS.md`,** which `assembleCodegenPrompt` puts in every turn's prompt and the model edits. Carried over, and DI21 leans on it.
+- **The platform guidance,** `apps/nebula/platform/AGENTS.md`. Adapted: it gains what DI10 says.
+
+Missing: everything § *Objective* describes.
+
+## Design intent
+
+### What a reference is
+
+- **DI1. A reference is a named copy of something the user-developer keeps elsewhere.** No tool of the model's writes a file in it. `git` is the only kind this task builds: a clone of a repo, such as `https://github.com/jmaccherone/gigikaizen`. Its name defaults to the repo's own, `gigikaizen`, and is the folder's name on disk and in the model's paths. An app can have several.
+- **DI2. Every reference lives under one folder in the Galaxy's own file system, beside the workspace.** The folder is `/references`, next to `/workspace` and `/dist-dev`, and Jennifer's clone is `/references/gigikaizen`. The build box mounts `/workspace` only, so no build reads a reference and no built app ships one. The folders there are the list of references, and each clone's own git config holds its address. So the Galaxy stores nothing else about them.
+- **DI17. A reference is the whole repo, at one branch.** The model sees everything the repo holds, such as the ASP.NET project beside Jennifer's chapters. A clone can name a branch other than the repo's default, such as `docs/gigi-kaizen-design`, and each pull follows that branch. The address is `https`, since the git client has no other transport.
+- **DI3. A clone is shallow.** It holds the latest commit and takes `depth: 1`. The model reads the repo as it is now, and the history is on GitHub for anyone who wants it. A full clone keeps every earlier version of every picture, so it grows with each push, and each of the experiment's timings is of a shallow clone. Storage is then about the tree plus its pack.
+
+### How the model clones and pulls
+
+- **DI16. The model adds a reference with a tool.** `add_reference(url, branch?)` clones the repo, and answers the reference's name and the commit it read, such as `a41c9e2, "Audit Winter Solstice decisions"`. A wrong address, a private repo or a repo with no commit answers an error that says which, and nothing is added. For a private repo the model tells the user-developer to make it public for now (D5).
+- **DI20. The model pulls a reference with a tool.** `pull_reference(name)` fetches the branch's head and sets the folder to it. It does not merge. So a force-push is an ordinary change, and the folder never holds a state the remote never had. The tool answers the new commit and each file added, changed or removed since the commit the folder held. When nothing is new it says so. A pull with nothing new took 0.4 s deployed.
+- **DI6. A pull that fails leaves the folder as it was.** The tool answers an error with the reason, such as a repo that has become private. The model goes on with the copy it has and tells the user-developer.
+- **DI22. The model removes a reference with a tool.** `remove_reference(name)` deletes the folder. A clone of the wrong repo is undone that way.
+- **D7. No turn pulls unless its model calls the tool, and no prompt lists a reference's files** (Larry, 2026-12-21). The model reads a reference when a request bears on it and pulls when it is asked to, as it decides about any other file.
+- **D1. Whoever may `write` at the chat's node may add, pull or remove a reference** (was Q1; Larry, 2026-12-21). Each of the tools runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates them through the same check as a post ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
+- **C4. A reference's folder is written only by these tools, one call at a time.** One turn runs at a time, behind `#turnInFlight`, and the loop runs a round's tool calls one after another. So no read of a reference overlaps a clone or a pull of it. This is read in the code and not run.
+
+### How the model reads it
+
+- **DI8. The model reads a reference through `read_file`, under one mount for all of them.** `.references/gigikaizen/docs/gigi-kaizen/vision/06-seasonal-archetypes.md` reads that file of Jennifer's clone. A Markdown, text or HTML file answers as it is. A path under a clone's `.git/` is refused. The mount is read-only by the rule that already holds for every dot path.
+- **DI18. A new tool lists a folder.** `list_files(path)` answers one folder's entries: each file with its size, and each folder with the number of files beneath it. `list_files('.references')` answers each reference. `list_files('.references/gigikaizen')` answers `docs/` with 39 files and `GigiKaizen/` with 79, among others. So the model sees what a repo holds before it opens anything, and a folder of Bootstrap files costs one line. It serves the workspace too, where the model today knows only the paths it remembers writing (B5).
+- **DI9. A picture answers as an image.** `read_file` on a `.png`, `.jpg`, `.gif` or `.webp` under the mount hands the bytes to the files task's function, which returns an image part. An `.svg` answers as text. A file that is a Git LFS pointer answers an error that says the picture is kept in LFS and has to be an ordinary file, since the bytes never arrived.
+- **D2. A clone takes every file whatever its size, and a picture too large for the model is refused when the model opens it** (was Q3; Larry, 2026-12-21). `read_file` answers an error with the picture's size, and the model deals with it then, such as by asking for a smaller copy. The tool has to refuse it there: a picture sent past a lane's limit fails the whole request to the model, and the model would never see why.
+- **DI21. The model writes down what each reference is for, in the app's `AGENTS.md`.** After a clone it adds a line there, such as "`.references/gigikaizen` is Jennifer's spec for this app: read `docs/gigi-kaizen/README.md` first." Every turn's prompt already carries that file, so a later turn knows the reference is there and what to do with it. This is how Larry tells Claude Code about a repo it should read.
+- **DI10. The guidance says what a reference is.** These are its points:
+  - **Whose it is.** It is the user-developer's own material, the model never writes it, and it wins over a document under `docs/spec/`.
+  - **When to pull.** The model pulls when the user-developer says the repo changed or asks for it. After a pull it reads each changed file that a built part came from, before it builds further.
+  - **What to ask.** When a reference holds something that does not look like what the user-developer said it was for, the model says what it found and asks what to make of it.
+  - **Pictures.** A picture path in a chapter is relative to that chapter.
+
+  Each tool's description carries its mechanics, as `.claude/rules/studio-guidance.md` places them.
+- **C2. The git client lists what changed between two commits of a shallow clone.** Run deployed on 2026-12-21 (`experiments/experiment-git-clone-in-do/RESULTS.md`): a clone at `depth: 1`, a fetch of another commit at `depth: 1`, a hard reset to it, and `diffSummary` between the two. Its answer matched GitHub's own compare, file for file in count. The same run cloned a branch other than the default, which DI17 needs.
+
+### What is stored
+
+- **C5. Nothing here changes a stored shape,** so the row's gate stays `deploy`. Each clone is new files in a Galaxy's file system, and nothing else is stored.
+
+## Constraints
+
+- **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
+- **No git in `onStart`.** `Galaxy.onStart`'s JSDoc records why: a deletion constructs every Galaxy it tears down, and git's locks are shared by every Galaxy that runs in one Worker instance. A clone or a pull runs only inside a turn's tool call.
+- **`live.md`.** The scenario clones a real repo, pushes a real commit to it, and pulls. A fixture that starts with the changed chapter already there cannot fail for the reason `pull_reference` exists (`calibration.md` §13).
+- **`.claude/rules/studio-guidance.md`.** It places DI10's sentences.
+- **A deployed pass.** A clone is many subrequests to another host, and local `wrangler dev` has none of the deployed limits. The build's own scenarios run against `test-nebula` before it closes.
+
+## Beyond this task
+
+- **RM360 reads what this task writes.** Its plan names chapters by their paths under the mount.
+- **⚠️ Design consideration: a push.** The model edits a clone and pushes it only once Studio can hold a token (row RM377 in `tasks/roadmap-pre-alpha-fast-follow.md`). Until then an edit to a clone would go nowhere, so the mount stays read-only.
+- **⚠️ Design consideration: another kind of reference.** A Google Doc or a folder in Drive would be a second kind, with its own way to copy and to see what changed. It gets a folder under `/references` and the same mount and list. So nothing the model learns here changes.
+- **⚠️ Design consideration: a place in Studio that shows an app's references.** The chat is the only way in. A page that lists them waits for someone who looks for one.
+- **⚠️ Design consideration: a picture from a reference as part of the app.** A drawing in the spec may belong in `src/assets/`. RM321 puts a picture into an app's source, and a tool that copies one from a reference would follow the files task's `keep_attachment`.
+- **⚠️ Design consideration: one folder of a repo.** `clone` takes `paths`, so `add_reference` can later take a folder.
+- **⚠️ Design consideration: a private repo.** Row RM377 adds a token. A token has to belong to the address it was given with, so a change of address drops it. Otherwise a collaborator could point a reference at a server of their own, and the next pull would send the owner's token there.
+- **⚠️ Design consideration: a host other than GitHub.** The address is any `https` git remote. Only GitHub is run here.
+- **⚠️ Design consideration: Git LFS.** DI9 tells the model a picture is missing. Fetching LFS objects is a second protocol, and it waits for a user whose repo needs it.
+
+## Decisions
+
+D1, D2 and D7 are stated in § *Design intent*, where they apply.
+
+| ID | Decision | Rejected alternative — why |
+|---|---|---|
+| D3 | The thing is a "reference", in `/references` and under the mount `.references/` (was Q2; Larry, 2026-12-21). | **"Repo folder", `/repo` and `.repo/`:** an app can have several, and a later kind may come from Google Docs. **"Reference copy" and `.reference-copies/`:** longer in every path the model types. **`.spec/`:** one character from `docs/spec/`, the workspace's home for a spec. |
+| D5 | A reference is a public repo, and this task holds no token (was Q4, Q5 and Q6; Larry, 2026-12-21). Jennifer makes her repo public before the model clones it. A private repo waits for `tasks/roadmap-pre-alpha-fast-follow.md`, row RM377, which builds with the rest of the outside-world work. | **A read-only token the Galaxy keeps:** it needs a place to type a secret and a way to store one encrypted, and the outside-world work designs both for an app's own keys. Building them here first would build them twice. |
+| D6 | The model gets the whole repo, and nothing limits a reference to one folder of it (Larry, 2026-12-21). We learn from Jennifer's build how the model deals with the ASP.NET project beside her chapters. | **A folder named at the clone,** which `clone` supports as `paths`: it hides the question we want to watch the model answer. |
+| D7 | The model pulls when asked, and reads a reference when a request bears on it (Larry, 2026-12-21). | **A fetch at the start of every turn, and a list of changed files in every prompt:** the first draft. Jennifer's repo will likely stop changing once she builds in Studio, so every turn would pay for a fetch and a list that say nothing. The model already decides which files to read. |
+| D8 | A reference is added, pulled and removed in the chat, through the model's tools (Larry, 2026-12-21). | **A list of references in the app's settings:** a settings page built for one repo of one kind would not suit several repos or a second kind. |
+
+## Open questions
+
+None is open. Q1 to Q6 are answered, and § *Decisions* and § *Design intent* hold the answers.
