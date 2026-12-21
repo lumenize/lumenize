@@ -112,7 +112,7 @@ export class ClonerDO extends DurableObject<Env> {
     }
   }
 
-  /** Search files under a folder, as a Galaxy's `search_files` tool would. */
+  /** Search files under a folder, as a Galaxy's `grep` tool would. */
   async grep(pattern: string, path: string, regex: boolean): Promise<Record<string, unknown>> {
     const t0 = Date.now();
     try {

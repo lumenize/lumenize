@@ -52,7 +52,7 @@ Run 2026-12-21, deployed. `GET /cli?name=<object>&argv=<JSON array>&cwd=<folder>
 
 ## A fourth run: the Workspace's search
 
-Run 2026-12-21, deployed. `GET /grep?name=<object>&pattern=<text>&path=<folder>&regex=1` calls `fs.grep(pattern, path, { regex, limit: 50 })`, as a Galaxy's `search_files` tool would. Both repos were cloned under `/references` first, through `/cli`.
+Run 2026-12-21, deployed. `GET /grep?name=<object>&pattern=<text>&path=<folder>&regex=1` calls `fs.grep(pattern, path, { regex, limit: 50 })`, as a Galaxy's `grep` tool would. Both repos were cloned under `/references` first, through `/cli`.
 
 | Search | Result |
 |---|---|
