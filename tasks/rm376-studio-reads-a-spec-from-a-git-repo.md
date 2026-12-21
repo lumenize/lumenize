@@ -1,4 +1,4 @@
-# Studio reads a spec from a git repo
+# Studio reads a spec from a git repo <!-- This title seems too narrow. That's an example use case, but I can imagine one other right now and more may come. I would say something like, "Studio can work with an external repo". We can say that push is out of scope and editing a local one, while it might already be possible, is not useful until we can push. You could name clone and pull if you'd rather specify what it can do rather than what it shouldn't. -->
 
 **Status:** Pass 1 written 2026-12-21, and revised the same day for Larry's replies in chat. It waits for his read of the file. It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
 
@@ -8,25 +8,25 @@ Each list item carries an ID: `B` for a blocker in today's code, `DI` for an ite
 
 ## Objective
 
-**A user-developer names a git repo of Markdown and pictures, and Studio's model reads that repo, as it stands at the start of each turn.**
+**A user-developer names a git repo and Studio's model reads that repo, at the start of each turn.** <!-- Why at the start of each turn? Why not when it needs to reference it. -->
 
-Studio keeps a copy of the repo, which this file calls a reference. The model reads the copy and never changes a file in it. Studio alone changes it, by bringing in what the repo's owner pushed. A repo is the first kind of reference, and an app can have several.
+Studio keeps a copy of the repo, which this task calls a reference. The model reads the copy and never changes a file in it. Studio alone changes it <!-- It's not really "changes it" -->, by bringing in what the repo's owner pushed. A repo is the first kind of reference, and there may eventually be different kinds.
 
 In Studio:
 
-1. **The user-developer gives a repo's address,** in the app's settings or in the chat. Jennifer's is `https://github.com/jmaccherone/gigikaizen`. The repo is public (D5).
+1. **The user-developer gives a repo's address,** in the app's settings <!-- Let's drop the "in the app's settings". Once there are different kinds or more repos to reference, this would not age well. For instance, for my MCP work, I have Claude Code reference the MCP's main repo, but also other repos. --> or in the chat. Jennifer's is `https://github.com/jmaccherone/gigikaizen`. The repo will be public before it can be read but we may not make that change until the model tries just so we can see how it deals with a private one (D5).
 2. **Studio clones the repo and says whether that worked.** A wrong address or a private repo shows there, before any turn runs.
-3. **Each turn starts from the repo's latest commit.** She pushes a change to chapter 6, posts in the chat, and the turn that takes up the post reads the new chapter 6.
-4. **The model is told which references the app has and which files in each changed** since the last turn. It lists a folder and opens the files the request needs, such as `.references/gigikaizen/docs/gigi-kaizen/vision/06-seasonal-archetypes.md`.
+3. **Each turn starts from the repo's latest commit <!-- Meh, it's not automatic that it pull. It's only if prompted -->.** She pushes a change to chapter 6, posts in the chat, and the turn that takes up the post reads the new chapter 6.
+4. **The model is told which references the app has and which files in each changed** since the last turn. <!-- Not really.  The repo ends up in the references/ folder and the model should be smart enough to read them when appropriate --> It may list a folder and open the files the request needs, such as `.references/gigikaizen/docs/gigi-kaizen/vision/06-seasonal-archetypes.md`.
 5. **The model sees a picture the way it sees an attached one.** Chapter 9 shows `assets/09-icons-and-emblems/media/seasonal-archetype-cards.png`, and the model opens that path and gets an image.
 
 ## Context
 
 **Jennifer has moved Gigi Kaizen's chapters into a GitHub repo** (Larry, 2026-12-20). Each chapter is a Markdown file, and each picture is a file near its chapter. The files task ([rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)) lets a user-developer attach a document to a post. A repo serves her better in these ways:
 
-- **She goes on editing the book while the app is built.** An attachment is a copy from the day it was posted. A repo is read again at every turn. Her repo took five commits on 2026-12-20 alone.
-- **Its pictures arrive.** `toMarkdown` drops the bytes of a picture inside a `.docx`, so the model has to ask for each one. In a repo each picture is a file.
-- **The book stays hers.** She edits it with her own tools, and git keeps her history of it.
+- **She goes on editing the book while the app is built <!-- I won't rule that out, but I think it's more likely that the GitHub repo stops evolving once she starts working in Lumenize Studio -->.** An attachment is a copy from the day it was posted. A repo is read again as needed. Her repo took five commits on 2026-12-20 alone. <!-- Don't read too much into that. She was just getting it setup for us. --> 
+- **Its pictures arrive.** `toMarkdown` drops the bytes of a picture inside a `.docx`, so the model has to ask for each one. In a repo each picture is a file.  <!-- No `.docx` this round -->
+- **The book stays hers.** She edits it with her own tools, and git keeps her history of it. <!-- This seems unecessary to say. She may never edit them again once Lumenize Studio takes over coding it for her. -->
 
 Her repo, read on 2026-12-21 with Larry's login, shapes the design:
 
