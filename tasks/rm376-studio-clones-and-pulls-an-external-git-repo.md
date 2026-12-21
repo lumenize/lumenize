@@ -8,17 +8,17 @@ Each list item carries an ID: `B` for a blocker in today's code, `DI` for an ite
 
 ## Objective
 
-**Studio's model runs git on repos outside the workspace: it clones a repo a user-developer names, reads it, and pulls it again.**
+**Studio's model clones a repo a user-developer names, reads it, and pulls it again, and it runs git itself to do so.**
 
 Studio keeps each clone in a folder of its own, which this task calls a reference. The model reads a reference and never edits a file in it. A repo is the first kind of reference, and there may eventually be other kinds.
 
 In Studio:
 
 1. **The user-developer gives a repo's address in the chat.** Jennifer's is `https://github.com/jmaccherone/gigikaizen`.
-2. **The model clones it with a `git` tool,** as it would at a command line: `git clone --depth 1 https://github.com/jmaccherone/gigikaizen`. A wrong address or a private repo is git's own error, and the model tells the user-developer what to do.
+2. **The model adds it as a reference,** with `add_git_reference`. A wrong address or a private repo is git's own error, such as `HTTP Error: 401 Unauthorized`, and the model tells the user-developer what to do.
 3. **The clone is a folder the model reads when a request bears on it,** as it reads any file. It lists a folder and opens what it needs, such as `.references/gigikaizen/docs/gigi-kaizen/vision/06-seasonal-archetypes.md`.
 4. **The model sees a picture the way it sees an attached one.** Chapter 9 shows `assets/09-icons-and-emblems/media/seasonal-archetype-cards.png`, and the model opens that path and gets an image.
-5. **The model pulls when it is asked to, or when it has reason to.** She says "I changed chapter 6", and the model runs `git pull`. If it wants to know what changed, it asks git.
+5. **The model pulls when it is asked to, or when it has reason to.** She says "I changed chapter 6", and the model runs `git -C .references/gigikaizen pull`. If it wants to know what changed, it asks git.
 
 ## Context
 
@@ -37,11 +37,11 @@ These things in today's code stand in the way:
 - **B2. The model reads two trees, and neither is this one.** `read_file` reads a workspace path, or a path under the `.platform/` mount. `.universe/` is reserved and answers an error.
 - **B5. The model has no way to list a folder.** It knows the workspace's paths from the scaffold and from what it wrote. A repo's paths are whatever its owner chose.
 
-§ *Goals* comes next. § *Design intent* then says what a reference is, what the `git` tool does, and how the model reads a reference.
+§ *Goals* comes next. § *Design intent* then says what a reference is, what the model's tools do, and how the model reads a reference.
 
 ## Goals
 
-- **The model uses git as it already knows it.** It learned `git clone`, `git pull`, `git log` and `git diff` in training, and the tool takes those commands. Studio adds no vocabulary of its own for them.
+- **The model uses git as it already knows it.** It learned `git pull`, `git log` and `git diff` in training, and the tool takes those commands. Studio adds a word of its own only for where a clone goes.
 - **The model decides when to read a reference and when to pull it.** It is a folder of files, and the model treats it as one. Nothing is fetched and nothing is added to a prompt on a turn that does not need it.
 - **A reference is its owner's.** Nothing in Studio edits it or pushes to it.
 - **We learn where the model needs help.** A private repo, a folder that is not part of the spec and a picture too large to open are each left for the model to meet. The guidance grows from what it does then.
@@ -62,7 +62,7 @@ Built already:
 - **A folder beside the workspace.** `DEV_SERVED_DIR`, `/dist-dev`, already sits outside `/workspace`. So the build box never mounts it, `assertModelPath` never names it, and the workspace's git never commits it. The references' folder follows it.
 - **The reserved mounts of `read_file`,** `.platform/` and `.universe/`. Adapted: one more mount answers from the references.
 - **`assertModelPath`.** Carried over. It already refuses a write to a path whose first segment starts with a dot, so the model cannot write under the new mount.
-- **The loop's tools,** `CODEGEN_TOOLS` in `apps/nebula/src/codegen-loop.ts` and `LOOP_TOOL_ENTRIES` in `galaxy.ts`. Adapted: two tools are added, `git` and `list_files`, and each is a thin wrapper over a Galaxy method, as the others are.
+- **The loop's tools,** `CODEGEN_TOOLS` in `apps/nebula/src/codegen-loop.ts` and `LOOP_TOOL_ENTRIES` in `galaxy.ts`. Adapted: a few tools are added, and each is a thin wrapper over a Galaxy method, as the others are.
 - **The workspace, as the model's memory.** The model writes what it wants a later turn to know into files there, and the app's `AGENTS.md` is in every turn's prompt. Carried over.
 - **The platform guidance,** `apps/nebula/platform/AGENTS.md`. Adapted: it gains what DI10 says.
 
@@ -72,19 +72,21 @@ Missing: everything § *Objective* describes.
 
 ### What a reference is
 
-- **DI1. A reference is a clone of a repo the user-developer keeps elsewhere.** Its name is the folder git gave it, such as `gigikaizen`, and is its name in the model's paths. An app can have several. The model edits no file in one: `write_file` and `edit_file` refuse the mount, and only a git command moves a reference.
+- **DI1. A reference is a copy of something kept outside Studio, and a clone of a git repo is the only kind this task builds.** Its name is the repo's own, such as `gigikaizen`, and is its name in the model's paths. An app can have several. The model edits no file in one: `write_file` and `edit_file` refuse the mount, and only a git command moves a reference.
 - **DI2. Every reference lives under one folder in the Galaxy's own file system, beside the workspace.** The folder is `/references`, next to `/workspace` and `/dist-dev`, and Jennifer's clone is `/references/gigikaizen`. It is outside the workspace on purpose. The build box mounts `/workspace` only, so no build copies a large repo into the container and no built app ships one. The folders there are the list of references, and each clone's own git config holds its address. So the Galaxy stores nothing else about them.
 
-### What the `git` tool does
+### What the model's tools do
 
-- **DI23. One tool runs a git command on the references.** `git(args)` takes a command line, such as `clone --depth 1 https://github.com/jmaccherone/gigikaizen`, and answers git's own output and exit code. It runs in `/references`, or in one reference with `-C gigikaizen`. The commands are the ones the git client's command line supports. So a pull is `git -C gigikaizen pull`, and what changed is `git -C gigikaizen diff --name-status a41c9e2`.
-- **DI24. No git command writes outside `/references`.** The tool refuses a command whose folder or path argument leads elsewhere, such as `-C ../workspace`. The workspace has its own git, which the Galaxy alone runs, and no command of the model's touches it.
-- **DI3. The tool's description says a shallow clone is the usual choice.** `--depth 1` holds the latest commit. A full clone keeps every earlier version of every picture, so it is larger and slower. The model may still make one when it wants the history.
-- **DI17. The model picks a branch as git does,** with `clone -b docs/gigi-kaizen-design`. The address is `https`, since the git client has no other transport. A push fails, since Studio holds no credential (D5).
+- **DI16. `add_git_reference(url, branch?)` clones a repo into the references.** It answers the reference's name and the commit it read. The clone is shallow, at `depth: 1`, since a full clone keeps every earlier version of every picture. `branch` names a branch other than the repo's default, such as `docs/gigi-kaizen-design`. The address is `https`, since the git client has no other transport. A failure answers git's own error, and nothing is added. The tool's name says git because its parameters are git's, and another kind of reference gets a tool of its own.
+- **DI22. `remove_reference(name)` deletes a reference's folder.** It serves every kind. The references are in the Galaxy's file system and in no container, so no file tool of the model's deletes one.
+- **DI23. `git(args)` runs a git command, in the workspace or in a reference.** It takes a command line and answers git's own output and exit code. It runs in the workspace, and in a reference with `-C`: `git -C .references/gigikaizen pull`, then `git -C .references/gigikaizen diff --name-status HEAD~1`. In the workspace, `git log -n 5` and `git diff HEAD~1 -- src/App.vue` show the model its own history. The commands are the ones the git client's command line supports. A push fails, since Studio holds no credential (D5).
+- **DI25. Git on the workspace is not confined** (Larry, 2026-12-21). The model can move the workspace's head, such as with `git reset --hard HEAD~3` to undo a few edits. That is as safe as a write: every commit stays in the store, and each turn's record names the commit it built from. A commit the model makes names the person whose post the turn took up, as a write does.
+- **C7. Nothing the Galaxy keeps assumes that the workspace's head only moves forward.** Read in `galaxy.ts` on 2026-12-21, and not run. `headCommit` reads the latest commit to label a turn. `catFile` reads an earlier version by its id, which a moved head leaves in the store. The ontology's version is the hash of the tree at `HEAD:src/ontology`, so it follows the files wherever the head is. Stage 2 checks this claim, and a scenario resets the head and builds.
+- **DI26. The tool expands a short commit id before `diff` runs.** The client's `diff` answers nothing, with exit code 0, for a short id such as `76a6478`, and answers rightly for the full id or `HEAD~1` (C6). `git log --oneline` prints short ids, so the model would meet this. The tool resolves the id first, and the fault is reported to `@cloudflare/computer`.
 - **D7. No turn pulls unless its model runs the command, and no prompt lists a reference's files** (Larry, 2026-12-21). The model reads a reference when a request bears on it and pulls when it is asked to, as it decides about any other file.
-- **D1. Whoever may `write` at the chat's node may have the model clone or pull** (was Q1; Larry, 2026-12-21). The tool runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates it through the same check as a post ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
-- **C4. A reference's folder is written only by this tool, one call at a time.** One turn runs at a time, behind `#turnInFlight`, and the loop runs a round's tool calls one after another. So no read of a reference overlaps a clone or a pull of it. This is read in the code and not run.
-- **C6. The command line does what the experiment did through the client's methods.** The experiment cloned, fetched and listed changes through `clone`, `fetch`, `reset` and `diffSummary`. `git.cli` wraps the same client, and its usage lines list `clone --depth`, `pull` and `diff --name-status <ref>`. A `pull` into a shallow clone that brings a new commit is not yet run. It runs before Pass 2, against a repo we can push to (Q7).
+- **D1. Whoever may `write` at the chat's node may have the model add, pull or remove a reference** (was Q1; Larry, 2026-12-21). Each tool runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates them through the same check as a post ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
+- **C4. A reference's folder is written only by these tools, one call at a time.** One turn runs at a time, behind `#turnInFlight`, and the loop runs a round's tool calls one after another. So no read of a reference overlaps a clone or a pull of it. This is read in the code and not run.
+- **C6. The client's command line clones, pulls and says what changed.** Run deployed on 2026-12-21 (`experiments/experiment-git-clone-in-do/RESULTS.md`), against `lumenize/experiment-reference-fixture`. A shallow clone, a push of one commit to the repo, then `pull` took 0.4 s and brought the commit. `diff --name-status HEAD~1` then listed the file changed, the file added and the file removed. A clone of Jennifer's private repo answered `HTTP Error: 401 Unauthorized`.
 
 ### How the model reads it
 
@@ -93,7 +95,7 @@ Missing: everything § *Objective* describes.
 - **DI9. A picture answers as an image.** `read_file` on a `.png`, `.jpg`, `.gif` or `.webp` under the mount hands the bytes to the files task's function, which returns an image part. An `.svg` answers as text. A file that is a Git LFS pointer answers an error that says the picture is kept in LFS and has to be an ordinary file, since the bytes never arrived.
 - **D2. A clone takes every file whatever its size, and a picture too large for the model is refused when the model opens it** (was Q3; Larry, 2026-12-21). `read_file` answers an error with the picture's size, and the model deals with it then, such as by asking for a smaller copy. The tool has to refuse it there: a picture sent past a lane's limit fails the whole request to the model, and the model would never see why.
 - **DI10. The guidance says little.** It has these points, and each tool's description carries its own mechanics (`.claude/rules/studio-guidance.md`):
-  - **What the mount is.** `.references/` holds repos cloned with the `git` tool. They are someone else's material, and the model reads them and does not edit them.
+  - **What the mount is.** `.references/` holds what `add_git_reference` cloned. They are someone else's material, and the model reads them and does not edit them.
   - **What a later turn knows.** A later turn knows of a reference only what the workspace says. So the model writes down what it wants to remember about one, wherever in the workspace it keeps such things. A library it read once may need no note at all.
   - **Which wins.** Where a spec in a reference and a document under `docs/spec/` disagree, the reference wins, since its owner may still be editing it.
 - **C2. Git can say what changed between two commits of a shallow clone.** Run deployed on 2026-12-21 (`experiments/experiment-git-clone-in-do/RESULTS.md`): a clone at `depth: 1`, a fetch of another commit at `depth: 1`, a hard reset to it, and `diffSummary` between the two. Its answer matched GitHub's own compare, file for file in count. The same run cloned a branch other than the default.
@@ -106,7 +108,7 @@ Missing: everything § *Objective* describes.
 
 - **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
 - **No git in `onStart`.** `Galaxy.onStart`'s JSDoc records why: a deletion constructs every Galaxy it tears down, and git's locks are shared by every Galaxy that runs in one Worker instance. A git command on a reference runs only inside a turn's tool call.
-- **`live.md`.** The scenario has the model clone a real repo, pushes a real commit to it, and has the model pull. A fixture that starts with the changed chapter already there cannot show that a pull works (`calibration.md` §13).
+- **`live.md`.** The scenario has the model add `lumenize/experiment-reference-fixture`, pushes a real commit to it, and has the model pull. A fixture that starts with the changed chapter already there cannot show that a pull works (`calibration.md` §13).
 - **`.claude/rules/studio-guidance.md`.** It places DI10's sentences.
 - **A deployed pass.** A clone is many subrequests to another host, and local `wrangler dev` has none of the deployed limits. The build's own scenarios run against `test-nebula` before it closes.
 
@@ -115,8 +117,6 @@ Missing: everything § *Objective* describes.
 - **RM360 reads what this task writes.** Its plan names chapters by their paths under the mount.
 - **⚠️ Design consideration: a push.** The model edits a clone and pushes it only once Studio can hold a token (row RM377 in `tasks/roadmap-pre-alpha-fast-follow.md`). Until then an edit to a clone would go nowhere, so the mount stays read-only.
 - **⚠️ Design consideration: another kind of reference.** A Google Doc or a folder in Drive would be a second kind, with its own way to copy and to see what changed. It gets a folder under `/references` and the same mount and list. So nothing the model learns here changes.
-- **⚠️ Design consideration: removing a reference.** The model has no tool that deletes a file, in the workspace or outside it. A clone of the wrong repo stays and costs storage only. A tool that deletes is its own item, for the workspace first.
-- **⚠️ Design consideration: git on the workspace.** The model could read the workspace's own history with the same tool, such as `git log` on a file. A command that moves the workspace's head would break the Galaxy's record of what was built, so that needs its own design.
 - **⚠️ Design consideration: a place in Studio that shows an app's references.** The chat is the only way in. A page that lists them waits for someone who looks for one.
 - **⚠️ Design consideration: a picture from a reference as part of the app.** A drawing in the spec may belong in `src/assets/`. RM321 puts a picture into an app's source, and a tool that copies one from a reference would follow the files task's `keep_attachment`.
 - **⚠️ Design consideration: a private repo.** Row RM377 adds a token. A token has to belong to the address it was given with, so a change of address drops it. Otherwise a collaborator could point a reference at a server of their own, and the next pull would send the owner's token there.
@@ -134,11 +134,9 @@ D1, D2 and D7 are stated in § *Design intent*, where they apply.
 | D6 | The model gets the whole repo (Larry, 2026-12-21). We learn from Jennifer's build how the model deals with the ASP.NET project beside her chapters. | **A clone limited to one folder:** it hides the question we want to watch the model answer. |
 | D7 | The model pulls when asked, and reads a reference when a request bears on it (Larry, 2026-12-21). | **A fetch at the start of every turn, and a list of changed files in every prompt:** the first draft. Jennifer's repo will likely stop changing once she builds in Studio, so every turn would pay for a fetch and a list that say nothing. The model already decides which files to read. |
 | D8 | A reference is cloned and pulled in the chat, by the model (Larry, 2026-12-21). | **A list of references in the app's settings:** a settings page built for one repo of one kind would not suit several repos or a second kind. |
-| D9 | The model gets one `git` tool that takes a command line, and the guidance tells it little (Larry, 2026-12-21). Jennifer's repo is a test of what the model does with a large body of material, so each thing we do for the model is a thing we do not learn. | **Tools named for each step,** `add_reference`, `pull_reference` and `remove_reference`, with a pull that lists changed files and a rule to note each reference in `AGENTS.md`: a second vocabulary for what the model already knows as git, and it decides for the model what to remember. |
+| D9 | The model gets a `git` tool that takes a command line, and the guidance tells it little (Larry, 2026-12-21). Jennifer's repo is a test of what the model does with a large body of material, so each thing we do for the model is a thing we do not learn. Two tools stay beside it: `add_git_reference`, which puts a clone outside the build box's mount, and `remove_reference`, since no file tool deletes there. | **A tool named for each step,** with a `pull_reference` that lists changed files and a rule to note each reference in `AGENTS.md`: a second vocabulary for what the model already knows as git, and it decides for the model what to remember. **A `git` tool confined to the references:** the confinement guarded the Galaxy's record of what was built, and that record does not need it (C7). |
+| D10 | The pull check and the build's scenario use `lumenize/experiment-reference-fixture`, a public repo of a few Markdown files and a picture (was Q7; Larry, 2026-12-21). | **A repo under Larry's own account:** the org's repo is named `experiment-`, so it reads as a throwaway there. |
 
 ## Open questions
 
-- **Q7. Which repo does C6's pull run against, and the build's scenario after it?** Both need a public repo we can push a commit to.
-  - **A public repo in the `lumenize` org,** such as `lumenize/experiment-reference-fixture`, holding a few Markdown files and a picture. The scenario pushes with a token from `.dev.vars`, which only the harness holds.
-  - **A repo under Larry's own account.** It keeps test repos out of the org's list.
-  - **Recommendation: the org's repo,** named `experiment-` so it reads as a throwaway.
+None is open. Q1 to Q7 are answered, and § *Decisions* and § *Design intent* hold the answers.

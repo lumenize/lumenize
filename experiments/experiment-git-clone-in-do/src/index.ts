@@ -101,6 +101,17 @@ export class ClonerDO extends DurableObject<Env> {
     }
   }
 
+  /** Run one git command line, as a Galaxy's `git` tool would. */
+  async cli(argv: string[], cwd: string): Promise<Record<string, unknown>> {
+    try {
+      await this.#ws.fs.mkdir(cwd, { recursive: true });
+      const r = await this.#ws.git.cli({ argv, cwd });
+      return { argv, cwd, exitCode: r.exitCode, stdout: r.stdout.slice(0, 2000), stderr: r.stderr.slice(0, 1000) };
+    } catch (e) {
+      return { argv, cwd, threw: String(e).slice(0, 500) };
+    }
+  }
+
   async wipe(): Promise<void> {
     await this.ctx.storage.deleteAll();
   }
@@ -120,6 +131,10 @@ export default {
         return Response.json(await stub.clone(`https://github.com/${repo}.git`, depth, u.searchParams.get('ref') ?? undefined));
       }
       if (u.pathname === '/pull') return Response.json(await stub.pull());
+      if (u.pathname === '/cli') {
+        const argv = JSON.parse(u.searchParams.get('argv') ?? '[]') as string[];
+        return Response.json(await stub.cli(argv, u.searchParams.get('cwd') ?? '/references'));
+      }
       if (u.pathname === '/shallowdiff') {
         const repo = u.searchParams.get('repo');
         const to = u.searchParams.get('to');

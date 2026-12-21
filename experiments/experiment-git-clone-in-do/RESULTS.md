@@ -39,6 +39,17 @@ Run 2026-12-21, deployed, for a claim in `tasks/rm376-studio-clones-and-pulls-an
 - **`clone` takes a branch as its `ref`, and no tag.** `ref: 'v2.15.0'` failed with `Could not find origin/v2.15.0`. `ref: 'css-update'` cloned that branch's head, and so did a branch with slashes in its name. `fetch` takes a tag as its `remoteRef`.
 - **The earlier commit runs backward here.** The clone could not start at the tag, so the fetch went from the newer commit to the older. A fetch forward on one branch is the case a turn meets, and `pull` covered it in the first run.
 
+## A third run: the client's command line
+
+Run 2026-12-21, deployed. `GET /cli?name=<object>&argv=<JSON array>&cwd=<folder>` runs `git.cli({ argv, cwd })`, as a Galaxy's `git` tool would. The repo is `lumenize/experiment-reference-fixture`, a public repo made for this.
+
+- **`clone --depth 1 <address>` cloned into `/references/experiment-reference-fixture`.**
+- **`pull` brought a new commit into the shallow clone, in 0.4 s.** One commit was pushed that changed a file, added one and removed one. After the pull, `log --oneline` showed both commits, `ls-files` matched the new tree and `status` listed nothing. A second pull with nothing new also took 0.4 s.
+- **`diff --name-status HEAD~1` listed the changes:** `M chapters/01-first.md`, `D chapters/02-second.md` and `A chapters/03-third.md`. `diff HEAD~1 -- <path>` printed the changed lines.
+- **`diff` with a short commit id answers nothing, with exit code 0.** `diff --name-status 76a6478` printed nothing. The same command with the full 40-character id printed the three lines. `rev-parse 76a6478` resolves the id, so the fault is in `diff`: the command line resolves a ref only when it carries a suffix such as `~1`. This is `@cloudflare/computer` 0.9.0.
+- **`show --stat` is refused** as an unknown option.
+- **A private repo answers `git clone: HTTP Error: 401 Unauthorized`,** with exit code 1.
+
 ## Cleanup
 
-Delete the Worker `experiment-git-clone-in-do` from the dashboard, which removes its Durable Object namespace too.
+Delete the Worker `experiment-git-clone-in-do` from the dashboard, which removes its Durable Object namespace too. `lumenize/experiment-reference-fixture` stays: the RM376 build's scenario uses it.
