@@ -12,8 +12,9 @@
  * its scoped node base (`scoped-mesh-do.ts`) for all four checks, and for check 3 every class in `packages/mesh/src` that declares
  * `HTTP_PREFIXES`. It checks four things:
  *
- *   1. Every member `.fetch(` is a named forward, or names a binding the generated `Env` declares as
- *      something other than a Durable Object namespace.
+ *   1. Every member `.fetch(` is a named forward, names a binding the generated `Env` declares as
+ *      something other than a Durable Object namespace, or is a Client's own `fetch`, which runs in
+ *      a page and reaches the Worker's routes as any page request does.
  *   2. Every `routeDORequest` call passes `bindings`.
  *   3. Every mesh node's `onRequest` (or `fetch` override) compares the path only against the
  *      prefixes its class registers in a static `HTTP_PREFIXES`.
@@ -46,6 +47,11 @@ const NOT_DURABLE_OBJECTS = [
   { file: 'apps/nebula/src/entrypoint.ts', fn: 'assets', binding: 'ASSETS' },
   { file: 'apps/nebula/src/entrypoint.ts', fn: 'fetch', binding: 'PLATFORM_HOST' },
   { file: 'packages/mesh/src/auth/router.ts', fn: 'serveAuthApp', binding: 'ASSETS' },
+];
+
+/** Member `.fetch(` sites in a Client's code, each through the `fetch` the page hands it. */
+const CLIENT_FETCHES = [
+  { file: 'packages/resources/src/client-files.ts', fn: '#fetchFile', receiver: 'this.#host.fetch', what: "a file's bytes, on the page's own host" },
 ];
 
 /** The generated `Env` of the Worker that hosts every binding above. */
@@ -165,7 +171,10 @@ for (const [file, checks] of sourceFiles()) {
       if (method === 'fetch') {
         counts.fetchSites++;
         const row = NOT_DURABLE_OBJECTS.find((r) => r.file === file && r.fn === fn);
-        if (row) {
+        const client = CLIENT_FETCHES.find((r) => r.file === file && r.fn === fn);
+        if (client) {
+          if (node.expression.getText() !== client.receiver) fail(file, node, `\`${fn}\` no longer calls \`${client.receiver}\`, so its \`.fetch(\` is unclassified`);
+        } else if (row) {
           const declared = new RegExp(`^\\s*${row.binding}\\??:\\s*(\\S+)`, 'm').exec(envText)?.[1];
           const body = (() => { for (let n = node.parent; n; n = n.parent) if (ts.isFunctionLike(n)) return n.getText(); return ''; })();
           if (!declared) fail(file, node, `\`${row.binding}\` is not in ${ENV_DECLARATIONS}, so this \`.fetch(\` cannot be shown to miss a Durable Object`);

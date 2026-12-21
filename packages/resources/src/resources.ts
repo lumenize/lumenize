@@ -565,8 +565,9 @@ export interface FileRequests {
   /**
    * A ticket for each file this caller may move, one answer per request in its order. A read is
    * signed when the caller may `read` the resource and any of its versions holds the file in a
-   * field its type declares as `_File` or `_File[]`. A store is signed when the id is a v4 UUID not
-   * named before, the size is at most `MAX_FILE_BYTES`, and the caller may `write` at the node.
+   * field its type declares as `_File` or `_File[]`. A store is signed when the id is a v4 UUID, the
+   * size is at most `MAX_FILE_BYTES`, and the caller may `write` at the node. An id that already
+   * holds bytes is signed too; the Worker's conditional put refuses its `PUT` with `409`.
    * Reads are judged by the version rule against each resource's current type, and stores by none,
    * so a stale version throws `OntologyStaleError` for the whole call.
    */

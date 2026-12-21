@@ -51,7 +51,7 @@ export interface Entry {
 `FileImage` from `@lumenize/ui` shows a picture a resource holds: `<FileImage :resource="entry.id" :file="photo" alt="Cobbler" />`. `resource` is the id of the resource that holds the file, and `file` is its `_File` value. It shows the display copy when the value names one. Add `original` to show the original instead. A class goes on its `<img>`.
 
 - **It asks for its file's permission when it mounts,** and the `FileImage`s a list mounts together share one request.
-- **It fetches the picture only when it nears the viewport,** so a list of forty photos downloads only the ones a person scrolls to.
+- **It fetches the picture only when it nears the viewport,** so a list of forty photos downloads only the ones a person scrolls to. Give each one a height, such as `class="h-64 w-full object-cover"`. A picture with no height takes up no room before it loads, so every one of the forty is near the viewport and all are fetched at once.
 - **A person who may not read the resource sees an empty frame,** and the component emits `error` with the Error, a `PermissionDeniedError`.
 - **It frees the picture's memory when it leaves the page.**
 

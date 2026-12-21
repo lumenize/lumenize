@@ -237,10 +237,9 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: refuse a send with no chips → no post.
     await limb('typed text with no file still posts, and its turn starts', async () => {
       await clearComposer();
-      const since = new Date().toISOString();
       const plain = await post(ask('plain text'), 0);
       assert.equal('attachments' in plain.value, false, `a post with no file has no attachments field: ${JSON.stringify(plain.value)}`);
-      await waitForDebugLines(stack, (all) => all.some((l) => isTurnStart(l, plain.id) && l.at >= since), `the turn starting for ${plain.id}`);
+      await waitForDebugLines(stack, (all) => all.some((l) => isTurnStart(l, plain.id)), `the turn starting for ${plain.id}`);
     });
 
     // Mutation: resolve `files.upload` once its ticket arrives → the commit logs before the store.

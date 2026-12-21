@@ -112,8 +112,8 @@ export const CODEGEN_TOOLS = [
       name: 'read_attachment',
       description:
         'Open a file a person attached to a post in this chat, by the id its line gives. ' +
-        'A text, Markdown or SVG file answers as its text. A picture is shown to you in the ' +
-        'message after the result. A file you cannot read, such as a .docx or a PDF, answers ' +
+        'A text, Markdown or SVG file answers as its text. A picture is shown to you in a ' +
+        'message after this round\'s results. A file you cannot read, such as a .docx or a PDF, answers ' +
         'an error that says so. Only a file a post in this chat holds opens. The post this ' +
         'turn took up already carries its files, so call this for a file of an earlier post.',
       parameters: {
@@ -133,8 +133,8 @@ export const CODEGEN_TOOLS = [
       description:
         'Copy a text, Markdown or SVG file a person attached to a post in this chat into the ' +
         'workspace at path, byte for byte, so you write none of its words out. It refuses a ' +
-        'picture, a file you cannot read, and a path write_file refuses. The copy is the ' +
-        'source of truth from then on: change it with edit_file.',
+        'picture, a file you cannot read, and a path write_file refuses. Change the copy with ' +
+        'edit_file.',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -1243,6 +1243,11 @@ export function rebuildTurn(input: {
     if (cutOff.has(index)) messages.push({ role: 'user', content: INTERRUPTED_ROUND_NOTE });
   };
 
+  // What a round adds as user messages, held until every tool result of the round is in: both
+  // lanes refuse a user message between the results answering one assistant message's calls.
+  const after: ChatMessage[] = [];
+  const flush = (): void => { messages.push(...after.splice(0)); };
+
   rounds: for (const round of loopRounds) {
     note(round.index);
     output = round.text;
@@ -1311,18 +1316,18 @@ export function rebuildTurn(input: {
         const fix = install === undefined ? undefined : installFeedback(install);
         if (fix !== undefined) {
           sawError = true;
-          messages.push({ role: 'user', content: fix });
+          after.push({ role: 'user', content: fix });
         }
         if (stepFailed(report.container)) {
           containerFailures++;
           if (containerFailures >= 2) { next = { kind: 'stop', stop: 'build-unavailable', detail: 'the container step failed twice in one turn' }; break rounds; }
           sawError = true;
-          messages.push({ role: 'user', content: buildUnavailableFeedback(report, appliedPaths) });
+          after.push({ role: 'user', content: buildUnavailableFeedback(report, appliedPaths) });
           continue;
         }
         if (!buildIsClean(report)) {
           sawError = true;
-          messages.push({ role: 'user', content: buildReportFeedback(report, appliedPaths) });
+          after.push({ role: 'user', content: buildReportFeedback(report, appliedPaths) });
         }
         continue;
       }
@@ -1336,9 +1341,9 @@ export function rebuildTurn(input: {
       if (tc.name === 'read_attachment') {
         const read = call.result as NamedFile & { oid?: string; picture?: StoredImagePart };
         if (read.picture) {
-          // A tool's result is text, so the picture rides the user message after it.
-          messages.push(toolResultMessage(tc.id, { id: read.id, name: read.name, shown: 'as the picture in the next message' }));
-          messages.push({ role: 'user', content: [{ type: 'text', text: `The picture ${attachmentLabel(read)}:` }, read.picture] });
+          // A tool's result is text, so the picture rides a user message after the round's results.
+          messages.push(toolResultMessage(tc.id, { id: read.id, name: read.name, shown: 'as the picture in a message after the results' }));
+          after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${attachmentLabel(read)}:` }, read.picture] });
           continue;
         }
         const content = blobs.get(read.oid!);
@@ -1351,7 +1356,9 @@ export function rebuildTurn(input: {
       if (tc.name === 'edit_file') appliedPaths.push((call.result as { edited: string }).edited);
       messages.push(toolResultMessage(tc.id, call.result));
     }
+    flush();
   }
+  flush();
 
   if (!next) {
     note(loopRounds.length + 1);

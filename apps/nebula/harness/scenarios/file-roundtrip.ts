@@ -29,7 +29,8 @@
  *     naming forty reads. *Reds when `url` asks per call.*
  *  6. **A scope's files go with it.** A holds a read ticket for the picture, and stores a file in a
  *     second app's `.dev` Star. After the first app is deleted, the held ticket's `GET` answers
- *     `404`. A fresh store ticket for the second app's file is refused with `409` and the stored
+ *     `404`. Deployed, the deletion takes the app's certificate, so no request reaches its host,
+ *     and the limb reads the bucket with `wrangler r2 object get` instead, before and after. A fresh store ticket for the second app's file is refused with `409` and the stored
  *     size, so its bytes are still there. *Reds when the Star's teardown skips its files, and when
  *     it takes another app's.* The lane test `file-teardown.test.ts` holds the prefix and paging
  *     cases, which need a listing of the bucket no page can make.
@@ -40,6 +41,8 @@
  * `needsContainer = true`: the app's ontology and `App.vue` land through a build.
  */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { FileTicketsAnswer } from '@lumenize/resources';
@@ -153,6 +156,18 @@ export async function run(stack: DevStack): Promise<void> {
       return answer.ticket;
     };
     const filesUrl = (scope: string, id: string) => `${scopeUrlOf(stack, scope)}/files/${id}`;
+    /** Whether the deployed test bucket holds `files/{scope}/{id}`, read with wrangler, since a
+     *  deleted app's host has no certificate left to answer on. The bucket is the test deploy's
+     *  (`scripts/test-deploy-config.mjs`). */
+    const storedDeployed = (scope: string, id: string) => new Promise<boolean>((resolve, reject) => {
+      execFile('npx', ['wrangler', 'r2', 'object', 'get', `nebula-blobs-test/files/${scope}/${id}`, '--remote', '--pipe'],
+        { cwd: fileURLToPath(new URL('../..', import.meta.url)), maxBuffer: 64 * 1024 * 1024 }, (error, _out, err) => {
+          if (!error) resolve(true);
+          else if (/The specified key does not exist/.test(err)) resolve(false);
+          else reject(new Error(`wrangler r2 object get failed: ${err.slice(-400)}`));
+        });
+    });
+    const deployed = process.env.HARNESS_TARGET_URL !== undefined;
     const put = (scope: string, id: string, ticket: string, body: Uint8Array) =>
       fetch(filesUrl(scope, id), { method: 'PUT', body: body as BodyInit, headers: { Authorization: fileTicketAuthorization(ticket) } });
 
@@ -302,20 +317,29 @@ export async function run(stack: DevStack): Promise<void> {
       const before = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
       assert.equal(before.status, 200, 'the held ticket should read the picture before the deletion');
       await before.body?.cancel();
+      // The key the bucket is read at holds the picture now, so its absence later is the deletion's.
+      if (deployed) assert.equal(await storedDeployed(dev, file.id), true, 'the bucket should hold the picture before the deletion');
       // The pages on the deleted app's host would only see their host go; close them first.
       for (const page of owner.page.context().pages()) await page.close();
       await bPage.context().close();
       aDev.dispose();
-      await deleteAsOwner(stack, galaxy, session, universe);
-      // Mutation: skip `removeScopeFiles` in the Star's `beforeScopeTeardown` → the held ticket reads 200.
-      const after = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
-      assert.equal(after.status, 404, `the deleted app's picture should be gone: ${after.status}`);
-      // Mutation: remove `files/` whole in the hook → this store answers 201.
-      const again = await put(secondDev, kept, ticketIn((await keptStore()).stores[0]), keptBytes);
-      assert.equal(again.status, 409, `the second app's file should still be stored: ${again.status}`);
-      assert.deepEqual(await again.json(), { error: 'already_stored', size: keptBytes.byteLength });
-      second.dispose();
-      await deleteAsOwner(stack, `${universe}.fr2`, session, universe);
+      try {
+        await deleteAsOwner(stack, galaxy, session, universe);
+        // Mutation: skip `removeScopeFiles` in the Star's `beforeScopeTeardown` → the held ticket reads 200.
+        if (deployed) assert.equal(await storedDeployed(dev, file.id), false, 'the deleted app\'s picture should be gone from the bucket');
+        else {
+          const after = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
+          assert.equal(after.status, 404, `the deleted app's picture should be gone: ${after.status}`);
+        }
+        // Mutation: drop the prefix's trailing `/` in `scopeFilesPrefix` → `files/{u}.fr` takes the
+        // second app's `files/{u}.fr2.dev/`, and this store answers 201.
+        const again = await put(secondDev, kept, ticketIn((await keptStore()).stores[0]), keptBytes);
+        assert.equal(again.status, 409, `the second app's file should still be stored: ${again.status}`);
+        assert.deepEqual(await again.json(), { error: 'already_stored', size: keptBytes.byteLength });
+      } finally {
+        second.dispose();
+        await deleteAsOwner(stack, `${universe}.fr2`, session, universe);
+      }
     });
   } finally {
     for (const d of drivers) d.dispose();

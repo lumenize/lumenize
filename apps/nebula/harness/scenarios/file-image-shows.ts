@@ -46,7 +46,7 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
 import { acceptInviteInBrowser, drawPngs, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
-import { waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { within } from '../lib/within';
 import { refreshAccessToken } from '../../test/lib/email-login';
 import type { EmailSession } from '../../test/lib/email-login';
@@ -192,9 +192,14 @@ export async function run(stack: DevStack): Promise<void> {
 
     // Mutation: ask for each `url`'s ticket on its own → forty lines of one read each.
     await limb('a fresh page asks for tickets once, at mount, and the first picture shows', async () => {
-      const all = await waitForDebugLines(stack, (all) => ticketLines(all, openedAt).some((l) => l.data.reads === PICTURES),
+      await waitForDebugLines(stack, (all) => ticketLines(all, openedAt).some((l) => l.data.reads === PICTURES),
         `a tickets line naming ${PICTURES} reads at ${dev}`);
-      assert.equal(ticketLines(all, openedAt).length, 1, `one tickets call at mount: ${JSON.stringify(ticketLines(all, openedAt).map((l) => l.data))}`);
+      // A second tickets line, from another invocation, can arrive after this one deployed.
+      await settleForAbsence();
+      const all = debugLines(stack.logs());
+      // Counted by when each was logged: a deployed capture can hold one line twice.
+      const logged = new Set(ticketLines(all, openedAt).map((l) => l.at));
+      assert.equal(logged.size, 1, `one tickets call at mount: ${JSON.stringify(ticketLines(all, openedAt).map((l) => l.data))}`);
       assert.ok(await widthOf(viewer, 0) > 0, 'the first picture should show');
     });
 

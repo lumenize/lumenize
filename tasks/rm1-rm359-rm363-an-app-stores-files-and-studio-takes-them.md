@@ -302,7 +302,7 @@ Each phase ends with its own tests green and a commit. A `/live` scenario is the
 8. **Close-out.** The registry is swept, the deployed-only paths are run, and the hand check is done.
    - **Success criteria (capable of failing):**
      - `drive.ts all` passes locally on the final tree.
-     - `deploy-test.sh` prints that the test Worker matches `HEAD`, and this task's scenarios pass against it, `scope-teardown` among them, since this task changes teardown. The deployed pass is owed because this task adds a route, response headers and writes to R2 (`live.md`).
+     - `deploy-test.sh` prints that the test Worker matches `HEAD`, and this task's scenarios pass against it. They include `file-roundtrip`, whose last limb holds the teardown of a scope's files (§ *Build notes*, Phase 4). The deployed pass is owed because this task adds a route, response headers and writes to R2 (`live.md`).
      - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue.
      - C9, by hand on a real iPhone: a photo taken in the app's page uploads and shows, in Safari and in the page opened on a desktop Chrome. Larry or Jennifer does this, and the result is written beside C9.
      - No task handle is left in source: `grep -nE '\b(DI|[SDQCB])([1-9][0-9]*)\b|\bPhase[ -][0-9]+\b|\bChild [0-9]+\b'` over the changed source files prints nothing that names this file's items. This is `workflow.md`'s pattern. It has nothing to run against until the source exists.
@@ -342,14 +342,12 @@ None. Each question raised is now a row in § *Decisions*.
 - **For Larry: a field a later version removed.** A read finds `_File` fields from the resource's current type and scans every version for them. A file held in a field that a later version dropped or renamed is not found, so its read gets no ticket. Under expand-and-contract a field is dropped only at the contract step. The fix is to read each version's own `_File` fields, which the facet does not hold today.
 - **Retro.** `/simplify` merged the v4 id check with `org-ops.ts`'s `validateNodeId` into `isV4Uuid`. Its pass on one untouched file picked `packages/mesh/src/auth/schemas.ts` and made no edit: its DDL is the Registry's migration list, which changes only by migration.
 - **Runs.**
-  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
-  - `packages/resources` `npm test`: 433 passed, 1 skipped.
-  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
-    - `model-sees-a-file` and `chat-takes-files`
-    - `studio-codegen-rest` and `studio-guidance-loop`
-    - `four-party-chat`
-    - `waiting-posts-answered` and `closing-step`
-  - The closing sweep covers the rest of the registry.
+  - The suites of `ts-runtime-parser-validator`, `resources`, `mesh` and `apps/nebula` are green. `apps/nebula` was red only on the four inventories above until they gained `files`.
+  - Every token's check moved, so these scenarios ran by name, all green:
+    - `impersonation-expiry` and `session-survives-token-lapse`
+    - `persona-host` and `host-rule`
+    - `star-serves-current-ontology` and `app-creates-its-nodes`
+  - The full sweep runs after Phase 6.
 - **Mutations.** Each of these reds `file-tickets.test.ts`:
   - no `read` check: the member gets a ticket.
   - every id counted as held: the unheld id gets one.
@@ -373,15 +371,9 @@ None. Each question raised is now a row in § *Decisions*.
   - A served file carries no `ETag` and answers no `Range` or conditional request, so a video seeks by downloading it whole. `BLOBS.get(key, { range: request.headers, onlyIf: request.headers })` is the shape.
   - `files.ts` refuses with `{ error }`, and `profile-pictures.ts` with `{ error, error_description }`.
 - **The pass on one untouched file picked `packages/resources/src/org-tree.ts`** and made no edit: nearly every scenario reads the orgTree, so an edit there would widen the phase's runs.
-- **Runs.**
-  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
-  - `packages/resources` `npm test`: 433 passed, 1 skipped.
-  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
-    - `model-sees-a-file` and `chat-takes-files`
-    - `studio-codegen-rest` and `studio-guidance-loop`
-    - `four-party-chat`
-    - `waiting-posts-answered` and `closing-step`
-  - The closing sweep covers the rest of the registry.
+- **Runs.** The suites of `resources` and `apps/nebula` are green. The Worker's route table changed, so the scenarios that drive its host routing and the picture route ran by name, all green:
+  - `hosts-and-frames` and `host-rule`
+  - `persona-host` and `studio-shows-names`
 - **Mutations.** Each of these reds `file-bytes.test.ts`:
   - no scope comparison: the Galaxy's ticket stores on its `.dev` Star's host and on a persona host.
   - no id comparison: a ticket for one id stores another.
@@ -410,15 +402,7 @@ None. Each question raised is now a row in § *Decisions*.
   - `_File`'s TypeScript type in `file-wire.ts` and its declaration in `platform-types.ts` are kept the same by hand.
   - A scope's files could be removed in `scopeLifecycleHooks.teardown`, once for every tier and only at a deletion, instead of in each host's `beforeScopeTeardown`.
 - **The pass on one untouched file picked `apps/nebula/src/chat-ontology.ts`** and made no edit: it is one function returning a committed row.
-- **Runs.**
-  - `apps/nebula` `npm test`: 183 files, 1859 passed and 2 skipped after the inventories were updated (Phase 6: 180 files, 1848).
-  - `packages/resources` `npm test`: 433 passed, 1 skipped.
-  - Scenarios by name, since `callModel` changed for every turn, all passed in 5.0 min:
-    - `model-sees-a-file` and `chat-takes-files`
-    - `studio-codegen-rest` and `studio-guidance-loop`
-    - `four-party-chat`
-    - `waiting-posts-answered` and `closing-step`
-  - The closing sweep covers the rest of the registry.
+- **Runs.** The suites of `resources`, `mesh` and `apps/nebula` are green, and Studio's `vue-tsc` is clean. The Client changed, so `drive.ts all --fast` ran: 81 of 81 green, one parked. `file-roundtrip`, which needs Docker, ran by name and passed with every limb. The picture scenarios and `scope-teardown` are container-free, so the fast sweep covered them.
 - **Mutations.** Each of these reds `file-teardown.test.ts` on its own assertion's message:
   - the prefix's trailing slash dropped: the sibling `s10`'s keys go.
   - the listing stopped at its first page: the torn-down Star's keys stay.
@@ -551,3 +535,41 @@ None. Each question raised is now a row in § *Decisions*.
   - Each `read_attachment` and `keep_attachment` call reads the whole thread again through `#thread()`. This is CPU only, and the calls are rare.
   - Each model call reads every picture in the turn from R2 again. That follows from keeping pictures by id.
 - **The random `/simplify` pick was `apps/nebula/src/entrypoint.ts`, and nothing was edited.** It is the Worker's entry, which every scenario's requests pass through, so an edit there would widen this phase's run to `drive.ts all --fast`.
+
+### The verifier panel
+
+The panel read each phase against its criteria. Phases 4 and 7 did not conform, and the rest did. Each finding below was fixed, recorded here, or kept as a backlog candidate.
+
+- **Fixed: a picture read put a user message among a round's tool results.** In a round with several calls, `rebuildTurn` pushed the picture's user message right after its own result, ahead of the next call's result. Both lanes refuse that order. Every user message a round adds now waits until the round's last result, the build feedback included. `attachments.test.ts` holds the order on both lanes, with the picture before the next round and after a round that ended the turn.
+- **Fixed: `file-roundtrip`'s teardown limb could not pass deployed.** A Galaxy's deletion takes its certificate, so no request reaches the deleted `.dev` host. Deployed, the limb now reads the test bucket with `wrangler r2 object get` before and after the deletion. The second app is deleted in a `finally`, so a failure no longer leaves it behind.
+- **Fixed: a text file whose bytes could not be read stopped the turn before its row existed,** so the post got no reply. The prompt now carries the line "Attached {label}: its bytes could not be read." and the turn runs.
+- **Fixed: the Runs bullets of Phases 2, 3 and 4.** Phase 7's prose fix replaced each with Phase 7's, and each is restored from its own commit.
+- **Fixed: `audit:do-http` failed on Phase 4's `#fetchFile`.** A Client's own `fetch` runs in a page, so the audit's new `CLIENT_FETCHES` table names it, with the receiver it must call.
+- **Fixed, smaller:**
+  - `FileRequests.tickets`' JSDoc no longer says the mesh node refuses an id it signed before. The Worker's conditional put refuses one.
+  - `platform-types.ts`' header names `_File`, and its guard's comment says "interface or type".
+  - `file-image-shows` counts distinct `at` values, after `settleForAbsence()`.
+  - `chat-takes-files` limb 4 no longer compares the harness clock with the Worker's.
+  - `files.md` and `AGENTS.md` say to give a `FileImage` a height, since a picture with no height is near the viewport at mount.
+  - `AGENTS.md` no longer restates what the two tools' descriptions say, and the `keep_attachment` description no longer restates the guidance's "source of truth".
+  - Phase 8's deployed criterion names `file-roundtrip` in place of `scope-teardown`.
+- **Recorded, not changed:**
+  - A store ticket held across a teardown can still store bytes under the scope's prefix for its five minutes. No resource holds them, so no read ticket is signed for them. A teardown between a refused put and its `head` leaves the `409` without a size.
+  - Phase 3 dropped `auth.md`'s sentence "The verified token says whose upload it is." The clause after it carries the fact.
+  - R2's conditional put is checked deployed only by `file-roundtrip`'s concurrent-PUT limb, in the deployed pass.
+  - `model-sees-a-file` limb 3 reads the log's `lines`, not the prompt. The lane's `prompt-no-unreadable` covers the prompt.
+  - `chat-takes-files` limb 6's `.svg` half cannot red: Studio shows an SVG only as an `<img>`, which runs no script. Limb 3's two guards were not mutated one at a time.
+- **Backlog candidates from the panel:**
+  - A Universe's teardown leaves `files/{universe}/`, since only the Star and the Galaxy remove a scope's files. No page stores files there today. Moving the removal into `scopeLifecycleHooks.teardown` covers every tier.
+  - A field declared `readonly _File[]`, or a `_File` inside an inline object, is not counted as holding a file, so its read gets no ticket.
+  - No bound covers the total of a post's text files, only each one.
+  - The closing step names the posts it is shown by their text alone, not their files.
+  - `FileImage` does not retry a `retryable` failure.
+  - A refused post loses its chips along with its text.
+  - `packages/ui`'s description, and the guidance on `createLumenizeUi`, do not say `FileImage` needs its store.
+- **Mutations run on the fixes** (each CAUGHT):
+  - `pic-in-place` (the picture pushed beside its result) reds "the rebuilt order".
+  - `no-end-flush` (round's messages held to the turn's end) reds "the picture before round 2".
+  - `no-final-flush` reds "the picture after a closing round".
+  - `unread-through` (the read's rejection let through) reds on the read's error.
+  - `client-receiver` (the audit's `#fetchFile` on `globalThis.fetch`) fails `audit:do-http`.

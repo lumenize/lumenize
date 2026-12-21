@@ -98,9 +98,15 @@ export async function promptAttachments(files: readonly _File[], read: (id: stri
   const items: string[] = [];
   const pictures: StoredImagePart[] = [];
   const lines: string[] = [];
-  for (const opened of await Promise.all(files.map((file) => openAttachment(file, read)))) {
+  // A text file whose bytes cannot be read gets a line, so the turn still runs and answers its post.
+  const unread = (file: _File) => ({ file: { id: file.id, name: file.name, type: file.type }, unread: true as const });
+  for (const opened of await Promise.all(files.map((file) => openAttachment(file, read).catch(() => unread(file))))) {
     const label = attachmentLabel(opened.file);
-    if ('picture' in opened) {
+    if ('unread' in opened) {
+      const line = `Attached ${label}: its bytes could not be read.`;
+      items.push(`- ${line}`);
+      lines.push(line);
+    } else if ('picture' in opened) {
       pictures.push(opened.picture);
       items.push(`- ${label}: picture ${pictures.length} after this text`);
       lines.push(`${label}: picture`);
