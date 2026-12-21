@@ -1,0 +1,111 @@
+🧠 Reasoning
+
+I'm going ahead with the Autumn 2027 fix, and answering whether the bigger plan idea fits. I'd answer in prose and suggest a shape for the plan, then ask before building it, since the user asked a question rather than requesting the plan.
+
+I'm settling on proposing a plan and asking before building it, then I need to read EntryDetail.vue, almanac.ts, AGENTS.md, personas.md, and the define-the-cast skill before running anything in the tab.
+
+
+
+— — —
+
+I'm planning to make beginTurn default to the page's own season, using the next occurrence after today for the hemisphere. I also need to correct Kit's last turn year to 2027, and answer the plan question in prose while asking follow-up questions rather than building the plans yet. Now I'm working out the next occurrence: if it's winter 2026 and the entry's last turn was autumn, the next autumn after now is autumn 2027.
+
+I'm settling on how to find the next season: start from today's season and step forward until I hit the same season as Kit's last turn and it falls after that turn. I'll put this in a small helper in almanac.ts that compares seasons by year and position in the hemisphere's order, with a fallback of four years ahead. The two reference values will be set when the user clicks "Coming round again", and the existing prop can stay as it is.
+
+
+
+— — —
+
+I'll reload the page and check the "coming round again" suggestion in Kit's tab, then open the entry and click the button to confirm it works.
+
+
+
+— — —
+
+I've confirmed the last turn is autumn 2027 and the next one is 2028, and the page shows the Autumn 2027 turn. Next I'm working out the plan question: a Plan for an occasion would be its own resource type in the same almanac, pointing at entries by id and carrying its own lists, stages, and turns.
+
+I'm going through the open questions about plans: whether a plan carries the same five stages, whether recipes it points to move with it when it reaches remembering, and whether a recipe's own turn should pick up notes from the plan. I want to keep that list short.
+
+
+
+— — —
+
+I'm turning to the plan question: whether a Plan for an occasion should be its own resource that references several Entry ids, holding its own lists, stages, and turns. I'm also weighing the copy-and-tweak-each-year pattern, and I'll ask a few questions while keeping the reply concise.
+
+
+
+— — —
+
+📄 The Autumn 2027 fix is in, and I did it on your authority (human 1).
+
+**What changed**
+- **"Coming round again" now suggests the next time the page's own season comes round.** It used to suggest whichever season you were looking at. Now it picks the next autumn (or whatever the page's season is) that's still ahead, and after the page's last turn. You can still choose a different season by hand.
+- **Kit's plum cake is fixed.** His current turn now says **Autumn 2027**, so he's imagining next autumn. Last autumn's turn (2025) is unchanged, with its notes, pencil marks and photo.
+- **What I checked:** the automatic check passed with no problems. In Kit's tab, the plum cake now has Autumn 2025 and Autumn 2027. When I tapped "Coming round again", it suggested Autumn 2028, the autumn after his current turn. I closed the form without starting anything.
+- I added two lines to the guidance file I read every turn: ticked things stay ticked until you untick them, and the "coming round again" rule above.
+
+**Does your bigger idea of a plan fit? Yes, and nicely.** Nothing already built needs undoing. Here's how I see it:
+
+- **A plan is its own kind of page in the almanac**, like "Thanksgiving dinner" or "Birthday tea". It has a title, a season and its own cycle: imagining, preparing, remembering, reflecting, with pencil marks in the margin like any other page.
+- **It points at the recipe pages; it doesn't copy them.** The plan *uses* the plum cake, the apple butter and the bread. If you fix the cinnamon on the plum cake's page, every plan that uses it sees the fix. Each recipe still keeps its own history, so the plum cake's page could show "made for Thanksgiving 2026".
+- **It has its own lists:** shopping, guests, the table, and any others you want. Ticks stay put until you untick them.
+- **When the day is over, the whole plan moves on to Remembering**, with photos and notes on what you'd do differently.
+- **Next year you'd pull up last year's plan and choose "Plan it again".** That makes a new plan for this year, filled in from last year's: the same recipes, lists and guests. The ticks are cleared, and last year's "what I'd do differently" sits at the top as you tweak it. Last year's plan stays as it was, the way it really happened.
+
+**Before I build it, a few things only you can answer:**
+1. **Copy into a new plan, or add a new turn to the same one?** I've suggested a new plan each year, so "Thanksgiving 2026" and "Thanksgiving 2027" are separate pages you can look back on. The other option works like the plum cake: one "Thanksgiving" page that grows a fresh turn every year. Which feels more like your notebook?
+2. **Does the shopping list fill itself in?** Should it start with the ingredients of every recipe the plan uses, for you to cross off what's in the pantry? Or start empty for you to write?
+3. **Does a plan need Imagining and Learning, or does it begin at Preparing?**
+
+No rush. Answer whichever you like, and I'll build the plan from there.
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/** A season-year as one number that sorts in time order, for this hemisphere. */
+const ordinal = (s: SeasonYear, h: Hemisphere) => s.year * 4 + ORDER[h].indexOf(s.season);
+
+/**
+ * The next time a page's own season comes round: the first season of that name from today
+ * on that is also after the page's last turn. Autumn's plum cake, opened in winter, gets next autumn.
+ */
+export function nextTimeRound(last: SeasonYear, h: Hemisphere = 'northern', today = new Date()): SeasonYear {
+  let c = seasonOf(today, h);
+  for (let i = 0; i < 12; i++) {
+    if (c.season === last.season && ordinal(c, h) > ordinal(last, h)) return c;
+    c = shiftSeason(c, 1, h);
+  }
+  return shiftSeason(last, 4, h);
+}
+
+export const seasonKey = 
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+KINDS, RECIPE_PROMPTS, SEASONS, STAGES, formatDay, linesOf, nextTimeRound, seasonLabel,
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+then the next autumn still to come at imagining (the next time autumn comes round after today, never one already past).
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- A ticked item stays ticked until the person unticks it, like pencil on paper (human 1).
+- "Coming round again" suggests the next time the page's own season comes round after today and after its last turn (`nextTimeRound` in `src/almanac.ts`), never the season being viewed; sample turns never sit in a season already past (human 1).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/EntryDetail.vue, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacView.vue, src/components/EntryDetail.vue, src/components/PhotoSpot.vue, src/ontology/index.ts)

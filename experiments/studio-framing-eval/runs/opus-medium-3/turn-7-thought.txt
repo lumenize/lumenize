@@ -1,0 +1,52 @@
+🧠 Reasoning
+
+I'm reading the request as two parts: a puzzle about why the sample data says Autumn 2026 when it should say 2027, and a discussion about what the Preparing section should hold. The second is the main thing they want to talk through. On the first, they're right: the seed data has a turn labelled Autumn 2026 created on 16 December 2026, which looks like a data bug I should probably fix.
+
+I'm weighing whether to fix the sample data now or just answer and offer. Since the season is clearly in the past, the Autumn 2026 label looks wrong and should probably be Autumn 2027. I'm also wondering whether the app's "Coming round again" default is part of the problem.
+
+I'm going to confirm the Autumn 2026 label is wrong for a December 2026 turn and suggest fixing the sample data alongside the Preparing work. I also want to check how the "Coming round again" picker defaults, so I can say accurately whether a real user could hit the same mistake, and I'll read the EntryDetail code and personas.md first.
+
+
+
+— — —
+
+I'm thinking about the question on Autumn 2026, since the user wants to talk about Preparing. Their point that Kit should be imagining next autumn holds up, because the seeded "Autumn this year" data doesn't fit a date in December 2026, when Autumn 2026 has already passed. Now I'm checking which marks Autumn 2025 has.
+
+I'm weighing whether to fix the sample data now or just offer to, since she asked a question rather than asking for a change. The "Coming round again" form also defaults to Winter 2026, which is a bit off, so I'm considering suggesting it default to the page's next occurrence of its own season. Next I want to sketch some Preparing ideas for the recipe, like a shopping list built from the ingredients and a few tweaks to try this time, and then ask her what she'd like.
+
+I'm going through the Preparing ideas now: whether last time's reflection should show up while preparing, what a date and guest list would add, and where to find ingredients like Italian prune plums, which are in season in September. I'm also thinking about a make-ahead timing plan, such as softening the butter the night before, and a list of equipment. Then there are questions to put to her: whether the shopping list should reset each turn, whether ticks should persist, and how the recipe's ingredients compare with this time's adjustments, like doubling for a party.
+
+
+
+— — —
+
+📄 You're reading it right. Today is in Winter 2026, so Kit's new turn of the plum cake should really be **Autumn 2027**. Last autumn is already behind him, so he can only be imagining the next one. The mistake is in the test pages I set up, not in how the app works. I filed his new turn under "this year's autumn" without noticing that this year's autumn had already ended.
+
+Fixing it is quick, but I'll wait for your go-ahead. It would mean:
+- moving Kit's current plum cake turn to Autumn 2027
+- making "Coming round again" suggest **the next time that page's own season comes round**. For the plum cake that would be Autumn 2027. At the moment it suggests whatever season you're looking at, which is how the mix-up happened.
+
+I haven't changed anything this turn.
+
+**What Preparing could hold for a recipe**
+
+Here are some ideas. You don't need all of them, so tell me which feel like your kitchen:
+
+1. **What to gather.** The recipe's ingredients appear again as a list for this time round. You tick off what's already in the pantry, and what's left is what to buy. Next year's turn starts with a fresh list.
+2. **What I'm changing this time.** Last time's reflection appears right there, like "a little too much cinnamon", with room to note this year's tweaks: halve the cinnamon, try cardamom, double it for a crowd. The recipe card stays as written, and the changes live with this turn.
+3. **Where to find things.** Notes like "Italian prune plums, Saturday market, best in September" that stay on the page from year to year, because good sources don't change each time.
+4. **The plan of the day.** When you'll make it, who it's for, and what to do ahead, like "soften the butter the night before" or "borrow Mum's tin". This is a gentle plan, not a timer or a deadline.
+5. **Tools and tins.** A short list of what you'll need, like the 9-inch springform or the good wooden spoon.
+
+**What I'd like to know**
+
+- **Which of these belong in Preparing?** Or is there something you do when you prepare that I haven't thought of?
+- **Should ticked items stay ticked?** If you tick "butter" because you have it, should it still be ticked when you open the page tomorrow? I'd say yes, but it's your notebook.
+- **Should last time's reflection appear while you prepare?** I think it would make the page grow in exactly the way you liked with the cinnamon note, but I'd like to check.
+
+Once Preparing feels right, I'd suggest we look at Remembering and Reflecting the same way. Then the recipe goes properly all the way round the cycle before we start the "this time last year" corner.
+
+— — —
+
+🔧 model returned no tool calls
+Files: (none) — no build this turn

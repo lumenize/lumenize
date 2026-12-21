@@ -1,0 +1,63 @@
+🧠 Reasoning
+
+I'm weighing whether define-ontology wants me to propose a shape or ask first, so I'll read that skill and vision.md before deciding how to answer.
+
+
+
+— — —
+
+I'm weighing whether to start by asking the person questions or by building something right away. They're not technical and asked how to begin, so a prose answer that suggests a shape and asks a couple of questions seems best. I'm also considering writing a vision file to capture what's already settled, though the guidance says not to call a tool when the request needs only a conversational reply.
+
+I'm deciding to write vision.md with the purpose and tone, mark it complete, and then reply with a proposal and questions.
+
+
+
+— — —
+
+I'm weighing whether to call mark_complete, since I've only written docs and nothing has been built yet. I'm also planning to ask the user one or two questions and propose an Entry type with fields like kind, title, stage, season, year, and per-stage notes.
+
+I'm settling on two questions for the user: whether this is just for one person or something family members will share, and whether each entry keeps stage notes that build up over time and comes back each season.
+
+
+
+— — —
+
+📄 Hello! Gigi Kaizen sounds lovely. I'd like to start with the "what does a page in this notebook hold" question, and build once you've answered a couple of things.
+
+**What I've written down so far:** I put your description and the feeling you want into the app's vision file. I also added a standing rule to the app's guidance file: Gigi Kaizen should feel like a well-loved notebook on the kitchen table, so no streaks, scores, overdue badges or nagging. I'll follow that on every future turn. I haven't built anything yet.
+
+**The shape I'd suggest.** Every recipe, plant, adventure or memory is one **entry** in the almanac. Each entry has:
+- a **kind** (recipe, plant, adventure or memory)
+- a **title**, like "Grandma's plum cake" or "Tomatoes along the south fence"
+- a **stage**: imagining, learning, preparing, remembering or reflecting
+- a **season and year** it belongs to, like "Autumn 2025"
+- **notes** you write as it moves through the stages
+
+The home screen would be like turning to the current season's pages, with entries grouped gently by stage, so you can see what you're dreaming about, what you're getting ready for and what you're looking back on.
+
+**Two questions before I build:**
+
+1. **When something comes round again, what should happen?** Say you bake the plum cake again next autumn. Should it start a fresh cycle on the same entry, so its notes build up year after year like a page you keep adding to? Or should each season get its own entry?
+2. **Is this just for one person, or will others ever look in?** For example, could a partner or family member read it or add to it? Your answer decides who the test people are when I set the app up.
+
+Once you answer, I'll build the first version. If my suggested shape feels wrong anywhere, even just one word ("I'd call stages 'chapters'"), tell me and I'll change it.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Warm and unhurried: a well-loved notebook on the kitchen table, not a productivity tracker. No streaks, scores, deadlines or nagging. (Stated by the app's creator on the first turn.)
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- Tone is a well-loved kitchen-table notebook: warm, unhurried, never productivity-tracking (no streaks, scores, overdue badges or nagging).
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

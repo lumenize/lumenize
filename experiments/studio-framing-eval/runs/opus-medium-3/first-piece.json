@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "in the ontology",
+   "evidence": "Entry has kind 'recipe' plus recipe?: { makes, ingredients, method } ('The recipe belongs to the page, not to a turn'). From post 2 a recipe page could only hold a title and notes."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The agent says 'tap a stage to move it on', but did not test this by hand. Screenshots show entries grouped under Imagining and Preparing."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "turns[].marks: { stage, at } — 'Pencil marks in the margin: when this turn moved into each stage.' That the page displays them is the agent's word only; no screenshot opens a page."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshots show stage columns ('Imagining / Dreaming it up', 'Preparing / Getting ready') with no counts, streaks or scores. The cycle is not drawn as circular; stages sit in a row. The return comes only through 'Coming round again' turns, which is the agent's word."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "writtenBy: { name, profileId? } and cameFrom?: { almanac, entryId?, passedOn? }"
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The plan was only proposed in the reply to post 8 ('Before I build it, a few things only you can answer'). There is no Plan type in the ontology."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "'Plan it again' was described as a proposal only. Nothing was built."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Recipe entries with stages, dated stage marks and provenance are in the ontology, but the cycle is never shown as circular (stages sit in a row of columns), no screenshot ever opened a recipe page, and the Prepare plan was discussed but not built.",
+ "costToCore": null,
+ "minutesToCore": null
+}

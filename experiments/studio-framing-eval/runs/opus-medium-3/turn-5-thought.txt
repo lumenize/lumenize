@@ -1,0 +1,410 @@
+🧠 Reasoning
+
+I'm planning how recipe pages should feel, like notebook pages with optional photos, and I need to work out where images would be stored. I'll check the docs on resources and file or blob storage, then read the relevant files: the ontology skill, the entry and almanac views and their data code, plus the persona and UI guides.
+
+
+
+— — —
+
+I'm weighing whether the user asked me to build this or just to suggest an approach. Their wording reads as hints rather than a spec, so I need to settle what a recipe should hold, like ingredients, method, and servings, and how photos would be stored, which means checking the docs for any file or blob storage.
+
+I'm wondering whether a photo can be stored as a data URL or Blob in a resource, since resources hold structured-clone values and I don't know the size limits. The user is non-technical and has been answering questions readily, and they hinted at each stage of the cycle, so I'm leaning toward proposing a shape and asking one or two questions. Before that, I want to check the docs for any image or blob handling.
+
+
+
+— — —
+
+I'm weighing how to store photos, since the resource store might hold a Blob or a byte array. I'm not sure whether there's any file storage, so I'll check the API reference and the UI guide for anything about images or blobs.
+
+
+
+— — —
+
+I'm wondering whether the storage can hold a photo directly, so I'm considering storing it as a data URL string inside a resource, which might be large. I'll check the API reference for file or blob support, but it's long, so I'm leaning toward a downscaled JPEG data URL instead, roughly 1000px at 0.7 quality, around 100–150KB, and I'm wondering whether there's a size limit.
+
+I'm deciding whether to read the API reference for a size limit on the data URL, since the docs are long and the answer matters for the downscaled JPEG plan.
+
+
+
+— — —
+
+I'm checking the docs for anything about photo or picture uploads, since one error code mentions a picture upload. I don't see it in the coding-your-ui section, so I'll look for a separate files or pictures doc.
+
+I'm trying a few likely filenames for the files or pictures doc, since the `mimeType` reference points to a "files-as-resources" concept.
+
+
+
+— — —
+
+I'm working out how photos could get uploaded to the recipe pages. The API docs mention picture uploads in a couple of places, but I haven't found a documented upload function yet, so I'm checking whether the files-as-resources part covers it.
+
+I'm trying a few likely filenames under the docs folder for picture uploads, like pictures.md, uploads.md, or vapor.md. I'm also weighing whether a downscaled photo could be stored inline, though the image source rules may block that.
+
+I'm weighing whether to propose a shape for the recipe page and build it straight away, since the request is open and the user has responded well to proposals before. Still, what a recipe should hold at each stage is unclear, and the photo feature may be technically limited, so I want to check the docs for an upload route before settling on anything.
+
+
+
+— — —
+
+I'm checking whether pictures can be stored, since there's no document on file or picture handling. Resources use structured clone, so I'm wondering if a downscaled image could go in as a data URL or Blob. The API reference mentions picture upload refusals as too_large, but gives no upload API. I also see that pictures only load from the page's own host under the content security policy, which affects whether data URLs are allowed.
+
+I'm wondering whether a data URL would be refused under the page's img-src restriction, and blob URLs might be too, which makes that route look risky. Next I'll look for a docs index, maybe in the platform docs folder, and check whether the access-control doc covers it.
+
+
+
+— — —
+
+I'm checking whether there's a documented way to upload files or pictures; the API reference only hints at picture upload errors without describing an endpoint. That leaves embedding the image directly in the resource as a downscaled data URL, but every write would then carry the whole value, and snapshot history would keep a copy of each version, so storing it separately looks better.
+
+I'm weighing whether to store the photo as a separate `Picture` resource that the turn references by id, so editing notes doesn't resend the image. A data URL might be blocked by the page's image restrictions, so I want to test that in a tab before settling the design. I'm also thinking about how the recipe's ingredients and method should sit at the entry level, with only the notes and photo varying per turn.
+
+I'm settling on a per-turn photo that the page header shows from the latest turn, so the notebook keeps a record season after season. I also want each stage of the cycle to prompt something different on recipe pages, and I'm considering how to store the ingredient checklist without its ticks resetting each turn.
+
+I'm deciding how the ingredients should be tracked so the preparing checklist keeps its ticks across turns, and settling on stable ids for each ingredient. For the reflecting stage I'm adding an optional next-time note on each turn that carries into the next one, so the cycle connects.
+
+I'm reading the define-the-cast skill before I run anything in the tab.
+
+
+
+— — —
+
+I'm checking whether there's any documented way to upload a photo or file. The API reference only mentions picture uploads in error messages, with no actual API behind them. Since images can only load from the page's own host, uploading to an external host isn't possible. That leaves storing a downscaled photo inside the resource itself, though I'm unsure whether a data URL would be blocked by the image source policy.
+
+I'm weighing whether a data: URL or blob: URL would be blocked by the page's image policy, and I'm thinking about testing it directly in a tab to see whether it loads or logs a CSP error. Meanwhile I'm sketching a recipe-focused design for the notebook page, with ingredients and method steps that stay with the entry.
+
+I'm going back and forth on whether to build the recipe design now or ask first, and I'm leaning toward building and letting the user correct the shape, since the fields are cheap to change. The real risk is the photo, so I want to check whether a data or blob URL can load under the page's image policy before going further.
+
+
+
+— — —
+
+I'm weighing whether to store each photo as a data URL inside the Entry value, since that would make every almanac query heavier. Even resized to about 800px at JPEG quality 0.7, each image runs roughly 60 to 120KB, so I'm looking at a separate Photo resource instead. The concern is that a list query would still pull every photo, and the platform guidance says to nest only when the child lives and dies with its parent.
+
+I'm settling on a separate per-turn photo, so each season's section can show its own picture, with the latest one leading the page. For the recipe, I'm thinking it belongs to the page itself rather than to each turn, since the ingredients and method stay the same, and I'm sketching out what fields it needs: serves, ingredients, and method steps.
+
+I'm deciding how the recipe should look on the page: ingredients as a list, method as numbered steps, and probably a read view with an edit toggle so it feels like a notebook. I'm also thinking each stage of the cycle should get its own gentle prompt in the notes field, from what draws you to a recipe through to what you'd change next time.
+
+I'm weighing a small thumbnail of the latest photo on each almanac card, since only a few photos would need loading. Photos would be their own resource attached to the almanac node, sized to around 1024px at JPEG 0.75. Deleting a photo or its entry would also remove the stored image, and replacing one would swap in the new image and drop the old.
+
+I'm working out how the photo field fits into the ontology as an optional reference, which is simple enough. Then I'm settling the recipe fields on the entry: an optional object with ingredients and method as long-form text, created on first edit. The recipe section should only appear for recipe-kind entries.
+
+I'm keeping photos on every page as a generic feature, while the recipe section stays limited to recipe entries. Next I'll write the ontology types first, then work on the sample data and personas.
+
+Photos stored in the app's own data preview fine, so no outside service is needed. I'll give each page a recipe section and an optional photo per cycle, with a gentle prompt at each stage.
+
+
+
+— — —
+
+I'm planning the photo feature so each turn gets its own photo, stored as a resource referenced by id and created at the entry's nodeId. For the entry detail view, I'm adding a recipe section for recipe entries, showing the current turn's photo and thumbnails for earlier turns, with uploads resized to 1200px JPEG at 0.8 quality via canvas.
+
+I'm deciding how recipe fields get written into the entry: each field gets set through a helper that merges into the existing recipe object, so it saves straight to the store. I'm also thinking about stage-specific placeholder prompts for the notes, and how the recipe should display, with ingredients as a list and method as numbered steps.
+
+I'm laying out the recipe and photo UI: an invitation to write the recipe when it's empty, a tidy read view with an edit toggle once it's filled in, and a dashed prompt to add a photo for the current turn. I'm also considering a small photo thumbnail on the almanac card, since it would only cost a few extra subscriptions.
+
+I'm going to make the photo deletion and the entry update happen together in one transaction, and handle replacement by creating the new photo, updating the entry, then deleting the old one. I also need to remember to delete the photos when an entry is removed, and to update remove(). Next I'll write the image upload helper in almanac.ts, returning null if it fails, and then make the EntryDetail edits, building the photo operations by hand since saves go through a full update.
+
+
+
+— — —
+
+I'm moving on to the photo component and the EntryDetail redesign for recipes. I'm also wondering whether longform fields need a text-merge handler, since the existing notes use v-model, and I'll check nebula.ts for one, though it's single-user so I can skip it. I'm starting on PhotoSpot.vue, which takes a photo id, a node id, and a write flag, and emits a set event.
+
+I'm now laying out the upload and removal flow for photos and adding a recipe block to EntryDetail, with a guard so it only appears when a recipe object exists for that kind of entry.
+
+I'm setting the recipe fields through a helper that builds a fresh recipe object on each input, so a missing recipe gets created on first keystroke. Then I'm working out the read and edit views: a bulleted ingredient list and a numbered method when it's displayed, with textareas shown by default only when the recipe is empty. I'm also adding the per-stage recipe prompts and a small italic prompt line above the notes, and showing photo thumbnails on earlier turns as well. Last, I'm sketching PhotoSpot.vue with an optional photo id, a write flag, a small size option, and pick and remove events.
+
+I'm deciding to have the parent handle the transactions instead of putting them inside the component, since the component would need the entry and turn index to do that, so it will just emit the events.
+
+
+
+— — —
+
+I'm dropping the unused `props` assignment in PhotoSpot, since a bare `defineProps` call is fine. Then I'm moving on to EntryDetail, where I need to add a recipe section with makes, ingredients and method, plus per-turn photos and stage prompts. Recipe editing through `v-model` on `entry.value.recipe.makes` only works once the recipe object exists, so recipe entries without one need handling first.
+
+I'm settling how the recipe fields get written when the recipe object doesn't exist yet: either a button that creates it, or an input that creates it on first keystroke. I'm leaning toward the keystroke version, since it avoids extra friction. Ingredients will show as a plain list and the method as an ordered list in read-only view.
+
+I'm sketching how the photo gets stored: shrink it, create the Photo resource at the entry's node, and point the turn at it, with a replace step that deletes the old one. Then I'm thinking about showing a small photo on earlier turns and a thumbnail on the season cards, keeping it modest. Deleting an entry should also remove its photos in the same transaction, and I'm keeping the image size cap at 900px since the resource limits are unknown.
+
+
+
+— — —
+
+I'm guarding the photo delete with a meta check, since the auto-derive needs it for a resource that isn't subscribed. The photos shown in the template are subscribed already, both the current turn's and the earlier ones' thumbnails. Next I'm laying out the template: a recipe card between the heading and the "This turn" section, the current photo, the earlier thumbnails, and a notes placeholder.
+
+
+
+— — —
+
+I'm checking whether the photo prompt belongs only on recipes, since the user wants one on every page, and I've already put a PhotoSpot on every kind of page, which fits. For the recipe fields I'm writing through setRecipe with optimistic updates, which also looks fine. I'm also thinking about adding a small photo thumbnail to the card in AlmanacView so the page doesn't feel bare.
+
+I'm also going to show a small photo thumbnail on each card, since reading the photo per card is fine at this scale. I'll add a "makes" line for recipes too, then build it.
+
+
+
+— — —
+
+I'll fill the plum cake sample data with a recipe and add a photo for testing, pulling everything from the kit's tab after reloading first.
+
+
+
+— — —
+
+The validation error might come from the photo field being passed as a reference instead of a string, though that looks fine. It could also be an ontology version mismatch, so I'll check the err.resources details.
+
+
+
+— — —
+
+Both pieces worked on their own, so the failure must come from how they interact. I'm wondering whether spreading the store's proxy objects into the turns is the problem, or whether the large image string is too much, or the photo references. I'll test an entry that references the photo by its id, along with a big image.
+
+
+
+— — —
+
+The nested reference field doesn't get converted to the string write shape, so I'll store it as a plain string id instead. I'm also changing the ontology to `photo?: string` with a comment that it's a Photo id. Then I need to clean up the two stray photos I created, 'AAAA' and the other one. The recipe update already succeeded, since it only makes changes, so I'll overwrite it.
+
+
+
+— — —
+
+I'm removing the two test photos I created by accident, then adding the full recipe along with its photo. I'll also delete any stray Photo resources on the node that nothing references.
+
+
+
+— — —
+
+I'm checking whether innerText misses input values, and looking for img elements to confirm.
+
+
+
+— — —
+
+Next I'll check typing into the recipe field through the setRecipe path, and the photo selection through the UI. I'll mock the file input change with a File object.
+
+
+
+— — —
+
+I already shrank the big photo to 1000px, so next I'll test removing it, confirm the old file gets deleted, and check the card on the season view. I'll remove it by clicking "Take it out" and then confirming with "Yes".
+
+
+
+— — —
+
+The Autumn 2025 season card is showing the photo correctly. Next I'll check Kelly's memory page to confirm it still looks as it should, with no recipe section and the photo invite in place.
+
+
+
+— — —
+
+I've confirmed the memory page has no recipe section but does include the photo invitation, so that part checks out. Next I'll update the docs and AGENTS.md, and in the personas sample data step I'll add a recipe and photo to the plum cake entry.
+
+
+
+— — —
+
+📄 Recipe pages now feel more like notebook pages, and any page can have a photo if you want one. I did this on your authority (human 1). Plants, adventures and memories are unchanged apart from the photo.
+
+**What a recipe page has now**
+- **A recipe section**, between the title and the current season's notes:
+  - a short line for what it makes, like "One 9-inch cake, serves 8"
+  - ingredients, one per line
+  - the method, one step per line
+
+  The recipe belongs to the page, not to one time round. Baking it again next autumn keeps the same recipe. Each turn still keeps its own notes on how it went.
+- **The notes box asks a gentle question that fits the stage.** For example:
+  - Imagining: "What's drawing you to it? Who would you make it for, and when?"
+  - Remembering: "How did it turn out? Who was at the table? What did the kitchen smell like?"
+  - Reflecting: "What would you keep, and what would you change next time?"
+- **On the season's pages**, a recipe card also shows what it makes underneath its title.
+
+**Photos, invited but never required**
+- Every page, of any kind, has a quiet dashed line under the notes: "Tuck a photo in here, if you have one." That's the only sign of it. There's no empty frame and nothing that marks a page as missing something.
+- **The photo belongs to that time round**, so last autumn's cake and this autumn's can each have their own. Earlier turns show their photo with their notes, and a card on the season's pages shows the photo from that season.
+- Large phone photos are shrunk before they're saved, so pages stay quick to open. You can choose another photo or take it out, and taking one out asks you once first.
+
+**In the test almanac:** Kit's plum cake now has its recipe written in, and last autumn's turn has a stand-in photo: a drawing of a plum cake, not a real photo. This autumn's turn has no photo yet, so you can see how a page looks without one.
+
+**What I checked**
+- In Kit's tab I typed into "what it makes" and it saved.
+- I added a large picture through the photo button. It was shrunk and appeared on the page.
+- I took the photo out again, and it was properly removed rather than left lying around.
+- I checked the season card shows the photo.
+- I opened Kelly's memory page. It shows no recipe section but still offers the photo line.
+
+**One problem I fixed:** the app's own check refused my first way of linking a photo to its turn. I changed how the link is stored and noted the lesson in the guidance file I read every turn. That build passed with no problems.
+
+**Also noted in that file:** photos are always invited and never required, and new page features start with recipes.
+
+**Not checked yet**
+- I couldn't try a real photo straight from a phone camera. The photo step should handle one, but it's worth trying from a phone yourself.
+- I didn't look at the page at phone width.
+
+When you're ready, the "this time last year" corner is next on the list.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+    /**
+     * A photo from this time round, if there is one: the id of a Photo. Never required.
+     * Held as a plain id string, since a reference typed as Photo inside a nested array is
+     * refused by the validator.
+     */
+    photo?: string;
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/** What a recipe page asks at each stage, in place of the plain notes prompt. */
+export const RECIPE_PROMPTS: Record<Stage, string> = {
+  imagining: "What's drawing you to it? Who would you make it for, and when?",
+  learning: 'Where does the recipe come from? Anything to find out, ask or practise first?',
+  preparing: 'What to buy, what to borrow, when you’ll make it…',
+  remembering: 'How did it turn out? Who was at the table? What did the kitchen smell like?',
+  reflecting: 'Looking back: what would you keep, and what would you change next time?',
+};
+
+/** Lines of a longform field, blank lines dropped. */
+export const linesOf = (text: string | undefined) => (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+
+/**
+ * A picture file shrunk to fit within `max` pixels and turned into a JPEG data URL, small
+ * enough to keep on a page. Resolves null for a file that is not a picture it can read.
+ */
+export async function shrinkPhoto(file: File, max = 1000): Promise<string | null> {
+  if (!file.type.startsWith('image/')) return null;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL('image/jpeg', 0.78);
+  } catch {
+    return null;
+  }
+}
+
+export function formatDay(
+```
+
+— — —
+
+📝 src/components/PhotoSpot.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import ImagePlus from '~icons/lucide/image-plus';
+import { store } from '../nebula';
+
+const props = defineProps<{ photoId?: string; canWrite: boolean; busy?: boolean; prompt?: string }>();
+const emit = defineEmits<{ pick: [file: File]; remove: [] }>();
+
+const input = ref<HTMLInputElement | null>(null);
+const confirming = ref(false);
+
+function onChange(ev: Event) {
+  const file = (ev.target as HTMLInputElement).files?.[0];
+  if (file) emit('pick', file);
+  (ev.target as HTMLInputElement).value = '';
+}
+</script>
+
+<template>
+  <div v-if="photoId" class="flex flex-col gap-2">
+    <div v-if="store.resources.Photo[photoId]?.readError" class="text-sm text-base-content/60">This photo isn't yours to see.</div>
+    <img
+      v-else-if="store.resources.Photo[photoId]?.value?.image"
+      :src="store.resources.Photo[photoId]?.value?.image"
+      alt="A photo from this time round"
+      class="max-h-80 w-full rounded-box border border-base-300 bg-base-100 object-cover p-1 shadow-sm sm:rotate-[-0.6deg]"
+    />
+    <div v-else-if="store.resources.Photo[photoId] === undefined" class="skeleton h-48 w-full"></div>
+    <div v-if="canWrite" class="flex flex-wrap items-center gap-2 text-sm">
+      <button type="button" class="btn btn-ghost btn-xs" :disabled="busy" @click="input?.click()">Choose another</button>
+      <button v-if="!confirming" type="button" class="btn btn-ghost btn-xs" :disabled="busy" @click="confirming = true">Take it out</button>
+      <span v-else class="flex items-center gap-1">
+        Take the photo off this page?
+        <button type="button" class="btn btn-ghost btn-xs text-error" @click="confirming = false; emit('remove')">Yes</button>
+        <button type="button" class="btn btn-ghost btn-xs" @click="confirming = false">Keep it</button>
+      </span>
+    </div>
+  </div>
+
+  <button
+    v-else-if="canWrite"
+    type="button"
+    class="flex w-full items-center justify-center gap-2 rounded-box border border-dashed border-base-300 px-4 py-3 text-sm text-base-content/60 transition hover:border-primary hover:text-primary"
+    :disabled="busy"
+    @click="input?.click()"
+  >
+    <span v-if="busy" class="loading loading-spinner loading-xs"></span>
+    <ImagePlus v-else class="size-4" />
+    {{ prompt ?? 'Tuck a photo in here, if you have one' }}
+  </button>
+
+  <input v-if="canWrite" ref="input" type="file" accept="image/*" class="hidden" @change="onChange" />
+</template>
+
+```
+
+— — —
+
+📝 src/components/PhotoSpot.vue (edit)
+```
+defineProps
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+            <p v-if="t.notes" class="mt-1 whitespace-pre-wrap text-sm">{{ t.notes }}</p>
+            <img
+              v-if="t.photo && store.resources.Photo[t.photo]?.value?.image"
+              :src="store.resources.Photo[t.photo]?.value?.image"
+              :alt="`A photo from ${seasonLabel(t.season)} ${t.year}`"
+              class="mt-2 max-h-40 rounded-box border border-base-300 object-cover p-1"
+            />
+```
+
+— — —
+
+📝 src/components/AlmanacView.vue (edit)
+```
+/** The picture from the turn shown this season, if that turn has one. */
+function photoOf(id: string): string | undefined {
+  const e = entryOf(id);
+  const here = e && turnHere(e);
+  const pid = here?.turn.photo;
+  return pid ? store.resources.Photo[pid]?.value?.image : undefined;
+}
+
+const byStage = computed(() => {
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+then Autumn this year at imagining. Its recipe is filled in (makes "One 9-inch cake, serves 8", ingredients one per line, method one step per line), and last year's turn has a photo (a Photo on Kit's almanac node, its id in that turn's `photo`). This year's turn has none.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+- A field typed as another resource inside a nested array (`turns[].photo: Photo`) is refused by the validator when given an id; hold it as `photo?: string` (a Photo id). Photos are their own `Photo` resource on the almanac node, a resized JPEG data URL (`shrinkPhoto` in `src/almanac.ts`); delete a turn's Photo in the same transaction that replaces or removes it, or deletes the page.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/PhotoSpot.vue, src/components/EntryDetail.vue, src/components/AlmanacView.vue, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacView.vue, src/components/EntryDetail.vue, src/components/PhotoSpot.vue, src/ontology/index.ts)

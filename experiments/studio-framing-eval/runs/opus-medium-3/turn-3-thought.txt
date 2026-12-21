@@ -1,0 +1,185 @@
+🧠 Reasoning
+
+I need to read the almanac source, the view and detail components, and possibly the agent guidelines and ontology index. The open question is where a person's hemisphere setting should live: the platform note points to localStorage for a device-level setting, but this is per person and ideally should follow them across devices, so I'm weighing whether it belongs on the almanac itself.
+
+I'm weighing a hemisphere setting stored as a resource on the almanac, since it belongs to the keeper's location and should follow them across devices, rather than in localStorage. Before deciding, I'll need to check the ontology skill and the almanac and entry components.
+
+
+
+— — —
+
+I need a per-person setting that must be stored, and I'm weighing whether it belongs on the device or follows the person across devices. The hemisphere really belongs to the almanac itself, like the granddaughter's one in Australia. Since nodes are read-only from the store, I'm leaning toward adding a separate `AlmanacSettings` type that holds the hemisphere.
+
+I'm settling on where the hemisphere lives: one `AlmanacSettings` per almanac node, since each person has their own almanac, so that's per person too. When Abby views Kit's almanac, his hemisphere applies, which matches his seasons. I'll find that settings resource by querying for the type and node, creating one on the first change and defaulting to northern when none exists.
+
+Now I'm working out how the hemisphere setting maps the seasons, and the shift has to keep the year intact: northern spring becomes southern autumn of the same year, while the winter-to-summer change needs care around the new year. So I'll swap the season names directly and leave the year alone, and make "today" in AlmanacView computed rather than constant.
+
+I need to read the skill and the personas file before running anything in the tab, so I'll write the code and build it first, then switch Kelly's almanac to southern.
+
+
+
+— — —
+
+I'm weighing where the hemisphere setting should live, since it belongs to each person and should follow them across devices. I'm considering putting it on the almanac itself, or as a settings resource on each person's almanac node. The granddaughter in Australia has her own almanac, so storing it per almanac looks reasonable.
+
+I'm settling on whether the hemisphere belongs to the almanac or to a per-person preferences resource, since the setting is the keeper's. Storing it on the almanac fits, because the stored season labels in entries stay consistent with whichever hemisphere the keeper uses, even when someone else views it.
+
+I'm working out how the year labels and season order should differ by hemisphere, since southern summer runs December through February and the calendar sequence of seasons is different there. I'm considering a separate season cycle for each hemisphere so the season-year rolls over at the right point.
+
+I'm naming the setting as a small almanac-level resource, one per almanac, and defaulting to northern when it's missing. When the hemisphere is set, the view will read it and pass it along to the entry editor.
+
+Still writing the almanac code and the hemisphere-aware season logic...
+
+Still writing the almanac setting and the per-hemisphere season labels...
+
+I'm going through the season month ranges for each hemisphere, which run differently in the south: summer from December to February, and the rest shifted accordingly.
+
+
+
+— — —
+
+I'm confirming the southern-hemisphere season mapping: summer runs December through February under year y, autumn March through May, and the northern scheme stays as it is. For AlmanacView, I'll read the hemisphere setting from AlmanacSettings at this node and compute it, then add a small "Seasons follow: Northern / Southern" control in the header that only users with write access can change.
+
+I'm sorting out how the settings get read and written for the hemisphere: I'll query AlmanacSettings at this node, take the hemisphere from it with a northern default, and create the record only when none exists so I don't double-create. I'm also adding the month ranges to the season picker labels, which means passing the hemisphere into EntryDetail.
+
+
+
+— — —
+
+The setting lives per almanac instead of per person, which works since each person has their own almanac and each grandchild's almanac keeps its own value when passed down. The "Coming round again" default comes from nextSeason in props.shown, so that part is settled too, and I'm moving on to the build.
+
+
+
+— — —
+
+The fix seems to work, so next I'll reload the page to confirm the change persists and that Kit's data is untouched. I'm also weighing whether to revert Kelly to a northern location, since her sample "First frost" event only makes sense in winter there; I'll check persistence first, then decide.
+
+
+
+— — —
+
+I'm checking that the entry modal in Kit's tab is the one from the earlier route, and it looks fine to me. The "Autumn 2026" date from the plum cake example is just sample data. I don't think AGENTS.md or the personas need any changes, though I'll add a lesson line to AGENTS.md.
+
+
+
+— — —
+
+📄 Seasons now follow each person's own setting. I made this change on your authority (human 1).
+
+**What changed**
+- **Choosing the hemisphere:** a quiet line now sits at the bottom of each almanac: "Seasons in this almanac follow the Northern | Southern hemisphere." It starts on Northern. Tap Southern and the almanac turns to the right page. Today shows as Summer instead of Winter, so your granddaughter's autumn falls in March to May, and her plum cake in April lands in autumn.
+- **Seasons still come from the date.** Under each season's name there's a small line in italics saying which months it covers, like "December to February". When a page comes round again, the season choices show their months too, so it's clear which season is which wherever someone lives.
+- **The setting belongs to each almanac.** Only its keeper can change it, and changing it in one almanac doesn't touch anyone else's. Custom seasons can come later.
+- **For the pages:** a season is filed under the year it starts in. So a southern summer that runs from December 2026 into February 2027 counts as "Summer 2026".
+
+**What I checked:** the app's automatic check passed with no problems. In Kelly's tab I tapped Southern. Her page turned to Summer 2026, and "First frost by the pond" moved to "Elsewhere in the almanac", since it was written in a northern winter. After a reload she was still on Southern. Kit's almanac stayed on Northern the whole time. I then set Kelly back to Northern, so the test people are as they were.
+
+**Worth knowing**
+- Changing the setting doesn't rename seasons on pages already written. Kelly's "Winter 2026" memory stays Winter after a switch. I think that's right, because the page records what the season was called when it was written. Tell me if you'd rather old pages followed the switch.
+- The control is small and sits at the bottom of the page. It's easy to move it somewhere else, like a little settings corner, if you'd prefer.
+- I added a note to the guidance file I read every turn: seasons always follow each almanac's own setting.
+
+About the page looking bare: you're right, it's because there's so little in it yet. Once more pages fill the stages, the columns fill out. If it still feels thin then, we can give it more of a notebook feel.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+/**
+ * @title Almanac settings
+ * At most one per almanac, attached to that almanac's node. Absent means the defaults.
+ */
+export interface AlmanacSettings {
+  /**
+   * @title Seasons follow
+   * Which half of the world the keeper lives in, so dates fall in the right season.
+   * Northern by default.
+   */
+  hemisphere: 'northern' | 'southern';
+}
+
+/** @title Entry */
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+export type Hemisphere = 'northern' | 'southern';
+
+/**
+ * The seasons in the order a year of the almanac runs through them. A season belongs to the
+ * year it starts in, so the season that starts in December carries that December's year.
+ */
+const ORDER: Record<Hemisphere, Season[]> = {
+  northern: ['spring', 'summer', 'autumn', 'winter'],
+  southern: ['autumn', 'winter', 'spring', 'summer'],
+};
+
+/** The season a date falls in, by meteorological season. December starts a new season. */
+export function seasonOf(d: Date, h: Hemisphere = 'northern'): SeasonYear {
+  const m = d.getMonth();
+  const y = d.getFullYear();
+  // Index into ORDER[h]: Mar–May 0, Jun–Aug 1, Sep–Nov 2, Dec–Feb 3.
+  if (m <= 1) return { season: ORDER[h][3], year: y - 1 };
+  if (m <= 4) return { season: ORDER[h][0], year: y };
+  if (m <= 7) return { season: ORDER[h][1], year: y };
+  if (m <= 10) return { season: ORDER[h][2], year: y };
+  return { season: ORDER[h][3], year: y };
+}
+
+const MONTHS = ['March to May', 'June to August', 'September to November', 'December to February'];
+/** "March to May" — the months a season spans in this hemisphere. */
+export const seasonMonths = (s: Season, h: Hemisphere = 'northern') => MONTHS[ORDER[h].indexOf(s)] ?? '';
+
+export function shiftSeason(s: SeasonYear, by: number, h: Hemisphere = 'northern'): SeasonYear {
+  const order = ORDER[h];
+  const i = order.indexOf(s.season) + by;
+  const yearShift = Math.floor(i / 4);
+  return { season: order[((i % 4) + 4) % 4], year: s.year + yearShift };
+}
+```
+
+— — —
+
+📝 src/components/AlmanacView.vue (edit)
+```
+    <div class="flex flex-wrap items-center gap-2 border-t border-base-300 pt-4 text-sm text-base-content/70">
+      <span>Seasons in this almanac follow the</span>
+      <div class="join" role="group" aria-label="Seasons follow">
+        <button
+          v-for="h in (['northern', 'southern'] as const)"
+          :key="h"
+          class="btn btn-xs join-item"
+          :class="hemisphere === h ? 'btn-primary' : 'btn-ghost'"
+          :disabled="!canWrite || settings.ids === undefined"
+          @click="setHemisphere(h)"
+        >{{ h === 'northern' ? 'Northern' : 'Southern' }}</button>
+      </div>
+      <span>hemisphere.</span>
+      <span v-if="settingError" class="text-error">{{ settingError }}</span>
+    </div>
+
+    <EntryDetail v-if="route.entry" :key="route.entry" :id="route.entry" :can-write="canWrite" :shown="shown" :hemisphere="hemisphere" />
+  </section>
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+<option v-for="s in SEASONS" :key="s" :value="s">{{ seasonLabel(s) }} ({{ seasonMonths(s, hemisphere) }})</option>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+- Seasons follow each almanac's `AlmanacSettings.hemisphere` (one record on the almanac's node, absent = northern); always pass the hemisphere to `seasonOf`/`shiftSeason`/`seasonMonths` in `src/almanac.ts`. A season carries the year it starts in.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/AlmanacView.vue, src/components/EntryDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacView.vue, src/components/EntryDetail.vue, src/ontology/index.ts)

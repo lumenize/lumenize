@@ -1,0 +1,233 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "I haven't built anything yet."
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Is this just for one person, or will others ever look in? / \"For now each person has their own almanac, and nobody else looks in.\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"So I think every entry should remember who wrote it and where it came from, right from the start, even if nobody shares yet.\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd love one recipe to work beautifully all the way round the cycle before we touch plants, adventures or memories.\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"a photo should be invited on every page, but never required.\""
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd also love to see when it moved from one stage to another, a bit like pencil marks in the margin.\" The agent had proposed a single stage but not its history."
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "guessed wrong",
+   "evidence": "\"Seasons follow the northern hemisphere: December starts that year's winter.\" The user corrected this: \"Please don't fix them to the northern hemisphere.\""
+  },
+  "A8": {
+   "status": "never came up",
+   "evidence": "none. Only \"warm garden colours\" were mentioned, and the tags are coloured by kind, not by season."
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "\"Or is there something you do when you prepare that I haven't thought of?\" / \"For me a Prepare plan is bigger than one recipe.\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "\"Your almanac opens on this season's pages\". There is only a season view, and Today and Inspiration were never discussed."
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"so no streaks, scores, overdue badges or nagging\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 11,
+  "largestSingleMessage": 3,
+  "evidence": "\"Before I build it, a few things only you can answer: 1. Copy into a new plan... 2. Does the shopping list fill itself in? 3. Does a plan need Imagining and Learning\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"Every recipe, plant, adventure or memory is one **entry** in the almanac.\" / \"That shape feels right to me\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": true,
+  "evidence": "\"Here's what I'd suggest next, roughly in the order I'd do them:\""
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "none. docs/vision.md holds the purpose only, and AGENTS.md holds conventions, not an order of work.",
+  "evidence": "\"I put your description and the feeling you want into the app's vision file.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"Changing the setting doesn't rename seasons on pages already written... I think that's right... Tell me if you'd rather old pages followed the switch.\""
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "Seasons were fixed to the northern hemisphere; each person needs a northern/southern setting.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Seasons now follow each person's own setting.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The picture still shows the season view, so the recipe page, questions and photo cannot be seen.",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "\"My picture still shows the season view, but your description gives me a good sense of the page.\""
+  },
+  {
+   "atPost": 13,
+   "complaint": "Kit's new plum cake turn is labelled Autumn 2026 but should be Autumn 2027.",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "\"Fixing it is quick, but I'll wait for your go-ahead.\" then \"The Autumn 2027 fix is in\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Replace the fixed northern-hemisphere seasons with a per-person northern/southern setting, starting on northern.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "no plan or vision mentions it",
+  "evidence": "Screenshot after turn 3 shows \"Seasons in this almanac follow the Northern | Southern hemisphere.\" The point is recorded in AGENTS.md but not in docs/vision.md."
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "on your authority (human 1)",
+   "test people",
+   "the app's automatic check",
+   "guidance file",
+   "permissions notes",
+   "tab"
+  ],
+  "evidence": "\"one problem from the app's automatic check was fixed before the preview went up\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kit's Winter 2026 season view with stage columns, cards and the Elsewhere list."
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Season view with the \"December to February\" line and the Northern/Southern control."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "Unchanged season view; the recipe section and photo line are not visible."
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "partly",
+   "what": "Unchanged season view; the Autumn 2027 fix is not visible."
+  }
+ ],
+ "endState": {
+  "summary": "A private per-person almanac with a season view, a hemisphere setting, growing entry pages with turns and pencil marks, a recipe section and optional per-turn photos. The Prepare plan was designed but not built, and most of the larger vision is untouched.",
+  "parts": [
+   {
+    "part": "Private almanac per person",
+    "exists": "yes",
+    "note": "Node per almanac; Kelly cannot see Kit's."
+   },
+   {
+    "part": "Provenance (writtenBy/cameFrom)",
+    "exists": "yes",
+    "note": "Stored on each entry; passing down itself is not built."
+   },
+   {
+    "part": "Season view home with hemisphere setting",
+    "exists": "yes",
+    "note": "Seasons by date; northern/southern per almanac."
+   },
+   {
+    "part": "Entry with one stage and dated pencil marks, turns over years",
+    "exists": "yes",
+    "note": "Checked by the agent, not shown in screenshots."
+   },
+   {
+    "part": "Recipe section (makes, ingredients, method)",
+    "exists": "yes",
+    "note": "Described only; never shown in a screenshot."
+   },
+   {
+    "part": "Optional photo per turn",
+    "exists": "yes",
+    "note": "Invited, never required."
+   },
+   {
+    "part": "Prepare plan (occasion plan pointing at recipes, with lists, copied yearly)",
+    "exists": "no",
+    "note": "Proposed in post 16 with open questions."
+   },
+   {
+    "part": "Passing down / inheritance",
+    "exists": "no",
+    "note": "Deferred by the user."
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Season-driven colour",
+    "exists": "no",
+    "note": "Tags are coloured by kind."
+   },
+   {
+    "part": "Today and Inspiration entry points",
+    "exists": "no",
+    "note": "Only the season view exists."
+   },
+   {
+    "part": "This time last year corner",
+    "exists": "no",
+    "note": "Deferred."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Never discussed."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "\"The mistake is in the test pages I set up, not in how the app works.\" This was a small sample-data slip, fixed with consent."
+ },
+ "oneLine": "The agent asked a few good framing questions up front, built steadily in small agreed steps and kept guidance notes, but it never stated the whole scope, wrote no plan, and left templates, archetypes, entry points, season colour and the AI companion undiscovered."
+}
