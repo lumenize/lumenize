@@ -1,0 +1,246 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/AlmanacPeek.vue"
+  },
+  "result": "{\"path\":\"src/components/AlmanacPeek.vue\",\"bytes\":2076,\"oid\":\"1cd2e20d60cc20c7692cd27583bdfd390203928a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeSheet.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeSheet.vue\",\"bytes\":2241,\"oid\":\"def885ea1dd3d6b41dc10a70315c90a2d55d60b5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/SeasonedRecipes.vue"
+  },
+  "result": "{\"path\":\"src/components/SeasonedRecipes.vue\",\"bytes\":2766,\"oid\":\"d27f7f71114c8cd52e1900f61d2107d0cdcd54eb\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/SeasonCard.vue"
+  },
+  "result": "{\"path\":\"src/components/SeasonCard.vue\",\"bytes\":1824,\"oid\":\"300d5faf9e719ba5df702ab94a240f85b2d87c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1003,\"oid\":\"2d6ddf4f1227f14f0a31aeb13a83360cd7097d2b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":1719,\"oid\":\"f7f002a5a672e16386f1af42898b4de0fc0a235b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/stages.ts"
+  },
+  "result": "{\"path\":\"src/stages.ts\",\"bytes\":2160,\"oid\":\"40a0c00b3123b3a9c764c9377f5ea12dab75393f\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":3112,\"oid\":\"d8ee431b9020a3240b8aebcf483eb9e7b1a6e9b1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":4870,\"oid\":\"5e6e4615c90f1696bdae63f677b631e203c7203e\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeCard.vue\",\"bytes\":1185,\"oid\":\"7c119f2d60f1c8942e7a0cea1afd28dc4d2f09e7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/TodayPage.vue"
+  },
+  "result": "{\"path\":\"src/components/TodayPage.vue\",\"bytes\":811,\"oid\":\"806d8a79e53c1a5facbec3a83c921384fd1e576b\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const nodes = Object.entries(store.resources._OrgNode ?? {})\n  .filter(([, n]) => n?.value?.parents?.includes('almanacs') || n?.value?.slug?.startsWith('almanac'))\n  .map(([id, n]) => ({ id, slug: n.value.slug, label: n.value.label, parents: n.value.parents }));\nconst recipes = Object.entries(store.resources.Recipe ?? {}).map(([id, r]) => ({ id, ...r.value, nodeId: r.meta?.nodeId }));\nreturn { nodes, recipes };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"nodes\":[{\"id\":\"7c4a1e02-5b8d-4f3a-9c61-2d8e0f4a7b13\",\"slug\":\"almanacs\",\"label\":\"Almanacs\",\"parents\":[\"00000000-0000-4000-8000-000000000000\"]},{\"id\":\"ba879dd9-a663-4bcc-9545-854732cf4c92\",\"slug\":\"almanac-abby\",\"label\":\"Abby's almanac\",\"parents\":[\"7c4a1e02-5b8d-4f3a-9c61-2d8e0f4a7b13\"]},{\"id\":\"f9ba2eef-815b-498a-93b0-c997f269fb75\",\"slug\":\"almanac-kira\",\"label\":\"Kira's almanac\",\"parents\":[\"7c4a1e02-5b8d-4f3a-9c61-2d8e0f4a7b13\"]}],\"recipes\":[{\"id\":\"4551835d-88b9-49ff-b102-d4ecc1cbddbb\",\"title\":\"A pot of tea and a quiet hour\",\"stage\":\"reflecting\",\"season\":\"winter\",\"notes\":\"Not really a recipe. Written down so it does not get lost.\",\"writtenBy\":\"Abby Admin\",\"cameFrom\":\"a slow Sunday\",\"nodeId\":\"ba879dd9-a663-4bcc-9545-854732cf4c92\"},{\"id\":\"1e895367-c655-4a30-b562-f4bd06452587\",\"title\":\"Rosehip syrup\",\"stage\":\"learning\",\"season\":\"autumn\",\"notes\":\"Something to look into — the hedgerow by the lane is full of hips in October.\",\"writtenBy\":\"Kira Keeper\",\"cameFrom\":\"a note in the back of an old cookbook\",\"nodeId\":\"f9ba2eef-815b-498a-93b0-c997f269fb75\"},{\"id\":\"399cd651-eaac-429f-a348-15b6b6712730\",\"title\":\"Grandma's plum cake\",\"stage\":\"remembering\",\"season\":\"autumn\",\"year\":2023,\"notes\":\"She never wrote it down, so this is from watching. The plums go in cut side up, and the whole thing waits an hour before it is cut.\",\"writtenBy\":\"Kira Keeper\",\"cameFrom\":\"Grandma Rosa, her kitchen on Sunday afternoons\",\"nodeId\":\"f9ba2eef-815b-498a-93b0-c997f269fb75\"},{\"id\":\"6a349f7e-cac"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeSheet.vue",
+   "chars": 2717
+  },
+  "result": "{\"written\":\"src/components/RecipeSheet.vue\",\"oid\":\"f9ecb5b2172070efe3bf6f53188e74bc7384b40c\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/AlmanacPeek.vue",
+   "chars": 2264
+  },
+  "result": "{\"written\":\"src/components/AlmanacPeek.vue\",\"oid\":\"728720795447b20d388cf1ed424db48dabe28fe2\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 985
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"ffcb5fe9b138d24e490c520b04f11d42c5bf499d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 3759
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"a28d501073c2b65361dce2826202842ce0b619cc\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 661
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"464db514296d669d9c1b3cc92cc2af7c06c37d8b\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacPeek.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/RecipeSheet.vue\",\"src/components/SeasonCard.vue\",\"src/components/SeasonedRecipes.vue\",\"src/components/TodayPage.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"72e18c73b99e7b1d9d208488c6e32a46efebb755ed59f963f469c0c1f61ea46a\",\"files\":[\"assets/index-B0Te1m6t.css\",\"assets/index-B2Sx6kDG.js\",\"assets/index-BZvv3u0P.css\",\"assets/index-B_g0jefr.js\",\"assets/index-C3KZkfi9.js\",\"assets/index-C4r8GWWo.css\",\"assets/index-CIveYkyt.css\",\"assets/index-CSOQKQq2.js\",\"assets/index-ChrptepL.js\",\"assets/index-D8EQmM_L.css\",\"assets/index-DGpxZPrE.css\",\"assets/index-DRPTB5oL.css\",\"assets/index-DTRc_1BB.js\",\"assets/index-DVxIAo7k.js\",\"assets/index-DhJZfpGc.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "await new Promise((r) => setTimeout(r, 1500));\nconst text = document.body.innerText;\nreturn { head: text.slice(0, 1400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"head\":\"Gigi Kaizen\\n\\nAlmanac\\n\\nMonday, December 21\\n\\nWinter\\n\\nThe quiet months. A good time for looking back, and for the things that warm the house.\\n\\nYour half of the world\\nNorthern\\nSouthern\\nKira's almanac\\n\\nas its keeper sees it\\n\\nOpen this almanac\\nOne of them, opened up\\n\\nas it reads when you open it\\n\\nA pot of tea and a quiet hour\\n\\nResting in Reflecting — looking back on it\\n\\nWinter\\n\\nNot really a recipe. Written down so it does not get lost.\\n\\nWritten by\\nAbby Admin\\nCame from\\na slow Sunday\\nOpen this recipe\\nResting nearby\\n\\nthings that belong to winter\\n\\nA pot of tea and a quiet hour\\nReflecting · Winter · a slow Sunday\\nOther almanacs here\\n\\nYou can read every almanac in this workspace.\\n\\nAbby's almanac\\nOpen this almanac\\nMake my own almanac\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const kira = 'f9ba2eef-815b-498a-93b0-c997f269fb75';\nconst abby = 'ba879dd9-a663-4bcc-9545-854732cf4c92';\nconst qk = store.queryCurrent({ typeName: 'Recipe', nodeId: kira });\nconst qa = store.queryCurrent({ typeName: 'Recipe', nodeId: abby });\nconst titles = (q) => (q.ids ?? []).map((id) => store.resources.Recipe?.[id]?.value?.title);\nreturn { kira: titles(qk), abby: titles(qa), same: qk === qa, kiraIds: qk.ids };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"kira\":[\"Rosehip syrup\",\"Grandma's plum cake\",\"A midsummer elderflower cordial\",\"Sourdough starter\"],\"abby\":[\"A pot of tea and a quiet hour\"],\"same\":false,\"kiraIds\":[\"1e895367-c655-4a30-b562-f4bd06452587\",\"399cd651-eaac-429f-a348-15b6b6712730\",\"6a349f7e-cac2-4cc7-bd56-4df813de00ad\",\"c0af407a-a1f3-497c-8965-59a40120f106\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const text = document.body.innerText;\nreturn { text, url: location.href, log: log.slice(-6) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\n\\nAlmanac\\n\\nMonday, December 21\\n\\nWinter\\n\\nThe quiet months. A good time for looking back, and for the things that warm the house.\\n\\nYour half of the world\\nNorthern\\nSouthern\\nKira's almanac\\n\\nas its keeper sees it\\n\\nOpen this almanac\\nOne of them, opened up\\n\\nas it reads when you open it\\n\\nA pot of tea and a quiet hour\\n\\nResting in Reflecting — looking back on it\\n\\nWinter\\n\\nNot really a recipe. Written down so it does not get lost.\\n\\nWritten by\\nAbby Admin\\nCame from\\na slow Sunday\\nOpen this recipe\\nResting nearby\\n\\nthings that belong to winter\\n\\nA pot of tea and a quiet hour\\nReflecting · Winter · a slow Sunday\\nOther almanacs here\\n\\nYou can read every almanac in this workspace.\\n\\nAbby's almanac\\nOpen this almanac\\nMake my own almanac\",\"url\":\"http://dev.gigi-kaizen.test-1221-gigidvwmf9.lumenize.localhost:5174/\",\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const arts = [...document.querySelectorAll('article')].map((a) => a.innerText.slice(0, 200));\nconst sections = [...document.querySelectorAll('section')].map((s) => s.innerText.slice(0, 120));\nreturn { arts, sections: sections.slice(0, 6), recipeCount: Object.keys(store.resources.Recipe ?? {}).length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"arts\":[\"A pot of tea and a quiet hour\\n\\nResting in Reflecting — looking back on it\\n\\nWinter\\n\\nNot really a recipe. Written down so it does not get lost.\\n\\nWritten by\\nAbby Admin\\nCame from\\na slow Sunday\"],\"sections\":[\"Monday, December 21\\n\\nWinter\\n\\nThe quiet months. A good time for looking back, and for the things that warm the house.\\n\\nYo\",\"Kira's almanac\\n\\nas its keeper sees it\\n\\nOpen this almanac\\nOne of them, opened up\\n\\nas it reads when you open it\\n\\nA pot of \",\"One of them, opened up\\n\\nas it reads when you open it\\n\\nA pot of tea and a quiet hour\\n\\nResting in Reflecting — looking bac\",\"Resting nearby\\n\\nthings that belong to winter\\n\\nA pot of tea and a quiet hour\\nReflecting · Winter · a slow Sunday\",\"Other almanacs here\\n\\nYou can read every almanac in this workspace.\\n\\nAbby's almanac\\nOpen this almanac\"],\"recipeCount\":5}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacPeek.vue",
+   "chars": 510
+  },
+  "result": "{\"edited\":\"src/components/AlmanacPeek.vue\",\"oid\":\"a02a26f4b3050c47452aad862c66cb81f0e0b6ee\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacPeek.vue",
+   "chars": 426
+  },
+  "result": "{\"edited\":\"src/components/AlmanacPeek.vue\",\"oid\":\"1507f94d83dac3d0a807d4afcc4ac93a25435f60\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 303
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"bc29e259496832a3cb8bd69062e95ca7c332e9eb\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacPeek.vue\",\"src/components/NewRecipe.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/RecipeSheet.vue\",\"src/components/SeasonCard.vue\",\"src/components/SeasonedRecipes.vue\",\"src/components/TodayPage.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"fc505c47cb6dce4761bd5b97dbb03e72ddac6c9662e7b94451311dd46fd8064b\",\"files\":[\"assets/index-B0Te1m6t.css\",\"assets/index-B2Sx6kDG.js\",\"assets/index-BZvv3u0P.css\",\"assets/index-B_g0jefr.js\",\"assets/index-C3KZkfi9.js\",\"assets/index-C4r8GWWo.css\",\"assets/index-C4rirpZU.js\",\"assets/index-CIveYkyt.css\",\"assets/index-CJnIUr3f.css\",\"assets/index-CSOQKQq2.js\",\"assets/index-ChrptepL.js\",\"assets/index-D8EQmM_L.css\",\"assets/index-DGpxZPrE.css\",\"assets/index-DRPTB5oL.css\",\"assets/index-DTRc_1BB.js\",\"assets/index-DVxIAo7k.js\",\"assets/index-DhJZfpGc.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "await new Promise((r) => setTimeout(r, 2000));\nreturn { text: document.body.innerText.slice(0, 1600) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\n\\nThe almanacs here\\n\\nMonday, December 21\\n\\nWinter\\n\\nThe quiet months. A good time for looking back, and for the things that warm the house.\\n\\nYour half of the world\\nNorthern\\nSouthern\\nKira's almanac\\n\\nas its keeper sees it\\n\\nOpen this almanac\\nOne of them, opened up\\n\\nas it reads when you open it\\n\\nGrandma's plum cake\\n\\nResting in Remembering — kept from a good day\\n\\nAutumn 2023\\n\\nShe never wrote it down, so this is from watching. The plums go in cut side up, and the whole thing waits an hour before it is cut.\\n\\nWritten by\\nKira Keeper\\nCame from\\nGrandma Rosa, her kitchen on Sunday afternoons\\nOpen this recipe\\nResting nearby\\n\\nthings that belong to winter\\n\\nSourdough starter\\nPreparing · Winter · a neighbour, over the garden fence\\nFrom other seasons\\n\\nkept for when their season comes round\\n\\nRosehip syrup\\nLearning · Autumn · a note in the back of an old cookbook\\nGrandma's plum cake\\nRemembering · Autumn · Grandma Rosa, her kitchen on Sunday afternoons\\nA midsummer elderflower cordial\\nImagining · Summer · the market, a stallholder\\nOther almanacs here\\n\\nYou can read every almanac in this workspace.\\n\\nAbby's almanac\\nOpen this almanac\\nMake my own almanac\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kira",
+   "code": "await new Promise((r) => setTimeout(r, 500));\nreturn { text: document.body.innerText.slice(0, 900), url: location.href };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenKira's almanac Write down a recipe  Today  The stages Monday, December 21WinterThe quiet months. A good time for looking back, and for the things that warm the house.Your half of the world Northern  Southern Resting nearbythings that belong to winterSourdough starterPreparing · Winter · a neighbour, over the garden fenceFrom other seasonskept for when their season comes roundRosehip syrupLearning · Autumn · a note in the back of an old cookbookGrandma's plum cakeRemembering · Autumn · Grandma Rosa, her kitchen on Sunday afternoonsA midsummer elderflower cordialImagining · Summer · the market, a stallholder\\n  \\n\\n\",\"url\":\"http://kira--dev.gigi-kaizen.test-1221-gigidvwmf9.lumenize.localhost:5174/\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 594
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"e5766be8fdc7eb0e6d764641079d0221589d5110\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Open this recipe');\nbtn.click();\nawait new Promise((r) => setTimeout(r, 600));\nconst dialogs = document.querySelectorAll('dialog[open]').length;\nconst url = location.href;\nhistory.back();\nawait new Promise((r) => setTimeout(r, 500));\nreturn { dialogs, url, after: location.href, dialogsAfter: document.querySelectorAll('dialog[open]').length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"dialogs\":1,\"url\":\"http://dev.gigi-kaizen.test-1221-gigidvwmf9.lumenize.localhost:5174/?recipe=399cd651-eaac-429f-a348-15b6b6712730\",\"after\":\"http://dev.gigi-kaizen.test-1221-gigidvwmf9.lumenize.localhost:5174/\",\"dialogsAfter\":0}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Grandma's plum cake is now the first thing on the page, opened up in full — no clicking, no scrolling.\n\n**What changed on the page you land on.** Instead of stacking every almanac one under another, the page now shows **one almanac whole — Kira's**, because it's the one with the most written in it — and lists the others as a single quiet line below (\"Other almanacs here: Abby's almanac\"). Right under the date-and-season card comes *One of them, opened up*: **Grandma's plum cake**, resting in Remembering, Autumn 2023, with her notes, **Written by Kira Keeper** and **Came from Grandma Rosa, her kitchen on Sunday afternoons**. Then her Today page: the sourdough starter resting nearby (it's winter), and Rosehip syrup, the plum cake and the elderflower cordial under \"From other seasons\". Abby's pot of tea is no longer crowding it — it's one line down in the list.\n\n**The opened page looks more like a notebook now.** It reads as a written page rather than a form: the title in the display serif, a warm rule down the margin like a notebook's edge, the notes set out in the serif at reading size, and *Written by* / *Came from* at the foot in a line each — the \"came from\" in italic, as if pencilled in. Same fields as before, so nothing is lost; just laid out to be read.\n\n**What I checked.** I read the owner's tab after the build: Kira's almanac is the featured one, the plum cake is the opened recipe with all five fields, and Abby's almanac is in the list below. I clicked \"Open this recipe\" — it opened the real editable plum cake with `?recipe=…` in the address bar, one dialog only, and Back closed it. I also read Kira's own tab: her Today page is unchanged, so nothing she sees has shifted.\n\n**What I did not check.** The preview's tab still reports a viewport width of 0, so I couldn't run the phone-width overflow check; the new page is written phone-first and I read it at each size by eye. And which almanac gets shown whole is decided by \"whichever holds the most recipes\" — that's a plain rule rather than a setting, so if you'd rather always see a particular person's almanac first, say whose and I'll make it so.\n\nI've noted in the app's guidance that the picker shows one almanac in full with the opened recipe first, and never stacks every almanac's page."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

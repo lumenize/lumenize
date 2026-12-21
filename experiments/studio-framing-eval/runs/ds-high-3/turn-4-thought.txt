@@ -1,0 +1,989 @@
+🧠 Reasoning
+
+The user is asking three things:
+
+1. Show Kira's Today page — they can't click in the preview. So I need to make the app land on Kira's Today page for them... Hmm. The user is the workspace owner, so they see the picker. They can't click. How can I "show" them? Options: I could describe it in prose, but they want to *see* it. The preview URL — the user's own tab. The app's URL params: `?almanac=<id>`. Since what the person is looking at rides the URL, and the user can't click... Hmm, but I can't change their browser's URL directly. Actually — could I make the picker's default smarter? No: an admin reaches every almanac so they pick.
+
+Wait — maybe there's a way: the preview URL in Studio. I can't navigate their tab. But actually, I could use `run_in_tab` on "me" tab to read what it shows... but the user's own tab is "me". Hmm, actually the "me" tab is the own page of the person whose post this turn took up — i.e., human 1's tab. So I can navigate that tab? `run_in_tab` runs code in the tab's page; I could do `history.pushState` or `location.search = ...` in their tab to navigate them to Kira's almanac. That's a legit way to "show them" Kira's Today page — set their tab's URL to `?almanac=<kira's id>`.
+
+Hmm, is that appropriate? The user asked "Could you show me Kira's Today page, so I can see what she sees?" Yes — navigating their own preview tab to Kira's almanac is exactly showing them. That's a reasonable, direct action. I should be careful: it changes what they see, which is what they asked for.
+
+Let me think about whether that's permitted/possible. `run_in_tab` with tab "me" runs in the page. I can do `location.href = ...` or use history.pushState + dispatch popstate. The app listens to popstate. So `history.pushState(null,'', '?almanac=<id>'); dispatchEvent(new PopStateEvent('popstate'))` would work and the app's syncFromUrl picks it up. Or simply `location.search = '?almanac=...'` which reloads. Reload is fine and cleaner.
+
+2. The peek line shows only three of Kira's four recipes — is it cut short? Need to look at AlmanacPeek.vue. Probably it limits to 3 titles. Fix: show all, or say "and one more". Better: show all four titles (or a gentle "· and more"). The user asked "Is it just cut short, or is something missing?" — I should answer: it was cut short at three; fix so all are shown.
+
+3. Hemisphere setting: northern/southern. Where to store? "What belongs to this one browser may go in localStorage: a setting for this device". A hemisphere preference is a device setting — localStorage is appropriate. Hmm, but is it "resource data"? No, it's a preference for this device. Platform guidance says a setting for this device may go in localStorage. Good.
+
+Also, should hemisphere ride the URL? It's a setting, not "what they're looking at"... Arguably the season shown is what they're looking at. But the guidance: "What the person is LOOKING AT rides the URL ... filters". Hmm. Hemisphere is a preference. I think localStorage is right, and it's a per-device setting. But maybe a small control on the Today page to switch it? Let's read TodayPage.vue and stages.ts to see how season is computed.
+
+Let me read the files: src/components/TodayPage.vue, src/components/AlmanacPeek.vue, src/stages.ts, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, docs/vision.md maybe, AGENTS.md (already in prompt), .platform/docs/coding-your-ui.md for the season/localStorage patterns.
+
+Let me read in one round: TodayPage.vue, AlmanacPeek.vue, stages.ts, RecipeCard.vue, RecipeDetail.vue, .platform/docs/coding-your-ui.md.
+
+Also need to know Kira's almanac id — get from run_in_tab.
+
+Let's start with reads.
+
+— — —
+
+Now, the user's requests:
+
+1. Show Kira's Today page — they can't click in the preview. So I need to make it so that opening the app as the owner lands on Kira's Today page? Hmm. Actually the user is the workspace owner, and they see the picker because they reach every almanac. They can't click. Options: make the picker show a preview of each almanac's Today page? Or better: make the URL default to something? Hmm.
+
+Actually, a good approach: the picker page itself could show a preview of each almanac's Today page — but that's heavy. Alternative: when the owner reaches several almanacs and hasn't picked one, show the picker but also... hmm.
+
+Actually, the cleanest fix given "I can't click in the preview": the picker currently is a list of buttons. Since the user cannot click, maybe I should make the picker show, for each almanac, a richer preview — the season line and the recipe cards. But that would mean showing the Today page for each, which is a bit much but actually quite nice: "Whose almanac shall we open?" with each almanac's Today page content in a card.
+
+Hmm, but wait — a simpler and more faithful approach: remember the last almanac opened in the URL... no, they can't click.
+
+Let me think about what the user actually wants: "Could you show me Kira's Today page, so I can see what she sees?" They can't click in the preview. So the app should land on Kira's Today page when the owner opens it. How to decide which one? The owner (me, the person in the preview) reaches all. But there's a rule: "A page never stops a person for lack of a grant... where each person has a space, an admin sees every space and can make one for themself."
+
+One reasonable design: the picker becomes a page where each almanac is shown as a card with a peek of its Today page — season + the recipes. That way the owner sees Kira's Today content without clicking. But it's not "Kira's Today page" exactly.
+
+Alternatively: the app could default to the first reachable almanac when the person reaches several, and offer a way to switch. Hmm, but that changes behavior for the owner — they'd land in Kira's almanac which isn't theirs. That's a bit odd but... Actually the owner is the workspace owner; landing on someone else's almanac by default is weird.
+
+Hmm, wait. Let me reconsider. Maybe the real issue is that the preview's default tab for the user is "me" — the owner. The user can't click. So maybe I should make the picker page itself show enough: for each almanac, the season note and the recipes as cards. That's genuinely useful and it's a "peek" upgrade. And it answers "show me Kira's Today page, so I can see what she sees" — they'd see the season line and her recipes on the picker.
+
+Actually — better idea: make the picker show each almanac as a full Today-ish preview. Let me design:
+
+Picker page:
+- heading "Whose almanac shall we open?"
+- For each reachable almanac: a card with the label, the date/season line for that almanac, and its recipes as RecipeCards (with stage shown), grouped? Hmm, keep it gentle: just the season word + note and the recipe cards.
+
+Hmm, but that duplicates TodayPage. Actually I could just reuse TodayPage inside each card, with a heading. But TodayPage has its own season card and sections. That's heavy for a picker with 2 almanacs but fine.
+
+Let me think about a cleaner approach: make the picker show, for each almanac, a compact preview: label + the season line ("Winter — The quiet months...") + the recipe cards. Clicking still opens the almanac.
+
+Actually, wait. There's another consideration: the user said "I'm afraid I still can't click in the preview". Maybe the issue is that the preview tab for the owner shows the picker and they can't interact. If I make the default landing be the picker with rich previews, they see Kira's content. That solves it without weird defaults.
+
+Hmm, but they explicitly asked "Could you show me Kira's Today page, so I can see what she sees?" — I think showing each almanac's Today content on the picker page is the best answer. And I'll explain that.
+
+2. The missing sourdough starter: AlmanacPeek slices to 3 titles. Kira has 4 recipes. So it's cut short. Fix: show all titles, or show count... but "no counters" convention — a count of recipes is not a count of unfinished things, but let's avoid counters. Better: show all titles (join with ·), no slice. With 4 it's fine. Maybe wrap. Let's just remove the slice and let it wrap. Also, maybe the peek should mention seasons? Keep simple: show all titles.
+
+Actually, with many recipes the line could get long. But an almanac is personal; a handful. I'll show all titles, wrapped. Or show first 4 and "and 2 more"? That's a counter-ish. Let's just show all.
+
+3. Hemisphere setting: northern or southern, so seasonOf flips. Where to store? "What belongs to this one browser may go in localStorage": a setting for this device. Hemisphere is a device/person setting — localStorage is right. The platform says: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device". Yes — hemisphere is a setting for this device. Good.
+
+But should it ride the URL? "What the person is LOOKING AT rides the URL" — the hemisphere setting changes what season is shown, which is arguably what they're looking at. Hmm. A setting is a setting. I think localStorage is right, but the URL could also carry it so a shared link... no, a shared link of someone's almanac shouldn't force their hemisphere. Keep it in localStorage as a device setting.
+
+Where to put the control? On the Today page, near the season card — a small, gentle toggle: "Northern hemisphere / Southern hemisphere". Let's make it a small segmented control or a select. daisyUI: a `join` with two buttons, or a `select`. For warmth, maybe a small line: "Where you are: Northern · Southern". Let's do a compact `join` of two buttons, labeled "Northern" / "Southern", placed in the Today card, small.
+
+Hmm — should it be visible on the picker too? The season shows on the picker preview now. Let's put the hemisphere control on the Today page season card, and also... keep it simple: one place, the Today page. But if the owner is on the picker and sees season lines, they can't change it. Hmm. Maybe put the control in the header area of the app when an almanac is open. Let's put it in the TodayPage season card, and also render it in the picker? That's duplication.
+
+Alternative: put the hemisphere toggle in the App header, next to the title, whenever an almanac is shown. Hmm, header already has the "Write down a recipe" button.
+
+Let me decide: a small component `HemisphereToggle.vue`? Or just inline in TodayPage. Since the picker will now show season lines too, I'd like the toggle available there. Let's make a small component `HemisphereNote.vue`... Actually simpler: put the toggle in the Today page's season card, and on the picker page show the season lines without a toggle (the toggle is on the Today page). Hmm, but the user can't click anyway; they'd just want to see the setting exists.
+
+Actually — I could put the toggle in the app header, always visible once an almanac is open, and also on the picker. Simplest: a small component used in both places. Let me create `src/components/HemisphereToggle.vue` with a `join` of two buttons, and place it in TodayPage's season card and on the picker page.
+
+Hmm, let me reconsider the picker redesign more concretely.
+
+Actually, maybe a cleaner solution to "show me Kira's Today page": Since the owner reaches every almanac, and the picker is the obstacle, what if the picker cards each show the almanac's Today content? Let me write a component `AlmanacPreview.vue` that renders: label heading, date+season line, season note, and the recipe cards (nearby first, then rest). Reusing TodayPage would be ideal but TodayPage takes `ids` and emits open.
+
+Plan: make TodayPage accept optional props so it can be embedded? Hmm, TodayPage renders the season card with date and season note, then sections. For the picker, I want: heading (label) + a compact version.
+
+Let me restructure: create `TodayPage.vue` props: `{ ids: string[]; heading?: string }`? Hmm.
+
+Simpler: In the picker, for each almanac, render:
+```
+<article class="card bg-base-100 border border-base-300">
+  <div class="card-body gap-4">
+    <div>
+      <h2 class="card-title">{label}</h2>
+      <p class="text-sm text-base-content/50">{dateLine}</p>
+    </div>
+    <TodayPage :ids="ids" @open="..." />
+  </div>
+</article>
+```
+But TodayPage's first section is a card with the season — nested card inside card. Could restyle TodayPage's season section to not be a card when embedded... getting complicated.
+
+Alternative: extract the season card into its own component `SeasonCard.vue` that shows date, season label, note, and the hemisphere toggle. Then:
+- TodayPage uses SeasonCard.
+- Picker uses SeasonCard per almanac? But the date/season is the same for all almanacs (it's the reader's device). So showing it per almanac is redundant.
+
+Hmm right! The season is the reader's, not the almanac's. So on the picker, the season line is shared. So the picker could be:
+
+```
+Whose almanac shall we open?
+[SeasonCard: date, Winter, note, hemisphere toggle]
+
+Then per almanac:
+  Kira's almanac
+  [recipe cards...]
+```
+
+That's nice: the picker shows the season once, then each almanac's recipes as cards. Then the user sees Kira's recipes and the season note — essentially Today's content, without clicking.
+
+Hmm, but is that too much for a picker? With 2 almanacs and 4+ recipes it's fine and warm. And it directly answers "show me what Kira sees".
+
+Actually wait. Let me reconsider: maybe even better — make the picker show each almanac's Today page in full but without repeating the date. Let's go with:
+
+Picker page structure:
+1. SeasonCard (date, season, note, hemisphere toggle) — the reader's season.
+2. "Whose almanac shall we open?" heading + explanation.
+3. For each reachable almanac: a card with the label as a button-ish heading, and the recipes as RecipeCards (with stage), or "a blank page so far", or refusal. Clicking the label opens the almanac.
+
+Hmm, but then the recipe cards inside would be clickable to open recipes — but the recipe belongs to an almanac that isn't selected. Opening a recipe requires `?recipe=id` which works regardless of almanac param? The RecipeDetail reads store.resources.Recipe[id] — it would work. But the almanac param wouldn't be set. Messy. Let's make the picker's recipe cards non-interactive? RecipeCard is a button. Hmm.
+
+Simplest: on the picker, show the recipes as plain text lines (like the peek), not cards. But then "show me Kira's Today page" is weaker.
+
+Hmm. Let me reconsider once more.
+
+Alternative approach that's much simpler and arguably better: **make the picker's default choice automatic when the person reaches several almanacs — no.** 
+
+OK here's another thought: what if the picker cards, when clicked, open the almanac; and inside each card I render a read-only preview of that almanac's Today page: season word + the recipes as small cards that are also clickable, opening the recipe directly with `almanac` set too. Actually I can make the picker's recipe cards clickable: `setParams({ almanac: a.id, recipe: id })`. That's clean! Clicking a recipe in the picker opens that almanac with that recipe open. And clicking the almanac name opens the almanac's Today page.
+
+But the user can't click. Still, showing the cards gives the visual.
+
+Hmm, but is it confusing? "Whose almanac shall we open?" with each almanac's recipes shown. I think it's warm and helpful.
+
+Let me simplify to reduce risk: on the picker, for each almanac show:
+- label (button to open)
+- a line of what's inside — now showing ALL titles (fixing the sourdough issue)
+- and the recipe cards? 
+
+Hmm, I worry about over-building. Let me re-read the user's ask: "Could you show me Kira's Today page, so I can see what she sees?" — The most direct interpretation: they want the app to open on Kira's Today page in the preview. Since they can't click, the app must land there.
+
+What if the owner's landing page defaults to... hmm. Actually! What about this: the picker shows, for each almanac, a **preview of its Today page** — the season note is the same, so show the almanac's recipes grouped by "resting nearby" etc. That IS Kira's Today page content.
+
+I'll go with the richer picker. Let me design the components:
+
+`SeasonCard.vue` — props: none (uses today's date + hemisphere setting). Renders date, season label, note, and hemisphere toggle. Used in TodayPage and in the picker.
+
+`TodayPage.vue` — uses SeasonCard, then the three sections of recipe cards. Keep as is but swap the inline season card for `<SeasonCard />`.
+
+`AlmanacPeek.vue` — remove `.slice(0, 3)` so all titles show. Also maybe show the season grouping? Keep it as titles, all of them.
+
+Picker in App.vue — for each reachable almanac: a card containing the label button, and the recipe cards (Today-style grouping?). Hmm, to show "what Kira sees" I'd want the grouping: Resting nearby / Any time of year / From other seasons.
+
+Idea: make TodayPage accept an optional `embedded` prop that hides the SeasonCard. Then the picker renders:
+
+```
+<article v-for="a in reachable">
+  <button @click="setParams({almanac: a.id})">{{ a.label }}</button>
+  <TodayPage v-if="ids" :ids="ids" embedded @open="id => setParams({almanac: a.id, recipe: id})" />
+</article>
+```
+
+But TodayPage needs the ids per almanac — the picker would need a query per almanac. AlmanacPeek already does `store.queryCurrent({typeName:'Recipe', nodeId})` per almanac. I can extend AlmanacPeek into `AlmanacPreview.vue` that does the query and renders the preview.
+
+Hmm, but a query per almanac in the picker: for the owner with 2 almanacs, fine. For many almanacs, many queries. Acceptable.
+
+Wait — but there's a subtlety: `store.queryCurrent` in a component's setup subscribes. Fine.
+
+Let me restructure:
+- `AlmanacPeek.vue` → keep it for the one-line peek? Or replace with `AlmanacPreview.vue`. I think I'll rewrite AlmanacPeek.vue into a preview that shows the almanac's Today content (season-grouped cards). Rename? Renaming means deleting a file — I can't delete files with the tools (write_file only writes). I could overwrite AlmanacPeek.vue with the new content but the name would be misleading. Better: create `AlmanacPreview.vue` and stop importing AlmanacPeek (leaving it unused). Unused file is harmless but messy. Hmm, is there a delete tool? No. I'll just rewrite AlmanacPeek.vue in place with the richer content — the name "peek" still fits: a peek into an almanac. Good, keep the name.
+
+So `AlmanacPeek.vue`:
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASONS, SEASON_NOTES, seasonOf, type SeasonKey } from '../stages';
+import RecipeCard from './RecipeCard.vue';
+
+const props = defineProps<{ nodeId: string; season: SeasonKey }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+const ids = computed(() => recipes.ids ?? []);
+const seasonOfId = (id: string) => store.resources.Recipe?.[id]?.value?.season;
+const nearby = computed(() => ids.value.filter(id => seasonOfId(id) === props.season));
+const anyTime = computed(() => ids.value.filter(id => !seasonOfId(id)));
+const elsewhere = computed(() => ids.value.filter(id => { const s = seasonOfId(id); return !!s && s !== props.season; }));
+</script>
+```
+Template: refusal / skeleton / blank / sections with cards.
+
+Hmm, this duplicates TodayPage's grouping logic. Better: extract the grouping into a shared component! `TodayList.vue`? Actually TodayPage's sections (nearby/anyTime/elsewhere) could be a component `SeasonedRecipes.vue` taking `ids`, `season`, and emitting `open`. Then TodayPage = SeasonCard + SeasonedRecipes. And AlmanacPeek = query + SeasonedRecipes.
+
+That's clean. Let's do:
+
+- `SeasonCard.vue`: date, season label, note, hemisphere toggle. Props: none.
+- `SeasonedRecipes.vue`: props `{ ids: string[]; season: SeasonKey }`, emits `open`. Renders the three sections.
+- `TodayPage.vue`: SeasonCard + SeasonedRecipes.
+- `AlmanacPeek.vue`: query + SeasonedRecipes (or refusal/skeleton/blank text).
+
+Wait, but the picker already has a SeasonCard at top? If each almanac preview shows the season sections ("Resting nearby — things that belong to winter"), the reader needs to know which season. Since it's the same for all, one SeasonCard at the top of the picker is right. But then "Resting nearby" repeated per almanac without season context... it's fine since the SeasonCard is right above.
+
+Hmm, actually maybe simpler: on the picker, put the SeasonCard at top, then per almanac: label + SeasonedRecipes. Good.
+
+Now, does the picker get too long? With 2 almanacs, ~8 cards. Fine.
+
+Hmm, but wait: is it weird that the picker now shows everyone's recipes in full? The owner reaches all almanacs, so it's allowed. It's a preview. Fine.
+
+Now the hemisphere setting.
+
+`src/stages.ts`: add hemisphere handling.
+```ts
+export type Hemisphere = 'north' | 'south';
+export function seasonOf(date: Date, hemisphere: Hemisphere = 'north'): SeasonKey {
+  const month = date.getMonth();
+  const north = month >= 2 && month <= 4 ? 'spring' : month >= 5 && month <= 7 ? 'summer' : month >= 8 && month <= 10 ? 'autumn' : 'winter';
+  if (hemisphere === 'north') return north;
+  return { spring: 'autumn', summer: 'winter', autumn: 'spring', winter: 'summer' }[north] as SeasonKey;
+}
+```
+
+Storage: a small module `src/hemisphere.ts`? Or put in stages.ts? stages.ts is pure helpers. Let's make a tiny composable-ish module `src/hemisphere.ts`:
+
+```ts
+import { ref, watch } from 'vue';
+import type { Hemisphere } from './stages';
+
+const KEY = 'gigi-kaizen.hemisphere';
+const stored = (() => { try { const v = localStorage.getItem(KEY); return v === 'south' ? 'south' : 'north'; } catch { return 'north'; } })();
+
+export const hemisphere = ref<Hemisphere>(stored);
+watch(hemisphere, (v) => { try { localStorage.setItem(KEY, v); } catch {} });
+```
+
+Hmm — module-level state. Platform says "no module-level variable expected to survive a reload" — but this one is backed by localStorage, so it survives reload properly. That's fine and standard.
+
+Wait, but is `ref` importable from 'vue' in a .ts file? Yes.
+
+Actually, should the hemisphere be a per-device setting or per-person? "I'd like a setting for northern or southern hemisphere, because my winter is someone else's summer." Per device (localStorage) is right per platform guidance ("a setting for this device").
+
+Hmm, but consider: should it ride the URL so a shared link shows the same season? The guidance says what the person is LOOKING AT rides the URL. The season is derived from the date; hemisphere is a preference. I'll keep it in localStorage. Actually... hmm, one could argue the hemisphere is part of what's shown. But a shared almanac link sent to a friend in Australia shouldn't show them northern seasons. localStorage is right.
+
+Now the toggle UI in SeasonCard:
+```html
+<div class="flex flex-wrap items-center gap-2">
+  <span class="text-sm text-base-content/60">Where you are</span>
+  <div class="join">
+    <button class="btn btn-sm join-item" :class="{ 'btn-active': hemisphere === 'north' }" @click="hemisphere = 'north'">Northern</button>
+    <button class="btn btn-sm join-item" :class="{ 'btn-active': hemisphere === 'south' }" @click="hemisphere = 'south'">Southern</button>
+  </div>
+</div>
+```
+
+Hmm, "Where you are" — maybe "Which half of the world" is clearer. Let's say: "Northern hemisphere / Southern hemisphere" as buttons? Too long for phone. Use "Northern" / "Southern" with a label "Your half of the world". Let's phrase: `<span class="text-sm text-base-content/60">Your half of the world</span>` then the join. Good, warm.
+
+Now, the season label in SeasonCard: `SEASONS.find(...)`. And the note.
+
+Now, also: the picker's heading "Whose almanac shall we open?" and the explanation. Let me now also reconsider: the user says they can't click in the preview. Should I also make the app open directly on... hmm. Actually with the richer picker they'll see Kira's Today content. Good enough. And I'll explain in the reply.
+
+Wait, actually — maybe there's something even better. What if the picker's almanac cards are ordered so Kira's is visible... whatever, order by label.
+
+Hmm, one more consideration: the owner might find the picker now very long. Let's keep the peek compact: show the recipe cards in a grid.
+
+Let me now write the code.
+
+Files:
+1. `src/stages.ts` — add Hemisphere type + hemisphere param to seasonOf.
+2. `src/hemisphere.ts` — new, reactive hemisphere ref backed by localStorage.
+3. `src/components/SeasonCard.vue` — new.
+4. `src/components/SeasonedRecipes.vue` — new (the three sections).
+5. `src/components/TodayPage.vue` — rewrite to use SeasonCard + SeasonedRecipes.
+6. `src/components/AlmanacPeek.vue` — rewrite to query + SeasonedRecipes.
+7. `src/App.vue` — picker: SeasonCard + per-almanac preview.
+
+Wait — careful with App.vue's picker: it renders `<AlmanacPeek :node-id="a.id" />` inside a `<button>`. Now the peek will contain cards (buttons) — nested buttons are invalid HTML. So I must restructure: the almanac label becomes its own button, and the peek sits beside/below it, not inside.
+
+Let me write App.vue's picker section:
+
+```html
+<section v-else-if="almanacId === null" class="flex flex-col gap-6">
+  <SeasonCard />
+  <div class="flex flex-col gap-4">
+    <template v-if="reachable.length === 0">
+      ... (as before)
+    </template>
+    <template v-else>
+      <div class="flex flex-col gap-1">
+        <h2 class="text-2xl font-semibold">Whose almanac shall we open?</h2>
+        <p class="text-base-content/70">You can read every almanac in this workspace. Here is what is resting in each.</p>
+      </div>
+      <article v-for="a in reachable" :key="a.id" class="card bg-base-100 border border-base-300">
+        <div class="card-body gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="card-title min-w-0 break-words">{{ a.label }}</h3>
+            <button type="button" class="btn btn-primary btn-sm shrink-0" @click="setParams({ almanac: a.id })">Open</button>
+          </div>
+          <AlmanacPeek :node-id="a.id" :season="thisSeason" @open="(id) => setParams({ almanac: a.id, recipe: id })" />
+        </div>
+      </article>
+      <div v-if="mayMakeAlmanac" class="card-actions">
+        <button type="button" class="btn btn-primary" :disabled="makingAlmanac" @click="makeAlmanac">Make my own almanac</button>
+      </div>
+    </template>
+  </div>
+</section>
+```
+
+Hmm, "Open" button — maybe the label itself should be the button. Let's make the heading a button: `<button class="btn btn-ghost btn-sm">Open</button>`. Or make the whole title clickable. I'll use a button labeled "Open" — clear.
+
+Hmm, actually, "Open" is a bit tool-ish but fine. Maybe "Look inside"? Let's use "Open".
+
+Now `thisSeason` needs to be computed in App.vue from the hemisphere ref. Since SeasonCard computes it itself, App also needs it for the peek's `season` prop. Let's compute in App:
+
+```ts
+const today = new Date();
+const thisSeason = computed(() => seasonOf(today, hemisphere.value));
+```
+
+And SeasonCard computes its own too. Slight duplication but fine. Actually, to avoid duplication, SeasonCard could emit nothing and App passes season to AlmanacPeek from its own computed. Fine.
+
+Hmm, wait: `new Date()` at setup time — fine.
+
+Now `SeasonedRecipes.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import type { SeasonKey } from '../stages';
+import RecipeCard from './RecipeCard.vue';
+
+const props = defineProps<{ ids: string[]; season: SeasonKey }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const seasonOfId = (id: string) => store.resources.Recipe?.[id]?.value?.season;
+const nearby = computed(() => props.ids.filter((id) => seasonOfId(id) === props.season));
+const anyTime = computed(() => props.ids.filter((id) => !seasonOfId(id)));
+const elsewhere = computed(() => props.ids.filter((id) => { const s = seasonOfId(id); return !!s && s !== props.season; }));
+</script>
+```
+
+Template: the three sections, same as TodayPage had. Season label for text: need `SEASONS.find(...)`. Let me compute `seasonLabel` inside.
+
+Careful with Vapor: `v-for` with `:key` fine. `v-if`/`v-else-if`/`v-else` fine.
+
+One thing: in TodayPage the section headings say "things that belong to {{ seasonLabel.toLowerCase() }}". Keep.
+
+Now, `AlmanacPeek.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import type { SeasonKey } from '../stages';
+import SeasonedRecipes from './SeasonedRecipes.vue';
+
+const props = defineProps<{ nodeId: string; season: SeasonKey }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+const ids = computed(() => recipes.ids ?? []);
+</script>
+
+<template>
+  <p v-if="recipes.readError" class="text-sm text-base-content/50">not open to you just now</p>
+  <p v-else-if="recipes.ids === undefined" class="skeleton h-16"></p>
+  <p v-else-if="recipes.ids.length === 0" class="text-sm text-base-content/50 italic">a blank page so far</p>
+  <SeasonedRecipes v-else :ids="recipes.ids" :season="season" @open="(id) => emit('open', id)" />
+</template>
+```
+
+Hmm, `recipes.ids` in template — `recipes` is a plain object from queryCurrent (reactive). Accessing `recipes.ids` in template is reactive. Good.
+
+Note: `store` import may become unused in AlmanacPeek — remove it.
+
+Careful: `props.nodeId` used in setup for the query — fine since nodeId doesn't change (v-for keyed).
+
+Now `TodayPage.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { seasonOf } from '../stages';
+import { hemisphere } from '../hemisphere';
+import SeasonCard from './SeasonCard.vue';
+import SeasonedRecipes from './SeasonedRecipes.vue';
+
+const props = defineProps<{ ids: string[] }>();
+const emit = defineEmits<{ open: [id: string] }>();
+const thisSeason = computed(() => seasonOf(new Date(), hemisphere.value));
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <SeasonCard />
+    <SeasonedRecipes :ids="ids" :season="thisSeason" @open="(id) => emit('open', id)" />
+  </div>
+</template>
+```
+
+Hmm, `new Date()` inside computed — recomputes only when hemisphere changes. Fine.
+
+`SeasonCard.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { SEASONS, SEASON_NOTES, seasonOf } from '../stages';
+import { hemisphere } from '../hemisphere';
+
+const today = new Date();
+const dateLine = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(today);
+const thisSeason = computed(() => seasonOf(today, hemisphere.value));
+const seasonLabel = computed(() => SEASONS.find((s) => s.key === thisSeason.value)?.label ?? '');
+const seasonNote = computed(() => SEASON_NOTES[thisSeason.value]);
+</script>
+
+<template>
+  <section class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3">
+      <p class="text-sm text-base-content/50">{{ dateLine }}</p>
+      <h2 class="text-2xl font-semibold">{{ seasonLabel }}</h2>
+      <p class="text-base-content/70 max-w-prose">{{ seasonNote }}</p>
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <span class="text-sm text-base-content/50">Your half of the world</span>
+        <div class="join">
+          <button type="button" class="btn btn-sm join-item" :class="{ 'btn-active': hemisphere === 'north' }" @click="hemisphere = 'north'">Northern</button>
+          <button type="button" class="btn btn-sm join-item" :class="{ 'btn-active': hemisphere === 'south' }" @click="hemisphere = 'south'">Southern</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+```
+
+Wait: `hemisphere` is a ref imported from a module. In template, refs from setup bindings are auto-unwrapped. But `hemisphere` here is an imported ref used in the template — Vue's `<script setup>` exposes imports to the template, and refs are unwrapped. Yes, imported refs are unwrapped in templates too (they're part of the setup bindings). Yes, that works in Vue 3.
+
+But assigning `hemisphere = 'north'` in a template handler — with `<script setup>`, an imported ref binding... hmm. Vue compiles template refs to `_unref(hemisphere)` for reads, and for writes it does `hemisphere.value = 'north'`? Actually for assignment to a setup binding that is a ref, the compiler generates `hemisphere.value = ...` only if it knows it's a ref (SETUP_REF binding type). For imported bindings, the compiler marks them as `SETUP_MAYBE_REF` and generates `_isRef(hemisphere) ? hemisphere.value = 'north' : hemisphere = 'north'`. Hmm, in Vapor mode this might differ.
+
+To be safe, use a function: `@click="setHemisphere('north')"` with `function setHemisphere(h: Hemisphere) { hemisphere.value = h; }`. Safer. Let's do that.
+
+Also in Vapor, is `:class` object syntax supported? Yes, the docs show `:class="{ 'line-through': ... }"`.
+
+Now `src/hemisphere.ts`. Careful: does the platform allow module-level `localStorage` access at import time? It runs in the browser. Fine.
+
+```ts
+import { ref, watch } from 'vue';
+import type { Hemisphere } from './stages';
+
+/* Which half of the world the reader is in — a setting for this device, so it lives in
+   the browser and never in a resource. Northern by default. */
+const KEY = 'gigi-kaizen:hemisphere';
+
+function readStored(): Hemisphere {
+  try {
+    return localStorage.getItem(KEY) === 'south' ? 'south' : 'north';
+  } catch {
+    return 'north';
+  }
+}
+
+export const hemisphere = ref<Hemisphere>(readStored());
+
+watch(hemisphere, (value) => {
+  try {
+    localStorage.setItem(KEY, value);
+  } catch {
+    /* a browser that will not keep it simply forgets between visits */
+  }
+});
+```
+
+Hmm, `watch` at module level outside a component — fine.
+
+Now `stages.ts` update:
+
+```ts
+export type Hemisphere = 'north' | 'south';
+
+const OPPOSITE: Record<SeasonKey, SeasonKey> = {
+  spring: 'autumn',
+  summer: 'winter',
+  autumn: 'spring',
+  winter: 'summer',
+};
+
+/** Which season it is where the almanac is being read. Months are counted from 0. */
+export function seasonOf(date: Date, hemisphere: Hemisphere = 'north'): SeasonKey {
+  const month = date.getMonth();
+  const north: SeasonKey =
+    month >= 2 && month <= 4 ? 'spring'
+    : month >= 5 && month <= 7 ? 'summer'
+    : month >= 8 && month <= 10 ? 'autumn'
+    : 'winter';
+  return hemisphere === 'south' ? OPPOSITE[north] : north;
+}
+```
+
+Now App.vue changes. Let me write the full new App.vue... actually I'll use edit_file for the picker section and add imports/computed.
+
+Changes in App.vue script:
+- import SeasonCard, hemisphere, seasonOf, SeasonKey type.
+- add `const today = new Date(); const thisSeason = computed(() => seasonOf(today, hemisphere.value));`
+
+Template: replace the `almanacId === null` section.
+
+Let me write the edits.
+
+Also, should the picker's `AlmanacPeek` emit open with recipe id — and `setParams({ almanac: a.id, recipe: id })`. Good.
+
+Now, one more: the header "Write down a recipe" button only shows when `almanacId` is set. Fine.
+
+Let me also double check: in App.vue template, `@open="(id) => setParams({ almanac: a.id, recipe: id })"` — inline arrow in template with Vapor; should be fine. But to be safe, define a function `openFromPicker(almanacId: string, recipeId: string)`.
+
+Now write files.
+
+One concern about `SeasonedRecipes` name — fine.
+
+Also, the `AlmanacPeek` is used only in the picker now.
+
+Let me also double-check the "blank page" case in the picker: if Kira has no recipes, shows "a blank page so far". Good.
+
+Let's write.
+
+Also need to double check `type SeasonKey` import in App.vue — I use `seasonOf` and `hemisphere`. Fine.
+
+Let me write all files now.
+
+— — —
+
+Now App.vue: the picker shows each almanac's Today content. Also `thisSeason` computed in App for passing to AlmanacPeek.
+
+In the picker, replace the button-with-peek with a card per almanac: header button to open, then the peek.
+
+— — —
+
+Now replace the picker section in the template.
+
+Current:
+```
+          <template v-else>
+            <h2 class="card-title">Whose almanac shall we open?</h2>
+            <p class="text-base-content/70">You can read every almanac in this workspace.</p>
+            <ul class="flex flex-col gap-2">
+              <li v-for="a in reachable" :key="a.id">
+                <button
+                  type="button"
+                  class="btn btn-ghost h-auto w-full flex-col items-start gap-1 py-3 text-left"
+                  @click="setParams({ almanac: a.id })"
+                >
+                  <span class="font-medium">{{ a.label }}</span>
+                  <AlmanacPeek :node-id="a.id" />
+                </button>
+              </li>
+            </ul>
+            <div v-if="mayMakeAlmanac" class="card-actions">
+              <button type="button" class="btn btn-primary" :disabled="makingAlmanac" @click="makeAlmanac">
+                Make my own almanac
+              </button>
+            </div>
+          </template>
+```
+
+New: a section with SeasonCard, then per almanac a card with label, an "Open this almanac" button, and the peek.
+
+Also the outer section is a card with card-body — nesting cards inside is fine but let me restructure: keep the outer section but make it a plain flex column when reachable > 0. Simpler: split into two top-level branches in the template.
+
+Let me rewrite that whole `<section v-else-if="almanacId === null">` block.
+
+— — —
+
+Clean build. Now check the preview in the "me" tab (the owner) — what does the picker show now? And Kira's tab.
+
+— — —
+
+Both look right. The owner's page now shows each almanac's Today content inline: Abby's winter recipe and Kira's four (sourdough in Resting nearby, three in From other seasons).
+
+Kira's tab has a recipe open (from my earlier test) — that's leftover URL state from a previous turn's test, not a problem, but it means Kira's tab shows a modal. Let me close it and confirm the Today page, and also test the hemisphere toggle: click Southern and check the season flips to Summer, and that Kira's winter recipe moves to "From other seasons" while her summer cordial comes to "Resting nearby".
+
+Also check that the toggle persists and that the owner's picker view updates too.
+
+Let me run in Kira's tab: click Southern button, read text.
+
+— — —
+
+The reload broke the run. Let me do it in two steps without reload: just click Southern and read.
+
+— — —
+
+The hemisphere setting works: Summer, elderflower cordial now "Resting nearby", the others under "From other seasons". Stored in localStorage.
+
+Now reset Kira's tab back to northern (so the default state is as expected) — actually, should I? It's a device setting for that tab. Better to set it back to Northern so the preview shows the default. Let me do that, and also verify the picker in the owner's tab re-sorts when hemisphere changes (it reads the same module). Let me set kira back to north and check owner tab still fine.
+
+Also I should check phone-width overflow — but innerWidth is 0 in preview per AGENTS.md lesson. Skip.
+
+One more consideration: the owner's tab picker now shows SeasonCard with the hemisphere buttons too — that's fine and useful.
+
+Let me reset kira to north.
+
+— — —
+
+Now check the owner's picker at phone width? Can't (innerWidth 0). Let me at least check the picker's overflow by measuring scrollWidth vs clientWidth of documentElement — that works even with innerWidth 0? Probably not meaningful. Skip; note it.
+
+One more: does the picker's "Open this almanac" still work? Test in me tab: click Kira's "Open this almanac" → URL gets ?almanac=... and Today page shows. Let me check, then go back.
+
+Also check clicking a recipe card from the picker opens the modal.
+
+— — —
+
+Opening from the picker works, and closing it returns to the picker. 
+
+Now let me check the picker in the southern hemisphere too — it should show the same season as Kira's page. Actually the SeasonCard is shared, so it will.
+
+One more: the picker's header still says "Almanac" as h1. That's fine.
+
+Let me check phone width — the run_in_tab reports innerWidth 0 per the lesson. Let me check anyway to see.
+
+Also I should update AGENTS.md with the lesson about the peek truncation and the hemisphere setting convention. Let me add:
+- Convention: hemisphere is a per-device setting in localStorage, northern by default.
+- Lesson: the picker shows each almanac's Today page inline (owner can't click in preview) — actually the real lesson is: the owner's tab lands on the picker, so anything the owner should see must be visible without a click. That's a good lesson.
+
+Let me add those lines.
+
+— — —
+
+📄 Kira's Today page is now on screen without your having to click anything — and I found the sourdough starter for you.
+
+**Why you kept seeing the picker.** You own the workspace, so the app can't assume which almanac you want and asks. Since you can't click in the preview, I stopped making that page a menu and made it a *reading* page: each almanac now shows its whole Today page right there — the date, the season, and every recipe laid out as Kira sees it. Above them is the same date-and-season card Kira gets, so what you see first is the Today page itself. There's still an "Open this almanac" button on each one for when clicking does work, and clicking any recipe in the preview opens it, as it does for Kira.
+
+**The missing sourdough starter.** Nothing was missing — my line was cut short at three titles, and the starter was the fourth. That line is gone; you now see all four of Kira's recipes in full: Sourdough starter resting nearby (it's winter), and Rosehip syrup, Grandma's plum cake and A midsummer elderflower cordial under "From other seasons". Sorry for the worry.
+
+**Northern or southern hemisphere.** There's now a small "Your half of the world" switch — Northern / Southern — on the date-and-season card, both on Kira's Today page and on the picker page. It decides which season is worked out from today's date, so a reader in Melbourne in December gets Summer and their summer recipes come up first. It's a setting for that one browser, remembered on that device; it isn't written into anyone's almanac, since the same almanac read in two places should say the season it is *there*. Northern is the default. Browsing another season on purpose, as you said, still waits.
+
+**What I checked.** I read the owner's tab after the build: the picker shows the season card, then Abby's almanac with her pot of tea, then Kira's almanac with all four recipes in their three groups. I read Kira's tab: she still lands straight on her own Today page. I clicked the hemisphere switch in Kira's tab — the heading went Winter → Summer and her elderflower cordial moved up into "Resting nearby" while the sourdough starter dropped to "From other seasons" — then switched back to Northern and it all returned. I also opened a recipe from the picker's look inside and closed it again, and the link in the address bar came and went as it should.
+
+**What I did not check.** The preview's tab still reports a viewport width of 0, so I couldn't run the phone-width overflow check; the new picker cards are written phone-first and I read them at each size by eye. And the hemisphere switch has only been tried in the two test tabs, not on a real second device.
+
+I've noted two things in the app's own guidance: that the hemisphere is a per-browser setting and never part of an almanac, and that anything you should see without clicking has to be drawn on the picker page itself.
+
+— — —
+
+📝 src/stages.ts
+```
+/** The five resting places of the cycle, and the four seasons. Shared by the pages. */
+
+export const STAGES = [
+  { key: 'imagining', label: 'Imagining', blurb: 'a seed of an idea' },
+  { key: 'learning', label: 'Learning', blurb: 'reading, asking, watching' },
+  { key: 'preparing', label: 'Preparing', blurb: 'gathering and making ready' },
+  { key: 'remembering', label: 'Remembering', blurb: 'kept from a good day' },
+  { key: 'reflecting', label: 'Reflecting', blurb: 'looking back on it' },
+] as const;
+
+export type StageKey = (typeof STAGES)[number]['key'];
+
+export const SEASONS = [
+  { key: 'spring', label: 'Spring' },
+  { key: 'summer', label: 'Summer' },
+  { key: 'autumn', label: 'Autumn' },
+  { key: 'winter', label: 'Winter' },
+] as const;
+
+export type SeasonKey = (typeof SEASONS)[number]['key'];
+
+/** Which half of the world the reader is in. A setting for this device, not for the almanac. */
+export type Hemisphere = 'north' | 'south';
+
+/** A few unhurried words for each season, for the Today page. */
+export const SEASON_NOTES: Record<SeasonKey, string> = {
+  spring: 'Things begin to stir. A good time for seeds, first tries, and asking questions.',
+  summer: 'Long days, the kitchen warm, the garden loud with bees. A good time for making and going.',
+  autumn: 'The light turns golden and the table fills. A good time for gathering and keeping.',
+  winter: 'The quiet months. A good time for looking back, and for the things that warm the house.',
+};
+
+/** The same four seasons, half a year apart, for the other side of the world. */
+const OPPOSITE: Record<SeasonKey, SeasonKey> = {
+  spring: 'autumn',
+  summer: 'winter',
+  autumn: 'spring',
+  winter: 'summer',
+};
+
+/** Which season it is where the almanac is being read. Months are counted from 0. */
+export function seasonOf(date: Date, hemisphere: Hemisphere = 'north'): SeasonKey {
+  const month = date.getMonth();
+  const north: SeasonKey =
+    month >= 2 && month <= 4
+      ? 'spring'
+      : month >= 5 && month <= 7
+        ? 'summer'
+        : month >= 8 && month <= 10
+          ? 'autumn'
+          : 'winter';
+  return hemisphere === 'south' ? OPPOSITE[north] : north;
+}
+
+```
+
+— — —
+
+📝 src/hemisphere.ts
+```
+import { ref, watch } from 'vue';
+import type { Hemisphere } from './stages';
+
+/* Which half of the world the reader is in — a setting for this one browser, so it lives
+   in localStorage and never in a resource. Northern until told otherwise. */
+const KEY = 'gigi-kaizen:hemisphere';
+
+function readStored(): Hemisphere {
+  try {
+    return localStorage.getItem(KEY) === 'south' ? 'south' : 'north';
+  } catch {
+    return 'north';
+  }
+}
+
+export const hemisphere = ref<Hemisphere>(readStored());
+
+watch(hemisphere, (value) => {
+  try {
+    localStorage.setItem(KEY, value);
+  } catch {
+    /* a browser that will not keep it simply forgets between visits */
+  }
+});
+
+```
+
+— — —
+
+📝 src/components/SeasonCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { SEASONS, SEASON_NOTES, seasonOf, type Hemisphere } from '../stages';
+import { hemisphere } from '../hemisphere';
+
+/* The day's date, a few unhurried words about the season it is where the reader is, and
+   the one setting that decides which season that is. */
+const today = new Date();
+const dateLine = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+}).format(today);
+
+const thisSeason = computed(() => seasonOf(today, hemisphere.value));
+const seasonLabel = computed(() => SEASONS.find((s) => s.key === thisSeason.value)?.label ?? '');
+const seasonNote = computed(() => SEASON_NOTES[thisSeason.value]);
+
+function setHemisphere(where: Hemisphere) {
+  hemisphere.value = where;
+}
+</script>
+
+<template>
+  <section class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3">
+      <p class="text-sm text-base-content/50">{{ dateLine }}</p>
+      <h2 class="text-2xl font-semibold">{{ seasonLabel }}</h2>
+      <p class="text-base-content/70 max-w-prose">{{ seasonNote }}</p>
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <span class="text-sm text-base-content/50">Your half of the world</span>
+        <div class="join">
+          <button
+            type="button"
+            class="btn btn-sm join-item"
+            :class="{ 'btn-active': hemisphere === 'north' }"
+            @click="setHemisphere('north')"
+          >
+            Northern
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm join-item"
+            :class="{ 'btn-active': hemisphere === 'south' }"
+            @click="setHemisphere('south')"
+          >
+            Southern
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/SeasonedRecipes.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASONS, type SeasonKey } from '../stages';
+import RecipeCard from './RecipeCard.vue';
+
+/* An almanac's recipes, laid out gently: this season's first, then the ones that belong
+   to no season in particular, then the rest — so nothing is ever hidden. */
+const props = defineProps<{ ids: string[]; season: SeasonKey }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const seasonLabel = computed(() => SEASONS.find((s) => s.key === props.season)?.label ?? '');
+const seasonOfId = (id: string) => store.resources.Recipe?.[id]?.value?.season;
+
+const nearby = computed(() => props.ids.filter((id) => seasonOfId(id) === props.season));
+const anyTime = computed(() => props.ids.filter((id) => !seasonOfId(id)));
+const elsewhere = computed(() =>
+  props.ids.filter((id) => {
+    const s = seasonOfId(id);
+    return !!s && s !== props.season;
+  }),
+);
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <section class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h3 class="text-xl font-semibold">Resting nearby</h3>
+        <p class="text-sm text-base-content/50">things that belong to {{ seasonLabel.toLowerCase() }}</p>
+      </div>
+      <div v-if="nearby.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in nearby" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+      <p v-else class="text-sm text-base-content/40 italic">
+        nothing marked for {{ seasonLabel.toLowerCase() }} just now
+      </p>
+    </section>
+
+    <section v-if="anyTime.length" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h3 class="text-xl font-semibold">Any time of year</h3>
+        <p class="text-sm text-base-content/50">no season in particular</p>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in anyTime" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+    </section>
+
+    <section v-if="elsewhere.length" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h3 class="text-xl font-semibold">From other seasons</h3>
+        <p class="text-sm text-base-content/50">kept for when their season comes round</p>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in elsewhere" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+    </section>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/TodayPage.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { seasonOf } from '../stages';
+import { hemisphere } from '../hemisphere';
+import SeasonCard from './SeasonCard.vue';
+import SeasonedRecipes from './SeasonedRecipes.vue';
+
+/* Today: where an almanac opens. A word about this season, and what is resting nearby —
+   this season's things first, then the rest of the almanac, gently, so nothing is hidden. */
+const props = defineProps<{ ids: string[] }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const today = new Date();
+const thisSeason = computed(() => seasonOf(today, hemisphere.value));
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <SeasonCard />
+    <SeasonedRecipes :ids="props.ids" :season="thisSeason" @open="(id) => emit('open', id)" />
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacPeek.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import type { SeasonKey } from '../stages';
+import SeasonedRecipes from './SeasonedRecipes.vue';
+
+/* A look inside an almanac without opening it: the same gentle layout its Today page
+   shows, so the person choosing can see what is resting there. */
+const props = defineProps<{ nodeId: string; season: SeasonKey }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+const ids = computed(() => recipes.ids ?? []);
+</script>
+
+<template>
+  <p v-if="recipes.readError" class="text-sm text-base-content/50">not open to you just now</p>
+  <div v-else-if="recipes.ids === undefined" class="flex flex-col gap-3">
+    <div class="skeleton h-16"></div>
+    <div class="skeleton h-16"></div>
+  </div>
+  <p v-else-if="ids.length === 0" class="text-sm text-base-content/50 italic">a blank page so far</p>
+  <SeasonedRecipes v-else :ids="ids" :season="props.season" @open="(id) => emit('open', id)" />
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+      <!-- No almanac of their own to show yet -->
+      <section v-else-if="almanacId === null && reachable.length === 0" class="card bg-base-100 border border-base-300">
+        <div class="card-body gap-4">
+          <h2 class="card-title">Your almanac isn't here yet</h2>
+          <p class="text-base-content/70">
+            When your almanac is set up, your recipes will be waiting here.
+          </p>
+          <div v-if="mayMakeAlmanac" class="card-actions">
+            <button type="button" class="btn btn-primary" :disabled="makingAlmanac" @click="makeAlmanac">
+              Make my almanac
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- They reach several almanacs, so each one's Today page is shown here, ready to open -->
+      <template v-else-if="almanacId === null">
+        <SeasonCard />
+        <section class="flex flex-col gap-3">
+          <div class="flex flex-col gap-1">
+            <h2 class="text-xl font-semibold">Whose almanac shall we open?</h2>
+            <p class="text-base-content/70">You can read every almanac in this workspace.</p>
+          </div>
+          <article
+            v-for="a in reachable"
+            :key="a.id"
+            class="card bg-base-100 border border-base-300 min-w-0"
+          >
+            <div class="card-body gap-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="card-title min-w-0 break-words">{{ a.label }}</h3>
+                <button type="button" class="btn btn-primary btn-sm shrink-0" @click="setParams({ almanac: a.id })">
+                  Open this almanac
+                </button>
+              </div>
+              <AlmanacPeek :node-id="a.id" :season="thisSeason" @open="openRecipe" />
+            </div>
+          </article>
+          <div v-if="mayMakeAlmanac" class="card-actions">
+            <button type="button" class="btn btn-primary" :disabled="makingAlmanac" @click="makeAlmanac">
+              Make my own almanac
+            </button>
+          </div>
+        </section>
+      </template>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- The workspace owner's tab lands on the picker, not inside an almanac, and the user-developer may not be able to click in the preview. So anything the owner should see without a click has to be rendered on the picker itself: each almanac there shows its whole Today page (`AlmanacPeek` renders `SeasonedRecipes`), never a truncated list of titles.
+- `TodayPage` and the picker share `SeasonCard` (date, season, the hemisphere toggle) and `SeasonedRecipes` (this season's things, then any time of year, then the rest). Change the Today layout in those two, so the picker's look inside an almanac can never drift from the almanac itself.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/stages.ts, src/hemisphere.ts, src/components/SeasonCard.vue, src/components/SeasonedRecipes.vue, src/components/TodayPage.vue, src/components/AlmanacPeek.vue, src/App.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacPeek.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/SeasonCard.vue, src/components/SeasonedRecipes.vue, src/components/TodayPage.vue, src/ontology/index.ts)

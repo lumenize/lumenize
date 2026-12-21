@@ -1,0 +1,111 @@
+🧠 Reasoning
+
+The user is a non-programmer with a vision. The request names data the ontology does not yet hold — so `define-ontology` comes first. Let me read the skill files.
+
+Let me read the relevant files: .platform/skills/define-ontology/SKILL.md, docs/vision.md, AGENTS.md, .platform/docs/ontology.md.
+
+Let me do it in one round.
+
+— — —
+
+The user is asking "How do you think we should start?" — this is a conversation question. The request names data the ontology doesn't hold (recipes, plants, adventures, memories, seasonal cycles). Per define-ontology skill: the prompt carries hints — it names kinds of things and a cycle of stages. The skill says: when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger. Also the user explicitly asks "how do you think we should start?" — a question. So this turn should be an answer in prose, proposing a shape, no tool calls.
+
+Let me read the define-the-cast skill briefly to be accurate about what comes next? Not strictly needed for a prose answer, but knowing the flow helps. I think it's fine to just answer. But let me be careful: should I write docs/vision.md? The user stated how the app should feel ("warm and unhurried, like a well-loved notebook on the kitchen table, never like a productivity tool"). The platform says: write vision.md when the conversation settles something about purpose or tone. That's a stated convention. Hmm — but the user asked a question. The rule: "Do in a turn only what that person asked for or said yes to." Writing docs/vision.md is a documentation act that the platform instructs me to do when tone is stated. It's low-risk and captures what they said. I think it's reasonable and helpful to record the vision now — it's the app's own declaration, and the guidance says to write it when a participant says how the app should feel. I'll write docs/vision.md and add a convention line to AGENTS.md about the tone.
+
+But careful: "When the request needs no change — a question, a conversation — answer it in prose and call no tool." Hmm, that's the tool contract. But the platform guidance explicitly says to write vision.md when tone is settled. Writing vision.md is a file change... The instruction "answer it in prose and call no tool" applies to a request that needs no change. The tone statement is a change worth recording. I'll do it: write docs/vision.md and add a convention to AGENTS.md. That's cheap and matches guidance. Then answer in prose proposing the ontology shape and asking for their yes.
+
+Let me write docs/vision.md with purpose, people (unknown yet), tone and values.
+
+Now the proposal. The four kinds: Recipe, Plant, Adventure, Memory. Each moves through stages: imagining, learning, preparing, remembering, reflecting. Season by season.
+
+Design thought: Should there be one shared type or four? They are distinct kinds of thing with different fields. Four interfaces: Recipe, Plant, Adventure, Memory. Each with a `stage` field (the cycle) and a `season` field. Hmm, but is the cycle the same for all four? "Each one moves gently through a cycle: imagining, learning, preparing, remembering and reflecting, season by season." Yes, one cycle of five stages shared by all four.
+
+Fields per type — keep minimal, don't invent fields "in case":
+- Recipe: title, stage, season?, notes? Maybe ingredients/steps. I'd propose: title, stage, season, and a notes/body longform field. Recipes want ingredients and method. I could propose `ingredients: string[]` and `method: string` (longform). Keep it modest.
+- Plant: name, stage, season, notes (longform). Maybe variety.
+- Adventure: title, stage, season, notes.
+- Memory: title, stage, season, notes.
+
+Common shape: title/name, stage, season, notes. Perhaps a shared `season` field: 'spring' | 'summer' | 'autumn' | 'winter'. And maybe year? "season by season" — a season label plus maybe a year number. I'll propose `season: 'spring' | 'summer' | 'autumn' | 'winter'` and optional `year?: number`.
+
+Should I ask about whether they want four separate kinds or one notebook? The skill says ask one or two questions where hints leave a real choice open. The real open question: do recipes/plants/adventures/memories each get their own extra details (ingredients for recipes, etc.), or is one shared shape enough to start? And who is this for — just them, or shared with others (that's the cast question, which comes next)?
+
+Since they asked "how do you think we should start?", I'll: (1) say what I recorded in vision, (2) propose the four kinds and the cycle in plain words, (3) ask two short questions: whether these four kinds with their own small details feels right, and whether it's just for them or shared with people (which decides the cast step next).
+
+Let me write vision.md and AGENTS.md convention line.
+
+Actually, should I add to AGENTS.md? The convention: "Tone: warm and unhurried, like a well-loved notebook on the kitchen table — never a productivity tool." Yes, that's a stated convention, fits "Conventions".
+
+Let me do both writes in one round.
+
+— — —
+
+Now reply with prose, proposing a shape and asking a couple of questions. No build needed (nothing in src changed). Call mark_complete with the message.
+
+Keep it warm, non-technical, and concrete. Ask a small number of questions (2-3), not a questionnaire.
+
+— — —
+
+📄 Hello — Gigi Kaizen sounds lovely, and I've written down what you told me so we don't lose the feeling: it's a personal seasonal almanac for recipes, plants, adventures and memories, each moving gently through imagining → learning → preparing → remembering → reflecting, season by season. I've noted in the app's own guidance that it must feel warm and unhurried and never like a productivity tool — no streaks, no badges, no "3 things overdue".
+
+Before I build anything on screen, here's how I'd picture the notebook, in plain words. Tell me what feels right and what feels off — a one-sentence correction is plenty.
+
+**The four kinds of page in the notebook** — each one a small entry with a title, a few lines of notes, a season, and a stage:
+- **Recipe** — something you cook or bake (maybe where it came from, and what it's for)
+- **Plant** — something growing, in a garden, a pot, or a window box
+- **Adventure** — a trip, a walk, a day out
+- **Memory** — a moment you want to keep
+
+**One gentle cycle for all of them** — imagining, learning, preparing, remembering, reflecting. An entry sits wherever it sits; nothing pushes it along.
+
+**Seasons** — spring, summer, autumn, winter, and the year they belong to, so the almanac can be read season by season.
+
+A few things I'd rather ask than guess:
+
+1. Are those four kinds right, or would you want a fifth (say, a "keepsake" or a "place"), or fewer?
+2. Is this notebook just yours, or do you imagine sharing it — a household, or a few people who each keep their own almanac? (This changes how I set up who can see what.)
+3. Should an entry belong to just one season, or could a recipe, say, be a summer thing *and* an autumn thing?
+
+If you'd rather I just start with my best guess and you correct it as you see it, say so and I'll build the first version of the notebook right away. Either way, nothing is on screen yet — the next step is the notebook itself.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac — a place where someone keeps their recipes, plants, adventures and memories. Each one moves gently through a cycle — imagining, learning, preparing, remembering, reflecting — season by season.
+
+It is a notebook, not a tracker: nothing is scored, nothing is overdue, nothing nags.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+- **Warm and unhurried**, like a well-loved notebook on the kitchen table.
+- **Never a productivity tool**: no streaks, no badges, no counts of what you failed to do, no urgency.
+- The cycle of stages is a gentle place to be, not a pipeline to push things through. A thing may rest in one stage for a whole season.
+- Season by season is the rhythm: the almanac turns slowly, and so does everything in it.
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Tone: warm and unhurried, like a well-loved notebook on the kitchen table. Never a productivity tool — no streaks, badges, counters of unfinished things, or urgency. The five stages (imagining, learning, preparing, remembering, reflecting) are a place a thing rests, not a pipeline.
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

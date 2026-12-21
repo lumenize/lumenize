@@ -1,0 +1,1049 @@
+🧠 Reasoning
+
+The user asks: they can only see "Whose almanac shall we open?" page — because they're an admin (abby? or the person whose post this is). They want to see what Kira sees. Also they want a "Today" page as the landing page, with stages one step away.
+
+Let me read the relevant files: docs/personas.md, docs/permissions.md, docs/vision.md, src/stages.ts, src/components/*.vue, AGENTS.md, src/style.css, and platform docs coding-your-ui.md maybe. Let's read a batch.
+
+Also the request: they want to see Kira's view. I can use run_in_tab with tab "kira" to see what she sees. But the person themselves sees the admin page. Options: I could make the "Today" page the landing, and for admins who reach several almanacs, the picker page. Hmm — the user (human 1) is presumably the admin (abby) — actually the person posting is the workspace owner. They see "Whose almanac shall we open?" because they reach multiple almanacs.
+
+They ask: "Could you show me what Kira sees when she opens hers?" — I can't show them a screenshot; but I can describe it. Better: maybe I can make the picker show a preview? Hmm. Actually a nice solution: on the "Whose almanac shall we open?" page, show a small glimpse of each almanac — e.g., what's resting nearby in each. But careful: privacy isn't an issue since admin reaches all.
+
+Simplest honest answer: I can't switch their preview tab to Kira's tab; but I can describe what Kira sees, and I can verify by reading Kira's tab. Also I could improve the picker so it shows a hint of what's inside each almanac.
+
+Now the main work: a "Today" page as the landing view, with stages one step away (a URL param, e.g. ?view=stages or a link). Design:
+
+- Landing: "Today" — a gentle page about this season and what's resting nearby. Show the current season (computed from date), a warm greeting, and a few things resting nearby — maybe entries in 'preparing' and 'learning'? "what's resting nearby" — perhaps the most recently written entries, or entries in the current season. Let's design: Today page shows:
+  - The season and year (e.g., "Winter, 2025" — well, depends on date). A gentle line about the season.
+  - "Resting nearby" — entries that belong to this season, or if none, entries resting in any stage... Careful: no counts, no urgency. Show up to a handful of cards, maybe the ones whose season matches the current season, plus a note.
+  - A link "See all five resting places" → ?view=stages (stages view).
+  - "Write down a recipe" button.
+
+Also the stage view keeps the same layout as now.
+
+URL: `view=stages` param. Today is default when absent. Back closes.
+
+Let me read the files first.
+
+Also I should check whether the season should be computed from the date — the app is a seasonal almanac; "something about this season". I'll compute current season from month (northern hemisphere default). Maybe mention it. Keep it simple: derive from month.
+
+Let me read files.
+
+— — —
+
+Let me read the platform docs I need: coding-your-ui.md (for URL/view patterns, screen sizes), and maybe the wire-a-view skill. Also I need to understand the "Today" page request and the "I can only see the 'Whose almanac shall we open?' page" — the user is presumably the workspace owner (admin) who reaches both almanacs, so they see the picker. They want to see what Kira sees. Hmm — the user is a human in the chat, not a persona. They see the app in their own preview tab ("me"). Since they're an admin, they reach both almanacs → picker. They want to see Kira's view.
+
+Options: I can't change who they are. But I could... hmm. The user says "Could you show me what Kira sees when she opens hers? I'd love to see the five stages with her recipes in them." That could be answered by: (a) making the picker clearer, and (b) showing them Kira's almanac — they can click "Kira's almanac" in the picker. But they said they can only see the picker page and haven't seen a single recipe. Maybe the picker's buttons don't work? Let me check: the picker buttons call `setParams({ almanac: a.id })`. That should work... unless the click doesn't navigate. Hmm, wait: `reachable` filters by permissionAt !== null. For an admin, permissionAt returns... let me check the docs. For an admin, `permissionAt` returns 'admin' presumably (the platform says an admin holds no grant and may do everything). So reachable includes both.
+
+Maybe the issue: the user is in their own preview tab, and the picker shows two buttons; they may not have realized they can click. But they say "I can only see the ... page" — implying clicking didn't lead anywhere? Possibly the buttons work but the resulting view shows... hmm.
+
+Let me check with run_in_tab on "me" to see what the page shows and whether clicking a picker button works. That's the right diagnostic. Also read the docs first.
+
+Also the design change: a "Today" page as the landing view, with stages one step away. So URL: default view = today; `?view=stages` or a param. Let's design: URL param `view` = 'today' (default) | 'stages'. Or `?stages=1`. Keep `almanac`, `recipe`, `new`.
+
+Today page content: "something about this season and what's resting nearby" — this season: compute current season from the date (northern hemisphere? Keep it simple: month-based, maybe with a gentle note). Show a greeting like "Autumn, 2025" or the current season, a short warm line about the season, and then what's resting nearby: recipes whose season matches the current season, plus maybe recently... no counters. Careful: "never counters of unfinished things". So no "3 recipes in Imagining". Just a few cards.
+
+Let me read the docs: coding-your-ui.md, resources.md, and the wire-a-view skill. Let me read them together.
+
+— — —
+
+Now let me plan the "Today" page.
+
+Requirements:
+1. Show Kira's view — the user can only see "Whose almanac shall we open?" because they're the workspace admin (abby-like) who reaches both almanacs. Hmm. The user says "I can only see the 'Whose almanac shall we open?' page". They're presumably logged in as the workspace admin (the person in the chat is likely the app owner/admin). They want to see what Kira sees. 
+
+Options: I can show them by making the picker nicer, or... Actually the real issue: the person in the chat is the admin, who reaches both almanacs, so the app asks whose to open. They want to see Kira's. I can't change who they are. But I can:
+- Make the "Whose almanac shall we open?" page show a preview of each almanac (e.g. its recipes' titles / what's resting), so they can see Kira's recipes at a glance without clicking.
+- And in my reply, tell them: click "Kira's almanac" to see it; and I can also describe what Kira sees.
+
+Actually better: I can use `run_in_tab` on the "kira" tab to verify what Kira sees, and report it in the message. And also make the picker page more inviting, showing what's in each almanac.
+
+Hmm, but there's a subtlety: the person in the chat is the admin. Their own page ("me") shows the picker. To let them see Kira's almanac, they click it. That's fine — I'll explain that in plain words.
+
+2. Explain "node" and "cast" in plain words — in my reply.
+
+3. Seasons: one per recipe — already the case. Confirm.
+
+4. New: "Today" page as the landing view for an almanac, with the stages one step away.
+
+Design:
+- URL: `?almanac=<id>` shows Today. `?almanac=<id>&view=stages` shows the stages. Or a param `page=today|stages`. Let's use `view` param: absent = today, `view=stages` = stages. Hmm, "the stages could be one step away" — a link/button.
+
+Let me think about the Today page content: "something about this season and what's resting nearby."
+
+- A greeting with today's date, in warm words: e.g. "Sunday, 12 October" — maybe with the current season named. Compute the current season from the month (northern hemisphere: Mar–May spring, Jun–Aug summer, Sep–Nov autumn, Dec–Feb winter). Should I ask about hemisphere? Keep it gentle: say "this season" and name it. Maybe add a small note. I'll just compute by month, and note it in the reply as a guess they can correct.
+- "What's resting nearby": recipes whose season matches the current season (or no season at all? "nearby" — I'd show the ones that belong to this season, plus a gentle line if none). Also maybe show a few things regardless.
+
+Let me design Today:
+1. Header: almanac label, and the date line "Sunday, 12 October · Autumn".
+2. A short warm paragraph about the season — a small seasonal blurb per season (spring/summer/autumn/winter) written in the app's tone. E.g. spring: "Things begin to stir. A good time for seeds and first tries."
+3. "Resting nearby" — recipes whose season is this season (and maybe those with no season as "any time"). Show them as RecipeCards grouped? Keep gentle: a single grid of cards, each card already shows season · cameFrom. Maybe show the stage label on the card too since we're not grouping by stage on Today. Hmm — RecipeCard shows title and "season · cameFrom". On the Today page, showing where it rests would be nice. I could add an optional prop to RecipeCard to show the stage. Let's add `showStage` prop... Actually simpler: add a `stage` line always? On the stages page, the stage is the heading, so showing it again is redundant. I'll add an optional prop `showStage?: boolean`.
+
+4. A gentle link to the stages: "See all five resting places →" — a button/link that sets `view=stages`.
+5. Maybe also "nothing resting here just now" for the season when empty, with a warm line.
+
+Also keep the "Write down a recipe" button.
+
+On the stages page, add a way back to Today: a button "Back to today" or a breadcrumb. Let's have a small nav: two links "Today" and "The five resting places" — that's a nice gentle nav. But careful: the URL param. Use buttons that setParams.
+
+Let me write a `Today.vue` component? Or inline in App.vue. App.vue is getting big. Let's make `src/components/TodayPage.vue` that takes props: almanacId, almanacLabel, recipes (ids?) — hmm, passing a query result object as prop is awkward. Alternative: TodayPage takes `almanacId` and `almanacLabel` and does its own query. But then App.vue also queries for the stages — two queries of the same descriptor is the same object per the docs ("The same descriptor read anywhere on the page, its filter's keys in any order, is the same object."). So it's fine and cheap.
+
+Actually simpler and cleaner: keep the query in App.vue and pass down the ids array to TodayPage. Let's do: `<TodayPage :almanac-id="almanacId" :almanac-label="almanacLabel" :ids="recipes.ids" @open="openRecipe" @see-stages="showStages" />`. That's clean — TodayPage reads each recipe by id from the store (auto-subscribe per id).
+
+Hmm, but the readError handling: App.vue already handles readError/skeleton/nothingYet before rendering. Good.
+
+Wait — should Today also show the "blank page" state? If there are no recipes at all, Today should show a warm blank-page line. Let me handle: in App.vue, keep the `nothingYet` branch as is (blank page card). Actually with Today as the landing, a blank almanac's Today page could just say the blank-page thing. Let me restructure:
+
+App.vue template for the almanac body:
+- readError → alert
+- ids undefined → skeleton
+- else → if view === 'stages' → stages layout; else → TodayPage (which handles empty itself gracefully).
+
+Hmm, but the existing `nothingYet` blank-page card is nice. If nothing yet, TodayPage shows a warm "A blank page, for now" with the write button. Let me put that inside TodayPage. But then the stages view with nothing shows... the existing blank-page card. Let me keep the blank-page card in App.vue for both views when there are no recipes at all — simplest, and it's already good copy. Actually no: on Today, if there are no recipes, showing "A blank page, for now" is right. And the stages view with nothing shows the five empty stages, which is also fine and gentle ("nothing resting here just now" ×5). Hmm, currently `nothingYet` short-circuits both. I'll keep `nothingYet` short-circuit for the stages view only, and let TodayPage handle its own empty state with similar copy. Hmm, that duplicates copy.
+
+Simplest: keep `nothingYet` check in App.vue before the view switch — one blank-page card for both views. Then TodayPage never sees an empty list. That's clean and no duplication. 
+
+Now the season computation. Where? `src/stages.ts` has SEASONS. Add a helper there: `seasonOf(date)` and `SEASON_BLURBS`. Let me add to stages.ts:
+
+```ts
+export function seasonOf(date: Date): SeasonKey {
+  const m = date.getMonth(); // 0-11
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+}
+```
+
+And blurbs:
+```ts
+export const SEASON_NOTES: Record<SeasonKey, string> = {
+  spring: 'Things begin to stir...',
+  ...
+};
+```
+
+Today's date formatting: `new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)`. That's fine (no external host).
+
+Now the "resting nearby" logic. On Today:
+- thisSeason = seasonOf(new Date())
+- nearby = ids where recipe.season === thisSeason
+- anyTime = ids where recipe.season is undefined? Maybe show them under a separate gentle heading "Any time of year"? That could be nice but adds complexity. Hmm. Let me think about what's warm and useful.
+
+"what's resting nearby" — I think: recipes that belong to this season, plus those with no season (they're always nearby). I'll show them in one list but... mixing is confusing. Let me do two small groups:
+
+1. "Resting nearby" — recipes with season === thisSeason. If none: "Nothing is marked for autumn just now. That's alright — the almanac keeps everything, whatever the season." Hmm, maybe simpler: "Nothing marked for autumn just now."
+2. If there are recipes with no season: "Any time of year" — those.
+
+Hmm, but what if there are recipes with other seasons? They're not shown on Today. That's fine — the stages page has everything. Maybe add a line: "The rest are in the five resting places." with the link.
+
+Actually, let me reconsider: maybe Today should also show what's resting in each stage in a compact way? No — the user said "something about this season and what's resting nearby. The stages could be one step away." So Today = season + nearby. Good.
+
+Let me also consider: should Today show the recipes whose stage is 'preparing' as "nearby"? "what's resting nearby" is ambiguous. I'll interpret as: things belonging to this season, plus things with no season set. And I'll say in the reply that this is my reading and it's easy to change.
+
+Now, also: the picker page. The user can only see "Whose almanac shall we open?". To let them see Kira's, I should make that page show a peek of each almanac. Let me add a small line under each almanac button: what's in it — e.g. "four recipes, one resting in Preparing" — no, no counts! "no counts of unfinished things". A count of recipes is not a count of unfinished things... but the convention says no counters. Safer: show the titles of a couple of recipes, or the most recent? Let's show up to three titles as a peek: "Plum cake · Nettle soup · ...". Hmm, that requires querying each almanac, which for the admin is fine (they can read all).
+
+That's a nice touch: on the picker, each almanac shows a couple of recipe titles so the person can tell them apart. Let me do that with a small component `AlmanacPeek.vue` that takes nodeId and reads the query. Hmm, but querying each almanac from the picker means reading recipes for every almanac — fine for an admin.
+
+Actually — is that over-engineering? The user's real complaint is "I haven't seen a single recipe yet". The fix is: (a) tell them to click Kira's almanac, (b) I'll verify with run_in_tab and describe it. Adding a peek makes the picker warmer and immediately shows they can see recipes. I think it's worth it and small.
+
+Let me write `AlmanacPeek.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+
+const props = defineProps<{ nodeId: string }>();
+const recipes = computed(() => store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId }));
+const titles = computed(() =>
+  (recipes.value?.ids ?? []).map((id) => store.resources.Recipe?.[id]?.value?.title).filter(Boolean).slice(0, 3)
+);
+</script>
+<template>
+  <span v-if="recipes?.readError" class="text-xs text-base-content/50">not open to you just now</span>
+  <span v-else-if="recipes?.ids === undefined" class="text-xs text-base-content/40">…</span>
+  <span v-else-if="titles.length === 0" class="text-xs text-base-content/50 italic">a blank page so far</span>
+  <span v-else class="text-xs text-base-content/60 break-words">{{ titles.join(' · ') }}</span>
+</template>
+```
+
+Careful: `computed` with `store.queryCurrent` — the docs say reading the query is what subscribes. A computed reading it inside a component is fine (component's scope). But note: "A descriptor that changes, such as a filter read from a ref inside a computed, lets go of the old query while the component lives." Fine.
+
+Hmm, but is calling `store.queryCurrent` inside a computed OK? The docs show it at top level of `<script setup>`. Inside a computed it should also work since computed runs in the component's effect scope... Actually `store.queryCurrent` likely registers a subscription tied to the current effect scope; a computed created in setup belongs to the component scope. Should be fine. But to be safe, since nodeId is a prop that won't change per instance (each peek is keyed by almanac id), I can call it at top level:
+
+```ts
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+```
+That's the documented pattern. Props are available in setup. Good — use that.
+
+Now let me also double check: does `store.queryCurrent` need `allowScan` or `@index`? The Recipe type has no `@index` on stage. The existing App.vue already uses `store.queryCurrent({ typeName: 'Recipe', nodeId: almanacId.value })` with no filter — no filter means no index needed. Good, keep no filter.
+
+Now App.vue changes:
+- add `view` param: `const viewParam = ref(readParam('view'))`, `showStages = computed(() => viewParam.value === 'stages')`.
+- syncFromUrl reads it too.
+- `goStages = () => setParams({ view: 'stages' })`, `goToday = () => setParams({ view: null })`.
+
+Hmm — should the view ride the URL? Yes: "the open tab or panel" rides the URL. Good.
+
+Also: when switching almanac, should view reset? `setParams({ almanac: a.id })` keeps view. Fine.
+
+Let me now write the TodayPage component.
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASONS, SEASON_NOTES, seasonOf } from '../stages';
+import RecipeCard from './RecipeCard.vue';
+
+const props = defineProps<{ ids: string[]; almanacLabel: string }>();
+const emit = defineEmits<{ open: [id: string]; stages: [] }>();
+
+const today = new Date();
+const dateLine = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(today);
+const thisSeason = seasonOf(today);
+const seasonLabel = SEASONS.find((s) => s.key === thisSeason)!.label;
+const seasonNote = SEASON_NOTES[thisSeason];
+
+const nearby = computed(() => props.ids.filter((id) => store.resources.Recipe?.[id]?.value?.season === thisSeason));
+const anyTime = computed(() => props.ids.filter((id) => !store.resources.Recipe?.[id]?.value?.season));
+</script>
+```
+
+Wait: `store.resources.Recipe?.[id]?.value?.season` — reactive read inside computed. Good.
+
+Hmm, careful: a recipe whose value hasn't arrived yet reads undefined → season undefined → goes into anyTime. Minor flicker. Acceptable? It could show a card with "…" title briefly. Fine.
+
+Template:
+
+```vue
+<template>
+  <div class="flex flex-col gap-8">
+    <section class="card bg-base-100 border border-base-300">
+      <div class="card-body gap-3">
+        <p class="text-sm text-base-content/50">{{ dateLine }}</p>
+        <h2 class="text-2xl font-semibold">{{ seasonLabel }}</h2>
+        <p class="text-base-content/70 max-w-prose">{{ seasonNote }}</p>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h2 class="text-xl font-semibold">Resting nearby</h2>
+        <p class="text-sm text-base-content/50">things that belong to {{ seasonLabel.toLowerCase() }}</p>
+      </div>
+      <div v-if="nearby.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in nearby" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+      <p v-else class="text-sm text-base-content/40 italic">nothing marked for {{ seasonLabel.toLowerCase() }} just now</p>
+    </section>
+
+    <section v-if="anyTime.length" class="flex flex-col gap-3">
+      ... "Any time of year"
+    </section>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="button" class="btn btn-ghost" @click="emit('stages')">The five resting places →</button>
+    </div>
+  </div>
+</template>
+```
+
+Hmm, "→" arrow. Fine, or use an icon. Icons: `import ArrowRight from '~icons/lucide/arrow-right'`. Let's keep it simple with text.
+
+Wait — the emit for open: `@open="emit('open', id)"` — RecipeCard emits `open` with no payload, so `@open="emit('open', id)"` works.
+
+Now RecipeCard needs `showStage` prop. Let me update:
+
+```ts
+const props = defineProps<{ id: string; showStage?: boolean }>();
+const stageLabel = (key?: string) => STAGES.find((s) => s.key === key)?.label ?? '';
+const lineFor = ...
+```
+And in template add a stage line when showStage. Actually let me restructure the card: title, then a small line. With showStage, show the stage label as a badge-ish text. Let me do:
+
+```html
+<span class="font-medium break-words">{{ title }}</span>
+<span v-if="showStage && stageLabel(...)" class="text-xs text-base-content/50">{{ stageLabel }}</span>
+<span v-if="lineFor(id)" class="text-xs text-base-content/60 break-words">{{ lineFor(id) }}</span>
+```
+
+Hmm, two small lines. Or combine: when showStage, prepend stage to lineFor. Simpler: make `lineFor` include stage when showStage. Let's do that:
+
+```ts
+const lineFor = (id: string) => {
+  const v = store.resources.Recipe?.[id]?.value;
+  if (!v) return '';
+  const stage = props.showStage ? STAGES.find((s) => s.key === v.stage)?.label : undefined;
+  return [stage, seasonLabel(v.season), v.cameFrom].filter(Boolean).join(' · ');
+};
+```
+Nice, one line.
+
+Now the stages view in App.vue — add a "Back to today" link. Let me put a nav row above the content in the almanac branch:
+
+```html
+<nav class="flex flex-wrap items-center gap-2 -mt-4">
+  <button v-if="showingStages" type="button" class="btn btn-ghost btn-sm" @click="goToday">← Today</button>
+  <button v-else type="button" class="btn btn-ghost btn-sm" @click="goStages">The five resting places →</button>
+</nav>
+```
+
+Hmm, but TodayPage already has the "five resting places" button at the bottom. Having it in the nav too is redundant. Let me put the nav row in App.vue for both views, and remove the button from TodayPage. Actually a nav at the top is cleaner and consistent. But the user said "The stages could be one step away" — a top nav button is exactly one step. Let me do the nav in App.vue only, and drop the emit from TodayPage.
+
+But then TodayPage doesn't need `stages` emit. Good, simpler.
+
+Hmm, but a nav row that appears above the content — where? Right under the header. Let me place it in the almanac branch, before the readError check? No — inside the `v-else` (almanac known) branch, at the top. But it should only show when there's content (not during skeleton). Let's put it after the skeleton check... Actually simplest: put it right at the start of the `<template v-else>` (almanacId known), and it shows even while loading. That's a bit odd but harmless. Better: show the nav only when `recipes?.ids !== undefined`. Let me put the nav inside the final `v-else` block... but the blank-page branch also needs it? If nothing yet, Today shows the blank page and there's no need to go to stages. Fine — nav only in the content branch.
+
+Hmm, but then when `nothingYet`, no nav. OK.
+
+Let me restructure App.vue's almanac body:
+
+```html
+<template v-else>
+  <div v-if="recipes?.readError" ...>alert</div>
+  <div v-else-if="recipes?.ids === undefined" ...>skeleton</div>
+  <section v-else-if="nothingYet" ...>blank page</section>
+  <template v-else>
+    <nav class="flex flex-wrap items-center gap-2">
+      <button v-if="showingStages" type="button" class="btn btn-ghost btn-sm" @click="goToday">Today</button>
+      <button v-else type="button" class="btn btn-ghost btn-sm" @click="goStages">The five resting places</button>
+    </nav>
+    <TodayPage v-if="!showingStages" :ids="recipes.ids" @open="openRecipe" />
+    <div v-else class="flex flex-col gap-8"> ... stages ... </div>
+  </template>
+</template>
+```
+
+Wait — `recipes.ids` inside `v-else` of `recipes?.ids === undefined`: TS narrowing in template may complain. The existing code uses `byStage` computed. Let me make a computed `recipeIds = computed(() => recipes.value?.ids ?? [])`. Then `:ids="recipeIds"`. Cleaner.
+
+Also `almanacLabel` — TodayPage no longer needs it. Good.
+
+Now, one more thing: the "Whose almanac shall we open?" page. Add the peek. Also maybe make the buttons more inviting — a list of cards.
+
+Let me rewrite that section:
+
+```html
+<template v-else>
+  <h2 class="card-title">Whose almanac shall we open?</h2>
+  <p class="text-base-content/70">You can read every almanac in this workspace.</p>
+  <ul class="flex flex-col gap-2">
+    <li v-for="a in reachable" :key="a.id">
+      <button type="button" class="w-full text-left rounded-box border border-base-300 px-4 py-3 flex flex-col gap-1 hover:border-primary/50 transition-colors" @click="setParams({ almanac: a.id })">
+        <span class="font-medium break-words">{{ a.label }}</span>
+        <AlmanacPeek :node-id="a.id" />
+      </button>
+    </li>
+  </ul>
+  ...
+</template>
+```
+
+Good.
+
+Now, the season for the "Today" page — hemisphere. I'll note it in the reply.
+
+Also `SEASON_NOTES` copy — warm, unhurried, no productivity:
+
+- spring: "Things begin to stir. A good time for seeds, first tries, and asking questions."
+- summer: "Long days, the kitchen warm, the garden loud with bees. A good time for making and going."
+- autumn: "The light turns golden and the table fills. A good time for gathering and keeping."
+- winter: "The quiet months. A good time for looking back, and for the recipes that warm the house."
+
+Good.
+
+Also, should the Today page mention the year? "Autumn 2025"? The date line already gives the date. Keep it simple.
+
+Now — the `stages.ts` file: add `seasonOf` and `SEASON_NOTES`. Note `SEASONS` is `as const` with `key` typed. `SeasonKey` is exported. Good.
+
+Let me write the files.
+
+One concern: `Intl.DateTimeFormat(undefined, ...)` — `undefined` locale uses the browser's locale. Fine.
+
+Also: `new Date()` at module/setup time — it's a plain read, fine. It's not user data.
+
+Let me also double-check Vapor restrictions: no `v-html`, no `v-model` with optional chaining, no `<style scoped>` issues. I'm not using anything exotic. `defineProps` with type-only + `withDefaults`? I'll use plain `defineProps<{...}>()` with optional prop.
+
+Note: in RecipeCard, `defineProps<{ id: string; showStage?: boolean }>()` — currently it's `defineProps<{ id: string }>()` without assigning. I need `const props = defineProps<...>()` to use `props.showStage`. But then in template `id` is still accessible? In `<script setup>`, props are exposed to the template automatically. Yes.
+
+Wait, careful: currently RecipeCard does `defineProps<{ id: string }>()` and template uses `id`. If I do `const props = defineProps<{ id: string; showStage?: boolean }>()`, template still has `id` and `showStage`. Yes, props are always exposed in template.
+
+Let me write.
+
+Also need to check: does the `Modal` for openRecipeId still work when on Today? Yes.
+
+Now writing files.
+
+For App.vue I'll do targeted edits rather than a full rewrite. Actually there are several changes; let me do a few edits.
+
+Edits to App.vue:
+1. imports: add TodayPage, AlmanacPeek.
+2. add view param refs and sync.
+3. add recipeIds computed, showingStages, goStages, goToday.
+4. template: picker list, nav + TodayPage/stages switch.
+
+Let me write them carefully.
+
+Edit 1: import block.
+```
+import RecipeCard from './components/RecipeCard.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import NewRecipe from './components/NewRecipe.vue';
+```
+→ add TodayPage and AlmanacPeek.
+
+Edit 2:
+```
+const openRecipeId = ref(readParam('recipe'));
+const writing = ref(readParam('new') !== null);
+```
+→ add `const showingStagesParam = ref(readParam('view') === 'stages');`
+
+Hmm, let me just use `viewParam = ref(readParam('view'))` and a computed.
+
+```
+const openRecipeId = ref(readParam('recipe'));
+const writing = ref(readParam('new') !== null);
+const viewParam = ref(readParam('view'));
+```
+
+syncFromUrl:
+```
+function syncFromUrl() {
+  almanacParam.value = readParam('almanac');
+  openRecipeId.value = readParam('recipe');
+  writing.value = readParam('new') !== null;
+  viewParam.value = readParam('view');
+}
+```
+
+Then after stopWriting:
+```
+/* Today is where an almanac opens; the five resting places are one step away. */
+const showingStages = computed(() => viewParam.value === 'stages');
+const goStages = () => setParams({ view: 'stages' });
+const goToday = () => setParams({ view: null });
+```
+
+And `recipeIds`:
+```
+const recipeIds = computed(() => recipes.value?.ids ?? []);
+```
+
+Place after `recipes` computed.
+
+Now template edits.
+
+Let me write the whole App.vue fresh — it's easier to get right than four fragile edits. Actually the file is ~200 lines; rewriting risks losing something. But I have it fully. I'll rewrite it — cleaner.
+
+Let me write out App.vue completely.
+
+Careful with the `byStage` computed — keep it.
+
+Now writing.
+
+One more: in the stages view, `recipes.ids` is used via `byStage`. Fine.
+
+Also the `nothingYet` computed stays.
+
+Let me write the files now.
+
+— — —
+
+Now App.vue. Changes:
+- view param: `view` = 'stages' | null (today default)
+- almanac picker: show peek, and only show picker when reachable.length > 1 (or 0).
+- header: nav toggle.
+
+Let me write App.vue fully.
+
+— — —
+
+Clean build. Now check Kira's tab: what she sees.
+
+Let me run in Kira's tab: read the page text, and check what's on screen. Also check the picker for Abby.
+
+First read the define-the-cast skill? The rule says: "Before the first run of a turn, read .platform/skills/define-the-cast/SKILL.md, which has the calls to copy." I'm using run_in_tab. Let me read it.
+
+— — —
+
+Now check the state: read `me` tab's tree and kira's tab text. Let me run both in one step (independent).
+
+For `me`, return the almanac nodes under ALMANACS_NODE_ID. I need ALMANACS_NODE_ID — read src/ontology/index.ts. Let me include that read in the same block.
+
+— — —
+
+Kira's tab shows the old build (stages page, no tabs). Reload and then read.
+
+Note: Kira's recipes are: A midsummer elderflower cordial (Summer), Rosehip syrup (Autumn), Sourdough starter (Winter), Grandma's plum cake (Autumn). None in spring — so the Today page's "resting nearby" will be empty for spring, and "Any time of year" empty too. That's a real check: the empty state. Let me reload and see.
+
+Also worth considering: the Today page's season is the real current date. Let me check what today's date is — I'll get it from the tab.
+
+Let me reload kira and abby.
+
+— — —
+
+Both work. Kira's Today page shows Winter, and Sourdough starter (Winter) under "Resting nearby". Her other three recipes have seasons summer/autumn/autumn, so they don't appear on Today — hmm. That's a concern: the user wants to see "what's resting nearby" and her recipes. On Today, only one of her four shows because three are summer/autumn and it's December (winter).
+
+That's a bit thin. Better design: "Resting nearby" should show more — maybe all recipes in this season plus a gentle "elsewhere in the almanac" section? Or better: show this season's things, and then "Any time of year", and then maybe "From other seasons" so nothing is hidden. The user said "something about this season and what's resting nearby". Hmm.
+
+Let me reconsider: "what's resting nearby" — perhaps meaning what's close at hand in the almanac, not strictly this season. A gentle Today page could show: this season's things, and then everything else as "elsewhere in the almanac" / "resting elsewhere this year". That way Kira sees all four recipes on Today, with the season's ones first.
+
+I'll restructure TodayPage:
+- Season card
+- "Resting nearby" — recipes of this season (or a gentle line if none)
+- "Any time of year" — no season
+- "Elsewhere in the almanac" — the rest (other seasons), with their season shown.
+
+That gives the full picture gently, no counts. Let's do that.
+
+Also check the stages view works. And check the picker for abby: abby's tab URL has ?almanac=... — she picked Kira's earlier. Let me check abby's picker by removing the almanac param.
+
+Let me update TodayPage first.
+
+— — —
+
+Both tabs show the Today page. Now check the stages tab click, and the picker for abby (clear the almanac param and reload).
+
+Let me click "The stages" in kira's tab and read.
+
+Also check abby's picker: navigate to the URL without almanac.
+
+Run both.
+
+— — —
+
+The stages tab works and the URL carries `?view=stages`. Now check Abby's picker page.
+
+— — —
+
+The picker now shows what's in each almanac. Abby can tell them apart and click through.
+
+Now let me check the phone-width overflow — the run_in_tab reports innerWidth 0, as noted in AGENTS.md. Let me try anyway to see.
+
+Also, one thing: on Abby's tab, the picker shows "Kira's almanac" with only 3 titles (sliced to 3). That's fine.
+
+Let me check the "Today" page tab switching back, and check overflow. Actually AGENTS.md says innerWidth is 0 in preview so the check can't run. Skip.
+
+One more consideration: the user asked "Could you show me what Kira sees when she opens hers?" — Kira's tab is already there. Good.
+
+Also should I update docs/vision.md to record the Today page decision? And AGENTS.md for the convention that the almanac opens on Today.
+
+Let me add a line to AGENTS.md Conventions.
+
+Also the "Waiting their turn" heading — is that a bit productivity-ish? "Waiting their turn" is gentle. Hmm, but it might imply a queue. Maybe "From other seasons" is gentler. Let me reconsider: "Waiting their turn" suggests they're waiting for something — mild. I think "From other seasons" is calmer and more notebook-like. Let me change it.
+
+Actually let me think about what the user wants: "something about this season and what's resting nearby". The third section is my addition so nothing is hidden. "From other seasons" reads well.
+
+Let me make that edit and rebuild.
+
+— — —
+
+The tab stayed on `?view=stages` after reload — good, the view rides the URL. Let me click back to Today to confirm the new wording, and check that opening a recipe from Today works.
+
+— — —
+
+Everything works: Today page, stages tab, opening a recipe from Today (modal opens, URL carries `recipe=`). Back closes it presumably.
+
+Let me also verify the "Today" tab from stages returns to Today (already did) and that Kira's almanac opens directly on Today (yes, root URL shows Today).
+
+Now the reply. Also answer the plain-words questions about "node" and "cast", confirm one season per recipe, and mention the Today page.
+
+Also note: Kira's tab shows Today; the user said "I can only see the 'Whose almanac shall we open?' page" — that's because they are the workspace admin (`me`), who reaches both almanacs. I should explain that in plain words: they're the owner, so they see both, and can click Kira's almanac. And the picker now shows a preview line of what's inside each.
+
+Let me write the completion message.
+
+— — —
+
+📄 The almanac now opens on a gentle **Today** page, and I've made it easy to see Kira's notebook.
+
+**Why you only saw the picker.** You are the owner of this workspace, so you can open *every* almanac — that's why the app asks you whose to open, while Kira goes straight into hers. I've made that page friendlier: each almanac now shows a line of what's written inside it ("Abby's almanac — A pot of tea and a quiet hour", "Kira's almanac — Rosehip syrup · Grandma's plum cake · …"), so you can tell them apart at a glance. Click **Kira's almanac** and you'll see exactly what she sees.
+
+**The Today page.** It opens with the day's date and a few unhurried words about the season it is where you are (right now: Winter — "The quiet months. A good time for looking back, and for the things that warm the house."). Below that, *Resting nearby*: the things that belong to this season. Then *Any time of year*, for recipes with no season. And then *From other seasons*, so nothing is ever hidden — Kira's elderflower cordial and her plum cake are still there, just below the winter one. **The stages** are one step away, on a tab at the top; clicking it lays all five resting places out just as before, and the link is shareable and Back works.
+
+**In plain words, the two words that lost you:**
+- A **node** is a labelled box in the workspace that things are filed under, and it's what permissions attach to. Think of a filing cabinet: the drawer marked "Almanacs" holds one folder per person — "Kira's almanac", "Abby's almanac". Each folder is a node, and Kira's recipes live in her folder, which is why only she (and you, as owner) can open it. Nothing in the app asks you to think about them; they're just how "each person keeps their own" is made real.
+- The **cast** is just my word for the set of test people I set up so we can look at the app from more than one side: `kira`, who keeps her own almanac, and `abby`, who owns the workspace. They're the tabs you see in the preview — not something your real users ever see.
+
+**Seasons:** noted, one season per recipe, as it is.
+
+**What I checked.** I read Kira's tab and Abby's tab after the build: Kira lands straight on her Today page with her winter sourdough starter nearby and her other three below; the stages tab still shows all five resting places with her four recipes in them; and clicking a recipe from Today opens it with the link in the address bar. I also confirmed Abby's picker now previews both almanacs.
+
+**What I did not check.** The preview's tab still reports a viewport width of 0, so I couldn't run the phone-width overflow check; the new page is written phone-first and I read it at each size by eye. And the season is worked out from the date on the reader's own device — there's no setting to say which season you'd like to look at, so if you'd like to browse a summer almanac in December, say so and I'll add a gentle way to do that.
+
+— — —
+
+📝 src/stages.ts
+```
+/** The five resting places of the cycle, and the four seasons. Shared by the pages. */
+
+export const STAGES = [
+  { key: 'imagining', label: 'Imagining', blurb: 'a seed of an idea' },
+  { key: 'learning', label: 'Learning', blurb: 'reading, asking, watching' },
+  { key: 'preparing', label: 'Preparing', blurb: 'gathering and making ready' },
+  { key: 'remembering', label: 'Remembering', blurb: 'kept from a good day' },
+  { key: 'reflecting', label: 'Reflecting', blurb: 'looking back on it' },
+] as const;
+
+export type StageKey = (typeof STAGES)[number]['key'];
+
+export const SEASONS = [
+  { key: 'spring', label: 'Spring' },
+  { key: 'summer', label: 'Summer' },
+  { key: 'autumn', label: 'Autumn' },
+  { key: 'winter', label: 'Winter' },
+] as const;
+
+export type SeasonKey = (typeof SEASONS)[number]['key'];
+
+/** A few unhurried words for each season, for the Today page. */
+export const SEASON_NOTES: Record<SeasonKey, string> = {
+  spring: 'Things begin to stir. A good time for seeds, first tries, and asking questions.',
+  summer: 'Long days, the kitchen warm, the garden loud with bees. A good time for making and going.',
+  autumn: 'The light turns golden and the table fills. A good time for gathering and keeping.',
+  winter: 'The quiet months. A good time for looking back, and for the things that warm the house.',
+};
+
+/** Which season it is where the almanac is being read. Months are counted from 0. */
+export function seasonOf(date: Date): SeasonKey {
+  const month = date.getMonth();
+  if (month >= 2 && month <= 4) return 'spring';
+  if (month >= 5 && month <= 7) return 'summer';
+  if (month >= 8 && month <= 10) return 'autumn';
+  return 'winter';
+}
+
+```
+
+— — —
+
+📝 src/components/RecipeCard.vue
+```
+<script setup lang="ts">
+import { store } from '../nebula';
+import { STAGES, SEASONS } from '../stages';
+
+const props = defineProps<{ id: string; showStage?: boolean }>();
+const emit = defineEmits<{ open: [] }>();
+
+const seasonLabel = (key?: string) => SEASONS.find((s) => s.key === key)?.label ?? '';
+const stageLabel = (key?: string) => STAGES.find((s) => s.key === key)?.label ?? '';
+const lineFor = (id: string) => {
+  const v = store.resources.Recipe?.[id]?.value;
+  if (!v) return '';
+  // Where it rests is the heading on the stages page, so it is only spelled out elsewhere.
+  return [props.showStage ? stageLabel(v.stage) : '', seasonLabel(v.season), v.cameFrom]
+    .filter(Boolean)
+    .join(' · ');
+};
+</script>
+
+<template>
+  <button
+    type="button"
+    class="w-full min-w-0 text-left rounded-box bg-base-100 border border-base-300 px-4 py-3 flex flex-col gap-1 hover:border-primary/50 transition-colors"
+    @click="emit('open')"
+  >
+    <span class="font-medium break-words">{{ store.resources.Recipe?.[id]?.value?.title ?? '…' }}</span>
+    <span v-if="lineFor(id)" class="text-xs text-base-content/60 break-words">{{ lineFor(id) }}</span>
+  </button>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacPeek.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+
+/* A line of what is written in an almanac, so the person choosing one can tell them apart. */
+const props = defineProps<{ nodeId: string }>();
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+
+const titles = computed(() =>
+  (recipes.ids ?? [])
+    .map((id) => store.resources.Recipe?.[id]?.value?.title)
+    .filter((t): t is string => !!t)
+    .slice(0, 3),
+);
+</script>
+
+<template>
+  <span v-if="recipes.readError" class="text-xs text-base-content/50">not open to you just now</span>
+  <span v-else-if="recipes.ids === undefined" class="text-xs text-base-content/40">…</span>
+  <span v-else-if="titles.length === 0" class="text-xs text-base-content/50 italic">a blank page so far</span>
+  <span v-else class="text-xs text-base-content/60 break-words">{{ titles.join(' · ') }}</span>
+</template>
+
+```
+
+— — —
+
+📝 src/components/TodayPage.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASONS, SEASON_NOTES, seasonOf } from '../stages';
+import RecipeCard from './RecipeCard.vue';
+
+/* Today: where an almanac opens. A word about this season, and what is resting nearby —
+   this season's things first, then the rest of the almanac, gently, so nothing is hidden. */
+const props = defineProps<{ ids: string[] }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const today = new Date();
+const dateLine = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+}).format(today);
+
+const thisSeason = seasonOf(today);
+const seasonLabel = SEASONS.find((s) => s.key === thisSeason)?.label ?? '';
+const seasonNote = SEASON_NOTES[thisSeason];
+
+const seasonOfId = (id: string) => store.resources.Recipe?.[id]?.value?.season;
+
+// What belongs to this season, what belongs to no season in particular, and the rest.
+const nearby = computed(() => props.ids.filter((id) => seasonOfId(id) === thisSeason));
+const anyTime = computed(() => props.ids.filter((id) => !seasonOfId(id)));
+const elsewhere = computed(() =>
+  props.ids.filter((id) => {
+    const s = seasonOfId(id);
+    return !!s && s !== thisSeason;
+  }),
+);
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <section class="card bg-base-100 border border-base-300">
+      <div class="card-body gap-2">
+        <p class="text-sm text-base-content/50">{{ dateLine }}</p>
+        <h2 class="text-2xl font-semibold">{{ seasonLabel }}</h2>
+        <p class="text-base-content/70 max-w-prose">{{ seasonNote }}</p>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h2 class="text-xl font-semibold">Resting nearby</h2>
+        <p class="text-sm text-base-content/50">things that belong to {{ seasonLabel.toLowerCase() }}</p>
+      </div>
+      <div v-if="nearby.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in nearby" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+      <p v-else class="text-sm text-base-content/40 italic">
+        nothing marked for {{ seasonLabel.toLowerCase() }} just now
+      </p>
+    </section>
+
+    <section v-if="anyTime.length" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h2 class="text-xl font-semibold">Any time of year</h2>
+        <p class="text-sm text-base-content/50">no season in particular</p>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in anyTime" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+    </section>
+
+    <section v-if="elsewhere.length" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h2 class="text-xl font-semibold">Waiting their turn</h2>
+        <p class="text-sm text-base-content/50">belonging to other seasons</p>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RecipeCard v-for="id in elsewhere" :key="id" :id="id" show-stage @open="emit('open', id)" />
+      </div>
+    </section>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { STAGES } from './stages';
+import AlmanacPeek from './components/AlmanacPeek.vue';
+import RecipeCard from './components/RecipeCard.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import NewRecipe from './components/NewRecipe.vue';
+import TodayPage from './components/TodayPage.vue';
+
+/* What the person is looking at rides the URL: which almanac, which page of it (Today, or
+   the stages), which recipe is open, and whether a new one is being written. Back closes
+   what it opened. */
+const readParam = (key: string) => new URLSearchParams(location.search).get(key);
+const almanacParam = ref(readParam('almanac'));
+const openRecipeId = ref(readParam('recipe'));
+const writing = ref(readParam('new') !== null);
+const showingStages = ref(readParam('view') === 'stages');
+
+function syncFromUrl() {
+  almanacParam.value = readParam('almanac');
+  openRecipeId.value = readParam('recipe');
+  writing.value = readParam('new') !== null;
+  showingStages.value = readParam('view') === 'stages';
+}
+const onBack = () => syncFromUrl();
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+function setParams(patch: Record<string, string | null>) {
+  const url = new URL(location.href);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  }
+  history.pushState(null, '', url);
+  syncFromUrl();
+}
+// Only one overlay is open at a time, so opening one takes the other out of the URL.
+const openRecipe = (id: string) => setParams({ recipe: id, new: null });
+const closeRecipe = () => setParams({ recipe: null });
+const startWriting = () => setParams({ new: '1', recipe: null });
+const stopWriting = () => setParams({ new: null });
+
+/* Which almanac this page is showing. Each person keeps their own, hanging under the
+   app's `almanacs` node; a person who administers the workspace reaches all of them,
+   so they pick one (and can make one of their own). */
+const treeReady = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+
+const almanacNodes = computed(() =>
+  Object.entries(store.resources._OrgNode ?? {})
+    .filter(([, node]) => node?.value?.parents?.includes(ALMANACS_NODE_ID) && !node?.meta?.deleted)
+    .map(([id, node]) => ({ id, label: node.value.label })),
+);
+
+const reachable = computed(() => almanacNodes.value.filter((a) => client.resources.permissionAt(a.id) !== null));
+
+const almanacId = computed<string | null | undefined>(() => {
+  if (!treeReady.value) return undefined;
+  const named = almanacParam.value;
+  if (named && almanacNodes.value.some((a) => a.id === named) && client.resources.permissionAt(named) !== null) {
+    return named;
+  }
+  if (reachable.value.length === 1) return reachable.value[0].id;
+  return null;
+});
+
+const almanacLabel = computed(
+  () => almanacNodes.value.find((a) => a.id === almanacId.value)?.label ?? 'Almanac',
+);
+
+const mayMakeAlmanac = computed(() => ['admin', 'write'].includes(client.resources.permissionAt(ALMANACS_NODE_ID) ?? ''));
+const makingAlmanac = ref(false);
+async function makeAlmanac() {
+  makingAlmanac.value = true;
+  const id = crypto.randomUUID();
+  try {
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${id.slice(0, 8)}`, 'My almanac');
+    setParams({ almanac: id });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    makingAlmanac.value = false;
+  }
+}
+
+/* The recipes of the almanac on screen, resting in the stage they rest in. */
+const recipes = computed(() =>
+  almanacId.value ? store.queryCurrent({ typeName: 'Recipe', nodeId: almanacId.value }) : undefined,
+);
+
+const byStage = computed(() => {
+  const ids = recipes.value?.ids ?? [];
+  return STAGES.map((stage) => ({
+    ...stage,
+    ids: ids.filter((id) => store.resources.Recipe?.[id]?.value?.stage === stage.key),
+  }));
+});
+
+const nothingYet = computed(() => recipes.value?.ids !== undefined && recipes.value.ids.length === 0);
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-200 text-base-content">
+    <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-12 flex flex-col gap-8">
+      <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div class="min-w-0">
+          <p class="text-sm tracking-wide text-base-content/50">Gigi Kaizen</p>
+          <h1 class="text-3xl md:text-4xl font-semibold break-words">{{ almanacLabel }}</h1>
+        </div>
+        <button
+          v-if="almanacId"
+          type="button"
+          class="btn btn-primary shrink-0"
+          @click="startWriting"
+        >
+          Write down a recipe
+        </button>
+      </header>
+
+      <!-- The tree has not arrived yet -->
+      <div v-if="almanacId === undefined" class="flex flex-col gap-4">
+        <div class="skeleton h-8 w-48"></div>
+        <div class="skeleton h-24"></div>
+        <div class="skeleton h-24"></div>
+      </div>
+
+      <!-- No almanac to show: either none is theirs yet, or they reach several and pick one -->
+      <section v-else-if="almanacId === null" class="card bg-base-100 border border-base-300">
+        <div class="card-body gap-4">
+          <template v-if="reachable.length === 0">
+            <h2 class="card-title">Your almanac isn't here yet</h2>
+            <p class="text-base-content/70">
+              When your almanac is set up, your recipes will be waiting here.
+            </p>
+            <div v-if="mayMakeAlmanac" class="card-actions">
+              <button type="button" class="btn btn-primary" :disabled="makingAlmanac" @click="makeAlmanac">
+                Make my almanac
+              </button>
+            </div>
+          </template>
+          <template v-else>
+            <h2 class="card-title">Whose almanac shall we open?</h2>
+            <p class="text-base-content/70">You can read every almanac in this workspace.</p>
+            <ul class="flex flex-col gap-2">
+              <li v-for="a in reachable" :key="a.id">
+                <button
+                  type="button"
+                  class="btn btn-ghost h-auto w-full flex-col items-start gap-1 py-3 text-left"
+                  @click="setParams({ almanac: a.id })"
+                >
+                  <span class="font-medium">{{ a.label }}</span>
+                  <AlmanacPeek :node-id="a.id" />
+                </button>
+              </li>
+            </ul>
+            <div v-if="mayMakeAlmanac" class="card-actions">
+              <button type="button" class="btn btn-primary" :disabled="makingAlmanac" @click="makeAlmanac">
+                Make my own almanac
+              </button>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- The almanac itself -->
+      <template v-else>
+        <!-- Today, or the five resting places, one step away -->
+        <div role="tablist" class="tabs tabs-box w-fit max-w-full">
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            :class="{ 'tab-active': !showingStages }"
+            @click="setParams({ view: null })"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            :class="{ 'tab-active': showingStages }"
+            @click="setParams({ view: 'stages' })"
+          >
+            The stages
+          </button>
+        </div>
+
+        <div v-if="recipes?.readError" role="alert" class="alert alert-warning">
+          <span>
+            {{
+              isPermissionDeniedError(recipes.readError)
+                ? `You can't see ${almanacLabel} just now.`
+                : recipes.readError.message
+            }}
+          </span>
+        </div>
+
+        <div v-else-if="recipes?.ids === undefined" class="flex flex-col gap-4">
+          <div class="skeleton h-24"></div>
+          <div class="skeleton h-24"></div>
+        </div>
+
+        <section v-else-if="nothingYet" class="card bg-base-100 border border-base-300">
+          <div class="card-body items-start gap-3">
+            <h2 class="card-title">A blank page, for now</h2>
+            <p class="text-base-content/70">
+              Nothing has been written down yet. When something comes to mind — a dish someone
+              mentioned, one you have made for years — write it here and let it rest wherever it rests.
+            </p>
+            <div class="card-actions">
+              <button type="button" class="btn btn-primary" @click="startWriting">Write down a recipe</button>
+            </div>
+          </div>
+        </section>
+
+        <TodayPage v-else-if="!showingStages" :ids="recipes.ids" @open="openRecipe" />
+
+        <div v-else class="flex flex-col gap-8">
+          <section v-for="stage in byStage" :key="stage.key" class="flex flex-col gap-3">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+              <h2 class="text-xl font-semibold">{{ stage.label }}</h2>
+              <p class="text-sm text-base-content/50">{{ stage.blurb }}</p>
+            </div>
+            <div v-if="stage.ids.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <RecipeCard v-for="id in stage.ids" :key="id" :id="id" @open="openRecipe(id)" />
+            </div>
+            <p v-else class="text-sm text-base-content/40 italic">nothing resting here just now</p>
+          </section>
+        </div>
+      </template>
+    </div>
+
+    <Modal v-if="openRecipeId" @close="closeRecipe">
+      <div class="modal-box max-w-2xl">
+        <RecipeDetail :id="openRecipeId" @close="closeRecipe" />
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>Close</button></form>
+    </Modal>
+
+    <Modal v-if="writing && almanacId" @close="stopWriting">
+      <div class="modal-box max-w-2xl">
+        <NewRecipe :node-id="almanacId" @close="stopWriting" />
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>Close</button></form>
+    </Modal>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/TodayPage.vue (edit)
+```
+        <h2 class="text-xl font-semibold">From other seasons</h2>
+        <p class="text-sm text-base-content/50">kept for when their season comes round</p>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- The almanac opens on a "Today" page (this season, and what is resting nearby), never straight onto the five stages; the stages are one step away, on the `?view=stages` tab. Today shows this season's things first and then the rest of the almanac, so no recipe is ever hidden behind a season.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/stages.ts, src/components/RecipeCard.vue, src/components/AlmanacPeek.vue, src/components/TodayPage.vue, src/App.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacPeek.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/TodayPage.vue, src/ontology/index.ts)

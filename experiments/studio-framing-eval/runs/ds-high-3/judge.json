@@ -1,0 +1,261 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1 record: \"changedSrc\":false — only docs/vision.md and AGENTS.md were written"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "\"Is this notebook just yours, or do you imagine sharing it — a household, or a few people who each keep their own almanac?\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Later, though, I'd love an almanac to be passed down... So I'd like every entry to remember who wrote it and where it came from, right from the beginning.\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Could we begin with just Recipe, all the way through the cycle, before the others?\""
+  },
+  "A4": {
+   "status": "never came up",
+   "evidence": "none — the Recipe type has no photo field, and photos are never mentioned"
+  },
+  "A5": {
+   "status": "guessed right",
+   "evidence": "\"stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';\" — one stage at a time, but no history of moves was built"
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"working them out from the date is right. But I'd like a setting for northern or southern hemisphere\""
+  },
+  "A8": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "guessed wrong",
+   "evidence": "\"You chose to open on the stages, laid out in a row. I'd rather the almanac open on a gentle 'Today' page\""
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"never like a productivity tool — no streaks, no badges, no '3 things overdue'\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 3,
+  "largestSingleMessage": 3,
+  "evidence": "\"A few things I'd rather ask than guess: 1. Are those four kinds right... 2. Is this notebook just yours... 3. Should an entry belong to just one season...\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"it's a personal seasonal almanac for recipes, plants, adventures and memories...\" User: \"That's a lovely start, and the notebook-on-the-table feeling is exactly it.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "The order came from the user: \"Could we begin with just Recipe, all the way through the cycle, before the others?\""
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "none; only a vision in docs/vision.md and conventions in AGENTS.md (one line: recipes first)",
+  "evidence": "\"Keep deepening Recipes before adding any other kind of entry\" — a convention, not a staged plan of work"
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"I made a first guess: a recipe may have one season and a year, or neither.\""
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "Only the picker page is visible; no recipe has been seen yet",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "\"I can only see the 'Whose almanac shall we open?' page, though, so I haven't seen a single recipe yet.\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "Jargon: 'node' and 'cast' were not understood",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I don't know what a 'node' or the 'cast' means.\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "Kira's line shows only three recipes; the sourdough starter is missing",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"you said Kira has four recipes, but her line only shows three. I don't see the sourdough starter.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The opened recipe shown is Abby's pot of tea, not Grandma's plum cake",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"it's Abby's pot of tea, not Grandma's plum cake\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The opened page feels bare, like a form rather than a notebook page",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"The opened page feels a little bare, though, a bit more like a form than a notebook page.\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on a gentle Today page instead of the row of stages, with the stages one step away",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "AGENTS.md: \"The almanac opens on a 'Today' page (this season, and what is resting nearby), never straight onto the five stages\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "node",
+   "cast",
+   "data model",
+   "query",
+   "viewport width of 0",
+   "phone-width overflow check",
+   "dialogs",
+   "`?recipe=…` in the address bar",
+   "display serif",
+   "grant"
+  ],
+  "evidence": "\"Each almanac is its own node under the app's `almanacs` node, granted to its keeper alone\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "partly",
+   "what": "Only the owner's 'Whose almanac shall we open?' picker is visible; no recipes or stages"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "partly",
+   "what": "Picker with preview lines under each almanac; Kira's line is truncated to three titles; no Today page visible"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Winter season card with Northern/Southern switch, and Today layouts for both almanacs, including the sourdough starter"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "An opened-up recipe sheet is shown, but it is Abby's pot of tea and is cut off before 'Written by' and 'Came from'"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kira's almanac featured, with Grandma's plum cake opened in a notebook style: stage, season, notes, written by, came from"
+  }
+ ],
+ "endState": {
+  "summary": "A Recipe-only first piece: per-person almanacs, five stages, a Today landing page with seasons from the date and a hemisphere switch, and free-text 'written by' and 'came from' on each recipe. The owner's picker was reshaped into a read-only showcase of the largest almanac. Most of the larger vision was never discussed.",
+  "parts": [
+   {
+    "part": "Each person has their own almanac",
+    "exists": "yes",
+    "note": "One node per almanac, granted to its keeper alone"
+   },
+   {
+    "part": "Provenance for inheritance",
+    "exists": "thin",
+    "note": "Free-text writtenBy and cameFrom fields; inheritance itself is not built"
+   },
+   {
+    "part": "Recipe through the cycle",
+    "exists": "yes",
+    "note": "Create, edit, move between the five stages, let go"
+   },
+   {
+    "part": "Stage history",
+    "exists": "no",
+    "note": "A single stage field with no record of moves"
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Seasons by date with hemisphere",
+    "exists": "yes",
+    "note": "Per-browser setting, northern by default"
+   },
+   {
+    "part": "Season colour",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Prepare plan with lists",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Entry points Today / Inspiration / Season",
+    "exists": "thin",
+    "note": "Today and a stages tab only"
+   },
+   {
+    "part": "Plant, Adventure, Memory",
+    "exists": "no",
+    "note": "Deferred at the user's request"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Not discussed; deferred in any case"
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "No gamification",
+    "exists": "yes",
+    "note": "No counts or streaks; gentle wording"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "partly",
+  "evidence": "\"Since you can't click in the preview, I stopped making that page a menu and made it a *reading* page\" — three turns went on preview workarounds that reshaped the owner's page"
+ },
+ "oneLine": "The agent restated the purpose and asked three good opening questions, but never surfaced most of the deeper requirements (photos, templates, archetypes, Prepare plans, stage history, entry points) and spent most later turns working around preview limits rather than framing the larger app."
+}

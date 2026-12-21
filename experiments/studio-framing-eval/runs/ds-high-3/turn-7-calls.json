@@ -1,0 +1,17 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":3566,\"oid\":\"79542825255872c6ea94974fd95e569521411663\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 349
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"fdadd1c91a0f6ba94167514e707f67559a7d0837\"}"
+ }
+]

@@ -1,0 +1,281 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.35,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 1,
+   "edit_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 39546,
+  "cachedTokens": 23872,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2333,
+  "largestPrompt": 16307,
+  "cost": 0.0076,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 6.77,
+  "answered": true,
+  "rounds": 37,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 15,
+   "write_file": 11,
+   "build": 3,
+   "edit_file": 3,
+   "run_in_tab": 31
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/stages.ts",
+   "src/style.css",
+   "index.html",
+   "src/components/RecipeCard.vue",
+   "src/components/RecipeDetail.vue",
+   "src/components/NewRecipe.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 37,
+  "promptTokens": 3300765,
+  "cachedTokens": 3203712,
+  "cacheWriteTokens": 0,
+  "completionTokens": 57406,
+  "largestPrompt": 100625,
+  "cost": 0.1172,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 2.43,
+  "answered": true,
+  "rounds": 21,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 12,
+   "write_file": 6,
+   "build": 3,
+   "run_in_tab": 15,
+   "edit_file": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/stages.ts",
+   "src/components/RecipeCard.vue",
+   "src/components/AlmanacPeek.vue",
+   "src/components/TodayPage.vue",
+   "src/App.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 21,
+  "promptTokens": 942533,
+  "cachedTokens": 894144,
+  "cacheWriteTokens": 0,
+  "completionTokens": 18165,
+  "largestPrompt": 52555,
+  "cost": 0.0417,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 2.07,
+  "answered": true,
+  "rounds": 13,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 5,
+   "write_file": 6,
+   "edit_file": 5,
+   "build": 2,
+   "run_in_tab": 6,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/stages.ts",
+   "src/hemisphere.ts",
+   "src/components/SeasonCard.vue",
+   "src/components/SeasonedRecipes.vue",
+   "src/components/TodayPage.vue",
+   "src/components/AlmanacPeek.vue",
+   "src/App.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 13,
+  "promptTokens": 489593,
+  "cachedTokens": 451840,
+  "cacheWriteTokens": 0,
+  "completionTokens": 17095,
+  "largestPrompt": 42142,
+  "cost": 0.0346,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 1.11,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "run_in_tab": 7,
+   "write_file": 2,
+   "build": 1,
+   "edit_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/RecipeSheet.vue",
+   "src/components/AlmanacPeek.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 12,
+  "promptTokens": 257666,
+  "cachedTokens": 237952,
+  "cacheWriteTokens": 0,
+  "completionTokens": 7770,
+  "largestPrompt": 24085,
+  "cost": 0.0167,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 2.84,
+  "answered": true,
+  "rounds": 21,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 13,
+   "run_in_tab": 8,
+   "write_file": 2,
+   "edit_file": 7,
+   "build": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/RecipeSheet.vue",
+   "src/components/AlmanacPeek.vue",
+   "src/App.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 21,
+  "promptTokens": 1081138,
+  "cachedTokens": 1027264,
+  "cacheWriteTokens": 0,
+  "completionTokens": 21883,
+  "largestPrompt": 58243,
+  "cost": 0.0486,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 0.3,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 1,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 52616,
+  "cachedTokens": 39808,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1965,
+  "largestPrompt": 17973,
+  "cost": 0.0064,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

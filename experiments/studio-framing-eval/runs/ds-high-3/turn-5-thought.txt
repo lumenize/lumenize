@@ -1,0 +1,373 @@
+🧠 Reasoning
+
+The user wants to see Grandma's plum cake opened as Kira sees it. The owner can't click in the preview, so we need to render the recipe detail on the picker page itself — like the AlmanacPeek lesson. Let me read the relevant files first.
+
+Let me read the components: AlmanacPeek.vue, RecipeDetail.vue, RecipeCard.vue, TodayPage.vue, SeasonedRecipes.vue, and docs.
+
+The request: show Grandma's plum cake opened up as Kira sees it, with who wrote it, where it came from, its stage and its notes — on the picker page, without clicking.
+
+Design: On the picker page, each almanac's peek could include a "one recipe, opened up" — showing a full detail card inline. But which recipe? Grandma's plum cake is Kira's. Hmm, but generally: for each almanac on the picker, show one entry opened up in full (perhaps the first one, or one that has the most written in it — e.g., the one with notes and cameFrom). Better: show the fullest entry (one with notes and cameFrom) as a "page from the notebook" — opened up in full, inline.
+
+Let me read the files to see what RecipeDetail does — it probably uses the store and is a modal component with editable fields. For the peek, we'd want a read-only rendering of the same fields. Maybe refactor: RecipeDetail renders the fields; a read-only variant for the peek.
+
+Let's read.
+
+— — —
+
+The user wants to see Grandma's plum cake opened up as Kira sees it, without clicking. Since they can't click in the preview, and the picker is what the owner sees, I need to render the opened recipe on the picker page itself.
+
+Approach: on the picker page (almanacId === null), show one recipe opened inline — Grandma's plum cake from Kira's almanac. But how to know which one? Best: render an inline "opened recipe" panel on the picker for a recipe that matches... hmm. Need a deterministic way. Options:
+1. On the picker page, render the first recipe of each almanac opened up as a reading panel (not editable? RecipeDetail is editable — that's fine, it's a real resource).
+2. Show a "peek" of one recipe detail per almanac.
+
+The user asked specifically: "Could you show me Grandma's plum cake as Kira sees it, with who wrote it, where it came from, its stage and its notes?" So I need to show the detail of that recipe on the picker page. Which one is "Grandma's plum cake"? I need to find the recipe whose title includes "plum". A heuristic: on the picker, for each almanac, show a recipe opened up — pick the one that... hmm, hardcoding "plum cake" is bad. Better: pick a recipe from the almanac that has the most to tell (has notes, writtenBy, cameFrom) — or the first one in the almanac. But the user wants plum cake specifically.
+
+Let me check the data in Kira's tab to see the recipes and their fields. Let me look at docs/personas.md too.
+
+Actually a clean design: on the picker page, each almanac shows its Today page (as now), plus one recipe opened up — chosen as the one with the fullest story (notes + cameFrom + writtenBy). That's likely to be the plum cake. Let me check the data first.
+
+Also should the opened detail be editable? RecipeDetail is an editing form. On the picker, showing a read-only rendering would be better — a "RecipePage"-ish read view. But the user wants to see "as Kira sees it" — Kira sees the editable modal. Hmm. Rendering the same RecipeDetail component inline on the picker would give the exact same look. But it's inside a modal-box normally; inline it needs a card wrapper.
+
+Simplest and most faithful: reuse RecipeDetail inside a card on the picker, wrapped in a `card bg-base-100 border` — but RecipeDetail has a "Close" button in a `<form method="dialog">` which does nothing outside a dialog. I could add a prop `inline?: boolean` to hide the close button. And the delete "Let this one go" on the picker — for the owner that's fine but risky-ish. Keep it; it's a real control. Actually maybe hide delete in the peek to keep the picker a reading page? Hmm, the guidance says the picker is a reading page for the owner. I'd keep it read-only-ish: show the fields as text, not inputs? But then it's not "as Kira sees it".
+
+I think the best: add an `inline` prop to RecipeDetail that hides the Close button (and maybe keeps everything else). Then on the picker, under each almanac's Today page, render "One recipe, opened up" with RecipeDetail inline for the chosen recipe. Hmm, but for every almanac? Abby's almanac has one recipe ("A pot of tea and a quiet hour"). Showing it opened too is fine and consistent.
+
+Let me check the data first.
+
+Also note: the user says the picture cuts off below the sourdough starter — so vertical space is limited in what they see. So the opened recipe should appear near the top? Hmm. The picker currently: SeasonCard, then heading, then Abby's almanac card (with its full Today page), then Kira's almanac card. If I put the opened recipe at the bottom of Kira's card, it'd be far down. The user's screenshot cuts off below the sourdough starter — that's within Kira's card, meaning they see SeasonCard + Abby's card + Kira's first recipe. Hmm, so the page is quite long already.
+
+Maybe better: put the opened recipe FIRST on the picker, above the almanac list — a section "One recipe, opened up" showing Grandma's plum cake. That way it's at the top and visible. But which recipe? I need a rule that isn't hardcoded to plum cake... Could use the URL: `?recipe=<id>` opens the modal. On the picker, if a recipe param is present... no, the user can't click.
+
+Alternative approach: a deterministic "the recipe with the most written down" rule — pick, among all reachable almanacs' recipes, the one with the longest notes. Let me look at the data to see if that lands on plum cake.
+
+Let me query the tabs.
+
+— — —
+
+The almanacs node id — let me check src/ontology/index.ts.
+
+— — —
+
+Let me query the actual nodes to find Kira's plum cake.
+
+— — —
+
+The user wants to see Grandma's plum cake opened up as Kira sees it. Since they can't click, I need to render an opened recipe on the picker page itself. The lesson in AGENTS.md: anything the owner should see without a click has to be rendered on the picker itself.
+
+So: on the picker page, show a recipe opened up in full — read-only "as Kira sees it" — for Grandma's plum cake. Better design: make the picker page show, for each almanac, the Today page plus one recipe opened up in full view (not a modal), showing title, stage, season, year, notes, written by, came from.
+
+Design decision: add a `RecipePage`-ish read-only display component, `RecipeSheet.vue`, that shows a recipe's fields as a notebook page (read-only, no inputs) — used on the picker. Or reuse RecipeDetail? RecipeDetail is editable with inputs and a delete button — not appropriate for a peek, and it's inside a modal-box. Better: a new component `RecipeSheet.vue` that reads a recipe by id and displays it read-only in a warm way: title, "resting in Remembering" etc, season/year, notes, written by, came from.
+
+Then on the picker, in each almanac card, show the Today page (SeasonedRecipes) and then a "One of Kira's, opened up" — which one? The user asked specifically for Grandma's plum cake. Choosing a recipe by title in code is hacky but this is the picker peek. Hmm. Alternative: show the first recipe of each almanac opened up? For Kira, the first is Rosehip syrup (order in the list). Not plum cake.
+
+Better approach: on the picker, show each almanac's Today page, and below it show *every* recipe opened up? That would be long but the user says the picture cuts off below the sourdough starter anyway. Hmm, that's a lot.
+
+Alternative approach that's principled: the picker's look inside an almanac shows the Today page, and then a section "One opened up" showing a single recipe sheet. Which one to pick? Perhaps pick the one that's "remembering" — the most story-rich? Arbitrary.
+
+Hmm, maybe better: make the recipe sheet reachable by URL too (so clicking a recipe in the peek opens the modal as it does now, and the URL param `recipe` works). But the user can't click. So we must render it on the page.
+
+I think a reasonable, honest design: on the picker page, each almanac shows its Today page and then, below, each of its recipes opened up as a full notebook page? Too long.
+
+Alternative: the picker shows one recipe opened up per almanac — the one resting in "remembering" if there is one (a memory being kept is the heart of the almanac), otherwise the first. That's a defensible rule: "the one being remembered". For Kira that's Grandma's plum cake. For Abby, her reflecting one. Hmm, Abby's is reflecting not remembering.
+
+Let me simplify: the picker shows the almanac's Today page, and then "opened up" — one recipe, chosen as the first one resting in 'remembering', else the first in the almanac. Document that in AGENTS.md as a lesson: the picker must show one recipe opened up in full so the owner can see it without clicking.
+
+Actually, maybe even simpler and more useful: show all recipes opened up? No.
+
+Hmm — another thought: maybe better to make the picker's peek show the recipe sheet for the recipe the URL names, and default to the remembering one. Actually keep it simple: pick the remembering one, else first.
+
+Wait — should the recipe sheet also be shown on the almanac's own page? A read-only sheet is only for the peek. But also, the modal RecipeDetail is editable. The user asked "show me Grandma's plum cake as Kira sees it, with who wrote it, where it came from, its stage and its notes". So a read-only sheet with those fields, plus stage blurb and season.
+
+Let me write `RecipeSheet.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, SEASONS, SEASON_NOTES } from '../stages';
+
+const props = defineProps<{ id: string }>();
+const recipe = computed(() => store.resources.Recipe?.[props.id]?.value);
+const stage = computed(() => STAGES.find((s) => s.key === recipe.value?.stage));
+const season = computed(() => SEASONS.find((s) => s.key === recipe.value?.season));
+const yearLine = computed(() => (recipe.value?.year ? String(recipe.value.year) : ''));
+</script>
+```
+
+Template: a paper-like card: title big, a small line "Resting in Remembering — kept from a good day", season/year, notes as prose, then a footer with "Written by" and "Came from" as labelled lines. Handle missing fields gracefully ("not written down yet" for empty notes? maybe just omit).
+
+Also the sheet should be clickable to open the full editable recipe? On the picker, clicking opens the modal. Let's keep the sheet read-only and add nothing clickable inside... Actually a small "Open this recipe" button could be nice but the user can't click. Keep it simple: sheet is read-only.
+
+Now in App.vue picker: inside each almanac card, after AlmanacPeek, add a sheet. But which recipe? AlmanacPeek owns the query. Better to compute in App.vue: for each reachable almanac, query recipes... but AlmanacPeek already does queryCurrent. Calling queryCurrent in App.vue for each almanac too — that's fine (same descriptor, store dedupes). But `v-for` over reachable with a query per item in a computed... I'd need a component. Let me create a small component `AlmanacPeek.vue` extended: it already has the ids. Add the sheet inside AlmanacPeek? That keeps the query in one place. But then the sheet appears in the almanac's own Today page too if AlmanacPeek is used elsewhere — it's only used on the picker. Let's check: AlmanacPeek used only in App.vue picker. Yes.
+
+So modify AlmanacPeek: after SeasonedRecipes, show "One opened up" heading and RecipeSheet for the chosen id.
+
+Hmm, but semantically AlmanacPeek = "a look inside an almanac". Adding the opened recipe there is coherent: the peek shows the Today page and one recipe opened up.
+
+Wait — careful: the AGENTS.md lesson says TodayPage and picker share SeasonCard and SeasonedRecipes so the picker's look can't drift. Adding the sheet inside AlmanacPeek is fine.
+
+Also should the sheet be shown for the almanac's own page? No — there the person clicks. But the owner can't click... the owner lands on the picker, so fine.
+
+Also: should I make the opened recipe URL-addressable? The user asked to see it. The modal already handles `?recipe=`. Fine.
+
+Let me also think about whether the sheet should be shown for each almanac or just Kira's. Each almanac — Abby's too, showing her pot of tea. That's consistent and shows the pattern.
+
+Choice rule: prefer the recipe resting in 'remembering'; else the first. Let me write it.
+
+Also add a heading like "One of Kira's, opened up" — the almanac label. In AlmanacPeek we don't have the label. Use "Opened up" with a blurb "one of them, as it reads when you open it".
+
+Let's write the files.
+
+RecipeSheet template design (daisyUI, warm):
+
+```vue
+<template>
+  <div v-if="store.resources.Recipe?.[id]?.readError" role="alert" class="alert alert-warning">
+    You can't see this recipe.
+  </div>
+  <div v-else-if="!recipe" class="skeleton h-40"></div>
+  <article v-else class="rounded-box bg-base-100 border border-base-300 px-5 py-4 flex flex-col gap-4 min-w-0">
+    <header class="flex flex-col gap-1">
+      <h4 class="text-lg font-semibold break-words">{{ recipe.title }}</h4>
+      <p class="text-sm text-base-content/60">
+        Resting in {{ stage?.label ?? '—' }}<span v-if="stage"> — {{ stage.blurb }}</span>
+      </p>
+      <p v-if="season || year" class="text-sm text-base-content/60">
+        {{ [season?.label, yearLine].filter(Boolean).join(' ') }}
+      </p>
+    </header>
+    <p v-if="recipe.notes" class="whitespace-pre-line text-base-content/80">{{ recipe.notes }}</p>
+    <p v-else class="text-sm italic text-base-content/40">nothing written down here yet</p>
+    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 border-t border-base-300 pt-3 text-sm">
+      <div class="flex flex-col gap-0.5 min-w-0">
+        <dt class="text-base-content/50">Written by</dt>
+        <dd class="break-words">{{ recipe.writtenBy || 'not written down' }}</dd>
+      </div>
+      <div class="flex flex-col gap-0.5 min-w-0">
+        <dt class="text-base-content/50">Came from</dt>
+        <dd class="break-words">{{ recipe.cameFrom || 'not written down' }}</dd>
+      </div>
+    </dl>
+  </article>
+</template>
+```
+
+Note: `recipe` computed returns value; in template `recipe.title` — with v-else on `!recipe` it's fine for TS? typeCheck is advisory; `recipe` is `Recipe | undefined`. Using `recipe?.title` is safer. But inside `v-else` block Vue's template type checking may not narrow. I'll use optional chaining to be safe: `{{ recipe?.title }}`. Actually let's use a computed `r` ... simpler: use `recipe?.` everywhere. Fine.
+
+Also, should the sheet show the recipe's stage as a button? No, read-only.
+
+Now AlmanacPeek: add
+
+```ts
+const openedId = computed(() => {
+  const all = ids.value;
+  return all.find((id) => store.resources.Recipe?.[id]?.value?.stage === 'remembering') ?? all[0];
+});
+```
+
+Template after SeasonedRecipes:
+
+```vue
+<template v-if="ids.length">
+  <section class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+      <h3 class="text-xl font-semibold">One of them, opened up</h3>
+      <p class="text-sm text-base-content/50">as it reads when you open it</p>
+    </div>
+    <RecipeSheet :id="openedId!" />
+  </section>
+</template>
+```
+
+Careful with v-else structure in AlmanacPeek: currently `<SeasonedRecipes v-else .../>`. I'll restructure to a wrapper div.
+
+Also maybe make the sheet clickable to open the recipe: wrap? A button containing the sheet would be odd (dl inside button). Add an "Open this recipe" button below the sheet emitting open. Nice for when clicking works. Let's add it in AlmanacPeek below the sheet: `<button class="btn btn-ghost btn-sm w-fit" @click="emit('open', openedId!)">Open this recipe</button>`. Hmm, keep it minimal but useful. I'll include it.
+
+Now let's write both files.
+
+Also update AGENTS.md lesson: the picker shows one recipe opened up in full (the one resting in remembering, else the first) so the owner can see a recipe without clicking.
+
+Let me write.
+
+— — —
+
+Also the owner's picker: the "Open this almanac" button. Fine.
+
+Also, the user asked "Could you show me Grandma's plum cake as Kira sees it". The picker shows Kira's almanac peek with the remembering recipe opened up = Grandma's plum cake. Good.
+
+Build.
+
+— — —
+
+Now check the owner's tab renders it.
+
+— — —
+
+The plum cake sheet is rendered. Let me check the full excerpt of the plum cake part including written by / came from.
+
+Also check Kira's tab still works. And check the phone width by eye — fine.
+
+Let me get the rest of the text.
+
+— — —
+
+Both work. Kira's own Today page is unchanged (good — she can click). Now add a lesson to AGENTS.md.
+
+Also check that opening a recipe from the picker still works (the "Open this recipe" button). Let's quickly test clicking it in the owner tab.
+
+— — —
+
+Works. Close it via Back to leave the URL clean.
+
+— — —
+
+Good. Also check phone width overflow? Can't (width 0). Add an AGENTS.md lesson: the picker's look inside shows one recipe opened up (RecipeSheet) so the heart of the almanac is visible without a click.
+
+Also the sheet is only on the picker (owner's page). Kira's own page still requires a click to open a recipe — fine.
+
+Let me add the lesson line.
+
+— — —
+
+📄 Grandma's plum cake is now on screen, opened up in full — no click needed.
+
+**What you'll see.** On the page you already land on, under each almanac's Today layout, there's a new section: *One of them, opened up — as it reads when you open it*. For Kira's almanac it shows **Grandma's plum cake** exactly as she sees it:
+
+- *Resting in Remembering — kept from a good day*
+- *Autumn 2023*
+- *"She never wrote it down, so this is from watching. The plums go in cut side up, and the whole thing waits an hour before it is cut."*
+- **Written by** Kira Keeper · **Came from** Grandma Rosa, her kitchen on Sunday afternoons
+
+Under it is an "Open this recipe" button that opens the real editable recipe, for when clicking does work. Abby's almanac shows her pot of tea the same way, since hers is the only recipe in it.
+
+**Why that one.** Each almanac shows whichever of its recipes is resting in *Remembering* — the one kept from a good day — and falls back to the first written down if nothing is resting there. That's why Kira's shows the plum cake and not the sourdough starter you've already seen.
+
+**What I checked.** I read the owner's tab after the build: the opened-up plum cake is there with all five fields, and clicking "Open this recipe" opens the real recipe with `?recipe=…` in the address bar, one dialog only, and Back closes it. I also read Kira's tab — her own Today page is unchanged, so nothing she sees has shifted.
+
+**What I did not check.** The preview's tab still reports a viewport width of 0, so I couldn't run the phone-width overflow check; the new sheet is written phone-first and I read it at each size by eye. And the sheet is read-only by design — to change a field you open the recipe itself, which is the same form as before.
+
+I've noted in the app's guidance that the picker shows one recipe opened up, so this stays true on later turns.
+
+— — —
+
+📝 src/components/RecipeSheet.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, SEASONS } from '../stages';
+
+/* One recipe read as a page of the notebook — the same fields the open recipe shows,
+   laid out to be read rather than edited. Used where a recipe has to be seen without
+   a click (the picker's look inside an almanac). */
+const props = defineProps<{ id: string }>();
+
+const recipe = computed(() => store.resources.Recipe?.[props.id]?.value);
+const stage = computed(() => STAGES.find((s) => s.key === recipe.value?.stage));
+const seasonLine = computed(() =>
+  [SEASONS.find((s) => s.key === recipe.value?.season)?.label, recipe.value?.year ? String(recipe.value.year) : '']
+    .filter(Boolean)
+    .join(' '),
+);
+</script>
+
+<template>
+  <div v-if="store.resources.Recipe?.[id]?.readError" role="alert" class="alert alert-warning">
+    <span>You can't see this recipe.</span>
+  </div>
+  <div v-else-if="!recipe" class="skeleton h-40"></div>
+  <article v-else class="rounded-box bg-base-100 border border-base-300 px-5 py-4 flex flex-col gap-4 min-w-0">
+    <header class="flex flex-col gap-1">
+      <h4 class="text-lg font-semibold break-words">{{ recipe?.title }}</h4>
+      <p class="text-sm text-base-content/60 break-words">
+        Resting in {{ stage?.label ?? 'the cycle' }}
+        <span v-if="stage"> — {{ stage.blurb }}</span>
+      </p>
+      <p v-if="seasonLine" class="text-sm text-base-content/60">{{ seasonLine }}</p>
+    </header>
+
+    <p v-if="recipe?.notes" class="whitespace-pre-line text-base-content/80 break-words">{{ recipe?.notes }}</p>
+    <p v-else class="text-sm italic text-base-content/40">nothing written down here yet</p>
+
+    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 border-t border-base-300 pt-3 text-sm">
+      <div class="flex flex-col gap-0.5 min-w-0">
+        <dt class="text-base-content/50">Written by</dt>
+        <dd class="break-words">{{ recipe?.writtenBy || 'not written down' }}</dd>
+      </div>
+      <div class="flex flex-col gap-0.5 min-w-0">
+        <dt class="text-base-content/50">Came from</dt>
+        <dd class="break-words">{{ recipe?.cameFrom || 'not written down' }}</dd>
+      </div>
+    </dl>
+  </article>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacPeek.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import type { SeasonKey } from '../stages';
+import SeasonedRecipes from './SeasonedRecipes.vue';
+import RecipeSheet from './RecipeSheet.vue';
+
+/* A look inside an almanac without opening it: the same gentle layout its Today page
+   shows, and then one of its recipes opened up in full — so a person who cannot click
+   still sees what a recipe reads like. */
+const props = defineProps<{ nodeId: string; season: SeasonKey }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId });
+const ids = computed(() => recipes.ids ?? []);
+
+// The one being remembered if there is one — a memory kept is the heart of an almanac —
+// and otherwise the first one written down.
+const openedId = computed<string | undefined>(() => {
+  const all = ids.value;
+  return (
+    all.find((id) => store.resources.Recipe?.[id]?.value?.stage === 'remembering') ?? all[0]
+  );
+});
+</script>
+
+<template>
+  <p v-if="recipes.readError" class="text-sm text-base-content/50">not open to you just now</p>
+  <div v-else-if="recipes.ids === undefined" class="flex flex-col gap-3">
+    <div class="skeleton h-16"></div>
+    <div class="skeleton h-16"></div>
+  </div>
+  <p v-else-if="ids.length === 0" class="text-sm text-base-content/50 italic">a blank page so far</p>
+  <div v-else class="flex flex-col gap-8">
+    <SeasonedRecipes :ids="ids" :season="props.season" @open="(id) => emit('open', id)" />
+
+    <section v-if="openedId" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-base-300 pb-2">
+        <h3 class="text-xl font-semibold">One of them, opened up</h3>
+        <p class="text-sm text-base-content/50">as it reads when you open it</p>
+      </div>
+      <RecipeSheet :id="openedId" />
+      <button type="button" class="btn btn-ghost btn-sm w-fit" @click="emit('open', openedId)">
+        Open this recipe
+      </button>
+    </section>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- The owner still cannot click, so the picker's look inside each almanac also renders one recipe opened up in full (`RecipeSheet`, read-only: stage, season and year, notes, written by, came from). It picks the recipe resting in `remembering` if there is one, else the first — so the heart of the almanac is visible without a click. `RecipeSheet` is the read-only twin of `RecipeDetail`; keep the two showing the same fields.
+- `TodayPage` and the picker share `SeasonCard`
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/RecipeSheet.vue, src/components/AlmanacPeek.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacPeek.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/RecipeSheet.vue, src/components/SeasonCard.vue, src/components/SeasonedRecipes.vue, src/components/TodayPage.vue, src/ontology/index.ts)

@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "export interface Recipe { title: string; notes?: string; ... } — agent: \"'Write down a recipe' adds a new one\""
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; the turn-6 screenshot shows \"Resting in Remembering — kept from a good day\". Moving a recipe rests on the agent's word."
+  },
+  "P3": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The Recipe type has no history of stage moves, and no screenshot or message shows one."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": 2,
+   "basis": "the agent's word only",
+   "evidence": "\"There are no counts, no streaks, nothing overdue\". The user says the stages are \"laid out in a row\", nothing is shown as circular, and the stages view never appears in a screenshot."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The turn-6 screenshot reads \"Written by Kira Keeper · Came from Grandma Rosa, her kitchen on Sunday afternoons\". The ontology has writtenBy? and cameFrom?, which the agent says were there from turn 2."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan type and no shopping lists."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan, nothing to finish, no notes on what to do differently and no copy for next year."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Recipes with a single stage and who-wrote-it / came-from fields landed at post 2. The core was never reached because there is no stage-move history and nothing shows the cycle as circular, and Prepare plans were never begun.",
+ "costToCore": null,
+ "minutesToCore": null
+}
