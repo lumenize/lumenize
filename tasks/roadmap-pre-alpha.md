@@ -23,9 +23,9 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
-| RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
-| RM363 | **The model sees a picture a user-developer gives it** — in the chat, or inside a document | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 written, Larry's read next | deploy |
+| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 read by Larry, Stage 1 review being applied | deploy |
+| RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 read by Larry, Stage 1 review being applied | deploy |
+| RM363 | **The model sees a picture a user-developer gives it** — in the chat. A picture inside a `.docx` is one the model asks for | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 1 read by Larry, Stage 1 review being applied | deploy |
 | RM376 | **Studio reads a spec from a git repo** — a user-developer names a repo of Markdown and pictures, and the model reads it on every turn | § *RM376: Studio reads a spec from a git repo* | Needed | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
@@ -90,7 +90,7 @@ RM360's plan is written from this repo, so it builds before RM360.
 
 A run stops at 256 rounds or 14 minutes, and a model asked for all of that at once builds a thin copy of each part.
 
-**Before the first invite** (Claude, 2026-12-19), after RM359, since the plan is written from the documents RM359 brings in.
+**Before the first invite** (Claude, 2026-12-19), after RM359 and RM376. The plan is written from an app's spec, which is RM376's repo folder or the documents RM359 brings in.
 
 **What exists:**
 
@@ -101,7 +101,7 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 
 **The shape, not yet designed:**
 
-- **The plan is a file, `docs/plan.md`**, which the user-developer can read and change by asking. Each stage names what a person can do in the preview when it is done, and the chapters of `docs/spec/` it reads.
+- **The plan is a file, `docs/plan.md`**, which the user-developer can read and change by asking. Each stage names what a person can do in the preview when it is done, and the chapters of the spec it reads, in the repo folder or under `docs/spec/`.
 - **A new skill writes it.** The model reads the skill when a request is larger than one turn, and how it tells is the hardest part to specify.
 - **The cast and the ontology come first**, for the whole app. Every later stage hangs on them, and a stage that changes them late costs the most.
 - **Each stage ends with a build that passes**, and the model marks the stage done in the plan.
