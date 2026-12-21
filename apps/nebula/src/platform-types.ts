@@ -64,8 +64,8 @@ for (const { name, dts } of PLATFORM_RESOURCE_TYPES) {
   if (!name.startsWith('_')) {
     throw new Error(`PLATFORM_RESOURCE_TYPES entry is outside the reserved "_" namespace: ${name}`);
   }
-  if (!new RegExp(`^export interface ${name}\\b`).test(dts)) {
-    throw new Error(`PLATFORM_RESOURCE_TYPES entry ${name} does not declare an exported interface of that name`);
+  if (!new RegExp(`^export (interface|type) ${name}\\b`).test(dts)) {
+    throw new Error(`PLATFORM_RESOURCE_TYPES entry ${name} does not declare an exported interface or type of that name`);
   }
 }
 

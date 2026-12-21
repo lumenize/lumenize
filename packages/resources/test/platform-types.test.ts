@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { extractTypeMetadata } from '@lumenize/ts-runtime-parser-validator/compile';
 import type { FieldInfo } from '@lumenize/ts-runtime-parser-validator/compile';
-import { PLATFORM_RESOURCE_TYPES, PLATFORM_TYPE_DECLARATIONS, SNAPSHOT_META_TYPE } from '../src/platform-types';
+import { FILE_TYPE, PLATFORM_RESOURCE_TYPES, PLATFORM_TYPE_DECLARATIONS, SNAPSHOT_META_TYPE } from '../src/platform-types';
 import { PLATFORM_FIELDS } from '../src/platform-fields';
 import type { SnapshotMeta } from '../src/snapshots';
 
@@ -89,9 +89,22 @@ describe("the platform's declarations as one text", () => {
   // MUTATION: join the entries themselves, and the text holds `[object Object]`, which declares
   // no type at all.
   it('compile to each entry\'s type, _About.name and _OrgNode.slug among them, as the generated PLATFORM_FIELDS holds them', () => {
-    for (const { name } of PLATFORM_RESOURCE_TYPES) expect(fields[name], name).toBeDefined();
+    // An alias such as `_File` is a value a field holds, and has no field map of its own.
+    for (const { name, dts } of PLATFORM_RESOURCE_TYPES) {
+      if (dts.startsWith('export interface ')) expect(fields[name], name).toBeDefined();
+    }
     expect(fields._About!.name).toMatchObject({ kind: 'string', optional: true });
     expect(fields._OrgNode!.slug).toMatchObject({ kind: 'string', optional: false });
     expect(PLATFORM_FIELDS).toEqual(fields);
+  });
+});
+
+describe('a field typed as _File', () => {
+  // Mutation: declare `_File` as an `interface`, and both fields become references by id.
+  it('is a value held whole, never a reference by id', () => {
+    const md = extractTypeMetadata(`${PLATFORM_TYPE_DECLARATIONS}\ninterface Entry { cover: ${FILE_TYPE}; photos: ${FILE_TYPE}[] }`);
+    expect(md.relationships.Entry ?? {}).toEqual({});
+    expect(md.fields.Entry!.cover!.kind).not.toBe('id');
+    expect(md.fields.Entry!.photos!.kind).not.toBe('id');
   });
 });

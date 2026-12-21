@@ -115,12 +115,15 @@ export interface InlineSubtype {
  * `object` is an inline `{ ... }`, whose own fields a dotted path reaches. Everything else is
  * `unsupported`, with `reason` saying what it is, so a query naming it is refused in those words.
  *
- * `optional` is a `?` property; `nullable` is a `| null` or `| undefined` in the type.
+ * `optional` is a `?` property; `nullable` is a `| null` or `| undefined` in the type. `declared`
+ * names the innermost top-level `type` alias the field is declared as, `_File` for `cover: _File`
+ * or for `cover: Cover` beside `type Cover = _File`, and `_File[]` for `photos: _File[]`, so a
+ * reader can find every field of one declared kind.
  */
 export type FieldInfo = { optional: boolean } & FieldShape;
 
 /** A field's kind and what goes with it, before the property's own `?` is known. */
-export type FieldShape = { nullable?: true } & (
+export type FieldShape = { nullable?: true; declared?: string } & (
   | { kind: 'string' | 'number' | 'boolean' | 'date' }
   | { kind: 'id'; target: string }
   | { kind: 'enum'; values: string[]; deprecated?: string[] }
@@ -212,6 +215,11 @@ function classifyField(
 ): FieldShape {
   const kinds = (ts as any).SyntaxKind;
   const unsupported = (reason: string): FieldShape => ({ kind: 'unsupported', reason });
+  // An array is unsupported for a query, and names the alias its elements are declared as, `_File[]`.
+  const arrayOf = (element: any): FieldShape => {
+    const declared = element && depth < MAX_ALIAS_DEPTH ? classifyField(element, ontologyTypes, aliases, depth + 1).declared : undefined;
+    return declared ? { ...unsupported('an array'), declared: `${declared}[]` } : unsupported('an array');
+  };
   if (typeNode.kind === kinds.ParenthesizedType) {
     return classifyField(typeNode.type, ontologyTypes, aliases, depth);
   }
@@ -228,7 +236,7 @@ function classifyField(
     if (literal.kind === kinds.NumericLiteral) return { kind: 'number' };
     return unsupported('a literal type a query does not compare');
   }
-  if (tsApi.isArrayTypeNode(typeNode)) return unsupported('an array');
+  if (tsApi.isArrayTypeNode(typeNode)) return arrayOf(typeNode.elementType);
   if (tsApi.isTypeLiteralNode(typeNode)) {
     return { kind: 'object', fields: fieldsOfMembers(typeNode.members, ontologyTypes, aliases, depth) };
   }
@@ -236,9 +244,16 @@ function classifyField(
     const name = typeNode.typeName.text;
     if (name === 'Date') return { kind: 'date' };
     if (ontologyTypes.has(name)) return { kind: 'id', target: name };
+    if (name === 'Array' || name === 'ReadonlyArray') {
+      return arrayOf(typeNode.typeArguments?.[0]);
+    }
     if (CONTAINER_REASONS[name]) return unsupported(CONTAINER_REASONS[name]);
     const alias = aliases.get(name);
-    if (alias && depth < MAX_ALIAS_DEPTH) return classifyField(alias, ontologyTypes, aliases, depth + 1);
+    if (alias && depth < MAX_ALIAS_DEPTH) {
+      // The innermost alias names the field, so `type Cover = _File` still declares `cover: Cover` a `_File`.
+      const shape = classifyField(alias, ontologyTypes, aliases, depth + 1);
+      return { ...shape, declared: shape.declared ?? name };
+    }
     return unsupported(`the type ${name}`);
   }
   if (tsApi.isUnionTypeNode(typeNode)) {

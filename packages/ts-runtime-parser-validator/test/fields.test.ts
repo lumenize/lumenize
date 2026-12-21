@@ -53,7 +53,7 @@ describe('extractTypeMetadata().fields', () => {
   });
 
   it('reads a union of string literals as an enum in declared order, through an alias', () => {
-    expect(fields.Deal!.stage).toEqual({ kind: 'enum', values: ['open', 'lead', 'won'], optional: false });
+    expect(fields.Deal!.stage).toEqual({ kind: 'enum', values: ['open', 'lead', 'won'], optional: false, declared: 'Stage' });
     expect(fields.Deal!.priority).toEqual({ kind: 'enum', values: ['low', 'high'], nullable: true, optional: true });
     expect(fields.Deal!.only).toEqual({ kind: 'enum', values: ['fixed'], optional: false });
   });
@@ -83,6 +83,28 @@ describe('extractTypeMetadata().fields', () => {
     expect(fields.Opportunity).toBe(fields.Deal);
     expect(Object.keys(fields).sort()).toEqual(['Deal', 'Opportunity', 'Person']);
     expect(fields.Person).toEqual({ name: { kind: 'string', optional: false } });
+  });
+});
+
+describe('extractTypeMetadata().fields: the alias a field is declared as', () => {
+  const { fields } = extractTypeMetadata(`
+type Pic = { id: string; size: number };
+type Cover = Pic;
+type Pics = Pic[];
+interface Album { cover?: Pic; pics: Pic[]; more: Array<Pic>; ids: string[]; title: string; front: Cover; backs: Cover[]; set: Pics }
+`);
+
+  // Mutation: drop `declared` from the reference branch, or from `arrayOf` → a line reds. Let the
+  // outer alias win (`declared: name`) → `front` and `backs` red.
+  it('names the alias of a field and of an array\'s elements, and nothing for a plain field', () => {
+    expect(fields.Album!.cover!.declared).toBe('Pic');
+    expect(fields.Album!.pics!.declared).toBe('Pic[]');
+    expect(fields.Album!.more!.declared).toBe('Pic[]');
+    expect(fields.Album!.ids!.declared).toBeUndefined();
+    expect(fields.Album!.title!.declared).toBeUndefined();
+    expect(fields.Album!.front!.declared).toBe('Pic');
+    expect(fields.Album!.backs!.declared).toBe('Pic[]');
+    expect(fields.Album!.set!.declared).toBe('Pic[]');
   });
 });
 

@@ -1,0 +1,12 @@
+{
+  "name": "experiment-file-claims",
+  "private": true,
+  "type": "module",
+  "//": "Spike for tasks/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md, claim C5: does Studio's default model answer a question about a picture sent through the transport Galaxy uses (env.AI binding, streamed, reassembled by model-stream.ts)? See RESULTS.md.",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.147.0"
+  }
+}

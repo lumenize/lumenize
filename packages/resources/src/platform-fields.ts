@@ -215,27 +215,35 @@ export const PLATFORM_FIELDS: FieldsMap = {
                                           "optional": true
                                         }
                                       },
+                                      "declared": "_ActLink",
                                       "optional": true
                                     }
                                   },
+                                  "declared": "_ActLink",
                                   "optional": true
                                 }
                               },
+                              "declared": "_ActLink",
                               "optional": true
                             }
                           },
+                          "declared": "_ActLink",
                           "optional": true
                         }
                       },
+                      "declared": "_ActLink",
                       "optional": true
                     }
                   },
+                  "declared": "_ActLink",
                   "optional": true
                 }
               },
+              "declared": "_ActLink",
               "optional": true
             }
           },
+          "declared": "_ActLink",
           "optional": true
         }
       },

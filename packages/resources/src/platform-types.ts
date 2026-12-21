@@ -30,6 +30,9 @@ export interface PlatformTypeEntry {
 /** The name of the declaration below that describes a snapshot's meta. */
 export const SNAPSHOT_META_TYPE = '_SnapshotMeta';
 
+/** The name of the declaration below that describes a file a resource holds. */
+export const FILE_TYPE = '_File';
+
 export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   {
     // A page changes a node through `client.orgTree`. An `update` through a transaction asks only
@@ -91,6 +94,22 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   };
 }
 export type _ActLink = { sub: string; profileId: string; act?: _ActLink };`,
+  },
+  {
+    // A file a resource holds: its id, the name and mime type it was given, and its size in bytes.
+    // Its bytes are in the platform's bucket under `files/{scope}/{id}`. A picture may name a
+    // smaller display copy, stored under an id of its own. It is no Resource type: a field that
+    // declares `_File` or `_File[]` holds the value whole. It is a `type` alias because a field
+    // typed as an interface is read as a reference by id, as `_ActLink` above is not.
+    name: FILE_TYPE,
+    clientTransaction: [],
+    dts: `export type _File = {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  display?: { id: string; type: string; size: number };
+};`,
   },
 ];
 

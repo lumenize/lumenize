@@ -27,7 +27,8 @@
     "experiments/query-subtree-and-catchup",
     "experiments/asof-index-cost",
     "experiments/batch-cost",
-    "experiments/experiment-git-clone-in-do"
+    "experiments/experiment-git-clone-in-do",
+    "experiments/experiment-file-claims"
   ],
   "scripts": {
     "prepare": "chmod +x scripts/*.sh",
