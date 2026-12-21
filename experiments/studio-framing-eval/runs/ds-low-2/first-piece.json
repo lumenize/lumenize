@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Turn-4 screenshot shows 'Sourdough, the slow way' opened with Ingredients (400 g rye flour, 100 g starter, a good pinch salt), numbered Steps and Notes. The ontology has ingredients[] and steps[] on Entry."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Ontology: stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting' (one value). Screenshots show the stage tabs and the 'earlier' / 'onward' buttons on each card."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 16,
+   "basis": "seen in a screenshot",
+   "evidence": "Turn-8 screenshot shows 'Its journey: 2 June 2025 moved to Imagining, 15 July 2025 moved to Learning, 5 September 2025 moved to Preparing'. The ontology has journey[] {stage, date}. These sample lines were hand-written; that real moves are recorded rests on the agent's word."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Turn-2 screenshot shows 'earlier' no longer greyed and 'stage by stage round the cycle'. The cycle wraps from Reflecting to Imagining, and nothing counts streaks. But the stages are laid out as a row of tabs with counts, not drawn as a circle."
+  },
+  "P5": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The Entry ontology has no author, contributor or source field."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no Plan type in the ontology and no shopping list. The only thing on the Preparing side is the recipe's own stage."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan to finish or copy for next year. Makings are dated notes on the recipe, not a plan moving to Remember."
+  },
+  "coreReachedAtPost": null,
+  "wholeReachedAtPost": null,
+  "note": "Recipes with ingredients, steps, a single movable stage and a visible journey were built, but the cycle is only partly circular in presentation, authorship and source were never modelled, and no Prepare plan exists, so neither the core nor the whole was reached."
+ },
+ "costToCore": null,
+ "minutesToCore": null
+}

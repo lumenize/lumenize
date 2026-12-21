@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Turn-3 screenshot shows 'Gigi's almanac' selected, with 'Recipes 5' and recipe cards such as 'Bread with a long rise'. Per-person almanacs arrived at post 4: 'There's now a shelf that holds one almanac per person, and everything you write attaches to yours alone.'"
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Ontology has stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The turn-6 screenshot shows the five stage buttons with Imagining highlighted and 'Move along to Learning →'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 8,
+   "basis": "seen in a screenshot",
+   "evidence": "Turn-6 screenshot shows a 'WHERE IT HAS BEEN' panel: 'Imagining December 21, 2026 where it stands now'. It was first claimed at post 8 and first seen at post 12."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Turn-3 and turn-4 screenshots show a small ring on each card with the current stage as a brown dot, replacing the row of dots seen at turn 1. Footer reads 'Take your time. Nothing here is late.' No streaks or scores are visible."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "Entry has writtenBy?: string ('Whoever wrote it down') and cameFrom?: string ('Where it came from — a person, a book, a journey'). The 'Written down by Gigi Keeper' display is the agent's word only; it is off-screen in the screenshots."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No Plan type in the ontology. The agent defers it at post 14: 'For next time: … what preparing for it looks like … I'd like to hear how you picture it before I build anything.'"
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan, Remember notes, or copy-for-next-year exists in the ontology or screenshots."
+  }
+ },
+ "coreReachedAtPost": 8,
+ "wholeReachedAtPost": null,
+ "note": "The core recipe cycle (own almanac, five stages, a circular ring, provenance fields, move history) was in place by post 8 and confirmed in the post-12 screenshot, but no Prepare plan or Remember/copy-for-next-year flow was built.",
+ "costToCore": 0.438,
+ "minutesToCore": 22.9
+}
