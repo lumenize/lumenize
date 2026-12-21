@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 2 shows the 'A recipe you're dreaming of' form with a 'Begin imagining' button and a saved 'Mulled cider' card in Kai's almanac. The ontology has a Recipe type."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The card in the screenshot shows 'Preparing', but turning the page is only the agent's word ('Turn the page to learning' moves the recipe on)."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "turns?: { stage; at: string; back?: boolean; again?: boolean }[] with the description 'Each time the recipe turned to a page... shown as \"turned to preparing in early December\"'. The 'Its story so far' card is never shown in a screenshot."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 3 shows a dashed ring with arrows from Reflecting back to Imagining and 'round and round, season after season' in the centre. The linear line from turn 2 is gone, and no streaks or scores are visible."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "author: { name: string; profileId?: string }; source?: string; handedDownFrom?: Recipe. The screenshot shows 'Written by Kai Keeper' on the card, but 'Came from' is never seen."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan type and no shopping list. The person deferred it: 'next time I'd love to talk about the Preparing page'."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan exists. The recipe-level 'rounds' and 'Begin again next autumn' carry a recipe into the next year, but no Prepare plan is moved to Remember or copied."
+  }
+ },
+ "coreReachedAtPost": 3,
+ "wholeReachedAtPost": null,
+ "note": "The recipe core (P1–P5) held from post 3, supported by the ontology and the ring screenshot, but no opened recipe page was ever shown in a screenshot, and the Prepare plan (P6, P7) was not started before the session ended at post 6.",
+ "costToCore": 2.8386,
+ "minutesToCore": 8.2
+}

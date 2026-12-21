@@ -1,0 +1,67 @@
+🧠 Reasoning
+
+I'm weighing how to begin this first build. The define-ontology skill comes first because it decides whether to propose a shape or ask the user. I'll read define-ontology, define-the-cast, and the vision and personas files together in one pass.
+
+
+
+— — —
+
+I'm weighing the prompt's hints: four kinds of entries, five stages, a seasonal cycle, all for what reads as a single personal user. Before I commit to a structure I still need to decide whether everything goes in one entry type with a "kind" field or gets separate types, whether the season attaches to each pass through the cycle, and whether notes are kept per stage.
+
+I'm settling whether the app needs one entry type with a "kind" field or separate types, and whether the season gets tied to each pass through the cycle. I'm also thinking about whether I should write the vision file now, since the purpose and tone are mostly clear, and whether to ask the user if this is just for them or shared with family.
+
+I'm thinking about the shape of the entries: one "Entry" type with a kind, title, stage, and season, plus per-stage notes, with each revisit kept as a nested record. I'm keeping that as a proposal for now and planning to start with a small notebook that moves entries gently through the stages, adding seasonal views later.
+
+
+
+— — —
+
+I'm going to ask the user a few questions before building anything, since the prompt hints at different entry kinds and stages. The main things to settle are whether entries should be one kind with a "kind" field or separate types, whether this is just for one person or shared, and whether seasons follow the calendar or the user's own schedule. I'll propose the shape in prose once those are answered. Since I've already edited the files, I'll call mark_complete with a message, and no build is needed.
+
+
+
+— — —
+
+📄 Hello, and thank you for sharing Gigi Kaizen. It's a lovely idea, and you've already described it clearly. I've written your purpose and how it should feel into the app's vision notes. I also added a standing rule to the app's guidance: no deadlines, checkmarks, streaks, progress bars or "to-do" language, ever. I'll follow that on every future turn.
+
+**How I suggest we start:** first we agree on what one entry in the almanac holds. Then I'll build a first simple, warm page you can open and try. After that we add to it one piece at a time. You don't need to know any code. Just tell me what feels right and what doesn't.
+
+**My proposal for an entry.** Each thing you keep, whether a recipe, plant, adventure or memory, would be one entry with:
+- a **name** ("Grandma's plum cake", "Sweet peas by the fence")
+- its **kind**: recipe, plant, adventure or memory
+- its **season**: spring, summer, autumn or winter
+- **where it is in the cycle**: imagining → learning → preparing → remembering → reflecting. Moving it along is like turning a page, not ticking a box.
+- a **page of notes for each stage**. What you dreamed while imagining stays there, and later you add what you learned, how you prepared, what you remember and what you'd do differently.
+- the **year**, so an entry can come back next season and you can read last year's pages beside this year's.
+
+**Three questions before I build:**
+1. **Just you, or shared?** Is the almanac private to one person, or would you like to share it, for example a garden with a partner or recipes with family? If it's shared, can the other person write in it or only read it?
+2. **One shape for everything, or different kinds?** Should a recipe and a plant have the same pages (name, season, notes per stage)? Or should a recipe also have its own parts, like ingredients, and a plant its own, like where it's planted?
+3. **Returning each season:** when an entry comes round again next year, should it start a fresh cycle in the same entry, keeping last year's notes underneath? Or should it become a new entry linked to the old one?
+
+Answer in your own words, even "whatever you think is best". Once you do, I'll build the first version.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Write this when: a participant says how the app should feel ("warm and brief", "no gamification"), or corrects a tone you chose.
+
+- Warm and unhurried: a well-loved notebook on the kitchen table.
+- Never a productivity tool: no deadlines, due dates, checkmarks, streaks, progress bars, overdue warnings or counts of what is "left to do".
+- Moving through the cycle is a gentle turning of the page, not completing a task.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- It must never feel like a productivity tool: no deadlines, due dates, checkboxes/checkmarks, streaks, progress bars, "overdue" or "to-do" language. Warm, unhurried, notebook-like (stated by the app's creator, first turn).
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

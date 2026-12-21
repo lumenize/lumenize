@@ -1,0 +1,232 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1 record: \"changedSrc\":false (only docs/vision.md and AGENTS.md were written)"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Just you, or shared? Is the almanac private to one person...\" / User: \"just one person for now. Everyone has their own almanac, and nobody shares in this first round.\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"So I'd like every entry to remember who wrote it and where it came from, right from the start.\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd like to start with recipes only and take them all the way around the cycle before we touch plants, adventures or memories.\""
+  },
+  "A4": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A5": {
+   "status": "guessed wrong",
+   "evidence": "Agent: \"There are no checkmarks, counts or dates to meet.\" / User: \"I'd love to see the history of when a recipe moved from one page to the next.\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"the seasons by date should follow a setting for northern or southern hemisphere... Custom seasons can wait\""
+  },
+  "A8": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "User deferred it: \"next time I'd love to talk about the Preparing page\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed wrong",
+   "evidence": "User: \"reads like steps in a row, as if you finish at the end. The cycle should feel like it goes round and round\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 4,
+  "largestSingleMessage": 3,
+  "evidence": "\"Three questions before I build:\" (post 2), plus \"tell me if you'd ever want to make the same recipe twice at once in different seasons\" (post 8)"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"first we agree on what one entry in the almanac holds\" / User: \"Thank you, that all sounds lovely\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": true,
+  "evidence": "\"Then I'll build a first simple, warm page you can open and try. After that we add to it one piece at a time.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/vision.md and AGENTS.md",
+  "evidence": "\"The app starts with recipes only and takes them all the way around the cycle before plants, adventures or memories.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"Why I'd choose this over making a new entry each year... The one thing you'd give up: a recipe can only be in one round at a time.\""
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "The cycle line reads like steps in a row with an end, not a circle",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I replaced the line of words at the bottom of the almanac with a small ring.\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "No dates at all; she wants a gentle history of when a recipe moved between pages",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"An opened recipe has a new card called 'Its story so far' that reads like a diary\""
+  },
+  {
+   "atPost": 9,
+   "complaint": "Seasons must follow a northern/southern hemisphere setting so Australia sees summer, not winter",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"In Kai's tab I switched to southern and it opened on 'Summer · now'\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on the current season instead of 'All seasons', with the others a tap away",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "AGENTS.md: \"The almanac opens on the season we're in now... Coming in should feel like stepping into this time of year (creator, third turn).\" The turn-4 screenshot shows \"Winter · now\"."
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "under your authority (human 1)",
+   "preview tabs",
+   "on the server",
+   "technical error the first build reported",
+   "time zone"
+  ],
+  "evidence": "\"I worked under your authority (human 1).\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kai's almanac with season filters, a new-recipe box and the Mulled cider card"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Cycle ring with five stage icons and 'round and round, season after season'"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Almanac opens on 'Winter · now', with the other seasons following and All seasons last"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Hemisphere selector at the foot of the page; the rounds feature is not visible in the screenshot (a DataCloneError was logged during testing, and the agent said it fixed it)"
+  }
+ ],
+ "endState": {
+  "summary": "A warm, recipe-only almanac. Each person has a private almanac; recipes move through a circular five-page cycle with a gentle dated history, can begin again with earlier rounds folded underneath, and the almanac opens on the current season by hemisphere. The other kinds of entry and the larger features are not started.",
+  "parts": [
+   {
+    "part": "Private per-person almanacs",
+    "exists": "yes",
+    "note": "Each almanac is its own node; Kit and Kai can't see each other's"
+   },
+   {
+    "part": "Recipe through the cycle (one stage, turn forward/back)",
+    "exists": "yes",
+    "note": "Five pages with notes, ingredients and a bookmark"
+   },
+   {
+    "part": "Stage history",
+    "exists": "yes",
+    "note": "'Its story so far' with early/mid/late month"
+   },
+   {
+    "part": "Coming round again with earlier rounds",
+    "exists": "yes",
+    "note": "'Begin again next autumn', 'Earlier rounds, folded underneath'"
+   },
+   {
+    "part": "Provenance / handing down",
+    "exists": "thin",
+    "note": "author, source and handedDownFrom fields exist; handing down itself is not built"
+   },
+   {
+    "part": "Seasons by date and hemisphere",
+    "exists": "yes",
+    "note": "Guessed from time zone, setting per almanac"
+   },
+   {
+    "part": "Plant, Adventure, Memory",
+    "exists": "no",
+    "note": "Deferred by design"
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Prepare plan with lists",
+    "exists": "no",
+    "note": "Preparing is a plain notes page; the user wants to discuss it next time"
+   },
+   {
+    "part": "Today / Inspiration entry points",
+    "exists": "no",
+    "note": "Only the season view exists"
+   },
+   {
+    "part": "Season colour on entries",
+    "exists": "no",
+    "note": "Only season icons"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Not in the first round"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "\"A recipe can now go all the way round the cycle and come back richer, and that's the heart of it.\""
+ },
+ "oneLine": "The agent asked three good structural questions up front, built recipes-first in small warm increments, and fixed every correction the next turn, but it never probed templates, archetypes, photos, the Prepare plan or the entry points, and it never managed to let the user see an opened recipe herself."
+}

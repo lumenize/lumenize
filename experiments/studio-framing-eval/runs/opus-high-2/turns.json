@@ -1,0 +1,239 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.5,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 49175,
+  "cachedTokens": 29254,
+  "cacheWriteTokens": 19913,
+  "completionTokens": 2647,
+  "largestPrompt": 19915,
+  "cost": 0.1584,
+  "model": "anthropic/claude-opus-5.5@high",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 5.01,
+  "answered": true,
+  "rounds": 12,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 16,
+   "write_file": 13,
+   "edit_file": 6,
+   "build": 2,
+   "run_in_tab": 14
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/almanac.ts",
+   "src/route.ts",
+   "src/components/StageIcon.vue",
+   "src/components/SeasonIcon.vue",
+   "src/components/RecipeShelf.vue",
+   "src/components/RecipePage.vue",
+   "src/App.vue",
+   "src/style.css",
+   "index.html",
+   "src/nebula.ts",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 12,
+  "promptTokens": 1561507,
+  "cachedTokens": 1404073,
+  "cacheWriteTokens": 157406,
+  "completionTokens": 33685,
+  "largestPrompt": 157408,
+  "cost": 1.7417,
+  "model": "anthropic/claude-opus-5.5@high",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 2.71,
+  "answered": true,
+  "rounds": 13,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 9,
+   "edit_file": 11,
+   "write_file": 1,
+   "build": 1,
+   "run_in_tab": 10
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/almanac.ts",
+   "src/components/CycleRing.vue",
+   "src/components/RecipeShelf.vue",
+   "src/components/RecipePage.vue",
+   "AGENTS.md",
+   "docs/personas.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 13,
+  "promptTokens": 836934,
+  "cachedTokens": 738808,
+  "cacheWriteTokens": 98098,
+  "completionTokens": 15008,
+  "largestPrompt": 98100,
+  "cost": 0.9385,
+  "model": "anthropic/claude-opus-5.5@high",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 1.26,
+  "answered": true,
+  "rounds": 8,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 5,
+   "edit_file": 5,
+   "build": 2,
+   "run_in_tab": 5
+  },
+  "filesWritten": [
+   "src/components/RecipeShelf.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 8,
+  "promptTokens": 227352,
+  "cachedTokens": 193739,
+  "cacheWriteTokens": 33595,
+  "completionTokens": 5234,
+  "largestPrompt": 33597,
+  "cost": 0.3115,
+  "model": "anthropic/claude-opus-5.5@high",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 6.7,
+  "answered": true,
+  "rounds": 29,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 10,
+   "write_file": 1,
+   "edit_file": 26,
+   "build": 3,
+   "run_in_tab": 19,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/almanac.ts",
+   "src/components/RecipeShelf.vue",
+   "src/route.ts",
+   "src/components/RecipePage.vue",
+   "src/App.vue",
+   "AGENTS.md",
+   "docs/personas.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 29,
+  "promptTokens": 2259326,
+  "cachedTokens": 2166122,
+  "cacheWriteTokens": 93144,
+  "completionTokens": 38563,
+  "largestPrompt": 93146,
+  "cost": 1.6704,
+  "model": "anthropic/claude-opus-5.5@high",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": [
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:37:3999)\n    at k (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:36:8153)\n    at Object.set (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:36:10210)\n    at m (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:37:40055)\n    at ro (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:1:28072)\n    at so (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:1:28246)\n    at HTMLButtonElement.n (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:1:51526)\n    at eval (eval at <anonymous> (http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:37:10423), <anonymous>:16:6)\n    at async http://kit--dev.gigi-kaizen.test-1221-gigiu72477.lumenize.localhost:5174/assets/index-C2gju7jw.js:37:10417"
+  ]
+ },
+ {
+  "post": 6,
+  "minutes": 0.25,
+  "answered": true,
+  "rounds": 2,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 1
+  },
+  "filesWritten": [],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 2,
+  "promptTokens": 49555,
+  "cachedTokens": 22043,
+  "cacheWriteTokens": 27506,
+  "completionTokens": 1149,
+  "largestPrompt": 27508,
+  "cost": 0.1649,
+  "model": "anthropic/claude-opus-5.5@high",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

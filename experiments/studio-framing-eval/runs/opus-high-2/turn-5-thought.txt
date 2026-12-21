@@ -1,0 +1,582 @@
+🧠 Reasoning
+
+I'm going through the project files before making changes: the ontology types, the almanac and route modules, the RecipeShelf and RecipePage components, and the persona and skill docs. I'll go through them efficiently, starting with the ontology change where Recipe gets a new field.
+
+I'm working out where the hemisphere setting should live: it belongs to the person rather than the device, so I'm considering an AlmanacSettings resource attached to the almanac node, with localStorage and a timezone-based default as the alternative.
+
+I'm weighing a separate settings resource for the hemisphere, attached to the almanac, with a timezone-based default when it isn't set. I also want to find a way for the plum cake to be seen without screen-sharing, maybe a shared link that opens the recipe directly.
+
+I'm going to check how the almanac URL is structured and see what route parameters it takes, since a direct link might be the easiest way to get the plum cake in front of her. I'll grab the origin from her tab and build the link from there. I'll also pull the recipe's full text from the opened page so I can confirm what she'd actually see.
+
+
+
+— — —
+
+I'm settling on how to store past rounds: a `pastRounds` list on the recipe, each entry holding the year, season, ingredients, and pages. The turns story stays on the recipe itself, and a turn can carry a flag marking it as a return to an earlier idea.
+
+I'm working out the reset: when a new round begins, the current pages and ingredients get saved as a past round dated to the next year, and the pages clear while the ingredients carry over. I'm also adding an "Earlier rounds" section and a "Last time, on this page" view beside the current page so the earlier pages can be read while imagining.
+
+I'm weighing how to show earlier rounds: an "Earlier rounds" section with a collapsible entry for each round, listing all five pages and the ingredients. I'm also considering a small "Last time, this page said" note for the same stage, and I'll leave the open/closed state of each fold out of the URL.
+
+I'm settling on where hemisphere should live: it's a setting the keeper holds for the whole almanac, so it should follow them across devices rather than sit in local storage. I'm leaning toward one settings resource per almanac, defaulting to northern when absent, and I'll take the first one if two get created by accident.
+
+I'm weighing the timezone heuristic: if there's no saved setting, I could guess the hemisphere from the browser's timezone, so southern users see their seasons right away, with the saved setting overriding the guess. Next I'm naming the type `Almanac` with a hemisphere field set to northern or southern.
+
+I'm deciding where the hemisphere setting lives and settling on an `AlmanacSettings` resource attached to the almanac, so it follows the keeper across devices. I'm also weighing where the control should sit in the shelf, leaning toward a quiet footer near the ring, since it rarely changes but someone in the southern hemisphere would still need to find it.
+
+I'm working through how hemisphere gets stored and how the season label should read when the current season is winter.
+
+I'm checking the shelf's settings lookup and the permission rules for who can change the hemisphere, including a read-only viewer who should see the control disabled. I'm also weighing how to show the plum cake page to Kit, since a preview link may not be clickable for her.
+
+I'm checking whether Kit can see Kit's almanac at all, since the app lists almanacs she has permission for and she should be able to pick it from the dropdown. The real problem is that she can't click the preview, so I'll point her own "me" tab straight at the plum cake page and also write the page text out in my reply.
+
+I'm considering whether to add a seeded earlier round to Kai's mulled cider, so the folded-away earlier rounds are visible in the demo. The plum cake is already on its remembering stage, so it's the wrong one for that.
+
+I'm weighing whether to demo the "begin again" flow on Kai's mulled cider by seeding it with a winter 2025 round, since the plum cake is already on its remembering stage and changing it would alter what Kit asked to see. I'll keep the plum cake as it is and test the reset on a temporary recipe that I remove afterward.
+
+I'm adding a sample earlier round to Kai's mulled cider: a winter 2025 round with its own pages and ingredients, so the folded earlier rounds show up in the demo. The current round would still start in late October 2026, so the earlier turns run from late November 2025 through January 2026 before coming round again.
+
+I'm checking how the shelf should look up the hemisphere setting, so I'll write a settings query keyed to the almanac and figure out where the settings ID comes from.
+
+I'm wiring the hemisphere lookup into the shelf: a settings query keyed to the almanac, taking the first saved settings record if there is one. The hemisphere then falls back to the timezone guess until the saved value is known.
+
+I'm wiring the hemisphere setting into the shelf: if there's a saved settings record, its value wins, otherwise the timezone guess applies. Changing it means updating that existing record in place, or creating one if none exists yet.
+
+I'm laying out the hemisphere footer: a small labeled select reading "Seasons here follow the [northern/southern] hemisphere," disabled for read-only viewers.
+
+Writing the begin-again handler now: it archives the current pages and ingredients into the rounds list, bumps the year forward, clears the pages, and resets the stage to imagining with a marked turn.
+
+I'm deciding whether the begin-again action needs a confirmation step. The old pages aren't lost since they get folded into the earlier rounds, so it isn't destructive, but a mistaken tap still can't be undone. I'm leaning toward a one-tap action with a short explanatory line beneath it, so it stays light.
+
+I'm deciding the "begin again" action should take two taps, since a mistaken tap can't be undone. I'm also checking that the "Turn back to preparing" link still works on the reflecting page, and that the imagining page offers no step back into the last round.
+
+The story line for a fresh round reads "Came round again to imagining in late August," and the first-turn check needs to skip any turn marked as a return or as a fresh round.
+
+For the earlier rounds, I'm placing a section below the main grid, newest first, with each round in a collapsed `<details>` block showing its ingredients and filled pages. I'm checking whether daisyUI's collapse works with native details elements.
+
+I'm settling the earlier rounds into a section placed in the right column, just below this year's page card, so they sit beside the current pages. Each one will be a collapsed details block, newest first, and the stored text will be shown as plain text that keeps its line breaks.
+
+Writing the hemisphere guess and the begin-again handler now, with the rounds archived and the year moved forward.
+
+I'm listing the southern-hemisphere time zones, starting with the Pacific ones like Auckland, Fiji, and Tahiti, and then the southern African zones such as Johannesburg and Harare.
+
+Writing out the southern-hemisphere zones for the guess: the Pacific ones, then the southern African and Indian Ocean zones, and the South American ones.
+
+
+
+— — —
+
+I'm checking how the settings get looked up: one AlmanacSettings resource per almanac, queried at that node. I'm wondering whether a node-level query also picks up descendants, but since almanac nodes have no children it doesn't matter, and I'll keep settings at the same node as recipes. Next I'm thinking about where the setting should appear, as a small control in the shelf labeled "Seasons follow:"
+
+I'm settling on the hemisphere control as a small inline select in the footer near the ring, reading "Seasons here follow the [northern ▾] hemisphere." If no settings resource exists yet, I'll fall back to guessHemisphere() and only create the resource once the keeper actually changes it, so merely viewing doesn't write anything. Next I'm turning to the new-round button on the reflecting page, and I'm weighing a softer wording than "Begin again next autumn" since that implies something ahead.
+
+I'm settling the new-round button: since "next autumn" implies something ahead, I'll go with "Let it come round again" and add a gentle confirm that folds this year's pages under. For the year, I'm taking the later of the current year and the recipe's year plus one, so a round reflected late still lands in a sensible year, and the year stays editable anyway.
+
+I'm deciding how the reader sees earlier rounds: last time's text for a page sits under the textarea as "Last time, on this page (Autumn 2026)", and a full "Earlier rounds" section uses collapses for each round's pages and ingredients. I'll keep those open states in local details elements rather than the URL, and each new-round entry just gets a "Came round again" line in the story.
+
+Next I'm making sure the ingredients carry into each new round unchanged, with the round taking its own deep copy, and I'm also deciding against showing round counts on the shelf so it doesn't feel like a streak. The season shown on the shelf follows the hemisphere setting, so it gets computed rather than stored.
+
+I'm thinking about how to hand the user a way to see the plum cake page for themselves, since the picture I'm looking at may not show what they want. A link to the dev preview with the almanac and recipe ids in the URL would let them open it in their own browser, without me changing what they are currently viewing.
+
+I'm about to point the "me" tab at the plum cake page so the screenshot shows it, and I'll also hand over a direct link to it. Kai can't see Kit's almanac, so I'm leaving that tab alone and only working on Kit's. For the plum cake, I'm planning to add a 2025 round as sample data so the "Last time" line has something real to show.
+
+Now I'm going to edit the RecipeShelf component.
+
+
+
+— — —
+
+I'm settling on an AlmanacSettings resource attached to each almanac node, looked up by type at that node, falling back to guessHemisphere() if none exists. The shelf will get a small select for Northern or Southern hemisphere that creates the settings resource when it's missing.
+
+I'm weighing a deterministic id for the settings resource, using the almanac's node id, so a duplicate can't be created. Reading it by that id would return null when it's absent, though older notes contradict that, so I'll keep the query for reads and use the fixed id only when creating.
+
+I'm placing the hemisphere select in the shelf footer under the ring, disabled for users who can't write. The begin-again button needs the next occurrence's year, and I'm still working out how to set that from the recipe's season.
+
+I'm working out how a new round begins again: the year should be the later of the recipe's year plus one and the current calendar year, so "next autumn" holds even if the restart happens in early 2027. I'm keeping the button wording "Begin again next autumn," and the new round will add an imagining turn marked as a return, with the ingredients carried over. Earlier rounds will sit in folded sections under the pages, newest first, showing their ingredients and any filled pages read-only.
+
+I'm adding a short echo under the textarea that shows the latest earlier round's text for this same page, labeled with its season and year. I'm also wondering whether the open round should live in the URL, the way a shareable panel would.
+
+I'm deciding where the round's details go: the earlier rounds will sit in native `<details>` disclosures with no URL state, since a folded section is a disclosure rather than a shareable panel. The "Came round again to imagining" turns will read as they are, with no extra dividers in the story.
+
+I'm thinking about how to show the plum cake's earlier rounds and whether to add a past round to the sample data so the new feature has something to display. The sample is currently in a winter remembering stage, so I'll check the dates before deciding whether that's workable.
+
+I'm weighing whether to add an earlier round to Kai's mulled cider as sample data, so the folded rounds have something to show, since the plum cake is a first attempt and wouldn't have a past round.
+
+I'm giving Kai's mulled cider a round from last winter, so the almanac has a folded earlier round to show. I'll mark the late-October turn as a return, and I'm considering making Kai someone in Australia so the hemisphere setting has a visible effect.
+
+I'm planning to let Kai's mulled cider keep its own almanac and leave Kai in the Northern Hemisphere, since its winter setting is what the user will see in the shelf. I'll check the current date in the tab before touching any sample data, and I'll test the hemisphere setting on Kit's tab by switching it south and then back.
+
+I'm wiring up the AlmanacSettings query at this node, and I'll check whether the settings resource is among the returned ids, preferring the almanac's own id. The hemisphere will come from the stored value or fall back to the guess.
+
+I'm wiring the hemisphere select into the shelf footer, which writes the setting to the almanac's settings resource and creates it if it's missing, with a toast if that fails. Then I'll turn to the begin-again flow on the recipe page.
+
+I'm now writing the shelf's hemisphere handling, and for the begin-again flow I'm working out the round's data, copying the ingredients and pages into a new entry in the rounds list. Then I'll move on to the recipe page.
+
+
+
+— — —
+
+I'm checking that the template's `nowSeason` ref unwraps correctly for both the comparison and the href lookup, and it does. On the almanac settings resource, using the node id as the resource id works since ids are scoped per type, and the unfiltered query over a small set needs no index. Now I'm looking at the remaining part.
+
+I'm moving on to the RecipePage: adding a "Begin again next season" prompt on the reflecting page, plus an earlier-rounds section where past rounds open as collapsible panels, driven by a `round` URL param.
+
+I'm working out the "Begin again next season" flow: the finished round gets pushed into the earlier rounds, the year moves forward, and the pages and stage reset. Ingredients carry over unchanged, and the new turn is marked as a restart so the story can read "came round again to imagining."
+
+Next I'm swapping the italic reflecting-page text for a "Begin again next autumn" button, and keeping "Turn back to remembering" beside it. Year input will just set the current round's year.
+
+
+
+— — —
+
+I'm adding the "Earlier rounds" UI: a card that lists the folded rounds, with an open round's pages and ingredients shown in a card below the current page within the pages column, since on phones "beside" ends up below anyway.
+
+I'm placing the open round as a card under the current page within the right column, showing the page being read first, and listing the round's other non-empty pages in order. Then the "Back to the almanac" links and the recipe shelf's openRecipe will reset the round param to null, with chooseAlmanac doing the same.
+
+
+
+— — —
+
+I'm checking the CycleRing, which looks fine, and the RecipePage season-select needs nothing. The turnTo call that passes page as null keeps the round parameter, so that's fine too. The shelf card already shows the year, so I'm moving on to the build.
+
+
+
+— — —
+
+Next I'll look for the plum cake in Kit's tab. It's on the remembering list. I want to show "Begin again" working, so I'm weighing whether to add an earlier round to it, but that would change its story, so I'm leaning toward a separate test recipe instead.
+
+I'm weighing whether to give the elderflower cordial an earlier round to demonstrate folded pages, since changing the plum cake would alter its story. The plum cake's dates don't quite fit with the current season, so I'm going to check the date in Kit's tab first.
+
+I'm reading the plum cake's text in Kit's tab and working out how to show it, since I can't display the page as an image. I can transcribe the page's text as it appears there, and I'll reload the tabs first.
+
+
+
+— — —
+
+I'm planning whether to give the plum cake demo an earlier round dated autumn 2025, so the folded-underneath feature shows. The existing turns are dated August through October 2026, yet it currently reads as winter, so I need to work out what today's date actually is. I'll check the date in a tab before deciding.
+
+I'm weighing whether to add an earlier round for the plum cake demo, dated autumn 2025, so the folded-underneath feature is visible. I'd also like to test toggling Kai's almanac to the southern hemisphere and then revert it, but first I'll check Kit's page and today's date.
+
+
+
+— — —
+
+I'm placing the plum cake's remembering in 2026, so for a demo with rounds I could add an earlier Autumn 2025 try to the sample data, though that means inventing history. The Dad quote belongs to the 2026 remembering, so that's the catch I need to work around.
+
+I'm weighing whether to add a 2025 round to the plum cake's history as an earlier first try, which keeps the 2026 round current, though that means inventing sample history. I'll also seed Kit's almanac with a test of the begin-again flow on a temporary recipe, then remove it.
+
+
+
+— — —
+
+I'm going to open the plum cake recipe with the round laid beside it and read the page text. The app's own navigation isn't in scope, so I'm considering setting the location to a URL with the recipe and round parameters, which would reload the page, and then reading the result on the next call.
+
+
+
+— — —
+
+Next I'm testing the hemisphere setting, starting with Kai's tab, and I'm leaving Kai's sample data alone since running beginAgain there would change it. I'm considering a throwaway recipe in Kit's tab instead, then deciding to switch the hemisphere selector in Kai's tab and confirm the "Summer · now" label before changing it back.
+
+I'm going to try the same check in Kit's tab by making a temporary recipe at reflecting, opening it, clicking the button, inspecting the result, and then deleting it. I'm also wondering whether I can do all of that in one run, since navigating there happens in-page and clicking the button is safe. I'll handle the hemisphere setting first.
+
+
+
+— — —
+
+Resource ids look like they're shared across types, so using the almanac id as the settings id clashes with the org node's id. The store now seems to hold the org node under the settings entry, which is probably why the page broke. I'll switch to a fresh random id and reload the tab.
+
+
+
+— — —
+
+I'm checking why the page showed "No almanac here yet" when the store holds an _OrgNode entry under the almanac id. The optimistic create may have left a bad entry behind, and the failed create could explain why the almanac vanished. A reload should clear it up, so I'll build next.
+
+
+
+— — —
+
+I'm wondering whether the "No almanac here yet" message in the kai tab was just a side effect of the failed create. It also looks like the AlmanacSettings slice may have picked up the _OrgNode entry, which would mean the store is cross-contaminating. I'll reload kai and check whether that's what's happening.
+
+
+
+— — —
+
+I'm switching Kai back to the northern setting so the test data stays consistent, and then checking that the change survives a reload. I'm skipping "Begin again" on Kit's plum cake sample, since that would alter it, and the option only shows up at the reflecting stage anyway, so I may need a temporary recipe to test it.
+
+I'm also going to set up a temporary recipe on Kit's account at the reflecting stage, run "Begin again" through the interface, check the result, and then delete the recipe.
+
+
+
+— — —
+
+The stage still reads "reflecting," so the write to "imagining" probably never landed, likely because an error was thrown partway through the function. The URL didn't get set either, which suggests go() was never reached and the failure came right after the turns assignment. I'll check the log to see where it broke.
+
+
+
+— — —
+
+I'm trying to work out why the error occurred. The `stage` assignment never took effect, while the year, pages, rounds, and turns all did. That suggests the error came right after the turns assignment, so I'm checking whether a synchronous re-render between assignments could be the cause.
+
+I'm checking whether the error came from assigning `stage` or from the `turns` assignment just before it, since nothing in the template should throw. I suspect the store's enum validation or an immediate commit on `stage` might be the trigger. My next step is to assign `stage` directly in the tab and catch whatever is thrown.
+
+
+
+— — —
+
+I'm checking whether the store value holds a reactive proxy. Spreading `value.pages` gives a plain object of strings, which is fine, but `value.rounds` is a proxied array, so spreading it would pull in proxied elements. There are no prior rounds here, though, so the concern is limited to what happens after the assignment.
+
+I'm weighing whether the proxied array elements from spreading `value.turns` will break `structuredClone`, since `turnTo` seemed to work with the same pattern. It may be that the store's setter unwraps the assigned value, so the safest route is to build the data from plain copies, either via JSON round-tripping or `toRaw`, before writing it back.
+
+I'm going to JSON-clone the value before each write, since the stage failure points to proxied elements left in the stored turns. Then I'll redo the test recipe's update with a plain copy.
+
+
+
+— — —
+
+I'm tracing the failure to the `v.stage = 'imagining'` assignment, which came after the earlier writes. My working guess is that setting stage clones the whole value, and since value.turns holds proxies of old turns, those proxies end up in the cloned copy and damage the local value. Reloading the tab should clear it, and I still need to check the earlier turnTo call.
+
+I'm checking whether the earlier turns worked because they were plain objects rather than proxies. JSON copies should be safe, so I'll build it that way.
+
+
+
+— — —
+
+I'm going to delete the test scones recipe, since it's stuck partway through with the stage set to reflecting and the rounds filled in but the pages still empty. Then I'll redo the test, and I'll reload the kit first.
+
+
+
+— — —
+
+The test scones recipe is stuck in an odd state, with the stage set to reflecting, the year at 2027, the pages empty, and the rounds already set. I'll delete it, create a fresh one, and then run the test.
+
+
+
+— — —
+
+The component works, so next I'll delete the test scones. I also want to confirm that Kai's tab still shows Summer after a reload, and that turnTo correctly turns the page. I'll run those checks at the same time.
+
+
+
+— — —
+
+The almanac is southern now, and it's saved across reloads. Kai is only sample data, though, and the mulled cider shows up under Winter, so switching Kai to the southern hemisphere could hide that. I'm going to set Kai back to northern.
+
+I'm weighing whether Kai should go back to northern, since the mulled cider under Winter only makes sense there. I'll also update the plum cake sample data in personas.md and the hemisphere setting. Kit's plum cake now has its first round marked as repeated, which looks right.
+
+
+
+— — —
+
+I'm reordering the persona steps so 6 and 7 come before 5, which is confusing as listed. Rather than move the whole block, I'm considering just renumbering the steps so they read in sequence.
+
+I'll drop the inserted lines and append them after step 5 instead, so the order reads correctly.
+
+
+
+— — —
+
+The sequence is out of order, with steps 6 and 7 coming before 5, so I need to move them. The Kit almanac has no explicit setting, so its northern hemisphere value is only a guess from the UTC timezone. Step 7 currently reads as if that guess applies to Kit too, so I'll reword it to cover only Kai's explicit setting.
+
+
+
+— — —
+
+The build checks out and the preview looks right, so the work is finished. Next I'm writing the reply, and since the user can't click anything, I'll include the plum cake as plain text along with a full walkthrough.
+
+
+
+— — —
+
+📄 I've built both things, using your authority (human 1). Both are in the preview now.
+
+**A recipe comes round again**
+- On its Reflecting page, the button now reads **"Begin again next autumn"** (or whatever the recipe's season is).
+- Pressing it folds this year's pages and ingredients underneath. The recipe goes back to Imagining with fresh, empty pages. The ingredients carry over so you can change them. The year moves on by one.
+- Its story keeps growing, with a faint dashed line where the new round begins: *"Came round again to imagining in late December"*.
+- Below this year's page there's a new section, **"Earlier rounds, folded underneath"**, with one button for each past round, such as "Autumn 2025". Tapping one opens that year's pages and ingredients just below the page you're writing on. So you can read what Dad said while you imagine the next one. "Fold it away" closes it. Right after you begin again, last year's round opens by itself.
+
+**Northern or southern hemisphere**
+- At the foot of each almanac page, under the ring, there's a line: *"The seasons here follow the northern hemisphere ▾"*. Each almanac keeps its own choice, so it's the same on every device.
+- Until someone picks, the almanac guesses from the device's time zone. Someone in Sydney gets the southern hemisphere without doing anything.
+- In Kai's tab I switched to southern and it opened on **"Summer · now"**, with the year going round as Autumn, Winter, Spring. Then I switched it back to northern.
+
+**The plum cake, opened**
+I can't send you a picture, so this is the page's own text from Kit's tab, as it shows today. To show the new feature, I gave the plum cake one earlier year (made-up sample text). Here it is from top to bottom:
+
+> **Grandma Rose's plum cake** · Autumn · 2026 · 🔖 *On its remembering page*
+>
+> **Where it comes from**: Written by Grandma Rose · Came from: A card in Grandma's biscuit tin
+>
+> **Its story so far**
+> *Began imagining in early September 2025*
+> *Turned to learning in mid September 2025*
+> *Turned to preparing in early October 2025*
+> *Turned to remembering in mid October 2025*
+> *Turned to reflecting in mid November 2025*
+> ┄┄┄
+> *Came round again to imagining in late August*
+> *Turned to learning in mid September*
+> *Turned to preparing in early October*
+> *Turned to remembering in late October*
+>
+> **Ingredients**: 500 g Italian plums · 200 g flour · 150 g butter · 120 g sugar · 2 eggs · 1 tsp cinnamon
+>
+> **Tabs:** Imagining · Learning · Preparing · *Remembering* 🔖 · Reflecting
+> **Remembering**: *How it went. Who was there. How the kitchen smelled.*
+> "Made it for Sunday lunch. Dad went quiet after the first bite and then asked for the recipe card."
+> [Turn back to preparing] [Turn the page to reflecting]
+>
+> **Earlier rounds, folded underneath**: [🍂 Autumn 2025]
+> *Imagining*: "Found Grandma's card in the biscuit tin when we cleared the house. Her handwriting, a little smudged."
+> *Learning*: "The card only says 'plums, flour, butter, a good handful of sugar, two eggs, a hot oven'. I'm guessing the rest."
+> *Preparing*: "Used big round supermarket plums, cut in quarters. Baked it in a glass dish because I couldn't find a tin."
+> *Remembering*: "Too sweet, and the plums sank into a puddle. Dad was kind about it. He said, 'Hers had the plums standing up, like soldiers.'"
+> *Reflecting*: "Next year: ask Aunt Mae how much 'a good handful' was. Find the small Italian plums. Stand them up in rows, skin side down, the way Dad remembers."
+> *What went into it*: 500 g plums from the supermarket · 250 g flour · 150 g butter · 200 g sugar · 2 eggs
+
+On a wide screen, the "where it comes from", story and ingredients cards sit in a column on the left, with the pages on the right. On a phone they stack.
+
+If you'd like to see it yourself, you can open the app in its own browser tab instead of the Studio picture. If there's a way to give you that address, I'll find it next turn.
+
+**The test people**
+- **Kit** has the plum cake with its 2025 round.
+- **Kai** has the mulled cider, and his almanac is set to the northern hemisphere.
+- **Abby** is still the owner and can see both almanacs.
+
+**What I checked and fixed**
+- On a test recipe in Kit's tab, I pressed "Begin again". The earlier round folded underneath and the year moved on, both on the page and on the server. Then I turned the next page. After that I removed the test recipe.
+- That test caught a real bug. Moving the page on after beginning again broke the page with an error. I fixed it, tested again, and there were no errors.
+- My first version of the hemisphere setting couldn't save. I fixed that too.
+- I added notes to the app's guidance so I remember both fixes and how rounds and hemispheres work.
+
+**What I didn't check**
+- I haven't seen the layout at phone width.
+- The time-zone guess covers most southern-hemisphere places but not every one. Anyone it gets wrong can simply pick the right hemisphere.
+- In an almanac someone can only read, the setting is greyed out.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model as TypeScript types (ADR-001: types ARE the schema).
+ * Pages import these types from `./ontology`, through `index.ts`.
+ *
+ * Gigi Kaizen keeps one almanac per person. For now it holds recipes only; plants,
+ * adventures and memories get their own types later, each with its own parts.
+ * Who may see or change a recipe is decided by the org tree (each person's almanac is a
+ * node), never by a field here. `author` and `source` are provenance, not access.
+ */
+
+/**
+ * @title Recipe
+ * @description One recipe in a person's almanac, moving gently through the cycle: imagining, learning, preparing, remembering, reflecting. It goes round again season after season as the same entry, with each earlier round's pages kept underneath.
+ */
+export interface Recipe {
+  /** @title Name */
+  name: string;
+
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Year
+   * @description The year of the round it is in now.
+   */
+  year: number;
+
+  /**
+   * @title Page of the cycle
+   * @description The page the recipe is on now. Moving it along is turning a page, not completing a task.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Its story so far
+   * @description Each time the recipe turned to a page, oldest first, across every round: which page, when (an ISO date and time), whether it turned back, and whether it came round again to imagining for a new round. Kept as a gentle memory, shown as "turned to preparing in early December", never as a deadline.
+   */
+  turns?: {
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    at: string;
+    back?: boolean;
+    again?: boolean;
+  }[];
+
+  /** @title Ingredients */
+  ingredients: { item: string; amount?: string }[];
+
+  /**
+   * @title Pages
+   * @description A page of notes for each stage of the cycle, for the round it is in now.
+   */
+  pages: {
+    imagining?: string;
+    learning?: string;
+    preparing?: string;
+    remembering?: string;
+    reflecting?: string;
+  };
+
+  /**
+   * @title Earlier rounds
+   * @description The rounds it has been through before, oldest first, folded underneath: each one's season and year, the ingredients it used, and its five pages as they were left.
+   */
+  rounds?: {
+    year: number;
+    season: 'spring' | 'summer' | 'autumn' | 'winter';
+    ingredients: { item: string; amount?: string }[];
+    pages: {
+      imagining?: string;
+      learning?: string;
+      preparing?: string;
+      remembering?: string;
+      reflecting?: string;
+    };
+  }[];
+
+  /**
+   * @title Written by
+   * @description Who wrote the recipe, kept as it should be remembered (e.g. "Grandma Rose"). profileId is set when they wrote it in the app. It travels with the recipe when it is handed down.
+   */
+  author: { name: string; profileId?: string };
+
+  /**
+   * @title Came from
+   * @description Where the recipe came from, in the keeper's own words: a card in a tin, a cookbook, a friend's kitchen.
+   */
+  source?: string;
+
+  /**
+   * @title Handed down from
+   * @description The recipe this one was copied from when it was passed down into this almanac.
+   */
+  handedDownFrom?: Recipe;
+}
+
+/**
+ * @title Almanac settings
+ * @description How one almanac is kept. One per almanac, attached to the almanac's own node.
+ */
+export interface AlmanacSettings {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world the seasons follow, so the almanac opens on the season it really is where its keeper lives.
+   */
+  hemisphere: 'northern' | 'southern';
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+export type Hemisphere = 'northern' | 'southern';
+
+const SOUTHERN_ZONES = new Set([
+  'Pacific/Auckland', 'Pacific/Chatham', 'Pacific/Fiji', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Noumea',
+  'Pacific/Efate', 'Pacific/Tahiti', 'Pacific/Rarotonga', 'Pacific/Norfolk',
+  'Africa/Johannesburg', 'Africa/Maputo', 'Africa/Harare', 'Africa/Lusaka', 'Africa/Windhoek', 'Africa/Gaborone',
+  'Africa/Maseru', 'Africa/Mbabane', 'Africa/Lubumbashi', 'Africa/Blantyre', 'Africa/Luanda',
+  'Indian/Antananarivo', 'Indian/Mauritius', 'Indian/Reunion',
+  'America/Sao_Paulo', 'America/Santiago', 'America/Punta_Arenas', 'America/Montevideo', 'America/Asuncion',
+  'America/La_Paz', 'America/Lima', 'America/Campo_Grande', 'America/Cuiaba', 'America/Bahia', 'America/Recife',
+  'America/Maceio', 'Atlantic/Stanley',
+]);
+
+/** A first guess at the hemisphere from the device's time zone, until the keeper chooses one. */
+export function guessHemisphere(): Hemisphere {
+  let tz = '';
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+  } catch {
+    tz = '';
+  }
+  if (/^(Australia|Antarctica)\//.test(tz) || tz.startsWith('America/Argentina/') || SOUTHERN_ZONES.has(tz)) {
+    return 'southern';
+  }
+  return 'northern';
+}
+
+/** The season the calendar is in now where the keeper lives, used only as a starting choice. */
+export function currentSeason(hemisphere: Hemisphere = 'northern'): Season {
+  const m = new Date().getMonth();
+  let s: Season;
+  if (m >= 2 && m <= 4) s = 'spring';
+  else if (m >= 5 && m <= 7) s = 'summer';
+  else if (m >= 8 && m <= 10) s = 'autumn';
+  else s = 'winter';
+  if (hemisphere === 'northern') return s;
+  const opposite: Record<Season, Season> = { spring: 'autumn', summer: 'winter', autumn: 'spring', winter: 'summer' };
+  return opposite[s];
+}
+```
+
+— — —
+
+📝 src/components/RecipeShelf.vue (edit)
+```
+  try {
+    await client.resources.transaction({
+      [crypto.randomUUID()]: {
+        op: 'create',
+```
+
+— — —
+
+📝 src/route.ts (edit)
+```
+  season: string | null;
+  /** The earlier round of the open recipe laid beside this one, by its year and season, as "2026-autumn". */
+  round: string | null;
+}
+
+function read(): Route {
+  const p = new URLSearchParams(location.search);
+  return {
+    almanac: p.get('almanac'),
+    recipe: p.get('recipe'),
+    page: p.get('page'),
+    season: p.get('season'),
+    round: p.get('round'),
+  };
+}
+```
+
+— — —
+
+📝 src/components/RecipePage.vue (edit)
+```
+  if (value) value.ingredients = JSON.parse(JSON.stringify(value.ingredients.filter((_, i) => i !== index)));
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+  go({ almanac: (event.target as HTMLSelectElement).value, recipe: null, page: null, season: null, round: null });
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A resource id names one resource across every type, org nodes included: never create a record under its node's id (creating `AlmanacSettings` at the almanac node's id was refused as "already exists" and broke the page). Mint a fresh `crypto.randomUUID()` and find it by querying its node.
+- Each almanac's hemisphere lives in one `AlmanacSettings` at the almanac's node; until the keeper chooses, it is guessed from the device's time zone. The current season always comes from it, never from the northern calendar alone.
+- A recipe goes round again as the same entry: "Begin again next <season>" folds year, season, ingredients and pages into `rounds` and adds a turn with `again: true`. The open earlier round rides the URL as `round=<year>-<season>`.
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+5. Give each recipe a story of page turns in the past that fits its page: the plum cake began imagining in late August, turned to learning in mid September, preparing in early October, and remembering in late October; the cordial began in early May and turned to learning in early June; the pesto began in mid March; the cider began in late October, turned to learning in mid November and preparing in early December.
+6. As `kit`, give the plum cake one earlier round, folded underneath: Autumn 2025, with bigger supermarket plums and 200 g sugar, and five pages that end in Dad saying "Hers had the plums standing up, like soldiers" and a reflection to ask Aunt Mae and stand the plums in rows. Its story begins with that round's turns (early September to mid November 2025), and this year's first turn (late August) becomes "came round again to imagining".
+7. As `kai`, set Kai's almanac to the northern hemisphere at the foot of the almanac page (an `AlmanacSettings` record at Kai's almanac node). Kit's almanac keeps no setting, so it follows the guess from the device's time zone.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/RecipeShelf.vue, src/route.ts, src/components/RecipePage.vue, src/App.vue, AGENTS.md, docs/personas.md — checked clean (src/App.vue, src/components/CycleRing.vue, src/components/RecipePage.vue, src/components/RecipeShelf.vue, src/components/SeasonIcon.vue, src/components/StageIcon.vue, src/ontology/index.ts)

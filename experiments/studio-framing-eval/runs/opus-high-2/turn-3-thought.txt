@@ -1,0 +1,265 @@
+🧠 Reasoning
+
+I'm going to read the relevant files first: the recipe shelf and page components, the almanac and route modules, the ontology index, and the personas doc. Since we're adding a page-turn history field, I'll also pull up the define-ontology skill.
+
+I'm also planning to make the cycle line circular rather than linear, and to add a page-turn history to each recipe so the shelf can say something like "Turned to preparing in early December." For the plum cake, since I can't send a picture, I'll open its page in Kit's tab and describe what's shown there in text.
+
+
+
+— — —
+
+I'm planning to make the cycle feel circular, maybe with a footer showing the pages looping back to imagining. I'm also weighing whether the reflecting page should offer to begin the cycle again, which would touch the deferred question about starting a fresh cycle versus a new entry. The user's point about going round and round seems to be what I'm trying to honor.
+
+I'm settling on a circular layout, a ring of the five stages built with absolute positioning, so the cycle reads as a loop. I'm also going to change the closing line on the reflecting page so it says the cycle comes round again, and raise the third question once more.
+
+I'm working through a CycleRing component that places the five stages in a circle with absolute positioning, using a dashed border and a short centre line, to use on the shelf in place of the old footer. I'm also planning a turn history on the recipe, stored as optional timestamped entries, so each stage change can be shown as a short dated line.
+
+I'm weighing whether to ask before going ahead, but the request is clear enough to propose and build. Dates on the cycle should only appear as gentle past memories like "early December," never as exact or future dates, so I'll note that in the conventions. For the plum cake, I can't send a picture, so I'll open Kit's tab, read its text back, and seed a few turns into its history so the new section has something to show.
+
+I'm going to seed history for the sample recipes too, so the new section has something to show in Kit's and Kai's tabs. The plum cake's turns will be spread across the past couple of months, with dates worked out from today.
+
+I'm writing a CycleRing component that arranges the five stages in a circle with absolute positioning, and I'm also planning a little story section on each recipe that lists its turns in order, with the first turn recorded as beginning to imagine.
+
+Still writing the cycle ring component...
+
+Still sorting out the cycle ring's placement math and how the arrows should sit along the circle.
+
+Still sorting out the cycle ring's layout, with labels sized to fit the circle and the ring shown smaller on the shelf.
+
+I'm keeping the reflecting page's closing line simple, saying the cycle rests there until it comes round again to imagining, rather than mentioning how the next turn will be decided. Then I'll write the ontology change, adding an optional turns field to the recipe.
+
+
+
+— — —
+
+I'm adding turn history to Kit's sample recipes, with a gently backdated story for the plum cake. It's sample data the user asked to see, so that's fine. Next I'll open the plum cake in Kit's tab and read its text, and I'll update the personas.md sample data as well. First I'm reloading Kit's tab.
+
+
+
+— — —
+
+I need to add turns to Kit's recipes, and I'm deciding whether the dates should fall in last year or this year. I don't know today's date, so I'm planning to compute it in code by picking the most recent past occurrence of each month and day.
+
+
+
+— — —
+
+I'm checking the dates: the year shows 2026, and since `past()` only accepts values up to now, the current date must be after October 27, 2026, which is fine. Next I'll write the value through the store and make sure it's subscribed.
+
+
+
+— — —
+
+I'm going to write to the store directly instead: setting the recipe's turns through the store's resource handle. Reading that handle sets up a subscription, so I'll need to wait for the value to arrive, and once presence is confirmed I can just assign to it.
+
+
+
+— — —
+
+The pesto loaded but the other items didn't, which is strange. Maybe the page is only showing the pesto. The first read inside the run may not be subscribing outside a reactive effect, so I'll check the api-reference for the shape of the update operation.
+
+
+
+— — —
+
+I'm going to use an update with the ifUnchangedSince check, set to the validFrom value, for the plum cake and cordial. The pesto write went through a store write, so I need to verify it later, and I waited 2.5 seconds in case it needs a flush. I'll handle Kai's cider as well.
+
+
+
+— — —
+
+I'm checking Kai's cider dates, which run to 2026-12-05, so I'm wondering whether today is already past that. The plum cake entry is dated 2026-10-27, which is fine. Next I'll open the plum cake in Kit's tab and read through it.
+
+
+
+— — —
+
+I'm checking whether the click hit the right card, since the find may have matched an outer element or a card that had already reordered. The inputs also hold values rather than visible text, which matters for matching. I'm weighing whether to navigate directly instead of clicking through the list.
+
+I'm going to skip the route module and change the URL directly with history.pushState, then fire popstate so the page picks it up.
+
+
+
+— — —
+
+The result works, so next I want to confirm the shelf ring actually renders. I also notice I earlier wrote a turn into the store by mistake, though the "Began imagining in mid March" entry is fine. It's quick enough to check the shelf on the Kai tab by reloading it and reading the text.
+
+
+
+— — —
+
+The tab is hidden, so I can't measure the layout. The "Remembering" label at the left of the ring lands around 38px from the edge and runs about 2px past it, but the parent's padding should absorb that, so it's fine. I'll mark the task complete and check the dates next.
+
+I'm checking the dates now: the data looks like it's from 2026, and since `gentleWhen` leaves out the current year, that's fine. The cider line, "Turned to preparing in early December," fits her example well.
+
+
+
+— — —
+
+📄 I've made both changes and checked them in the preview. I worked under your authority (human 1).
+
+**The cycle now goes round.** I replaced the line of words at the bottom of the almanac with a small ring. The five pages sit around a dashed circle with little arrows between them, and Reflecting leads back to Imagining. In the middle it says *"round and round, season after season"*. I also reworded the last page of a recipe. It used to say "the last page of the cycle", and now it says *"From here the cycle comes round again to imagining, in its own season."*
+
+**Each recipe now keeps its own history.** Every time a recipe turns to a new page, the almanac quietly notes roughly when. An opened recipe has a new card called **"Its story so far"** that reads like a diary:
+- *Began imagining in late August*
+- *Turned to learning in mid September*
+- *Turned to preparing in early October*
+- *Turned to remembering in late October*
+
+It only ever says "early", "mid" or "late" and the month, with no exact day, and adds the year only for a past year. Turning back is remembered too, as "Turned back to preparing". It shows nothing about what comes next. I added this to the app's guidance as a standing rule: the cycle always goes round, and dates only ever appear as gentle memories.
+
+**What Grandma Rose's plum cake looks like opened** (I opened it in Kit's tab and read the page):
+- **At the top:** "Grandma Rose's plum cake", Autumn, 2026, with a small bookmark saying *On its remembering page*.
+- **Where it comes from:** written by Grandma Rose, from "A card in Grandma's biscuit tin".
+- **Its story so far:** the four lines above.
+- **Ingredients:** 500 g Italian plums, 200 g flour, 150 g butter, 120 g sugar, 2 eggs, 1 tsp cinnamon. You can add or take out any of them.
+- **The five pages,** shown as tabs, with the bookmark on Remembering:
+  - **Imagining:** "The smell of her kitchen in September. I want to make it the way she did, with the plums standing up in rows."
+  - **Learning:** "Her card says 'a good handful of sugar'. Aunt Mae says that was about 120 g. The plums must be the small Italian ones, halved, skin side down."
+  - **Preparing:** "Bought plums at the Saturday market. Used her old blue tin. Baked 45 minutes, until the edges went dark."
+  - **Remembering** (the page it's on): "Made it for Sunday lunch. Dad went quiet after the first bite and then asked for the recipe card."
+  - **Reflecting:** still blank, waiting.
+- **Under the page:** "Turn back to preparing" and "Turn the page to reflecting".
+
+**Test data:** I gave the existing test recipes a past history that matches where each one is. Kai's mulled cider now says *"Turned to preparing in early December"*, just like your example. I also wrote these steps into the test people's notes, so they come back if the test data is ever reset.
+
+**What I couldn't check:** the preview tabs I work in have no visible screen, so I couldn't see how the ring looks. It's possible "Remembering", on its left side, comes very close to the edge on a narrow phone. Please have a look at phone size and tell me if it feels cramped.
+
+When you're ready, we can come back to the third question from earlier: when a recipe comes round again next year, should it start a fresh cycle in the same entry, or become a new entry?
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Its story so far
+   * @description Each time the recipe turned to a page, oldest first: which page, when (an ISO date and time), and whether it turned back. Kept as a gentle memory, shown as "turned to preparing in early December", never as a deadline.
+   */
+  turns?: { stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; at: string; back?: boolean }[];
+
+  /** @title Ingredients */
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/**
+ * A gentle "when" for a past moment: "early December", "late October 2024" (the year only when it
+ * isn't this one). Returns null for a date it cannot read.
+ */
+export function gentleWhen(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const day = d.getDate();
+  const part = day <= 10 ? 'early' : day <= 20 ? 'mid' : 'late';
+  const month = d.toLocaleString('en', { month: 'long' });
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${part} ${month}${year}`;
+}
+
+/** The season the calendar is in now
+```
+
+— — —
+
+📝 src/components/CycleRing.vue
+```
+<script setup lang="ts">
+import { STAGES, type Stage } from '../almanac';
+import StageIcon from './StageIcon.vue';
+import ChevronRight from '~icons/lucide/chevron-right';
+
+defineProps<{ current?: Stage }>();
+
+const RADIUS = 37; // percent of the ring's width
+
+function at(angleDeg: number) {
+  const r = (angleDeg * Math.PI) / 180;
+  return { left: `${50 + RADIUS * Math.cos(r)}%`, top: `${50 + RADIUS * Math.sin(r)}%` };
+}
+
+/** Each page sits round the ring, imagining at the top, going clockwise. */
+function stageStyle(i: number) {
+  return { ...at(-90 + i * 72), transform: 'translate(-50%, -50%)' };
+}
+
+/** A small arrow between each page and the next, pointing the way round, reflecting back to imagining too. */
+function arrowStyle(i: number) {
+  const angle = -90 + i * 72 + 36;
+  return { ...at(angle), transform: `translate(-50%, -50%) rotate(${angle + 90}deg)` };
+}
+</script>
+
+<template>
+  <div class="relative aspect-square w-64 sm:w-72 mx-auto" role="img" aria-label="The cycle goes round: imagining, learning, preparing, remembering, reflecting, and back to imagining">
+    <div class="absolute inset-[13%] rounded-full border-2 border-dashed border-base-300"></div>
+    <div class="absolute inset-0 flex items-center justify-center px-[30%] text-center">
+      <p class="font-display text-sm italic text-base-content/60 leading-snug">round and round, season after season</p>
+    </div>
+    <ChevronRight
+      v-for="(s, i) in STAGES"
+      :key="`arrow-${s.key}`"
+      class="absolute size-4 text-secondary/70"
+      :style="arrowStyle(i)"
+    />
+    <div
+      v-for="(s, i) in STAGES"
+      :key="s.key"
+      class="absolute flex flex-col items-center gap-1"
+      :style="stageStyle(i)"
+    >
+      <span
+        class="flex size-9 items-center justify-center rounded-full border"
+        :class="s.key === current ? 'bg-primary text-primary-content border-primary' : 'bg-base-200 text-primary border-base-300'"
+      >
+        <StageIcon :stage="s.key" class="size-4" />
+      </span>
+      <span class="text-xs whitespace-nowrap" :class="s.key === current ? 'text-primary font-semibold' : 'text-base-content/70'">
+        {{ s.label }}
+      </span>
+    </div>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeShelf.vue (edit)
+```
+          stage: 'imagining',
+          turns: [{ stage: 'imagining', at: new Date().toISOString() }],
+          ingredients: [],
+```
+
+— — —
+
+📝 src/components/RecipePage.vue (edit)
+```
+                    From here the cycle comes round again to imagining, in its own season.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- The cycle is a circle, never a row of steps with an end: show it going round (reflecting leads back to imagining). Dates appear only as gentle past memories ("turned to preparing in early December"), never exact dates or anything ahead (creator, second turn).
+
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+4. As `kai`, in Kai's almanac, add "Mulled cider" (winter), written by Kai Keeper, on its preparing page.
+5. Give each recipe a story of page turns in the past that fits its page: the plum cake began imagining in late August, turned to learning in mid September, preparing in early October, and remembering in late October; the cordial began in early May and turned to learning in early June; the pesto began in mid March; the cider began in late October, turned to learning in mid November and preparing in early December.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/CycleRing.vue, src/components/RecipeShelf.vue, src/components/RecipePage.vue, AGENTS.md, docs/personas.md — checked clean (src/App.vue, src/components/CycleRing.vue, src/components/RecipePage.vue, src/components/RecipeShelf.vue, src/components/SeasonIcon.vue, src/components/StageIcon.vue, src/ontology/index.ts)

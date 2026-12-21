@@ -1,0 +1,246 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipePage.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipePage.vue\",\"bytes\":11700,\"oid\":\"7216801eeafc144e41df5a6006ea96730eb0237d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeShelf.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeShelf.vue\",\"bytes\":6929,\"oid\":\"110a31a3f4516660283a4feaf23b54da3e6d257d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":1903,\"oid\":\"b2c875dda3fe5e5c9c6aba06f1f4b19d77fddda6\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":510,\"oid\":\"3dfb35cccb7708e1b12cc4e338ab629207d00d92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1862,\"oid\":\"80519b1e8ca8ef53857fc5fde87aaf0611ad831e\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/route.ts"
+  },
+  "result": "{\"path\":\"src/route.ts\",\"bytes\":1152,\"oid\":\"6f2a71de99bf9fd7b50933ca5fffa4fa3afe240d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 525
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"827b07907ca875854765914c4bd05f0629a463c2\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 763
+  },
+  "result": "{\"edited\":\"src/almanac.ts\",\"oid\":\"c52004ebfad3244763199b1634e8cff80f46e4f5\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/CycleRing.vue",
+   "chars": 2355
+  },
+  "result": "{\"written\":\"src/components/CycleRing.vue\",\"oid\":\"a7dac6179de9958641f6de09d58243b976d425c6\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeShelf.vue",
+   "chars": 400
+  },
+  "result": "{\"edited\":\"src/components/RecipeShelf.vue\",\"oid\":\"b6fe53ab3d76010cd97e4846ef342e307569f76e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeShelf.vue",
+   "chars": 378
+  },
+  "result": "{\"edited\":\"src/components/RecipeShelf.vue\",\"oid\":\"67a2cd8840408069858debea888efcf22d1f8438\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeShelf.vue",
+   "chars": 258
+  },
+  "result": "{\"edited\":\"src/components/RecipeShelf.vue\",\"oid\":\"64ff3540afc0d527d22d0f466c7b9613b335e048\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipePage.vue",
+   "chars": 1128
+  },
+  "result": "{\"edited\":\"src/components/RecipePage.vue\",\"oid\":\"8b3bb6f5462c9d0b8812d296100eb72e7bc43972\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipePage.vue",
+   "chars": 237
+  },
+  "result": "{\"edited\":\"src/components/RecipePage.vue\",\"oid\":\"b89956011a067041845f2e3a1f8e2b277f54e9c3\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipePage.vue",
+   "chars": 1208
+  },
+  "result": "{\"edited\":\"src/components/RecipePage.vue\",\"oid\":\"350f57250e7e7b8970ed995c4e88c5c84a128a3d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipePage.vue",
+   "chars": 223
+  },
+  "result": "{\"edited\":\"src/components/RecipePage.vue\",\"oid\":\"14fa51930fa201dd67966026501d066ddb79535e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 348
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"d5a324af7a26fb84008bb78c25a7b12bbd117019\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/CycleRing.vue\",\"src/components/RecipePage.vue\",\"src/components/RecipeShelf.vue\",\"src/components/SeasonIcon.vue\",\"src/components/StageIcon.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"5be799459821f2fbd2285d9ccbfe4edfec6164949de1ccb6997011771cc8aa68\",\"files\":[\"assets/index-4RuwSFLg.css\",\"assets/index-CjcpRC2g.js\",\"assets/index-D50y9923.css\",\"assets/index-DUg3MqGv.js\",\"assets/index-DhcYR29y.js\",\"assets/index-UHq3tIw_.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"c022f90c98f8cf91deaf3dbd047f51b02e0ea699\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 689
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"a54b2e81e152f89a07adc9e4ee881429a4b4f187\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const ALM = 'b7e3c1a2-5d4f-4a8e-9c6b-2f1e0d3a7b58';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALM) && client.resources.permissionAt(id) === 'admin')?.[0];\nif (!node) return 'no node';\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: node, allowScan: true });\nconst now = new Date();\n// most recent past date for month (0-based) and day, offset so later steps stay later\nfunction past(m, d, yearsBack = 0) {\n  let y = now.getFullYear() - yearsBack;\n  let dt = new Date(y, m, d, 10);\n  if (dt > now) dt = new Date(y - 1, m, d, 10);\n  return dt;\n}\nconst plans = {\n  \"Grandma Rose's plum cake\": [['imagining', 7, 25], ['learning', 8, 15], ['preparing', 9, 5], ['remembering', 9, 27]],\n  'Elderflower cordial': [['imagining', 4, 5], ['learning', 5, 4]],\n  'Wild garlic pesto': [['imagining', 2, 15]],\n};\nconst ops = {};\nconst out = [];\nfor (const s of snapshots) {\n  const plan = plans[s.value.name];\n  if (!plan) continue;\n  // anchor on the last step so the sequence is in order and all in the past\n  const last = plan[plan.length - 1];\n  const lastDate = past(last[1], last[2]);\n  const turns = plan.map(([stage, m, d]) => {\n    let dt = new Date(lastDate.getFullYear(), m, d, 10);\n    if (dt > lastDate) dt = new Date(lastDate.getFullYear() - 1, m, d, 10);\n    return { stage, at: dt.toISOString() };\n  });\n  const r = store.resources.Recipe[s.resourceId ?? s.id];\n  out.push({ name: s.value.name, keys: Object.keys(s), turns: turns.map(t => t.stage + ' ' + t.at.slice(0,10)) });\n  ops[s.resourceId ?? s.id] = { turns };\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"name\":\"Grandma Rose's plum cake\",\"keys\":[\"resourceId\",\"value\",\"meta\"],\"turns\":[\"imagining 2026-08-25\",\"learning 2026-09-15\",\"preparing 2026-10-05\",\"remembering 2026-10-27\"]},{\"name\":\"Elderflower cordial\",\"keys\":[\"resourceId\",\"value\",\"meta\"],\"turns\":[\"imagining 2026-05-05\",\"learning 2026-06-04\"]},{\"name\":\"Wild garlic pesto\",\"keys\":[\"resourceId\",\"value\",\"meta\"],\"turns\":[\"imagining 2026-03-15\"]}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const ALM = 'b7e3c1a2-5d4f-4a8e-9c6b-2f1e0d3a7b58';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALM) && client.resources.permissionAt(id) === 'admin')?.[0];\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: node, allowScan: true });\nconst now = new Date();\nconst plans = {\n  \"Grandma Rose's plum cake\": [['imagining', 7, 25], ['learning', 8, 15], ['preparing', 9, 5], ['remembering', 9, 27]],\n  'Elderflower cordial': [['imagining', 4, 5], ['learning', 5, 4]],\n  'Wild garlic pesto': [['imagining', 2, 15]],\n};\nconst done = [];\nfor (const s of snapshots) {\n  const plan = plans[s.value.name];\n  if (!plan) continue;\n  const last = plan[plan.length - 1];\n  let lastDate = new Date(now.getFullYear(), last[1], last[2], 10);\n  if (lastDate > now) lastDate = new Date(now.getFullYear() - 1, last[1], last[2], 10);\n  const turns = plan.map(([stage, m, d]) => {\n    let dt = new Date(lastDate.getFullYear(), m, d, 10);\n    if (dt > lastDate) dt = new Date(lastDate.getFullYear() - 1, m, d, 10);\n    return { stage, at: dt.toISOString() };\n  });\n  await client.resources.transaction({ [s.resourceId]: { op: 'put', typeName: 'Recipe', nodeId: node, value: { ...s.value, turns } } }).then(() => done.push(s.value.name), (e) => done.push(s.value.name + ': ' + e.name + ' ' + e.message));\n}\nreturn done;"
+  },
+  "result": "{\"ok\":true,\"value\":[\"Grandma Rose's plum cake: InvalidArgumentError can't auto-derive ifUnchangedSince for (Recipe, 3cae8da5-3676-4a40-a9cc-ab7f62cde7f6) — not in local store; pass ifUnchangedSince explicitly or subscribe first\",\"Elderflower cordial: InvalidArgumentError can't auto-derive ifUnchangedSince for (Recipe, 727ada17-b56b-4e8c-9f64-57505472421e) — not in local store; pass ifUnchangedSince explicitly or subscribe first\",\"Wild garlic pesto: InvalidArgumentError Unknown op 'undefined' on 'e425d0da-cde0-43b9-80a1-70ab2e92cc56': an op is create, update, move, delete or undelete\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const ALM = 'b7e3c1a2-5d4f-4a8e-9c6b-2f1e0d3a7b58';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALM) && client.resources.permissionAt(id) === 'admin')?.[0];\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: node, allowScan: true });\nconst now = new Date();\nconst plans = {\n  \"Grandma Rose's plum cake\": [['imagining', 7, 25], ['learning', 8, 15], ['preparing', 9, 5], ['remembering', 9, 27]],\n  'Elderflower cordial': [['imagining', 4, 5], ['learning', 5, 4]],\n  'Wild garlic pesto': [['imagining', 2, 15]],\n};\nconst done = [];\nfor (const s of snapshots) {\n  const plan = plans[s.value.name];\n  if (!plan) continue;\n  const last = plan[plan.length - 1];\n  let lastDate = new Date(now.getFullYear(), last[1], last[2], 10);\n  if (lastDate > now) lastDate = new Date(now.getFullYear() - 1, last[1], last[2], 10);\n  const turns = plan.map(([stage, m, d]) => {\n    let dt = new Date(lastDate.getFullYear(), m, d, 10);\n    if (dt > lastDate) dt = new Date(lastDate.getFullYear() - 1, m, d, 10);\n    return { stage, at: dt.toISOString() };\n  });\n  store.resources.Recipe[s.resourceId];\n  for (let i = 0; i < 50 && !store.resources.Recipe[s.resourceId]?.value; i++) await new Promise(r => setTimeout(r, 100));\n  const v = store.resources.Recipe[s.resourceId]?.value;\n  if (!v) { done.push(s.value.name + ': not loaded'); continue; }\n  v.turns = turns;\n  done.push(s.value.name);\n}\nawait new Promise(r => setTimeout(r, 2500));\nreturn done;"
+  },
+  "result": "{\"ok\":true,\"value\":[\"Grandma Rose's plum cake: not loaded\",\"Elderflower cordial: not loaded\",\"Wild garlic pesto\"]}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":132740,\"oid\":\"2bfd443ff405a86f007e50623c163560b1082fd2\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const ALM = 'b7e3c1a2-5d4f-4a8e-9c6b-2f1e0d3a7b58';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALM) && client.resources.permissionAt(id) === 'admin')?.[0];\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: node, allowScan: true });\nconst now = new Date();\nconst plans = {\n  \"Grandma Rose's plum cake\": [['imagining', 7, 25], ['learning', 8, 15], ['preparing', 9, 5], ['remembering', 9, 27]],\n  'Elderflower cordial': [['imagining', 4, 5], ['learning', 5, 4]],\n  'Wild garlic pesto': [['imagining', 2, 15]],\n};\nconst done = [];\nfor (const s of snapshots) {\n  const plan = plans[s.value.name];\n  if (!plan) continue;\n  if (s.value.turns?.length) { done.push(s.value.name + ': already has ' + s.value.turns.length); continue; }\n  const last = plan[plan.length - 1];\n  let lastDate = new Date(now.getFullYear(), last[1], last[2], 10);\n  if (lastDate > now) lastDate = new Date(now.getFullYear() - 1, last[1], last[2], 10);\n  const turns = plan.map(([stage, m, d]) => {\n    let dt = new Date(lastDate.getFullYear(), m, d, 10);\n    if (dt > lastDate) dt = new Date(lastDate.getFullYear() - 1, m, d, 10);\n    return { stage, at: dt.toISOString() };\n  });\n  try {\n    await client.resources.transaction({ [s.resourceId]: { op: 'update', typeName: 'Recipe', value: { ...s.value, turns }, ifUnchangedSince: s.meta.validFrom } });\n    done.push(s.value.name + ': ok');\n  } catch (e) { done.push(s.value.name + ': ' + e.name + ' ' + e.message); }\n}\nreturn done;"
+  },
+  "result": "{\"ok\":true,\"value\":[\"Grandma Rose's plum cake: ok\",\"Elderflower cordial: ok\",\"Wild garlic pesto: already has 1\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kai",
+   "code": "const ALM = 'b7e3c1a2-5d4f-4a8e-9c6b-2f1e0d3a7b58';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALM) && client.resources.permissionAt(id) === 'admin')?.[0];\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: node, allowScan: true });\nconst now = new Date();\nconst plan = [['imagining', 9, 25], ['learning', 10, 15], ['preparing', 11, 5]];\nconst done = [];\nfor (const s of snapshots) {\n  if (s.value.name !== 'Mulled cider' || s.value.turns?.length) continue;\n  const last = plan[plan.length - 1];\n  let lastDate = new Date(now.getFullYear(), last[1], last[2], 10);\n  if (lastDate > now) lastDate = new Date(now.getFullYear() - 1, last[1], last[2], 10);\n  const turns = plan.map(([stage, m, d]) => {\n    let dt = new Date(lastDate.getFullYear(), m, d, 10);\n    if (dt > lastDate) dt = new Date(lastDate.getFullYear() - 1, m, d, 10);\n    return { stage, at: dt.toISOString() };\n  });\n  try {\n    await client.resources.transaction({ [s.resourceId]: { op: 'update', typeName: 'Recipe', value: { ...s.value, turns }, ifUnchangedSince: s.meta.validFrom } });\n    done.push('ok ' + turns.map(t => t.at.slice(0, 10)).join(','));\n  } catch (e) { done.push(e.name + ' ' + e.message); }\n}\nreturn done;"
+  },
+  "result": "{\"ok\":true,\"value\":[\"ok 2026-10-25,2026-11-15,2026-12-05\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const a = [...document.querySelectorAll('a')].find(a => a.textContent.includes(\"Grandma Rose's plum cake\"));\nif (!a) return document.body.innerText.slice(0, 1500);\na.click();\nawait new Promise(r => setTimeout(r, 1500));\nconst r = store.resources.Recipe[new URLSearchParams(location.search).get('recipe')]?.value;\nreturn { text: document.body.innerText.slice(0, 3500), ingredients: r?.ingredients, pages: r?.pages };"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenKit's almanac Back to the almanac SpringSummerAutumnWinter On its imagining page Where it comes fromWritten byCame fromIts story so farBegan imagining in mid MarchIngredients None written down yet.  Add an ingredient  Imagining  Learning  Preparing  Remembering  Reflecting  ImaginingWhat draws you to it? What do you picture when you think of it? Turn the page to learning  Take this recipe out of the almanac \\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const ALM = 'b7e3c1a2-5d4f-4a8e-9c6b-2f1e0d3a7b58';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALM) && client.resources.permissionAt(id) === 'admin')?.[0];\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: node, allowScan: true });\nconst cake = snapshots.find(s => s.value.name.includes('plum'));\nconst url = new URL(location.href); url.searchParams.set('recipe', cake.resourceId); url.searchParams.delete('page');\nhistory.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate'));\nawait new Promise(r => setTimeout(r, 1500));\nconst inputs = [...document.querySelectorAll('input, select, textarea')].map(e => (e.getAttribute('aria-label') || e.placeholder || e.tagName) + ': ' + e.value);\nreturn { text: document.body.innerText.slice(0, 3000), inputs, pages: cake.value.pages };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenKit's almanac Back to the almanac SpringSummerAutumnWinter On its remembering page Where it comes fromWritten byCame fromIts story so farBegan imagining in late AugustTurned to learning in mid SeptemberTurned to preparing in early OctoberTurned to remembering in late OctoberIngredients Add an ingredient  Imagining  Learning  Preparing  Remembering  Reflecting  RememberingHow it went. Who was there. How the kitchen smelled. Turn back to preparing Turn the page to reflecting  Take this recipe out of the almanac \\n  \\n\\n\",\"inputs\":[\"Recipe name: Grandma Rose's plum cake\",\"Season: autumn\",\"Year: 2026\",\"Who wrote it: Grandma Rose\",\"A card in Grandma's tin, a favourite cookbook…: A card in Grandma's biscuit tin\",\"Amount: 500 g\",\"Ingredient: Italian plums\",\"Amount: 200 g\",\"Ingredient: flour\",\"Amount: 150 g\",\"Ingredient: butter\",\"Amount: 120 g\",\"Ingredient: sugar\",\"Amount: 2\",\"Ingredient: eggs\",\"Amount: 1 tsp\",\"Ingredient: cinnamon\",\"Remembering page: Made it for Sunday lunch. Dad went quiet after the first bite and then asked for the recipe card.\"],\"pages\":{\"imagining\":\"The smell of her kitchen in September. I want to make it the way she did, with the plums standing up in rows.\",\"learning\":\"Her card says \\\"a good handful of sugar\\\". Aunt Mae says that was about 120 g. The plums must be the small Italian ones, halved, skin side down.\",\"preparing\":\"Bought plums at the Saturday market. Used her old blue tin. Baked 45 minutes, until the edges"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kai",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kai",
+   "code": "await new Promise(r => setTimeout(r, 1500));\nconst ring = document.querySelector('[role=\"img\"]');\nconst rr = ring?.getBoundingClientRect();\nconst labels = ring ? [...ring.querySelectorAll('span.text-xs')].map(s => { const b = s.getBoundingClientRect(); return [s.textContent.trim(), Math.round(b.left - rr.left), Math.round(b.top - rr.top), Math.round(b.width)]; }) : null;\nreturn { text: document.body.innerText.slice(0, 1200), ring: rr && [Math.round(rr.width), Math.round(rr.height)], labels, vw: innerWidth };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenKai's almanacAll seasons Spring Summer Autumn WinterA recipe you're dreaming ofSpringSummerAutumnWinter Begin imagining  WinterMulled cider Preparing · 2026 Written by Kai Keeperround and round, season after seasonImaginingLearningPreparingRememberingReflecting\\n  \\n\\n\",\"ring\":[0,0],\"labels\":[[\"Imagining\",0,0,0],[\"Learning\",0,0,0],[\"Preparing\",0,0,0],[\"Remembering\",0,0,0],[\"Reflecting\",0,0,0]],\"vw\":0}}"
+ }
+]
