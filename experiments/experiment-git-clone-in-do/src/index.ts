@@ -112,6 +112,17 @@ export class ClonerDO extends DurableObject<Env> {
     }
   }
 
+  /** Search files under a folder, as a Galaxy's `search_files` tool would. */
+  async grep(pattern: string, path: string, regex: boolean): Promise<Record<string, unknown>> {
+    const t0 = Date.now();
+    try {
+      const matches = await this.#ws.fs.grep(pattern, path, { regex, limit: 50 });
+      return { pattern, path, ms: Date.now() - t0, count: matches.length, matches: matches.slice(0, 20) };
+    } catch (e) {
+      return { pattern, path, threw: String(e).slice(0, 500) };
+    }
+  }
+
   async wipe(): Promise<void> {
     await this.ctx.storage.deleteAll();
   }
@@ -134,6 +145,9 @@ export default {
       if (u.pathname === '/cli') {
         const argv = JSON.parse(u.searchParams.get('argv') ?? '[]') as string[];
         return Response.json(await stub.cli(argv, u.searchParams.get('cwd') ?? '/references'));
+      }
+      if (u.pathname === '/grep') {
+        return Response.json(await stub.grep(u.searchParams.get('pattern') ?? '', u.searchParams.get('path') ?? '/references', u.searchParams.get('regex') === '1'));
       }
       if (u.pathname === '/shallowdiff') {
         const repo = u.searchParams.get('repo');

@@ -50,6 +50,19 @@ Run 2026-12-21, deployed. `GET /cli?name=<object>&argv=<JSON array>&cwd=<folder>
 - **`show --stat` is refused** as an unknown option.
 - **A private repo answers `git clone: HTTP Error: 401 Unauthorized`,** with exit code 1.
 
+## A fourth run: the Workspace's search
+
+Run 2026-12-21, deployed. `GET /grep?name=<object>&pattern=<text>&path=<folder>&regex=1` calls `fs.grep(pattern, path, { regex, limit: 50 })`, as a Galaxy's `search_files` tool would. Both repos were cloned under `/references` first, through `/cli`.
+
+| Search | Result |
+|---|---|
+| `markdownHere` in `/references/mdh`, a clone of `adam-p/markdown-here` | 23 matches, each with its path, line number and line |
+| `^#+ ` as a regular expression, in the fixture's `chapters` | `# Chapter 1` and `# Chapter 3`, each at line 1 of its file |
+| `chapter` in the fixture's root | 3 matches, one of them the raw bytes of `.git/index` |
+| `PNG` in the fixture's `chapters/img` | 1 match, the first line of `red.png` as raw bytes |
+
+So `fs.grep` works on a folder outside `/workspace`, and it searches `.git/` and binary files. A tool built on it has to leave both out. The same run cloned with a folder name, `clone --depth 1 <url> mdh`, which put the clone in `/references/mdh`. The reported time is 0 ms, because a Durable Object's clock does not move while it computes, so it says nothing about speed.
+
 ## Cleanup
 
 Delete the Worker `experiment-git-clone-in-do` from the dashboard, which removes its Durable Object namespace too. `lumenize/experiment-reference-fixture` stays: the RM376 build's scenario uses it.
