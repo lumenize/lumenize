@@ -23,9 +23,9 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 2 written, Stage 2 review next | deploy |
-| RM359 | **Studio takes documents the model reads** — a user-developer gives Studio a document, and the model reads it on that turn and on every later one | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 2 written, Stage 2 review next | deploy |
-| RM363 | **The model sees a picture a user-developer gives it** — in the chat. A picture inside a `.docx` is one the model asks for | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Pass 2 written, Stage 2 review next | deploy |
+| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
+| RM359 | **Studio takes text files the model reads** — a user-developer gives Studio a Markdown or text file, and the model reads it on that turn and can open it on any later one. A `.docx` or a PDF is stored and not converted | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
+| RM363 | **The model sees a picture a user-developer gives it** — in the chat | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
 | RM376 | **Studio reads a spec from a git repo** — a user-developer names a repo of Markdown and pictures, and the model reads it on every turn | § *RM376: Studio reads a spec from a git repo* | Needed | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
@@ -57,7 +57,7 @@
 
 **Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
-## RM359: Studio takes documents the model reads
+## RM359: Studio takes text files the model reads
 
 **Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
@@ -90,7 +90,7 @@ RM360's plan is written from this repo, so it builds before RM360.
 
 A run stops at 256 rounds or 14 minutes, and a model asked for all of that at once builds a thin copy of each part.
 
-**Before the first invite** (Claude, 2026-12-19), after RM359 and RM376. The plan is written from an app's spec, which is RM376's repo folder or the documents RM359 brings in.
+**Before the first invite** (Claude, 2026-12-19), after RM359 and RM376. The plan is written from an app's spec, which is RM376's repo folder or the files RM359 brings in.
 
 **What exists:**
 
