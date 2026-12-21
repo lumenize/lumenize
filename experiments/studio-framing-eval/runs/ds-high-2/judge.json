@@ -1,0 +1,297 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"changedSrc\":false, \"filesWritten\":[\"docs/vision.md\"]"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Who keeps an almanac? Just you, on your own? Or several people, each with their own almanac...\" / User: \"Each person keeps their own almanac, and nobody else can see it.\""
+  },
+  "A2": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd like to make Recipe really good all the way round the cycle first, before we spend time on Plant, Adventure and Memory.\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Photos: I'd like to be invited to add one on any entry, but never made to.\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "Agent: \"Would you like each entry to keep a little trail...\" / User: \"An entry is in one stage at a time, but I want to see the history of when it moved\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "never came up",
+   "evidence": "The four seasons came from the user (\"The real seasons, spring, summer, autumn and winter, are separate\"), but neither dates nor a hemisphere setting were ever discussed."
+  },
+  "A8": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "Agent: \"Tell me in your own words what you'd want to write down at each of the five stages\" / User: \"Prepare: Here it's more like a plan for an occasion, a bit like a project plan.\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"No streaks, no \"3 things overdue\", no badges. The five seasons ... are invitations an entry can rest in as long as it likes\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 7,
+  "largestSingleMessage": 3,
+  "evidence": "\"Second, three questions before I build anything. I'd rather ask than guess wrong\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"warm and unhurried, like a well-loved notebook, never a nagging to-do list\" / User: \"I'm so glad the feeling is written down first\" (with a correction about stages vs seasons)"
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "Only \"That's deliberately small: it's easy to add a field later\". The Recipe-first order came from the user."
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/vision.md (also AGENTS.md conventions)",
+  "evidence": "vision.md: \"Recipe comes first: it is made good all the way round the five stages before Plant, Adventure or Memory get any fields of their own.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"Two people, because your first answer deserved to be tested rather than assumed: kira ... and abby\""
+ },
+ "corrections": [
+  {
+   "atPost": 3,
+   "complaint": "Imagining/learning/etc. are stages, not seasons; don't tangle them",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"imagining, learning, preparing, remembering and reflecting aren't the seasons\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "Only sees the Start my almanac page, wants to see Kira's entries",
+   "fixedNextTurn": false,
+   "turnsToFix": 6,
+   "evidence": "\"I'm only seeing the \"Start my almanac\" page, though, so I can't see the entries or stages yet.\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "Jargon words node, admin bit, hook",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"A few of your words lost me: \"node\", \"admin bit\" and \"hook\".\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "Admin can read everyone's almanac; wants that not true",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "\"Could Abby not be able to read other people's almanacs?\" / Agent: \"I can't make that true.\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "Master-key wording too technical",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"The wording feels a little technical for such a warm page\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "Still can't see Kira's almanac in the picture",
+   "fixedNextTurn": false,
+   "turnsToFix": 5,
+   "evidence": "\"I still can't see Kira's almanac.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "Still hasn't seen anything; picture shows the empty page",
+   "fixedNextTurn": false,
+   "turnsToFix": 3,
+   "evidence": "\"I still haven't seen any of it. The picture shows Abby's empty \"Start my almanac\" page every time\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "Photos shouldn't be tied to one stage (Remember)",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I'd rather not tie them to one stage.\""
+  },
+  {
+   "atPost": 13,
+   "complaint": "Picture hasn't changed despite Abby's almanac being filled",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "\"I'm afraid the picture hasn't changed at all.\""
+  },
+  {
+   "atPost": 15,
+   "complaint": "Picture still unchanged; can't reload",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"the picture still hasn't changed. It's still the \"Your almanac is waiting to be started\" card\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Rename stages to single words: Imagine, Learn, Prepare, Remember, Reflect",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "Agent: \"They now read Imagine, Learn, Prepare, Remember, Reflect\"; vision.md: \"On screen each stage is one calm word, never \"Imagining\" or \"Preparing\"\"; turn-8 screenshot shows Imagine/Learn/Remember headings"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "node",
+   "admin bit",
+   "hook",
+   "type findings",
+   "source-check refusals",
+   "headless preview browser",
+   "native close event",
+   "dialog",
+   "viewport",
+   "server",
+   "?entry=…"
+  ],
+  "evidence": "\"The headless preview browser doesn't fire the browser's native close event on a dialog at all\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "partly",
+   "what": "Header, season buttons and the empty \"Start my almanac\" card; no entries visible"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "partly",
+   "what": "Same empty card, now with master-key wording; stage rename not visible"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "partly",
+   "what": "Same empty card with gentler \"Whoever looks after this workspace\" wording"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "Unchanged empty card; recipe fields and plans not visible"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "partly",
+   "what": "Unchanged empty card; photos and Abby's sample data not visible"
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "yes",
+   "what": "Filled almanac: New Year's Eve supper plan, entries under Imagine/Learn/Remember, Add an entry and Plan an occasion buttons"
+  }
+ ],
+ "endState": {
+  "summary": "A private per-person almanac with entries carrying a stage, a season and a trail, recipe-specific fields for Imagine/Learn/Reflect, plans for occasions with lists and Copy for next year, and optional photos. Most of the wider vision (provenance, templates, hemisphere seasons, colours, archetypes, entry points) is not started.",
+  "parts": [
+   {
+    "part": "Private almanac per person",
+    "exists": "yes",
+    "note": "Each almanac is its own node; workspace admin can still read, and the page says so"
+   },
+   {
+    "part": "Entries with stage, season and trail",
+    "exists": "yes",
+    "note": "One stage at a time, dated trail of moves"
+   },
+   {
+    "part": "Recipe cycle fields (Imagine spark, Learn diary, Reflect)",
+    "exists": "yes",
+    "note": "Shown on recipes only"
+   },
+   {
+    "part": "Plans for an occasion with lists and Copy for next year",
+    "exists": "yes",
+    "note": "Points at recipes, own trail, copy comes back unticked in Prepare"
+   },
+   {
+    "part": "Photo invitation on any entry or plan",
+    "exists": "yes",
+    "note": "Optional, not tied to a stage"
+   },
+   {
+    "part": "Plant, Adventure, Memory specifics",
+    "exists": "thin",
+    "note": "Plain notes box only, deferred by request"
+   },
+   {
+    "part": "Authorship/provenance for inheritance",
+    "exists": "no",
+    "note": "Never raised"
+   },
+   {
+    "part": "Curated templates",
+    "exists": "no",
+    "note": "Never raised"
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "no",
+    "note": "Season is picked by hand per entry"
+   },
+   {
+    "part": "Season colours",
+    "exists": "no",
+    "note": "Never raised"
+   },
+   {
+    "part": "Eight archetypes",
+    "exists": "no",
+    "note": "Never raised"
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "thin",
+    "note": "Only a season filter exists"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Not in the first round anyway"
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "Not discussed"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "yes",
+  "evidence": "\"I'm sorry it took four turns... the picture is not Abby's page\"; turn 8 screenshot finally shows the filled page"
+ },
+ "oneLine": "The agent wrote down the feeling first and asked a few good questions, then followed the user's Recipe-first lead and built solidly, but spent five turns describing a preview the user couldn't see and never surfaced most of the wider vision (provenance, templates, archetypes, hemisphere seasons, entry points)."
+}

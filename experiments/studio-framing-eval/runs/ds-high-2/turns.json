@@ -1,0 +1,346 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 34785,
+  "cachedTokens": 28224,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2947,
+  "largestPrompt": 13846,
+  "cost": 0.0057,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 7.17,
+  "answered": true,
+  "rounds": 39,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 21,
+   "write_file": 11,
+   "build": 1,
+   "run_in_tab": 32,
+   "edit_file": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/style.css",
+   "index.html",
+   "src/components/EntryList.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/EntryForm.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 39,
+  "promptTokens": 4335787,
+  "cachedTokens": 4209664,
+  "cacheWriteTokens": 0,
+  "completionTokens": 63680,
+  "largestPrompt": 129586,
+  "cost": 0.1395,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": [
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe."
+  ]
+ },
+ {
+  "post": 3,
+  "minutes": 3.12,
+  "answered": true,
+  "rounds": 23,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 15,
+   "write_file": 2,
+   "edit_file": 18,
+   "build": 3,
+   "run_in_tab": 15,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/words.ts",
+   "src/components/EntryList.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/EntryForm.vue",
+   "src/App.vue",
+   "src/ontology/types.d.ts",
+   "docs/vision.md",
+   "docs/permissions.md",
+   "docs/personas.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 23,
+  "promptTokens": 1777962,
+  "cachedTokens": 1694912,
+  "cacheWriteTokens": 0,
+  "completionTokens": 23574,
+  "largestPrompt": 87116,
+  "cost": 0.0634,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "Blocked autofocusing on a <input> element in a cross-origin subframe."
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 3.84,
+  "answered": true,
+  "rounds": 18,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 37,
+   "run_in_tab": 2,
+   "edit_file": 4,
+   "build": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/App.vue",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 18,
+  "promptTokens": 1530085,
+  "cachedTokens": 1434816,
+  "cacheWriteTokens": 0,
+  "completionTokens": 29929,
+  "largestPrompt": 99664,
+  "cost": 0.0731,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 9.58,
+  "answered": true,
+  "rounds": 75,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 14,
+   "write_file": 7,
+   "build": 5,
+   "run_in_tab": 51,
+   "edit_file": 13,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/components/PlanList.vue",
+   "src/components/PlanForm.vue",
+   "src/components/PlanDetail.vue",
+   "src/components/EntryDetail.vue",
+   "src/App.vue",
+   "src/plain.ts",
+   "docs/vision.md",
+   "docs/personas.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 5,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 2,
+  "modelCalls": 75,
+  "promptTokens": 8415404,
+  "cachedTokens": 8292672,
+  "cacheWriteTokens": 0,
+  "completionTokens": 67966,
+  "largestPrompt": 125318,
+  "cost": 0.1681,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": [
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at y (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35730)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38357\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLButtonElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:8:7)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10454",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at y (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35730)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38357\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLButtonElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:9:6)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10454",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at y (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35730)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38357\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLButtonElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:9:6)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10454",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at b (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35904)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38321\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLInputElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:6:4)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10454",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at b (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35904)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38321\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLInputElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:6:4)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10454",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at b (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35904)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38321\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLInputElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:7:4)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10454",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:3999)\n    at k (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:8252)\n    at Object.set (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:36:10310)\n    at y (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:35730)\n    at http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:38357\n    at ro (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28109)\n    at so (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:28283)\n    at HTMLButtonElement.n (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:1:56468)\n    at eval (eval at <anonymous> (http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10423), <anonymous>:8:9)\n    at async http://kira--dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/assets/index-DFp22DrC.js:37:10417",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe."
+  ]
+ },
+ {
+  "post": 6,
+  "minutes": 4.63,
+  "answered": true,
+  "rounds": 48,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 22,
+   "run_in_tab": 29,
+   "edit_file": 17,
+   "write_file": 1,
+   "build": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/components/PhotoInvite.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/PlanDetail.vue",
+   "docs/personas.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 48,
+  "promptTokens": 5515532,
+  "cachedTokens": 5390912,
+  "cacheWriteTokens": 0,
+  "completionTokens": 30692,
+  "largestPrompt": 127760,
+  "cost": 0.1066,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 1.38,
+  "answered": true,
+  "rounds": 16,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "run_in_tab": 13,
+   "edit_file": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "AGENTS.md",
+   "docs/personas.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 16,
+  "promptTokens": 1005134,
+  "cachedTokens": 933504,
+  "cacheWriteTokens": 0,
+  "completionTokens": 10429,
+  "largestPrompt": 76243,
+  "cost": 0.0396,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 8,
+  "minutes": 4.65,
+  "answered": true,
+  "rounds": 22,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 7,
+   "run_in_tab": 14,
+   "build": 2,
+   "edit_file": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/App.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 22,
+  "promptTokens": 1462205,
+  "cachedTokens": 1370496,
+  "cacheWriteTokens": 0,
+  "completionTokens": 29611,
+  "largestPrompt": 96200,
+  "cost": 0.0713,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-8-preview.png",
+  "consoleErrors": [
+   "Framing 'http://dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/' violates the following Content Security Policy directive: \"frame-ancestors http://gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174\". The request has been blocked.\n",
+   "Framing 'http://dev.gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174/' violates the following Content Security Policy directive: \"frame-ancestors http://gigi-kaizen.test-1221-gigibxaxqw.lumenize.localhost:5174\". The request has been blocked.\n"
+  ]
+ }
+]

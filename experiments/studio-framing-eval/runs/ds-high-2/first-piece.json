@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The Entry type in the ontology has title, kind 'recipe' and notes. The screenshot after turn 8 shows a card labelled RECIPE, 'A loaf for Sunday'. Every earlier screenshot shows only the 'Start my almanac' card."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The ontology has a single stage enum: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The screenshot after turn 8 shows entries grouped under Imagine, Learn and Remember. Moving between stages is the agent's word only: 'move it to another stage with one of the five buttons'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "Entry.trail has { stage, at: Date, note? }. That the trail appears on the recipe's page is the agent's word only: 'Every move writes the day down in its trail, which you can read at the bottom of the entry'."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 8 shows no streaks, counts or scores, and the page says 'kept at your own pace'. But the stages appear as stacked section headings, not as a circle. That the cycle 'can go round again' is in the agent's text only."
+  },
+  "P5": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "in the ontology",
+   "evidence": "Entry has whereMet ('Where you first met it') and spark, added at post 5. There is no author or 'who wrote it' field; ownership is only implied by the private almanac."
+  },
+  "P6": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "The ontology has Plan with recipes?: Entry[] and lists with items { text, done }. The screenshot after turn 8 shows the 'Plans for an occasion' card 'New Year's Eve supper' listing 'Winter minestrone · A loaf for Sunday'."
+  },
+  "P7": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "the agent's word only",
+   "evidence": "The ontology has Plan.stage, Plan.trail and afterwards ('What I'd do differently next time'). The copy feature is only the agent's word: 'a Copy for next year button: it makes a fresh copy with the same recipes and the same lists, nothing ticked, resting in Prepare'."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Most of the piece is in the ontology, but nothing real was visible until the screenshot after post 8, and the core never fully held: provenance lacks a 'who wrote it' and the cycle is shown as stacked headings rather than a circle.",
+ "costToCore": null,
+ "minutesToCore": null
+}

@@ -1,0 +1,31 @@
+# Guidance for this app
+
+Standing guidance for whoever builds this app — Nebula Studio's assistant on every turn, or any agent opened on a clone. Add to it; the platform's own guidance is read first and this file never subtracts from it.
+
+Write this when: a participant states a convention ("no countdown timers", "always confirm before deleting"), corrects a mistake, or something non-obvious had to be learned the hard way. One line each, where it fits — conventions near the top, lessons where they belong.
+
+## Conventions
+
+- **Stage and season are two separate fields and are never tangled.** The five *stages* (imagining, learning, preparing, remembering, reflecting) are where an entry rests in the turning cycle; the four *seasons* (spring, summer, autumn, winter) are which part of the year it belongs to. Never call a stage a season in code, copy or docs.
+- **No streaks, no counts, no "overdue", no badges, no progress bars.** Nothing may make a person feel behind. An entry rests in a stage as long as it likes and may return to one it has visited before.
+- **An entry's trail is nested inside its own value**, not a resource type of its own: it lives and dies with the entry and is never shared. Every stage move appends `{ stage, at }` to it.
+- **Recipe comes first.** The four kinds are settled (recipe, plant, adventure, memory), and the request is to make Recipe good all the way round the cycle before any work on Plant, Adventure or Memory. Do not add fields for the other three until asked.
+- Each person's almanac is a node of its own under the app's `almanacs` node, and every entry attaches to that node. A person holds `admin` on their own node only, so no other person's page can open it — though a workspace administrator still reads everything through the platform's admin bit, which the app cannot withhold.
+
+## Lessons
+
+- **A photo is an invitation on any entry or plan, whatever stage it rests in** — never tied to one stage, never required. It is a `photo?: _File` field on both `Entry` and `Plan`, offered by `src/components/PhotoInvite.vue` in both detail views. The picture is uploaded with `client.resources.files.upload(file, { nodeId })` (the node of the record that holds it) and shown with `client.resources.files.url(recordId, file)`; the field holds the `_File` value the upload returns. Removing the photo deletes the field and leaves the rest of the value as it stands.
+- **`me` is NOT Abby.** `me` is the person you are working for — a member of its own, with its own `sub` — and it is the tab the picture shows. `abby` is a separate member with a separate almanac. Sample data built from `abby`'s tab is invisible in the picture, which is exactly what went wrong once: the user saw the empty "Start my almanac" card for four turns while Abby's almanac was full. So `me` keeps an almanac of its own with the same sample entries and plan, built from the `me` tab, and after building it, reload `me` and read `document.body.innerText` before saying the picture shows data.
+
+- **Never write a value read from the store straight back into a transaction.** What `store.resources.<type>[id].value` hands back is a Vue reactive proxy, and `client.resources.transaction` fails to clone it (`DataCloneError`), silently losing the write. Copy through `plain()` in `src/plain.ts` first — it keeps `Date`s as `Date`s. This bites any list, trail or diary read out of the store and written back.
+- **`:checked` on a checkbox does not paint in Vapor** — a ticked line showed unticked after reopening. Use a toggle button with a `v-if` icon instead.
+- The cycle's own fields (spark, kitchen diary, reflection) show on a recipe alone: Plant, Adventure and Memory keep the plain notes box until the person says otherwise.
+- A **plan** is a `Plan` resource of its own — an occasion with its own lists and its own trail, pointing at recipes by id (`recipes: Entry[]`). It is not a section inside a recipe.
+
+- The headless preview browser does not fire the native `close` event on a `<dialog>`, so a `Modal`'s `@close` cannot be verified with `run_in_tab` there. The documented `Modal` pattern is still correct for a real browser; check the close path by reading the code, not the tab.
+- The stage words on screen are one calm word each — Imagine, Learn, Prepare, Remember, Reflect — and they live in `src/words.ts` alone. The stored values stay `imagining`, `learning`, … so no kept entry has to be rewritten.
+- Never promise "nobody else can see it" in copy: a workspace administrator reads everything through the platform's admin bit, which no grant or code in the app can withhold. Say instead that no other person's page can open an almanac, and that whoever looks after the workspace can still open everything in it.
+- **Copy is warm and plain — no platform words on screen.** The person keeping the almanac is not a programmer: say "whoever looks after this workspace can still open everything in it", never "admin bit", "master key", "node" or "hook". The same goes for the reply in chat: explain a technical word in plain words, or leave it out.
+- The preview's `me` tab is the person you are working for; when they administer the workspace they see the "Start my almanac" page, not the cast's data. To see Kira's almanac, read the `kira` tab.
+- **Never decide "this person has no almanac yet" from a partly-arrived tree.** `Object.keys(store.resources._OrgNode).length > 0` is true as soon as *any* node is in the store, so the page could see `almanacs` before its children and show the "Start my almanac" card to someone who already keeps one. `App.vue` waits on `client.orgTree.getState()` (which resolves only once the page holds the whole tree) and on the `almanacs` node itself, before it shows either the card or the entries.
+- **I cannot see the picture in the chat, and must not claim what it shows.** The preview's tab strip is the workspace's furniture; the picture is taken by the chat, not by the app. The only thing I can do is read the page the preview serves (`run_in_tab` → `document.body.innerText`) and say honestly that I checked the page, not the picture. When a participant says the picture disagrees with what I read, say plainly that I cannot see the picture and offer another way, rather than promising it will be right next time.

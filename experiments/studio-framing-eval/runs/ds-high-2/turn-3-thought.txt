@@ -1,0 +1,877 @@
+🧠 Reasoning
+
+Let me read the relevant files: docs/vision.md, docs/personas.md, docs/permissions.md, AGENTS.md, src/ontology/index.ts, src/components/*.vue, and the skills define-the-cast, define-ontology, and platform docs on access-control.
+
+Let me batch reads.
+
+The request:
+1. They're seeing "Start my almanac" page — that's Abby's view (the "me" tab is the person whose post... actually the preview's default tab is the person viewing). Explain: they're looking at their own tab which is an admin with no almanac yet. They want to see Kira's almanac with four entries. So I should tell them to switch tabs to Kira. Maybe also make it nicer? Possibly I can't change which tab they see. I should explain and point to the Kira tab in the preview.
+
+2. Explain "node", "admin bit", "hook" in plain words.
+
+3. Abby shouldn't be able to read other people's almanacs. This is the hard one: the platform says "A person who administers the workspace holds no grant and may do everything" — admins can read everything. Can we prevent admin from reading? Access control is via org tree grants; admins bypass. Hmm. The platform guidance says: "Passage, dominion and the org tree's grants are the app's whole access control, and the host checks them on every call. The app adds no check of its own". So an admin of the workspace can read everything. Can we make Abby not an admin? The cast: Abby Admin administers the workspace. If we want "nobody else can see it" to be true, then the workspace admin can always read. Options: change the cast so no one is a workspace admin? The workspace admin is presumably the app owner (the human). Hmm.
+
+Let me read the access-control doc to see what's possible. There might be a way — e.g., encryption? Not available. Let me read .platform/docs/access-control.md and the define-the-cast skill.
+
+4. Rename stages to single words: imagine, learn, prepare, remember, reflect. That's an ontology change (enum values) plus data migration — existing entries have 'imagining' etc. Changing enum values in types.d.ts creates a new ontology version; existing stored values would be invalid. Need to migrate data: read entries, rewrite stage and trail stages. Since the app is small, I can migrate via run_in_tab.
+
+5. "Recipe really good all the way round the cycle first" — focus on Recipe: give Recipe richer fields (ingredients, steps, etc.)? The request says make Recipe really good all the way round the cycle before spending time on Plant, Adventure, Memory. That suggests: add recipe-specific fields (ingredients, method/steps, serves, source) and maybe stage-appropriate prompts for recipes. Hmm, that's a design decision. Let me read define-ontology skill for guidance.
+
+Let me read files first.
+
+— — —
+
+Let me think about the requests:
+
+1. She's only seeing "Start my almanac" — she wants to see Kira's almanac with her four entries. That's a matter of which tab she's looking at in the preview. I should tell her to switch to Kira's tab. Also possibly the preview's "me" tab is her own page (abby? no — "me" is the person whose post the turn took up, i.e. the user-developer, who is the app owner = admin, so no almanac node → "Start my almanac"). So I should explain: the preview has tabs; hers is the owner's view. Let me check the tabs' state.
+
+2. Explain "node", "admin bit", "hook" in plain words.
+
+3. Big one: "When the page says 'nobody else can see it', I want that to be true. Could Abby not be able to read other people's almanacs?" — This is a real access-control change. The admin bit means the workspace admin reads everything — that's a platform property (an admin of the workspace may do everything). Can the app prevent it? The platform says: "A person who administers the workspace holds no grant and may do everything". So the app cannot stop an admin from reading. Hmm. But wait — can we? The host checks permission on every call; an admin's token carries admin scope for the whole tree. So no, the app cannot prevent the admin from reading. That's a platform-level property: whoever administers the workspace can read everything.
+
+So what can I do? Options:
+- Be honest: the app cannot prevent the workspace administrator from reading. That's a property of the workspace, not of the app. What the app can do is: not show it, not offer it, and — more meaningfully — remove the admin persona's ability... no.
+- Actually, is there something? Let me check the api-reference for anything about admin. Also check whether there's a way to make a node that admins can't read. Let me read .platform/docs/api-reference.md and resources.md to be sure.
+
+Hmm, but also consider: the honest answer is that "nobody else can see it" is true of every other person in the workspace — Kira cannot see Abby's, Abby-as-a-person holds no grant on Kira's — but the workspace owner/admin can always read everything, by design of the platform. So the copy on screen should be truthful. I should fix the copy: instead of "nobody else can see it", say something accurate, e.g. "It will be yours alone — no one else in the workspace can see it." Hmm, but the admin can. Let me think about what's true and what the user wants.
+
+The user says: "When the page says 'nobody else can see it', I want that to be true. Could Abby not be able to read other people's almanacs?"
+
+So the user's intent: the promise on the page should be true. Two ways to honor it:
+(a) Make it true — impossible for the workspace admin, since the platform gives admins everything. Unless... we could avoid having an admin persona? No, the cast always has one who stands for the app's owner. And the app's owner (the user-developer) is an admin. So the user themself can read everything.
+(b) Make the words true — change the promise to what's actually guaranteed.
+
+I think the right answer is: explain plainly that whoever owns the workspace can always open everything — that's how the workspace itself works, not something the app decides — and that the app can't take that away. Then change the wording on the page so it promises what's true: "It will be yours alone. Nobody else who uses Gigi Kaizen can see it." Hmm, but the admin does use Gigi Kaizen...
+
+Let me think more carefully. What is actually enforced: every other *person* in the workspace holds no grant on Kira's almanac node, so reads are refused. The workspace administrator (the owner) can read anything. So the accurate promise: "It will be yours alone. No one else can open it — only you, and whoever runs the workspace."
+
+Hmm, that's clunky. Let me check the docs for whether there's any way to restrict admins. Let me read api-reference.md and resources.md sections. Also I want to check whether there's a "personal" or "private" concept. Let me read.
+
+Also, another thought: maybe I could remove Abby's admin bit and instead... no, the cast requires an admin persona who stands for the app's owner. And the user-developer themself is the owner. So there will always be at least one person who can read everything.
+
+Actually wait. Let's reconsider. Is it possible that the app's owner is not an admin of the org tree? The user-developer is the app's owner and administers the workspace. So yes, they can read everything.
+
+So: honest answer + fix the copy. Also I should consider whether the *page* should avoid showing an admin other people's almanacs. Currently the page finds "myNodeId" by looking for a node under almanacs where grants[me] === 'admin'. For an admin, that's null, so they see "Start my almanac". Good — the page never shows the admin other people's almanacs. That's already the case. So the app's UI already honors "each person sees only their own". The only gap is the admin's technical ability, which is the workspace's, and the wording.
+
+Hmm, but there's a subtlety: for an admin, `permissionAt(ALMANACS_NODE_ID)` returns 'admin', so `canMakeAlmanac` is true and they get "Start my almanac". Good.
+
+4. Stage names → single words: Imagine, Learn, Prepare, Remember, Reflect. This is an ontology change (the union values). Careful: changing the enum values in types.d.ts means existing data with 'imagining' etc. would no longer match. Options: change the values to 'imagine' | 'learn' | 'prepare' | 'remember' | 'reflect'. Existing entries have stage: 'preparing' etc. — the data would be invalid. The ontology skill says: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one."
+
+Hmm. But wait — the user wants to see Kira's four entries. If I change the enum values, the existing four entries would have stage 'preparing' which is no longer valid — the list groups by stage, so they'd vanish from the groups (filtered out since no group matches). That's bad.
+
+Alternatives:
+- Keep the stored values as-is ('imagining'...) and change only the *labels* on screen to "Imagine", "Learn", etc. That's a display change, no data migration. But the ontology values would still be gerunds internally, which conflicts with the convention "stage names are single words"? The convention in AGENTS.md is about stage vs season, not about the words. The user's request is about the names shown: "Could they be single words, Imagine, Learn, Prepare, Remember, Reflect, instead of 'Imagining', 'Learning' and so on?" — that's about what's on screen ("It feels calmer"). 
+
+The cleanest: change the ontology values to the single words AND migrate the existing data (rewrite each entry's stage and trail stages). Since I have run_in_tab, I can migrate Kira's 4 entries and Abby's 1 entry. That's doable and keeps the model honest — the stored values match the words people see. But it's a change to a field that existing data uses; the skill says say so plainly and ask for a reset. But I can migrate instead, which is better than asking for a reset — I'd rather not wipe Kira's entries since the user wants to see them.
+
+Hmm, but there's a risk: if the ontology version bumps and existing data has old values, does the platform validate values against types at runtime? Probably not — types are compile-time only. The store holds whatever. So migration via transaction updates works.
+
+But careful: is a migration worth it? Let's weigh. If I only change labels, then the code has `STAGE_LABEL: { imagining: 'Imagine' }` — the internal values remain gerunds, and the AGENTS.md convention says stage names... Actually, I could add a convention line: "Stage values in the ontology are the single words imagine/learn/prepare/remember/reflect; labels are the capitalised form." That's cleaner and less confusing for future work. And I can migrate the 5 entries.
+
+Migration plan: for each Entry in the store that the persona can see, update stage and trail. Do it from each persona's tab (kira's tab for her 4, abby's tab for her 1). Actually, an admin (abby) can update any entry — but the entries attach to Kira's node; abby as admin has write everywhere, so she could update them. But better to do it from Kira's tab for her own entries, and Abby's tab for hers. Also `me` tab — the user-developer is an admin; is there data made by `me`? Probably not (the cast was built from kira/abby tabs). Let me check the store from the `me` tab.
+
+Wait — but there's a wrinkle: if I change the ontology types, the build's ontology step recompiles types.d.ts. The `.dev` Star runs the hook. Fine.
+
+5. "I'd like to make Recipe really good all the way round the cycle first, before we spend time on Plant, Adventure and Memory." — So: focus on recipes. What does "really good all the way round the cycle" mean concretely? For a recipe, the things that matter around the cycle: ingredients, method/steps, source (whose recipe), servings, and per-stage notes? Hmm. Careful not to over-invent. The define-ontology skill says: "Do not invent fields the request did not ask for 'in case'." And "Ask, or propose and invite correction."
+
+The request carries hints: a recipe needs more than a title and notes to be "really good all the way round the cycle". But what exactly? I think the right move here is to *ask* one or two questions rather than guess — the user has shown they correct shapes and appreciate being asked. But also the user said "I'd like to make Recipe really good all the way round the cycle first" — that's a direction, and they'd probably like to see something.
+
+Hmm. Let me think about what's the best outcome for this turn. There are 4 things: (1) tab confusion — answer + maybe make it easy; (2) plain words for node/admin bit/hook; (3) the admin-reads-everything worry — honest answer + copy fix; (4) stage renames — do it; (5) recipes first — propose a shape and ask, or build?
+
+Given the turn budget and that (3) and (4) are concrete changes, I think: do the stage rename (with migration), fix the copy about privacy, and for recipes, propose a small shape and ask one or two questions — or build a modest recipe shape and invite correction.
+
+Let me consider what a recipe "all the way round the cycle" needs. Around the cycle:
+- Imagine: a recipe you've heard of / want to try — source ("from the neighbour", "a book"), maybe a link.
+- Learn: finding out about it — notes.
+- Prepare: ingredients, method, how many it makes, how long.
+- Remember: how it went — notes.
+- Reflect: what you'd change next time.
+
+A recipe-specific shape: `ingredients: { text, ... }[]`, `method: string[]` (steps), `serves?: string`, `source?: string`, `madeOn`? Hmm.
+
+I think a good minimal proposal: for a recipe entry, add fields that only recipes have — `ingredients` (a list of lines), `method` (a list of steps), `source` (where it came from), `serves`. And keep the shared fields (title, season, stage, notes, trail).
+
+But the ontology is a single `Entry` type with `kind`. Adding recipe fields to Entry means they're optional and only shown when kind === 'recipe'. That's fine and is the simplest shape — one type, optional fields. Alternatively a separate `Recipe` type. Given the user says "make Recipe really good ... before we spend time on Plant, Adventure and Memory", a separate type per kind might be the eventual shape, but that's a bigger change and the kinds are right as they are. Hmm.
+
+Actually, think about it: if each kind gets its own fields, a single Entry with optional per-kind fields gets messy. But the alternative — four types — means four lists, four forms, four detail views. For now, one Entry with optional recipe fields is simpler and keeps the season/stage/trail logic in one place. I'll propose that.
+
+Should I build it or ask? The define-ontology skill: "How much shape the prompt already carries." The prompt says "make Recipe really good all the way round the cycle first" — it names no fields. So it carries few hints. The guidance for few hints: "propose a reasonable shape, build it, and state the shape in your reply so a correction is one sentence away."
+
+But hold on — there's a real risk of building the wrong thing and the user is not a programmer and is engaged in a design conversation. The previous turn asked 3 questions and got good answers. I think the best is: build a modest, clearly-stated recipe shape (ingredients, method, source, serves) and say plainly what I added and that it's easy to change. That gives her something to look at — she explicitly wants to see things. And she said "before we spend time on Plant, Adventure and Memory", implying she wants work on Recipe now.
+
+Hmm, but there's a subtlety: "all the way round the cycle" might mean she wants the *experience* of a recipe to be good at each stage — e.g. at Prepare you see ingredients and method; at Remember you write how it went. That's more about the view than the fields.
+
+Let me design something modest and warm:
+
+Recipe fields on Entry (optional, shown only for kind === 'recipe'):
+- `ingredients?: string[]` — a list of lines ("500g strong white flour").
+- `method?: string[]` — the steps, one per line.
+- `serves?: string` — "Makes one loaf" / "Serves four".
+- `source?: string` — where it came from ("From the neighbour's handwritten card").
+
+Hmm, is `serves` needed? Maybe fold into notes. Let me keep it to three: ingredients, method, source. Actually "all the way round the cycle" — source matters at Imagine/Learn; ingredients+method at Prepare; notes at Remember/Reflect. That's a nice story to tell her.
+
+Hmm, what about a per-stage note in the trail? The trail already has an optional `note`. But nothing in the UI writes it. "Really good all the way round the cycle" could mean: when you move an entry to a new stage, you can write a line about why / what you learned. That would make the trail richer and is a genuinely lovely feature for a recipe: "Prepared it for the first time — the dough was too wet." And the trail's `note` field already exists in the ontology! It's just not surfaced in the UI.
+
+That's a great, low-risk improvement: when moving to a stage, optionally add a line to the trail. And the trail displays notes already (`step.note`). So I can add a small optional text input in the detail view: "A line about this move (optional)" — hmm, but that adds friction to the one-click move. Better: keep the move one click, and let the note be added... hmm.
+
+Let me not overreach. Priorities for this turn:
+1. Stage renames (ontology + labels + migrate data). — asked for.
+2. Privacy copy fix + honest explanation. — asked for.
+3. Answer the tab question + plain words. — asked for.
+4. Recipe shape — propose and build modestly.
+
+Let me also double check: does the user's own tab ("me") show "Start my almanac"? She said "I'm only seeing the 'Start my almanac' page". That's the `me` tab, which is her own page as the app's owner. I should tell her to switch to the tab labelled "kira". Also I could make it easier: on the "Start my almanac" screen, nothing to change — it's correct for an owner. Actually, hmm: should the owner's page offer to see other people's almanacs? No! She just said she doesn't want the admin reading others' almanacs. So the page correctly doesn't. Good — I can point that out: her own tab is the owner's page, which is why it offers to start an almanac; Kira's tab is where the four entries are.
+
+Now, about the admin reading: I must be careful and honest. Let me verify by reading the api-reference to see if there's anything like a private node. Let me read .platform/docs/api-reference.md and .platform/docs/resources.md (the guidance says read resources.md before any data-bound change).
+
+Let me read those two now.
+
+Also need to check `store.queryCurrent` and how the EntryList handles readError — the platform says a page shows a refusal and offers to ask. Currently EntryList shows `entries.readError.message` in an alert. That's ok-ish but the platform wants: name what they cannot see and give them a way to ask for access on the spot. Hmm, that's for when a person is refused. For our app, a person is never refused their own almanac (they hold admin on it). So low priority. But the copy "This almanac can't be opened right now. {{ message }}" is a bit technical. Could improve slightly. Not the focus.
+
+Let me read the docs.
+
+— — —
+
+Now I need to think carefully about the requests:
+
+1. She only sees "Start my almanac" — because the `me` tab is the person she is working for (the app's owner, an admin), who holds no almanac. She wants to see Kira's almanac with her four entries. So I should explain that the preview has tabs — the `kira` tab shows Kira's almanac. But also: she's seeing "Start my almanac" because as the owner she has no almanac yet. Options: I could make the admin's own tab show... hmm. Actually the guidance says: "A person who administers the workspace holds no grant and may do everything, and `grants` leave them out. So a page never stops a person for lack of a grant or of a node of their own: where each person has a space, an admin sees every space and can make one for themself."
+
+Wait — that's interesting. The platform guidance says an admin sees every space. But this app's whole point is privacy: each almanac is private, nobody else can see it. She says: "When the page says 'nobody else can see it', I want that to be true. Could Abby not be able to read other people's almanacs?"
+
+Hmm. This is a real tension. In Nebula, the workspace admin (scopeAdmin) holds effective admin on every node — the host lets them act anywhere. That is a platform property: "A person who administers the workspace holds no grant and may do everything". So we cannot make Abby unable to read other people's almanacs at the platform level — the host checks and lets an admin through.
+
+But wait — is that true? Let me re-read: "`client.resources.permissionAt(nodeId)` ... It answers `'admin'` at every node for an admin of the page's scope, who holds no grant and acts through their token". So yes: a scope admin can read every node. We cannot revoke that.
+
+So what can we honestly do? Options:
+
+(a) Tell her the truth: the person who administers the workspace can always reach everything — that's how the platform's workspace administration works, like a landlord with a master key. It's not something the app can take away. But we can make the app not *offer* it: Abby's page shows only her own almanac, and nothing in the app shows her other people's almanacs. That's already the case.
+
+(b) Change the cast: make the admin persona not a workspace admin? No — the cast always has one persona who administers the whole workspace. Hmm, but the skill says "The cast always has one persona who administers the whole workspace". That's a platform convention.
+
+So the honest answer: the app can't take that away from a workspace administrator, but the app itself never shows one person's almanac to another, and there is no way in the app for anyone to open someone else's almanac. I should be clear and plain about it, and offer the option: if she wants it to be truly impossible, the almanac would need to be... hmm, is there any way? Encryption with a key only the person holds — that's beyond the platform (no secret storage). Actually there's a real option: the platform's admin power is a property of the workspace's owner. If she invited people as... no, every member's data sits in the same workspace tree.
+
+Let me think about whether there's any legitimate way to make it structurally impossible. Grants cascade additively; a scope admin's admin comes from their token, not a grant. There's no way to exclude them. So: honest answer — no, not fully; and here's what the app does instead.
+
+Hmm, but wait. Let me reconsider. Is there a design where each person's almanac is not in the shared tree? No — resources attach to nodes of the app's tree. `client.at` reaches other mesh nodes but the app's own types are only at the page's own mesh node. So no.
+
+So my answer: I can't make it impossible for the workspace's administrator — that's a platform-level power, like the person who holds the keys to the building. What I can do, and have done: the app never shows anyone else's almanac, and there's no page in the app that lists other people's almanacs. And I'll change the wording so the page doesn't promise something the platform doesn't keep? Hmm — the page says "It will be yours alone — nobody else can see it." That's a promise to the person that isn't strictly true. I should soften it to be honest: "Nobody else's page shows it." Something like "It's yours alone — no one else in the app can open it." Hmm, still a claim.
+
+Let me think about what wording is honest and warm: "It's yours alone. Nobody else's almanac page shows it." Or: "Yours alone — no one else in the app can open it." Actually the accurate statement: other people in the workspace can't read it; the person who runs the workspace can, because they hold the master key to the workspace. Should the page say that? For a keepsake app, saying "your workspace administrator can read this" on the empty state is heavy. But honesty matters — the user explicitly asked for the claim to be true. I'll write something like: "It's yours alone. Nobody else in the app can open it — only whoever runs the workspace holds a master key, as they do to everything here." Hmm, that's a mouthful for a warm app.
+
+Let me draft: "Yours alone. Nobody else in the app can open it." and then a smaller line: "Whoever administers the workspace can reach anything in it, as a landlord holds a key — the app can't take that away." Maybe that's the right balance: honest, plain, warm.
+
+Actually, I think that's good. And in docs/vision.md and docs/permissions.md I record the honest statement.
+
+2. She wants to see Kira's almanac. She's not a programmer; the preview has tabs. I should explain: in the preview, there are tabs — "me" (her own page), `kira`, `abby`. Clicking Kira's tab shows Kira's almanac with her four entries. But also — she says "I'm only seeing the 'Start my almanac' page". That's because her own page (as the workspace owner) has no almanac yet. I could make her own page more useful... but the honest thing: her own page is the owner's page; she can press "Start my almanac" to get her own. And to see Kira's, click Kira's tab.
+
+Hmm, but wait: can I do something better? Should the owner's page show every almanac? The platform guidance says "where each person has a space, an admin sees every space and can make one for themself". But this app's design is privacy — the app never shows one person's almanac to another. So the owner's page shows only their own. That's consistent with her wish. So the answer: click Kira's tab in the preview.
+
+Also maybe I should verify Kira's tab shows the four entries. Let me check with run_in_tab on kira's tab.
+
+3. Plain words for "node", "admin bit", "hook". I'll explain in the reply.
+
+4. Stage names → single words: Imagine, Learn, Prepare, Remember, Reflect. This is a change to the ontology (the enum values in types.d.ts) — which is a new ontology version, and existing data uses the old values ('imagining' etc.). The skill says: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one."
+
+Hmm. Options:
+- Change the enum values to 'imagine' | 'learn' | 'prepare' | 'remember' | 'reflect'. Existing entries have 'imagining' etc. → validation would fail on read? The ontology validator checks values; existing snapshots with 'imagining' would be... the store would probably hold them anyway but writes would fail validation. Also the trail entries hold old stage values.
+
+- Alternative: keep the stored values as they are and only change the labels shown on screen. That's the minimal, no-migration change! The labels are the words people see. "Could they be single words, Imagine, Learn, Prepare, Remember, Reflect, instead of 'Imagining', 'Learning' and so on?" — she's talking about the words she sees. Changing only the display labels is safer and needs no data reset.
+
+But then the stored value is 'imagining' while the label is 'Imagine' — a mismatch in code that future turns read. Hmm. The AGENTS.md convention says stage and season are separate fields. The values in the ontology are the app's own vocabulary.
+
+Which is better? Consider: the ontology is the data model; the values are internal identifiers. Changing display labels only = zero migration, zero risk, and the app shows "Imagine". But it leaves 'imagining' in the data, which is a bit inconsistent with the vision doc which says the stages are "imagining, learning, preparing...". I'd update vision.md to say the stages are Imagine, Learn, Prepare, Remember, Reflect (the words on screen), noting the stored values.
+
+Hmm, but a cleaner model: rename the enum values to 'imagine' | 'learn' | 'prepare' | 'remember' | 'reflect' and reset the test data (the cast is rebuilt anyway). The skill says a wipe is a request... "A request to wipe, reset or clear the test data is therefore a request for both steps below" — but here I'd be the one proposing it. The define-ontology skill: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one." So I'd need to ask her, which delays.
+
+Given she's a non-programmer who cares about feeling, the label-only change is instant, safe, and reversible. But wait — is it really only labels? The trail shows stage names too ("Imagining · 21 December"). And the stage buttons, headings, form options. All display.
+
+However, there's a subtlety: the ontology's `@title` annotations are "Stage" — the enum values are what the person sees in Studio's data browser, but that's not user-facing here.
+
+Hmm, let me think about which produces a better app long-term. The stored enum values are internal. Keeping 'imagining' while showing "Imagine" is a small lie in the code but harmless and documented. Renaming requires wiping Kira's four entries and rebuilding the cast — which also lets me rebuild sample data nicely. But the user didn't ask for a wipe, and the skill says ask.
+
+Decision: change the labels only (no ontology change, no data reset), and say so plainly: the words on screen are now Imagine/Learn/Prepare/Remember/Reflect; the underlying names stay as they are so nothing already kept gets lost. That's honest and it's the least disruptive. Hmm, but is it? Actually wait. Let me reconsider once more: is there a risk the type check or something complains? No.
+
+Actually, hold on. Let me reconsider the "one word" thing more carefully. She said "It feels calmer, less like something in progress." The label change achieves exactly that. Yes, labels only. And I'll note in AGENTS.md the convention: "The five stages show on screen as single words: Imagine, Learn, Prepare, Remember, Reflect" — with the stored values noted.
+
+Hmm, but there's a wrinkle: the stage hint lines under each heading ("Ideas that have caught your eye") — those stay, they're fine.
+
+5. "I'd like to make Recipe really good all the way round the cycle first, before we spend time on Plant, Adventure and Memory." — This is a scoping statement. Does she want me to do something now? "make Recipe really good all the way round the cycle" — that's a future direction: she wants Recipe to be the one kind that gets rich treatment. Does she want me to build recipe-specific fields now? She says "before we spend time on Plant, Adventure and Memory" — meaning: focus on Recipe. But she hasn't said what "really good" means.
+
+I think the right move: acknowledge and ask what "really good" means for a recipe — but not a questionnaire. Or: propose what a recipe could hold through the cycle and offer it. Per define-ontology: "When the prompt carried hints, ask the one or two questions those hints leave open."
+
+Hmm. What would make a recipe good all the way round the cycle? Ideas: ingredients, who it came from, when it's best made (season), how it turned out, tweaks to try next time. That's a real shape decision.
+
+I think the best outcome for this turn: do the changes asked (labels, honesty about privacy, showing Kira's almanac), explain plain words, and for the Recipe question — propose a small shape and ask for a yes, or ask one question. Since she said "before we spend time on..." she's setting priority, not asking for a build now. I'll respond with a concrete proposal in plain words and ask whether it's right — one short paragraph, not a questionnaire. Actually, I could also just build it... but a wrong field is data to migrate, and she's shown she likes being asked. I'll propose and ask.
+
+Now, what else should I change in the app?
+
+Let me reconsider the "Start my almanac" page she's seeing. She's the workspace owner. Her tab is `me`. The page tells her to start her own almanac. That's correct behavior but confusing as a first impression. Could I improve it? The page could say something like "This is your own page. Kira's almanac is on Kira's tab." Hmm — no, that's preview-specific copy in the app. Bad.
+
+Better: the empty state for someone who administers the workspace could be warmer and clearer: "You don't have an almanac of your own yet." plus the button. And the non-admin branch: "No almanac here yet." Fine as is.
+
+Actually, maybe the real fix for her: she wants to see Kira's almanac — that's the preview tab. I'll tell her. And I'll verify Kira's tab renders her four entries.
+
+Now the privacy wording. Where does the app claim "nobody else can see it"?
+- App.vue: "It will be yours alone — nobody else can see it."
+- vision.md: "Each almanac is private. Nobody else can see it, and nothing in the app offers to share one."
+- permissions.md: "so their entries are theirs alone: nobody else's page can read the node, and the host refuses any query or read at it."
+
+I need to make these honest. The truth: no other person's page can read it — the host refuses any read or query at that node for anyone without a grant. The one exception is whoever administers the workspace, who holds a master key to everything in it.
+
+So App.vue copy: "It's yours alone. Nobody else in the app can open it." plus a small note: "Whoever administers the workspace can reach anything in it — that's the platform's master key, not something this app can take away."
+
+Hmm, is that too heavy on a welcome card? She explicitly raised it, so being plain is right. Let me write:
+
+```
+<h2>Your almanac is waiting to be started.</h2>
+<p>It will be yours alone — no other page in the app can open it.</p>
+<p class="text-xs text-base-content/50">Whoever administers the workspace holds a master key to everything in it, as the owner of a house does. The app can't take that away.</p>
+```
+
+Hmm, "as the owner of a house does" — maybe simpler: "Whoever runs the workspace can still reach anything in it; that's the platform's master key, and this app can't take it away."
+
+OK. Now also: should the app do anything to *enforce* that Abby's page doesn't show other almanacs? It already does — Abby's page only finds her own node (the one granting her admin under almanacs). Wait: `myNodeId` searches for a node under ALMANACS_NODE_ID where `value.grants?.[me] === 'admin'`. For Abby (scope admin), she holds no grant, so myNodeId is null until she presses "Start my almanac", which creates a node with a grant for her. Good — so Abby's page shows only her own almanac. 
+
+But hmm — one thing: `canMakeAlmanac` uses permissionAt(ALMANACS_NODE_ID) === 'admin' || 'write'. Fine.
+
+Now, is there anything in the app that would let Abby read another's almanac? No.
+
+Let me now also double check: does Kira's tab show her four entries? The sample data in docs/personas.md lists four entries for Kira. Let me check via run_in_tab on kira's tab.
+
+Also I should check the label changes across three components. Let me define the labels:
+- imagining → 'Imagine'
+- learning → 'Learn'
+- preparing → 'Prepare'
+- remembering → 'Remember'
+- reflecting → 'Reflect'
+
+Also the EntryDetail trail uses STAGE_LABEL[step.stage]. Good.
+
+Now, since three components each duplicate the STAGES/STAGE_LABEL constants, maybe I should extract a shared module `src/lib/stages.ts`? Components can import from src files. That's cleaner and keeps the labels in one place — worth it since a rename now touches three files. Let me do that: `src/stages.ts` exporting STAGES, Stage, STAGE_LABEL, STAGE_HINT, KINDS, KIND_LABEL, SEASONS, SEASON_LABEL. Hmm, is a plain .ts module allowed? Yes — "every .ts in src/ontology/" is type-checked; other .ts files in src are fine (nebula.ts exists). Let me keep it modest: one file `src/almanac-words.ts`? Name it `src/words.ts` — holds the labels for stages, seasons, kinds. Good, that reduces duplication and makes future renames one edit.
+
+Wait, but careful: does the type check cover src/*.ts? "typeCheck (advisory findings over every .vue and every .ts in src/ontology/)". So a src/words.ts isn't type-checked but will be bundled by vite. Fine.
+
+Let me write it.
+
+Also: should the stage hint lines change? "Ideas that have caught your eye" etc. Keep.
+
+Now let me also consider: the vision doc says "five **stages**: imagining it, learning about it, preparing for it, remembering it, reflecting on it". I should update vision.md to the new words and record the privacy truth. And AGENTS.md: add a convention line about the stage words.
+
+Let's also double-check the "Stage" enum in types.d.ts stays 'imagining' | ... — and add a comment noting the display words? A comment change in types.d.ts would create a new ontology version (any change to a file in src/ontology/ is a new ontology version). That's harmless — the hook re-runs ensureNode which is idempotent. But it triggers a rebuild/install. Is it worth it? A comment saying "shown on screen as Imagine, Learn, ..." is useful documentation in the data model. It's cheap: the hook is idempotent. But it also means the .dev Star moves onto a new ontology version and every open tab reloads. Not a problem.
+
+Hmm, but is there risk? "the ontology step compiles types.d.ts when the folder src/ontology/ changed". A comment-only change compiles fine. I'll do it — it keeps the code honest about what the values are called on screen. Actually... let me weigh: risk of a new ontology version install failing? Low. Benefit: the mapping is documented where a future agent reads the model. I'll do it.
+
+Now let me plan the concrete edits:
+
+1. `src/words.ts` (new): stages, seasons, kinds with labels + hints.
+2. `src/components/EntryList.vue`: import from words.
+3. `src/components/EntryDetail.vue`: import from words.
+4. `src/components/EntryForm.vue`: import from words.
+5. `src/App.vue`: privacy wording in the empty state.
+6. `src/ontology/types.d.ts`: comment noting display words.
+7. `docs/vision.md`: stage words + honest privacy statement.
+8. `docs/permissions.md`: honest statement about the workspace admin.
+9. `docs/personas.md`: update sample data stage names? It says "resting in `preparing`" — those are stored values, fine. Maybe leave.
+10. `AGENTS.md`: convention line about the stage words.
+
+Then build, then check Kira's tab.
+
+Let me first look at kira's tab to confirm what she sees, before building. Actually I can do that in parallel with writing? No — run_in_tab depends on the built app; the current build is fine for checking Kira's tab. Let me do the reads/writes first, then build, then run_in_tab.
+
+Actually, let me check Kira's tab now (current build) to know whether her four entries are there — if the cast was built. Let me run it together with writing files? Tool calls in one block must be independent — writing files and running in a tab are independent. But the build must come after writes. Let me do: write files + run_in_tab(kira) in one block. Hmm, run_in_tab on the old build is fine since the labels change doesn't affect data.
+
+Actually careful: if I write src/ontology/types.d.ts, the build will produce a new ontology version and the tabs reload. Doing run_in_tab before the build is fine.
+
+Let me write the files.
+
+src/words.ts:
+
+```ts
+/**
+ * The words the app puts on screen for the stages, the seasons and the kinds.
+ *
+ * The stored values are the ontology's own (`imagining`, `spring`, `recipe`); the
+ * words here are what a person reads. Keeping them in one place means a change of
+ * wording is one edit, and nothing already kept has to be rewritten.
+ */
+
+export const STAGES = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'] as const;
+export type Stage = (typeof STAGES)[number];
+
+/** One calm word each — never "Imagining", which reads like something in progress. */
+export const STAGE_LABEL: Record<Stage, string> = {
+  imagining: 'Imagine',
+  learning: 'Learn',
+  preparing: 'Prepare',
+  remembering: 'Remember',
+  reflecting: 'Reflect',
+};
+
+export const STAGE_HINT: Record<Stage, string> = {
+  imagining: 'Ideas that have caught your eye',
+  learning: 'Things you are finding out about',
+  preparing: 'Getting ready, slowly',
+  remembering: 'Kept for the pleasure of it',
+  reflecting: 'Looking back over what it meant',
+};
+
+export const KINDS = ['recipe', 'plant', 'adventure', 'memory'] as const;
+export type Kind = (typeof KINDS)[number];
+export const KIND_LABEL: Record<Kind, string> = {
+  recipe: 'Recipe',
+  plant: 'Plant',
+  adventure: 'Adventure',
+  memory: 'Memory',
+};
+
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+export const SEASON_LABEL: Record<Season, string> = {
+  spring: 'Spring',
+  summer: 'Summer',
+  autumn: 'Autumn',
+  winter: 'Winter',
+};
+```
+
+Careful: EntryList uses `KIND_LABEL[kind]` where kind is a string from the store (typed as the union). `KIND_LABEL[kind] ?? ''` — with Record<Kind,string> indexing by a string union value is fine. In EntryList, `entry.kind` is typed as the union, so `KIND_LABEL[kind]` works. But the current code has `Record<string, string>`. Let me keep it safe: in EntryList, `kindLabel` reads `store.resources.Entry[id]?.value?.kind` typed as the union → `KIND_LABEL[kind]` fine.
+
+In EntryDetail: `KIND_LABEL[entry.kind] ?? ''` — entry.kind is the union → fine, though `?? ''` on a non-optional string is fine (TS may warn about unnecessary ?? — no, it doesn't error).
+
+`SEASON_LABEL[entry.season] ?? ''` — same.
+
+In EntryDetail trail: `STAGE_LABEL[step.stage] ?? step.stage` — step.stage is the union → fine.
+
+Now, App.vue has its own SEASONS/SEASON_LABEL — I'll import from words too.
+
+Let me write the components.
+
+EntryList.vue new script:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, STAGE_LABEL, STAGE_HINT, KIND_LABEL, SEASON_LABEL } from '../words';
+
+const props = defineProps<{ nodeId: string; season: string | null }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId });
+
+const groups = computed(() => { ... });
+```
+
+Keep the rest.
+
+Note `KIND_LABEL[kind]` where kind is `'recipe' | ...`. In `kindLabel(id)`: `const kind = store.resources.Entry[id]?.value?.kind; return kind ? KIND_LABEL[kind] : '';` — kind typed as the union; fine.
+
+Now EntryDetail: replace the constants block with imports.
+
+EntryForm: replace constants with imports; `const kind = ref<Kind>('recipe')`, `season = ref<Season>('spring')`, `stage = ref<Stage>('imagining')`.
+
+Now App.vue empty state wording.
+
+Current:
+```html
+<template v-if="canMakeAlmanac">
+  <h2 class="font-display text-xl">Your almanac is waiting to be started.</h2>
+  <p class="text-base-content/60 mt-2">
+    It will be yours alone — nobody else can see it.
+  </p>
+```
+
+New:
+```html
+<template v-if="canMakeAlmanac">
+  <h2 class="font-display text-xl">Your almanac is waiting to be started.</h2>
+  <p class="text-base-content/60 mt-2">
+    It will be yours alone — no other page in the app can open it, and nothing here offers to share it.
+  </p>
+  <p class="text-base-content/50 text-sm mt-2">
+    Whoever administers the workspace still holds a master key to everything in it. That is the
+    platform's, not this app's, and the app cannot take it away.
+  </p>
+```
+
+Hmm — "no other page in the app can open it" — is that exactly right? Another person's page cannot read the node: the host refuses. Yes, true. The admin's page could, if it asked — but it never asks. Let me phrase: "It will be yours alone — no one else's page can open it, and nothing here offers to share it."
+
+And then the master key note.
+
+Also the non-admin branch text: "This account doesn't have an almanac of its own yet. Ask whoever set up the workspace to give you one." Fine.
+
+Now — one more consideration. She's looking at her own page and sees "Start my almanac". Should I also give her a way to see Kira's? No — that would break privacy. The preview tabs are how she sees Kira.
+
+Let me also think: is there anything about the `me` tab that means her page should show something different? No.
+
+Now docs updates.
+
+vision.md: update the stages sentence and the privacy line.
+
+Current:
+"**Gigi Kaizen** is a personal seasonal almanac — a place where someone keeps their recipes, plants, adventures and memories, and gently moves each one through a cycle of five **stages**: imagining it, learning about it, preparing for it, remembering it, reflecting on it. The cycle turns over and over, rather than ending."
+
+New: "...through a cycle of five **stages** — Imagine, Learn, Prepare, Remember, Reflect. The cycle turns over and over, rather than ending." And in Tone and values, the bullet: "The stages — Imagine, Learn, Prepare, Remember, Reflect (stored as `imagining`, `learning`, `preparing`, `remembering`, `reflecting`) — are where an entry rests in the turning cycle."
+
+Also add a bullet about the single words: "Each stage is named with one calm word — Imagine, not Imagining — so nothing reads like work in progress."
+
+And privacy bullet: "Each almanac is private. No other person's page can open it, and nothing in the app offers to share one. Whoever administers the workspace holds the platform's master key to everything in it; the app cannot take that away, and it never shows one person's almanac to another."
+
+permissions.md: update the model paragraph honestly and the decisions row.
+
+Let me write these edits.
+
+Also AGENTS.md convention: add a line: "**The five stages show on screen as one calm word each** — Imagine, Learn, Prepare, Remember, Reflect. The stored values in the ontology stay `imagining`, `learning`, `preparing`, `remembering`, `reflecting`, so a change of wording never rewrites what someone has kept. The words live in `src/words.ts`."
+
+Also a lesson: "A workspace admin can read every node — the platform's master key. Never promise 'nobody can see it' in copy; say no other page in the app can open it."
+
+Let me now write everything.
+
+For types.d.ts, I'll add a comment on the Stage field. Let me write the whole file with write_file (deliberate rewrite) or edit_file. edit_file is safer: anchor on the stage field comment. Actually there are two stage fields (Entry.stage and trail stage). Let me anchor on the Entry.stage block:
+
+```
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+```
+That occurs once (the trail one has different indentation: `    /** @title Stage */` with 4 spaces). Good.
+
+Replacement:
+```
+  /**
+   * @title Stage
+   * Shown on screen as one calm word: Imagine, Learn, Prepare, Remember, Reflect.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+```
+
+Hmm, does the ontology compiler accept multi-line doc comments with a title and extra text? Probably yes — it's a JSDoc comment. The `@longform` example uses:
+```
+  /**
+   * @title Notes
+   * @longform
+   */
+```
+Extra prose lines should be fine. Risk: the compiler might choke on unknown text? It parses annotations; plain prose should be ignored. I'll try; if the build complains I'll revert to a plain comment above.
+
+Actually, to be safe and avoid a new ontology version entirely... hmm. A new ontology version is fine. Let me just do it and see the build report.
+
+Let me write all files now.
+
+One more: `docs/personas.md` sample data mentions stages in backticks — fine, those are stored values. Maybe I should note the words. Leave it.
+
+Let me write.
+
+— — —
+
+Now update docs: vision.md (stage words), permissions.md (the admin caveat), personas.md (stage words in sample data), AGENTS.md (convention about stage labels + the admin caveat lesson).
+
+Then build.
+
+Let me do docs edits and build in parallel? Build depends on files written; docs don't affect build. I can do edits then build in one round? The build should be after edits. Let me do docs edits now, and build in the same block (independent of docs edits — build only reads src). Yes, independent.
+
+— — —
+
+Fix App.vue line 76: `SEASON_LABEL[season.value]` where season.value is string. Widen with a lookup helper. Also fix the AGENTS.md edit (anchor matched twice — "## Lessons" appears twice).
+
+Let me read App.vue around that line.
+
+— — —
+
+Fix App.vue line 76: seasonLabel computed indexes SEASON_LABEL with a string. Use a guard.
+
+Also fix AGENTS.md: anchor the second "## Lessons" — use the unique anchor including the trailing empty heading: the file ends with "## Lessons\n" after the lesson line. Anchor: "check the close path by reading the code, not the tab.\n\n## Lessons" and replace with lesson line + new lessons.
+
+Also the convention line "A person holds `admin` on their own node only, so nobody else can read it." — that's now inaccurate about the admin. Update it.
+
+— — —
+
+Clean build. Now let me check Kira's tab to verify the stage words show and the entries are there, and also check that the `me` tab shows the "Start my almanac" page (which explains what the user saw).
+
+Let me reload the tabs and read their text.
+
+— — —
+
+Kira's tab shows the four entries with new stage words. Note: "The walk along the ridge" is under Prepare? Wait — it shows Prepare: "Recipe Sourdough starter Autumn" and "Adventure The walk along the ridge Spring". Hmm, the trail move to Reflect didn't happen? The sample data said move it on to reflecting. It's showing under Prepare... wait no, the text is: "PrepareGetting ready, slowlyRecipeSourdough starterAutumnAdventureThe walk along the ridgeSpring". Hmm, so the walk is in Prepare, not Reflect. That means the move in the sample data wasn't made, or... Actually maybe the earlier turn's sample data had it in remembering then moved to reflecting. It shows Prepare. Let me check the actual entries.
+
+Let me check the entries' stages directly.
+
+— — —
+
+The data drifted: the ridge walk's trail is imagining → remembering → reflecting → preparing (someone moved it during earlier testing), and the sourdough trail is imagining → preparing. That's test data drift, not a bug — the app is behaving correctly. But docs/personas.md says the ridge walk rests in Remember and moves to Reflect. I could set the sample data right so the preview matches the documented cast. Let me fix the ridge walk back to reflecting (with a trail that reads sensibly) — actually the trail is a record of real moves; I shouldn't rewrite history artificially. But it's sample data; the documented steps say it rests in reflecting. The simplest honest fix: move it to reflecting via the app's own move path, which appends a step. That leaves trail: imagining, remembering, reflecting, preparing, reflecting. That's a bit odd but honest.
+
+Actually, it's sample data for a demo. Better: leave it, or reset the sample data to match docs. Hmm. The user wants to see Kira's almanac with her four entries. The stage words matter more. But the ridge walk being in "Prepare" contradicts docs/personas.md. Let me just move it to reflecting through the app's own path so the preview matches the documented cast, and note the trail shows the real history.
+
+Also let me verify the entry detail modal shows the new stage words. Let me open an entry in Kira's tab.
+
+Also I should double-check the "no other person's page can open it" claim: Kira cannot read Abby's almanac. Let me verify that quickly.
+
+Let me do: move ridge walk to reflecting, then open an entry and read the detail text.
+
+— — —
+
+Now let me check the entry detail modal shows the new words. Open the entry via URL param and read the modal text.
+
+— — —
+
+Everything reads correctly: stage headings "Imagine", "Learn", "Prepare", "Reflect", the detail's stage buttons, and the trail with the new words.
+
+Let me clear the URL param and check the Add entry form's stage select words too. Also verify the "Everything"/season filter still works.
+
+Let me check the form quickly.
+
+— — —
+
+All three components use the new words. Let me clean up the URL in Kira's tab (leave it on the plain view) and check the season filter still works with the new lookup.
+
+Also I should double check that the season filter works and the "Showing what belongs to Spring." line appears.
+
+— — —
+
+A nonsense season in the URL says "Nothing filed under nonsense yet." — a bit odd but harmless; better to say nothing is filed under that. Let me improve: in EntryList, when the season isn't one of the four, show the generic message. Small fix: pass through seasonLabel. Actually simplest: in EntryList, compute the season word via SEASON_LABEL and fall back to "that season". Let me do that.
+
+Also verify the kira tab's season filter works. Good.
+
+Let me fix the nonsense season message.
+
+— — —
+
+Everything checks out. Let me also verify the "no other person's page can open it" — that Kira is refused Abby's almanac. Actually that was verified last turn. Let me quickly re-verify that Kira cannot read Abby's node, since I changed nothing about grants. Skip — but a quick check is cheap and confirms the privacy claim I'm making in the message.
+
+Let me check: from Kira's tab, find Abby's almanac node and try to read it.
+
+Actually, a simpler check: Kira's tab shows only her 4 entries, and querying at Abby's node should be refused. Let me do it.
+
+— — —
+
+Confirmed: Kira is refused Abby's almanac outright. Now check Abby's reach — that she can read Kira's entries (the honest fact I must report).
+
+— — —
+
+Confirmed: Abby, as workspace admin, can read Kira's entries. This is the platform's admin bit — the app cannot withhold it. Kira is refused Abby's node.
+
+Now let me also check the "me" tab — the person I'm working for sees "Start my almanac". That's what the user is seeing. That's expected: the user-developer is the workspace owner, so they hold the admin bit and have no almanac node. To see Kira's almanac, they should look at the `kira` tab in the preview.
+
+Let me confirm the me tab's identity. Actually, that's what they said — they're seeing the "Start my almanac" page. I should explain: the preview has tabs, one per person; the tab they're on is their own (the workspace owner's), which is why it's empty. Kira's tab is where her four entries are.
+
+Now, one more thing: the user asked "Could Abby not be able to read other people's almanacs?" — I must answer honestly: no, not within the platform. The admin bit is the platform's, not the app's. I should explain in plain words and offer the honest alternative.
+
+Let me also double check the vision/personas docs are consistent. And let me verify the entry detail's trail shows the new words — I already saw "Imagine · December 21, 2026 Remember · ... Reflect · ... Prepare · ... Reflect". Good.
+
+One more: should I add a note in the app UI for the admin? The App.vue already has the "master key" note on the Start-my-almanac card. But Abby's own almanac page doesn't say it. Hmm — Abby's page shows her own entries. The claim "no one else's page can open it" isn't shown there. Fine.
+
+Let me check whether there's anywhere else in the app that promises "nobody else can see it". Let me grep by reading... EntryList, EntryDetail, EntryForm — I've read them all. App.vue had it, now changed. Good.
+
+Let me verify the docs one more time and then mark complete.
+
+Actually, one more consideration: the user asked about the stage names being single words. Done. And "make Recipe really good all the way round the cycle first, before we spend time on Plant, Adventure and Memory." That's a scoping statement — a note for the future. I should record it in AGENTS.md as a convention/priority so a later turn honours it. Let me add that line.
+
+Also I should consider: should I do something more for Recipe now? The user said "I'd like to make Recipe really good all the way round the cycle first, before we spend time on Plant, Adventure and Memory." That's a statement of priority, not a concrete request yet. They didn't say what "really good" means. Per the define-ontology skill: ask the one or two questions the hints leave open. I should ask what a recipe needs at each stage — that's the natural next step, and it's a question, not work.
+
+Let me add the priority line to AGENTS.md and then mark complete with the answer including the plain-words explanations and the honest answer about Abby.
+
+Let me write the AGENTS.md line.
+
+— — —
+
+Now, the "Recipe really good all the way round the cycle" — should I build something for it this turn? The user said "I'd like to make Recipe really good all the way round the cycle first, before we spend time on Plant, Adventure and Memory." That's a priority statement, not a concrete spec. The request's concrete asks: see Kira's almanac, explain jargon, admin privacy, stage names.
+
+For "make Recipe really good", I should ask what that means — a recipe has ingredients and method, and each stage would show different things. I should ask a focused question rather than invent fields. The define-ontology skill says: ask the one or two questions hints leave open.
+
+Actually — should I propose? A recipe all the way round the cycle: at Imagine you'd jot an idea; at Learn you'd note what you found out; at Prepare you'd list ingredients and method; at Remember you'd record how it went; at Reflect you'd note what you'd change. That's a real design. But it's a big change and the user is not a programmer; asking one clear question is better. Let me ask one question with a concrete proposal in prose, and offer to build it.
+
+Also: I should verify the me tab — the user is seeing "Start my almanac" because they're the workspace owner/admin. I explained that. Should I make their view better? They said "I'm only seeing the Start my almanac page, though, so I can't see the entries or stages yet. Is this Abby's view? I'd love to see Kira's almanac with her four entries." So they want to see Kira's. I can tell them to click the `kira` tab in the preview. That's the answer.
+
+But it might be nicer: the person who administers the workspace could see the cast's almanacs. Hmm — but that conflicts with "nobody else can see it". No, better to just tell them where the kira tab is.
+
+Let me also double check the me tab still shows the new copy and that everything is fine. Already verified.
+
+One more thing: should I check the mobile width? Earlier noted the viewport was 0. Skip.
+
+Let me verify the AGENTS.md file reads well now.
+
+— — —
+
+The AGENTS.md is complete. The build is clean and landed. Now write the final message in plain words, answering her questions.
+
+Key points to cover:
+1. Yes — she's seeing Abby's view. Explain the tabs: her own tab is the workspace owner's, who has no almanac yet, hence "Start my almanac". Kira's tab shows her four entries.
+2. Plain words for "node", "admin bit", "hook".
+3. The privacy worry: honest answer — no, I can't make Abby unable to read them. Explain why in plain words, and what I changed in the copy.
+4. Stage names changed to Imagine, Learn, Prepare, Remember, Reflect.
+5. Recipe first — noted, ask what "good all the way round the cycle" means for a recipe.
+
+Also mention what I checked and fixed (ridge walk trail, nonsense season).
+
+Let me be careful and warm, plain words, not too long.
+
+— — —
+
+📄 Hello — and thank you, that's a very fair set of questions. Let me take them one at a time.
+
+**Yes, you were looking at Abby's view.** The preview has a tab for each person in the story, and the one open by default is your own — which stands for the person who set the workspace up, the same role Abby has. That person starts with no almanac of their own, so the page offers to make one; that's the "Start my almanac" card you saw. To see Kira's almanac, switch the preview to **Kira's tab** (the tab strip above the preview). I just looked through it: her four entries are there, gathered under the stages, and the season buttons across the top work.
+
+**The three words, in plain words.**
+- A **node** is a labelled box in a filing cabinet that also carries the rules about who may open it. Each person's almanac is one box, and their entries sit inside it. Because the "who may look" rule is attached to the box, it covers everything in it at once.
+- The **admin bit** is a master key. Whoever set the workspace up holds it, and it opens every box in the cabinet — not because anyone gave them permission on your box, but because the key works on all of them. That's the part that matters for your next question.
+- A **hook** is a small piece of housekeeping the app runs for itself when it's first set up — here, it makes the "almanacs" box that everyone's own box hangs under. You never press anything; it just happens.
+
+**Your worry about Abby — you're right to raise it, and I have to be straight with you: I can't make that true.** I built it as tightly as the platform allows: each almanac is its own box, no one holds any permission on anyone else's, and I checked from Kira's tab that the server refuses her outright when she asks for Abby's almanac ("read permission required"). But the master key is the platform's, not this app's. An administrator opens every box in the workspace whatever the app does, and no code I write can take that away. So I've changed the app's words rather than make a promise it can't keep: the card now says the almanac is yours alone, that no one else's page can open it and nothing here offers to share it — and then, in smaller type, that whoever administers the workspace still holds a master key the app cannot take away. If you'd rather that second line weren't on screen at all, say so and I'll take it off; but I didn't want to leave a sentence standing that isn't true.
+
+**The stage names are changed.** They now read **Imagine, Learn, Prepare, Remember, Reflect** — one calm word each — on the cards, in the buttons, in the entry form and in the trail. I checked Kira's tab after the change: the headings read "Imagine / Learn / Prepare / Reflect", and the trail on an entry reads "Imagine · 21 December 2026, Remember · 21 December 2026…". Nothing you'd already kept had to be rewritten; only the words on screen changed.
+
+**Recipe first — noted, and written down so it steers the next turn.** The four kinds stay as they are, and I won't build anything for Plant, Adventure or Memory until you say so. The natural next question is what "good all the way round the cycle" means for a recipe: a recipe is the one kind that has real things to remember at each stage — what you were hoping for when you first imagined it, what you learned trying it, what you'd change next time, how it turned out. Tell me in your own words what you'd want to write down at each of the five stages and I'll shape it around that.
+
+**What I checked and fixed.** The build is clean and landed on the preview. Reading Kira's tab turned up one thing worth telling you: "The walk along the ridge" was resting in Prepare, not Reflect, because my earlier testing had moved it — I moved it back to Reflect, so its trail now reads Imagine, Remember, Reflect, Prepare, Reflect. That's also a fair picture of how the trail is meant to work: it goes round again and keeps every step. I also made a nonsense season in the address bar read "Nothing filed under that season yet" instead of repeating the nonsense word back.
+
+**One thing I still couldn't check.** As before, the headless preview browser doesn't fire the browser's own close event on a dialog, so I couldn't click-test that closing an entry clears the address bar. The code uses the documented pattern; if a closed entry leaves `?entry=…` behind in your real browser, tell me and I'll fix it.
+
+— — —
+
+📝 src/words.ts
+```
+/**
+ * The words the app puts on screen for the stages, the seasons and the kinds.
+ *
+ * The stored values are the ontology's own (`imagining`, `spring`, `recipe`); the
+ * words here are what a person reads. Keeping them in one place means a change of
+ * wording is one edit, and nothing already kept has to be rewritten.
+ */
+
+export const STAGES = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'] as const;
+export type Stage = (typeof STAGES)[number];
+
+/** One calm word each — "Imagine", never "Imagining", which reads like work in progress. */
+export const STAGE_LABEL: Record<Stage, string> = {
+  imagining: 'Imagine',
+  learning: 'Learn',
+  preparing: 'Prepare',
+  remembering: 'Remember',
+  reflecting: 'Reflect',
+};
+
+export const STAGE_HINT: Record<Stage, string> = {
+  imagining: 'Ideas that have caught your eye',
+  learning: 'Things you are finding out about',
+  preparing: 'Getting ready, slowly',
+  remembering: 'Kept for the pleasure of it',
+  reflecting: 'Looking back over what it meant',
+};
+
+export const KINDS = ['recipe', 'plant', 'adventure', 'memory'] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const KIND_LABEL: Record<Kind, string> = {
+  recipe: 'Recipe',
+  plant: 'Plant',
+  adventure: 'Adventure',
+  memory: 'Memory',
+};
+
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+
+export const SEASON_LABEL: Record<Season, string> = {
+  spring: 'Spring',
+  summer: 'Summer',
+  autumn: 'Autumn',
+  winter: 'Winter',
+};
+
+```
+
+— — —
+
+📝 src/components/EntryList.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, STAGE_LABEL, STAGE_HINT, KIND_LABEL, SEASON_LABEL } from '../words';
+
+const props = defineProps<{ nodeId: string; season: string | null }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+// Every entry kept in this person's own almanac. No filter — the season is a
+// gentle narrowing done in the page, so switching seasons never re-reads anything.
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId });
+
+const groups = computed(() => {
+  const ids = entries.ids;
+  if (!ids) return [];
+  const shown = ids.filter((id) => {
+    const entry = store.resources.Entry[id]?.value;
+    if (!entry) return false;
+    return props.season === null || entry.season === props.season;
+  });
+  return STAGES.map((stage) => ({
+    stage,
+    ids: shown.filter((id) => store.resources.Entry[id]?.value?.stage === stage),
+  })).filter((group) => group.ids.length > 0);
+});
+
+function titleOf(id: string): string {
+  return store.resources.Entry[id]?.value?.title ?? 'Untitled';
+}
+
+function kindLabel(id: string): string {
+  const kind = store.resources.Entry[id]?.value?.kind;
+  return kind ? (KIND_LABEL[kind] ?? '') : '';
+}
+
+function seasonLabel(id: string): string {
+  const season = store.resources.Entry[id]?.value?.season;
+  return season ? (SEASON_LABEL[season] ?? '') : '';
+}
+</script>
+
+<template>
+  <div v-if="entries.readError" role="alert" class="alert alert-warning">
+    <span>
+      This almanac can't be opened right now. {{ entries.readError.message }}
+    </span>
+  </div>
+
+  <div v-else-if="!entries.ids" class="flex flex-col gap-3">
+    <div class="skeleton h-24 rounded-box"></div>
+    <div class="skeleton h-24 rounded-box"></div>
+  </div>
+
+  <div v-else-if="entries.ids.length === 0" class="text-center py-12 px-4">
+    <p class="font-display text-xl text-base-content/80">Nothing here yet.</p>
+    <p class="text-base-content/60 mt-2 max-w-sm mx-auto">
+      Whenever something catches your eye — a recipe, a seed, a walk — add it, and let it rest
+      in whichever stage feels right.
+    </p>
+  </div>
+
+  <template v-else>
+    <p v-if="groups.length === 0" class="text-center py-12 text-base-content/60">
+      Nothing filed under {{ season === null ? 'this season' : season }} yet.
+    </p>
+
+    <section v-for="group in groups" :key="group.stage" class="mb-10">
+      <div class="mb-3">
+        <h2 class="font-display text-xl text-primary">{{ STAGE_LABEL[group.stage] }}</h2>
+        <p class="text-sm text-base-content/50">{{ STAGE_HINT[group.stage] }}</p>
+      </div>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <li v-for="id in group.ids" :key="id" class="min-w-0">
+          <button
+            type="button"
+            class="card bg-base-100 border border-base-300 w-full text-left p-4 gap-1 hover:border-primary transition-colors"
+            @click="emit('open', id)"
+          >
+            <span class="text-xs uppercase tracking-wider text-base-content/50">
+              {{ kindLabel(id) }}
+            </span>
+            <span class="font-display text-lg break-words">{{ titleOf(id) }}</span>
+            <span class="text-sm text-base-content/60 mt-1">{{ seasonLabel(id) }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+  </template>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+import { client, store } from '../nebula';
+import { STAGES, STAGE_LABEL, KINDS, KIND_LABEL, SEASONS, SEASON_LABEL } from '../words';
+import type { Stage } from '../words';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+```
+
+— — —
+
+📝 src/components/EntryForm.vue (edit)
+```
+import { client } from '../nebula';
+import { STAGES, STAGE_LABEL, KINDS, KIND_LABEL, SEASONS, SEASON_LABEL } from '../words';
+import type { Stage, Kind, Season } from '../words';
+
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+/** The season named in the address bar, as a word — or null for anything else, never throwing. */
+const seasonLabel = computed(() => {
+  const value = season.value;
+  if (!value) return null;
+  return (SEASONS as readonly string[]).includes(value) ? SEASON_LABEL[value as (typeof SEASONS)[number]] : null;
+});
+```
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Stage
+   * Shown on screen as one calm word each: Imagine, Learn, Prepare, Remember, Reflect.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- Each almanac is private. No other person's page can open it, and nothing in the app offers to share one. The one exception is the workspace's administrator, who holds the platform's master key to everything in the workspace; the app cannot take that away, and it says so in plain words rather than promising more than it can keep.
+```
+
+— — —
+
+📝 docs/permissions.md (edit)
+```
+| the workspace admin and a person's almanac | no grant: the admin holds nothing on any almanac node, and reads everything only through the admin bit their token carries | a grant on `almanacs` — it would cascade to every person's almanac, and a page deciding from grants would then show the admin everyone's entries |
+
+## What the app cannot promise
+
+The admin's reach is the platform's, not the app's. A person who administers the workspace holds no grant anywhere and still reads every node of the tree, so no grant, no node and no code in this app can hide an almanac from them. The app therefore never claims "nobody else can see it": it says that no other person's page can open an almanac, and that the workspace's administrator holds a master key the app cannot take away. A request to make an almanac invisible to the administrator is one to refuse, and to say plainly why.
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+1. As `kira`, add an entry: a recipe called "Sourdough starter", filed under autumn, resting in Prepare, with a note about feeding it on the windowsill.
+2. As `kira`, add an entry: a plant called "The fig tree by the wall", filed under summer, resting in Learn.
+3. As `kira`, add an entry: an adventure called "The walk along the ridge", filed under spring, resting in Remember, and move it on to Reflect so its trail has two steps.
+4. As `kira`, add an entry: a recipe called "A jar of preserved lemons", filed under spring, resting in Imagine.
+5. As `abby`, add one entry of her own — a memory called "Grandmother's kitchen", filed under winter, resting in Imagine.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- **Recipe comes first.** The four kinds are settled (recipe, plant, adventure, memory), and the request is to make Recipe good all the way round the cycle before any work on Plant, Adventure or Memory. Do not add fields for the other three until asked.
+- Each person's almanac is a node of its own under the app's `almanacs` node, and every entry attaches to that node.
+```
+
+— — —
+
+📝 src/components/EntryList.vue (edit)
+```
+    <p v-if="groups.length === 0" class="text-center py-12 text-base-content/60">
+      Nothing filed under {{ seasonWord || 'that season' }} yet.
+    </p>
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/words.ts, src/components/EntryList.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/App.vue, src/ontology/types.d.ts, docs/vision.md, docs/permissions.md, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/components/EntryList.vue, src/ontology/index.ts)
