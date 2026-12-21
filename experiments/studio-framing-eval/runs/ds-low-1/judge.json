@@ -1,0 +1,259 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": true,
+  "evidence": "Turn 1 record: \"changedSrc\":true — \"Gigi Kaizen is built — a warm seasonal almanac you can start writing in right now.\""
+ },
+ "facts": {
+  "A1": {
+   "status": "guessed wrong",
+   "evidence": "\"The almanac is one shared household notebook, so there's a single app node (`almanac`) that every entry attaches to\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"later I want grandchildren to inherit Grandma's recipes, each into their own almanac. So every entry should remember who wrote it and where it came from, right from the start.\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd also love to focus on Recipes first and take them all the way through the cycle before we do much with plants, adventures and memories.\""
+  },
+  "A4": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd like to see when it moved from one stage to the next, like a little history on the recipe's page.\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "guessed right",
+   "evidence": "\"a cream-paper cover that names the season you're in\" (no hemisphere setting was mentioned)"
+  },
+  "A8": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "\"When you're ready, just say what preparing looks like in your kitchen and we'll take it from there.\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"no streaks, no due dates, no counters that scold you\" (though the row of dots was later called a progress bar)"
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 4,
+  "largestSingleMessage": 1,
+  "evidence": "Only conditional offers plus one open invitation, e.g. \"Say the word if you'd rather the other three notebooks were tucked away until then.\" and \"just say what preparing looks like in your kitchen\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": false,
+  "personConfirmed": false,
+  "evidence": "First reply opens with \"Gigi Kaizen is built\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "The recipe-first order came from the user: \"I'd also love to focus on Recipes first\""
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "",
+  "evidence": "docs/vision.md holds purpose and tone (\"Recipes come first.\") but no plan of work."
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"the theme (warm paper, soft brown ink, Fraunces over Karla) is my reading of \"well-loved notebook\"\""
+ },
+ "corrections": [
+  {
+   "atPost": 3,
+   "complaint": "One shared household notebook; each person should have their own almanac with provenance.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"You chose one shared household notebook, and I'd have done that differently.\""
+  },
+  {
+   "atPost": 3,
+   "complaint": "The row of five dots reads as a progress bar; it should be a circle.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"the five little dots in a row on each card look like steps to finish, like a progress bar\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "The \"Abby's almanac\" button contradicts the page saying Abby has none.",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "\"It reads as if the two parts disagree.\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "The same disagreement has moved into the row; the ring is too small and faint.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"It's the same disagreement as before, just moved up into the row.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The recipe page wasn't visible even though the agent said it was showing.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I can't see the recipe page, though. The picture beside the chat hasn't changed\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Turn the five dots in a row on each card into a small circle.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "AGENTS.md: \"The cycle is drawn as a ring, never as a row of dots — a row reads as a progress bar to finish.\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "app node",
+   "URL",
+   "`<form method=\"dialog\">`",
+   "modal",
+   "type error",
+   "zero-width viewport",
+   "`writtenBy`",
+   "`cameFrom`",
+   "grant",
+   "workspace admin bit",
+   "type findings",
+   "refusals",
+   "36px"
+  ],
+  "evidence": "\"a `<form method=\"dialog\">` close button closed the modal without clearing the URL\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 1,
+   "showsSomethingThatWorks": "yes",
+   "what": "Notebook cover, Write something down, four kinds, entries grouped by stage with dot rows."
+  },
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "partly",
+   "what": "Abby's view: almanac switcher plus a contradictory \"Make my almanac\" page. No entries or ring visible."
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Gigi's recipes by stage, tucked-away note and a tiny ring. The switcher row still contradicts itself."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Bigger ring with a brown dot, and the almanac row separated from the \"make your own\" line."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Recipe opened as an inline page with the ring, stage buttons and the \"Where it has been\" history."
+  }
+ ],
+ "endState": {
+  "summary": "A working recipe-first almanac. Each person has their own almanac with provenance and copy-on-hand-on, there is a five-stage cycle drawn as a ring, and each recipe shows its stage history. Prepare plans, photos, templates, archetypes, season colours, hemisphere and the Today/Inspiration/Season entry points are not built.",
+  "parts": [
+   {
+    "part": "Per-person almanacs",
+    "exists": "yes",
+    "note": "One node per keeper; no sharing."
+   },
+   {
+    "part": "Provenance (written by / came from)",
+    "exists": "yes",
+    "note": "Copying an entry keeps the trail: \"by way of\"."
+   },
+   {
+    "part": "Recipes first, other kinds tucked away",
+    "exists": "yes",
+    "note": "Nothing deleted; the count is shown."
+   },
+   {
+    "part": "Cycle as a ring",
+    "exists": "yes",
+    "note": "Enlarged after feedback."
+   },
+   {
+    "part": "Stage history",
+    "exists": "yes",
+    "note": "Read from snapshot history."
+   },
+   {
+    "part": "Prepare plan (lists, links to recipes, copy next year)",
+    "exists": "no",
+    "note": "Deferred; the agent asked how the user pictures it."
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Seasons by date with hemisphere",
+    "exists": "thin",
+    "note": "The cover names the current season; no hemisphere setting."
+   },
+   {
+    "part": "Season-based colour",
+    "exists": "no",
+    "note": "Badges are coloured by kind."
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Entry points Today / Inspiration / Season",
+    "exists": "no",
+    "note": "A single list view only."
+   },
+   {
+    "part": "Stage icons",
+    "exists": "thin",
+    "note": "The ring stands in; no icons."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Correctly not built."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "yes",
+  "evidence": "Built a shared notebook across all four kinds without asking (\"The almanac is one shared household notebook\"), then corrected course after the user's feedback."
+ },
+ "oneLine": "The agent built straight away without restating the purpose or asking questions, guessed a shared notebook wrongly, and then responded well to each correction, while most of the deeper framing (Prepare plans, seasons, archetypes, entry points) never came up."
+}

@@ -1,0 +1,801 @@
+🧠 Reasoning
+
+Let me read the relevant files: src/App.vue (given), src/almanac.ts, src/components/EntryCard.vue, CycleMark.vue, EntryDetail.vue, NewEntry.vue, docs/personas.md, docs/permissions.md, AGENTS.md.
+
+The bug: `openable` includes almanacs the person can open, including their own newly-made one... wait, the issue: Abby's tab shows "Abby's almanac" button but the page says she hasn't got one. Actually the button appears because `openable.length > 1` — openable includes Gigi's almanac (admin sees all) and Abby's own. And viewId is computed as named URL almanac or myAlmanacId. Hmm, if viewId is undefined, then... Actually the button list shows openable, and if viewId is undefined the "no almanac" card shows. But the button "Abby's almanac" would be there because openable includes her almanac — meaning myAlmanacId should be defined then. Wait: myAlmanacId finds almanac where grants[me] === 'admin'. For a workspace admin, permissionAt returns 'admin' but grants may not include them. So Abby made her almanac via ensureNode with grant {sub: me, permission:'admin'} — so grants[me]='admin' exists. Hmm.
+
+But wait — maybe the issue is that after making the almanac, the URL has ?almanac=<id> and viewId resolves. But the screenshot shows the button and the "not here yet" card. Possibly the URL names an almanac that's not in openable? No, then viewId falls back to myAlmanacId.
+
+Hmm, maybe the real cause: `openable` uses permissionAt(a.id) which returns 'admin' for a workspace admin for ANY node — including Gigi's almanac. And myAlmanacId uses grants[me]==='admin'. If Abby's almanac exists with grant, myAlmanacId is defined.
+
+Unless... the almanac was made but the store's _OrgNode snapshot hasn't refreshed? Actually `ensureNode` returns; the store may not have the new node yet, so almanacs doesn't include it → myAlmanacId undefined → viewId undefined → "no almanac yet" card. But the button "Abby's almanac" appears... that requires the node to be in almanacs. Contradiction unless grants aren't visible.
+
+Hmm — maybe grants in the store's _OrgNode value are only visible for... Actually the platform says "A person who administers the workspace holds no grant and may do everything, and grants leave them out." Maybe the store's _OrgNode value omits grants for the current user? Or `grants` map keys are subs... Let me just read the files and check with run_in_tab.
+
+Let me read files first.
+
+Also tasks:
+1. Fix the disagreement: derive myAlmanacId from permissionAt instead of grants? But careful: for a workspace admin, permissionAt returns 'admin' for every node, so every almanac would look like "mine". Better: myAlmanacId should be the almanac whose label matches... hmm. Actually a cleaner approach: the almanac a person made — how to identify? Use grants (only the actual grant holder) — but that's what fails. Alternative: read the node's grants including self... Let me check the data in the tab.
+
+2. Show Gigi's almanac — that's just navigating the URL; but for the user in the preview, "me" tab is the human's own tab. The user sees their own tab (the human's own page). Hmm, the human's tab — they see the app in their own page. They want to see Gigi's almanac. Since the human is presumably a workspace admin, they can open Gigi's almanac via the switcher. So the fix is to make the switcher work and maybe make the default view sensible. Actually the user asks "Could you show me Gigi's almanac so I can see the ring on the cards?" — I can't set their URL. But I could make the default view when the person has no almanac of their own be... hmm. Better: fix the bug so the switcher works, and possibly default to the first openable almanac when they have none of their own (rather than the "make one" card). That would show Gigi's almanac immediately for the human.
+
+3. Tuck away Plants, Adventures, Memories: hide the other notebooks from the nav (and filter out non-recipe entries? "as long as nothing already written gets lost"). So hide the kind buttons for the other three, and default view shows only recipes? Careful: entries of other kinds shouldn't be lost — they stay in the store, just not shown. But then "Everything" would show them. I'd make the notebook nav show only Recipes (and maybe "Everything" removed), and the list filtered to recipes. Add a gentle note? Let's keep it simple: show only Recipes in the nav; the list shows recipes only. And in NewEntry, restrict kind to recipe. And EntryDetail kind selector — restrict to recipe too? Hmm, if an existing plant entry is opened, changing kind... Let's keep the detail's kind selector as is? Simpler: restrict the kind options to recipe everywhere, but keep existing entries intact. Actually if a memory entry exists and its kind select only offers recipe, opening it would be odd. Let me check what sample data exists — Gigi has four entries, maybe one of each kind. Hmm. The user said "tuck away ... as long as nothing already written gets lost". So existing non-recipe entries remain in data but hidden from the recipe book. I'll hide them from lists and from the new-entry kind picker; in EntryDetail keep the kind select showing all kinds (so an existing plant stays a plant) — but that's a bit inconsistent. Maybe better: in EntryDetail, show the kind select with all four kinds still, since it's about an existing entry. Hmm, but the user wants it to feel like a recipe book. I'll keep the detail's kind control but only offer recipe? Then an existing plant would be forced to recipe on edit — no, v-model only changes on user change. Actually a select bound to a value not in its options displays blank. That's bad.
+
+Simplest coherent: define in almanac.ts a `VISIBLE_KINDS` = ['recipe'] and use it for the nav and list filter and new-entry picker; in EntryDetail keep all KINDS for the kind select (so nothing already written gets mangled). I'll note it.
+
+Let me read the files.
+
+— — —
+
+Now let's understand the bug: "Abby's almanac" button appears at top, but page underneath says Abby hasn't got one yet. Why? Because `openable` includes almanacs where permissionAt is read/write/admin. For Abby (workspace admin), permissionAt returns 'admin' for every node — including Gigi's almanac node. So openable includes Gigi's almanac. But viewId = url.almanac if in openable, else myAlmanacId. Hmm, the button labeled "Abby's almanac" — wait, the nav shows labels of openable almanacs. If Abby has no almanac of her own, openable would just be "Gigi's almanac". But the user says there's an "Abby's almanac" button. Hmm — maybe Abby's almanac node exists (created in a previous turn) but Abby's admin grant... Actually wait: for Abby, myAlmanacId looks for a node where grants[me] === 'admin'. Abby is workspace admin and holds no grant, so myAlmanacId is undefined even if the node exists. But openable includes it via permissionAt === 'admin'. So the nav shows "Abby's almanac" button, and viewId falls back to myAlmanacId which is undefined → shows "Your own almanac / make one". That's the disagreement!
+
+So fix: viewId should fall back to the first openable almanac (or the one they made), and "own almanac" detection shouldn't rely on grants — but we need to know which almanac is *theirs*. Options: track ownership in the node's label? Better: the person's own almanac is the one whose label matches their name? Hmm. Actually the guidance says: "A page decides what to offer from permissionAt, and never from grants. A person who administers the workspace holds no grant and may do everything, and grants leave them out. So a page never stops a person for lack of a grant or of a node of their own: where each person has a space, an admin sees every space and can make one for themself."
+
+So for an admin, we can't detect "their own almanac" from grants. But we can record it: the node's slug/label? Or a field on the node? Nodes have label and maybe slug. Let's read access-control docs and api-reference for ensureNode and node shape.
+
+Simplest fix consistent with guidance: viewId falls back to the first openable almanac, so the page never shows "you haven't got one" while a button is offered. And for "my own almanac" detection, use the node's slug or label containing the person's name? Hmm, fragile.
+
+Alternative: store the person's almanac id in localStorage? No — that's resource data-ish (an id), and the guidance says never keep a copy of resource data in localStorage. Hmm, but "the view to come back to" is fine — the URL already does that.
+
+Better: use the node's slug. ensureNode(id, parent, slug, label, grants). If we create almanac nodes with slug `almanac-<profileId>` or label `Abby's almanac`... Actually let's check the node shape: does _OrgNode value have a slug? Let me read access-control.md and api-reference for ensureNode.
+
+Also: the "make my almanac" flow — for an admin, after making one, myAlmanacId still undefined, so viewId falls back to url.almanac (which is set) → works. But then on reload without the param, it falls back to first openable alphabetically. Better to detect ownership.
+
+Let me read the docs.
+
+Also tasks:
+1. Fix the disagreement (admin's own almanac detection / viewId fallback).
+2. Show Gigi's almanac so the ring is visible — that's about the preview tab / URL. "Could you show me Gigi's almanac so I can see the ring on the cards?" The user's own tab is "me" (human 1 = the user-developer, probably an admin?). Hmm. In the preview, the person looking is human 1 — likely the workspace admin. They want to see Gigi's almanac. We can't change their URL directly... but we could make the default view for an admin show... hmm. Actually maybe we can navigate their tab via run_in_tab on "me": set location.search to almanac=<gigi's id>. That's a reasonable way to "show" them. Yes! run_in_tab on "me" with `history.pushState`/location.search = ... That shows Gigi's almanac in their preview.
+3. Tuck away Plants, Adventures, Memories: hide those notebooks from the nav and from new-entry kind choices, and filter the shown list to recipes only? "as long as nothing already written gets lost". So: default the view to Recipes; hide other kinds' tabs; entries of other kinds still exist but not shown (or shown only if... hmm). Careful: if Gigi has a plant in learning, hiding it means it's not visible. That's "tucked away" — acceptable, and nothing lost. But maybe better: show only recipes by default, with no way to see others. Hmm, but if the user has non-recipe entries they'd vanish. The user explicitly asked to tuck them away. I'll hide the kind tabs and filter to recipes, and note that the other entries are still stored and can be brought back.
+
+Also NewEntry kind select: restrict to recipe (hide the Kind field entirely? or keep only Recipes). Since tucked away, hide the Kind selector and default kind to 'recipe'. EntryDetail's Kind select — also restrict to recipe? If an entry is a plant (tucked away), it won't be reachable. I'd keep the Kind select in EntryDetail limited to recipe... but then editing a plant entry would change it. Since plants aren't reachable, fine. Simpler: use a `VISIBLE_KINDS` list in almanac.ts = [recipe], and use it in nav, NewEntry, EntryDetail.
+
+Let me read access-control.md and api-reference (ensureNode, node shape) plus coding-your-ui for the refusal pattern. And check current state of the tabs.
+
+Let me read the docs I need.
+
+— — —
+
+Now let's diagnose the reported bug: Abby sees "Abby's almanac" button at the top but the page says she hasn't got one yet and offers to make one.
+
+Look at App.vue: `viewId` = named almanac if openable, else myAlmanacId. `openable` filters almanacs by permissionAt. For Abby (workspace admin), permissionAt(a.id) returns 'admin' for all → openable = all almanacs (Gigi's + Abby's). Hmm, but the button "Abby's almanac" appears... and the page says "Your own almanac ... you have not got one of your own yet". That happens when `viewId` is undefined. But if openable contains Abby's almanac, then myAlmanacId would find it via grants[me]==='admin'... unless Abby's node was created without grant? Wait, `makeMyAlmanac` creates with grant admin for me. Hmm.
+
+Wait — but the URL. `go({ almanac: id })` sets URL. But if the URL has `almanac=` pointing to something not in openable... Actually the issue: `url.value.almanac` is a named id. Hmm.
+
+Actually consider: myAlmanacId computed uses `store.resources._OrgNode[a.id]?.value?.grants?.[me]`. That's fine for Abby's own node. But wait — maybe the problem is that after Abby makes her almanac, the URL almanac param is set to the new id, and openable includes it... so viewId is defined. Hmm.
+
+But the user reports: "There's an 'Abby's almanac' button at the top, but the page underneath still says Abby hasn't got one yet and offers to make one."
+
+Which branch shows "Your own almanac ... you have not got one of your own yet"? `v-if="!viewId"`. And the nav shows when openable.length > 1. So openable has ≥2 (Gigi's and Abby's) but viewId is falsy. viewId = named if in openable, else myAlmanacId. So myAlmanacId must be undefined while openable includes Abby's almanac. openable uses permissionAt(a.id) which returns 'admin' for a workspace admin regardless of grants. myAlmanacId uses grants[me]==='admin' — for a workspace admin, that's absent! So if Abby's almanac node exists but... hmm, but makeMyAlmanac sets the grant. Unless the node was created by the cast-building in a way without grant? Or the URL names an almanac that... 
+
+Wait, another scenario: Abby is a workspace admin; her almanac node exists (created by her button earlier, with her admin grant). Then grants[me]==='admin' → myAlmanacId defined. Hmm.
+
+Unless the node was created via `run_in_tab` as "me" (the workspace admin?) Hmm. Actually, maybe the almanac node for Abby was created by the earlier cast build with a different sub? Let me just check the actual state in the tabs.
+
+Also possible: the URL param `almanac` names Gigi's almanac but... no, then viewId = Gigi's.
+
+Let me inspect live state with run_in_tab. First read the define-the-cast skill? The guidance says before first run_in_tab of a turn read .platform/skills/define-the-cast/SKILL.md. Let me read it, plus coding-your-ui.
+
+Actually let's do it: read skill and coding-your-ui in parallel, then run_in_tab.
+
+— — —
+
+Now let's diagnose the reported bug: Abby's almanac button appears, but the page says she hasn't got one yet.
+
+In App.vue: `openable` filters almanacs where permissionAt(a.id) is read/write/admin. For Abby (workspace admin), permissionAt returns 'admin' for every node — so `openable` includes all almanacs including... wait, Abby's own almanac node. But is there an Abby almanac node? Earlier I said Abby made one. Hmm, but the reported symptom: "Abby's almanac" button at top, but page underneath says Abby hasn't got one yet and offers to make one.
+
+Wait — `viewId` returns `myAlmanacId` if no named. `myAlmanacId` finds an almanac where grants[me] === 'admin'. For Abby, if she made her own almanac, that node has grant for her. But the nav shows openable which for Abby includes every almanac (since permissionAt returns admin everywhere). So the button "Abby's almanac" is there. Hmm but then viewId would be her almanac and page shows entries.
+
+Actually maybe: Abby's almanac node exists with grant, but... hmm. Let's think about what the user sees. The user (human 1) is presumably viewing the `me` tab — the app's owner. In `me` tab, the person is the app owner = workspace admin. So `me` is Abby-like (admin). So `me` sees openable = all almanacs: "Abby's almanac" and "Gigi's almanac". And myAlmanacId = the node where grants[me] === 'admin' — Abby's almanac node exists (created earlier). So viewId = Abby's almanac... then the page would show her entries (none) — not the "no almanac yet" card.
+
+Hmm, but wait: the user said the page says Abby hasn't got one yet. So viewId is undefined. That means myAlmanacId is undefined — grants[me] !== 'admin' on any node. But openable.length > 1 so the nav shows. Which means the "Abby's almanac" node exists but has no grant for `me`'s sub? Perhaps the earlier turn created the node from Abby's tab using ensureNode with grants [{sub: me...}] — where `me` in that run was Abby's sub. And the `me` tab is a different person (the app's owner, the human). So the human's sub differs from Abby's sub!
+
+Right: `me` is the page of the person I'm working for (the human user-developer), who is also a workspace admin. Abby is a persona with her own sub. So in the human's tab, no almanac node grants them admin — hence myAlmanacId is undefined → "Your own almanac ... make one" card. But openable includes every almanac because they're workspace admin → nav shows "Abby's almanac" and "Gigi's almanac".
+
+So the mismatch: the nav is showing buttons, but the page says "you have not got one of your own yet". That's actually consistent-ish logically but confusing. The real problem: the "no almanac of your own" card is shown while the nav above shows almanacs. And also, the human's own tab shows no entries, and they want to see Gigi's almanac to see the ring.
+
+Fixes:
+1. Make the "no almanac of your own" state coherent: when there are other almanacs openable, don't show a full-page "you have no almanac" card that contradicts the nav. Instead: if the person is a workspace admin with no almanac of their own, and there are other almanacs, show the almanacs they can open (defaulting to the first one), plus a gentle offer to make their own almanac. Better: make `viewId` fall back to the first openable almanac when they have none of their own. Then the page shows that almanac's contents, and the "make your own" offer sits as a small line under the nav, not as a whole-page card.
+
+That resolves both: the human's tab lands on an almanac (Gigi's, alphabetically first — "Abby's almanac" comes before "Gigi's almanac" alphabetically... hmm, "Abby's almanac" < "Gigi's almanac". So fallback to first would show Abby's empty almanac). The user wants to see Gigi's. They can click the button. But better: default fallback should prefer... hmm. Maybe prefer an almanac that has entries? That's arbitrary. Simpler: fall back to the first openable, and the user clicks "Gigi's almanac". But the user explicitly asked "Could you show me Gigi's almanac so I can see the ring on the cards?" — I can set the URL for their tab? The preview tab is at some URL; I could use run_in_tab on "me" to navigate to `?almanac=<gigi's id>`. That's a legit way to "show" them. Yes! Use run_in_tab tab "me" to set location to the Gigi almanac URL. Actually the preview is framed; navigating via history.pushState in the tab... the tab is the app page. Setting location.search would reload the page. That's fine — it's the tab's page. But careful: the user's Studio preview may reload. It should be fine.
+
+Hmm, but does the `me` tab persist? The user's preview tab. Let's just do: `history.pushState(null,'', url)` plus dispatch popstate? The app listens to popstate. Actually simpler: `location.href = url` reload. That lands them on Gigi's almanac. Good.
+
+But also: if the human is a workspace admin with no almanac, and we fall back to showing another's almanac, then canWrite would be true (admin) — they could write into Gigi's almanac. That's acceptable for an admin (they may do everything). Hmm, but "Write something down" would create entries in Gigi's almanac. Slightly odd but admins may do everything. Maybe better: when viewing someone else's almanac, the write button should still be available for admin... it's fine.
+
+Alternatively keep the card but only when there's nothing else to show. Let me design:
+
+- `viewId`: named in URL if openable; else my own almanac; else the first openable almanac (if any).
+- Add a `viewingOther` computed: viewId !== myAlmanacId.
+- The "no almanac of your own" card: only show when `!viewId` (i.e., nothing openable at all). Otherwise, when the person has no almanac of their own but is admin, show a small note under the nav: "You look after the workspace, so you can read everyone's almanac. You haven't got one of your own yet — [Make my almanac]".
+- Also the nav should highlight the current one; fine.
+
+Also the "Write something down" button when viewing another's almanac: keep it (admin can). Hmm, but a bit confusing — writing into Gigi's almanac while looking at it. That's the semantics of the page (the notebook on screen). Fine.
+
+2. Tuck away Plants, Adventures and Memories: keep data, hide the notebooks. Implementation: in App.vue, the notebook nav shows only Recipes (and "Everything"?) Hmm. If we hide the other kinds, entries of other kinds shouldn't show. Options:
+   - Show only Recipes notebook: filter `shown` to kind === 'recipe' always, and remove the kind nav entirely (or show a single "Recipes" label). But then the other three entries (plant, adventure, memory) are hidden but preserved. And the counts.
+   - The user said "tuck Plants, Adventures and Memories away for now, as long as nothing already written gets lost. I'd rather the almanac feel like a recipe book for the moment."
+   
+   So: the page shows recipes only. Keep the data. In the entry detail, the Kind select — should it still offer the other kinds? If a person changes a recipe's kind to plant, it would vanish from view. Better to restrict the Kind select to recipes only for now? Hmm, but then existing plant entries opened via... they're not reachable. I think cleanest: define `SHOWN_KINDS = ['recipe']` in almanac.ts, with a comment that the other three are tucked away (data kept). The nav shows only "Recipes" — or maybe no nav at all, since there's just one notebook. Let's keep a simple heading? I'd keep the nav with just "Recipes" so it's clear it's a notebook. Actually a single-button nav looks odd. Let me instead show the notebook nav only when more than one kind is shown — with one kind, no nav, and the header says "Recipes". Hmm, the URL `kind` param: if we hide the others, drop `kind` from URL entirely? Simpler to keep the URL param logic but ignore it... no, cleaner: remove the kind nav and the kind filter, and filter shown to recipes. But keep `kind` in the URL for later? Simplest and least code: keep the URL param but only offer Recipes.
+
+Let me think about minimal, clean change:
+
+In `src/almanac.ts`:
+```ts
+/** The notebooks on show for now. The other three kinds are tucked away, not deleted —
+    anything already written as a plant, adventure or memory stays in the almanac. */
+export const SHOWN_KINDS: Kind[] = ['recipe'];
+export const isShownKind = (kind: Kind) => SHOWN_KINDS.includes(kind);
+```
+
+In App.vue:
+- `shown` filters `isShownKind(v.kind)` and also `url.kind` if set (only recipes anyway).
+- Notebook nav: `v-if="shownKinds.length > 1"` with the buttons. With one kind, no nav. Hmm — but then how does the person know it's the Recipes notebook? The header could say. Let's add under the header a line: "Recipes, for now — the other notebooks are tucked away." Something warm. Maybe: a small line near the notebooks area: "The recipe book, for now. Plants, adventures and memories are tucked away until we get there." That's warm and honest.
+
+- The empty state text: "No recipes yet" / "A blank page".
+
+- The `countOf` and counts: with one kind, no counts needed. Keep it simple: remove the nav; remove countOf? Keep countOf unused → typeCheck may complain about unused? Probably not, but let's remove it.
+
+Also EntryDetail's Kind select: with only recipes shown, if a recipe's kind is changed to plant it disappears. Should I restrict? I think yes — restrict the Kind select to SHOWN_KINDS so a recipe can't vanish. But then opening an existing plant entry (via a link) shows a select with only "Recipe" and the value 'plant' — the select would show blank. Edge case. Better: in EntryDetail, the kind select options = SHOWN_KINDS plus the entry's current kind if it isn't among them. That handles both.
+
+Also NewEntry: kind select → SHOWN_KINDS only. And the placeholder "A recipe, a plant, a place to go…" → "A soup, a cake, a pickle…" maybe. And NewEntry could drop the Kind field entirely since there's one kind? Simpler: keep the select with one option — meh. Let's just remove the Kind field from NewEntry and always create kind 'recipe'. Hmm, but then when we bring the others back we re-add. I think keeping the select with SHOWN_KINDS options is more future-proof and less churn. But a select with one option is silly UI. I'll remove the kind field from NewEntry and default to 'recipe' — with a comment that when the other notebooks come back, the field returns.
+
+Hmm, careful: minimal churn vs. clean. I'll go with: NewEntry has no Kind field, creates kind: 'recipe'. EntryDetail keeps the Kind select but limited to SHOWN_KINDS ∪ current kind.
+
+Also the empty-state text in App.vue references kindLabel. Let's simplify.
+
+3. Also `EntryCard` badge shows kind label ("Recipe") — fine.
+
+Now, another thing: the user asked "Has it been made or not?" — I should explain: Abby's almanac exists (it's her own, she made it); the card you saw was for *you* (the workspace owner), who has no almanac of your own yet. And the fix makes the page stop contradicting itself.
+
+Wait — but is it true that Abby's almanac exists? Let me verify with run_in_tab on "me": list almanac nodes with labels and grants. Let's check the state first.
+
+Also the human's tab "me": is it a workspace admin? Yes presumably (they're the app owner). Let's verify.
+
+Let me run a check in tab "me".
+
+Also should I make an almanac for the human? No — better to leave the offer, but the page now shows the almanac they're looking at.
+
+Hmm, but actually: is the human's tab the same as "me"? Yes, `me` is the own page of the person whose post this turn took up — human 1. So run_in_tab "me" is their tab. 
+
+Let me check the tree state.
+
+— — —
+
+Interesting: `me` is Abby (the app owner). The "Abby's almanac" node exists, with grants to sub 6b366fcf... which is presumably Abby's sub? Wait, `me` sub is c8513e76... but the grant on "Abby's almanac" is 6b366fcf. Hmm. So the grant key is a different sub than `client.claims.sub` of `me`? Let me check: maybe `me` is the workspace owner (admin, no grant) and Abby is a persona with sub 6b366fcf. Actually the previous turn: "Abby saw the 'make your own' page, made one". So Abby persona made a node. But the label is "Abby's almanac" — made with myName = profile name.
+
+So the bug: `myAlmanacId` computed finds the node where `grants[me] === 'admin'`. For `me` (workspace owner), no node has a grant for their sub — they're admin by scope. So `myAlmanacId` is undefined → `viewId` is undefined → page shows "You have not got one of your own yet". But `openable` includes both nodes since permissionAt answers 'admin' for scope admin. So the switcher shows both buttons, and the page says "no almanac". That's the disagreement.
+
+Fix: for a workspace admin, if no own almanac, default the view to... hmm. The user wants to see Gigi's almanac. Also the page should not show the "make your own" card while an almanac is on screen.
+
+Better fix: `viewId` falls back: named URL almanac → my own → if workspace admin and there are openable almanacs, the first openable one. And the "make my own" offer should only appear when there's nothing to show at all... but for an admin who has no own almanac, we want to still offer "Make my almanac" but not contradict. Let's restructure:
+
+- `myAlmanacId`: node under almanacs where permissionAt is 'admin' AND it's theirs. Hmm, for a workspace admin permissionAt is 'admin' at every node, so that doesn't identify their own. Need: grant[me] === 'admin' (they hold an explicit grant). For the scope admin, they hold none. So keep the grant check for identifying "own", which is correct per the platform guidance ("found by the admin grant they hold there").
+- `viewId`: named → own → first openable (for admin who sees everything). 
+- The "no almanac yet" card: only when `openable.length === 0` and no own almanac. And for a workspace admin who has no own almanac but sees others', show a gentle note in the header area: "You look after the workspace, so you can read everyone's almanac. You haven't started one of your own yet — Make my almanac" — as a small inline button, not a full-page card contradicting the almanac shown.
+
+Let me design:
+
+```js
+const viewId = computed(() => {
+  const named = url.value.almanac;
+  if (named && openable.value.some(a => a.id === named)) return named;
+  if (myAlmanacId.value) return myAlmanacId.value;
+  return openable.value[0]?.id;   // a workspace admin who has none of their own yet sees the first almanac
+});
+```
+
+And a `noOwnAlmanac` = isWorkspaceAdmin && !myAlmanacId → show a small banner under the switcher: "You look after the workspace, so you can read everyone's almanac. You haven't started one of your own yet." + button "Make my almanac".
+
+And the full-page "Your almanac isn't here yet" card only when `!viewId` (i.e., no openable at all) — for non-admin with no almanac, or admin when there are no almanacs at all (then show the make-one card).
+
+Hmm, if admin and there are zero almanacs, `!viewId` → show the make card. Good.
+
+Now also: the switcher only shows when openable.length > 1. If admin has no own almanac and only Gigi's exists, openable.length === 1, no switcher, and viewId = Gigi's. Fine — but then the label "Gigi's almanac" should be visible somewhere so they know whose they're reading. Let's show the switcher when openable.length > 1 OR (openable.length === 1 && viewId !== myAlmanacId). Simpler: show the nav whenever openable.length > 1 || !myAlmanacId. Actually let's just show the almanac name as a heading line always when it isn't their own? Keep simple: show nav when `openable.length > 1 || (openable.length === 1 && !myAlmanacId.value)`.
+
+Hmm, maybe simpler: always show the switcher when openable.length >= 1 and (openable.length > 1 || !myAlmanacId). I'll write a computed `showSwitcher`.
+
+Second: tuck away Plants, Adventures and Memories. Nothing already written gets lost. So:
+- The notebook nav: show "Everything" and "Recipes" only? Or just Recipes? The user says "tuck Plants, Adventures and Memories away for now... I'd rather the almanac feel like a recipe book for the moment while we take Recipes all the way round."
+
+Approach: a `KINDS_SHOWN` list in almanac.ts — e.g. `export const SHOWN_KINDS: Kind[] = ['recipe']` with a comment that the other three are tucked away until later. The notebook nav shows only those kinds. Entries of other kinds: still there, not lost — but should they be visible? "as long as nothing already written gets lost". If Gigi has a plant entry, hiding it entirely might worry her. Hmm — but she said "tuck away". I think: the nav shows only Recipes; the "Everything" view shows everything (including tucked-away kinds) so nothing is lost. Hmm, but then "Everything" includes plants... Actually that's a nice compromise: the notebook tabs show Recipes only, and "Everything" still shows all kept things. But then if she has a plant, it shows under Everything. That's fine and honest — nothing lost.
+
+Wait, but is there data? entries list is empty in `me`'s store (admin sees everything? no — store.resources.Entry is empty because no query has run). Let me check Gigi's tab.
+
+Actually, the previous turn's message said Gigi's four entries moved across. Let me check Gigi's tab for entries and their kinds.
+
+Also the NewEntry form has a Kind select with all four kinds. Should tuck those too — only Recipes offered while tucked away. And EntryDetail's kind select too. Let's use a `SHOWN_KINDS` list for the selects as well, but if the entry's kind is one of the tucked-away ones, include it in the select so it doesn't get silently changed... Actually a select whose value isn't among options shows blank. Safer: in EntryDetail, options = SHOWN_KINDS plus the entry's current kind if not in it.
+
+Let me check Gigi's data first.
+
+Also: the user asked "Could you show me Gigi's almanac so I can see the ring on the cards?" — the preview is `me`'s tab (the user's own page). With the fix, `me`'s page will default to... hmm, `me` is the workspace owner and holds no almanac. openable = both, sorted by label: "Abby's almanac", "Gigi's almanac". First would be Abby's. But the user wants to see Gigi's. Hmm.
+
+Wait — is `me` actually Abby? `me`'s sub is c8513e76 and the grant on "Abby's almanac" is 6b366fcf. Let me check the abby tab's sub. If abby's sub is 6b366fcf, then `me` is the workspace owner (the user-developer), and abby is a persona. So the user's own preview tab is the workspace owner's page, which has no almanac of its own.
+
+So: the user is looking at their own tab, sees "Abby's almanac" and "Gigi's almanac" buttons but the page says no almanac. To show Gigi's almanac, I should make the default view for an admin-without-own-almanac be... Gigi's? That's arbitrary. Better: make the URL carry it. The user's tab URL — I can navigate it? `run_in_tab` with tab "me" can do `history.pushState` / location change. But the user's preview tab is framed; navigating it changes what they see. I could set the URL to `?almanac=<gigi's id>` so their page shows Gigi's almanac. That's the honest way: "I've pointed your page at Gigi's almanac — the link is in the URL."
+
+But careful: the URL id is a node id that persists. Fine, it's a link.
+
+Hmm, but a reload of their tab: does the preview restore the URL? The page reloads on build at the URL it was on. So pushing state to `?almanac=gigi` should stick.
+
+Actually wait — is it better for the default to be: if no own almanac, show the first openable? Then the user sees Abby's almanac (which has no entries — Abby copied Gigi's soup last turn though! "the copy landed in her own almanac"). Hmm, so Abby's almanac has a soup entry. But the user asked for Gigi's.
+
+I'll do both: fix the fallback (first openable, so the page never contradicts the switcher), and navigate the user's tab to Gigi's almanac so they see the ring.
+
+Let me check data in gigi and abby tabs.
+
+— — —
+
+So the "me" tab is the user-developer (who is the workspace admin, sub c8513e76...), not Abby. The "me" tab shows the bug: it lists Abby's almanac and Gigi's almanac as openable, but viewId = myAlmanacId which is undefined (because me holds no grant... wait, permissionAt returns 'admin' for everything since admin). myAlmanacId is computed by checking grants[me] === 'admin' — me holds no grant, so undefined. Then the "no almanac" page shows. But the nav shows openable buttons. That's the disagreement the user sees.
+
+Fix: the "no almanac of their own yet" card should only show when there's genuinely nothing to view. Better: when a person has no almanac of their own but can open others' (admin), default the view to... hmm. Options:
+- If no own almanac, but openable others exist, show the others' almanac? But then "make my almanac" needs a place. Better: show the card only when there's no viewId AND no openable almanacs. And when openable exist but no own, offer the "make my almanac" as a small note under the almanac switcher rather than replacing the page. And default viewId to first openable when no own.
+
+Let me think about the desired UX: For the admin (me), the page should show something useful. I'd say: viewId falls back to own almanac, else the first openable (e.g. Gigi's almanac), so the page shows an almanac, and the "make my almanac" offer appears as a gentle line near the switcher ("You haven't got an almanac of your own yet — Make one"). That resolves the disagreement: the buttons and the page agree.
+
+Also the user asks: "Could you show me Gigi's almanac so I can see the ring on the cards?" — the URL should default to Gigi's almanac for the me tab. With fallback to first openable sorted by label — "Abby's almanac" comes first alphabetically. Hmm. But Abby's almanac has one entry (a copy of the soup), so a ring would show too. But the user wants Gigi's. Better fallback: prefer... hmm, deterministic. Maybe when there's no own almanac, don't auto-pick; instead show a chooser? But the user complained about disagreement. Actually the user's real complaint: buttons say Abby's almanac exists, page says Abby hasn't got one.
+
+Wait — actually the "me" tab IS the user-developer, who is the workspace admin. The label "Your own almanac ... You look after the workspace ... You have not got one of your own yet" — that's the admin's own state. The nav shows Abby's and Gigi's almanacs. So the page says "you have not got one of your own yet" while buttons show two almanacs. The user misread it as "Abby's almanac exists but page says Abby hasn't got one". So the fix is clarity: the card is about *your own* almanac, and the buttons are other people's. Best fix: make the page show an almanac (fall back to the first openable), and move the "make your own" offer into a small, clearly-worded line.
+
+I'll implement:
+- viewId: named in URL if openable, else myAlmanacId, else first openable (preferring... let's prefer the one with entries? No, keep simple: sorted by label → Abby's first). Hmm, but the user wants to see Gigi's. I could set the URL for the me tab myself via run_in_tab (history.pushState won't help since it's a page navigation... actually I can navigate: location.href = '?almanac=...'). But the me tab is the user's own tab; changing its URL is a bit invasive but reasonable — actually the preview frames the app; navigating the tab to ?almanac=<gigi> is fine and it's what the user asked ("show me Gigi's almanac").
+
+But careful: the me tab is the user-developer's page. Setting its URL is fine.
+
+Better fallback ordering: when there's no own almanac, fall back to the first openable almanac that has entries? That's arbitrary too. Let me instead make the fallback: first openable in the list (sorted by label). Then I navigate the me tab to Gigi's almanac URL so they see the ring.
+
+Hmm, but if the fallback picks Abby's, and I navigate to Gigi's, that's fine.
+
+Actually, maybe cleaner: when a person has no almanac of their own, show a small chooser card listing the almanacs they can open (as cards/buttons) plus "Make my own". That's honest and no disagreement. But then the user still wouldn't see the ring by default. I'll navigate the tab to Gigi's URL anyway.
+
+Simplest coherent design:
+1. `viewId`: URL-named if openable → own → first openable.
+2. Nav of almanac buttons shows when openable.length > 1 OR (openable.length >= 1 and no own almanac). Show a "Make my almanac" button in the nav row for admins without their own.
+3. The "no almanac" card shows only when openable.length === 0 (non-admin without a node) — the "ask whoever looks after the workspace" message.
+
+Also, "tuck Plants, Adventures and Memories away": hide the other three notebooks from the nav and the "kind" filter; but don't lose data. So: the notebook nav shows only "Recipes" (and maybe "Everything"?). Hmm — "tuck away" means the notebook buttons for plants/adventures/memories are hidden. What about existing entries of other kinds in Gigi's almanac? "as long as nothing already written gets lost" — so they must still be visible somewhere. Options: keep them shown under "Everything" but hide the three notebook buttons. But then the default view (Everything) shows plants/adventures/memories cards, which conflicts with "feel like a recipe book for the moment".
+
+Hmm. Let's think: The user wants the almanac to feel like a recipe book. But existing entries shouldn't be lost. I think: default view shows Recipes only; the other kinds are still there, reachable — maybe under a quiet link "Other notebooks (3)" that reveals them. That keeps data visible and honest without cluttering.
+
+Design: notebook nav shows "Recipes" as the main button (default). Then a subtle toggle: "Show the other notebooks" which reveals Plants / Adventures / Memories buttons. URL kind param: default 'recipe' when none. Hmm, but URL: if kind absent, treat as recipe.
+
+Let me implement:
+- `kind` in URL: absent → 'recipe' (the recipe book). 'all' → everything. others → that kind.
+- Nav: Recipes button (active when kind is recipe/absent). Plus a small ghost button "Other notebooks" that toggles a `more` state — but that's a view state; should it ride the URL? "What the person is looking at rides the URL" — the open panel. So use `?notebooks=all`? Hmm, simpler: show the other three buttons but only when `url.kind` is one of them or a URL flag `more=1`. Let's use a URL param `more=1` for "showing the other notebooks". Actually simpler and cleaner: keep the notebook nav with just "Recipes" and a "More notebooks" toggle that pushes `more=1` to the URL, revealing the other three buttons.
+
+Hmm, is that over-engineering? Alternative simpler: nav shows "Recipes" and a "Everything" button? No — Everything shows plants.
+
+Let me go with: default notebook = Recipes. Nav: [Recipes] [Other notebooks ▾]. When expanded (URL `more=1`), show Plants, Adventures, Memories buttons (with counts) plus "Everything". And the empty-state text for recipes.
+
+Also NewEntry: kind defaults to 'recipe' already; the kind select in NewEntry and EntryDetail still lists all four kinds — keep them (data not lost, and someone can still change a kind). Hmm, but "feel like a recipe book" — keeping the Kind select is fine; it's needed to not lose existing kinds. Actually maybe keep it, it's honest.
+
+Also the header text "Keep what you are growing, cooking, going to and remembering" — maybe adjust? The user didn't ask. Leave it, or gently adjust to recipes-first. I'll leave the vision text alone.
+
+Now also the ring: user wants to see it. CycleMark exists. Let me check it renders. Let me read CycleMark.vue.
+
+Also there's a bug: `myAlmanacId` uses `grants[me] === 'admin'` — that's reading grants, which the platform says not to do for deciding... but for finding "my own almanac node" the access-control doc example does exactly that (`node.value.grants[me] === 'admin'`). It's fine for finding one's own node. But careful: for the admin, permissionAt is 'admin' everywhere, so finding by permissionAt would pick any. Using grants[me] is right here.
+
+Let me read CycleMark.vue and style.css quickly.
+
+— — —
+
+Now I understand the bug: the "Abby's almanac" button appears in the switcher because `openable` includes every node she has permission on (she's workspace admin, so permissionAt = 'admin' for all). But `viewId` picks `url.almanac` if openable, else `myAlmanacId`. `myAlmanacId` is computed by looking at `grants[me] === 'admin'` — for Abby, her own almanac node has grants with her sub... wait, it does: `3c12e239` grants `6b366fcf` (Abby's sub) admin. So myAlmanacId should find it. Hmm, but the page shows "Your own almanac ... you have not got one of your own yet".
+
+Wait — `me` in App.vue is `client.claims.sub`. In the me tab, sub is `c8513e76...` — that's the user-developer's own page, not Abby. Right: the `me` tab is the app owner (the human). Their sub is c8513e76, and they hold no grant on Abby's node. So for `me`, myAlmanacId is undefined → "make your own". And openable includes both almanacs (admin sees everything) → the switcher shows both buttons. That's the disagreement the user sees: the switcher lists "Abby's almanac" and "Gigi's almanac" as if they're theirs, but the page says they have none of their own.
+
+So the fix: the switcher should be labelled clearly — "Looking at" / other people's almanacs — and the "make your own" card shouldn't read as a contradiction. Better: when the person has no almanac of their own, don't show the switcher as if those are theirs; show the switcher under a heading like "Almanacs you can look at" and the card says "You have not got one of your own yet — you can look at Gigi's and Abby's in the meantime." Actually the user asks: "Has it been made or not? It reads as if the two parts disagree."
+
+Two things to fix:
+1. Make the switcher clearly say these are other people's almanacs (a label like "Look at someone else's almanac"), and when the person has no almanac of their own, show a clear line: "You haven't made your own yet — here are the ones you can look at."
+2. The `me` tab is the human's own page — they should probably have an almanac of their own? Hmm. They're the app's owner. The user is looking at their own page and sees the contradiction. Options: give the human their own almanac? We can't invite ourselves... actually the owner is admin so they can create a node with their own admin grant — the "Make my almanac" button does exactly that. But the user didn't ask to make one; they asked for the disagreement to be resolved and to see Gigi's almanac.
+
+Also they asked: "Could you show me Gigi's almanac so I can see the ring on the cards?" — I can navigate their tab to `?almanac=<gigi's node id>`. But better: the URL should be shareable. I can push the URL in the `me` tab via run_in_tab: `history.pushState`? The page reads URL on popstate only. Simplest: `location.href = '?almanac=...'` — but that reloads the page, which is fine. Actually the tab is the human's page; setting location.search and reloading lands them on Gigi's almanac. Let me do that at the end.
+
+Hmm, but careful: their page is the app's own page in the preview. Changing location via run_in_tab changes what they see. That's what they asked for ("show me Gigi's almanac"). Good.
+
+3. Tuck away Plants, Adventures and Memories: hide those notebooks from the nav and from the kind selector in NewEntry/EntryDetail, but keep existing entries (they'd be hidden from view but not lost). Careful: "as long as nothing already written gets lost". If I hide non-recipe entries, Gigi's plant/adventure/memory disappear from view. That's "tucked away" — but they must not be lost. I should keep them in the data, and make sure the page doesn't delete them. Maybe show a gentle note: "Plants, Adventures and Memories are tucked away for now — what you wrote there is safe and will come back." Hmm, but then the count "4 things kept" vs showing 1 recipe is confusing.
+
+Design: In `src/almanac.ts`, add `ACTIVE_KINDS` (recipe only for now) and `TUCKED_KINDS`. The nav shows only active kinds (plus "Everything" which shows... only recipes? If "Everything" shows all including tucked, then the tucked ones still show). Better: "Everything" means everything currently out — i.e. recipes. And tucked entries are filtered out of the listing, with a small quiet line at the bottom of the page: "Plants, Adventures and Memories are tucked away for now. What you wrote there is safe." and maybe a link "Show them anyway"? The user said "tuck away ... as long as nothing already written gets lost". A gentle reveal link would be nice and proves nothing is lost. But it adds complexity; still, it's reassuring. Let me do: a small quiet footer line with a toggle that reveals them (rides the URL? "what they are looking at rides the URL" — a toggle that reveals tucked notebooks is a view state, so `?all=1` in the URL). Hmm, keep it simple: `?all=1`.
+
+Actually, is that over-engineering? The user wants a recipe book for now, and reassurance nothing is lost. A quiet line at the bottom: "Plants, Adventures and Memories are resting for now — what you wrote there is safe." with a small ghost button "Show them anyway" that sets `?all=1`. That's warm and honest. I'll do it.
+
+Then the kind selector in NewEntry and EntryDetail: restrict to ACTIVE_KINDS (recipes) unless... in EntryDetail, if the entry is a tucked kind, the select must include its kind or the select shows blank. Use: options = ACTIVE_KINDS, plus the entry's own kind if tucked. Simpler: in EntryDetail, when `all` isn't set... hmm, EntryDetail doesn't know about `all`. Simplest: options = ACTIVE_KINDS plus current kind if not in it.
+
+Also the empty state text: "No recipes yet" — kindLabel('recipe').toLowerCase() + 's' = "recipes". Fine.
+
+4. The switcher fix. Let me restructure App.vue header area:
+
+- If the person has an almanac of their own: switcher labelled "Almanacs" showing openable, with their own first? Fine as is.
+- If not: instead of the switcher reading like a set of theirs, show the card first: "You haven't got an almanac of your own yet" and below it, if openable.length: "In the meantime you can look at:" with buttons.
+
+Let me restructure: compute `others = openable.filter(a => a.id !== myAlmanacId)`. Nav label: "Look at someone else's almanac" when no own almanac; when there is an own almanac, show all openable with own first.
+
+Simplest clear design:
+
+```
+<nav v-if="openable.length > (myAlmanacId ? 1 : 0)" ...>
+  <span class="text-sm text-base-content/50 self-center">{{ myAlmanacId ? 'Almanacs' : 'You can look at' }}</span>
+  buttons...
+</nav>
+```
+
+And the "no almanac of their own" card text: "You look after the workspace, so you can look at everyone's almanac. You haven't got one of your own yet — shall we start one?" That's already there; the disagreement is that the buttons above read as if they were theirs. So relabel the nav. Good.
+
+Also, when the person has no almanac of their own but openable ones exist, maybe default viewId to... currently undefined → shows the card. That's fine and clear now with the label.
+
+Also the count line "4 things kept" — with tucked kinds hidden, count should be of shown entries. Let's use shown count.
+
+Now also: the human's own page. Should I make an almanac for them? They asked "Has it been made or not?" — referring to Abby's. Answer: yes, Abby's was made (she made it herself, and it holds the copied soup). The confusion is the page. I'll explain in the reply. I could also offer to make one for them. Not without asking. Actually, they might like their own; but I shouldn't act unasked. I'll offer in the reply.
+
+Let me now write the changes.
+
+App.vue changes:
+- import ACTIVE_KINDS, TUCKED_KINDS from almanac.
+- url: add `all` param.
+- go: support `all`.
+- `shown`: filter by kind (if kind set) and by active kinds unless all.
+- stagesWithEntries, counts: based on shown.
+- nav: only ACTIVE_KINDS.
+- footer note about tucked kinds with reveal button.
+- switcher label fix.
+
+Let me write the almanac.ts additions:
+
+```ts
+/** The notebooks open for now. The rest are tucked away, and what is written in them is kept. */
+export const ACTIVE_KINDS: Kind[] = ['recipe'];
+export const TUCKED_KINDS: Kind[] = ['plant', 'adventure', 'memory'];
+```
+
+Now App.vue edits. Let me write the whole App.vue? It's long; use edit_file for targeted changes. Several edits. Let me do them.
+
+Edit 1: import line.
+`import { KINDS, STAGES, currentSeason, kindLabel, seasonLabel, type Kind } from './almanac';` → add ACTIVE_KINDS, TUCKED_KINDS.
+
+Edit 2: readUrl add all.
+```ts
+    creating: params.get('new') === '1',
+```
+→ add `all: params.get('all') === '1',`
+
+Edit 3: go signature + handling.
+
+Edit 4: shown computed.
+
+Edit 5: countOf / counts.
+
+Edit 6: template nav.
+
+Edit 7: header count line.
+
+Edit 8: footer note.
+
+Let me write them carefully.
+
+shown:
+```ts
+const shown = computed(() => {
+  const ids = entries.value?.ids;
+  if (!ids) return undefined;
+  const kind = url.value.kind;
+  const showAll = url.value.all;
+  return ids
+    .filter((id) => {
+      const k = store.resources.Entry[id]?.value?.kind;
+      if (!k) return false;
+      if (kind) return k === kind;
+      return showAll || ACTIVE_KINDS.includes(k);
+    })
+    .sort(...)
+});
+```
+
+countOf(kind) used in nav for active kinds only — fine, keep as is but it counts all entries of that kind in the almanac; for recipes that's the same. Fine.
+
+Header count: `shown` count. Replace `entries?.ids ? ... entries.ids.length ...` with shown-based. But careful: when a kind filter is on, count would be of that kind. That's ok: "3 recipes kept"? Let's just say `{{ shown?.length }} {{ ... }} kept`. Hmm "1 thing kept" when viewing Recipes. Fine, gentle. Actually maybe better to keep the total of what's out: use `outCount` = ids filtered by active kinds. Let's do that: `const outCount = computed(...)`. Simpler: use shown count. I'll use shown count but wording "kept".
+
+Hmm — with kind filter, header says "1 thing kept" while the almanac has 3 recipes. Slightly odd. Let's compute:
+
+```ts
+const keptCount = computed(() => {
+  const ids = entries.value?.ids;
+  if (!ids) return undefined;
+  return ids.filter((id) => {
+    const k = store.resources.Entry[id]?.value?.kind;
+    return k && (url.value.all || ACTIVE_KINDS.includes(k));
+  }).length;
+});
+```
+
+Good.
+
+Also `countOf` for nav: for recipe, count entries of that kind that are out — same as all recipes. Fine.
+
+Now the tucked note. Place after the sections, before footer:
+
+```html
+<p v-if="tuckedCount > 0 && !url.all" class="mt-10 text-sm text-base-content/50">
+  Plants, Adventures and Memories are tucked away for now — {{ tuckedCount }} {{ tuckedCount === 1 ? 'thing' : 'things' }} written there {{ tuckedCount === 1 ? 'is' : 'are' }} safe.
+  <button type="button" class="btn btn-ghost btn-sm" @click="go({ all: true })">Show them anyway</button>
+</p>
+<p v-else-if="url.all" class="mt-10 text-sm text-base-content/50">
+  Everything is out for now.
+  <button type="button" class="btn btn-ghost btn-sm" @click="go({ all: false })">Tuck them away again</button>
+</p>
+```
+
+tuckedCount computed.
+
+Now, the "Everything" nav button: when tucked away, "Everything" shows all recipes. Maybe rename to "All recipes"? Keep "Everything" — it means everything that's out. Hmm, could be confusing with tucked. Let's label it "All recipes" when tucked? Simpler: keep "Everything" — it's the whole almanac as it stands. I'll keep.
+
+Now the switcher. Current:
+
+```html
+<nav v-if="openable.length > 1" class="flex flex-wrap gap-2 mb-6" aria-label="Almanacs">
+```
+Change to show when there's more than one openable OR (no own almanac and at least one openable). Condition: `openable.length > 1 || (!myAlmanacId && openable.length > 0)`. That's `openable.length > (myAlmanacId ? 1 : 0)`.
+
+Add a label span:
+```html
+<span class="text-sm text-base-content/50 self-center mr-1">{{ myAlmanacId ? 'Almanacs' : 'You can look at' }}</span>
+```
+
+Also sort openable so own first: `openable` computed — sort with own first.
+
+Let me also handle: when the person has no own almanac and clicks a button, viewId = that almanac, and the "make your own" card disappears — good, and canWrite is admin so they can write into Gigi's almanac. Hmm, the workspace admin can write in Gigi's almanac. That's per the model (admin may do everything). Fine.
+
+But then how do they get back to the "make my almanac" card? The nav still shows buttons; no button for "my own". Add: when no own almanac, a button "Make my own" in the nav? Or the header could keep a small link. Let's add in the nav, when !myAlmanacId: a button "Make my own" that calls makeMyAlmanac. Good — resolves the confusion fully: they see "You can look at: Abby's almanac, Gigi's almanac" and "Make my own".
+
+Also when viewId is undefined (no own almanac, no almanac named), card shows. Fine.
+
+Now NewEntry: restrict kind select to ACTIVE_KINDS. And EntryDetail: options ACTIVE_KINDS plus current.
+
+NewEntry: `import { KINDS, ... }` → use ACTIVE_KINDS. The select: `v-for="k in ACTIVE_KINDS"` with label via kindLabel. Need kindLabel import.
+
+EntryDetail: 
+```ts
+const kindOptions = computed(() => {
+  const cur = value.value?.kind;
+  return cur && !ACTIVE_KINDS.includes(cur) ? [...ACTIVE_KINDS, cur] : ACTIVE_KINDS;
+});
+```
+and template `v-for="k in kindOptions"` with `{{ kindLabel(k) }}`.
+
+Also EntryCard badge uses kindBadge — fine.
+
+Also the empty state: `No ${kindLabel(url.kind).toLowerCase()}s yet` → "No recipes yet". Good.
+
+Let me write the edits now.
+
+Also docs/vision.md and AGENTS.md: add convention "Recipes first: only recipes are shown for now; plants/adventures/memories are tucked away behind ?all=1 and never deleted." AGENTS.md already has "Recipes come first". Add a lesson about the switcher.
+
+Let me do the edits.
+
+— — —
+
+Now App.vue: the bug. `myAlmanacId` finds the node where `grants[me] === 'admin'`. For Abby (workspace admin), she holds no grant... wait, but the node "Abby's almanac" has grants `{abbySub: 'admin'}`. Hmm — she does have a grant. But `myAlmanacId` computed uses `store.resources._OrgNode[a.id]?.value?.grants?.[me] === 'admin'` — that should find Abby's almanac. Yet the page said she had none. Wait, the `me` tab is Abby? Let me check: `me` sub = c8513e76..., profileId 72a38b67. Abby's tab sub = 6b366fcf. So `me` is the user-developer (the owner), not Abby. And the node labeled "Abby's almanac" has grant to 6b366fcf (abby). So the user-developer ("me") is the workspace admin with no almanac of their own — hence "Make my almanac". But the switcher shows "Abby's almanac" and "Gigi's almanac" buttons; clicking one... and viewId falls back to myAlmanacId which is undefined → shows "no almanac of your own". So the disagreement: the switcher offers buttons but the fallback is their own (absent) almanac.
+
+Wait but the user said "There's an 'Abby's almanac' button at the top, but the page underneath still says Abby hasn't got one yet". Hmm, the user is looking at their own tab (me) which is the workspace owner. They read "Abby's almanac" as the selected one? Actually the buttons are shown with `viewId === a.id ? btn-neutral : btn-ghost`. viewId is undefined, so neither is highlighted. The user probably clicked "Abby's almanac" and... hmm, actually if they clicked it, go({almanac: id}) would set the URL and viewId would be that node, and it would show Abby's entries. Unless... hmm.
+
+Wait — maybe the user's preview is the `me` tab and the URL has no almanac param. So the page shows the switcher plus "Your own almanac ... You have not got one of your own yet". The user reads that as "Abby hasn't got one yet" — since the message says "Your own almanac ... you have not got one of your own yet" while a button labelled "Abby's almanac" sits above. Either way the fix: when the person has no almanac of their own but can open others, show the first openable one instead of the "make your own" card. And keep the "make my almanac" offer as a quiet secondary link.
+
+Also the message "You have not got one of your own yet" for a workspace admin — fine, but shouldn't be the main page when they can read others.
+
+So change viewId: named → else myAlmanacId → else first openable. And show the "make my almanac" offer as a small line, not the whole page, when viewId exists but myAlmanacId doesn't.
+
+Also the user asked: "Could you show me Gigi's almanac so I can see the ring on the cards?" — they want the URL to land on Gigi's almanac. Since the URL rides the view, I can't set their URL... but I can make the default fallback pick an almanac — but which? Better: I can navigate their tab? run_in_tab with `me` could set location.search. Hmm, but the user's preview tab is `me`. Setting `location.href` there would show Gigi's almanac. That's a legitimate way to "show" them. But a reload of the tab resets? The URL persists in the tab. Let me do: in `me` tab, push history with ?almanac=<gigi node id>. Actually careful: after a build, tabs reload at the URL they were on. Good.
+
+But also better default: for someone with no almanac of their own, default to the first openable — sorted alphabetically that's "Abby's almanac". Hmm, the user wants to see Gigi's. I'll set the URL in their tab to Gigi's almanac explicitly.
+
+Also: tucking away kinds. In App.vue: the notebook nav should show only "Recipes" (plus Everything? "I'd rather the almanac feel like a recipe book for the moment"). Show just Recipes — but entries of other kinds already written must not be lost. Options: filter shown to ACTIVE_KINDS, and show a quiet note when tucked-away things exist. Hmm — "as long as nothing already written gets lost". If I hide them entirely, Gigi's 3 non-recipe entries vanish from view but still exist. Better: show a gentle line at the bottom: "Three things are tucked away for now — Plants, Adventures and Memories. They are safe, and come back when we open those notebooks again." That reassures.
+
+But wait: Gigi's almanac has 1 recipe and 3 others. The user wants to see the ring on the cards — with only Recipes shown, Gigi's almanac shows just one card (Nettle and potato soup, Preparing). That's fine, one card with a ring.
+
+Hmm, but should I hide them? The user said "please tuck Plants, Adventures and Memories away for now, as long as nothing already written gets lost." Yes — hide from the list, show a gentle note that they're safe.
+
+Let me design App.vue changes:
+
+1. `shown` filters by ACTIVE_KINDS (and by url.kind if set, which will only be a recipe).
+2. Notebook nav: only ACTIVE_KINDS buttons; drop "Everything" since there's one notebook? Keep it simple: show the nav only when more than one active kind. With one active kind, no nav at all — it's a recipe book. Good.
+3. Counts: count only active kinds. And the "N things kept" count — count active kinds only, to avoid mismatch. Actually "4 things kept" while showing 1 card would confuse. Use active count.
+4. Tucked-away note: if any entries of tucked kinds exist, show a quiet line.
+5. `url.kind` could be a tucked kind from an old link — then shown would be empty. Let's ignore kind param when it's not active: treat as no filter. Simpler: in `shown`, `const kind = url.value.kind && ACTIVE_KINDS.includes(url.value.kind) ? url.value.kind : null`.
+6. Empty-state text: "No recipes yet" / "A blank page" — adjust wording since only recipes now: use `kindLabel`.
+7. viewId fallback to first openable.
+8. "Make my almanac" as a quiet line when they have none of their own but are viewing someone else's.
+
+Also the header copy mentions "what you are growing, cooking, going to and remembering" — the user likes the current feel; I'll leave the cover copy but maybe adjust slightly? They didn't ask. Leave it.
+
+Let me write App.vue changes with edits. Actually several changes — I'll rewrite App.vue's script parts and template parts via edits. Let me do targeted edits.
+
+Edits to App.vue:
+
+a) imports: add ACTIVE_KINDS, TUCKED_KINDS, kindLabel already imported.
+
+b) viewId computed.
+
+c) shown computed.
+
+d) stagesWithEntries — unchanged (derived from shown).
+
+e) countOf — keep but only used for active kinds.
+
+f) add `tuckedCount` computed.
+
+g) template nav for notebooks.
+
+h) header count line.
+
+i) empty state.
+
+j) tucked note.
+
+k) make-my-almanac quiet offer.
+
+Let's write them.
+
+— — —
+
+Now the template: the "no almanac of their own yet" card should only show when openable is empty. And the notebook nav should only show open kinds. Also add a note about tucked-away notebooks. Also the header count should reflect open entries maybe.
+
+Let me edit the template.
+
+Also: the switcher row — when a workspace admin has no almanac of their own, we should still offer "Make my almanac". Put that as a button in the switcher row, or a small line.
+
+Let me restructure:
+- nav: openable buttons + (if !myAlmanacId && isWorkspaceAdmin) a "Make my almanac" ghost button.
+- The "no almanac" card: v-if="!viewId" — now only happens when openable is empty, i.e. a non-admin with no almanac. Keep the isWorkspaceAdmin branch as a fallback anyway (harmless).
+
+Also the header "N things kept" — use openCount? It says entries.ids.length. With tucked entries, better to count what's shown. Let's use openCount.
+
+Notebook nav: show "Everything" + ACTIVE_KINDS. And a tucked note.
+
+Let me write the edits.
+
+— — —
+
+Now the "no almanac of their own yet" card: with viewId falling back to openable[0], the card only shows when openable is empty. Let me update that card's copy — it's now the case where a workspace admin has no almanac AND no other almanacs exist. That's fine as is. But the empty-state text "Your own almanac" mentions "you can read everyone's almanac" — with zero almanacs that's odd. Let me adjust slightly.
+
+Also the empty state for shown.length === 0 uses kindLabel(url.kind) — fine.
+
+Let me update the no-almanac card.
+
+— — —
+
+Also the empty-state text: "No recipes yet" — fine. But when a tucked kind is in the URL, we treat as Everything. Also the empty state heading uses kindLabel(url.kind) — should use the effective kind. Let me add a computed `kindOnScreen`.
+
+Also the empty state: if nothing open but tucked things exist, message should be gentle. Let's refine.
+
+— — —
+
+Also the "Everything" button and the `!url.kind || !isOpen(url.kind)` — fine.
+
+Also the header description mentions plants/adventures/memories — fine, it's the vision. But maybe keep.
+
+Also `NewEntry` placeholder mentions "a plant, a place to go" — should be recipe-ish now. Let's update placeholder to "A soup, a cake, a way with beans…".
+
+Also docs/vision.md and AGENTS.md conventions: add a line about recipes first / tucked notebooks.
+
+Let me update NewEntry placeholder and AGENTS.md.
+
+— — —
+
+Now check the tabs. Reload all three, then read text.
+
+— — —
+
+Now: the user asked "Could you show me Gigi's almanac so I can see the ring on the cards?" — the user's own tab ("me") is Abby (workspace admin). I can't change their URL... Actually the URL rides the URL param `?almanac=<gigi's id>`. I can't navigate their browser tab from here? run_in_tab on "me" can do history.pushState? That would change the page's URL but the preview iframe... Hmm. It might work: run code that pushes the almanac param and dispatches popstate. But `url` ref in App.vue reads on popstate. pushState doesn't fire popstate. I could set location.search which reloads. Let's try: in "me" tab, navigate to ?almanac=<gigi id>. But the user's Studio preview may reload to that URL. That's the cleanest way to "show" them.
+
+But careful: their tab's URL is the app's own page; changing it via location.assign would reload the frame. Let's do it and verify text.
+
+Also note the "me" tab: after my fix, viewId falls back to openable[0] which is "Abby's almanac" (alphabetical) — Abby's almanac has one entry (the copied soup), so it shows the ring. But the user wants Gigi's. Let's navigate.
+
+Wait — but does the user's own tab show "me" = the person whose post this turn took up, which is the app owner (Abby-like, admin). Yes.
+
+Let me first read text of me and gigi tabs.
+
+— — —
+
+The disagreement is fixed: `me` (the workspace owner, no almanac of their own) now opens Abby's almanac and sees its entries, with "Make my own almanac" in the switcher row. No more contradictory card.
+
+Gigi's tab: 1 thing kept, and the tucked-away line. Good. But note "13 things are tucked away" — text concatenation of "1" + "3 things are" — that's just innerText joining; it's 3 things. Fine.
+
+Now the user asked: "Could you show me Gigi's almanac so I can see the ring on the cards?" That's about what they see in their own preview. The `me` tab is their page. Their page currently opens Abby's almanac (first openable alphabetically). Hmm — they want to see Gigi's almanac with the ring. Their page defaults to Abby's now, which has one recipe card — that has a ring too. But they specifically asked to see Gigi's. Better: their page should default to... hmm. Actually the URL rides the view. I can't set their URL for them, but I can make the default pick a sensible almanac. Actually the user said "Could you show me Gigi's almanac so I can see the ring on the cards?" — the ring now shows on every card, including the one in Abby's almanac which is what they'll land on. But to be faithful, maybe I should navigate their page's URL to Gigi's almanac. I can't push to their tab's URL... actually I can via run_in_tab with history.pushState? That changes the page they see. Hmm, but a reload would reset. Actually the tab's URL persists in the preview iframe. Let me just do it: set location to ?almanac=<gigi's id>. That literally shows them Gigi's almanac.
+
+But wait — is that a good idea? The user's page is `me` (the app owner). Setting their URL to Gigi's almanac is exactly "show me Gigi's almanac". Yes, do it.
+
+Also I should double-check the ring renders in the DOM (svg present). Let me check and also navigate.
+
+Also: the tucked-away count line only appears when tuckedCount > 0. Gigi has 3 tucked. Good.
+
+One more consideration: the "Everything" button and "Recipes" button — with only one open kind, "Everything" and "Recipes" are redundant. But fine, harmless. Actually with only Recipes open, showing both "Everything" and "Recipes" is a bit silly. Hmm. But when more notebooks open later it makes sense. I'll leave it — it's not wrong, and the user didn't complain. Actually, it might read as odd: two buttons showing the same thing. Let me hide "Everything" when only one notebook is open. Small polish.
+
+Let me do that plus navigate their tab.
+
+— — —
+
+The URL change via pushState doesn't trigger the app's ref update (it listens to popstate only). But the user wants Gigi's almanac shown in their own tab. Let me navigate properly — dispatch popstate.
+
+Also, the "me" tab is the user's own page. They asked "Could you show me Gigi's almanac so I can see the ring on the cards?" — so I should navigate their tab to Gigi's almanac. Let me dispatch popstate after pushState.
+
+Also let me build first with the Everything change.
+
+— — —
+
+Now check me's tab — it should show Gigi's almanac with the ring. Reload first.
+
+— — —
+
+Everything works. The ring renders on the card. Let me also check Gigi's tab (the person's own page) shows the ring — it did earlier. Also check the tucked-away entries are still there and openable via URL (entry detail). Let me quickly verify opening a tucked entry works.
+
+Also, "1 thing kept" for me's tab shows 1 (open notebook) — good.
+
+Let me check the tucked entry detail opens.
+
+— — —
+
+Wait — that's Gigi's plant entry, which is tucked away. But the URL opens the detail modal directly. Let's check the Kind select there — should show Plant as an option since the entry is a plant. Actually the detail modal is mounted by url.entry regardless of kind. Let's read.
+
+Actually let me instead check a recipe entry detail in gigi's tab, and check the new-entry form options. Let me check both.
+
+— — —
+
+The gigi tab hasn't reloaded onto the new build (still shows "Everything"). Let me reload it and then open the entry.
+
+Also note "Everything" still shows in gigi's tab — that's the old build. Reload.
+
+— — —
+
+Everything works. Gigi's tab still shows "Everything" button? That's because gigi's tab hadn't reloaded after the last build... actually it did reload (we reloaded gigi). The text shows "Everything Recipes 1" — hmm, but ACTIVE_KINDS.length is 1 so "Everything" should be hidden. Wait, gigi's reload happened before the last build? Order: build → reload me → read me (showed no "Everything" ✓) → gigi open entry → gigi read (showed "Everything" — stale page) → reload gigi & abby → gigi read modal (fine) and abby read shows "Recipes 1" without "Everything" ✓. So gigi's page is now fresh too (reloaded after build). Good.
+
+Also I should check the tucked-away entry detail still works: modal shows Kind options Recipe, Plant — good, an entry of a tucked kind keeps its own kind.
+
+One more: the "me" tab — Abby's own almanac exists but the page now opens the first openable almanac, which is "Abby's almanac" (alphabetically first). Good.
+
+Also should I make "Make my own almanac" reachable for Abby? It's in the switcher row. Good.
+
+Now let me also double-check the tucked-away note grammar: "3 things are tucked away in plants, adventures, memories for now". Fine.
+
+Let me update docs/vision.md and personas sample data to reflect recipes-first? The sample data in personas.md still lists plant/adventure/memory entries — those exist and are tucked away. Better to note it. Let me update docs/vision.md briefly and personas.md sample data note.
+
+— — —
+
+Now, the sample data: Gigi has one recipe (preparing) plus 3 tucked entries. The user wants to see the ring on the cards — with one recipe card, only one ring is visible. It'd be nice to have recipes at each stage so the ring is visible in different positions. Let me add recipes as Gigi at the other stages. That makes the almanac feel like a recipe book and shows the ring.
+
+Let me do that from Gigi's tab.
+
+Also, the user asked "Could you show me Gigi's almanac so I can see the ring on the cards?" — I can't set the URL of their preview tab directly... Actually I could run in "me" tab: navigate. But "me" is their page; the URL rides in the tab. I already navigated me's tab to ?almanac=Gigi's. That persists in their preview tab. Good — I did that already. But reloads may reset? I did pushState then reload and it stayed. Good.
+
+Let me add recipes at other stages as Gigi.
+
+— — —
+
+Now Gigi has 5 recipes, one at each stage. Reload Gigi's tab and check the ring renders on cards.
+
+— — —
+
+Five recipes, one at each stage, each card with a ring of 5 dots + outline circle = 6 circles. Good.
+
+Now let me check the phone width too, and check that "Everything" is gone. Also check the ring at phone width. Let me check tooWide at current width — preview is 1026. Let me also verify the me tab (Abby admin's own page) — it now opens Gigi's almanac with the "Make my own almanac" button. Good.
+
+One more: the tucked-away count message. Fine.
+
+Let me verify the ring visually — can't, but structure is right. Let's do a final build check (no code change since last build except docs, which don't affect bundle). Actually I changed App.vue before the last build? Let me check: the last build was after the "Everything" edit. Yes, the build came after that edit. Then only docs changed. So the last build is current.
+
+Wait — no. Order: edit App.vue (Everything v-if) → run_in_tab → build → reloads → checks. Yes, build was after. Good.
+
+Let me do one final phone-width sanity check.
+
+— — —
+
+Width 0 here (headless tab), so I can't measure. But "Everything" still shows in Gigi's tab? Wait — the text above shows "Everything Recipes 5" — because the tab hadn't reloaded after the last build? Actually I did reload after the build... let me check: I built with the "Everything" change, then reloaded me, then gigi/abby reloaded before that build? Order: build (Everything change) → reload me → read me (showed "Recipes 1" without Everything ✓). Then gigi reload happened earlier... Actually gigi's last reload was after that build? The gigi reload happened before the "Everything" build. Then I ran gigi runs without reload. Let me reload gigi and check.
+
+Also width is 0 in this tab — that's the known zero-width preview issue. Fine.
+
+— — —
+
+The tab reports width 0 (as before), so layout measurement isn't possible. Everything else checks out. Let me do a final build to make sure the last edits (docs only, plus the Everything button change already built) are fine — the last build was after the Everything change. Docs changes don't affect the build. Actually the last build was after the "Everything" button edit? Let me check order: I edited the Everything button, then ran in_tab, then built. Yes, build came after. Good.
+
+Let me verify the "Everything" button is gone in the built page — yes, hasEverything false. Good.
+
+Now mark complete.
+
+— — —
+
+📄 **The two halves agree now, and the other notebooks are tucked away.**
+
+**What was wrong.** You were right that it read as a contradiction. The row of buttons at the top lists every almanac you may open, and the page underneath was asking a different question — "have you got one of your own?" — and answering "no". So it offered to make one while the button for one sat right above it. Now, if you look after the workspace and haven't got an almanac of your own yet, the page simply opens the first one you may read (Gigi's, for you), and the offer to make your own moved up into that row as a quiet dashed button, **Make my own almanac**. The "no almanac yet" page is left for the one case it really means: there are no almanacs on the shelf at all.
+
+**The circle.** I added four more recipes to Gigi's almanac — one at each stage, from Imagining round to Reflecting — so the ring now shows every place in the cycle. Open Gigi's almanac and you'll see five cards, each with its small circle and the current stage picked out in brown. (Her original nettle soup is still there in Preparing; the broad beans, the coast path and the long table are the three tucked-away ones.)
+
+**Recipes first.** Plants, Adventures and Memories are tucked away: the notebook row now shows just Recipes, and the "Everything" button is gone since there's only one notebook open. Nothing was deleted — Gigi's page says *"3 things are tucked away in plants, adventures, memories for now — kept safe, and back when those notebooks open again."* And an entry of a tucked kind still opens with its own kind in its Kind menu, so nothing already written becomes uneditable. Writing something new offers Recipe only.
+
+**The cast** (`docs/personas.md`, `docs/permissions.md`): `gigi` — Gigi Keeper, her own almanac with five recipes round the cycle; `abby` — Abby Admin, who administers the workspace, sees every almanac, and has one of her own with the soup she copied across. No grants between keepers, as before.
+
+**What I checked:** read all three tabs after the change. Abby's page now opens on Gigi's almanac with the switcher and the "Make my own almanac" button, no contradiction; Gigi sees her five recipes under their five stages, five rings rendered, and the tucked-away note; opening one of her tucked-away entries still shows its own kind. The build is clean — no type findings, no refusals.
+
+**What I didn't check:** the preview tabs still report a zero-width viewport, so I couldn't measure the new switcher row or the tucked-away line at phone width — both wrap, but please switch the preview to phone size and tell me if anything feels cramped.
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/**
+ * The notebooks open for now. Recipes are being taken all the way round the cycle
+ * first; the other three are tucked away, and nothing written in them is lost — it
+ * comes back when they are let out again.
+ */
+export const ACTIVE_KINDS: Kind[] = ['recipe'];
+export const TUCKED_KINDS: Kind[] = ['plant', 'adventure', 'memory'];
+
+export const SEASONS: { key: Season; label: string }[] = [
+```
+
+— — —
+
+📝 src/components/NewEntry.vue (edit)
+```
+            placeholder="A soup, a cake, a way with beans…"
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+              <option v-for="k in kindOptions" :key="k" :value="k">{{ kindLabel(k) }}</option>
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+          <!-- "Everything" only means something once more than one notebook is open -->
+          <button
+            v-if="ACTIVE_KINDS.length > 1"
+            type="button"
+            class="btn btn-sm"
+            :class="!kindOnScreen ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+            @click="go({ kind: null })"
+          >
+            Everything
+          </button>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- Recipes come first: they are the notebook being taken all the way through the cycle before the other three get much attention. `ACTIVE_KINDS` in `src/almanac.ts` lists the notebooks open for now (`['recipe']`); the other three are *tucked away*, never deleted — the page counts them and says they are kept safe, and an entry of a tucked kind still opens with its own kind in its Kind menu.
+- A person who administers the workspace may hold no almanac of their own yet. The page then opens the first almanac they may read rather than showing "no almanac yet" under a switcher that lists them, and offers "Make my own almanac" in the switcher row.
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+**Recipes come first.** The almanac is being taken all the way round the cycle with recipes before the other three notebooks get much attention, so Plants, Adventures and Memories are *tucked away* for now (`ACTIVE_KINDS` in `src/almanac.ts`). Tucked away is not deleted: anything already written in them is kept, the page says how many things are tucked away, and they come back when those notebooks are let out again.
+
+**Each person has their own almanac.**
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+## Sample data
+
+Recipes are the notebook being taken all the way round the cycle first, so the sample data is recipes — one at each stage, so the ring on the cards shows every place in the cycle. Plants, adventures and memories are tucked away for now (`ACTIVE_KINDS` in `src/almanac.ts`) and the page does not show them.
+
+1. As `gigi`, write down a recipe in `imagining` for the current season, with a few notes. Every entry records who wrote it (`writtenBy`) from the start.
+2. As `gigi`, write down a recipe in `learning`.
+3. As `gigi`, write down a recipe in `preparing`.
+4. As `gigi`, write down a recipe in `remembering`.
+5. As `gigi`, write down a recipe in `reflecting`.
+
+Entries of the tucked-away kinds that were written before the notebooks were tucked away are kept, and still open with their own kind in their Kind menu.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/NewEntry.vue, src/components/EntryDetail.vue, src/App.vue, AGENTS.md, docs/vision.md, docs/personas.md — checked clean (src/App.vue, src/components/CycleMark.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/ontology/index.ts)

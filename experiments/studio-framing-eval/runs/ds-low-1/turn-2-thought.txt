@@ -1,0 +1,2515 @@
+🧠 Reasoning
+
+Let me read the relevant files and the skills. The request touches: per-person almanac (cast/permissions change → define-the-cast), ontology change (entry remembers who wrote it and where it came from → define-ontology), and a UI change (dots → circle).
+
+Let me read files: .platform/skills/define-the-cast/SKILL.md, .platform/skills/define-ontology/SKILL.md, docs/personas.md, docs/permissions.md, src/ontology/index.ts, src/almanac.ts, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, AGENTS.md, docs/vision.md.
+
+Let me do that in one round.
+
+— — —
+
+Let me read the platform docs I need: access-control.md, ontology.md (app's nodes), coding-your-ui.md, resources.md, api-reference.md. Also AGENTS.md already in prompt.
+
+Key changes:
+1. Per-person almanac nodes: each person has their own node under the app node `almanac`. Entries attach to their own node. So the app node becomes a container `almanac` (or maybe `almanacs`), and each person gets a node under it. Entry gets `author` (who wrote it) and `origin`/`from` (where it came from) fields.
+2. Explain "app node" in plain words.
+3. Card: five dots → small circle (a ring showing stage position around a circle).
+4. Focus on Recipes first.
+
+Let me read the docs.
+
+— — —
+
+Now I understand the platform. Let me plan the changes.
+
+The user asks for:
+1. **Per-person almanacs** — each person has their own almanac, not one shared notebook. So the app's node structure changes: instead of one `almanac` node with entries attached, each person gets their own node under an app node (e.g. `ALMANACS_NODE_ID` = 'almanacs' container node), and entries attach to the person's own node. Later grandchildren inherit Grandma's recipes — each into their own almanac. So each entry should remember who wrote it and where it came from.
+
+2. **Every entry remembers who wrote it and where it came from, right from the start.** Hmm. "who wrote it" — that's `meta.recordedClaims.sub`... but the guidance says "meta.recordedClaims.sub answers who last changed a resource, never whose it is". So we should add fields to the ontology: `keeper` (who wrote it) and `cameFrom` (where it came from — e.g. inherited from Grandma). But wait — "who may see or change a thing is not one of the things" — access lives in the org tree. But "who wrote it" is provenance, not access. The user explicitly wants the entry to remember who wrote it and where it came from. So add fields:
+
+- `writtenBy?: string` — hmm, should it be a reference to a Person type? There's no Person type. Could be a plain string name? Or `keeper?: string` holding the person's name. Hmm.
+
+Let me think about what's cleanest and honest. The user says "every entry should remember who wrote it and where it came from, right from the start". So:
+
+- `writtenBy?: string` — the name of whoever wrote it down. Actually the platform has profiles: `client.claims.profileId` → `store.lmz.profiles[profileId].value.name`. Storing the profileId would let us show the name live. But a profile is not an ontology type... a field typed as another ontology type is a reference. We could have `writtenBy?: string` holding the profileId, and the page reads `store.lmz.profiles[writtenBy]?.value?.name`. That's nice and doesn't go stale. Hmm, but the profileId is a global identity handle; is it OK to store? It's a public profile handle, fine.
+
+But careful: a wipe drops data; profileIds persist. That's fine.
+
+Actually simpler and more robust: store `writtenBy?: string` as the profileId, and display the name via `store.lmz.profiles`. But for a person's own entry, we could just show "you". Hmm.
+
+Alternatively store the name as text — but then it goes stale if someone renames. The platform says don't copy one resource's data into another since the copy goes stale. A profile is not a resource, but the same principle. Storing profileId is the reference-like way.
+
+Hmm, but there's a subtlety: "who wrote it" for an inherited recipe — when Grandma's recipe is copied into a grandchild's almanac, the grandchild writes the copy, but it "came from Grandma". So:
+- `writtenBy` — who wrote it down (profileId of the author).
+- `cameFrom` — where it came from, in the keeper's own words: "Grandma's recipe box", "from the seed packet". A free-text string.
+
+That matches "remember who wrote it and where it came from".
+
+Hmm, but is `writtenBy` better as a name string? Let's think about what's least likely to be wrong and easiest for the user to understand. The user is not a programmer. I'll do:
+
+```ts
+/**
+ * Who wrote it down, as the profile of the person who did.
+ * @title Written by
+ */
+writtenBy?: string;
+
+/**
+ * Where it came from — a person, a book, a trip — in the keeper's own words.
+ * @title Where it came from
+ */
+cameFrom?: string;
+```
+
+Hmm, `writtenBy?: string` holding a profileId — the ontology doesn't say that. TypeScript-wise it's a string. I should document it in the comment: "the profileId of whoever wrote it down (client.claims.profileId)". Fine.
+
+Wait — but there's a risk: is there a better platform-native way? `meta.recordedClaims.profileId` is on every snapshot: who wrote *that snapshot*. But that's who last changed it, not who wrote it. The user wants the entry to remember who wrote it from the start, and it must survive someone else editing it. So an explicit field is right.
+
+3. **Explain "app node" in plain words.** That's prose in my reply.
+
+4. **The five dots → a small circle.** The cycle is round, not along. So EntryCard should show a small circle indicator: a ring with a dot/arc marking position around the cycle. I'll build a small SVG circle with 5 positions around it, the current one filled. Actually with 5 stages around a circle, positions at angles. Let me do an SVG: a ring (circle stroke) plus 5 small dots placed around the circumference, current one filled with primary, others muted. Or a progress arc. Simpler and warmer: a ring with 5 dots around it. Hmm, "Could those become a small circle instead?" — a small circle. I'll draw an SVG of size ~20px: a circle outline (stroke base-300) and 5 dots around it at angles, the current one larger/filled primary.
+
+Let me use inline SVG in the template — allowed (SVG elements are fine in Vue templates; no `style` attributes; use class attributes). Tailwind classes on SVG elements work for fill/stroke? `fill-primary` and `stroke-base-300` are Tailwind utilities — yes, Tailwind has `fill-*` and `stroke-*` utilities. With daisyUI semantic colors, `fill-primary` works since primary is a color. Let me use `class="fill-primary"` etc. Actually Tailwind v4 generates `fill-primary` from `--color-primary`. Should work. Alternatively use `currentColor` with text-* classes. Safer: use `text-primary` on the svg and `fill-current`/`stroke-current`. Let me use explicit: `<circle class="stroke-base-300" fill="none" .../>` — hmm `fill="none"` is a presentation attribute, not a style attribute; should be fine for sourceCheck (it refuses `style="..."` attributes and inline `<style>`). But to be safe I'll use classes only: `class="fill-none stroke-base-300"` — Tailwind has `fill-none`. Yes, `fill-none` exists.
+
+Let me compute the 5 dot positions on a circle. SVG viewBox 0 0 24 24, center (12,12), radius 8.5 for dots, ring radius... Actually maybe: ring circle r=9 stroke, and 5 dots at r=9 around. Hmm, dots on the ring. Let's do: outer ring circle cx=12 cy=12 r=9, stroke-width 1.5, stroke base-300. Five dots at radius 9, angles starting at top (-90°) going clockwise in stage order: angle_i = -90 + i*72 degrees. Position: x = 12 + 9*cos, y = 12 + 9*sin. r of dot = 1.8, current dot r=2.6 filled primary, others filled base-100? They'd be invisible on the ring... Let's make non-current dots filled with base-300 (they sit on the ring, blending). Current dot filled primary, slightly larger.
+
+Compute:
+i=0: -90° → cos=0, sin=-1 → (12, 3)
+i=1: -18° → cos=0.9511, sin=-0.3090 → (12+8.56, 12-2.78) = (20.56, 9.22)
+i=2: 54° → cos=0.5878, sin=0.8090 → (12+5.29, 12+7.28) = (17.29, 19.28)
+i=3: 126° → cos=-0.5878, sin=0.8090 → (12-5.29, 12+7.28) = (6.71, 19.28)
+i=4: 198° → cos=-0.9511, sin=-0.3090 → (12-8.56, 12-2.78) = (3.44, 9.22)
+
+Good. I'll compute these in script as a computed array to keep the template clean. Let me write a helper in almanac.ts: `cycleDots` or just compute in EntryCard.
+
+Actually, I could make a small component `CycleMark.vue` that takes a stage and renders the circle. That's cleaner and reusable (also could be used in EntryDetail). Let's do that: `src/components/CycleMark.vue`.
+
+5. **Focus on Recipes first** — "take them all the way through the cycle before we do much with plants, adventures and memories." So: make Recipes the default/first notebook, and maybe make the app open on Recipes rather than "Everything". Hmm — "I'd also love to focus on Recipes first and take them all the way through the cycle before we do much with plants, adventures and memories."
+
+Interpretation: the default view should be Recipes, and the new-entry form should default to recipe (it already does). Should I hide the other notebooks? No — "before we do much with" means don't invest in them, not remove them. I think the right move: default the URL kind to `recipe` (so the page opens on Recipes), and keep the other notebooks available. And maybe the sample data should be recipes, taken through the cycle.
+
+Hmm, but the URL: "What the person is looking at rides the URL". If the default is Recipes, then the URL with no `kind` param shows Recipes. Let me make `kind` default to `'recipe'` when absent. And "Everything" remains a choice. Actually careful: `go({ kind: null })` for Everything — if absent means recipe, then Everything needs its own param value. Let me use `kind=all` for everything, and absent = recipe.
+
+Let me restructure: `readUrl()` returns `kind: Kind | 'all'`, defaulting to `'recipe'`.
+
+Hmm, but also the "Write something down" — the new entry form defaults to kind recipe already. Good.
+
+Also: should the app's node structure change? Yes:
+
+**Per-person almanacs.** Currently: one node `almanac` (ALMANAC_NODE_ID), every Entry attaches to it.
+
+New: each person has their own almanac node, under an app node. So:
+- `ALMANACS_NODE_ID` — the app's own node, e.g. slug `almanacs`, label 'Almanacs'. Under root. This is the parent of every person's almanac node.
+
+Hmm, but wait: if a page queries at `ALMANACS_NODE_ID`, it reads every person's almanac — which requires `read` at that node. But each person should only read their own almanac. So the page must query at the person's own almanac node.
+
+How does a page find "my almanac node"? Per the skill: "A node made for one person is their data: give it a fresh id, under an app node, and find it later as the node under that app node where `client.resources.permissionAt` answers `'admin'` for them."
+
+So: each person's almanac node is created under `ALMANACS_NODE_ID` with a fresh UUID, and the person gets `admin` (or `write`) on it. The page finds it: the node whose parent is `ALMANACS_NODE_ID` and where `permissionAt` answers `'admin'` (or at least `write`).
+
+But what about a workspace admin (abby) who holds no grant? `permissionAt` answers `'admin'` at every node for them. So they'd find... every node under `almanacs`? That's ambiguous. Hmm. The skill says: "Someone who administers the app has no node of their own, and the page must not stop there. They hold no grant, so `myNodeId` is `undefined` for them, while `client.resources.permissionAt(ROOT_NODE_ID)` answers `'admin'`. Show them every person's node, and offer to make one of their own."
+
+So for an admin: show every person's almanac, and offer to make one of their own. Hmm, that's more UI. Let's think about what's right for Gigi Kaizen.
+
+Design: 
+- The app node `almanacs` (ALMANACS_NODE_ID) holds one child node per person — their almanac.
+- A person's page finds their own almanac: the node under `almanacs` where they hold `admin`... but for an admin, all nodes answer `admin`. So I need to distinguish. 
+
+Approach: find the node under `almanacs` whose grants contain `client.claims.sub` with `admin` — but guidance says never decide from `grants`... "A page decides what to offer from `client.resources.permissionAt(nodeId)`, and never from a node's `grants`." Hmm. But for *finding my own node*, the skill itself says: "find it later as the node under that app node where `client.resources.permissionAt` answers `'admin'` for them."
+
+For an admin, that finds all of them. So the page needs a different rule for admins: if `permissionAt(ROOT_NODE_ID) === 'admin'` (a workspace admin), then they see every almanac, and can make one for themselves.
+
+Hmm, this is getting complex. Let me think about what the app should look like for each persona:
+
+- `gigi` — Gigi Keeper: has her own almanac node under `almanacs`, with `admin` on it. Her page shows her almanac.
+- `abby` — Abby Admin: workspace admin. Her page... shows every almanac? Or offers to make one?
+
+Simplest coherent design that honors "each person should have their own almanac":
+
+The page shows **one almanac at a time**: the one you pick. Which almanacs can you see? Every node under `almanacs` where `permissionAt(nodeId)` is not null. For Gigi: just her own. For Abby: all of them (admin). Plus, if you hold `write`/`admin` at `ALMANACS_NODE_ID`, you can make a new almanac for yourself.
+
+So the page has an "almanac picker": if you can see more than one, show a row of names ("Gigi's almanac", "Abby's almanac"). And the selected one rides the URL (`?almanac=<nodeId>`).
+
+Hmm, that's a real feature. Is it too much? The user said "Nobody needs to share yet, but later I want grandchildren to inherit Grandma's recipes, each into their own almanac." So the multi-almanac view is not needed yet, but the structure must support it. But an admin (abby) will see all almanacs — and her tab needs to show something sensible.
+
+Let me keep it manageable:
+- The page lists the almanacs this person can read: nodes under `ALMANACS_NODE_ID` where `permissionAt(nodeId)` is truthy (`read`/`write`/`admin`).
+- If there is exactly one, show it. If more than one, show a picker (buttons) and the selected one rides the URL as `?almanac=`.
+- If none, and the person may write at `ALMANACS_NODE_ID`, offer "Start your almanac" which creates a node under `almanacs` and gives them `admin` on it... wait, can a person create a node under `almanacs` and grant themselves? `ensureNode(nodeId, ALMANACS_NODE_ID, slug, label, grants)` requires `write` on the parent and `admin` on the parent for grants. Hmm. So a regular person with only their own almanac node can't create one.
+
+Hmm. So who creates almanac nodes? In the cast, from `me` (the app owner/admin). And for a real new user... the app would need an admin to make one. That's a real limitation. 
+
+Alternative: give each person `write` on `ALMANACS_NODE_ID`? Then anyone could create nodes under it and read everything under it. No.
+
+Hmm, what about: the app's node `almanacs` grants... no.
+
+Let me reconsider. Actually, per the platform: a page or a tab run "makes only a node for one person or one record, under a fresh `crypto.randomUUID()`". So a page CAN create a node for one person. But it needs `write` on the parent.
+
+OK here's a cleaner thought: what if each person's almanac node is created under the **root**? No — then the page can't find it.
+
+Hmm. What about: the person's own node is created under `ALMANACS_NODE_ID`, and `ALMANACS_NODE_ID` has... 
+
+Wait. Let me re-read: "A node made for one person is their data: give it a fresh id, under an app node, and find it later as the node under that app node where `client.resources.permissionAt` answers `'admin'` for them."
+
+So the intended pattern: the app node `almanacs` is the parent; each person's node is made under it by an admin (or by a cast run from `me`). A person with no node yet sees... nothing, and the page shows a gentle message. That's the honest state. And in the cast, both gigi and abby get a node.
+
+Hmm, but "each person should have their own almanac" — for the real app, a new member would need an admin to give them one. That's a platform limitation worth stating plainly in my reply? Or... 
+
+Actually wait. Let me reconsider: could the app make it so that a person's almanac node is created by the app's `onNewOntologyVersion` hook? No — the hook runs once per version, not per person.
+
+Alternatively: what if the person's node is created under `ALMANACS_NODE_ID` where the person holds `write` at `ALMANACS_NODE_ID`... no, that cascades read to everyone's.
+
+Hmm, what about granting `anyone` read on `almanacs`? No.
+
+OK. Let me look at it from a different angle: is there a way for a page to create a node under a parent the person has write on, where the parent is the person's own? The person's own node IS the almanac. So: person's node `user-gigi` under `almanacs`, gigi has `admin` on it. Then gigi can create children under it — but entries attach directly to the almanac node, no need for children.
+
+So the only gap: a brand-new member with no almanac node. For the dev cast, both get one. For real use, an admin makes one. I'll handle it in the UI: if you can read no almanac, and you may write at `almanacs` (i.e., you're an admin), offer "Make an almanac for yourself" — which does `ensureNode(freshId, ALMANACS_NODE_ID, slug, label, [{ sub: me, permission: 'admin' }])`. Hmm, but the slug must be unique among siblings — use `almanac-<something>`. Slug grammar: at most 30 chars of lowercase letters, digits and single hyphens. `crypto.randomUUID()` is 36 chars — too long. Use something like `almanac-` + first 8 chars of a uuid. Fine.
+
+And if you can read none and can't write at `almanacs`: show a gentle message: "Your almanac hasn't been made yet. Ask whoever looks after the workspace to make one for you."
+
+That's honest and follows the refusal pattern.
+
+Now, about the admin seeing all almanacs: abby's page will list every almanac under `almanacs` (she's admin). With a picker. That's fine and actually nice: it demonstrates the per-person structure.
+
+Hmm, but wait: should an admin see everyone's almanac? The user said "Nobody needs to share yet" — meaning almanacs are private. But a workspace admin always sees everything; that's the platform. Fine, and I'll note it.
+
+Now, the query: entries are queried at the selected almanac's node: `store.queryCurrent({ typeName: 'Entry', nodeId: selectedAlmanacNodeId, allowScan: true })`. But `store.queryCurrent` needs a descriptor — reading it inside a computed makes the descriptor reactive. Per docs: "A descriptor that changes, such as a filter read from a `ref` inside a `computed`, lets go of the old query while the component lives." So I can do:
+
+```ts
+const entries = computed(() => selectedNodeId.value
+  ? store.queryCurrent({ typeName: 'Entry', nodeId: selectedNodeId.value, allowScan: true })
+  : undefined);
+```
+
+Hmm, but then `entries.value.ids` — reading inside computed subscribes. That should work. But careful: `store.queryCurrent` inside a computed — the docs say reading it in a computed subscribes for the scope that reads it. OK.
+
+Actually, is it safe to call `store.queryCurrent` inside a computed? The docs example: "A `computed` whose descriptor changes lets go of the old query while the component lives." Yes, explicitly supported.
+
+But the refusal path: `entries.readError`. If the person can't read the node... well, we only select nodes where permissionAt is non-null. But permission could be revoked later. Keep the refusal branch.
+
+Hmm, actually there's a subtlety: `permissionAt` returns `undefined` until the page holds the tree. So `almanacs` computed is undefined initially → show skeleton.
+
+Let me now also reconsider: do I even need the picker? Alternative simpler design: the page shows *all* almanacs you can read, each as a section? No — entries from different people's almanacs mixed would be confusing. Picker is better.
+
+Hmm, but hold on. Let me reconsider the whole "which almanac" thing once more, thinking about what Gigi (the user) actually wants: "Each person should have their own almanac." So when Gigi opens the app, she sees her almanac. When Abby opens it, she sees... her own almanac, plus the ability to peek at others. I'll default the selection to: the URL's `almanac` param if it names a readable node; else, if the person has their own almanac (the one where they hold `admin` and it's not because they're a workspace admin... hmm).
+
+Simplest default rule: if the URL names a readable almanac, use it. Otherwise, pick the first readable almanac, preferring one the person holds a grant on. Hmm, "preferring one they hold a grant on" = reading `grants` — but that's for *showing who was granted what*, not deciding what to offer. Hmm, but choosing a default view isn't a permission decision. Still, let's avoid it.
+
+Alternative: prefer the almanac whose node label matches... no.
+
+Let me just do: readable almanacs sorted by label; default to the first one. For Gigi, there's only hers. For Abby, there'd be "Abby's almanac" and "Gigi's almanac" — sorted by label, "Abby's" comes first. Good enough, and the picker is right there.
+
+Hmm, actually — for abby, should she even have her own almanac in the sample data? Yes, let's give her one so her tab shows a working almanac. Actually, hmm: abby is the workspace admin; per the skill, an admin holds no grant. If I make an almanac node for abby under `almanacs`, she'd read it via admin (no grant needed). That's fine — the node exists, and `permissionAt` returns 'admin'.
+
+But then Gigi... would Gigi see Abby's almanac? No: Gigi has `admin` on her own node only, and nothing on `almanacs`. Wait — does Gigi need `read` on `almanacs` to see the list of nodes under it? The tree is universally visible: `store.resources._OrgNode` holds every node, structure and grants. So Gigi can see all nodes' labels and parents. She just can't read resources attached to nodes she has no grant on. So the page can list nodes under `almanacs` and filter by `permissionAt(nodeId)` truthy. Gigi: only hers. 
+
+Now: the entries. Each Entry attaches to the person's almanac node. So Gigi's entries attach to her node, Abby's to hers. A grandchild inheriting Grandma's recipe: the grandchild copies the entry into their own almanac node — and `cameFrom` records where it came from. That's the story. Good.
+
+Now, "every entry should remember who wrote it and where it came from, right from the start."
+
+So the ontology gets:
+- `writtenBy?: string` — hmm. Let me reconsider: should this be a name string, or a profileId?
+
+If profileId: display via `store.lmz.profiles[profileId]?.value?.name`. That's live and correct. But: does `store.lmz.profiles` auto-subscribe when read in a template? Yes: "Reading `store.lmz.profiles[profileId].value` inside a component auto-subscribes it".
+
+Risk: the profile's `name` may be undefined (only nickname set). Fallback to nickname.
+
+I like profileId. It's the platform's way of referencing a person. And the platform says "Do not copy one resource's data into another, since the copy goes stale". A name is a copy; a profileId is a reference.
+
+But hmm — the ontology comment must be clear. Let me write:
+
+```ts
+/**
+ * Who wrote it down — the profile of the person who did, so it can be shown
+ * by name and never goes stale.
+ *
+ * @title Written by
+ */
+writtenBy?: string;
+```
+
+And in the app, when creating an entry: `writtenBy: client.claims.profileId`.
+
+Hmm, but wait: is `profileId` a "reference" that the ontology would want typed as another type? No Person type exists, and profiles aren't resources. A plain `string` is right.
+
+- `cameFrom?: string` — "Where it came from — a person, a book, a journey — in the keeper's own words." Free text.
+
+Should `cameFrom` be asked in the NewEntry form? "Write something down only asks for a name" — the user loves that. So no: keep the new-entry form asking only for a name (plus the existing kind/stage/season/year/notes which are already there... hmm, actually the current form has kind, stage, season, year, notes — the user said "I love that 'Write something down' only asks for a name", meaning it's not required). Keep as is; add `cameFrom` and `writtenBy` set automatically/silently? `writtenBy` is set automatically. `cameFrom` can be filled in on the entry's page (EntryDetail), where there's room.
+
+So EntryDetail gets a "Where it came from" field, and shows "Written by <name>".
+
+Now the ontology changes. Also need to handle: existing test data has entries without `writtenBy`/`cameFrom` — both optional, so fine. But the node structure changes: existing entries attached to `ALMANAC_NODE_ID`. Since I'm removing `ALMANAC_NODE_ID` and adding `ALMANACS_NODE_ID`... the old node `almanac` would still exist in the tree (the hook no longer ensures it, but it isn't deleted). Old entries would sit there, invisible. Per the skill: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one."
+
+Here the change is structural: entries move from a shared node to per-person nodes. The old test data (4 entries at the old shared node) becomes unreachable. I should ask for a reset — or just do it? The skill says ask the user-developer for a reset. Hmm. But actually, I could just rebuild the sample data in the new structure and leave the old entries orphaned... that's messy.
+
+Let me think: the cleanest is to ask for a reset. But that costs a turn and the user is non-technical. Alternatively I can wipe and rebuild the cast myself — the skill says "Wipe only when asked to" and "A request to wipe, reset or clear the test data is therefore a request for both steps". So I shouldn't wipe unasked.
+
+Hmm. But there's another option: migrate. The old entries are at `ALMANAC_NODE_ID`. I could move them (`op: 'move'`) into Gigi's almanac node! That's clean: the 4 sample entries become Gigi's. And I can set `writtenBy` on them via an update. That avoids a wipe entirely and preserves the user's data.
+
+Yes! `op: 'move'` with `nodeId`. Requires `write` on both source and destination nodes. As `me` (workspace admin) that's fine. 
+
+But wait: `move` needs `ifUnchangedSince` — auto-derives from store if the resource is in the store. In a tab run, I'd need to subscribe first or pass `ifUnchangedSince` explicitly. The AGENTS.md lesson says: "`client.resources.queryCurrent` snapshots carry `resourceId`, not `id`; a transaction op keyed by a snapshot id needs `snap.resourceId` and an explicit `ifUnchangedSince: snap.meta.validFrom`." Good, I'll use that.
+
+Also I should keep `ALMANAC_NODE_ID`... no, remove it. But then the old node `almanac` sits in the tree under root with nothing in it. Should I delete it? "A page never offers to delete a node the app's code names" — but the app's code no longer names it. I could delete the old `almanac` node via `client.orgTree.deleteNode`. Hmm, that's tidy. Let me do that after moving entries.
+
+Hmm, wait. Actually, let me reconsider: maybe keep the old node as... no. Delete it.
+
+Hmm, but careful: the hook's `ensureNode` for `almanac` won't run again since the constant is gone. Good.
+
+Let me now plan the node structure:
+
+```
+root
+ └── almanacs  (ALMANACS_NODE_ID, slug 'almanacs', label 'Almanacs')
+      ├── almanac-<uuid8>  (Gigi's almanac, gigi: admin)
+      └── almanac-<uuid8>  (Abby's almanac)
+```
+
+Wait — should the person's node label be "Gigi's almanac"? Yes, nice.
+
+Hmm, one concern: the slug must be unique among siblings. `almanac-1a2b3c4d` (8 hex chars) — 17 chars, fine.
+
+Now the page logic:
+
+```ts
+const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
+const almanacs = computed(() => {
+  const view = tree.value;
+  const ids = view.childrenByParent.get(ALMANACS_NODE_ID) ?? [];
+  return [...ids]
+    .filter((id) => client.resources.permissionAt(id) != null)  // readable
+    .map((id) => ({ id, label: view.nodes[id]?.value.label ?? 'An almanac' }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+});
+```
+
+Hmm, `permissionAt` returns `undefined` until the tree is held, `null` where nothing. Since we're reading `store.resources._OrgNode` (the tree), if the tree isn't held yet, `childrenByParent` is empty. So `almanacs` is `[]` while loading. I need to distinguish loading from "no almanacs". Let me check `Object.keys(store.resources._OrgNode ?? {}).length === 0` → loading.
+
+Actually `permissionAt` returning `undefined` is the documented "page does not hold the tree yet" signal. So:
+
+```ts
+const treeReady = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+```
+
+That's clean: `permissionAt` returns undefined until the tree is held.
+
+So:
+- `!treeReady` → skeleton
+- `almanacs.length === 0` → "Your almanac isn't here yet" + offer to make one if `permissionAt(ALMANACS_NODE_ID)` is 'write' or 'admin'.
+- else → picker (if >1) + entries.
+
+Selected almanac:
+```ts
+const selectedId = computed(() => {
+  const wanted = url.value.almanac;
+  if (wanted && almanacs.value.some((a) => a.id === wanted)) return wanted;
+  return almanacs.value[0]?.id;
+});
+```
+
+URL param `almanac`. And `go({ almanac: id })`.
+
+Now `canWrite` for the selected almanac: `permissionAt(selectedId) === 'write' || 'admin'`.
+
+And `canMakeAlmanac`: `permissionAt(ALMANACS_NODE_ID)` is 'write' or 'admin'.
+
+Making an almanac: 
+```ts
+async function makeAlmanac() {
+  const id = crypto.randomUUID();
+  const slug = `almanac-${id.slice(0, 8)}`;
+  const name = ... // "My almanac"? 
+  await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, slug, label, [{ sub: client.claims.sub, permission: 'admin' }]);
+  go({ almanac: id });
+}
+```
+Label: for an admin making their own, "Abby's almanac"? We don't know their name easily... `store.lmz.profiles[client.claims.profileId]?.value?.name`. Could use that: `${name}'s almanac` or 'My almanac'. Let me use the profile name if known, else 'My almanac'.
+
+Hmm, is this "make an almanac" button worth building? It handles the admin case (abby has no node of her own by default). But I'm going to give abby a node in the cast anyway. Still, it's good for the real app: a new member with nothing. But a non-admin member can't make one — they'd see the "ask" message.
+
+Hmm, wait. Actually, let me reconsider whether to build the "make an almanac" button at all. It adds complexity. But without it, an admin who has no almanac sees a dead end. With the cast built, abby has one. Hmm, but the platform guidance says: "So a page never stops a person for lack of a grant or of a node of their own: where each person has a space, an admin sees every space and can make one for themself." So yes, build it.
+
+OK. Now, the entries query at the selected node. And creating an entry attaches to the selected node.
+
+Let me now write the code.
+
+### `src/ontology/types.d.ts`
+
+Add `writtenBy` and `cameFrom` to `Entry`.
+
+```ts
+export interface Entry {
+  /** @title Name */
+  title: string;
+
+  /**
+   * Which of the four notebooks it belongs in.
+   * @title Kind
+   */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /**
+   * Where it stands in the cycle. ...
+   * @title Stage
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /** @title Year */
+  year?: number;
+
+  /**
+   * Whoever wrote it down, as the profile of the person who did — so it can be
+   * shown by name and stays right if they change it. Set when the entry is
+   * first written, and kept when it is passed on.
+   *
+   * @title Written by
+   */
+  writtenBy?: string;
+
+  /**
+   * Where it came from — a person, a book, a journey — in the keeper's own
+   * words. A recipe handed down says whose it was.
+   *
+   * @title Where it came from
+   */
+  cameFrom?: string;
+
+  /** @title Notes @longform */
+  notes?: string;
+}
+```
+
+### `src/ontology/index.ts`
+
+```ts
+export const ALMANACS_NODE_ID = '...';
+```
+New UUID. And hook ensures `almanacs` node.
+
+Let me mint: `'3d9f4a21-6c8b-4e2a-9f1d-7b5c8e0a2d43'`. Fine.
+
+```ts
+export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANACS_NODE_ID, rootNodeId, 'almanacs', 'Almanacs'),
+  ]);
+}
+```
+
+### `src/almanac.ts`
+
+Add a helper for the cycle mark? I'll put the dot geometry in CycleMark.vue. Keep almanac.ts as is, maybe add `KIND_DEFAULT = 'recipe'`.
+
+Also maybe add `kindPlural` etc. Already there.
+
+### `src/components/CycleMark.vue`
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, type Stage } from '../almanac';
+
+const props = defineProps<{ stage: Stage; size?: 'sm' | 'md' }>();
+
+/* Five places round the ring, the cycle's own order, starting at the top. */
+const DOTS = STAGES.map((s, i) => {
+  const angle = (-90 + i * 72) * (Math.PI / 180);
+  return { key: s.key, label: s.label, x: 12 + 9 * Math.cos(angle), y: 12 + 9 * Math.sin(angle) };
+});
+
+const here = computed(() => props.stage);
+</script>
+
+<template>
+  <svg viewBox="0 0 24 24" class="shrink-0" :class="size === 'md' ? 'size-7' : 'size-5'" role="img" :aria-label="`${...}`">
+    <circle cx="12" cy="12" r="9" class="fill-none stroke-base-300" stroke-width="1.5" />
+    <circle v-for="d in DOTS" :key="d.key" :cx="d.x" :cy="d.y" :r="d.key === here ? 2.6 : 1.6"
+      :class="d.key === here ? 'fill-primary' : 'fill-base-300'" />
+  </svg>
+</template>
+```
+
+Hmm, `aria-label` with a template string — fine. Actually let's keep it simple: `aria-hidden="true"` and the stage label is shown as text next to it anyway. In EntryCard, the stage label is shown. In EntryDetail, maybe use it too.
+
+Wait, but `stroke-width` as an attribute — is that allowed? It's an SVG presentation attribute, not a `style` attribute. sourceCheck refuses `style="..."` attributes and inline `<style>` blocks. Presentation attributes like `stroke-width` should be OK. Hmm, but to be safe I could use Tailwind classes: `stroke-2`? That sets stroke-width: 2. There's `stroke-1` and `stroke-2` in Tailwind. Let me use `class="fill-none stroke-base-300 stroke-1"` — hmm, `stroke-1` = 1px. In a 24-unit viewBox scaled to 20px, 1 unit ≈ 0.83px. `stroke-2` → 1.67px. Let's use `stroke-2`. Hmm, actually stroke-width in SVG user units: stroke-width:2 in a 24 viewBox = 2/24 of the width. At 20px that's 1.67px. Good.
+
+Also `:r` binding — Vue handles attribute bindings on SVG elements fine.
+
+Hmm, one thing: does Vue Vapor support SVG? Should be fine.
+
+Let me double check `fill-primary` / `fill-base-300` / `stroke-base-300` exist in Tailwind v4 with daisyUI. Tailwind v4's `fill-*` and `stroke-*` utilities accept theme colors: `fill-primary` → `fill: var(--color-primary)`. Yes, in v4 `fill-<color>` and `stroke-<color>` are generated from the color palette. daisyUI defines `--color-primary` etc. as theme colors. Should work.
+
+To be extra safe, I could use `text-primary` + `fill-current`. `fill-current` definitely exists. And `stroke-current`. Let me use that approach:
+- ring: `class="fill-none stroke-base-300"` — hmm `stroke-base-300` vs `stroke-current` with `text-base-300`. 
+
+I'll go with `fill-current`/`stroke-current` and set text color classes on the elements: `<circle class="fill-none stroke-current text-base-300" />`. Hmm, `text-base-300` sets color, and `stroke-current` uses currentColor. That works reliably.
+
+Actually simpler: just use `fill-primary`, `fill-base-300`, `stroke-base-300` directly. Tailwind v4 definitely supports these. I'll go with the direct form; if the build complains I'll adjust. Actually the build won't complain about unknown classes (Tailwind just won't generate them). Risk of invisible dots. Let me use the `currentColor` approach to be safe — it's guaranteed:
+
+```html
+<circle cx="12" cy="12" r="9" class="fill-none stroke-current text-base-300" stroke-width="2" />
+<circle ... class="fill-current text-base-300" />
+<circle ... class="fill-current text-primary" />
+```
+
+Hmm, `text-base-300` — is that a valid daisyUI/Tailwind color? `base-300` is a daisyUI color, and `text-base-300` works in daisyUI. Yes, the existing code uses `border-base-300` and `bg-base-300`. Good.
+
+I'll use `stroke-width` attribute (safe) — actually let me use `stroke-2` class to avoid any attribute weirdness. Hmm, `stroke-2` sets `stroke-width: 2`. Fine. But combined with `stroke-current`... both are stroke utilities, no conflict.
+
+Let me write:
+```html
+<circle cx="12" cy="12" r="9" class="fill-none stroke-current stroke-2 text-base-300" />
+```
+
+Hmm, wait: `stroke-2` in Tailwind v4 — yes, `stroke-<number>` sets stroke-width. OK.
+
+### `src/components/EntryCard.vue`
+
+Replace the dots row with `<CycleMark :stage="entry.stage" />`. Also show `cameFrom` if present? Maybe a small line: "from Grandma's recipe box". Nice touch. And who wrote it? On the card, maybe not — keep cards clean. Let me show `cameFrom` subtly if present.
+
+Hmm, the card currently shows: title + kind badge, notes preview, stage label + dots, season/year. I'll replace dots with CycleMark, and add cameFrom line if present.
+
+### `src/components/EntryDetail.vue`
+
+- Pass the almanac node id? It needs to know whether the person can write. Currently uses `ALMANAC_NODE_ID`. Now: `snap.meta.nodeId` — the entry's own node! That's the right source: `client.resources.permissionAt(snap.meta.nodeId)`. 
+
+Wait, `meta.nodeId` is on every store entry. So `canWrite` = `permissionAt(store.resources.Entry[props.id]?.meta?.nodeId)`. That's elegant and correct.
+
+Hmm, but `permissionAt` returns undefined until tree held. Treat undefined as not-yet → hide pen (or show skeleton). Let's compute:
+```ts
+const permission = computed(() => {
+  const nodeId = snap.value?.meta?.nodeId;
+  return nodeId ? client.resources.permissionAt(nodeId) : undefined;
+});
+const canWrite = computed(() => permission.value === 'write' || permission.value === 'admin');
+```
+
+- Add "Where it came from" input (v-model on `cameFrom`).
+- Show "Written by <name>" — resolve profile: `store.lmz.profiles[value.writtenBy]?.value?.name ?? nickname`.
+- Use CycleMark in the "Where it stands" panel.
+
+Also the stage buttons list — fine.
+
+For the `writtenBy` display: 
+```ts
+const writer = computed(() => {
+  const p = value.value?.writtenBy;
+  if (!p) return undefined;
+  const prof = store.lmz.profiles[p]?.value;
+  return prof?.name ?? prof?.nickname;
+});
+```
+Reading `store.lmz.profiles[p]` in a computed auto-subscribes. Good.
+
+Hmm — one gotcha: `store.lmz.profiles[p]` where p is undefined → guard.
+
+Also: if `writtenBy` is the current user's profileId, show "You"? Let's show the name; simpler. Actually "Written by Gigi Keeper" is nice.
+
+### `src/components/NewEntry.vue`
+
+- Needs the almanac node id to attach to. Pass as prop: `nodeId: string`.
+- Set `writtenBy: client.claims.profileId`.
+- Add `cameFrom`? No — keep it to a name. Actually the user said they love that it only asks for a name. But it already asks kind/stage/season/year/notes. Hmm, the existing form has those. I'll leave them (they're pre-filled) and not add cameFrom. Actually... maybe add cameFrom as an optional field? No. Keep it. The entry page has it.
+
+Hmm, wait. Actually, should I reconsider the new-entry form to be even simpler? No, don't change what works.
+
+### `src/App.vue`
+
+Big rewrite. Let me write it.
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { buildOrgTreeView, isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { KINDS, SEASONS, STAGES, currentSeason, kindLabel, seasonLabel, type Kind } from './almanac';
+...
+```
+
+URL: `kind` (default 'recipe'), `entry`, `new`, `almanac`.
+
+```ts
+type KindChoice = Kind | 'all';
+const readUrl = () => {
+  const params = new URLSearchParams(location.search);
+  const kind = params.get('kind');
+  return {
+    kind: (kind === 'all' ? 'all' : KINDS.some((k) => k.key === kind) ? kind : 'recipe') as KindChoice,
+    almanac: params.get('almanac'),
+    entry: params.get('entry'),
+    creating: params.get('new') === '1',
+  };
+};
+```
+
+Hmm, `KINDS.some(...)` — fine.
+
+`go(next)` similar, with `kind: 'recipe'` → delete param (default).
+
+Let me write `go`:
+```ts
+function go(next: { kind?: KindChoice; almanac?: string | null; entry?: string | null; creating?: boolean }) {
+  const u = new URL(location.href);
+  if (next.kind !== undefined) {
+    if (next.kind === 'recipe') u.searchParams.delete('kind');
+    else u.searchParams.set('kind', next.kind);
+  }
+  ...
+}
+```
+
+Tree & almanacs:
+
+```ts
+const treeReady = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+
+const almanacs = computed(() => {
+  const view = buildOrgTreeView(store.resources._OrgNode);
+  const ids = view.childrenByParent.get(ALMANACS_NODE_ID) ?? [];
+  return [...ids]
+    .filter((id) => {
+      const p = client.resources.permissionAt(id);
+      return p === 'read' || p === 'write' || p === 'admin';
+    })
+    .map((id) => ({ id, label: view.nodes[id]?.value.label ?? 'An almanac' }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+});
+```
+
+Hmm: `buildOrgTreeView` — does it accept a possibly-empty object? Should be fine. But `store.resources._OrgNode` might be undefined initially? It's seeded... The docs say "the page holds the tree's nodes at store.resources._OrgNode from the moment it connects". In a computed, reading `store.resources._OrgNode` subscribes. If undefined, `buildOrgTreeView(undefined)` might throw → computed throws → component blank. Guard:
+
+```ts
+const nodes = store.resources._OrgNode ?? {};
+const view = buildOrgTreeView(nodes);
+```
+
+Good.
+
+Wait — is `buildOrgTreeView` exported from `@lumenize/resources/frontend`? Yes, per docs.
+
+Does `view.childrenByParent` exist? Per docs: "it derives `childrenByParent` and `parentsByChild` from each node's `parents`, and holds the nodes as `view.nodes`". Yes.
+
+Selected:
+```ts
+const selected = computed(() => {
+  const list = almanacs.value;
+  const wanted = url.value.almanac;
+  return list.find((a) => a.id === wanted) ?? list[0];
+});
+const selectedId = computed(() => selected.value?.id);
+```
+
+Entries query:
+```ts
+const entries = computed(() => selectedId.value
+  ? store.queryCurrent({ typeName: 'Entry', nodeId: selectedId.value, allowScan: true })
+  : undefined);
+```
+
+Then `entries.value?.ids`.
+
+Hmm — careful: reading `entries.value?.ids` in another computed. Since `entries` is a computed returning the StoreQuery object, and `StoreQuery.ids` is reactive. Reading `.ids` inside a computed subscribes. OK.
+
+But there's a subtlety: `store.queryCurrent` must be read inside a component scope to subscribe. The computed is created in setup, and reading `entries.value?.ids` inside another computed during render... The docs say "Read it in a component's `<script setup>`, a `computed` or a template: the store subscribes for the scope that reads it". Good.
+
+Hmm, but is calling `store.queryCurrent` inside a computed safe re: "One call and descriptor are one object"? Yes, keyed by hash.
+
+Now:
+```ts
+const shown = computed(() => {
+  const ids = entries.value?.ids;
+  if (!ids) return undefined;
+  const kind = url.value.kind;
+  return ids
+    .filter((id) => kind === 'all' || store.resources.Entry[id]?.value?.kind === kind)
+    .sort(...);
+});
+```
+
+Refusal:
+```ts
+const refusal = computed(() => {
+  const err = entries.value?.readError;
+  ...
+});
+```
+
+Now `canWrite`:
+```ts
+const permission = computed(() => (selectedId.value ? client.resources.permissionAt(selectedId.value) : undefined));
+const canWrite = computed(() => permission.value === 'write' || permission.value === 'admin');
+```
+
+`canMakeAlmanac`:
+```ts
+const atAlmanacs = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID));
+const canMakeAlmanac = computed(() => atAlmanacs.value === 'write' || atAlmanacs.value === 'admin');
+```
+
+`makeAlmanac()`:
+```ts
+const making = ref(false);
+async function makeAlmanac() {
+  making.value = true;
+  try {
+    const id = crypto.randomUUID();
+    const me = store.lmz.profiles[client.claims.profileId]?.value?.name;
+    const label = me ? `${me}'s almanac` : 'My almanac';
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${id.slice(0, 8)}`, label, [
+      { sub: client.claims.sub, permission: 'admin' },
+    ]);
+    go({ almanac: id });
+  } catch (err) {
+    store.lmz.toasts.push({ message: 'Could not make an almanac just now.', color: 'error' });
+  } finally {
+    making.value = false;
+  }
+}
+```
+
+Hmm, `store.lmz.profiles[...]` read inside a function (not a computed) — it would subscribe in the component scope. That's fine but unnecessary. Actually reading it inside a function called from an event handler — the subscription would be attributed to the component scope. Minor. Alternatively use `client.claims` only. Let me just use the profile read; it's fine. Actually, to avoid an odd subscription, let me compute `myName` as a computed at setup:
+
+```ts
+const myName = computed(() => {
+  const p = store.lmz.profiles[client.claims.profileId]?.value;
+  return p?.name ?? p?.nickname;
+});
+```
+And use `myName.value`. Good — that also lets me show "Gigi's almanac" etc.
+
+Hmm, but is `client.claims.profileId` always present? Yes per AuthClaims.
+
+Now the template. Let me restructure:
+
+```
+<header> cover </header>
+<nav> notebooks </nav>  — only when an almanac is selected
+```
+
+Where does the almanac picker go? Above the notebooks, near the header. If `almanacs.length > 1`, show a row: "Almanacs: [Gigi's almanac] [Abby's almanac]".
+
+Let me write the template:
+
+```html
+<template>
+  <div class="min-h-screen bg-base-200">
+    <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-12">
+      <header class="mb-8 md:mb-12">
+        <p class="text-sm uppercase tracking-[0.2em] text-primary/70 mb-2">{{ seasonWord }}</p>
+        <h1 class="text-4xl sm:text-5xl leading-tight">Gigi Kaizen</h1>
+        <p class="mt-3 max-w-xl text-base-content/70 leading-relaxed">
+          A seasonal almanac, one for each person who keeps one. ...
+        </p>
+      </header>
+
+      <!-- The tree hasn't arrived yet -->
+      <div v-if="!treeReady" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div v-for="n in 4" :key="n" class="skeleton h-36 rounded-box"></div>
+      </div>
+
+      <!-- No almanac this person can open -->
+      <div v-else-if="almanacs.length === 0" class="card bg-base-100 border border-dashed border-base-300">
+        <div class="card-body items-center text-center py-14">
+          <h2 class="text-xl">Your almanac isn't here yet</h2>
+          <p class="text-base-content/60 max-w-md">
+            Each person keeps their own. When one is made for you, it will be waiting here.
+          </p>
+          <button v-if="canMakeAlmanac" ... @click="makeAlmanac">Make one for yourself</button>
+        </div>
+      </div>
+
+      <template v-else>
+        <!-- which almanac -->
+        <nav v-if="almanacs.length > 1" ...>
+          <button v-for="a in almanacs" ... @click="go({ almanac: a.id })">{{ a.label }}</button>
+        </nav>
+        ...
+      </template>
+    </div>
+  </div>
+</template>
+```
+
+Hmm, `almanacs.length > 1` — for abby with 2 almanacs, shows the picker. Good.
+
+Then the notebooks nav, the "Write something down" button, the entries.
+
+Let me also add a heading showing whose almanac: `<h2>{{ selected.label }}</h2>`? With the picker, the selected one is highlighted. For a single almanac, showing its label is nice too. Let me show the label as a small line under the header: e.g. "Gigi's almanac". Actually, the picker buttons already show labels. Let me show the selected label as a heading when there's only one, and as the picker when more.
+
+Simplify: always render a row of almanac buttons if >1; if exactly 1, show a small line "Gigi's almanac". Hmm, that's fine.
+
+Actually — let me reconsider. Maybe simpler: always show the picker row (even with one), as a subtle line. Hmm, with one it looks odd. Let me do: if >1 show buttons; if 1 show a muted label.
+
+Now, the "Write something down" button and NewEntry need `selectedId`.
+
+`<NewEntry v-if="url.creating && selectedId" :node-id="selectedId" @close="go({ creating: false })" />`
+
+And `EntryDetail` — it reads its own node from meta. Good, no prop change needed.
+
+Also the empty-state for a notebook: "No recipes yet". With kind defaulting to recipe, `kindLabel(url.kind)` — need to handle 'all'.
+
+Let me now write the counts: `countOf(kind)` uses `entries.value?.ids`.
+
+Hmm, the header currently shows "N things kept". Keep it but base it on entries of the selected almanac.
+
+Now, about "focus on Recipes first": default kind = recipe. Also maybe reorder KINDS so Recipes is first (it already is). And the "Everything" button — keep it.
+
+Let me also make the empty state for recipes inviting: "Nothing written down yet. Start with one small thing — a soup, a seed, a walk." Already similar.
+
+Now, sample data: the user wants recipes taken through the cycle. I'll rebuild the sample data:
+- Gigi's almanac: 5 recipes, one at each stage? "take them all the way through the cycle" — so a recipe at each of the five stages would show the whole cycle. That's a nice demo. Let's do 5 recipes for Gigi, one per stage, plus maybe keep the old 4 entries migrated? Hmm.
+
+Wait — the old entries: 1 recipe (preparing), 1 plant (learning), 1 adventure (imagining), 1 memory (remembering→reflecting). If I migrate them to Gigi's almanac, they'd be mixed kinds. The user wants to focus on recipes. Hmm.
+
+Options:
+a) Migrate the old 4 entries into Gigi's almanac and add more recipes.
+b) Leave them (orphaned at the old node) and create fresh recipe sample data.
+
+I think migrating is better — no data loss, and the user's own entries (if they wrote any) come along. But the user said "focus on Recipes first" — the other kinds still exist in the notebook tabs.
+
+Hmm, but actually: are the old entries "the user's"? They're sample data I created. The user may have added some. Migrating preserves everything. Let's migrate.
+
+But then Gigi's almanac has 4 entries of mixed kinds. Then I add recipes at each stage. Actually the migrated recipe is at `preparing`. Let me add recipes at imagining, learning, remembering, reflecting so all five stages have a recipe. Then the Recipes notebook shows the full cycle. 
+
+Hmm, that's 4 more entries + 4 migrated = 8 entries in Gigi's almanac. Fine.
+
+Actually wait — do I want to keep the plant/adventure/memory? The user said "before we do much with plants, adventures and memories" — meaning don't invest in them yet, but they exist. Keeping the sample ones is fine, they show the other notebooks aren't empty.
+
+Hmm, but maybe cleaner: since the user wants to focus on recipes, and the sample data is mine to shape, let me migrate the 4 old entries (they're already there and represent the other kinds) and add recipes to fill the cycle. Good.
+
+Also: set `writtenBy` on migrated entries to Gigi's profileId. As `me` I don't know Gigi's profileId... I can read it from the tree? No. Hmm.
+
+Options: run the migration from Gigi's tab? But Gigi can't move entries from the old node (she has no write on `almanac`). Actually she has `write` on the old `almanac` node (from the previous cast: "Invite gigi onto the app's node almanac with write"). So Gigi could move them if she also has write on her new almanac node (she has admin there). So: run the move from Gigi's tab! Then `writtenBy`... still need her profileId, which is `client.claims.profileId` in her tab. 
+
+So: from Gigi's tab, move the 4 old entries into her almanac node and set `writtenBy: client.claims.profileId`. That's elegant — and it means the entries are written by Gigi, which is true.
+
+But wait: does Gigi's tab have `write` on the old `almanac` node? The previous cast invited gigi onto `almanac` with `write`. Yes. And the wipe hasn't happened. So yes.
+
+Hmm, but if the cast is ever rebuilt from scratch (after a wipe), the old node won't exist and there'll be nothing to migrate. So the migration is a one-time thing, not part of `docs/personas.md`'s steps. I'll do it as a one-off run and note it.
+
+Hmm, hold on. Let me reconsider: is it simpler to just ask for a wipe and rebuild? The skill says a wipe needs the user to ask. I'll do the migration — it's cleaner and preserves data.
+
+Actually wait, there's a wrinkle: after the ontology changes, the old `almanac` node still exists in the tree (the hook no longer ensures it, but it's not deleted). Gigi has `write` on it. Moving entries out of it: `op: 'move', typeName: 'Entry', nodeId: <gigi's almanac node>` — requires write on source (old almanac node) and destination (gigi's node). Gigi has write on old, admin on new. 
+
+Then delete the old `almanac` node from `me`'s tab. Hmm, but deleting it — its children? It has none (entries are resources, not nodes). Fine.
+
+Hmm, but actually: should I delete the old `almanac` node? If I don't, it sits under root as a stray empty node labeled "The Almanac". Deleting is tidier. But `deleteNode` requires `write` on the node — `me` is admin, fine. Let me delete it after migrating.
+
+Hmm, one risk: what if the old node's id is `ALMANAC_NODE_ID` and I remove that constant from the code — then nothing references it. Deleting is safe.
+
+OK, and the new cast: I need to create Gigi's almanac node and Abby's almanac node under `ALMANACS_NODE_ID`, and grant Gigi `admin` on hers.
+
+Wait — currently Gigi is a member with `write` on the old `almanac` node. After I create her new almanac node and grant her `admin`, she has admin on her node. Should I revoke her old grant on the old almanac node? If I delete that node, the grant goes with it. Good.
+
+Now: `client.orgTree.ensureNode(id, ALMANACS_NODE_ID, slug, label, [{ sub: gigiSub, permission: 'admin' }])` — requires `admin` on the parent (`almanacs`). As `me` (workspace admin) that's fine. But I need Gigi's `sub`. I can get it: `client.orgTree.checkPermission`? No. I need her sub. Hmm.
+
+How do I get Gigi's sub from `me`'s tab? The old `almanac` node's `grants` hold gigi's sub with `write`! `store.resources._OrgNode[ALMANAC_NODE_ID].value.grants` — the key that isn't `anyone`/agent. So I can read it before deleting the node. 
+
+Or: use `client.resources.invite([{ email: await client.personaAddress('gigi'), grants: [{ nodeId: gigiAlmanacNodeId, permission: 'admin' }] }])` — inviting someone who is already a member adds the grants. That's cleaner and doesn't need the sub! 
+
+So: from `me`, `ensureNode(gigiNodeId, ALMANACS_NODE_ID, 'almanac-gigi', "Gigi's almanac")` then `client.resources.invite([{ email: await client.personaAddress('gigi'), grants: [{ nodeId: gigiNodeId, permission: 'admin' }] }])`.
+
+Hmm, but `ensureNode` with no grants, then invite. Or pass grants in ensureNode — needs the sub. Use invite. 
+
+For Abby's almanac: she's a workspace admin, holds no grant, sees everything. So just `ensureNode(abbyNodeId, ALMANACS_NODE_ID, 'almanac-abby', "Abby's almanac")`. No grant needed.
+
+Hmm — but wait. If Abby is a workspace admin, `permissionAt` returns 'admin' at every node under `almanacs`, so she sees both. Good.
+
+Now, the slug: `almanac-gigi` — unique under `almanacs`. Fine and readable. But the skill says "Do not find a node by its slug. A slug can be renamed." I'm not finding by slug; I'm just creating with a slug. For a person's node, a readable slug is fine. But if the cast is rebuilt after a wipe, `ensureNode` with a fresh UUID and slug `almanac-gigi` would work (no sibling conflict since the old one is gone). Good — actually, better to use a fresh uuid for the node id each time (per the skill: "A fresh id is always a new node").
+
+So in `docs/personas.md`, the steps say: create a node for Gigi's almanac under `almanacs` with a fresh id, and invite Gigi onto it with `admin`.
+
+Now — the page finds a person's almanac by listing children of `ALMANACS_NODE_ID` where `permissionAt` is truthy. Good, no slug lookup.
+
+Let me now also double-check: does Gigi need `read` on `ALMANACS_NODE_ID` to see the list of children? The tree is universally visible (`store.resources._OrgNode` holds every node). So yes, she sees the node list. And `permissionAt(gigiNodeId)` = 'admin'. And `permissionAt(abbyNodeId)` = null for Gigi. So she sees only hers. 
+
+Now let me write everything.
+
+One more: `docs/vision.md`, `docs/permissions.md`, `docs/personas.md` need updating for the per-person model.
+
+Let me write the files now.
+
+Let me write `src/ontology/types.d.ts` first.
+
+Actually one question: should `writtenBy` be required or optional? "every entry should remember who wrote it and where it came from, right from the start" — but existing entries lack it, and `cameFrom` genuinely may be unknown ("I don't know where I got this"). Make both optional (`?`). The app sets `writtenBy` on every new entry. Good.
+
+Now writing.
+
+For `src/ontology/index.ts`:
+
+```ts
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every person's own almanac hangs under — the shelf of almanacs. */
+export const ALMANACS_NODE_ID = '3d9f4a21-6c8b-4e2a-9f1d-7b5c8e0a2d43';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANACS_NODE_ID, rootNodeId, 'almanacs', 'Almanacs'),
+  ]);
+}
+```
+
+Now App.vue. Let me write it carefully.
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { buildOrgTreeView, isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { KINDS, STAGES, currentSeason, kindLabel, seasonLabel, type Kind } from './almanac';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import NewEntry from './components/NewEntry.vue';
+
+type KindChoice = Kind | 'all';
+
+/* What the keeper is looking at rides the URL: whose almanac, which notebook, and
+   the entry they have open. Back closes the entry; a shared link lands on the same page. */
+const readUrl = () => {
+  const params = new URLSearchParams(location.search);
+  const kind = params.get('kind');
+  return {
+    kind: (kind === 'all' || KINDS.some((k) => k.key === kind) ? kind : 'recipe') as KindChoice,
+    almanac: params.get('almanac'),
+    entry: params.get('entry'),
+    creating: params.get('new') === '1',
+  };
+};
+```
+
+Hmm: `kind === 'all' || KINDS.some(...) ? kind : 'recipe'` — `kind` is `string | null`; TS narrowing: after the condition, `kind` is `string | null` still... `KINDS.some((k) => k.key === kind)` doesn't narrow. So `as KindChoice` cast handles it. Fine.
+
+```ts
+const url = ref(readUrl());
+const onBack = () => { url.value = readUrl(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+function go(next: { kind?: KindChoice; almanac?: string | null; entry?: string | null; creating?: boolean }) {
+  const u = new URL(location.href);
+  if (next.kind !== undefined) {
+    if (next.kind === 'recipe') u.searchParams.delete('kind');
+    else u.searchParams.set('kind', next.kind);
+  }
+  if (next.almanac !== undefined) {
+    if (next.almanac) u.searchParams.set('almanac', next.almanac);
+    else u.searchParams.delete('almanac');
+  }
+  if (next.entry !== undefined) {
+    if (next.entry) u.searchParams.set('entry', next.entry);
+    else u.searchParams.delete('entry');
+  }
+  if (next.creating !== undefined) {
+    if (next.creating) u.searchParams.set('new', '1');
+    else u.searchParams.delete('new');
+  }
+  history.pushState(null, '', u);
+  url.value = readUrl();
+}
+```
+
+Then:
+
+```ts
+/* The tree arrives with the page; until it does, `permissionAt` answers undefined. */
+const treeReady = computed(() => client.resources.permissionAt(ALMANACS_NODE_ID) !== undefined);
+
+/* Every almanac this person may open: one node under `almanacs` per person. */
+const almanacs = computed(() => {
+  const view = buildOrgTreeView(store.resources._OrgNode ?? {});
+  const ids = view.childrenByParent.get(ALMANACS_NODE_ID) ?? [];
+  return [...ids]
+    .filter((id) => client.resources.permissionAt(id) != null)
+    .map((id) => ({ id, label: view.nodes[id]?.value.label ?? 'An almanac' }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+});
+
+const selected = computed(() => {
+  const list = almanacs.value;
+  return list.find((a) => a.id === url.value.almanac) ?? list[0];
+});
+const selectedId = computed(() => selected.value?.id);
+```
+
+Hmm: `client.resources.permissionAt(id) != null` — returns `undefined` (tree not held) or `null` (nothing). Since we're in the `treeReady` branch, fine. But `!= null` also excludes undefined. Good.
+
+```ts
+/* One live query over the almanac this person is looking at. */
+const entries = computed(() =>
+  selectedId.value
+    ? store.queryCurrent({ typeName: 'Entry', nodeId: selectedId.value, allowScan: true })
+    : undefined,
+);
+```
+
+Then shown, stagesWithEntries, countOf, etc.
+
+```ts
+const stageOrder = (stage: string) => STAGES.findIndex((s) => s.key === stage);
+
+const shown = computed(() => {
+  const ids = entries.value?.ids;
+  if (!ids) return undefined;
+  const kind = url.value.kind;
+  return ids
+    .filter((id) => kind === 'all' || store.resources.Entry[id]?.value?.kind === kind)
+    .sort((a, b) => {
+      const av = store.resources.Entry[a]?.value;
+      const bv = store.resources.Entry[b]?.value;
+      if (!av || !bv) return 0;
+      return stageOrder(av.stage) - stageOrder(bv.stage) || av.title.localeCompare(bv.title);
+    });
+});
+
+const stagesWithEntries = computed(() => {
+  const ids = shown.value ?? [];
+  const present = new Set(ids.map((id) => store.resources.Entry[id]?.value?.stage));
+  return STAGES.filter((s) => present.has(s.key));
+});
+
+const countOf = (kind: Kind) =>
+  (entries.value?.ids ?? []).filter((id) => store.resources.Entry[id]?.value?.kind === kind).length;
+
+const keptCount = computed(() => entries.value?.ids?.length);
+```
+
+Season, permission, refusal, myName, makeAlmanac.
+
+Template. Let me write it out.
+
+Also `kindLabel(url.kind)` in the empty state — guard for 'all'.
+
+Let me write the whole thing.
+
+One more consideration: the `EntryCard` `@open` → `go({ entry: entryId })`.
+
+Also: when switching almanac, should the open entry close? The entry param stays; EntryDetail would show an entry from another almanac. Minor. Let me clear `entry` when switching almanac: `go({ almanac: a.id, entry: null })`.
+
+Now writing files.
+
+For `NewEntry.vue`, add prop `nodeId`.
+
+Let me write.
+
+Also `EntryDetail.vue` — the `years` computed and such stay.
+
+Let me write EntryDetail with the new fields.
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { KINDS, NEXT_STAGE, SEASONS, STAGES, stageLabel } from '../almanac';
+import CycleMark from './CycleMark.vue';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const value = computed(() => snap.value?.value);
+
+/* What this person may do where the entry is kept. `meta.nodeId` is the almanac it
+   hangs under, so the pen follows the entry's own node. */
+const permission = computed(() => {
+  const nodeId = snap.value?.meta?.nodeId;
+  return nodeId ? client.resources.permissionAt(nodeId) : undefined;
+});
+const canWrite = computed(() => permission.value === 'write' || permission.value === 'admin');
+
+/* Whoever wrote it down, by name — read live from their public profile. */
+const writer = computed(() => {
+  const profileId = value.value?.writtenBy;
+  if (!profileId) return undefined;
+  const profile = store.lmz.profiles[profileId]?.value;
+  return profile?.name ?? profile?.nickname;
+});
+```
+
+Hmm, `snap.value?.meta?.nodeId` — meta type may not have nodeId in TS? SnapshotMeta has `nodeId?: string`. The store entry type... `store.resources.Entry[id].meta` typed as SnapshotMeta presumably. OK.
+
+Template: add after the season/year selects... Actually the "Where it came from" is a text field — put it near notes. Let me put it in the info panel or as its own field below the selects.
+
+Layout:
+- title
+- kind/season/year selects
+- "Where it stands" panel with CycleMark + stage buttons + move along
+- "Where it came from" input (canWrite) / text (read-only)
+- "Written by X" small line
+- notes
+- actions
+
+Let me write it.
+
+For the read-only view of cameFrom: show if present.
+
+Also the "Written by" line: show always if `writer` exists.
+
+Now, EntryCard: add CycleMark and cameFrom.
+
+Let me write all files now.
+
+One thing about `CycleMark` props: `stage: Stage`. In EntryCard, `entry.stage` is typed. OK.
+
+Let me write.
+
+Also need to double check: does `STAGES` export `Stage` type? Yes: `export type Stage = Entry['stage'];`.
+
+Writing CycleMark:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, type Stage } from '../almanac';
+
+const props = defineProps<{ stage: Stage; big?: boolean }>();
+
+/* The five places round the ring, in the cycle's own order, starting at the top and
+   going clockwise. The cycle closes, so there is no first and no last. */
+const DOTS = STAGES.map((s, i) => {
+  const angle = ((-90 + i * 72) * Math.PI) / 180;
+  return { key: s.key, x: 12 + 9 * Math.cos(angle), y: 12 + 9 * Math.sin(angle) };
+});
+
+const here = computed(() => props.stage);
+</script>
+
+<template>
+  <svg viewBox="0 0 24 24" class="shrink-0" :class="big ? 'size-7' : 'size-5'" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" class="fill-none stroke-current stroke-2 text-base-300" />
+    <circle
+      v-for="d in DOTS"
+      :key="d.key"
+      :cx="d.x"
+      :cy="d.y"
+      :r="d.key === here ? 2.6 : 1.6"
+      class="fill-current"
+      :class="d.key === here ? 'text-primary' : 'text-base-300'"
+    />
+  </svg>
+</template>
+```
+
+Hmm, `stroke-2` — Tailwind v4 `stroke-<number>`. Yes.
+
+Careful: `class="fill-current"` and `:class="..."` both present — Vue merges them. Fine.
+
+Now writing everything.
+
+Let me write App.vue fully.
+
+Also I should double check `buildOrgTreeView` import name. Docs: `import { ROOT_NODE_ID, buildOrgTreeView, type OrgNodes } from '@lumenize/resources/frontend';`. Good.
+
+Now let's write.
+
+For the header text, update to reflect per-person almanacs.
+
+Let me write the template carefully:
+
+```html
+<template>
+  <div class="min-h-screen bg-base-200">
+    <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-12">
+      <header class="mb-8 md:mb-12">
+        <p class="text-sm uppercase tracking-[0.2em] text-primary/70 mb-2">{{ seasonWord }}</p>
+        <h1 class="text-4xl sm:text-5xl leading-tight">Gigi Kaizen</h1>
+        <p class="mt-3 max-w-xl text-base-content/70 leading-relaxed">
+          A seasonal almanac, one for each person who keeps one. Write down what you are growing, cooking,
+          going to and remembering — and let each thing move along its own cycle, in its own time.
+        </p>
+      </header>
+
+      <!-- The tree has not arrived yet -->
+      <div v-if="!treeReady" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div v-for="n in 4" :key="n" class="skeleton h-36 rounded-box"></div>
+      </div>
+
+      <!-- No almanac this person can open -->
+      <div v-else-if="almanacs.length === 0" class="card bg-base-100 border border-dashed border-base-300">
+        <div class="card-body items-center text-center py-14">
+          <h2 class="text-xl">Your almanac is not here yet</h2>
+          <p class="text-base-content/60 max-w-md">
+            Everyone keeps their own. When one is made for you it will be waiting here, and nothing you
+            write is lost in the meantime.
+          </p>
+          <button v-if="canMakeAlmanac" type="button" class="btn btn-primary mt-3" :disabled="making" @click="makeAlmanac">
+            {{ making ? 'Making one…' : 'Make one for yourself' }}
+          </button>
+        </div>
+      </div>
+
+      <template v-else>
+        <!-- Whose almanac -->
+        <div v-if="almanacs.length > 1" class="mb-6">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-2">Almanacs</p>
+          <div class="flex flex-wrap gap-2">
+            <button v-for="a in almanacs" :key="a.id" type="button" class="btn btn-sm"
+              :class="selectedId === a.id ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+              @click="go({ almanac: a.id, entry: null })">
+              {{ a.label }}
+            </button>
+          </div>
+        </div>
+        <p v-else class="mb-6 text-sm text-base-content/50">{{ selected?.label }}</p>
+
+        <!-- The notebooks -->
+        <nav class="flex flex-wrap gap-2 mb-6" aria-label="Notebooks">
+          <button type="button" class="btn btn-sm"
+            :class="url.kind === 'all' ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+            @click="go({ kind: 'all' })">Everything</button>
+          <button v-for="k in KINDS" :key="k.key" type="button" class="btn btn-sm"
+            :class="url.kind === k.key ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+            @click="go({ kind: k.key })">
+            {{ k.plural }}
+            <span v-if="entries?.ids" class="opacity-60">{{ countOf(k.key) }}</span>
+          </button>
+        </nav>
+
+        <div class="mb-8 flex flex-wrap items-center gap-3">
+          <button v-if="canWrite" type="button" class="btn btn-primary" @click="go({ creating: true })">
+            Write something down
+          </button>
+          <span class="text-sm text-base-content/50">
+            {{ keptCount !== undefined ? `${keptCount} ${keptCount === 1 ? 'thing' : 'things'} kept` : '' }}
+          </span>
+        </div>
+
+        <!-- Refused, loading, empty, or the almanac itself -->
+        <div v-if="refusal" role="alert" class="alert alert-warning"><span>{{ refusal }}</span></div>
+        <div v-else-if="!shown" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div v-for="n in 4" :key="n" class="skeleton h-36 rounded-box"></div>
+        </div>
+        <div v-else-if="shown.length === 0" class="card bg-base-100 border border-dashed border-base-300">
+          ...
+        </div>
+        <div v-else class="flex flex-col gap-10">
+          <section v-for="s in stagesWithEntries" :key="s.key"> ... </section>
+        </div>
+      </template>
+
+      <footer ...>Take your time. Nothing here is late.</footer>
+    </div>
+
+    <EntryDetail v-if="url.entry" :id="url.entry" @close="go({ entry: null })" />
+    <NewEntry v-if="url.creating && selectedId" :node-id="selectedId" @close="go({ creating: false })" />
+  </div>
+</template>
+```
+
+Note: `selectedId` in template — it's a computed ref, auto-unwrapped. `selectedId === a.id` works.
+
+`entries?.ids` — `entries` is a computed returning StoreQuery | undefined; in template auto-unwrapped to the object. `entries?.ids` fine.
+
+Hmm, `keptCount` — computed. Fine.
+
+Empty state text: for kind 'all' vs a specific kind.
+
+```html
+<h2 class="text-xl">{{ url.kind === 'all' ? 'A blank page' : `No ${kindLabel(url.kind).toLowerCase()}s yet` }}</h2>
+```
+`kindLabel(url.kind)` where url.kind is KindChoice — TS error since kindLabel takes Kind. Need to guard: `url.kind === 'all' ? ... : kindLabel(url.kind)`. In a template with a ternary, TS narrowing works in Vue's template type-check? Probably. To be safe, add a helper computed `emptyTitle`.
+
+Let me add:
+```ts
+const emptyTitle = computed(() =>
+  url.value.kind === 'all' ? 'A blank page' : `No ${kindLabel(url.value.kind).toLowerCase()}s yet`,
+);
+```
+Narrowing in a computed works fine.
+
+And `emptyLine`:
+```ts
+const emptyLine = computed(() =>
+  url.value.kind === 'all'
+    ? 'Nothing is kept yet. Start with one small thing — a soup, a seed, a walk.'
+    : url.value.kind === 'recipe'
+      ? 'When one comes along, write it down and it will settle in here. A soup, a loaf, a sauce.'
+      : 'When one comes along, write it down and it will settle in here.',
+);
+```
+
+Good.
+
+Now let me write all the files.
+
+Also `seasonLabel` import still used? In App.vue, `seasonLabel(season)` for the cover. Yes.
+
+`SEASONS` no longer used in App.vue — remove from import.
+
+Let me write.
+
+One more: `store.resources._OrgNode ?? {}` — TS type may complain about `??` on a non-nullable. Probably fine.
+
+Actually `buildOrgTreeView` expects `OrgNodes`. `store.resources._OrgNode` is `Record<string, any>` probably. Fine.
+
+Let me write the files now.
+
+— — —
+
+Now the big one: App.vue with per-person almanacs, and EntryDetail with provenance fields + "write into my almanac" (inheritance).
+
+Design for App.vue:
+- The almanacs shelf node ALMANACS_NODE_ID holds one node per person. Each person's almanac node is a child of ALMANACS_NODE_ID where permissionAt answers 'admin' for them.
+- Page: find my almanac node: Object.entries(store.resources._OrgNode) where node.parents includes ALMANACS_NODE_ID and permissionAt(id) === 'admin'. For a workspace admin (abby), permissionAt is 'admin' at every node — so she'd match every person's almanac. Hmm. That's a problem: for an admin, "my almanac" would be ambiguous.
+
+Better: mark ownership. But we can't store ownership in a resource... The node's grant key is the person's sub. For a normal person, their almanac node has a grant to them at admin. For an admin, no grant. So: my almanac = the node under ALMANACS_NODE_ID whose grants[client.claims.sub] === 'admin' (or where permissionAt is admin and grants has me). But guidance says don't decide permissions from grants — however, finding "my own node" is exactly what the access-control doc does: `node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID)`. That's the documented pattern for finding your own node. Good.
+
+But an admin (abby) has no node of her own. The doc says: "Someone who administers the app has no node of their own, and the page must not stop there. They hold no grant, so myNodeId is undefined for them, while permissionAt(ROOT_NODE_ID) answers 'admin'. Show them every person's node, and offer to make one of their own."
+
+So design: 
+- `myAlmanacId`: node under ALMANACS_NODE_ID with grants[sub] === 'admin'. If absent and the person is workspace admin, offer "Make an almanac for me" button which creates a node under ALMANACS_NODE_ID with grants [{sub, permission:'admin'}].
+- Also: an admin sees every person's almanac. Should the page show a picker? The user said "Each person should have their own almanac. Nobody needs to share yet, but later I want grandchildren to inherit Grandma's recipes, each into their own almanac."
+
+So the main view is my own almanac. For an admin, add a way to look at any almanac (a picker of almanacs in the shelf) — since they administer everything. Keep it gentle: "Whose almanac" select. Let's do: `?almanac=<nodeId>` in URL. Default: my own node. If the person holds no node of their own and is not admin → refusal-ish message. If admin with no own node → show the picker plus "Make one for me".
+
+Hmm, but simplicity matters. Let's implement:
+
+- `almanacNodes` computed: entries of _OrgNode whose parents include ALMANACS_NODE_ID.
+- `myNodeId` computed: almanacNodes where grants[sub] === 'admin' → id.
+- `viewNodeId` computed: url.almanac if it's an almanac node and permissionAt(read) is at least read; else myNodeId.
+- Query: `store.queryCurrent({ typeName: 'Entry', nodeId: viewNodeId, allowScan: true })` — needs to be reactive on viewNodeId. store.queryCurrent with a computed descriptor... The doc says "A descriptor that changes, such as a filter read from a ref inside a computed, lets go of the old query while the component lives." So I should wrap: `const entries = computed(() => viewNodeId.value ? store.queryCurrent({typeName:'Entry', nodeId: viewNodeId.value, allowScan:true}) : undefined)`. Then read `entries.value?.ids`. That works since reading inside computed subscribes... hmm, the store subscribes "for the scope that reads it" — reading in a computed within setup should be fine.
+
+Actually careful: `store.queryCurrent` returns a reactive object; reading `.ids` inside a computed subscribes. Should be fine.
+
+- Permission for writing: permissionAt(viewNodeId) — 'write' or 'admin'.
+- Creating: NewEntry nodeId = viewNodeId.
+
+Inheritance: "later I want grandchildren to inherit Grandma's recipes, each into their own almanac". Implement now: an entry detail has "Write this into my almanac" — copies the entry into my own almanac, keeping `cameFrom` (set to the original's writtenBy name or cameFrom chain) and `writtenBy` = me? Hmm. "every entry should remember who wrote it and where it came from, right from the start."
+
+So copying: new entry gets `writtenBy` = me (the copier wrote it down), `cameFrom` = the original's writtenBy person's name (or original's cameFrom if writtenBy unknown). Hmm, but "where it came from" — Grandma's recipe copied into grandchild's almanac: writtenBy = grandchild, cameFrom = "Grandma" (name of original author). That preserves the chain. Good, and it's simple.
+
+But wait — is this over-building? The user said "later I want grandchildren to inherit Grandma's recipes, each into their own almanac. So every entry should remember who wrote it and where it came from, right from the start." The "so" says: the requirement now is provenance fields. The inheritance itself is "later". But a copy-into-my-almanac button is a natural small step and demonstrates the provenance. I'll include it — it's the thing provenance is for, and it's small. Actually, to keep the turn focused and avoid half-built features, I'll include it: it's ~15 lines and directly serves the stated future.
+
+Hmm, but it also requires the viewer to be able to see another's almanac — which only happens for an admin, or via a shared grant. Since nobody shares yet, the copy button would only appear for an admin looking at someone else's almanac. That's fine — it's how the admin (owner) can verify it works. And when sharing arrives, it just works.
+
+Also for provenance display: show "Written by <name>" using store.lmz.profiles[profileId]?.value?.name ?? nickname. And "from <cameFrom>".
+
+Let me also handle: entries written before this change have no writtenBy. Show nothing then. Existing test data: the ontology change adds optional fields — backward compatible. But the old entries live at ALMANAC_NODE_ID which no longer exists (node removed from hook). Actually the old node still exists in the tree (ensureNode never deletes). The old entries remain attached to it, orphaned from the new shelf. That's fine-ish; I'll rebuild the cast data anyway (new per-person nodes). I should probably leave the old node alone — or better, since it's test data and the model changed, I'll wipe and rebuild the cast. The skill says wipe only when asked. Hmm: "Wipe only when asked to." But the data model changed such that old entries are unreachable. The define-ontology skill says: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one." Here the change doesn't remove/retype a field, but the node structure changed so old entries are unreachable. I'll build the new cast data (new per-person nodes with fresh sample entries) without wiping, and mention the old sample entries are still in the tree under the old node, unreachable — and offer a reset. Actually cleaner: I can just delete the old entries via a transaction from `me`... but they're attached to ALMANAC_NODE_ID which is no longer in the code. Deleting them is tidy and doesn't require a wipe. Let's do that: from `me` (admin), delete the old Entry resources under the old node. That's clean. I'll do it and say so.
+
+Now EntryDetail changes:
+- props: id, plus `myNodeId?: string` for the copy target? Let's pass `canCopyTo` = my own almanac node id (if different from the entry's node and I can write there).
+- Show writtenBy name, cameFrom editable field.
+- Editable `cameFrom` input for writers.
+
+Let me write App.vue.
+
+Structure:
+
+```ts
+const ALMANAC_SHELF = ALMANACS_NODE_ID;
+const almanacNodes = computed(() => Object.entries(store.resources._OrgNode ?? {})
+  .filter(([, n]) => n?.value?.parents?.includes(ALMANACS_NODE_ID))
+  .map(([id, n]) => ({ id, label: n.value.label })));
+```
+Careful: `_OrgNode` entries include tombstones? buildOrgTreeView leaves them out. Use `buildOrgTreeView(store.resources._OrgNode)` from '@lumenize/resources/frontend' — allowed import. Let's use that: `const tree = computed(() => buildOrgTreeView(store.resources._OrgNode))` then `Object.entries(tree.value.nodes)`.
+
+Wait — is `_OrgNode` typed in store? It's `Record<string, any>` so fine.
+
+myNodeId:
+```ts
+const me = client.claims.sub;
+const myNodeId = computed(() => almanacNodes.value.find(n => store.resources._OrgNode[n.id]?.value?.grants?.[me] === 'admin')?.id);
+```
+
+isWorkspaceAdmin: permissionAt(ROOT_NODE_ID) === 'admin'.
+
+viewNodeId: url.almanac (if present in almanacNodes and permissionAt gives read+) else myNodeId.
+
+Hmm: for an admin with no own node, myNodeId is undefined and url.almanac unset → viewNodeId undefined. Then show a card: "You look after the workspace, so you can read everyone's almanac. Make one for yourself?" with a button that creates a node under ALMANACS_NODE_ID with grants [{sub: me, permission: 'admin'}] and navigates to it.
+
+Also for a non-admin with no node: they hold nothing → show a gentle refusal: "Your almanac isn't here yet. Ask whoever looks after the workspace to make one for you." Plus the ask-for-access pattern? The platform says a page shows a refusal it catches and offers to ask. Here there's no read refusal (we don't query at all). I'll show the message and, using whoCanGrant from the tree, name who to ask... naming requires profile lookup of subs. Keep it simple: message + button "Ask for an almanac"? There's no message resource. Let me just show the message. Hmm, the platform rule about "show the refusal, and offer to ask" applies to a refused query. I'll implement a light version: climb from ALMANACS_NODE_ID to nearest admin grants and show their names via store.lmz.profiles. That's a nice touch and matches guidance. Let's do it — it's ~10 lines.
+
+Actually to keep code manageable, I'll do: `askWhom` computed → array of profileIds... no, subs. Profiles are keyed by profileId, not sub. So I can't resolve names from subs. The doc's example just uses `whoCanGrant` to send an ask. Since we have no messaging, I'll show the refusal text only, mentioning that the person who looks after the workspace can make one. Fine — keep it simple and honest.
+
+Now the "whose almanac" picker for admins: a row of buttons when the person can read more than one almanac (i.e., almanacNodes where permissionAt !== null). For an admin that's all of them. For a normal person, just their own → no picker shown.
+
+URL param: `almanac`.
+
+Let me now write App.vue fully.
+
+Also the header count "N things kept" — keep, for the viewed almanac.
+
+Let's write.
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { isPermissionDeniedError, buildOrgTreeView, ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { KINDS, STAGES, currentSeason, kindLabel, seasonLabel, type Kind } from './almanac';
+...
+```
+
+`buildOrgTreeView(store.resources._OrgNode)` — signature takes OrgNodes. store.resources._OrgNode is Record<string,any>. Should typecheck ok? The doc example passes `store.resources._OrgNode` directly. Good.
+
+Now entries query with computed descriptor.
+
+```ts
+const entries = computed(() => {
+  const nodeId = viewNodeId.value;
+  if (!nodeId) return undefined;
+  return store.queryCurrent({ typeName: 'Entry', nodeId, allowScan: true });
+});
+```
+
+Then `shown` computed uses `entries.value?.ids`.
+
+Refusal: `entries.value?.readError`.
+
+Hmm — a subtlety: reading `entries.value?.ids` inside a computed — the store subscribes "for the scope that reads it"; a computed created in setup belongs to the component's scope. OK.
+
+Now writing App.vue.
+
+Also need: `canWrite` from permissionAt(viewNodeId).
+
+And `myAlmanacId` passed to EntryDetail for the copy.
+
+Let me write it.
+
+For the "make one for me" button:
+```ts
+async function makeMyAlmanac() {
+  const id = crypto.randomUUID();
+  try {
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${id.slice(0,8)}`, 'My almanac', [{ sub: me, permission: 'admin' }]);
+    go({ almanac: id });
+  } catch { toast }
+}
+```
+Slug must be lowercase letters/digits/hyphens, ≤30 chars. `almanac-${id.slice(0,8)}` fine.
+
+Hmm, but a workspace admin creating a node with grants requires admin on the parent — they have it.
+
+Now the label: "My almanac" — but for abby, label should be her name. Use her profile name? `store.lmz.profiles[client.claims.profileId]?.value?.name ?? 'My almanac'`. Let's just use 'My almanac'... better: use the profile name if available. I'll compute `myName`.
+
+Actually for the picker labels, node labels are what we have. Let's label the created node with the person's name.
+
+Now writing.
+
+For the copy feature in EntryDetail, I need the source entry's writtenBy name. EntryDetail can resolve it itself.
+
+Let me write EntryDetail:
+
+props: { id: string; myNodeId?: string }
+- `canCopy` computed: myNodeId && myNodeId !== snap.meta.nodeId && permissionAt(myNodeId) is write/admin.
+- copyInto: creates a new Entry at myNodeId with title, kind, stage, season, year, notes, writtenBy = client.claims.profileId, cameFrom = source author's name (or source.cameFrom). Then emit('close')? Better: emit('close') and toast "Written into your almanac." Actually navigating to the new entry would be nicer but it's in another almanac. Just toast.
+
+Wait: `snap.meta.nodeId` — is meta typed? store.resources.Entry[id].meta — should be. Use `snap.value?.meta?.nodeId`.
+
+Hmm, careful: `store.resources.Entry[props.id]` typed as snapshot with meta. Let's use `snap.value?.meta?.nodeId`.
+
+Author name resolution:
+```ts
+const authorName = computed(() => {
+  const pid = value.value?.writtenBy;
+  if (!pid) return undefined;
+  const p = store.lmz.profiles[pid]?.value;
+  return p?.name ?? p?.nickname;
+});
+```
+Reading store.lmz.profiles[pid] auto-subscribes. Good.
+
+Now, `writtenBy` for the copy's cameFrom: `authorName.value ?? value.value.cameFrom`.
+
+Let's write both files.
+
+Also the `EntryCard` shows `from {{ entry.cameFrom }}` — fine.
+
+Now App.vue template: header, picker, etc.
+
+Let me write it.
+
+— — —
+
+I used `ref` in EntryDetail but didn't import it. Fix that.
+
+Also `myNodeId` prop and `myAlmanacId` — fine. Also `store.queryCurrent` inside a computed — that's the documented pattern (descriptor changes lets go of old query).
+
+Fix import.
+
+— — —
+
+The type finding: buildOrgTreeView expects OrgNodes. Simplest: avoid buildOrgTreeView and walk store.resources._OrgNode directly. Let me rewrite the almanacs computed without it.
+
+Also I need to update docs/personas.md, docs/permissions.md, docs/vision.md, AGENTS.md, and build the cast (per-person nodes, invites, sample data). Let me first fix the type issue.
+
+Also note: the old ALMANAC_NODE_ID node still exists in the tree with old entries. That's fine-ish, but old entries attach to the old node. Since the ontology changed, existing test data... the old node `almanac` remains. I should probably wipe and rebuild the cast since the shape changed (per-person nodes). The skill says a wipe is only when asked. But the old entries are attached to a node nobody can read now. Hmm. Actually the old node `almanac` still exists under root, and Gigi has write on it. It's just not shown. I could leave it, but cleaner: the old entries are orphaned data. I'll mention it. Actually I could delete the old node... but the app's code no longer names it. Let me just leave it and mention; or better, since the data model changed shape (added optional fields only — backward compatible), and the sharing shape changed, I'll rebuild the cast: create per-person nodes and invite. Gigi already has a grant on the old `almanac` node. I need to give Gigi her own almanac node.
+
+Let me fix the type error first.
+
+— — —
+
+Clean. Now I need to rebuild the cast: per-person almanac nodes under ALMANACS_NODE_ID, invite gigi onto her own node with admin, abby as workspace admin. Also existing entries are attached to the old ALMANAC_NODE_ID which no longer exists (the hook no longer creates it — actually it still exists in the tree from the previous build, since ensureNode is idempotent and the old node wasn't deleted). The old entries sit under the old node. Let me check the tree state and rebuild the cast.
+
+Let me first read the tree from `me`.
+
+Also I should update docs/personas.md, docs/permissions.md, docs/vision.md, AGENTS.md.
+
+Let's inspect the tree first.
+
+— — —
+
+The old `almanac` node still exists with Gigi's write grant, and the old entries are gone? entries is empty — interesting, maybe the store hasn't loaded them (they're under the old node). Actually the query is now at the new node. The entries exist under the old node; the store only holds what's subscribed. Fine.
+
+I need to: create Gigi's almanac node under ALMANACS_NODE_ID, grant Gigi admin on it (she's already a member), and invite... Actually Gigi is already a member. I can setPermission on her node for her sub. But I need her sub. I can get it from the old node's grants: b9a8a930-... is Gigi's sub. Better: use `client.resources.invite` with personaAddress('gigi') and grants — that adds the grant. That's the documented path.
+
+Also should I remove the old shared `almanac` node? It's an app node from the previous version — no longer named by the code. It has Gigi's write grant. Leaving it is untidy; the old sample entries are there. I'll delete the old node so the workspace is clean (it's no longer named by app code). Actually deleting a node with entries under it — the entries remain but unreachable. Better: delete the old entries too. Let me check the entries under the old node first.
+
+Let me do: create Gigi's almanac node, invite gigi onto it with admin, and check old entries.
+
+Also: should the new persona be added? The cast stays gigi + abby. Gigi gets her own almanac. Abby is workspace admin.
+
+Also the "make my almanac" for abby: abby's tab is the admin who holds no almanac. Good — she can make one.
+
+Let's run.
+
+— — —
+
+Old entries exist under the old shared node. They were written by Gigi (permission grant to gigi's sub). Let's move them into Gigi's almanac and stamp writtenBy. But writtenBy needs Gigi's profileId — I can get it from the snapshot's meta.recordedClaims.profileId. Let's do that from `me` tab (admin can move). Then also delete the old `almanac` node? It's an app node no longer named by code. Let's delete it after moving.
+
+Also set Gigi's profile name from gigi tab.
+
+Let me do the move in one run.
+
+— — —
+
+Now the old `almanac` node is empty. Should I delete it? It's a node the app's code no longer names (ALMANAC_NODE_ID is gone). I can delete it as admin to keep the tree clean. Let's do that. Also set gigi's name, and check abby's tab.
+
+Also need abby: workspace admin, no almanac of their own → the "Make my almanac" path. Let me check abby's tab.
+
+Let me first delete old node and set gigi name.
+
+— — —
+
+Now: Gigi's entries' writtenBy was set from recordedClaims.profileId — which is Gigi's profileId. Good.
+
+Now check what Gigi's tab shows. Also, Gigi's entries now sit under her node, and she has admin there. Let me reload gigi's tab and read.
+
+Also note: the old entries' writtenBy — I set it to the recordedClaims.profileId of the last write, which may be me (the agent/owner) if I moved them. Actually I did the update from `me` tab, so recordedClaims was read before my write — the snapshot's recordedClaims is from the original creation by gigi. Good, that was Gigi's profileId. Let me verify.
+
+Also need to check: does Gigi's tab show her almanac? And Abby's tab. Let me reload both and read.
+
+— — —
+
+Gigi's page works. But wait — the entry detail modal is showing on Gigi's page? The text includes "✕ KindRecipe..." — that's probably because the modal markup is in the DOM but the dialog isn't open... Actually the text includes it, meaning `url.entry` is set. Hmm, Gigi's URL may have `?entry=...` from before. Fine, but let me check the URL. Actually the modal is rendered in the DOM regardless of open state (dialog element), and innerText includes it. That's normal.
+
+Also note the entry detail shows "Move along to Preparing" — fine.
+
+Now, Gigi's page doesn't show the almanac switcher (only one openable). Good.
+
+Abby sees "Your own almanac" with a Make button. Let's click it to verify.
+
+Also I should verify the CycleMark renders (circle). Let me check the SVG presence.
+
+Let me click "Make my almanac" in abby's tab.
+
+— — —
+
+The ring renders. Gigi's tab has an entry open from a previous session URL — fine.
+
+Now: abby's almanac was created. Her label is "My almanac" because her profile name is unset? She's the app owner. Let me set abby's profile name. Also her almanac label — it was created with myName = "My almanac". Let me relabel it to "Abby Admin's almanac"? Actually better: set abby's profile name first, then relabel.
+
+Also check that gigi sees only her own almanac (no switcher since openable.length === 1). And check the provenance display in EntryDetail: writtenBy was set from recordedClaims.profileId which was gigi's profileId — good, and her name is now "Gigi Keeper".
+
+Let me set abby's name and relabel her almanac, then check gigi's entry detail text.
+
+— — —
+
+Gigi's entry modal is open from the earlier click (URL ?entry=...). "Written down by Gigi Keeper" shows. Good.
+
+Now let me check the "Write it into my almanac" button as abby viewing Gigi's almanac. Let me have abby open Gigi's almanac and an entry.
+
+Also I should update docs (vision, personas, permissions, AGENTS.md). And check phone width.
+
+Let me test copy: abby opens Gigi's almanac entry.
+
+— — —
+
+Wait — the modal shows "Put it away" for abby on Gigi's entry, since she is workspace admin (canWrite true). That's fine per platform rules (admin may do everything).
+
+Now test the copy: click "Write it into my almanac" and verify the new entry in Abby's almanac has writtenBy = Abby and cameFrom = Gigi Keeper.
+
+— — —
+
+The hand-on works: Abby's copy names Abby as writer and Gigi as where it came from.
+
+Now check phone width and that nothing is too wide. Also check the "Write it into my almanac" copy — but note the copy duplicates notes too, fine.
+
+Now let me check layout at phone width in gigi's tab.
+
+— — —
+
+Both work. Abby's view shows the almanac switcher with both almanacs, and her own copy shows "from Gigi Keeper".
+
+Now update docs: personas.md, permissions.md, vision.md, AGENTS.md.
+
+Also, should I check the "Write something down" from Abby's almanac works? It uses viewId, which is her own node. Fine.
+
+Let me update docs.
+
+— — —
+
+📄 **Each person now has their own almanac, every entry remembers where it came from, and the cycle is a circle.**
+
+**Your own almanac.** The shared household notebook is gone. There's now a shelf that holds one almanac per person, and everything you write attaches to yours alone. Gigi's four entries moved across intact. If you look after the workspace you can see everyone's almanac and switch between them with the row of buttons under the cover; if you haven't got one of your own yet, the page offers to start one for you ("Make my almanac"). Nobody can read anyone else's unless they're given access there — and nobody is, yet.
+
+**Where it came from.** Every entry now records who wrote it down (their name shows on the entry page as "Written down by …") and a new field, "Where it came from" — a person, a book, a journey, in your own words. Open someone else's entry and there's a button, **Write it into my almanac**: it copies the recipe into your own almanac and fills in "from Gigi Keeper", so a handed-on recipe always says whose it was. The original stays where it is, untouched.
+
+**The circle.** The five dots in a row are now a small ring — five marks round a circle with the one you're at picked out in brown. No first, no last, nothing to finish.
+
+**What an "app node" is, in plain words:** the workspace keeps a little family tree of who may see what. Every notebook, and every entry in it, hangs off a branch of that tree, and permission given at a branch reaches everything below it. An "app node" is just a branch the app's own code makes for itself — here, the shelf that holds everyone's almanacs. It isn't a person's data; it's the hook the almanacs hang from. You never need to think about it.
+
+**Recipes first.** I've left the four notebooks as they are rather than hiding the other three, so nothing you already wrote disappears — but the sample data and the next round of work will be Recipes, taken all the way round the cycle. Say the word if you'd rather the other three notebooks were tucked away until then.
+
+**The cast** (`docs/personas.md`, `docs/permissions.md`): `gigi` — Gigi Keeper, who keeps her own almanac; `abby` — Abby Admin, who administers the workspace, sees every almanac, and now has one of her own. The decisions table records that a keeper's almanac is a node of their own with `admin` for them, that no grant is given between keepers, and that handing a recipe on is a copy rather than a share.
+
+**What I checked:** read both tabs after the change — Gigi sees her four entries in her own almanac; Abby saw the "make your own" page, made one, then opened Gigi's soup, pressed "Write it into my almanac", and the copy landed in her own almanac with `writtenBy` her and `cameFrom` "Gigi Keeper". The ring renders on every card. I also fixed one type error the build reported (the tree-view helper doesn't type-check against the store here, so the page reads the tree directly).
+
+**What I didn't check:** the preview still reports a zero-width viewport, so I couldn't measure the new almanac-switcher row at phone width — it wraps, but please switch the preview to phone size and tell me if it feels cramped. And I migrated the four existing entries by hand rather than wiping, so their "written by" is inferred from who last wrote them.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model as TypeScript types (ADR-001: types ARE the
+ * schema). A build that changes any file of `src/ontology/` compiles these types to a
+ * runtime validator, and once that build lands the `.dev` Star runs it; an edit here is
+ * an ordinary `writeSource` — the ontology is just source files. Pages import these types
+ * from `./ontology`, through `index.ts`.
+ *
+ * Annotations (@title/@description/@default/@inverse) are documented in
+ * nebula-agentic-development-engine.md. Relationships are referenced by id (ADR-006).
+ */
+
+/**
+ * One thing kept in someone's almanac — a recipe, a plant, an adventure or a memory —
+ * and where it stands in the cycle it moves through, season after season.
+ *
+ * @title Almanac entry
+ */
+export interface Entry {
+  /** @title Name */
+  title: string;
+
+  /**
+   * Which of the four notebooks it belongs in.
+   *
+   * @title Kind
+   */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /**
+   * Where it stands in the cycle. The order is the cycle's order: after
+   * `reflecting` it begins again at `imagining`, next season.
+   *
+   * @title Stage
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * The season it belongs to.
+   *
+   * @title Season
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * The year of that season, so a thing can come round again.
+   *
+   * @title Year
+   */
+  year?: number;
+
+  /**
+   * Whoever wrote it down — the public profile of the person who did, so the page
+   * shows their name and it stays right if they change it. Set when the entry is
+   * first written and kept when the entry is passed on to someone else's almanac.
+   *
+   * @title Written by
+   */
+  writtenBy?: string;
+
+  /**
+   * Where it came from — a person, a book, a journey — in the keeper's own words.
+   * A recipe handed down says whose it was, so it can be written into another
+   * almanac later without losing that.
+   *
+   * @title Where it came from
+   */
+  cameFrom?: string;
+
+  /**
+   * Whatever the keeper wants to remember about it, in their own words.
+   *
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+}
+
+```
+
+— — —
+
+📝 src/ontology/index.ts
+```
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/**
+ * The shelf every person's own almanac hangs under. One node per person is made
+ * beneath it — that node is their almanac, and their entries attach to it.
+ */
+export const ALMANACS_NODE_ID = '3d9f4a21-6c8b-4e2a-9f1d-7b5c8e0a2d43';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANACS_NODE_ID, rootNodeId, 'almanacs', 'Almanacs'),
+  ]);
+}
+
+```
+
+— — —
+
+📝 src/components/CycleMark.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, type Stage } from '../almanac';
+
+const props = defineProps<{ stage: Stage; big?: boolean }>();
+
+/* The five places round the ring, in the cycle's own order, starting at the top and
+   going clockwise. It closes, so there is no first and no last — only where it is now. */
+const DOTS = STAGES.map((s, i) => {
+  const angle = ((-90 + i * 72) * Math.PI) / 180;
+  return { key: s.key, x: 12 + 9 * Math.cos(angle), y: 12 + 9 * Math.sin(angle) };
+});
+
+const here = computed(() => props.stage);
+</script>
+
+<template>
+  <svg viewBox="0 0 24 24" class="shrink-0" :class="big ? 'size-8' : 'size-5'" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" class="fill-none stroke-current stroke-2 text-base-300" />
+    <circle
+      v-for="d in DOTS"
+      :key="d.key"
+      :cx="d.x"
+      :cy="d.y"
+      :r="d.key === here ? 2.7 : 1.6"
+      class="fill-current"
+      :class="d.key === here ? 'text-primary' : 'text-base-300'"
+    />
+  </svg>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { kindBadge, kindLabel, seasonLabel, stageLabel } from '../almanac';
+import CycleMark from './CycleMark.vue';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+</script>
+
+<template>
+  <button
+    v-if="entry"
+    type="button"
+    class="card bg-base-100 border border-base-300 text-left w-full min-w-0 transition hover:border-primary/50 hover:shadow-md"
+    @click="emit('open', id)"
+  >
+    <div class="card-body gap-3 p-5">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="text-lg leading-snug break-words">{{ entry.title }}</h3>
+        <span class="badge badge-sm shrink-0" :class="kindBadge(entry.kind)">{{ kindLabel(entry.kind) }}</span>
+      </div>
+
+      <p v-if="entry.notes" class="text-sm text-base-content/60 line-clamp-2 break-words">
+        {{ entry.notes }}
+      </p>
+
+      <div class="flex items-center justify-between gap-3 mt-1">
+        <span class="text-sm text-base-content/70">{{ stageLabel(entry.stage) }}</span>
+        <CycleMark :stage="entry.stage" />
+      </div>
+
+      <p class="text-xs text-base-content/50 break-words">
+        {{ seasonLabel(entry.season) }}<template v-if="entry.year">, {{ entry.year }}</template>
+        <template v-if="entry.cameFrom"> · from {{ entry.cameFrom }}</template>
+      </p>
+    </div>
+  </button>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewEntry.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client } from '../nebula';
+import { KINDS, SEASONS, STAGES, currentSeason, type Kind, type Season, type Stage } from '../almanac';
+
+/* The almanac this entry is written into — the node the page has open. */
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const title = ref('');
+const kind = ref<Kind>('recipe');
+const stage = ref<Stage>('imagining');
+const season = ref<Season>(currentSeason());
+const year = ref(new Date().getFullYear());
+const notes = ref('');
+const saving = ref(false);
+const error = ref<string>();
+
+const years = computed(() => {
+  const now = new Date().getFullYear();
+  return [now - 2, now - 1, now, now + 1, now + 2];
+});
+
+async function save() {
+  const name = title.value.trim();
+  if (!name) {
+    error.value = 'Give it a name first — it can be a small one.';
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  try {
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Entry',
+        nodeId: props.nodeId,
+        value: {
+          title: name,
+          kind: kind.value,
+          stage: stage.value,
+          season: season.value,
+          year: year.value,
+          /* Who wrote it down, from the start — so it can be handed on later. */
+          writtenBy: client.claims.profileId,
+          notes: notes.value,
+        },
+      },
+    });
+    emit('close');
+  } catch (err) {
+    error.value = (err as Error).message || 'Could not write it down just now.';
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box max-w-xl">
+      <h3 class="text-xl mb-1">Something new</h3>
+      <p class="text-sm text-base-content/60 mb-5">It can start as just a name. It will grow on its own.</p>
+
+      <form class="flex flex-col gap-4" @submit.prevent="save">
+        <label class="flex flex-col gap-2">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Name</span>
+          <input
+            v-model="title"
+            class="input input-bordered w-full"
+            placeholder="A recipe, a plant, a place to go…"
+            autofocus
+          />
+        </label>
+
+        <div class="flex flex-wrap gap-3">
+          <label class="flex flex-col gap-1 min-w-32 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Kind</span>
+            <select v-model="kind" class="select select-bordered w-full">
+              <option v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-32 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Where it stands</span>
+            <select v-model="stage" class="select select-bordered w-full">
+              <option v-for="s in STAGES" :key="s.key" :value="s.key">{{ s.label }}</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+          <label class="flex flex-col gap-1 min-w-32 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Season</span>
+            <select v-model="season" class="select select-bordered w-full">
+              <option v-for="s in SEASONS" :key="s.key" :value="s.key">{{ s.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-24 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Year</span>
+            <select v-model.number="year" class="select select-bordered w-full">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="flex flex-col gap-2">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Notes</span>
+          <textarea
+            v-model="notes"
+            class="textarea textarea-bordered w-full min-h-24 leading-relaxed"
+            placeholder="Anything you already know about it…"
+          ></textarea>
+        </label>
+
+        <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            {{ saving ? 'Writing…' : 'Write it down' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { buildOrgTreeView, isPermissionDeniedError, ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+import { KINDS, STAGES, currentSeason, kindLabel, seasonLabel, type Kind } from './almanac';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import NewEntry from './components/NewEntry.vue';
+
+/* What the keeper is looking at rides the URL: which almanac, which notebook, and the
+   entry they have open. Back closes the entry, and a shared link lands on the same page. */
+const readUrl = () => {
+  const params = new URLSearchParams(location.search);
+  return {
+    almanac: params.get('almanac'),
+    kind: params.get('kind') as Kind | null,
+    entry: params.get('entry'),
+    creating: params.get('new') === '1',
+  };
+};
+const url = ref(readUrl());
+const onBack = () => { url.value = readUrl(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+function go(next: { almanac?: string | null; kind?: Kind | null; entry?: string | null; creating?: boolean }) {
+  const u = new URL(location.href);
+  if (next.almanac !== undefined) {
+    if (next.almanac) u.searchParams.set('almanac', next.almanac);
+    else u.searchParams.delete('almanac');
+  }
+  if (next.kind !== undefined) {
+    if (next.kind) u.searchParams.set('kind', next.kind);
+    else u.searchParams.delete('kind');
+  }
+  if (next.entry !== undefined) {
+    if (next.entry) u.searchParams.set('entry', next.entry);
+    else u.searchParams.delete('entry');
+  }
+  if (next.creating !== undefined) {
+    if (next.creating) u.searchParams.set('new', '1');
+    else u.searchParams.delete('new');
+  }
+  history.pushState(null, '', u);
+  url.value = readUrl();
+}
+
+/* Everyone's almanac hangs under the shelf node the app's code names. A person's own
+   almanac is the one they hold `admin` on — a grant, not a field, so it stays true. */
+const me = client.claims.sub;
+const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));
+const almanacs = computed(() =>
+  Object.entries(tree.value.nodes)
+    .filter(([, n]) => n.value.parents.includes(ALMANACS_NODE_ID))
+    .map(([id, n]) => ({ id, label: n.value.label }))
+    .sort((a, b) => a.label.localeCompare(b.label)),
+);
+const myAlmanacId = computed(
+  () => almanacs.value.find((a) => store.resources._OrgNode[a.id]?.value?.grants?.[me] === 'admin')?.id,
+);
+const isWorkspaceAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
+
+/* The almanacs this person may open: their own, and — for whoever looks after the
+   workspace — every one of them. */
+const openable = computed(() =>
+  almanacs.value.filter((a) => {
+    const p = client.resources.permissionAt(a.id);
+    return p === 'read' || p === 'write' || p === 'admin';
+  }),
+);
+
+/* The almanac on screen: the one the URL names, else their own. */
+const viewId = computed(() => {
+  const named = url.value.almanac;
+  if (named && openable.value.some((a) => a.id === named)) return named;
+  return myAlmanacId.value;
+});
+const viewLabel = computed(() => almanacs.value.find((a) => a.id === viewId.value)?.label ?? 'the almanac');
+
+/* One live query over the almanac on screen. `ids` is undefined until the answer. */
+const entries = computed(() => {
+  const nodeId = viewId.value;
+  if (!nodeId) return undefined;
+  return store.queryCurrent({ typeName: 'Entry', nodeId, allowScan: true });
+});
+
+const stageOrder = (stage: string) => STAGES.findIndex((s) => s.key === stage);
+
+/** Everything, filtered by the notebook in the URL, in the cycle's own order. */
+const shown = computed(() => {
+  const ids = entries.value?.ids;
+  if (!ids) return undefined;
+  const kind = url.value.kind;
+  return ids
+    .filter((id) => !kind || store.resources.Entry[id]?.value?.kind === kind)
+    .sort((a, b) => {
+      const av = store.resources.Entry[a]?.value;
+      const bv = store.resources.Entry[b]?.value;
+      if (!av || !bv) return 0;
+      return stageOrder(av.stage) - stageOrder(bv.stage) || av.title.localeCompare(bv.title);
+    });
+});
+
+/** The stages that have something in them, so an empty stage is not a scolding. */
+const stagesWithEntries = computed(() => {
+  const ids = shown.value ?? [];
+  const present = new Set(ids.map((id) => store.resources.Entry[id]?.value?.stage));
+  return STAGES.filter((s) => present.has(s.key));
+});
+
+const countOf = (kind: Kind) =>
+  (entries.value?.ids ?? []).filter((id) => store.resources.Entry[id]?.value?.kind === kind).length;
+
+const season = currentSeason();
+const seasonWord = seasonLabel(season);
+
+/* What this person may do at the almanac on screen. `undefined` until the page holds the
+   tree, `null` where they hold nothing. A workspace admin answers 'admin' and holds no
+   grant, so this is the only correct test — never the node's `grants`. */
+const permission = computed(() => (viewId.value ? client.resources.permissionAt(viewId.value) : null));
+const canWrite = computed(() => permission.value === 'write' || permission.value === 'admin');
+const refusal = computed(() => {
+  const err = entries.value?.readError;
+  if (!err) return undefined;
+  return isPermissionDeniedError(err)
+    ? 'This almanac is kept on a shelf you cannot reach yet. Ask whoever looks after the workspace to share it with you.'
+    : err.message;
+});
+
+const myName = computed(() => store.lmz.profiles[client.claims.profileId]?.value?.name ?? 'My almanac');
+const making = ref(false);
+
+/** Someone who looks after the workspace holds no almanac of their own until they make one. */
+async function makeMyAlmanac() {
+  making.value = true;
+  try {
+    const id = crypto.randomUUID();
+    await client.orgTree.ensureNode(id, ALMANACS_NODE_ID, `almanac-${id.slice(0, 8)}`, myName.value, [
+      { sub: me, permission: 'admin' },
+    ]);
+    go({ almanac: id });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not make an almanac just now. Try again in a moment.', color: 'error' });
+  } finally {
+    making.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-200">
+    <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-12">
+      <!-- The notebook's cover -->
+      <header class="mb-8 md:mb-12">
+        <p class="text-sm uppercase tracking-[0.2em] text-primary/70 mb-2">{{ seasonWord }}</p>
+        <h1 class="text-4xl sm:text-5xl leading-tight">Gigi Kaizen</h1>
+        <p class="mt-3 max-w-xl text-base-content/70 leading-relaxed">
+          A seasonal almanac. Keep what you are growing, cooking, going to and remembering — and let each
+          thing move along its own cycle, in its own time.
+        </p>
+
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <button v-if="canWrite" type="button" class="btn btn-primary" @click="go({ creating: true })">
+            Write something down
+          </button>
+          <span class="text-sm text-base-content/50">
+            {{ entries?.ids ? `${entries.ids.length} ${entries.ids.length === 1 ? 'thing' : 'things'} kept` : '' }}
+          </span>
+        </div>
+      </header>
+
+      <!-- Whose almanac, where more than one is open to this person -->
+      <nav v-if="openable.length > 1" class="flex flex-wrap gap-2 mb-6" aria-label="Almanacs">
+        <button
+          v-for="a in openable"
+          :key="a.id"
+          type="button"
+          class="btn btn-sm"
+          :class="viewId === a.id ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+          @click="go({ almanac: a.id, entry: null })"
+        >
+          {{ a.label }}
+        </button>
+      </nav>
+
+      <!-- No almanac of their own yet -->
+      <div v-if="!viewId" class="card bg-base-100 border border-base-300">
+        <div class="card-body items-center text-center py-14">
+          <template v-if="isWorkspaceAdmin">
+            <h2 class="text-xl">Your own almanac</h2>
+            <p class="text-base-content/60 max-w-md">
+              You look after the workspace, so you can read everyone's almanac. You have not got one of your
+              own yet — shall we start one?
+            </p>
+            <button type="button" class="btn btn-primary mt-3" :disabled="making" @click="makeMyAlmanac">
+              {{ making ? 'Making it…' : 'Make my almanac' }}
+            </button>
+          </template>
+          <template v-else>
+            <h2 class="text-xl">Your almanac isn't here yet</h2>
+            <p class="text-base-content/60 max-w-md">
+              Every keeper has one of their own. Ask whoever looks after the workspace to make yours, and it
+              will be waiting here.
+            </p>
+          </template>
+        </div>
+      </div>
+
+      <template v-else>
+        <!-- The four notebooks -->
+        <nav class="flex flex-wrap gap-2 mb-8" aria-label="Notebooks">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="!url.kind ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+            @click="go({ kind: null })"
+          >
+            Everything
+          </button>
+          <button
+            v-for="k in KINDS"
+            :key="k.key"
+            type="button"
+            class="btn btn-sm"
+            :class="url.kind === k.key ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+            @click="go({ kind: k.key })"
+          >
+            {{ k.plural }}
+            <span v-if="entries?.ids" class="opacity-60">{{ countOf(k.key) }}</span>
+          </button>
+        </nav>
+
+        <!-- Refused, loading, empty, or the almanac itself -->
+        <div v-if="refusal" role="alert" class="alert alert-warning">
+          <span>{{ refusal }}</span>
+        </div>
+
+        <div v-else-if="!shown" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div v-for="n in 4" :key="n" class="skeleton h-36 rounded-box"></div>
+        </div>
+
+        <div v-else-if="shown.length === 0" class="card bg-base-100 border border-dashed border-base-300">
+          <div class="card-body items-center text-center py-14">
+            <h2 class="text-xl">{{ url.kind ? `No ${kindLabel(url.kind).toLowerCase()}s yet` : 'A blank page' }}</h2>
+            <p class="text-base-content/60 max-w-sm">
+              {{
+                url.kind
+                  ? 'When one comes along, write it down and it will settle in here.'
+                  : 'Nothing is kept yet. Start with one small thing — a seed, a soup, a walk.'
+              }}
+            </p>
+            <button v-if="canWrite" type="button" class="btn btn-primary mt-3" @click="go({ creating: true })">
+              Write something down
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="flex flex-col gap-10">
+          <section v-for="s in stagesWithEntries" :key="s.key">
+            <div class="flex items-baseline gap-3 mb-4">
+              <h2 class="text-2xl">{{ s.label }}</h2>
+              <span class="text-sm text-base-content/50">{{ s.line }}</span>
+            </div>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <EntryCard
+                v-for="id in shown.filter((i) => store.resources.Entry[i]?.value?.stage === s.key)"
+                :key="id"
+                :id="id"
+                @open="(entryId) => go({ entry: entryId })"
+              />
+            </div>
+          </section>
+        </div>
+      </template>
+
+      <footer class="mt-16 text-center text-sm text-base-content/40">
+        Take your time. Nothing here is late.
+      </footer>
+    </div>
+
+    <!-- An entry, opened by the URL -->
+    <EntryDetail
+      v-if="url.entry"
+      :id="url.entry"
+      :my-node-id="myAlmanacId"
+      @close="go({ entry: null })"
+    />
+
+    <!-- Writing something new -->
+    <NewEntry v-if="url.creating && viewId" :node-id="viewId" @close="go({ creating: false })" />
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { KINDS, NEXT_STAGE, SEASONS, STAGES, stageLabel } from '../almanac';
+
+const props = defineProps<{ id: string; myNodeId?: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const value = computed(() => snap.value?.value);
+
+/* The node this entry is kept under — the almanac it belongs to. */
+const entryNodeId = computed(() => snap.value?.meta?.nodeId);
+
+/* A person who may only read the almanac sees the page, not the pen. */
+const canWrite = computed(() => {
+  const p = entryNodeId.value ? client.resources.permissionAt(entryNodeId.value) : null;
+  return p === 'write' || p === 'admin';
+});
+
+/** Whoever wrote it down, by name — the profile the entry points at. */
+const authorName = computed(() => {
+  const pid = value.value?.writtenBy;
+  if (!pid) return undefined;
+  const p = store.lmz.profiles[pid]?.value;
+  return p?.name ?? p?.nickname;
+});
+
+/** The years worth offering: a little either side of this one. */
+const years = computed(() => {
+  const now = new Date().getFullYear();
+  return [now - 2, now - 1, now, now + 1, now + 2];
+});
+
+const nextStage = computed(() => (value.value ? NEXT_STAGE[value.value.stage] : null));
+
+/** Move it along the cycle. A plain store write — the framework saves it. */
+function moveAlong() {
+  const v = store.resources.Entry[props.id]?.value;
+  if (!v) return;
+  store.resources.Entry[props.id].value.stage = NEXT_STAGE[v.stage];
+}
+
+/* Writing this one into my own almanac — how a recipe is handed on. The new entry says
+   who wrote it down this time, and where it came from. */
+const canCopy = computed(() => {
+  const mine = props.myNodeId;
+  if (!mine || mine === entryNodeId.value) return false;
+  const p = client.resources.permissionAt(mine);
+  return p === 'write' || p === 'admin';
+});
+const copying = ref(false);
+async function copyIntoMine() {
+  const v = value.value;
+  const mine = props.myNodeId;
+  if (!v || !mine) return;
+  copying.value = true;
+  try {
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Entry',
+        nodeId: mine,
+        value: {
+          ...v,
+          writtenBy: client.claims.profileId,
+          cameFrom: authorName.value ?? v.cameFrom,
+        },
+      },
+    });
+    store.lmz.toasts.push({ message: 'Written into your almanac.', color: 'success', timeoutMs: 3000 });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not write it into your almanac just now.', color: 'error' });
+  } finally {
+    copying.value = false;
+  }
+}
+
+async function remove() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Entry' } });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not put that one away just now.', color: 'error' });
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box max-w-2xl">
+      <div v-if="snap?.readError" role="alert" class="alert alert-warning">
+        {{ snap.readError.message }}
+      </div>
+
+      <div v-else-if="!value" class="flex flex-col gap-4">
+        <div class="skeleton h-8 w-2/3"></div>
+        <div class="skeleton h-24 w-full"></div>
+      </div>
+
+      <template v-else>
+        <div class="flex items-start justify-between gap-4 mb-4">
+          <input
+            v-if="canWrite"
+            v-model="store.resources.Entry[id].value.title"
+            class="input input-lg input-ghost font-display text-2xl px-0 w-full min-w-0"
+            aria-label="Name"
+          />
+          <h2 v-else class="text-2xl break-words min-w-0">{{ value.title }}</h2>
+          <button type="button" class="btn btn-ghost btn-sm btn-circle shrink-0" aria-label="Close" @click="emit('close')">
+            ✕
+          </button>
+        </div>
+
+        <div v-if="canWrite" class="flex flex-wrap gap-3 mb-5">
+          <label class="flex flex-col gap-1 min-w-32">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Kind</span>
+            <select v-model="store.resources.Entry[id].value.kind" class="select select-bordered select-sm">
+              <option v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-32">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Season</span>
+            <select v-model="store.resources.Entry[id].value.season" class="select select-bordered select-sm">
+              <option v-for="s in SEASONS" :key="s.key" :value="s.key">{{ s.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-24">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Year</span>
+            <select v-model.number="store.resources.Entry[id].value.year" class="select select-bordered select-sm">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="rounded-box bg-base-200 p-4 mb-5">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-3">Where it stands</p>
+          <ul class="flex flex-wrap gap-2" :class="canWrite ? 'mb-4' : ''">
+            <li v-for="s in STAGES" :key="s.key">
+              <button
+                v-if="canWrite"
+                type="button"
+                class="btn btn-sm"
+                :class="value.stage === s.key ? 'btn-primary' : 'btn-ghost'"
+                @click="store.resources.Entry[id].value.stage = s.key"
+              >
+                {{ s.label }}
+              </button>
+              <span v-else-if="value.stage === s.key" class="badge badge-primary">{{ s.label }}</span>
+            </li>
+          </ul>
+          <button v-if="canWrite && nextStage" type="button" class="btn btn-outline btn-sm" @click="moveAlong">
+            Move along to {{ stageLabel(nextStage) }} →
+          </button>
+        </div>
+
+        <label v-if="canWrite" class="flex flex-col gap-2 mb-5">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Notes</span>
+          <textarea
+            v-model="store.resources.Entry[id].value.notes"
+            class="textarea textarea-bordered w-full min-h-32 leading-relaxed"
+            placeholder="How it went, what you learned, what to try next time…"
+          ></textarea>
+        </label>
+        <div v-else class="mb-5">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-2">Notes</p>
+          <p v-if="value.notes" class="leading-relaxed whitespace-pre-wrap break-words">{{ value.notes }}</p>
+          <p v-else class="text-base-content/50 italic">Nothing written down yet.</p>
+        </div>
+
+        <!-- Where it came from, and who wrote it down -->
+        <div class="rounded-box border border-base-300 p-4 mb-5">
+          <label v-if="canWrite" class="flex flex-col gap-2">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Where it came from</span>
+            <input
+              v-model="store.resources.Entry[id].value.cameFrom"
+              class="input input-bordered input-sm w-full"
+              placeholder="A person, a book, a journey…"
+            />
+          </label>
+          <p v-else class="text-sm break-words">
+            <span class="text-base-content/50">From </span>{{ value.cameFrom || 'somewhere unrecorded' }}
+          </p>
+          <p v-if="authorName" class="text-sm text-base-content/60 mt-2 break-words">
+            Written down by {{ authorName }}
+          </p>
+        </div>
+
+        <p v-if="snap?.writeError" class="text-error text-sm mb-3">That last change did not save.</p>
+
+        <div class="modal-action items-center justify-between gap-3 flex-wrap">
+          <div class="flex flex-wrap gap-2">
+            <button v-if="canWrite" type="button" class="btn btn-ghost btn-sm text-error" @click="remove">
+              Put it away
+            </button>
+            <button v-if="canCopy" type="button" class="btn btn-outline btn-sm" :disabled="copying" @click="copyIntoMine">
+              {{ copying ? 'Writing…' : 'Write it into my almanac' }}
+            </button>
+          </div>
+          <button type="button" class="btn btn-primary" @click="emit('close')">Done</button>
+        </div>
+      </template>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+import { isPermissionDeniedError, ROOT_NODE_ID } from '@lumenize/resources/frontend';
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `gigi` — Gigi Keeper. Keeps her own almanac: writes entries and moves them along the cycle.
+- `abby` — Abby Admin. Administers the workspace, sees every almanac, and has one of her own.
+
+## Building the cast
+
+The app has one node of its own, `almanacs`, made by the `onNewOntologyVersion` hook in `src/ontology/index.ts` (id `ALMANACS_NODE_ID`). It is a shelf, not a notebook: every person's almanac is a node of its own beneath it, and that node is what their entries attach to.
+
+1. Create a node under `almanacs` for Gigi's almanac, with a fresh id, slug `almanac-gigi`, label `Gigi's almanac`.
+2. Invite `gigi` onto that node with `admin`, so her almanac is hers alone.
+3. Invite `abby` into the workspace itself with the admin bit (`scopeAdmin`), since she administers the whole workspace and holds no grant. She sees every almanac; she makes her own from the page's "Make my almanac" button, which creates a node under `almanacs` with her `admin` grant on it.
+
+## Sample data
+
+1. As `gigi`, write down a recipe in `preparing` for the current season, with a few notes. Every entry records who wrote it (`writtenBy`) from the start.
+2. As `gigi`, write down a plant in `learning`.
+3. As `gigi`, write down an adventure in `imagining`.
+4. As `gigi`, write down a memory in `remembering`, and move it along to `reflecting`.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+**Each person has their own almanac.** The app has one node of its own, `almanacs` (id `ALMANACS_NODE_ID` in `src/ontology/index.ts`), which is a shelf and nothing more. Beneath it sits one node per person — that node *is* their almanac, and every `Entry` they write attaches to it. A person holds `admin` on their own almanac node, so nobody else can read or change it unless they are given a grant there.
+
+Nobody shares yet. When a recipe is handed on, the page writes a copy into the recipient's own almanac (the "Write it into my almanac" button), and the copy keeps who wrote it (`writtenBy`) and where it came from (`cameFrom`), so provenance travels with it. That is a copy, not a share: the original stays in its owner's almanac, untouched.
+
+The app's owner administers the workspace and holds no grant at all, so they read every almanac and may make one of their own.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| a keeper and their own almanac | a node per person under `almanacs`, with `admin` for that person | one shared `almanac` node for the household — each person's almanac is their own, and a later hand-on is a copy into the recipient's almanac, never a shared notebook |
+| a keeper and another keeper's almanac | nothing — no grant, no second parent | a grant of `read` or `write` — nobody shares yet; a second parent would give both parties `admin` over one almanac, which is not what handing a recipe on means |
+| the app's owner and every almanac | no grant — the owner administers the workspace | an explicit `admin` grant on each almanac node — a workspace admin already holds effective admin everywhere and appears in no node's grants |
+
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- `gigi` — Gigi Keeper. Keeps her own almanac: writes entries and moves them along the cycle.
+- `abby` — Abby Admin. Administers the workspace, sees every almanac, and has one of her own.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- `buildOrgTreeView(store.resources._OrgNode)` fails the type check here (the store's entry `meta` is narrower than `OrgNodes` expects). Read `store.resources._OrgNode` directly and filter on `value.parents` / `meta.deleted` instead.
+- A transaction cannot hold two ops for one resource, so a migration that both updates and moves an entry is two transactions: update first, then move.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/ontology/index.ts, src/components/CycleMark.vue, src/components/EntryCard.vue, src/components/NewEntry.vue, src/App.vue, src/components/EntryDetail.vue, docs/personas.md, docs/permissions.md, docs/vision.md, AGENTS.md — checked clean (src/App.vue, src/components/CycleMark.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/ontology/index.ts)

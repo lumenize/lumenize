@@ -1,0 +1,492 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":12433,\"oid\":\"a5ae2435ecf14dc6c3e6c0b35e95ed7912ba49cd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":2855,\"oid\":\"97e32114bb136d82facf2bf3424c53adfcb0b0f6\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":4143,\"oid\":\"5720d916376d7b7985a43ec757b77ae9f09aab18\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const ALMANACS=''; // not needed\nconst entries = Object.entries(store.resources.Entry ?? {}).filter(([,e]) => !e.meta?.deleted);\nreturn entries.map(([id,e]) => ({ id, ...e.value, node: e.meta?.nodeId }));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"15431a1e-887a-4a3e-b651-c706c395a0c8\",\"title\":\"The long table in the garden\",\"kind\":\"memory\",\"stage\":\"reflecting\",\"season\":\"winter\",\"year\":2026,\"notes\":\"Twenty-one people, one borrowed trestle table, and the rain holding off until the last plate was cleared.\",\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"node\":\"85713919-b720-414a-b8c5-10735445361d\"},{\"id\":\"326845a6-bfea-43a5-8c40-bb6cee9b6965\",\"title\":\"A jar of marmalade in January\",\"kind\":\"recipe\",\"stage\":\"remembering\",\"season\":\"winter\",\"year\":2026,\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"notes\":\"Three hours of stirring, the radio on. Worth every minute.\",\"node\":\"85713919-b720-414a-b8c5-10735445361d\"},{\"id\":\"7439f89e-fb19-4f34-8c92-2140d0d1b9e3\",\"title\":\"Walk the coast path at dawn\",\"kind\":\"adventure\",\"stage\":\"learning\",\"season\":\"winter\",\"year\":2026,\"notes\":\"Four hours, one way. Start before the light comes up and take the flask.\",\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"node\":\"85713919-b720-414a-b8c5-10735445361d\"},{\"id\":\"7975c02d-3f04-4d44-a1ae-ab38b4104d66\",\"title\":\"The first soup of the year\",\"kind\":\"recipe\",\"stage\":\"reflecting\",\"season\":\"winter\",\"year\":2026,\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"notes\":\"What it left behind: a kitchen that smelled of onions all afternoon.\",\"node\":\"85713919-b720-414a-b8c5-10735445361d\"},{\"id\":\"a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"title\":\"Bread with a long rise\",\"kind\":\"recipe\",\"stage\":\"imagining\",\"season\":\"winter\",\"year"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "return { url: location.href, text: document.body.innerText.slice(0, 600) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"text\":\"WINTER\\n\\nGigi Kaizen\\n\\nA seasonal almanac. Keep what you are growing, cooking, going to and remembering — and let each thing move along its own cycle, in its own time.\\n\\nWrite something down\\n5 things kept\\nALMANACS\\nAbby's almanac\\nGigi's almanac\\n\\nYou haven't got an almanac of your own yet.\\nMake my own almanac\\n\\nRecipes\\n5\\n\\n3 things are tucked away in plants, adventures, memories for now — kept safe, and back when those notebooks open again.\\n\\nImagining\\nonly a thought so far\\nBread with a long rise\\nRecipe\\n\\nSomething for a slow Sunday. Ask Nan how she kept the starter going.\\n\\nImagining\\n\\nWinter, 2026\\n\\nLea\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const t = document.body.innerText;\nreturn { len: t.length, tail: t.slice(600), dialogs: document.querySelectorAll('dialog').length, modalOpen: !!document.querySelector('dialog[open]') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"len\":1683,\"tail\":\"rning\\nfinding out how it goes\\nElderflower cordial\\nRecipe\\n\\nReading about how much sugar holds it — and whether the heads want picking on a dry morning.\\n\\nLearning\\n\\nWinter, 2026\\n\\nPreparing\\ngetting ready for it\\nNettle and potato soup\\nRecipe\\n\\nNettles from the bottom of the garden, picked with gloves on. The trick is a whole head of garlic, softened slowly before the potatoes go in.\\n\\nPreparing\\n\\nWinter, 2026\\n\\nRemembering\\nit has happened\\nA jar of marmalade in January\\nRecipe\\n\\nThree hours of stirring, the radio on. Worth every minute.\\n\\nRemembering\\n\\nWinter, 2026\\n\\nReflecting\\nwhat it left behind\\nThe first soup of the year\\nRecipe\\n\\nWhat it left behind: a kitchen that smelled of onions all afternoon.\\n\\nReflecting\\n\\nWinter, 2026\\n\\nTake your time. Nothing here is late.\\n✕\\nKIND\\nRecipe\\nSEASON\\nSpring\\nSummer\\nAutumn\\nWinter\\nYEAR\\n2024\\n2025\\n2026\\n2027\\n2028\\n\\nWHERE IT STANDS\\n\\nImagining\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nMove along to Learning →\\n\\nWHERE IT HAS BEEN\\n\\nImagining\\nDecember 21, 2026\\nwhere it stands now\\nNOTES\\nWHERE IT CAME FROM\\n\\nWritten down by Gigi Keeper\\n\\nPut it away\\nDone\",\"dialogs\":1,\"modalOpen\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const id = 'a220a06e-4385-4aad-9b87-1eefbe86d13e';\nconst e = store.resources.Entry[id];\nconst { snapshots } = await client.resources.querySnapshots({ typeName: 'Entry', nodeId: e.meta.nodeId, filter: { resourceId: id } });\nreturn { value: e.value, profile: store.lmz.profiles[e.value.writtenBy]?.value, snaps: snapshots.map(s => ({ at: s.meta.validFrom, stage: s.value?.stage, writtenBy: s.value?.writtenBy, cameFrom: s.value?.cameFrom, deleted: s.meta.deleted })) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"value\":{\"title\":\"Bread with a long rise\",\"kind\":\"recipe\",\"stage\":\"imagining\",\"season\":\"winter\",\"year\":2026,\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"notes\":\"Something for a slow Sunday. Ask Nan how she kept the starter going.\"},\"snaps\":[{\"at\":\"2026-12-21T19:36:59.334Z\",\"stage\":\"imagining\",\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"deleted\":false}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nconst r = box?.getBoundingClientRect();\nconst cs = box ? getComputedStyle(box) : null;\nreturn { open: d?.open, rect: r && { x: r.x, y: r.y, w: r.width, h: r.height }, display: cs?.display, vis: cs?.visibility, opacity: cs?.opacity, dlgDisplay: d && getComputedStyle(d).display, vw: innerWidth, vh: innerHeight };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"open\":true,\"rect\":{\"x\":169.5,\"y\":12,\"w\":672,\"h\":840},\"display\":\"block\",\"vis\":\"visible\",\"opacity\":\"1\",\"dlgDisplay\":\"grid\",\"vw\":1026,\"vh\":864}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const d = document.querySelector('dialog');\nconst el = document.elementFromPoint(innerWidth/2, innerHeight/2);\nreturn { isModal: d.matches(':modal'), topLayerHint: d.parentElement?.tagName, atCenter: el?.tagName + '.' + el?.className, dialogParent: d.parentElement?.outerHTML.slice(0,200) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"isModal\":true,\"topLayerHint\":\"DIV\",\"atCenter\":\"SPAN.text-xs text-base-content/40\",\"dialogParent\":\"<div class=\\\"min-h-screen bg-base-200\\\"><div class=\\\"mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-12\\\"><header class=\\\"mb-8 md:mb-12\\\"><p class=\\\"text-sm uppercase tracking-[0.2em] text-primary/70 mb-2\\\">Winter<\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "return { url: location.href, vw: innerWidth, vh: innerHeight, dialogs: document.querySelectorAll('dialog').length, open: !!document.querySelector('dialog[open]') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://gigi--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/\",\"vw\":0,\"vh\":0,\"dialogs\":0,\"open\":false}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const all = Object.entries(store.resources.Entry ?? {});\nreturn all.filter(([,e]) => e.value?.title?.includes('Bread')).map(([id,e]) => ({ id, deleted: !!e.meta?.deleted, value: e.value, validFrom: e.meta?.validFrom }));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"deleted\":false,\"value\":{\"title\":\"Bread with a long rise\",\"kind\":\"recipe\",\"stage\":\"imagining\",\"season\":\"winter\",\"year\":2026,\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"notes\":\"Something for a slow Sunday. Ask Nan how she kept the starter going.\"},\"validFrom\":\"2026-12-21T19:36:59.334Z\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nreturn { url: location.href, open: d?.open, rect: box?.getBoundingClientRect(), vw: innerWidth, vh: innerHeight, text: document.body.innerText.slice(-400) };"
+  },
+  "result": "{\"ok\":false,\"error\":\"the code ran, and its value could not be sent back (DataCloneError: Could not serialize object of type \\\"DOMRect\\\" at rect. Convert it to a plain value first.). Return data without it\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nconst r = box?.getBoundingClientRect();\nreturn { url: location.href, open: d?.open, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null, vw: innerWidth, vh: innerHeight, tail: document.body.innerText.slice(-300) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"open\":true,\"rect\":{\"x\":169.5,\"y\":12,\"w\":672,\"h\":840},\"vw\":1026,\"vh\":864,\"tail\":\"ing\\nSummer\\nAutumn\\nWinter\\nYEAR\\n2024\\n2025\\n2026\\n2027\\n2028\\n\\nWHERE IT STANDS\\n\\nImagining\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nMove along to Learning →\\n\\nWHERE IT HAS BEEN\\n\\nImagining\\nDecember 21, 2026\\nwhere it stands now\\nNOTES\\nWHERE IT CAME FROM\\n\\nWritten down by Gigi Keeper\\n\\nPut it away\\nDone\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const nodeId = '85713919-b720-414a-b8c5-10735445361d';\nconst { snapshots } = await client.resources.querySnapshots({ typeName: 'Entry', nodeId });\nconst deleted = snapshots.filter(s => s.meta.deleted);\nconst byId = new Map();\nfor (const s of deleted) {\n  const cur = byId.get(s.resourceId);\n  if (!cur || cur.meta.validFrom < s.meta.validFrom) byId.set(s.resourceId, s);\n}\nreturn [...byId.values()].map(s => ({ id: s.resourceId, title: s.value?.title, writtenBy: s.value?.writtenBy, cameFrom: s.value?.cameFrom, stage: s.value?.stage }));"
+  },
+  "result": "{\"ok\":false,\"error\":\"QueryError: This filter would read every snapshot of every Entry. Give it a condition an index can look up, which is equality, $in, a range or $startsWith on the first field of an index, at the filter's top level or inside a top-level $and, beside 'meta.latest': true, since an index holds only each resource's latest snapshot. Or name resourceId, which the table's key looks up. Entry has no index. For a type that will only ever hold a few resources, allow the scan instead\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const nodeId = '85713919-b720-414a-b8c5-10735445361d';\nconst { snapshots } = await client.resources.querySnapshots({ typeName: 'Entry', nodeId, allowScan: true });\nconst bread = snapshots.filter(s => s.value?.title?.includes('Bread'));\nconst byId = new Map();\nfor (const s of bread) {\n  const cur = byId.get(s.resourceId);\n  if (!cur || cur.meta.validFrom < s.meta.validFrom) byId.set(s.resourceId, s);\n}\nreturn [...byId.values()].map(s => ({ id: s.resourceId, deleted: !!s.meta.deleted, validFrom: s.meta.validFrom, writtenBy: s.value?.writtenBy, cameFrom: s.value?.cameFrom, stage: s.value?.stage, notes: s.value?.notes }));"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"5ffa9eaa-4a0b-41ee-bb30-1d1225947708\",\"deleted\":true,\"validFrom\":\"2026-12-21T19:36:59.341Z\",\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"stage\":\"imagining\",\"notes\":\"Something for a slow Sunday. Ask Nan how she kept the starter going.\"},{\"id\":\"a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"deleted\":false,\"validFrom\":\"2026-12-21T19:36:59.334Z\",\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\",\"stage\":\"imagining\",\"notes\":\"Something for a slow Sunday. Ask Nan how she kept the starter going.\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const u = new URL(location.href);\nu.searchParams.set('almanac', '85713919-b720-414a-b8c5-10735445361d');\nu.searchParams.set('entry', 'a220a06e-4385-4aad-9b87-1eefbe86d13e');\nlocation.href = u.toString();\nreturn 'navigating';"
+  },
+  "result": "{\"ok\":true,\"value\":\"navigating\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nconst r = box?.getBoundingClientRect();\nreturn { url: location.href, open: d?.open, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null, vw: innerWidth, vh: innerHeight, tail: document.body.innerText.slice(-320) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://gigi--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"open\":true,\"rect\":{\"x\":0,\"y\":0,\"w\":0,\"h\":0},\"vw\":0,\"vh\":0,\"tail\":\"othing here is late.  ✕ KindRecipeSeasonSpringSummerAutumnWinterYear20242025202620272028Where it standsImaginingImaginingLearningPreparingRememberingReflecting Move along to Learning → Where it has beenImaginingDecember 21, 2026where it stands nowNotesWhere it came from Written down by Gigi Keeper Put it away Done\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 656
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"f7ff0a6395f920fb2b74fdccf45346148eb1a78b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 577
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"c19173a94ce1d0a4569eaea7744bcb01661530ad\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/CycleMark.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"e5722ca577092d695eaaa23cf8c769d32b4011c713f38bf8e074e0aa63222c45\",\"files\":[\"assets/index--zmmIbSc.js\",\"assets/index-BCKU6eIh.js\",\"assets/index-BFfiPQEf.js\",\"assets/index-BL2SpeE_.js\",\"assets/index-B_JrJjQS.css\",\"assets/index-Bk58Q8EO.css\",\"assets/index-Bqjy5ynn.js\",\"assets/index-Bv7VOgQR.css\",\"assets/index-BxPl9bIY.css\",\"assets/index-BzjUpuRA.js\",\"assets/index-CgLlAPSG.css\",\"assets/index-Cqjoahvo.js\",\"assets/index-CtUiykBL.js\",\"assets/index-D8F5HbQP.css\",\"assets/index-DLrLQ-fS.css\",\"assets/index-DQyUTfF3.js\",\"assets/index-DutRwIsK.js\",\"assets/index-jguKhhTf.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nconst before = box?.getBoundingClientRect();\nconst cs = d && getComputedStyle(d);\nbox.style.minWidth = '20rem';\nconst after = box.getBoundingClientRect();\nreturn { before: { w: before.width, h: before.height }, after: { x: after.x, y: after.y, w: after.width, h: after.height }, dlg: { overflow: cs.overflow, w: d.getBoundingClientRect().width, h: d.getBoundingClientRect().height } };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":{\"w\":0,\"h\":0},\"after\":{\"x\":0,\"y\":0,\"w\":0,\"h\":0},\"dlg\":{\"overflow\":\"clip\",\"w\":0,\"h\":0}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nconst r = box?.getBoundingClientRect();\nreturn { url: location.href, open: d?.open, vw: innerWidth, rect: r ? { w: r.width, h: r.height } : null, hasHistory: document.body.innerText.includes('Where it has been') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://gigi--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"open\":true,\"vw\":0,\"rect\":{\"w\":0,\"h\":0},\"hasHistory\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const d = document.querySelector('dialog');\nreturn { isModal: d?.matches(':modal'), open: d?.open, text: document.body.innerText.slice(-500), errors: log.filter(l => l.level === 'error').map(l => l.message) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"isModal\":true,\"open\":true,\"text\":\"inter, 2026Reflectingwhat it left behindThe first soup of the yearRecipeWhat it left behind: a kitchen that smelled of onions all afternoon.ReflectingWinter, 2026 Take your time. Nothing here is late.  ✕ KindRecipeSeasonSpringSummerAutumnWinterYear20242025202620272028Where it standsImaginingImaginingLearningPreparingRememberingReflecting Move along to Learning → Where it has beenImaginingDecember 21, 2026where it stands nowNotesWhere it came from Written down by Gigi Keeper Put it away Done\\n  \\n\\n\",\"errors\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { url: location.href, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://abby--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/\",\"text\":\"\\n    WinterGigi Kaizen A seasonal almanac. Keep what you are growing, cooking, going to and remembering — and let each thing move along its own cycle, in its own time.  Write something down 1 thing keptAlmanacsAbby's almanacGigi's almanacRecipes 1Preparinggetting ready for itNettle and potato soupRecipeNettles from the bottom of the garden, picked with gloves on. The trick is a whole head of garli\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const d = document.querySelector('dialog');\nconst box = d?.querySelector('.modal-box');\nconst r = box?.getBoundingClientRect();\nreturn { url: location.href, open: d?.open, isModal: d?.matches(':modal'), vw: innerWidth, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null, hasHistory: document.body.innerText.includes('Where it has been') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"open\":true,\"isModal\":true,\"vw\":1026,\"rect\":{\"x\":169.5,\"y\":12,\"w\":672,\"h\":840},\"hasHistory\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "return { tail: document.body.innerText.slice(-600) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"tail\":\" of stirring, the radio on. Worth every minute.\\n\\nRemembering\\n\\nWinter, 2026\\n\\nReflecting\\nwhat it left behind\\nThe first soup of the year\\nRecipe\\n\\nWhat it left behind: a kitchen that smelled of onions all afternoon.\\n\\nReflecting\\n\\nWinter, 2026\\n\\nTake your time. Nothing here is late.\\n✕\\nKIND\\nRecipe\\nSEASON\\nSpring\\nSummer\\nAutumn\\nWinter\\nYEAR\\n2024\\n2025\\n2026\\n2027\\n2028\\n\\nWHERE IT STANDS\\n\\nImagining\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nMove along to Learning →\\n\\nWHERE IT HAS BEEN\\n\\nImagining\\nDecember 21, 2026\\nwhere it stands now\\nNOTES\\nWHERE IT CAME FROM\\n\\nWritten down by Gigi Keeper\\n\\nPut it away\\nDone\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const mine = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents?.includes('85713919-b720-414a-b8c5-10735445361d') === false && client.resources.permissionAt(id) === 'admin' && n?.value?.slug?.startsWith('almanac'))?.[0];\nconst entries = Object.entries(store.resources.Entry ?? {}).filter(([,e]) => !e.meta?.deleted).map(([id,e]) => ({ id, title: e.value.title, node: e.meta.nodeId, writtenBy: e.value.writtenBy, cameFrom: e.value.cameFrom }));\nreturn { mine, entries };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"mine\":\"3c12e239-5ea2-49b3-b8ec-df74d0334bf3\",\"entries\":[{\"id\":\"e8bd75e9-b496-4b49-a4df-ea7539edba19\",\"title\":\"Nettle and potato soup\",\"node\":\"3c12e239-5ea2-49b3-b8ec-df74d0334bf3\",\"writtenBy\":\"ea2db476-8ff2-465c-b6d1-f29ff26f8dfb\",\"cameFrom\":\"Gigi Keeper\"}]}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 307
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"560ae0c2b9a7917e2bee3ee0efd107101b7b3f3a\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 713
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"7afdfa17ab2f28ebb29a2f4d7a7c848fde3fc0fa\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 403
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"25df88923cc7ee6ded6a030c8581c73fa8550d57\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 180
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"7bb53a35546806a326cbf3a40e4afdd7d28fab0a\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 613
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"f3627149781a9812a2f28431b6afba8559007a41\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 313
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"b30e3abcbf6313a5362b94aa24f4089622ee5a4f\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/CycleMark.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"24c9c5a83ae9c1c15208c02e832128ec64bb6a507beb6ca6daff4aa58c1aa23f\",\"files\":[\"assets/index--zmmIbSc.js\",\"assets/index-BCKU6eIh.js\",\"assets/index-BFfiPQEf.js\",\"assets/index-BL2SpeE_.js\",\"assets/index-BOOV2-R1.css\",\"assets/index-B_JrJjQS.css\",\"assets/index-Bk58Q8EO.css\",\"assets/index-Bqjy5ynn.js\",\"assets/index-Bv7VOgQR.css\",\"assets/index-BxPl9bIY.css\",\"assets/index-BzjUpuRA.js\",\"assets/index-CgLlAPSG.css\",\"assets/index-CiL0G0-f.js\",\"assets/index-Cqjoahvo.js\",\"assets/index-CtUiykBL.js\",\"assets/index-D8F5HbQP.css\",\"assets/index-DLrLQ-fS.css\",\"assets/index-DQyUTfF3.js\",\"assets/index-DutRwIsK.js\",\"assets/index-jguKhhTf.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const t = document.body.innerText;\nreturn { url: location.href, vw: innerWidth, dialogs: document.querySelectorAll('dialog').length, hasHistory: t.includes('Where it has been'), tail: t.slice(-400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"vw\":1026,\"dialogs\":0,\"hasHistory\":false,\"tail\":\"of your own yet.\\nMake my own almanac\\n\\n✕\\nKIND\\nRecipe\\nSEASON\\nSpring\\nSummer\\nAutumn\\nWinter\\nYEAR\\n2024\\n2025\\n2026\\n2027\\n2028\\n\\nWHERE IT STANDS\\n\\nImagining\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nMove along to Learning →\\n\\nWHERE IT HAS BEEN\\n\\nImagining\\nDecember 21, 2026\\nwhere it stands now\\nNOTES\\nWHERE IT CAME FROM\\n\\nWritten down by Gigi Keeper\\n\\nPut it away\\nDone\\nTake your time. Nothing here is late.\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const u = new URL(location.href);\nu.searchParams.set('almanac', '85713919-b720-414a-b8c5-10735445361d');\nu.searchParams.set('entry', 'a220a06e-4385-4aad-9b87-1eefbe86d13e');\nlocation.href = u.toString();\nreturn 'navigating';"
+  },
+  "result": "{\"ok\":true,\"value\":\"navigating\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const t = document.body.innerText;\nconst card = document.querySelector('section.card');\nconst r = card?.getBoundingClientRect();\nreturn { url: location.href, vw: innerWidth, rect: r ? { w: r.width, h: r.height } : null, tail: t.slice(-420) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://gigi--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"vw\":0,\"rect\":{\"w\":0,\"h\":0},\"tail\":\"ing move along its own cycle, in its own time.  Write something down 5 things kept ✕ KindRecipeSeasonSpringSummerAutumnWinterYear20242025202620272028Where it standsImaginingImaginingLearningPreparingRememberingReflecting Move along to Learning → Where it has beenImaginingDecember 21, 2026where it stands nowNotesWhere it came from Written down by Gigi Keeper Put it away Done Take your time. Nothing here is late. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const node = '85713919-b720-414a-b8c5-10735445361d';\nconst id = crypto.randomUUID();\nawait client.resources.transaction({ [id]: { op: 'create', typeName: 'Entry', nodeId: node, value: { title: 'TEMP provenance check', kind: 'recipe', stage: 'imagining', season: 'winter', year: 2026, writtenBy: client.claims.profileId, cameFrom: \"Nan's notebook\", notes: 'temp' } } });\nreturn id;"
+  },
+  "result": "{\"ok\":true,\"value\":\"89ca8dd8-964e-4480-9fac-f958cd3bc776\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const u = new URL(location.href);\nu.searchParams.set('almanac', '85713919-b720-414a-b8c5-10735445361d');\nu.searchParams.set('entry', '89ca8dd8-964e-4480-9fac-f958cd3bc776');\nlocation.href = u.toString();\nreturn 'navigating';"
+  },
+  "result": "{\"ok\":true,\"value\":\"navigating\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const t = document.body.innerText;\nconst btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Write it into my almanac'));\nreturn { url: location.href, hasBtn: !!btn, tail: t.slice(-260) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://abby--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=89ca8dd8-964e-4480-9fac-f958cd3bc776\",\"hasBtn\":true,\"tail\":\"arningPreparingRememberingReflecting Move along to Learning → Where it has beenImaginingDecember 21, 2026where it stands nowNotesWhere it came from Written down by Gigi Keeper Put it away Write it into my almanacDone Take your time. Nothing here is late. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Write it into my almanac'));\nbtn.click();\nawait new Promise(r => setTimeout(r, 1500));\nconst mine = Object.entries(store.resources.Entry ?? {}).filter(([,e]) => !e.meta?.deleted && e.value?.title?.includes('TEMP provenance')).map(([id,e]) => ({ id, node: e.meta.nodeId, cameFrom: e.value.cameFrom, writtenBy: e.value.writtenBy }));\nreturn { mine, url: location.href };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"mine\":[{\"id\":\"89ca8dd8-964e-4480-9fac-f958cd3bc776\",\"node\":\"85713919-b720-414a-b8c5-10735445361d\",\"cameFrom\":\"Nan's notebook\",\"writtenBy\":\"2ff2f661-d50c-419c-ba6a-213a643a3e73\"},{\"id\":\"6e04a23c-64c9-4b6f-940a-19a726b6f416\",\"node\":\"3c12e239-5ea2-49b3-b8ec-df74d0334bf3\",\"cameFrom\":\"Nan's notebook, by way of Gigi Keeper\",\"writtenBy\":\"ea2db476-8ff2-465c-b6d1-f29ff26f8dfb\"}],\"url\":\"http://abby--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await client.resources.transaction({ '6e04a23c-64c9-4b6f-940a-19a726b6f416': { op: 'delete', typeName: 'Entry' } });\nreturn 'deleted abby copy';"
+  },
+  "result": "{\"ok\":true,\"value\":\"deleted abby copy\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await client.resources.transaction({ '89ca8dd8-964e-4480-9fac-f958cd3bc776': { op: 'delete', typeName: 'Entry' } });\nreturn 'deleted temp';"
+  },
+  "result": "{\"ok\":true,\"value\":\"deleted temp\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const t = document.body.innerText;\nreturn { url: location.href, tail: t.slice(-300), hasTemp: t.includes('TEMP provenance') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://gigi--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"tail\":\"interYear20242025202620272028Where it standsImaginingImaginingLearningPreparingRememberingReflecting Move along to Learning → Where it has beenImaginingDecember 21, 2026where it stands nowNotesWhere it came from Written down by Gigi Keeper Put it away Done Take your time. Nothing here is late. \\n  \\n\\n\",\"hasTemp\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const t = document.body.innerText;\nreturn { url: location.href, head: t.slice(0, 500), hasTemp: t.includes('TEMP provenance') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://abby--dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d\",\"head\":\"\\n    WinterGigi Kaizen A seasonal almanac. Keep what you are growing, cooking, going to and remembering — and let each thing move along its own cycle, in its own time.  Write something down 5 things keptAlmanacsAbby's almanacGigi's almanacRecipes 53 things are tucked away in plants, adventures, memories for now — kept safe, and back when those notebooks open again. Imaginingonly a thought so farBread with a long riseRecipeSomething for a slow Sunday. Ask Nan how she kept the starter going.Imagin\",\"hasTemp\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const tooWide = [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1).map(el => el.tagName.toLowerCase() + '.' + el.className);\nconst done = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Done');\ndone.click();\nawait new Promise(r => setTimeout(r, 300));\nreturn { tooWide, urlAfterDone: location.href, hasEntry: document.body.innerText.includes('Where it has been') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"tooWide\":[],\"urlAfterDone\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d\",\"hasEntry\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const u = new URL(location.href);\nu.searchParams.set('entry', 'a220a06e-4385-4aad-9b87-1eefbe86d13e');\nlocation.href = u.toString();\nreturn 'navigating';"
+  },
+  "result": "{\"ok\":true,\"value\":\"navigating\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const before = location.href;\nhistory.back();\nawait new Promise(r => setTimeout(r, 500));\nreturn { before, after: location.href, hasEntry: document.body.innerText.includes('Where it has been') };"
+  },
+  "error": "The tab \"me\" loaded afresh while the code was running, so whether it finished is not known. Look at what it left before running it again.",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "return { url: location.href, hasEntry: document.body.innerText.includes('Where it has been'), head: document.body.innerText.slice(0, 200) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d\",\"hasEntry\":false,\"head\":\"WINTER\\n\\nGigi Kaizen\\n\\nA seasonal almanac. Keep what you are growing, cooking, going to and remembering — and let each thing move along its own cycle, in its own time.\\n\\nWrite something down\\n5 things kep\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const u = new URL(location.href);\nu.searchParams.set('almanac', '85713919-b720-414a-b8c5-10735445361d');\nu.searchParams.set('entry', 'a220a06e-4385-4aad-9b87-1eefbe86d13e');\nlocation.href = u.toString();\nreturn 'navigating';"
+  },
+  "result": "{\"ok\":true,\"value\":\"navigating\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 571
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"f2eda06d8b9af65e37e58941bd6214f28bc198be\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/CycleMark.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/NewEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"24c9c5a83ae9c1c15208c02e832128ec64bb6a507beb6ca6daff4aa58c1aa23f\",\"files\":[\"assets/index--zmmIbSc.js\",\"assets/index-BCKU6eIh.js\",\"assets/index-BFfiPQEf.js\",\"assets/index-BL2SpeE_.js\",\"assets/index-BOOV2-R1.css\",\"assets/index-B_JrJjQS.css\",\"assets/index-Bk58Q8EO.css\",\"assets/index-Bqjy5ynn.js\",\"assets/index-Bv7VOgQR.css\",\"assets/index-BxPl9bIY.css\",\"assets/index-BzjUpuRA.js\",\"assets/index-CgLlAPSG.css\",\"assets/index-CiL0G0-f.js\",\"assets/index-Cqjoahvo.js\",\"assets/index-CtUiykBL.js\",\"assets/index-D8F5HbQP.css\",\"assets/index-DLrLQ-fS.css\",\"assets/index-DQyUTfF3.js\",\"assets/index-DutRwIsK.js\",\"assets/index-jguKhhTf.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const t = document.body.innerText;\nreturn { url: location.href, hasHistory: t.includes('Where it has been'), tail: t.slice(-260) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"http://dev.gigi-kaizen.test-1221-gigi582nhj.lumenize.localhost:5174/?almanac=85713919-b720-414a-b8c5-10735445361d&entry=a220a06e-4385-4aad-9b87-1eefbe86d13e\",\"hasHistory\":false,\"tail\":\"ning\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nMove along to Learning →\\n\\nWHERE IT HAS BEEN\\n\\nImagining\\nDecember 21, 2026\\nwhere it stands now\\nNOTES\\nWHERE IT CAME FROM\\n\\nWritten down by Gigi Keeper\\n\\nPut it away\\nDone\\nTake your time. Nothing here is late.\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "**The recipe page is on your screen now — and I found why you couldn't see it before.**\n\nThe entry page was being drawn as a pop-up box over the front of the almanac. Pop-ups like that sit in a layer the preview's picture doesn't capture, so the picture kept showing the front of Gigi's almanac with the bread card even though the page was open. I've changed it: an opened recipe now takes the place of the list, as a page in the notebook rather than a box on top of it. So the picture shows it, and so does anyone you send the link to. Escape and Back still close it, and the URL still names the entry, so a shared link lands on the same page. **\"Bread with a long rise\" is open on your tab right now** — scroll down and you'll see the ring beside \"Where it stands\", the stage buttons, and under them **Where it has been**: one line, \"Imagining — December 21, 2026 — where it stands now\". Press **Move along** and a new line appears at the top.\n\n**The bread kept its provenance.** I checked the actual record: the bread you have now says `writtenBy` Gigi Keeper, and it is the only bread in her almanac — the copy she was written down as is gone. Her notes and season came across unchanged too. The only thing that didn't carry over is the old copy's history, which is exactly what you asked me to clear.\n\n**One real bug I found and fixed while checking.** When Abby pressed \"Write it into my almanac\" on a recipe that already said where it came from, the copy replaced that with the author's name — so \"Nan's notebook\" would have been lost. Now it keeps the original and adds who it came by: \"Nan's notebook, by way of Gigi Keeper\". I tested it with a throwaway recipe (created it, copied it as Abby, confirmed the wording, then put both copies away), so nothing extra is left in either almanac. I've written both the fix and the pop-up lesson into `AGENTS.md`.\n\n**The cast** is unchanged: `gigi` — Gigi Keeper, her own almanac with five recipes round the cycle; `abby` — Abby Admin, who administers the workspace, sees every almanac, and has one of her own with the soup she copied across.\n\n**What I checked:** read all three tabs after the change. Gigi's tab shows the bread as a page in the notebook with the history panel and \"Written down by Gigi Keeper\"; your tab shows the same page; Abby's tab shows her almanac and the copy button on Gigi's recipes. The build is clean — no type findings, no refusals.\n\n**What I didn't check:** the preview tabs still report a zero-width viewport, so I still couldn't measure the new page at phone width. It's a single column with wrapping controls, but please switch the preview to phone size and tell me if anything feels cramped."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

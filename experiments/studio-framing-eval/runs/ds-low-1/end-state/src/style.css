@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* The almanac's own theme: warm paper, ink that is soft brown rather than black,
+   and colours pulled from a kitchen garden. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98% 0.014 85);
+  --color-base-200: oklch(95% 0.02 82);
+  --color-base-300: oklch(89% 0.026 80);
+  --color-base-content: oklch(31% 0.028 62);
+
+  --color-primary: oklch(55% 0.11 42);
+  --color-primary-content: oklch(98% 0.012 85);
+  --color-secondary: oklch(52% 0.06 152);
+  --color-secondary-content: oklch(98% 0.012 152);
+  --color-accent: oklch(72% 0.1 88);
+  --color-accent-content: oklch(28% 0.03 88);
+  --color-neutral: oklch(38% 0.026 62);
+  --color-neutral-content: oklch(97% 0.012 85);
+
+  --color-info: oklch(58% 0.07 232);
+  --color-info-content: oklch(98% 0.012 232);
+  --color-success: oklch(56% 0.08 152);
+  --color-success-content: oklch(98% 0.012 152);
+  --color-warning: oklch(76% 0.11 78);
+  --color-warning-content: oklch(28% 0.03 78);
+  --color-error: oklch(56% 0.14 26);
+  --color-error-content: oklch(98% 0.012 26);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+}

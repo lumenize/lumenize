@@ -1,0 +1,2828 @@
+🧠 Reasoning
+
+The user asks where to start. This is a first build, a new app. The request names data the ontology does not hold (recipes, plants, adventures, memories, cycles). So define-ontology comes first, then define-the-cast.
+
+Let me read the skills and docs.
+
+The user asked "Where do you think we should start?" — that's a question. But also it's a first build request. The guidance says define-ontology decides from the prompt whether to propose a shape and build or to ask first. Let me read the skill files.
+
+Let me read: .platform/skills/define-ontology/SKILL.md, .platform/skills/define-the-cast/SKILL.md, docs/vision.md, .platform/docs/ontology.md, .platform/docs/resources.md, .platform/docs/coding-your-ui.md, .platform/docs/access-control.md, AGENTS.md.
+
+That's a lot but one round.
+
+— — —
+
+The user is describing an app: Gigi Kaizen, personal seasonal almanac. They ask "Where do you think we should start?"
+
+This is a first build. Per define-ontology skill: the prompt carries some hints (recipes, plants, adventures, memories; five stages: imagining, learning, preparing, remembering, reflecting). It's a personal almanac — one kind of user (the owner). So the cast is one persona: an admin persona (Abby Admin? but alliterative with role... "Gigi"?). Hmm, the app is called Gigi Kaizen. Persona for a personal almanac: one kind of user → cast of one persona, build without asking.
+
+The user asked "Where do you think we should start?" — that's a question, but also clearly an invitation to start. I think the right move: build a first version — ontology + a warm home page — and state the shape so corrections are one sentence away. The prompt carries hints about data (recipes, plants, adventures, memories; five stages). Per define-ontology: "A prompt that names fields, relationships or rules carries hints: ask the one or two questions those hints leave open, then propose."
+
+Hmm. But the user explicitly asks where to start. I think the best outcome: propose the shape and build it, since they said "I'm not a programmer, so I'll lean on you for the how." Building something warm and visible is the most valuable. And state the shape in the reply so a correction is one sentence away.
+
+Let me decide the ontology:
+
+One type: `Keepsake`? The user's own words: recipes, plants, adventures, memories — four kinds. And a cycle of five stages: imagining, learning, preparing, remembering, reflecting.
+
+Design: one type `Entry` with `kind: 'recipe' | 'plant' | 'adventure' | 'memory'` and `stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'`. Plus title, notes, season?, and maybe `plantedAt`/`createdAt`.
+
+Hmm, but should each kind be its own type? The user says "keeps their recipes, plants, adventures and memories, and lets each one move gently through a cycle". Same cycle for all four → one type with a `kind` field is simpler and lets the whole almanac be one gentle list. That's a good design choice: one `Entry` type.
+
+Fields:
+- `title: string` — @title Name
+- `kind: 'recipe' | 'plant' | 'adventure' | 'memory'` — @title Kind, @index
+- `stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'` — @title Stage, @index
+- `notes?: string` — @longform
+- `season?: 'spring' | 'summer' | 'autumn' | 'winter'` — @title Season
+- `year?: number`? Maybe skip. Keep minimal — "Do not invent fields the request did not ask for in case."
+
+Season is core to "seasonal almanac" — the request says "season after season". I'll include `season?`.
+
+Indexes: kind and stage are filtered by the page. With a small personal almanac, `allowScan: true` could work, but indexes on stage/kind are cheap and the page filters. Actually the guidance says index what the app filters by. The page will filter by kind and stage. I'll add @index on both.
+
+Node: `ALMANAC_NODE_ID` — one node `almanac` under root, all entries attach there. Personal app: one person's almanac. But the cast: one persona who administers the workspace — "Abby Admin"? The persona name should be alliterative with role. For a personal almanac, the role is "the keeper" — "Kiki Keeper"? The app is called Gigi Kaizen... The persona slug must be 3+ chars. Let's do `gigi` — Gigi Keeper? Hmm, "Give each an alliterative name whose first name starts with the same letter as their role". Role: Keeper of the almanac → "Kiki Keeper"? Or the owner/admin: "Abby Admin". The skill says: "The cast always has one persona who administers the whole workspace, such as abby, Abby Admin." For an app with one kind of user, the cast is that one persona. I'll use `gigi` — "Gigi Gardener"? Hmm, role word. Let me use `gigi` — "Gigi Keeper" — no alliteration. Better: `kiki` — "Kiki Keeper". Hmm but the app is Gigi Kaizen; a persona named Gigi feels natural. Alliteration matters for readability. I'll go with `gigi` — "Gigi Gardener"? The role is keeping an almanac, not gardening.
+
+Let me do `kiki` — "Kiki Keeper. Keeps the almanac — everything in it is hers." That satisfies alliteration (K/K) and describes the role. Fine.
+
+Hmm, but the app name Gigi Kaizen — the user is presumably Gigi. Actually the persona stands for the app's owner. I'll use `gigi` with name "Gigi Keeper"? Alliteration is a nicety. I'd rather satisfy the skill: `kiki` Kiki Keeper. Hmm, but then the tab reads "kiki" and the app is Gigi Kaizen — confusing? Slightly. I'll go with `gigi` — "Gigi Keeper" — no, let's follow the skill's letter: alliterative. `kiki` Kiki Keeper.
+
+Hmm, actually let me reconsider: the persona is the app's owner who administers the workspace. Their tab is where the app is seen as its owner does. Name: "Gigi Gardener"? The almanac keeper grows things (plants, recipes, adventures). "Gigi Gardener" is alliterative and charming and fits the app's name. I'll use `gigi` — "Gigi Gardener. Keeps the almanac — every recipe, plant, adventure and memory in it is hers." Good, and it echoes the app name.
+
+Since the persona administers the workspace, invite with scopeAdmin: true. And their data: entries attach at the almanac node, which the hook creates. Gigi is admin so she can write anywhere.
+
+Now the UI. Warm, unhurried, notebook-like. Design:
+
+- A theme in src/style.css: warm cream/paper base, muted terracotta/olive primary. Use a Google font — a serif for display (e.g., "Fraunces" or "Lora") and a soft sans for body ("Nunito Sans"? or "Karla"). Let's do Fraunces for display + Karla for body? Warm notebook: "Fraunces" (soft serif) + "Karla". Or "Lora" + "Inter". I'll pick Fraunces + Karla.
+
+Let me read src/style.css and index.html and src/main.ts and src/nebula.ts first.
+
+- Home page: a gentle header "Gigi Kaizen" with a subtitle, then the five stages as a horizontal "season wheel" / stage tabs, and entries as cards. Filtering by stage via URL (what the person is looking at rides the URL). Selected entry detail as a Modal opened by URL param.
+
+Let me keep scope reasonable but complete: 
+- App.vue: header, stage filter (URL `?stage=`), kind filter (URL `?kind=`), list of entries (queryCurrent at ALMANAC_NODE_ID), "add" button opening a modal form (URL `?new=1`), entry detail modal (URL `?entry=<id>`).
+- EntryDetail.vue: shows title, kind, stage, season, notes (editable), stage stepper (gentle: "move gently to next stage" buttons), delete.
+
+Careful with Vapor constraints — read .platform/docs/vapor.md.
+
+Also need to check api-reference for queryCurrent descriptor shape and `permissionAt`, and how `store.queryCurrent` works with filters. And the "show the refusal and offer to ask" section. Let me read vapor.md and api-reference.md (it's long, but needed). Let me read the relevant files.
+
+Let me batch reads: src/style.css, index.html, src/main.ts, src/nebula.ts, src/ontology/index.ts, .platform/docs/vapor.md, .platform/docs/api-reference.md, docs/personas.md, docs/permissions.md, .platform/skills/wire-a-view/SKILL.md.
+
+api-reference.md might be huge. But I need it. Let's read it.
+
+— — —
+
+Let me plan the app: Gigi Kaizen — personal seasonal almanac. Warm, unhurried notebook feel.
+
+Ontology: types for recipes, plants, adventures, memories. Each moves through a cycle: imagining, learning, preparing, remembering, reflecting.
+
+Design a shape. Keep it simple but complete. Let me propose:
+
+- `Keepsake`? Hmm. The user says "keeps their recipes, plants, adventures and memories, and lets each one move gently through a cycle: imagining it, learning about it, preparing for it, remembering it, and reflecting on it, season after season."
+
+One approach: one type `Entry` with a `kind` union ('recipe' | 'plant' | 'adventure' | 'memory') and a `stage` union ('imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'), plus `season`, `title`, `notes`. That's elegant and matches "each one move gently through a cycle". But the four kinds may want different fields (recipe: ingredients; plant: when planted; adventure: where). Hmm — "Do not invent fields the request did not ask for in case."
+
+I think a single `Entry` type with kind + stage + season + title + notes is the cleanest and most faithful. But maybe the user would appreciate per-kind detail. The skill says: propose a reasonable shape, build it, state the shape in reply so a correction is one sentence away. This prompt carries hints (four kinds, five stages, seasons). I'll propose and build.
+
+Let me think about what fields really earn their place:
+- `title: string` — name of the thing.
+- `kind: 'recipe' | 'plant' | 'adventure' | 'memory'` — @index? We filter by kind in the UI. Yes, index.
+- `stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'` — @index.
+- `season: 'spring' | 'summer' | 'autumn' | 'winter'` — @index maybe. Actually filtering by season is a view. Hmm, keep it: season is core to "seasonal almanac". Index on stage and season? Let's index kind and stage; season filter is also likely. Indexes cost writes but the app is tiny. I'll index stage and kind and season? Each index adds a row per write. Fine, small app. Let me index kind, stage, season — actually keep it to what the UI filters: I'll build views: "the almanac" (all entries, grouped by stage), filter by kind. Let's index kind and stage and season to be safe but not excessive. I'll do kind + stage; season filter... I'd like a season filter. Let me include season.
+
+- `notes?: string` with @longform — the person's own words. Essential for a notebook.
+- `year?: number`? "season after season" — a year marker. Hmm, maybe `season` plus `year`. That could be nice: "Spring 2026". Let's include `year?: number`. Hmm, is that inventing? "season after season" suggests time passes. I think a year is reasonable and light. I'll include it as optional.
+
+Also maybe `startedOn?: string`? Skip.
+
+Should there be a container resource? For listing, I'll use `store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID, allowScan: true })`. That works and is simpler than a container. With indexes, filter is fine.
+
+Nodes: `almanac` node under root: `ALMANAC_NODE_ID`.
+
+Cast: this is a personal almanac. Who uses it? One kind of user — the keeper of the almanac. Plus admin. The skill says: "An app with one kind of user has a cast of that one persona: build it without asking." But also "The cast always has one persona who administers the whole workspace, such as abby, Abby Admin."
+
+Hmm — is it personal (each person their own almanac) or shared? "a personal seasonal almanac... a place where someone keeps their recipes, plants, adventures and memories". Personal. But maybe someone shares it with a partner/guest? The request doesn't say. Keep it simple: a single shared almanac for the workspace? Or per-person?
+
+Given "personal", I think each person has their own space. But then who is the second persona? Hmm. Let's think: the app is a personal almanac. The cast: `gigi` — Gigi Keeper (the person who keeps the almanac) and `abby` — Abby Admin (the app's owner). Actually the app is named "Gigi Kaizen" — maybe Gigi is the persona! Nice: `gigi` — Gigi Gardener? Let's name alliteratively with role: "Gigi Keeper" — first name starts with same letter as role: Gigi Keeper ✓ (G/K — hmm, "first name starts with the same letter as their role": Manny Manager, Devon Developer, Ollie Organizer, Pat Participant. So G + role starting with G: "Gigi Gatherer"? "Gigi Gardener"? The app is called Gigi Kaizen, so Gigi is the keeper. Role starting with G: "Gigi Gatherer" — one who gathers recipes, plants, adventures and memories. That's lovely and alliterative. And "Abby Admin".
+
+So the cast: `gigi` — Gigi Gatherer, keeps the almanac; `abby` — Abby Admin, administers the workspace, sees everything.
+
+Sharing shape: the almanac is one shared space both can read? Hmm. Abby Admin is the app owner and sees everything anyway (admin on root). Gigi gets admin on her own node under the almanac node? Or on the almanac node itself?
+
+Simplest and matching "personal": Gigi has her own node under `almanac` where her entries live, with `admin`. Abby is workspace admin, sees everything. Since there's no sharing between two keepers, no relationship decisions beyond that. But maybe a second keeper would be nice to demonstrate... The skill says "Do not invent a persona the app does not need. Two is a cast." So gigi + abby = two. 
+
+Hmm, but a personal almanac with only one keeper — should entries attach to Gigi's own node or to the app's `almanac` node? If Gigi's entries attach to her own node under `almanac`, then a future second keeper gets their own. That's the right shape and follows the guidance ("where each person has a space"). And the page queries at... the node where the viewer's grant is. Hmm, that's the tricky part: the page must query at a node. If entries are under Gigi's personal node, the page queries at Gigi's node, which Abby (admin) can also read. But how does the page find Gigi's node? By permissionAt === 'admin' under ALMANAC_NODE_ID. For Abby (scope admin, holds no grant), permissionAt answers 'admin' at every node, so the finder would pick the first node under almanac — which is Gigi's node. That works but is fragile.
+
+Alternative simpler: entries attach to the app's `almanac` node; Gigi holds `admin` on `almanac`; Abby is workspace admin. One almanac, one keeper. That's the "personal almanac" — one notebook. Simpler, and the page queries at ALMANAC_NODE_ID always. If later they want per-person almanacs, we add nodes.
+
+Hmm, but is that "personal"? Yes — it's one person's notebook, and the app is for them. I'll go with: entries attach to ALMANAC_NODE_ID; Gigi has `admin` on it; Abby administers the workspace. Simple, one query node, no finder logic. And it makes the page work for both personas identically.
+
+Wait — but then if a second keeper joins, they'd share the same almanac. That's a decision to record in permissions.md: "one almanac, shared" — rejected: per-person nodes, because... hmm, the reason: there's one notebook and the app is for one keeper; if a second keeper appears, we add a node per person. I'll write that honestly.
+
+Actually, let me reconsider: making it per-person is more future-proof and demonstrates the platform's model. But it complicates the page and the risk of bugs. Given the user is not a programmer and wants warmth, the simpler thing that works is better. Go with one almanac node.
+
+Now the UI. Warm, unhurried, notebook on the kitchen table. Design:
+
+- Theme: warm cream/paper base, muted terracotta/sage primary. Add a daisyUI theme block in src/style.css with OKLCH colors. Font: a serif for display — e.g. "Fraunces" or "EB Garamond" or "Lora". Load from Google Fonts in index.html. Let's use "Fraunces" for display (warm, slightly quirky) and "Karla" or "Inter" for body? A notebook feel: body serif too maybe. Let's do: display "Fraunces", body "Karla"? Hmm, warm and unhurried: I'll use Fraunces for headings and "Spectral" or "Karla" for body. Let's pick Fraunces (display) + Karla (sans body). Actually for a notebook, a serif body reads nicely: "Spectral". But UI controls in serif can feel odd. I'll do body sans = Karla, display = Fraunces.
+
+- Layout: single page. Header with app name "Gigi Kaizen" and a subtitle "a seasonal almanac". Then the cycle: five stages as gentle sections. Entries shown as cards in a column, grouped by stage, with the stage name and a short poetic line.
+
+Actually the "cycle" is the heart. Let's render five stage sections in order: Imagining, Learning, Preparing, Remembering, Reflecting. Each section shows entries at that stage. A person can move an entry to the next stage with a gentle button ("Move along →" / next stage name). And filter by kind (recipes/plants/adventures/memories) as chips.
+
+- Adding: a "Begin something new" form at the top or a modal? Use a Modal opened by URL param `?new=1`? The platform says a modal someone would send a link to is opened only by URL. A "new entry" form is arguably not linkable... but the rule says "A modal or panel someone would send a link to (a record's detail, a settings panel) is opened ONLY by navigating to its URL". I'll make the new-entry form an inline panel (not a modal) — simpler and warmer: a small form at the top of the page, toggled by a ref. Hmm, but "what they are LOOKING AT rides the URL" — the selected entry detail should ride the URL. Let's have clicking an entry open a detail panel with `?entry=<id>`, using a Modal from @lumenize/ui. That gives us the URL pattern properly.
+
+Hmm, but a Modal for reading/editing an entry... A notebook page opening as a modal is fine — like opening a page of the notebook. Let's do it: clicking a card opens a Modal with the entry's title, kind, stage, season, year, notes (textarea, @longform), a stage stepper, and a "put it away" (delete) with confirm.
+
+Delete: "always confirm before deleting" is a convention example. I'll add a confirm step (a second click / small inline confirm) before deleting.
+
+Let me keep components:
+- `src/App.vue` — the page: header, kind filter chips, the five stage sections, the new-entry form, and the entry Modal (or a separate component).
+- `src/components/EntryCard.vue` — a card for one entry in the cycle.
+- `src/components/EntryDetail.vue` — the modal content.
+- `src/components/NewEntryForm.vue` — the form.
+- `src/components/StageColumn.vue`? Maybe not needed; App can loop.
+
+Let me think about the query. `store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID })` — no filter, so no index needed for the base query! But if I filter by kind in the query, I need an index on kind. I could filter client-side instead (the page holds all entries anyway). The docs say "Sort, count and total in the page." Filtering by kind client-side is fine and avoids index churn. But indexing kind is cheap and correct if I use a query filter. I'll do client-side filtering (one query for everything, since the almanac is small and the cycle shows all stages at once). Then no indexes needed at all — but the doc says declare `@index` on each relationship a query filters by... we filter by nothing. So `allowScan: true`? The rule: "A filter needs an @index on a field it looks up by, or allowScan: true for a type that will only ever hold a few resources." With no filter, no index needed. I'll still add `@index` on `stage` and `kind`? Not needed — skip; "Index what the app filters by, and nothing else." I'll declare none. Hmm, but if the query has no filter, does it need allowScan? No.
+
+Actually wait — I might want the stage grouping sorted. Client-side sort by stage order. Fine.
+
+Let me now write the ontology.
+
+```ts
+/** @title Almanac entry */
+export interface Entry {
+  /** @title Name */
+  title: string;
+  /** @title Kind */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+  /** @title Year */
+  year?: number;
+  /** @title Notes
+   *  @longform
+   */
+  notes?: string;
+}
+```
+
+Hmm, `year` — do I want it? "season after season" — yes, "Spring 2026" is a nice touch. Keep optional.
+
+Should I keep the `Item` type? It's the seed placeholder. The skill says extend rather than replace... but `Item` is the baked starter that gets overwritten. Removing a type: existing test data may use it — there is none. I'll remove `Item` since it's a placeholder. Actually "Do not remove a value that a resource has held" applies to union values. Removing the Item type — no data exists yet (app never built). I'll remove it and mention it. Hmm, risk: if there is test data... the app has never been built, so no data. Safe.
+
+Now index.ts:
+
+```ts
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every Entry is kept under. */
+export const ALMANAC_NODE_ID = '...uuid...';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANAC_NODE_ID, rootNodeId, 'almanac', 'The Almanac'),
+  ]);
+}
+```
+
+Mint a UUID: let me make one: '7a1c3e50-2b4d-4f6a-9c8e-1d2f3a4b5c60'. Fine (v4-ish: version nibble 4 at position... '4f6a' → the third group starts with 4 ✓, fourth group '9c8e' starts with 9 ✓ variant). Good.
+
+Now the UI.
+
+Stage metadata:
+```ts
+const STAGES = [
+  { key: 'imagining', label: 'Imagining', line: 'things you are only dreaming of yet' },
+  { key: 'learning', label: 'Learning', line: 'what you are finding out' },
+  { key: 'preparing', label: 'Preparing', line: 'what you are getting ready for' },
+  { key: 'remembering', label: 'Remembering', line: 'what has happened' },
+  { key: 'reflecting', label: 'Reflecting', line: 'what it taught you' },
+] as const;
+```
+
+Kinds:
+```ts
+const KINDS = [
+  { key: 'recipe', label: 'Recipes' },
+  { key: 'plant', label: 'Plants' },
+  { key: 'adventure', label: 'Adventures' },
+  { key: 'memory', label: 'Memories' },
+];
+```
+
+Seasons: spring, summer, autumn, winter.
+
+App.vue structure:
+
+```
+<main class="min-h-screen bg-base-200 text-base-content">
+  <div class="mx-auto max-w-3xl px-4 py-8 sm:px-6 md:py-12">
+    <header>...</header>
+    <!-- kind filter chips -->
+    <!-- new entry button + form -->
+    <!-- query states: readError / skeleton / stages -->
+    <section v-for="stage in STAGES">
+      <h2>{{ stage.label }}</h2>
+      <p>{{ stage.line }}</p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <EntryCard v-for="id in idsInStage(stage.key)" :key="id" :id="id" @open="openEntry(id)" />
+      </div>
+    </section>
+  </div>
+  <EntryDetail v-if="openId" :id="openId" @close="closeEntry" />
+</main>
+```
+
+Empty state per stage: a soft italic line "nothing here yet" — maybe only show a stage section if it has entries, except show all five with a gentle placeholder. I think showing all five stages always is good — it shows the cycle. With a soft "—" or "nothing here yet" in italic muted.
+
+Hmm, that could be a lot of empty sections on first view. But it teaches the cycle. Good.
+
+Now the URL for the open entry: `?entry=<id>`. Use the pattern from the Modal doc: read on setup, listen to popstate.
+
+New entry form: I'll make it a panel toggled by a ref (`showNew`), not URL. Actually — should the "new entry" form be a modal too? It's a form; the guidance says what they're LOOKING AT rides the URL. A form someone is filling is "doing". Keep it as an inline collapsible panel with a ref. Simpler and warmer.
+
+Hmm, but the form needs a nodeId for create: ALMANAC_NODE_ID. And permission check: only show the "Begin something new" button when permissionAt(ALMANAC_NODE_ID) is 'write' or 'admin'.
+
+NewEntryForm.vue: fields title (required), kind (select or chips), stage (default 'imagining'), season (default current season), year (default current year), notes (textarea). On submit: transaction create, emit 'created' (close the form). Show error inline.
+
+Current season computed from month: Mar-May spring, Jun-Aug summer, Sep-Nov autumn, Dec-Feb winter.
+
+EntryCard.vue: shows title, kind badge, season/year, a snippet of notes, and a "move along" button? Moving along on the card might be too busy. Let's put the stage move in the detail modal, and on the card show a small chevron/next arrow button. Hmm — "lets each one move gently through a cycle" — moving is a core action, so having it accessible on the card is nice. I'll add a small ghost button on the card with the next stage's name, e.g. "→ Learning". That's gentle and unhurried (no urgency). Let's do it: a small `btn btn-ghost btn-sm` with the next stage label.
+
+Wait: for 'reflecting' (the last), what's next? The cycle is a cycle — "season after season". So reflecting → imagining again? "imagining it, learning about it, preparing for it, remembering it, and reflecting on it, season after season." A cycle, so yes, after reflecting comes imagining again — the thing returns to dreaming, next season. I'll make the cycle wrap: reflecting → imagining. Nice touch. Label the button with the next stage name; for reflecting, "Begin again — Imagining"? Let's keep it simple: the button says the next stage's name with an arrow. For reflecting → imagining, that reads "→ Imagining", which is poetic.
+
+EntryDetail.vue: a Modal with modal-box. Contents:
+- title (input, v-model to store? or editable). Since it's a modal with a live resource, I can use v-model bound to store directly — the resource is loaded. That's the "no Save" path. For a notebook, live editing is nice. But the guidance's form pattern is for explicit save. Live v-model is simpler and auto-saves. I'll use live v-model with v-if guard on value.
+- kind select, stage select (or the stage chips), season select, year input (number), notes textarea (@longform, merges).
+- Delete with confirm.
+
+Careful: v-model on a number input gives string. Use `v-model.number`? Vapor supports .number? Probably yes, it's a compiler transform on v-model. Risky. Alternative: make `year` a string? Hmm. Or bind year as a select? Let's avoid the risk: use a text input with `@change` handler that parses and writes `store.resources.Entry[id].value.year = parsed ?? undefined`. Actually simpler: drop the year field entirely? It adds risk and complexity. Hmm, but "season after season" — the year is nice.
+
+Let me use a plain approach: an input bound with `:value` and `@change` handler that parses int and assigns. That avoids v-model.number. Let's do that. Actually, `v-model.number` is standard Vue and Vapor's compiler handles v-model modifiers (it handles .lazy per the docs). .number should be fine too. But to be safe, I'll use :value + @change.
+
+Hmm, wait. There's another consideration: the ontology field `year?: number`. Writing `undefined` to an optional field — is that allowed? Probably fine. Or I can leave it as is if empty. I'll write `Number.isFinite(n) ? n : undefined`.
+
+Actually, let me simplify: make the year a small input with placeholder "2026". Fine.
+
+Also: should the detail modal let you change stage via a row of 5 buttons? That's lovely — the cycle shown as a path. Let's do a row of stage chips; clicking one sets the stage. And the card's "next" button too.
+
+Now, about `@longform` notes: the ontology annotation registers text-merge. Good.
+
+Also, conflict resolution: no handlers needed since @longform handles merge.
+
+Now theme. src/style.css:
+
+```css
+@import "tailwindcss";
+@plugin "daisyui";
+@source "../../node_modules/@lumenize/ui/src";
+@source not "../dist";
+
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(97% 0.018 85);
+  --color-base-200: oklch(94% 0.022 80);
+  --color-base-300: oklch(88% 0.028 78);
+  --color-base-content: oklch(30% 0.03 60);
+  --color-primary: oklch(58% 0.12 45);
+  --color-primary-content: oklch(98% 0.01 85);
+  --color-secondary: oklch(60% 0.07 150);
+  --color-secondary-content: oklch(98% 0.01 150);
+  --color-accent: oklch(70% 0.10 90);
+  --color-accent-content: oklch(25% 0.03 90);
+  --color-neutral: oklch(38% 0.03 60);
+  --color-neutral-content: oklch(96% 0.01 85);
+  --color-info: oklch(62% 0.08 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(60% 0.09 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(75% 0.12 80);
+  --color-warning-content: oklch(28% 0.03 80);
+  --color-error: oklch(58% 0.15 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+}
+```
+
+And set body font: `--font-sans`? In Tailwind v4, `@theme { --font-sans: "Karla", ui-sans-serif, ... }`. Then `font-sans` class applies. And h1,h2,h3 get font-display via a rule. Let me add:
+
+```css
+@layer base {
+  h1, h2, h3 { font-family: var(--font-display); }
+}
+```
+
+Hmm, is `@layer base` fine with Tailwind v4? Yes. Or just plain `h1, h2, h3 { ... }` outside layers — that would be unlayered CSS which beats layered utilities, meaning a `font-sans` class on an h2 wouldn't override. Better to use `@layer base`.
+
+Also body background: the daisyUI theme sets base-200 etc. I'll set the page background in App.vue with `bg-base-200`.
+
+Fonts in index.html: add Google Fonts link for Fraunces and Karla. Keep the existing title? Change title to "Gigi Kaizen". Yes.
+
+Now let's be careful with Vapor restrictions:
+- No `v-memo`, no Options API, no `getCurrentInstance`.
+- Icons: `import X from '~icons/lucide/x'`.
+- `v-for` with `:key`.
+
+Let me check: does Vapor support `<Modal>` from @lumenize/ui? Yes, it's designed for it.
+
+Also careful: `store.queryCurrent` in `<script setup>` — returns a reactive object with `ids` and `readError`.
+
+Let me write the code.
+
+App.vue:
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import NewEntryForm from './components/NewEntryForm.vue';
+import Sprout from '~icons/lucide/sprout';
+import Plus from '~icons/lucide/plus';
+
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID });
+
+const STAGES = [...] as const;
+const KINDS = [...] as const;
+
+const kindFilter = ref<string | null>(null);
+const showNew = ref(false);
+
+const openId = ref<string | null>(new URLSearchParams(location.search).get('entry'));
+function readEntryParam() { openId.value = new URLSearchParams(location.search).get('entry'); }
+onMounted(() => addEventListener('popstate', readEntryParam));
+onUnmounted(() => removeEventListener('popstate', readEntryParam));
+
+function openEntry(id: string) {
+  const url = new URL(location.href);
+  url.searchParams.set('entry', id);
+  history.pushState(null, '', url);
+  openId.value = id;
+}
+function closeEntry() {
+  const url = new URL(location.href);
+  url.searchParams.delete('entry');
+  history.pushState(null, '', url);
+  openId.value = null;
+}
+
+const canWrite = computed(() => {
+  const p = client.resources.permissionAt(ALMANAC_NODE_ID);
+  return p === 'write' || p === 'admin';
+});
+```
+
+Careful: `permissionAt` returns undefined until the tree is held. computed handles it.
+
+Stage grouping:
+
+```ts
+const idsInStage = (stage: string) => (entries.ids ?? []).filter((id) => {
+  const v = store.resources.Entry[id]?.value;
+  if (!v) return false;
+  if (v.stage !== stage) return false;
+  if (kindFilter.value && v.kind !== kindFilter.value) return false;
+  return true;
+});
+```
+
+Hmm, sorting: within a stage, sort by season/year? Let's sort by year then season order. Actually simpler: newest first by... we don't have a created timestamp in the value. `meta.validFrom` exists! I could sort by meta.validFrom descending. Let's do that — stable and meaningful. Actually for a notebook, order by when it was written. `store.resources.Entry[id]?.meta?.validFrom`. Let's sort descending (newest first). Hmm, but editing changes validFrom, so an edited entry jumps to the top. That's a bit odd but acceptable... Actually it could be jarring: edit notes → entry jumps to top of its stage. Let's sort by title alphabetically? That's stable and calm. Hmm. Or by season order then title. I'll sort by season order (spring→winter) then title. Calm and predictable. Good.
+
+Also count of entries per kind for the filter chips? Keep it simple: chips without counts. Actually a small count is nice but "never feel like a productivity tool" — no counts. Right! No counters, no progress bars, no "3 of 5". Good catch. Avoid any counting/streak language.
+
+Now the readError branch:
+
+```html
+<div v-if="entries.readError" role="alert" class="alert alert-warning">
+  ...
+</div>
+```
+
+The platform guidance says: "Name what they cannot see, and give them a way to ask for access on the spot: climb the org tree from that node to the nearest node holding an `admin` grant, and send the ask to those people through what the app has, such as a message resource they read." That's a fair amount of machinery. Our cast: Gigi has admin on almanac, Abby is workspace admin. If someone else opened the app, they'd see the refusal. Implementing the "ask for access" flow requires a message resource type. Hmm. That's extra scope. 
+
+Let me consider: is it needed? The guidance is fairly explicit. But adding a `Message` type + an inbox view is a big addition for a personal app. Alternative: show the refusal with a plain message naming what they can't see and who to ask — computed from the tree: climb from ALMANAC_NODE_ID to nearest ancestor with an admin grant, list those subs... but subs are opaque UUIDs, no names. Hmm, we could show the node label. Honestly, for a two-person app where the only other person is the workspace admin (who holds no grant), the climb finds nobody.
+
+I'll do a modest version: show the refusal alert naming the almanac, and a line saying who to ask — the people who administer the workspace. Since we can't name them, say "Ask whoever looks after this workspace to share the almanac with you." That's honest and simple. I'll skip the message-resource machinery — it's not in the request, and adding a Message type is inventing data the request didn't ask for.
+
+Hmm, but the platform guidance is a rule... "A page shows a refusal it catches, where the data would be, and never only logs it" — that's the hard rule. The "offer to ask" is part of it. I'll include the refusal alert with a gentle line asking them to ask an admin. Good enough; I'll note it.
+
+Let me write the refusal:
+
+```html
+<div v-if="entries.readError" role="alert" class="card bg-base-100 border border-base-300 p-6 text-center">
+  <h2 class="text-lg">This almanac isn't open to you yet</h2>
+  <p class="text-base-content/70">...</p>
+</div>
+```
+
+Hmm, `entries.readError` is a PermissionDeniedError. Fine.
+
+Now the layout details. Let me write warm markup:
+
+```html
+<main class="min-h-screen bg-base-200 text-base-content">
+  <div class="mx-auto w-full max-w-3xl px-4 pb-24 pt-8 sm:px-6 md:pt-14">
+    <header class="mb-8 text-center md:mb-12">
+      <Sprout class="mx-auto mb-3 size-8 text-primary" />
+      <h1 class="font-display text-4xl font-semibold tracking-tight md:text-5xl">Gigi Kaizen</h1>
+      <p class="mt-2 text-base-content/60">a seasonal almanac — recipes, plants, adventures and memories, kept gently.</p>
+    </header>
+    ...
+```
+
+Wait: `font-display` class — with `@theme { --font-display: ... }` Tailwind v4 generates `font-display` utility. And I also set h1,h2,h3 in base layer. Fine, redundant but harmless. Actually if base sets it, I don't need the class. I'll set base rule for h1,h2,h3 and not use the class. Hmm, but headings inside cards (h3) would be display font — fine, nice.
+
+Kind filter chips:
+
+```html
+<div class="mb-8 flex flex-wrap items-center justify-center gap-2">
+  <button class="btn btn-sm rounded-full" :class="kindFilter === null ? 'btn-primary' : 'btn-ghost'" @click="kindFilter = null">Everything</button>
+  <button v-for="k in KINDS" :key="k.key" class="btn btn-sm rounded-full" :class="kindFilter === k.key ? 'btn-primary' : 'btn-ghost'" @click="kindFilter = k.key">{{ k.label }}</button>
+</div>
+```
+
+Hmm, `:class` with dynamic strings in Vapor — supported.
+
+New entry: a button "Begin something new" that toggles `showNew`, and the form below it.
+
+```html
+<div v-if="canWrite" class="mb-10 text-center">
+  <button v-if="!showNew" class="btn btn-primary" @click="showNew = true"><Plus class="size-4" /> Begin something new</button>
+  <NewEntryForm v-else @done="showNew = false" />
+</div>
+```
+
+Careful with `canWrite` being a computed returning boolean; while permissionAt is undefined it's false → button hidden until tree loads. Fine.
+
+Stages:
+
+```html
+<div v-if="entries.readError" ...>refusal</div>
+<div v-else-if="entries.ids === undefined" class="space-y-4">
+  <div class="skeleton h-28 w-full rounded-box"></div>
+  <div class="skeleton h-28 w-full rounded-box"></div>
+</div>
+<div v-else class="space-y-10">
+  <section v-for="stage in STAGES" :key="stage.key">
+    <div class="mb-3 flex items-baseline gap-3">
+      <h2 class="text-xl font-semibold">{{ stage.label }}</h2>
+      <p class="text-sm text-base-content/50">{{ stage.line }}</p>
+    </div>
+    <div v-if="idsInStage(stage.key).length" class="grid gap-3 sm:grid-cols-2">
+      <EntryCard v-for="id in idsInStage(stage.key)" :key="id" :id="id" @open="openEntry" />
+    </div>
+    <p v-else class="rounded-box border border-dashed border-base-300 px-4 py-6 text-center text-sm italic text-base-content/40">
+      nothing here just now
+    </p>
+  </section>
+</div>
+```
+
+`@open="openEntry"` — EntryCard emits `open` with the id. In Vapor, `@open="openEntry"` passes the emitted arg. Should work.
+
+Hmm — calling `idsInStage(stage.key)` twice per stage in the template. Fine.
+
+EntryCard.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { client, store } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+const nextStage = computed(() => NEXT[entry.value?.stage ?? 'imagining']);
+```
+
+Wait — careful with `entry.value?.stage` typing. `store.resources.Entry[id]?.value` typed from ontology. Fine.
+
+Hmm, does `store.resources.Entry` exist as a typed key? The store is typed from the ontology. Yes.
+
+Card markup:
+
+```html
+<article
+  v-if="store.resources.Entry[id]?.readError"
+  class="card border border-base-300 bg-base-100 p-4 text-sm text-base-content/60"
+>
+  You can't see this one.
+</article>
+<article
+  v-else-if="entry"
+  class="card border border-base-300 bg-base-100 shadow-sm transition hover:border-primary/40"
+>
+  <button class="card-body items-start gap-2 p-4 text-left" @click="emit('open', id)">
+    ...
+  </button>
+</article>
+<div v-else class="skeleton h-28 rounded-box"></div>
+```
+
+Hmm, a `<button>` wrapping a card body with a nested button (move along) is invalid HTML. Let's structure: the card is a div; the title area is a button (or the whole card is clickable via a button covering title+notes), and the "move along" button sits separately in a footer row.
+
+```html
+<article v-else-if="entry" class="card border border-base-300 bg-base-100 shadow-sm">
+  <div class="card-body gap-2 p-4">
+    <div class="flex items-start justify-between gap-2">
+      <button class="text-left" @click="emit('open', id)">
+        <h3 class="text-lg font-semibold leading-snug">{{ entry.title }}</h3>
+      </button>
+      <span class="badge badge-soft badge-secondary shrink-0">{{ kindLabel }}</span>
+    </div>
+    <button class="text-left" @click="emit('open', id)">
+      <p v-if="entry.notes" class="line-clamp-3 text-sm text-base-content/70">{{ entry.notes }}</p>
+      <p v-else class="text-sm italic text-base-content/40">no notes yet</p>
+    </button>
+    <div class="mt-1 flex items-center justify-between gap-2">
+      <span class="text-xs text-base-content/50">{{ seasonLine }}</span>
+      <button v-if="canWrite" class="btn btn-ghost btn-xs" @click="moveAlong">
+        <ArrowRight class="size-3" /> {{ nextLabel }}
+      </button>
+    </div>
+  </div>
+</article>
+```
+
+`badge-soft` — is that a daisyUI v5 class? Yes, daisyUI 5 has `badge-soft`. To be safe, use `badge badge-outline` or just `badge badge-secondary`. I'll use `badge badge-secondary badge-sm`. Hmm, colors per kind would be nice: recipe → accent, plant → secondary, adventure → primary, memory → info. Let's map kind → badge class. Dynamic class strings must be complete literal strings for Tailwind to scan them — they're in the source as literals in a map, so fine.
+
+```ts
+const KIND_BADGE: Record<string, string> = {
+  recipe: 'badge-warning',
+  plant: 'badge-success',
+  adventure: 'badge-primary',
+  memory: 'badge-info',
+};
+```
+These are literal strings in the file, so Tailwind's scanner finds them. Good.
+
+`line-clamp-3` — Tailwind v4 core utility. Yes.
+
+moveAlong: 
+
+```ts
+async function moveAlong() {
+  const v = store.resources.Entry[props.id]?.value;
+  if (!v) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...v, stage: NEXT[v.stage] } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'That didn\'t move just now. Try again in a moment.', color: 'error' });
+  }
+}
+```
+
+Hmm — `{ ...v }` where v is a store proxy value. Spreading a reactive proxy should be fine. Actually, careful: `v` is a reactive proxy of the resource value; spreading gives plain values. OK.
+
+But wait: does the update need `ifUnchangedSince`? It auto-derives from the store. Good.
+
+Also, if the person can't write, the button is hidden.
+
+Now, should the "move along" button be visible on the card at all? It might feel like a task-tracker ("move to next stage"). But the user explicitly wants each one to "move gently through a cycle". A gentle arrow with the next stage's name is fine. I'll keep it subtle (btn-ghost btn-xs).
+
+Hmm, one concern: `btn-xs` — the guidance says "Keep `btn-xs` for a wide screen" (finger size). On a phone, btn-xs is too small. Let me use `btn btn-ghost btn-sm` instead. Good.
+
+EntryDetail.vue — the Modal.
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const confirming = ref(false);
+
+const STAGES = [...];
+const KINDS = [...];
+const SEASONS = ['spring','summer','autumn','winter'];
+
+async function setStage(stage) { ... }
+async function remove() { ... }
+function setYear(e) {...}
+```
+
+For the stage row and kind select, use v-model on the store path inside a v-if guard:
+
+```html
+<template v-if="store.resources.Entry[id]?.value">
+  <input v-model="store.resources.Entry[id].value.title" class="input input-lg ..." />
+```
+
+Hmm, `v-model` on a `select` with the kind union — assigning a string to a union-typed field. TypeScript in the template might complain that string isn't assignable to the union. Type check is advisory but let's avoid noise: use buttons for kind too? Or a select with explicit values. A select's v-model assigns `string`. The type checker may flag it. Let me use a small chip row for kind and stage (buttons calling a function) and a select only for season... same issue.
+
+Simplest: use buttons for stage, kind, and season. That's also warmer than dropdowns. Season as 4 chips, kind as 4 chips, stage as 5 chips. Buttons with `@click="setKind('recipe')"` — literal strings, type-safe.
+
+Let me write those setters:
+
+```ts
+async function patch(fields: Record<string, unknown>) {
+  const v = store.resources.Entry[props.id]?.value;
+  if (!v) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...v, ...fields } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Not saved just now. Try again in a moment.', color: 'error' });
+  }
+}
+```
+
+Hmm, `value: { ...v, ...fields }` — the transaction value type is checked against the ontology type. `{ ...v, ...fields }` where fields is `Record<string, unknown>` might produce a type error. Let me type it better:
+
+```ts
+type EntryValue = NonNullable<typeof store.resources.Entry[string]['value']>;
+```
+Hmm, tricky. Alternative: separate typed functions:
+
+```ts
+function setStage(stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting') { return patch({ stage }); }
+```
+
+with `patch(fields: Partial<{...}>)`. Let me define:
+
+```ts
+type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+type Kind = 'recipe' | 'plant' | 'adventure' | 'memory';
+type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+```
+
+And patch(fields: { stage?: Stage; kind?: Kind; season?: Season; year?: number }).
+
+Then `{ ...v, ...fields }` — v is the stored value type (with references as ids; Entry has no references so it's the same shape). Should type-check fine.
+
+Actually, is `v` typed as the ontology interface or Stored<Entry>? Same here since no reference fields. Good.
+
+Delete:
+
+```ts
+async function remove() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Entry' } });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'Couldn\'t put that away. Try again in a moment.', color: 'error' });
+  }
+}
+```
+
+Wait — after delete, emit close which removes `?entry=` from the URL. Good.
+
+Also, the modal should close on Escape via Modal's @close. 
+
+Now, one subtlety: when the entry is deleted while the modal is open, `snap.value` becomes a tombstone with meta.deleted. Since we emit close immediately, fine.
+
+Now NewEntryForm.vue:
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+
+const emit = defineEmits<{ done: [] }>();
+
+type Kind = ...;
+const title = ref('');
+const kind = ref<Kind>('recipe');
+const stage = ref<Stage>('imagining');
+const season = ref<Season>(currentSeason());
+const year = ref<number | undefined>(new Date().getFullYear());
+const notes = ref('');
+const error = ref<string>();
+const saving = ref(false);
+
+function currentSeason(): Season {
+  const m = new Date().getMonth(); // 0-11
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+}
+
+async function create() {
+  const name = title.value.trim();
+  if (!name) { error.value = 'Give it a name first.'; return; }
+  saving.value = true;
+  error.value = undefined;
+  const id = crypto.randomUUID();
+  try {
+    await client.resources.transaction({
+      [id]: { op: 'create', typeName: 'Entry', nodeId: ALMANAC_NODE_ID,
+               value: { title: name, kind: kind.value, stage: stage.value, season: season.value, year: year.value, notes: notes.value.trim() || undefined } },
+    });
+    emit('done');
+  } catch (err) {
+    error.value = (err as Error).message ?? 'Could not save that just now.';
+  } finally {
+    saving.value = false;
+  }
+}
+```
+
+Hmm, `year: year.value` where year is `number | undefined` — the field is optional, so passing undefined... validation might reject an explicit undefined? Probably fine (structured clone keeps undefined). To be safe, build the value object conditionally:
+
+```ts
+const value: Record<string, unknown> = { title: name, kind: kind.value, stage: stage.value, season: season.value };
+if (notes.value.trim()) value.notes = notes.value.trim();
+if (year.value) value.year = year.value;
+```
+
+But then the transaction value type is `Record<string, unknown>` which won't type-check against Entry. Hmm. Let me instead construct a typed object:
+
+```ts
+const value: EntryValue = { title: name, kind: kind.value, stage: stage.value, season: season.value };
+if (notes.value.trim()) value.notes = notes.value.trim();
+if (year.value) value.year = year.value;
+```
+
+where `type EntryValue = { title: string; kind: Kind; stage: Stage; season: Season; year?: number; notes?: string }` — I can import the type from '../ontology'! `import type { Entry } from '../ontology';` Yes — index.ts re-exports types. 
+
+So `const value: Entry = {...}`. 
+
+Year input: `<input :value="year" @input="onYearInput" type="number" />`. Let me handle:
+
+```ts
+function onYearInput(e: Event) {
+  const raw = (e.target as HTMLInputElement).value;
+  const n = Number.parseInt(raw, 10);
+  year.value = Number.isFinite(n) ? n : undefined;
+}
+```
+
+Hmm, `:value="year"` where year is number|undefined — Vue handles undefined as ''. Fine.
+
+Also, in the detail modal, the year input similarly.
+
+Actually — do I even want the year field? It adds two fiddly inputs. Let me keep it; it's meaningful for "season after season". OK.
+
+Now, kind/stage/season chips in the form: buttons with `@click="kind = k.key"` — but `k.key` from a `const KINDS = [...] as const` array is typed as the literal union. Good.
+
+Let me now write the STAGES/KINDS constants in a shared file to avoid duplication: `src/almanac.ts` with the stage/kind/season metadata and types. That's cleaner. But careful: the build reads every source file in the app; a plain .ts file is fine.
+
+src/almanac.ts:
+
+```ts
+export type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+export type Kind = 'recipe' | 'plant' | 'adventure' | 'memory';
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export const STAGES: { key: Stage; label: string; line: string }[] = [...];
+export const KINDS: { key: Kind; label: string; badge: string }[] = [...];
+export const SEASONS: { key: Season; label: string }[] = [...];
+
+export const NEXT_STAGE: Record<Stage, Stage> = {
+  imagining: 'learning', learning: 'preparing', preparing: 'remembering',
+  remembering: 'reflecting', reflecting: 'imagining',
+};
+export const stageLabel = (s: Stage) => STAGES.find(x => x.key === s)?.label ?? s;
+export const kindLabel = ...
+export const seasonLabel = ...
+export const currentSeason = (): Season => {...};
+```
+
+Wait — does `src/almanac.ts` importing from './ontology' cause issues? It imports types only, or nothing. Let's keep it importing nothing, defining its own unions... but then they must match the ontology. Duplication risk. Better: `import type { Entry } from './ontology';` then `export type Stage = Entry['stage']`. Hmm, Entry['stage'] is the union — good, and it stays in sync. But wait: is `Entry['stage']` optional? No, it's required. Good.
+
+Let's do:
+```ts
+import type { Entry } from './ontology';
+export type Stage = Entry['stage'];
+export type Kind = Entry['kind'];
+export type Season = Entry['season'];
+```
+Nice.
+
+Now the year display: `{{ entry.season }} {{ entry.year }}` → "Spring 2026". If no year, just "Spring".
+
+Let me write `seasonLine(entry)` in almanac.ts? It needs the value shape. Just do it in the component: 
+
+```ts
+const seasonLine = computed(() => {
+  const v = entry.value;
+  if (!v) return '';
+  const s = seasonLabel(v.season);
+  return v.year ? `${s} ${v.year}` : s;
+});
+```
+
+Now let me double check `store.queryCurrent` typing: `store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID })`. Good.
+
+One thing: `entries.ids` — the returned object. `store.queryCurrent` returns something with `ids` and `readError`. In the template, `entries.ids === undefined` for loading.
+
+Another consideration: the query result object — is it reactive when accessed in a computed/function? Yes.
+
+Now `isPermissionDeniedError` — do I need it? Only if I want to read `nodeId`. I'll just use `entries.readError.message`. Actually the message may be technical. Let me write my own text and not show the raw message... The guidance: "A page shows a refusal it catches, where the data would be" and "Name what they cannot see". I'll write my own warm copy. Skip the import to avoid unused-import type errors.
+
+Now let's write the files.
+
+One more: the header. Should I show the app name from `store.at('galaxy')._About`? No — the app is named Gigi Kaizen; hardcode it. Fine.
+
+Let me also think about the "cycle" visual. Five sections stacked. On a wide screen, maybe a horizontal flow? Stacked is calmer and works on phone. Keep stacked.
+
+Let me write everything now.
+
+For `EntryDetail.vue` modal markup:
+
+```html
+<Modal @close="emit('close')">
+  <div class="modal-box max-w-lg bg-base-100">
+    <div v-if="snap?.readError" ...>
+    <div v-else-if="!snap?.value" class="skeleton h-40"></div>
+    <template v-else>
+      <input v-model="snap.value.title" ... />  <!-- careful: snap is a computed; v-model on computed.value.title? -->
+```
+
+Hmm! `v-model="snap.value.title"` — `snap` is a computed returning the store entry; `snap.value.title` — wait, `snap.value` is the computed's value (the store entry object), and `.title` would be wrong since the entry is `{ value, meta }`. So `snap.value.value.title` — confusing. Let me not use a computed; use `store.resources.Entry[id]` directly in the template with the v-if guard, as the docs show:
+
+```html
+<template v-if="store.resources.Entry[id]?.value">
+  <input v-model="store.resources.Entry[id].value.title" />
+</template>
+```
+
+That's the documented pattern. Good. And `id` is a prop — accessible in the template.
+
+But careful: `v-model` inside a `<template v-if>` — the docs show exactly that. Good.
+
+For the year input I need a handler with the id.
+
+Let me write EntryDetail:
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { KINDS, SEASONS, STAGES, NEXT_STAGE, kindLabel, seasonLabel, type Kind, type Season, type Stage } from '../almanac';
+import Trash from '~icons/lucide/trash-2';
+import ArrowRight from '~icons/lucide/arrow-right';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const confirming = ref(false);
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+
+async function patch(fields: { kind?: Kind; stage?: Stage; season?: Season; year?: number }) {
+  const v = entry.value;
+  if (!v) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...v, ...fields } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'That didn’t save just now. Try again in a moment.', color: 'error' });
+  }
+}
+```
+
+Hmm, `{ ...v, ...fields }` — v is `Entry` (from the store, typed). Spreading a reactive proxy: Vue's reactive proxy spread works (ownKeys trap). OK.
+
+Wait, actually there's a subtlety: `entry.value` is `store.resources.Entry[id]?.value` which is a reactive proxy. `{...v}` gives a plain object with the current field values. Good.
+
+Year handler:
+
+```ts
+function onYear(e: Event) {
+  const raw = (e.target as HTMLInputElement).value.trim();
+  const n = Number.parseInt(raw, 10);
+  patch({ year: Number.isFinite(n) ? n : undefined });
+}
+```
+
+But `patch` with `year: undefined` — `{ ...v, year: undefined }` — validation of an optional number field with undefined... typia might reject undefined for an optional field? Actually for optional fields, typia allows undefined. Hmm, but the object spread sets the key explicitly to undefined. In structured clone, `{year: undefined}` keeps the key with undefined value. Validation: typia's `undefined` check for optional props accepts undefined. I think it's fine. But to be safe, let me handle the empty case by deleting the key:
+
+```ts
+const value = { ...v };
+if (Number.isFinite(n)) value.year = n; else delete value.year;
+```
+
+Let me restructure patch to take a full value builder. Simpler: make patch accept a function? Overkill. Let me write two small functions: `setField(fields)` and `setYear`. Actually simplest: in `onYear`, build the value directly:
+
+```ts
+async function onYear(e: Event) {
+  const v = entry.value;
+  if (!v) return;
+  const n = Number.parseInt((e.target as HTMLInputElement).value.trim(), 10);
+  const next: Entry = { ...v };
+  if (Number.isFinite(n)) next.year = n; else delete next.year;
+  await save(next);
+}
+```
+
+with
+
+```ts
+async function save(value: Entry) {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'update', typeName: 'Entry', value } });
+  } catch { toast }
+}
+```
+
+And patch becomes:
+```ts
+function patch(fields: Partial<Entry>) { const v = entry.value; if (!v) return save({ ...v, ...fields }); }
+```
+
+Good. Need `import type { Entry } from '../ontology';`.
+
+Now the template for the detail:
+
+```html
+<Modal @close="emit('close')">
+  <div class="modal-box max-w-lg bg-base-100">
+    <div v-if="store.resources.Entry[id]?.readError" class="py-6 text-center text-base-content/70">
+      This page of the almanac isn't open to you.
+    </div>
+    <div v-else-if="!store.resources.Entry[id]?.value" class="space-y-3">
+      <div class="skeleton h-8 w-2/3"></div>
+      <div class="skeleton h-24 w-full"></div>
+    </div>
+    <template v-else>
+      <input
+        v-model="store.resources.Entry[id].value.title"
+        class="input input-ghost w-full px-0 font-display text-2xl font-semibold focus:bg-base-200"
+        aria-label="Name"
+      />
+      <p class="mt-1 text-sm text-base-content/50">{{ kindLabel(store.resources.Entry[id].value.kind) }} · {{ seasonLabel(...) }}</p>
+      ...
+```
+
+Hmm, `font-display` class — I said I'd set h1,h2,h3 in base. For an input, use the class. Keep `font-display` utility (it exists via @theme --font-display). Good.
+
+Sections in the modal:
+- "Where it is in the cycle" — row of 5 stage buttons.
+- "What it is" — kind chips.
+- "Which season" — season chips + year input.
+- "Notes" — textarea.
+
+Let me write it with small labels.
+
+```html
+<div class="mt-6 space-y-5">
+  <div>
+    <p class="mb-2 text-xs uppercase tracking-wide text-base-content/40">In the cycle</p>
+    <div class="flex flex-wrap gap-2">
+      <button v-for="s in STAGES" :key="s.key" class="btn btn-sm rounded-full"
+        :class="store.resources.Entry[id].value.stage === s.key ? 'btn-primary' : 'btn-ghost border border-base-300'"
+        @click="patch({ stage: s.key })">{{ s.label }}</button>
+    </div>
+  </div>
+  ...
+```
+
+Note: `store.resources.Entry[id].value.stage` — inside the v-else template, `store.resources.Entry[id]?.value` is truthy but TS doesn't narrow across. The type checker may complain about possibly undefined. Use `?.value?.stage === s.key`. Fine, `?.` is allowed in :class.
+
+Now, one issue: `patch({ stage: s.key })` where s.key is typed Stage. Good.
+
+Delete section:
+
+```html
+<div class="mt-6 flex items-center justify-between gap-3 border-t border-base-300 pt-4">
+  <button v-if="!confirming" class="btn btn-ghost btn-sm text-base-content/50" @click="confirming = true">
+    <Trash class="size-4" /> Put it away
+  </button>
+  <div v-else class="flex flex-wrap items-center gap-2">
+    <span class="text-sm text-base-content/60">Put this away for good?</span>
+    <button class="btn btn-error btn-sm" @click="remove">Yes, put it away</button>
+    <button class="btn btn-ghost btn-sm" @click="confirming = false">Keep it</button>
+  </div>
+  <form method="dialog"><button class="btn btn-ghost btn-sm">Close</button></form>
+</div>
+```
+
+Hmm, the "Close" form inside a flex row. Fine.
+
+Note: `<form method="dialog">` inside the modal-box triggers the dialog close → Modal emits close → we emit('close') → URL updated. Good.
+
+Now App.vue's EntryDetail usage:
+
+```html
+<EntryDetail v-if="openId" :id="openId" @close="closeEntry" />
+```
+
+Careful: if `openId` is set but the entry was deleted, the modal shows... after delete we close. Fine.
+
+Let me now also handle: what if the URL has `?entry=<id>` for an entry that doesn't exist → snap is null → `!store.resources.Entry[id]?.value` → skeleton forever. Hmm. Let me add a not-found branch: `snap === null` → "That page isn't in the almanac." Let me add a computed `status`:
+
+Actually simpler in the template:
+```html
+<div v-else-if="store.resources.Entry[id] === null" class="py-6 text-center text-base-content/60">
+  This page isn't in the almanac.
+</div>
+```
+Order: readError, then null, then !value (loading), then value. But `store.resources.Entry[id]` is undefined initially, so `=== null` is false then → loading. Good.
+
+Hmm, careful: `store.resources.Entry[id] === null` — accessing `.Entry[id]` on the store; if `Entry` slice doesn't exist... it will. Fine.
+
+Now writing files. Also update index.html title + fonts, style.css theme.
+
+Let me double check the daisyUI theme plugin syntax for v5:
+
+```css
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  ...
+}
+```
+That's right for daisyUI 5.
+
+I need to be careful: `@plugin "daisyui";` then `@plugin "daisyui/theme" { ... }`. Yes, that's the documented way.
+
+Now the fonts: Fraunces + Karla.
+```html
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500;600&display=swap" rel="stylesheet" />
+```
+
+Hmm, preconnect to fonts.gstatic.com — allowed host. Fine.
+
+In style.css:
+```css
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+}
+```
+Setting --font-sans makes `font-sans` and the default body font Karla? In Tailwind v4, the preflight sets `font-family: var(--default-font-family)` on html, which defaults to `var(--font-sans)`. Yes, overriding --font-sans in @theme changes the body font.
+
+Now write the files.
+
+Let me write App.vue fully.
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { client, store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import { KINDS, STAGES, SEASONS, seasonLabel, type Kind } from './almanac';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import NewEntryForm from './components/NewEntryForm.vue';
+import Sprout from '~icons/lucide/sprout';
+import Plus from '~icons/lucide/plus';
+```
+
+Wait, do I need SEASONS in App? No. Remove.
+
+```ts
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID });
+
+const kindFilter = ref<Kind | null>(null);
+const showNew = ref(false);
+const openId = ref<string | null>(new URLSearchParams(location.search).get('entry'));
+```
+
+`new URLSearchParams(location.search).get('entry')` returns `string | null`. Good.
+
+```ts
+function readEntryParam() {
+  openId.value = new URLSearchParams(location.search).get('entry');
+}
+onMounted(() => addEventListener('popstate', readEntryParam));
+onUnmounted(() => removeEventListener('popstate', readEntryParam));
+```
+
+`addEventListener` on window — in a browser that's fine. TS may want `window.addEventListener`. In a .vue with DOM lib, global `addEventListener` exists. The docs example uses bare `addEventListener`. Good.
+
+```ts
+function openEntry(id: string) {
+  const url = new URL(location.href);
+  url.searchParams.set('entry', id);
+  history.pushState(null, '', url);
+  openId.value = id;
+}
+function closeEntry() {
+  const url = new URL(location.href);
+  url.searchParams.delete('entry');
+  history.pushState(null, '', url);
+  openId.value = null;
+}
+
+const canWrite = computed(() => {
+  const p = client.resources.permissionAt(ALMANAC_NODE_ID);
+  return p === 'write' || p === 'admin';
+});
+
+const SEASON_ORDER: Record<string, number> = { spring: 0, summer: 1, autumn: 2, winter: 3 };
+
+function idsInStage(stage: string): string[] {
+  const ids = entries.ids ?? [];
+  return ids
+    .filter((id) => {
+      const v = store.resources.Entry[id]?.value;
+      if (!v) return false;
+      if (v.stage !== stage) return false;
+      if (kindFilter.value && v.kind !== kindFilter.value) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const va = store.resources.Entry[a]?.value;
+      const vb = store.resources.Entry[b]?.value;
+      const sa = SEASON_ORDER[va?.season ?? 'spring'] ?? 0;
+      const sb = SEASON_ORDER[vb?.season ?? 'spring'] ?? 0;
+      if (sa !== sb) return sa - sb;
+      return (va?.title ?? '').localeCompare(vb?.title ?? '');
+    });
+}
+```
+
+`v.stage !== stage` where stage is string and v.stage is the union — comparing union to string is fine in TS.
+
+Hmm, `entries.ids` typed as `string[] | undefined`. Good.
+
+Template. Also, should the kind filter hide stages with nothing? No, keep all.
+
+Let me write out everything now. Also note: in the template, `idsInStage(stage.key)` returns a new array each render — fine.
+
+One more thought on the empty state text: "nothing here just now" — warm. Good.
+
+Let me write the files.
+
+For the header tagline, something like: "a seasonal almanac — recipes, plants, adventures and memories, kept gently through the seasons."
+
+Now writing.
+
+Also the "Begin something new" button placement: centered under the filter chips. Good.
+
+Let me write out all files in one round: src/ontology/types.d.ts, src/ontology/index.ts, src/almanac.ts, src/style.css, index.html, src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntryForm.vue.
+
+docs/vision.md, docs/personas.md, docs/permissions.md, AGENTS.md after.
+
+Careful with EntryCard: it needs `client` for the move-along transaction, and `canWrite`. Let me put canWrite in the card too (computed).
+
+Writing EntryCard.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { client, store } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+import { NEXT_STAGE, kindLabel, seasonLabel, stageLabel } from '../almanac';
+import ArrowRight from '~icons/lucide/arrow-right';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+const canWrite = computed(() => {
+  const p = client.resources.permissionAt(ALMANAC_NODE_ID);
+  return p === 'write' || p === 'admin';
+});
+const badge = computed(() => KIND_BADGE[entry.value?.kind ?? 'recipe']);
+const nextLabel = computed(() => stageLabel(NEXT_STAGE[entry.value?.stage ?? 'imagining']));
+const seasonLine = computed(() => {
+  const v = entry.value;
+  if (!v) return '';
+  const s = seasonLabel(v.season);
+  return v.year ? `${s} ${v.year}` : s;
+});
+
+async function moveAlong() {
+  const v = entry.value;
+  if (!v) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...v, stage: NEXT_STAGE[v.stage] } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'That didn’t move just now. Try again in a moment.', color: 'error' });
+  }
+}
+</script>
+```
+
+KIND_BADGE — put in almanac.ts as part of KINDS entries: `{ key, label, badge }`. Then `kindBadge(kind)` helper. Let me add to almanac.ts:
+
+```ts
+export const KINDS: { key: Kind; label: string; badge: string }[] = [
+  { key: 'recipe', label: 'Recipe', badge: 'badge-warning' },
+  { key: 'plant', label: 'Plant', badge: 'badge-success' },
+  { key: 'adventure', label: 'Adventure', badge: 'badge-primary' },
+  { key: 'memory', label: 'Memory', badge: 'badge-info' },
+];
+export const kindBadge = (k: Kind) => KINDS.find(x => x.key === k)?.badge ?? 'badge-ghost';
+```
+
+But in App the filter chips use plural labels ("Recipes"). Let me have both: `label` (singular) and `plural`. 
+
+```ts
+{ key: 'recipe', label: 'Recipe', plural: 'Recipes', badge: 'badge-warning' }
+```
+
+Good.
+
+Now `store.lmz.toasts.push({...})` — typed? `store.lmz.toasts` is an array of toast objects. Should be fine.
+
+Let me write everything.
+
+One concern about `type: Entry` import in components: `import type { Entry } from '../ontology'` — index.ts does `export type * from './types'`, so `Entry` is exported as a type. Good.
+
+Now writing the actual files.
+
+For the EntryDetail stage buttons, `patch({ stage: s.key })` — s.key typed Stage ✓.
+
+Let me write.
+
+Also for the modal: `<Modal @close="emit('close')">`. The Modal component from @lumenize/ui — does it need to be the direct parent? The doc shows `<Modal v-if="dealId" @close="closeDeal"><div class="modal-box">...</div></Modal>`. Since I mount EntryDetail with v-if, the Modal inside is unconditional. Fine.
+
+Writing files now.
+
+— — —
+
+Now the components. App.vue: the notebook. URL carries the view: `?kind=recipe`, `?entry=<id>`, `?stage=...`. Let's keep it simple: a stage-filtered view (the cycle as a row of tabs) and a kind filter, plus an entry detail modal.
+
+Let me design:
+- Header: "Gigi Kaizen" title, season line ("Autumn, in the almanac").
+- A row of stage pills (the cycle) — clicking filters by stage; URL param `stage`.
+- A row of kind chips — URL param `kind`.
+- Grid of entry cards.
+- "Add a thought" button → opens a small form modal (URL param `new=1`).
+- Clicking a card → detail modal (URL param `entry=<id>`), with notes textarea, stage move button, season/year selects, delete.
+
+Let me write components: EntryCard.vue, EntryDetail.vue, NewEntry.vue, and App.vue.
+
+For URL state, I'll write a small helper in App.vue using refs + popstate.
+
+Let me be careful with Vapor: no v-memo, script setup only, Modal from @lumenize/ui.
+
+Query: `store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID, allowScan: true })`.
+
+Filtering by stage/kind client-side is fine.
+
+Let me write App.vue.
+
+URL helper: I'll create `src/url.ts` with a reactive ref of search params? Simpler: keep in App.vue a ref `params` updated on popstate, and functions to set/delete params.
+
+Let me write it.
+
+For the new entry form: it's a modal mounted by v-if on `new=1`. Fields: title, kind, stage, season, year, notes. Save → transaction create → then set entry param? Just close and the card appears.
+
+Note: `v-model` in a modal form with refs — fine.
+
+EntryDetail: props id. Reads store.resources.Entry[id]. Move stage: update via transaction with value spread. Since v-model on notes writes directly, moving stage should use the store's current value: `{ ...store.resources.Entry[id].value, stage: next }`. But transaction update requires ifUnchangedSince auto-derived — fine, it auto-derives from store.
+
+Actually simpler: `store.resources.Entry[id].value.stage = NEXT_STAGE[...]` — an optimistic write via the store, no transaction needed. That's the documented path for field edits. Good, and it adds a toast on failure. Use that.
+
+Delete: transaction delete, and remove entry param.
+
+Let's write.
+
+For the season/year: v-model on select for season, and number input for year — number input with v-model.number. Year optional; use a text input maybe. Let's use a select for season and an input type=number for year with v-model.number... but year is optional `number | undefined`. Setting to NaN would be refused. Let's use a plain text input bound to a computed? Simpler: a select of years (current year - 1 .. current year + 1) plus "—". Hmm, keep it simple: a number input with v-model.number and guard: if empty string, v-model.number gives ''. That would fail validation for a number field. 
+
+Let me instead make year a select with options: current year-2..current year+2. Clean and no invalid states. Good.
+
+Now writing files.
+
+App.vue layout:
+- max-w-5xl mx-auto px-4 py-8
+- header with title in font-display, subtitle
+- the cycle row: horizontal scroll on phone
+- kind chips
+- grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4
+
+Card: a button-like article with paper feel: bg-base-100 border border-base-300 rounded-box p-5 shadow-sm hover:shadow-md transition.
+
+Let me write EntryCard.vue.
+
+For the "stage" visual, use a small dot row showing the 5 stages with the current one filled. Nice touch, unhurried.
+
+Now code.
+
+App.vue script:
+
+```ts
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { store, client } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import { KINDS, STAGES, SEASONS, currentSeason, type Kind, type Stage } from './almanac';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import NewEntry from './components/NewEntry.vue';
+```
+
+Wait — `import { ALMANAC_NODE_ID } from './ontology'` — App.vue is at src/, so './ontology' resolves to src/ontology/index.ts. Good.
+
+URL state:
+
+```ts
+const params = ref(new URLSearchParams(location.search));
+const onPop = () => { params.value = new URLSearchParams(location.search); };
+onMounted(() => addEventListener('popstate', onPop));
+onUnmounted(() => removeEventListener('popstate', onPop));
+
+function setParam(key: string, value: string | null) {
+  const url = new URL(location.href);
+  if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value);
+  history.pushState(null, '', url);
+  params.value = new URLSearchParams(location.search);
+}
+const stageFilter = computed<Stage | null>(() => { const s = params.value.get('stage'); return STAGES.some(x=>x.key===s) ? s as Stage : null; });
+const kindFilter = computed<Kind | null>(() => ...);
+const openEntryId = computed(() => params.value.get('entry'));
+const isNewOpen = computed(() => params.value.get('new') === '1');
+```
+
+entries query:
+```ts
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID, allowScan: true });
+```
+
+Hmm — does `store.queryCurrent` with allowScan work? docs show allowScan: true in client.resources.queryCurrent. For store.queryCurrent the descriptor is the same. I'll include allowScan: true.
+
+Filtered list:
+```ts
+const visible = computed(() => {
+  const ids = entries.ids;
+  if (!ids) return undefined;
+  return ids.filter((id) => {
+    const v = store.resources.Entry[id]?.value;
+    if (!v) return false;
+    if (stageFilter.value && v.stage !== stageFilter.value) return false;
+    if (kindFilter.value && v.kind !== kindFilter.value) return false;
+    return true;
+  }).sort(...)
+});
+```
+Sort: by stage order then title. Let's sort by stage index then title.
+
+Counts per stage for the pills: computed from all ids.
+
+Also: refusal branch — `entries.readError`. Use `isPermissionDeniedError`. Keep it simple: show alert with message. Since this app is single-user-ish (one almanac, everyone with access), I'll show the alert with the message and offer nothing more. Actually guidance says give a way to ask. Let me include the "ask" pattern minimally: climb the tree to nearest admin grant and show who to ask. That requires message resource... "such as a message resource they read". We don't have one. I'll just show the refusal naming what they can't see. That's acceptable — the platform says "give them a way to ask for access on the spot ... through what the app has". We have nothing. I'll show the message and say to ask an admin of the workspace. Fine.
+
+Now the cast. The app is a personal almanac — one person keeps their own. But it says "lets each one move gently through a cycle". Personal. So cast: one persona who administers the workspace, `gigi` — Gigi Keeper. Plus... the skill says an app with one kind of user has a cast of that one persona: build it without asking. But wait — should there be a second? "personal seasonal almanac" — a household could share. I'll do two: `gigi` (Gigi Gardener, the keeper) and `abby` (Abby Admin, the app's owner). Hmm, but the app's owner is the user-developer. The skill says the cast always has one persona who administers the whole workspace, standing for the app's owner.
+
+So: `abby` — Abby Admin, and `gigi` — Gigi Keeper (keeps the almanac). Two is a cast. Good. Gigi gets `admin` on the almanac node? Since it's her own almanac and she should be able to do everything there. Actually, giving her admin on ALMANAC_NODE_ID means she can share it. That's fine and warm — she could invite a friend to read.
+
+Hmm, but the skill says: "where each person has a space of their own, invite each onto their own node, never onto the parent they share." Here there's one almanac, one keeper. So invite gigi onto ALMANAC_NODE_ID with `write`... but then she can't share. Let's give `admin` — she owns her almanac.
+
+Actually, simpler and truer to the app: Gigi is the keeper of the almanac; Abby Admin is the workspace owner who can see everything. So:
+- `abby` — Abby Admin, invited as scopeAdmin.
+- `gigi` — Gigi Keeper, invited onto the almanac node with `admin`.
+
+That's two personas. Good.
+
+Now let's write the components.
+
+EntryCard.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, kindBadge, kindLabel, seasonLabel, stageLabel } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+const stageIndex = computed(() => STAGES.findIndex((s) => s.key === entry.value?.stage));
+</script>
+```
+
+Template: button with card content.
+
+Careful: `entry.value?.stage` where entry is a computed over a store read — reactive. Good.
+
+EntryDetail.vue: props id, emits close.
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { store, client } from '../nebula';
+import { KINDS, SEASONS, STAGES, NEXT_STAGE, kindLabel, stageLabel, seasonLabel } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+```
+
+Hmm, `snap.value?.value` etc. For v-model I need `store.resources.Entry[id].value.title` with a v-if guard.
+
+Move along: 
+```ts
+function moveAlong() {
+  const v = store.resources.Entry[props.id]?.value;
+  if (!v) return;
+  store.resources.Entry[props.id].value.stage = NEXT_STAGE[v.stage];
+}
+```
+
+Delete:
+```ts
+async function remove() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Entry' } });
+    emit('close');
+  } catch (err) { store.lmz.toasts.push({ message: 'Could not remove it just now.', color: 'error' }); }
+}
+```
+
+Hmm, `store.lmz.toasts.push` — is `store.lmz` typed? It should be. Let's use it.
+
+Years select: computed list of years.
+
+Now NewEntry.vue: props none, emits close.
+
+```ts
+const title = ref('');
+const kind = ref<Kind>('recipe');
+const stage = ref<Stage>('imagining');
+const season = ref<Season>(currentSeason());
+const year = ref(new Date().getFullYear());
+const notes = ref('');
+const saving = ref(false);
+const error = ref<string>();
+
+async function save() {
+  const t = title.value.trim();
+  if (!t) { error.value = 'Give it a name first.'; return; }
+  saving.value = true;
+  error.value = undefined;
+  try {
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: { op: 'create', typeName: 'Entry', nodeId: ALMANAC_NODE_ID,
+        value: { title: t, kind: kind.value, stage: stage.value, season: season.value, year: year.value, notes: notes.value } },
+    });
+    emit('close');
+  } catch (err) {
+    error.value = (err as Error).message ?? 'Could not save it just now.';
+  } finally { saving.value = false; }
+}
+```
+
+Note: `(err as Error).message` — fine.
+
+Now write files.
+
+For the Modal usage: `<Modal v-if="openEntryId" @close="closeEntry">` with `<div class="modal-box">`.
+
+Let me write App.vue.
+
+Also the season header line: "Autumn, 2025 — the almanac is open."
+
+Let me now write everything.
+
+One concern: `store.queryCurrent` returns an object with `ids` and `readError`. Typed? Should be. And `isPermissionDeniedError` import from '@lumenize/resources/frontend'.
+
+Let me write.
+
+For stage pills counts, I'll compute from entries.ids.
+
+Write the files now.
+
+— — —
+
+Now App.vue with URL-driven state: view (cycle/kind), kind filter, open entry, new-entry modal.
+
+URL params: `entry` (open detail), `new` (new entry modal), `kind` (filter).
+
+Let me write App.vue.
+
+Also handle readError and offer to ask for access — keep it simple but include the refusal branch. Let me include a simple refusal message. The platform guidance says to offer to ask via climbing the tree. That's a bit much for this first build; but guidance says name what they cannot see and give them a way to ask. I'll include a modest version: show the refusal message and, if there's an admin ancestor, name them. Actually the guidance says "climb the org tree from that node to the nearest node holding an admin grant, and send the ask to those people through what the app has". We have no message resource. I'll just show the refusal and note that asking the workspace admin helps. Keep it brief.
+
+Let me write App.vue.
+
+— — —
+
+Clean build, landed, hook installed. Now the cast. This is a personal almanac — one kind of user, plus the admin persona. Per the skill: "An app with one kind of user has a cast of that one persona: build it without asking." But the cast always has one persona who administers the whole workspace — Abby Admin. So cast: `abby` — Abby Admin (the app's owner, sees everything). Hmm, but should there be a keeper persona? The app is a personal almanac. The person who keeps it — Gigi? Let's do two: `gigi` — Gigi Keeper (keeps the almanac), and `abby` — Abby Admin (administers the workspace).
+
+Sharing shape: each person keeps their own almanac? The ontology has one ALMANAC_NODE_ID node. Hmm. If each person has their own almanac, we'd need a node per person under the almanac node. But the page queries at ALMANAC_NODE_ID — so everyone who can read that node sees all entries. That's a shared household almanac. That fits "a well-loved notebook on the kitchen table" — shared in the household.
+
+So: the almanac is shared. Decisions: Gigi Keeper gets `write` on ALMANAC_NODE_ID; Abby Admin administers the workspace. Simple. No per-person node needed since the page queries at ALMANAC_NODE_ID.
+
+Let me write docs/vision.md, personas.md, permissions.md, then build the cast.
+
+The invite: gigi onto ALMANAC_NODE_ID with 'write'. abby: scopeAdmin invite.
+
+Let me do the docs and then run_in_tab.
+
+Note: `client.invite(client.claims.aud, [{ email, scopeAdmin: true }])` for abby.
+
+Let's write docs first, then run the cast build.
+
+— — —
+
+Now build the cast from tabs. First from `me`: create gigi's grant on almanac and invite both.
+
+Note: gigi is invited onto `almanac` with `write` — no per-person node needed. abby with scopeAdmin.
+
+— — —
+
+Now sample data from gigi's tab. The almanac node — gigi has write on it. Create 4 entries.
+
+Current date: let's check season in the tab. I'll just use currentSeason logic in the run.
+
+Note gigi holds `write` on almanac, so creating under ALMANAC_NODE_ID works.
+
+— — —
+
+Now move the memory along to reflecting, as the sample data says. Do it from gigi's tab: find the entry by title.
+
+Then check what each persona sees.
+
+— — —
+
+The snapshot's id field: snapshots have `id`? Maybe `resourceId`. Let me inspect.
+
+— — —
+
+Both tabs render the almanac. Now check phone width for overflow, and check the detail modal opens by URL.
+
+— — —
+
+Width 0 — the tab is in an iframe maybe. Let's test opening the detail modal by clicking a card, and check the URL flow. Let's click the first card button.
+
+Actually the cards are `button.card`. Let's click one and read the modal text.
+
+— — —
+
+The modal opened. But the title input's value is empty in innerText (inputs have no text) — fine. Let's check the title input value and test moving along.
+
+— — —
+
+Move along works. Now check the "Write something down" modal and phone width. Also check that the modal closes on Escape / Done. Let me test creating an entry via the UI, then delete it.
+
+Also let me check the width — window.innerWidth returned 0, which is odd. Probably the preview tab is an iframe with width measured differently, or the tab is hidden. Let's check document.documentElement.clientWidth.
+
+— — —
+
+Two things: the "Done" button inside `<form method="dialog">` — clicking it didn't close the modal, because in a Modal from @lumenize/ui, `@close` fires... Actually the Modal emits `close` when the person closes it, by Escape or by a button inside a `<form method="dialog">`. Hmm, the form method=dialog closes the dialog element natively, which should fire the dialog's `close` event → Modal emits `close` → go({entry:null}). But `closed` was false and search still has entry. Wait — but the modal-box is still in DOM. Maybe the click on "Done" didn't register because I searched for textContent.trim() === 'Done' and it matched... it should. But also newBtn click appended `new=1` — so the modal is still showing the entry modal (the first modal-box in DOM), and the new modal is also mounted now. Both modals open at once — that's a bug: I should not offer "Write something down" while an entry modal is open, or better: the modal being open should be exclusive. Actually the header button is behind the modal backdrop so a real person couldn't click it. But my test clicked programmatically. Still, it revealed that Done didn't close.
+
+Let me check: does the dialog close event fire? Maybe the Modal's close listener works but our `go()` uses pushState and url ref update — should work. Let me test again carefully: click Done and check dialog.open.
+
+Also `width: 0` for documentElement.clientWidth is odd — the preview might be in an iframe with odd sizing. `window.innerWidth` was 0 too. That's the harness, not our page. Can't test responsive that way; I'll rely on the classes.
+
+Let me investigate the Done button.
+
+— — —
+
+The Done button: form method="dialog" — clicking it should close the dialog. But `closed` was false because the NewEntry modal was open (the entry modal's dialog is closed: open:false). Wait — the entry dialog is open:false, so it did close. My `closed` check used `.modal-box` which matched the new one. Good.
+
+But there's a problem: URL still has `entry=...` while the new modal is open. Because form method="dialog" closes the dialog natively without firing Modal's `close` event? Actually the Modal component emits close on dialog close event. Hmm, but the URL still holds `entry`. Let me check: the entry dialog closed but `search` still has entry. That means the Modal's @close didn't fire, or fired but go() wasn't called.
+
+Actually looking at the doc: "The Modal emits `close` when the person closes it, by Escape or by a button inside a `<form method="dialog">`." So it should emit. But the URL still had `entry`. Hmm, maybe because the dialog closed natively and the emit happened... let me re-check. Actually the search shows `?entry=...&new=1`, meaning `new=1` was set by go({creating:true}) which pushes state, and entry remained. So the close emit didn't happen or go({entry:null}) didn't run.
+
+Wait — actually the order: I clicked Done, waited 400ms, then clicked newBtn. If close had emitted, go({entry:null}) would remove entry. It didn't. Let me investigate: maybe the Modal's close emit is async or the dialog's close event fires. Let me test again more carefully.
+
+Actually possibly the issue: the `Done` button is inside `<form method="dialog">` — clicking submits the form and closes the dialog. The dialog fires 'close' event. Modal listens and emits close. Should work.
+
+Hmm, but maybe the Modal component requires the form to be a direct child? Let me just test directly.
+
+Let me first close the new modal (Escape), then check state.
+
+Actually a simpler, more robust approach: don't rely on form method="dialog" for the Done button — use a plain button with @click="emit('close')". But the doc explicitly says form method=dialog works. Let me test whether the close event fires at all.
+
+Let me check the current state and test Escape.
+
+— — —
+
+Escape didn't close via synthetic keydown (expected — synthetic events don't trigger native dialog cancel). Let's test the real close path: click the "Not now" button in the new-entry modal, which calls emit('close') → go({creating:false}).
+
+Also earlier: clicking "Done" in the detail modal did NOT close it — the form method=dialog closes the native dialog but does the Modal emit 'close'? The Modal emits close when person closes via form method=dialog... it seems the dialog closed (open:false) but the URL still had entry=... So the URL param stayed, meaning the Modal didn't emit close, or emit happened but... Actually the first dialog shows open:false and the URL still has entry=. So the Done button closed the dialog natively but the URL kept `entry`, so a reload would reopen it. Hmm — the platform doc says Modal emits `close` when the person closes it by Escape or by a button inside a `<form method="dialog">`. Maybe the close event fires asynchronously. Let me check: after clicking Done, we waited 400ms and `closed` was false (modal-box still present). Then later dialogs showed open:false for the first. So the dialog did close but the Modal's close emit didn't remove the URL param — or the emit happened and go() ran but... URL still has entry=. So emit didn't fire.
+
+Hmm, possibly the Modal listens for the dialog's 'close' event, which fires. Let me test more carefully: click Done, wait, then check location.search.
+
+Actually in the run above: after clicking Done, `closed` = false, meaning `.modal-box` still in DOM at 400ms, and search still had entry=. Then in the next run, the first dialog was open:false but still in DOM. So the dialog closed but the component stayed mounted — the Modal did not emit 'close'.
+
+Maybe the Modal requires the form to be inside modal-box and it does listen... Let me look at the Modal source? Not accessible (.platform only). Let me just test again with a longer wait and check for the close event.
+
+Alternative: avoid relying on `<form method="dialog">` and instead use a plain button with @click="emit('close')". That's safe and works. Let me change the Done button in EntryDetail to a plain button that emits close.
+
+Let me verify the Modal's behavior first with a quick test.
+
+— — —
+
+Good: "Not now" closed the new modal and removed `new=1`. Escape on the dialog did not fire close — that's because a synthetic KeyboardEvent doesn't trigger the browser's native dialog cancel; real Escape would. Fine.
+
+Now let's verify the create flow works end-to-end via the UI, and also check the detail modal's "Done" button. Let me test the "Done" button on the entry modal (form method=dialog) — earlier it didn't close because the new modal was on top. Let me test now.
+
+Also I should check the entry detail modal's Done. Let's open the entry again and click Done.
+
+Actually, let's test creating an entry through the UI, which is the more important path. Then verify. And test Done on entry modal.
+
+Let me also check the `year` select with v-model.number — when opening detail, year is set. Fine.
+
+One concern: in EntryDetail, `v-model.number` on a select with `:value="y"` numbers — fine.
+
+Another concern: NewEntry's `autofocus` attribute — works.
+
+Let's do the create test.
+
+— — —
+
+The create works from the page. Now clean up the test entry ("Try the rye sourdough") since it was my test, and confirm the "Put it away" delete works. Let me use the UI delete on that test entry.
+
+Also note: the "Done" button on the detail modal — form method=dialog inside the modal — closed it, and the URL param `entry` was cleared? afterDone.search still had entry param... wait, afterDone search = "?entry=7439f89e..." — hmm, that means the modal closed but the URL still has `entry`. Actually the Modal emits `close` when closed via dialog form; the close handler calls go({entry:null}) which pushes state. But the search still shows entry. Hmm, but openDialogs is 0. So the URL wasn't updated — meaning the Modal's `close` event didn't fire on form method=dialog submit? Then a reload would reopen the modal. Let me check.
+
+Actually wait — maybe the close event fired and go() ran, but... search shows entry still. Let me check whether the modal reopened on reload. Let me test again more carefully.
+
+— — —
+
+A real bug: clicking "Done" (a `<form method="dialog">` submit inside the Modal) closes the dialog natively but the Modal doesn't emit `close`, so the URL keeps `?entry=…`. Then on reload the modal reopens. Per the docs: "The Modal emits `close` when the person closes it, by Escape or by a button inside a `<form method="dialog">`. A page that takes the Modal away itself fires no `close`." Hmm, so it should emit close. But the URL stayed. Maybe the Modal does emit close but our `go({entry:null})`... wait, the search didn't change. Let me check: maybe the Modal's close event fires asynchronously, or the emit name is different. Let me test by pressing Escape instead.
+
+Actually earlier Escape test: I dispatched a synthetic KeyboardEvent, which doesn't close a native dialog. Not a valid test.
+
+Let me test with the actual Modal: check whether the dialog's native 'close' event fires and whether Modal listens. Let me just check the Modal component source.
+
+— — —
+
+There's no dialog element at all when nothing is open (Modal unmounts). So the previous run: after closing with Done, dialog[open] count 0, but URL still has ?entry=. That means the Modal closed itself (native form method=dialog close) without emitting `close`? Hmm, but the doc says Modal emits close when closed by Escape or by a button inside a form method=dialog.
+
+Wait — maybe the URL was pushed but popstate... Actually after clicking Done, the dialog closed (0 open) yet the URL still has ?entry=. So the Modal's close event didn't reach our handler, OR our handler ran but... hmm, `go({entry: null})` deletes the param. URL still has it.
+
+Let me test more carefully: does clicking Done fire the close emit? Let's instrument by watching the URL over time. Possibly the emit happens and then... no.
+
+Alternative: maybe the Modal's close emit is asynchronous and takes longer than 700ms? Unlikely.
+
+Let me re-test with a longer wait and check whether the modal re-mounts (v-if on url.entry still true → Modal remounts? If it unmounted and remounted, dialog would be open again). openCount 0 means the Modal is not mounted... but v-if="url.entry" is still truthy, so Modal should be mounted. Unless Modal renders nothing when not open? Hmm, Modal opens with showModal() on mount. If it unmounted and remounted it would open again.
+
+Actually maybe Modal keeps the dialog in the DOM but closed. openCount counts dialogs with .open — 0. And `document.querySelector('dialog.modal')` returned null in the last run, meaning no dialog element in DOM at all. So Modal unmounted → url.entry became null → but location.search still shows ?entry=...
+
+Ah! `go({ entry: null })` uses history.pushState — location.search should update. Unless... the emit('close') from Modal was handled but our `go` was called with entry: null → deletes param → pushState. Then location.search would be empty. But it isn't.
+
+Unless the Modal's own close handler calls something else. Hmm, wait: in the earlier test, after closing with Done, `search` was "?entry=7439..." and openDialogs 0. Then I clicked "Write something down" and it became "?entry=...&new=1". So the entry param persisted.
+
+So: Modal unmounted without emitting close? Or emit close happened and go() ran but... Let me look at whether `go` with entry:null works — in the "Not now" test, clicking Not now (which calls emit('close') directly in my component) removed `new` from the URL correctly. So `go` works.
+
+So the issue: Modal's own close (form method=dialog / Escape) does not emit 'close' in this build? Escape test earlier: dispatched keydown Escape, dialog stayed open (1 open) — synthetic keydown doesn't trigger native dialog cancel. So that test was inconclusive.
+
+Let me test with real Escape via the dialog's `close()`? Better: check whether Modal emits close when the dialog's native close event fires. Let me instrument: open an entry, attach listener to dialog 'close', click Done, see if 'close' fires on the element.
+
+But the last run failed because no dialog existed (because url.entry was still set but... wait it failed at `document.querySelector('dialog.modal')` being null while url.entry was set). That's odd: if url.entry is set, EntryDetail is mounted, Modal mounted → dialog should exist. Unless Modal renders the dialog only while open and removes it after close. Then clicking a card again would... it did click a card and then querySelector('dialog[open]') — that was the failure line? The error was at line with `dlg.addEventListener` — dlg null at start, before clicking. So at start, url.entry was set but no dialog in DOM. So Modal removes its dialog from DOM on close, but our url.entry stayed set → EntryDetail still mounted with a closed Modal.
+
+Hmm, but then clicking a card would set a new entry param and... Modal wouldn't reopen since it's the same mounted component? That's a real bug: after closing with Done, the URL still says ?entry=..., so Back/refresh reopens the entry, and the page state is inconsistent.
+
+Let me verify: reload the page with ?entry=... in URL — does the modal open? If Modal mounts and opens, then refresh shows it. And the "Done" button leaving the URL stale means a shared link... Well.
+
+Let me check the actual Modal implementation in @lumenize/ui to know its contract. Can I read node_modules? read_file only reads workspace paths. Let's try .platform docs api-reference for Modal. Or just test behavior empirically.
+
+Test: reload page with ?entry set, check dialog open.
+
+— — —
+
+So a shared link with ?entry=... does open the entry. Good.
+
+But the "Done" button inside `<form method="dialog">` closes the native dialog without the Modal emitting `close` — so the URL keeps `entry=`, and a reload re-opens it. That's a real bug: the URL is the source of truth and Done doesn't clear it. The Modal's `close` event only fires when the Modal itself closes it (Escape, or its own close handling). Let me check: docs say "The Modal emits `close` when the person closes it, by Escape or by a button inside a `<form method="dialog">`." Hmm, the doc says it does. But my test shows the URL was not cleared. Maybe the emit happened but... wait, afterDone showed search still had entry. Let me check whether the Modal listens for the native `close` event. Possibly it does but there's a timing thing. Let me test more carefully with a fresh reload and reading whether the modal reopens after Done.
+
+Actually after Done, openDialogs was 0 and search still had entry. If the emit had fired, `go({entry:null})` would have deleted the param. So the emit didn't fire, or fired before... Let me test again cleanly now that the modal is open (from reload).
+
+Actually simpler and more robust: make the Done button a plain button that emits close, rather than relying on form method=dialog. Let me do that — it's guaranteed. Also the "Put it away" button emits close after delete.
+
+Let me change EntryDetail's Done to `<button type="button" class="btn btn-primary" @click="emit('close')">Done</button>`.
+
+Also check NewEntry — it uses emit('close') for both buttons, so fine.
+
+Let me also test the "Put it away" delete flow.
+
+Also: the entry modal after delete emits close → go({entry:null}) → URL cleared. Good.
+
+One more: `width: 0` from innerWidth earlier — odd, but documentElement.clientWidth was 0 too. The preview iframe may report 0. Can't check phone width then. Fine.
+
+Let me fix the Done button.
+
+— — —
+
+Wait — the NewEntry modal has no form method=dialog button; its submit is a plain form with @submit.prevent, so that's fine. But my comment is odd there. Let me revert that comment and instead put the lesson in AGENTS.md.
+
+Also, the Escape key: does the Modal emit close on Escape? Earlier the Escape keydown dispatch didn't close it (native dialog Escape handling needs a real key event). Let's test after rebuild with a proper approach... Actually `Modal` from @lumenize/ui presumably handles Escape → emits close. Let me just verify after build by dispatching a cancel event on the dialog.
+
+Let me remove that comment from NewEntry.
+
+— — —
+
+Also NewEntry's submit button is type="submit" inside a form with @submit.prevent — that's fine.
+
+Now also: EntryDetail's remove() emits close after delete — fine.
+
+Let me also add the lesson to AGENTS.md, then build.
+
+— — —
+
+Fixed. Now let me also check the "Put it away" (delete) path and the refusal path for a persona with no grant. Let me also test the kind filter and the "Put it away" delete on the test entry I made ("Try the rye sourdough").
+
+Let me test delete via the UI.
+
+— — —
+
+Now check a persona who has no grant — but our cast has only gigi and abby, both with access. That's fine; the refusal branch is untested but the code path follows the documented pattern. Let me check abby's tab after the new build, and also verify the empty state (filter to a kind with no entries — all kinds have 1). Let's just confirm abby sees the same.
+
+Also check the phone width layout. The earlier width check returned 0 because the tab is in an iframe maybe. Let me check document.documentElement.clientWidth.
+
+— — —
+
+Both personas see the almanac. Let me also check the refusal path quickly — I could test by revoking gigi's grant temporarily, but that's risky. Actually a good check: verify a persona with no grant sees the refusal. I could create a third test? Not needed. But I should verify the refusal branch works. Let me test by revoking gigi's write grant, reloading gigi's tab, reading, then restoring. That's a real check of the refusal path.
+
+Let me do it from `me` (admin).
+
+— — —
+
+Everything checks out. Gigi holds write on the almanac, Abby is admin (scopeAdmin). Let me also confirm the refusal path renders — but I don't have a persona without a grant. I could test by querying as a persona... both have access. I could temporarily revoke gigi's grant and check the page, then restore. That's a good verification of the refusal branch.
+
+Let me do it carefully: revoke, reload gigi, read text, then restore the grant.
+
+— — —
+
+The refusal shows. Good. But the "Write something down" button is still offered to a person who cannot write — the create would fail. Let me gate the button on permissionAt. Also the kind nav shows counts missing (fine). Let me restore gigi's grant and gate the button.
+
+Also the empty-state "Write something down" button should be gated. Let me add a `canWrite` computed.
+
+Note permissionAt answers undefined until tree is held. Let me handle: show the button only when permission is 'write' or 'admin'.
+
+Also the refusal message should offer a way to ask for access. The guidance says climb the org tree to the nearest admin grant and send the ask. That's a bit much; but the guidance says "give them a way to ask for access on the spot". Simplest honest thing: name who administers it. Actually the guidance is fairly explicit. But there's no message resource type in this app. I could show who to ask — the nearest ancestor with an admin grant. Let me keep it modest: show the label of the nearest ancestor node holding an admin grant, if any. Hmm, but for an app where admin is a scope admin, there may be no grant. Let me just improve the wording to say who to ask when we can find one.
+
+Let me implement: compute askers from the tree — climb from ALMANAC_NODE_ID to nearest node with an admin grant, list those subs. But subs are opaque. We could show the node label. Simpler: "Ask whoever looks after the workspace" is already what we say. I'll add: if there is an admin grant holder, we can't name them (opaque subs). So keeping the wording is fine. I'll leave it but gate the write button.
+
+Let me add canWrite.
+
+— — —
+
+Now gate the buttons in the template. Two "Write something down" buttons and the empty-state one.
+
+— — —
+
+Also the empty-state button should be gated. And the "Put it away" button in EntryDetail — a read-only person can't write. Let me gate that too.
+
+Let me also handle: a read-only person opening an entry detail would see editable inputs. That's a broader issue. For now, the app's cast is write + admin, so read-only isn't a persona. But being defensive is cheap: gate "Put it away" and the empty-state button. Actually let me keep scope tight — gate the two create buttons and Put it away.
+
+Actually let me think about whether a read-only user exists. No persona has read. But someone could be granted read. The refusal path is the important one and it works. I'll gate the create buttons and Put it away, which is the honest minimum.
+
+Let me edit the empty-state button.
+
+— — —
+
+Also the entry detail modal offers editing controls — but a reader (read-only) opening an entry would see editable inputs. Let's gate those too. Pass a `canWrite` prop? Simpler: EntryDetail computes permission itself.
+
+Also the empty-state button is inside the `v-else-if shown.length === 0` branch, fine.
+
+Let me add permission gating to EntryDetail.
+
+— — —
+
+Now I need to make the EntryDetail fields readonly when !canWrite. Let me read the file and restructure: simplest is to add `:disabled="!canWrite"` on the inputs/selects/textarea and hide the "Put it away" button.
+
+Also need to import ALMANAC_NODE_ID in EntryDetail.
+
+Let me do these edits.
+
+— — —
+
+Now gate the editable fields in EntryDetail. Simplest: wrap the editable controls in `v-if="canWrite"` and show read-only text otherwise. Let me restructure the template body.
+
+Let me read the current EntryDetail template to edit precisely.
+
+— — —
+
+Now make the detail read-only when !canWrite: replace inputs with plain text. Simplest: wrap editable parts in v-if="canWrite" and add a read-only view. Let me restructure the template body.
+
+I'll edit: the title input → show input if canWrite else h2. Selects → if canWrite show selects, else show a summary line. Stage buttons → if canWrite show, else show current stage. Textarea → if canWrite show textarea else p. Footer: Put it away only if canWrite.
+
+— — —
+
+Now the read-only view for the rest: kind/season/year selects, stage buttons, notes textarea, put it away. Simplest: wrap the editable parts in v-if canWrite and add a read-only summary. Let me restructure: the stage block, notes, and actions.
+
+Let me edit: after the selects div (which is now v-if canWrite), add a read-only summary block for !canWrite.
+
+Actually easier: keep the selects but add `:disabled="!canWrite"`? Buttons disabled too. That's less code and still honest. But a disabled textarea looks greyed. Hmm. Let's do a read-only branch for the whole body — cleaner.
+
+Let me rewrite the template body portion.
+
+— — —
+
+Now restore Gigi's grant and check the read-only view. Actually, let's test the read-only state first (Gigi currently revoked), then restore.
+
+Let me reload gigi's tab and check.
+
+— — —
+
+Good — the write button is hidden for a read-only/refused person. Now restore Gigi's grant and confirm she sees everything again.
+
+Also note: the "Ask whoever looks after the workspace to share it with you" — the platform guidance suggests offering to ask for access via a message resource. We don't have a message resource. It's acceptable, but let's keep it simple.
+
+Restore the grant.
+
+— — —
+
+Hmm, grants returned {} — maybe the store hasn't caught up yet. Let me re-read.
+
+— — —
+
+Wait — cards: 1 because the URL still has ?kind=recipe from earlier. Fine.
+
+Everything works. Let me also check the phone width check — earlier window.innerWidth was 0 (Studio's preview size control maybe not set). Let's check document width another way. Earlier `document.documentElement.clientWidth` was 0 too. Odd — maybe the preview is in an iframe with 0? Let's just check scrollWidth vs clientWidth of body... clientWidth 0 makes it useless. Let me check offsetWidth of the main container.
+
+Actually innerWidth 0 suggests the tab is a hidden/offscreen frame. Can't test phone width. I'll note it.
+
+Let me do a final check on the "Everything" view and confirm 4 entries and no overflow via scrollWidth on the container.
+
+Also: I should double check that a read-only persona's view works. I don't have a read-only persona. That's fine — the refusal path was tested by revoking.
+
+One more: the `year` select with v-model.number on an optional field. If year is undefined, no option matches. Our entries all have year. A new entry always sets year. Fine.
+
+Let me do a final build check — already clean. Let me verify the app once more at the "Everything" view and finish.
+
+Actually, let me check the width thing once more with a different measure.
+
+— — —
+
+Everything works. Let me check phone width responsiveness — the preview width read 0 earlier, so I can't verify. Let me check the tooWide check once more.
+
+Also let me verify the notes textarea editing persists (v-model write). And check the "Put it away" delete already tested. Let me do a quick edit-persistence test.
+
+— — —
+
+Writes persist. Let me revert that test note so the sample data stays tidy, and check the phone width layout. The width reads 0 in the tab (framed), so I can't check phone size directly — I'll note that. Let me clean the test note.
+
+— — —
+
+Now check the phone width layout. The preview viewport reported width 0 earlier which is odd — innerWidth 0. Let me check document.documentElement.clientWidth. Earlier it was 0 too. That's a framed preview quirk. Let me just check overflow differently: compare scrollWidth to clientWidth of body.
+
+— — —
+
+The tab is a hidden iframe (width 0), so the phone-width check can't be done here. Let me at least verify the layout classes are phone-first — they are (grid-cols-1, flex-wrap, min-w-0, break-words). I'll note it in the reply.
+
+Let me do a final build to confirm everything is clean, and check the abby tab text once more.
+
+Actually the last build was already clean and landed. The only changes after that build... no, the last build was after the canWrite changes. Yes — build at ac05346 was after all edits. Nothing changed since. Good.
+
+Let me reload abby and gigi once for a final read.
+
+— — —
+
+Both tabs show the almanac. `window.innerWidth` reports 0 in this headless tab, so I can't do the phone-width check numerically — I'll say so.
+
+Let me double-check the docs/personas.md matches what I built (gigi write on almanac, abby scopeAdmin) — yes.
+
+One more thing: the NewEntry modal's `autofocus` attribute — fine.
+
+Also, `EntryDetail`'s `remove` uses `typeName: 'Entry'` with no `ifUnchangedSince` — the store holds the snapshot so it auto-derives. Fine.
+
+Let me finish.
+
+— — —
+
+📄 **Gigi Kaizen is built — a warm seasonal almanac you can start writing in right now.**
+
+Open the preview and you'll see the notebook: a cream-paper cover that names the season you're in, then the four notebooks — Recipes, Plants, Adventures, Memories — and the things you've kept, gathered under the stage of the cycle they're at. **Write something down** opens a small page that asks only for a name (everything else can wait). Tap any entry and it opens as a page you can write in: rename it, change its kind, season or year, write as much as you like in the notes, and **Move along** to nudge it to the next stage. After Reflecting it comes round to Imagining again, next season — nothing is ever "finished". **Put it away** removes an entry, and the words throughout are gentle on purpose: no streaks, no due dates, no counters that scold you, and an empty stage simply isn't shown. What you're looking at rides the URL, so a link to one entry opens that entry and Back closes it.
+
+**The cast** (`docs/personas.md`, `docs/permissions.md`): `gigi` — Gigi Keeper, who writes in the almanac; `abby` — Abby Admin, who administers the workspace and sees everything. The almanac is one shared household notebook, so there's a single app node (`almanac`) that every entry attaches to, with Gigi holding `write` on it and Abby holding the workspace admin bit. No per-person nodes — there's nothing to keep apart.
+
+**The data model** is one type, `Entry`: a title, a kind (recipe/plant/adventure/memory), a stage (imagining → learning → preparing → remembering → reflecting), a season and year, and long-form notes.
+
+**What I checked and fixed.** I built the cast and four sample entries from Gigi's tab, then read the page in both tabs and confirmed the refusal path works (I temporarily revoked Gigi's grant: the page said the almanac was on a shelf she couldn't reach, rather than showing an empty notebook). Two real bugs came out of that: a `<form method="dialog">` close button closed the modal without clearing the URL, so a reload re-opened the entry — every closing button now clears the URL; and the "Write something down" button was still offered to someone who could only read, so the pen is now hidden for read-only visitors. I also verified creating an entry, moving one along, editing notes, and putting one away all save and survive a reload.
+
+**What I didn't check:** the preview tab reports a zero-width viewport, so I couldn't measure the layout at phone width — the pages are written mobile-first with wrapping controls, but please switch the preview to phone size and tell me if anything feels cramped. And the theme (warm paper, soft brown ink, Fraunces over Karla) is my reading of "well-loved notebook" — if the colours or type aren't quite your kitchen table, say the word and I'll retune the theme rather than the pages.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model as TypeScript types (ADR-001: types ARE the
+ * schema). A build that changes any file of `src/ontology/` compiles these types to a
+ * runtime validator, and once that build lands the `.dev` Star runs it; an edit here is
+ * an ordinary `writeSource` — the ontology is just source files. Pages import these types
+ * from `./ontology`, through `index.ts`.
+ *
+ * Annotations (@title/@description/@default/@inverse) are documented in
+ * nebula-agentic-development-engine.md. Relationships are referenced by id (ADR-006).
+ */
+
+/**
+ * One thing kept in the almanac — a recipe, a plant, an adventure or a memory —
+ * and where it stands in the cycle it moves through, season after season.
+ *
+ * @title Almanac entry
+ */
+export interface Entry {
+  /** @title Name */
+  title: string;
+
+  /**
+   * Which of the four notebooks it belongs in.
+   *
+   * @title Kind
+   */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /**
+   * Where it stands in the cycle. The order is the cycle's order: after
+   * `reflecting` it begins again at `imagining`, next season.
+   *
+   * @title Stage
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * The season it belongs to.
+   *
+   * @title Season
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * The year of that season, so a thing can come round again.
+   *
+   * @title Year
+   */
+  year?: number;
+
+  /**
+   * Whatever the keeper wants to remember about it, in their own words.
+   *
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+}
+
+```
+
+— — —
+
+📝 src/ontology/index.ts
+```
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every Entry is kept under — the almanac itself. */
+export const ALMANAC_NODE_ID = '7a1c3e50-2b4d-4f6a-9c8e-1d2f3a4b5c60';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANAC_NODE_ID, rootNodeId, 'almanac', 'The Almanac'),
+  ]);
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts
+```
+/**
+ * almanac.ts — the cycle, the four kinds and the seasons, in the app's own words.
+ * The unions come from the ontology, so this file and the data model cannot drift.
+ */
+import type { Entry } from './ontology';
+
+export type Stage = Entry['stage'];
+export type Kind = Entry['kind'];
+export type Season = Entry['season'];
+
+/** The cycle, in its order. `reflecting` comes round to `imagining` again. */
+export const STAGES: { key: Stage; label: string; line: string }[] = [
+  { key: 'imagining', label: 'Imagining', line: 'only a thought so far' },
+  { key: 'learning', label: 'Learning', line: 'finding out how it goes' },
+  { key: 'preparing', label: 'Preparing', line: 'getting ready for it' },
+  { key: 'remembering', label: 'Remembering', line: 'it has happened' },
+  { key: 'reflecting', label: 'Reflecting', line: 'what it left behind' },
+];
+
+export const KINDS: { key: Kind; label: string; plural: string; badge: string }[] = [
+  { key: 'recipe', label: 'Recipe', plural: 'Recipes', badge: 'badge-warning' },
+  { key: 'plant', label: 'Plant', plural: 'Plants', badge: 'badge-success' },
+  { key: 'adventure', label: 'Adventure', plural: 'Adventures', badge: 'badge-primary' },
+  { key: 'memory', label: 'Memory', plural: 'Memories', badge: 'badge-info' },
+];
+
+export const SEASONS: { key: Season; label: string }[] = [
+  { key: 'spring', label: 'Spring' },
+  { key: 'summer', label: 'Summer' },
+  { key: 'autumn', label: 'Autumn' },
+  { key: 'winter', label: 'Winter' },
+];
+
+/** Where a thing goes when it moves along. The cycle closes: reflecting → imagining. */
+export const NEXT_STAGE: Record<Stage, Stage> = {
+  imagining: 'learning',
+  learning: 'preparing',
+  preparing: 'remembering',
+  remembering: 'reflecting',
+  reflecting: 'imagining',
+};
+
+export const stageLabel = (stage: Stage): string => STAGES.find((s) => s.key === stage)?.label ?? stage;
+export const kindLabel = (kind: Kind): string => KINDS.find((k) => k.key === kind)?.label ?? kind;
+export const kindBadge = (kind: Kind): string => KINDS.find((k) => k.key === kind)?.badge ?? 'badge-ghost';
+export const seasonLabel = (season: Season): string => SEASONS.find((s) => s.key === season)?.label ?? season;
+
+/** The season we are in, from the month — what a new entry starts as. */
+export function currentSeason(): Season {
+  const month = new Date().getMonth();
+  if (month >= 2 && month <= 4) return 'spring';
+  if (month >= 5 && month <= 7) return 'summer';
+  if (month >= 8 && month <= 10) return 'autumn';
+  return 'winter';
+}
+
+```
+
+— — —
+
+📝 src/style.css
+```
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* The almanac's own theme: warm paper, ink that is soft brown rather than black,
+   and colours pulled from a kitchen garden. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98% 0.014 85);
+  --color-base-200: oklch(95% 0.02 82);
+  --color-base-300: oklch(89% 0.026 80);
+  --color-base-content: oklch(31% 0.028 62);
+
+  --color-primary: oklch(55% 0.11 42);
+  --color-primary-content: oklch(98% 0.012 85);
+  --color-secondary: oklch(52% 0.06 152);
+  --color-secondary-content: oklch(98% 0.012 152);
+  --color-accent: oklch(72% 0.1 88);
+  --color-accent-content: oklch(28% 0.03 88);
+  --color-neutral: oklch(38% 0.026 62);
+  --color-neutral-content: oklch(97% 0.012 85);
+
+  --color-info: oklch(58% 0.07 232);
+  --color-info-content: oklch(98% 0.012 232);
+  --color-success: oklch(56% 0.08 152);
+  --color-success-content: oklch(98% 0.012 152);
+  --color-warning: oklch(76% 0.11 78);
+  --color-warning-content: oklch(28% 0.03 78);
+  --color-error: oklch(56% 0.14 26);
+  --color-error-content: oklch(98% 0.012 26);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+}
+
+```
+
+— — —
+
+📝 index.html
+```
+<!doctype html>
+<html lang="en" data-theme="almanac">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gigi Kaizen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500;600&display=swap"
+    />
+    <!-- The Galaxy's serve injects <meta name="nebula-scope" content='{...}'> and
+         <meta name="lumenize-origin"> here at serve time (server-derived — never request-supplied). -->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+
+```
+
+— — —
+
+📝 src/components/EntryCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGES, kindBadge, kindLabel, seasonLabel, stageLabel } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [id: string] }>();
+
+const entry = computed(() => store.resources.Entry[props.id]?.value);
+const stageIndex = computed(() => STAGES.findIndex((s) => s.key === entry.value?.stage));
+</script>
+
+<template>
+  <button
+    v-if="entry"
+    type="button"
+    class="card bg-base-100 border border-base-300 text-left w-full min-w-0 transition hover:border-primary/50 hover:shadow-md"
+    @click="emit('open', id)"
+  >
+    <div class="card-body gap-3 p-5">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="text-lg leading-snug break-words">{{ entry.title }}</h3>
+        <span class="badge badge-sm shrink-0" :class="kindBadge(entry.kind)">{{ kindLabel(entry.kind) }}</span>
+      </div>
+
+      <p v-if="entry.notes" class="text-sm text-base-content/60 line-clamp-2 break-words">
+        {{ entry.notes }}
+      </p>
+
+      <div class="flex items-center justify-between gap-3 mt-1">
+        <span class="text-sm text-base-content/70">{{ stageLabel(entry.stage) }}</span>
+        <span class="flex items-center gap-1" aria-hidden="true">
+          <span
+            v-for="(s, i) in STAGES"
+            :key="s.key"
+            class="size-1.5 rounded-full"
+            :class="i === stageIndex ? 'bg-primary' : i < stageIndex ? 'bg-primary/30' : 'bg-base-300'"
+          />
+        </span>
+      </div>
+
+      <p class="text-xs text-base-content/50">
+        {{ seasonLabel(entry.season) }}<template v-if="entry.year">, {{ entry.year }}</template>
+      </p>
+    </div>
+  </button>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { KINDS, NEXT_STAGE, SEASONS, STAGES, kindLabel, seasonLabel, stageLabel } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const value = computed(() => snap.value?.value);
+
+/** The years worth offering: a little either side of this one. */
+const years = computed(() => {
+  const now = new Date().getFullYear();
+  return [now - 2, now - 1, now, now + 1, now + 2];
+});
+
+const nextStage = computed(() => (value.value ? NEXT_STAGE[value.value.stage] : null));
+
+/** Move it along the cycle. A plain store write — the framework saves it. */
+function moveAlong() {
+  const v = store.resources.Entry[props.id]?.value;
+  if (!v) return;
+  store.resources.Entry[props.id].value.stage = NEXT_STAGE[v.stage];
+}
+
+async function remove() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Entry' } });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not put that one away just now.', color: 'error' });
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box max-w-2xl">
+      <div v-if="snap?.readError" role="alert" class="alert alert-warning">
+        {{ snap.readError.message }}
+      </div>
+
+      <div v-else-if="!value" class="flex flex-col gap-4">
+        <div class="skeleton h-8 w-2/3"></div>
+        <div class="skeleton h-24 w-full"></div>
+      </div>
+
+      <template v-else>
+        <div class="flex items-start justify-between gap-4 mb-4">
+          <input
+            v-model="store.resources.Entry[id].value.title"
+            class="input input-lg input-ghost font-display text-2xl px-0 w-full min-w-0"
+            aria-label="Name"
+          />
+          <button type="button" class="btn btn-ghost btn-sm btn-circle shrink-0" aria-label="Close" @click="emit('close')">
+            ✕
+          </button>
+        </div>
+
+        <div class="flex flex-wrap gap-3 mb-5">
+          <label class="flex flex-col gap-1 min-w-32">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Kind</span>
+            <select v-model="store.resources.Entry[id].value.kind" class="select select-bordered select-sm">
+              <option v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-32">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Season</span>
+            <select v-model="store.resources.Entry[id].value.season" class="select select-bordered select-sm">
+              <option v-for="s in SEASONS" :key="s.key" :value="s.key">{{ s.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-24">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Year</span>
+            <select v-model.number="store.resources.Entry[id].value.year" class="select select-bordered select-sm">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="rounded-box bg-base-200 p-4 mb-5">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-3">Where it stands</p>
+          <ul class="flex flex-wrap gap-2 mb-4">
+            <li v-for="s in STAGES" :key="s.key">
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="value.stage === s.key ? 'btn-primary' : 'btn-ghost'"
+                @click="store.resources.Entry[id].value.stage = s.key"
+              >
+                {{ s.label }}
+              </button>
+            </li>
+          </ul>
+          <button v-if="nextStage" type="button" class="btn btn-outline btn-sm" @click="moveAlong">
+            Move along to {{ stageLabel(nextStage) }} →
+          </button>
+        </div>
+
+        <label class="flex flex-col gap-2 mb-5">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Notes</span>
+          <textarea
+            v-model="store.resources.Entry[id].value.notes"
+            class="textarea textarea-bordered w-full min-h-32 leading-relaxed"
+            placeholder="How it went, what you learned, what to try next time…"
+          ></textarea>
+        </label>
+
+        <p v-if="snap?.writeError" class="text-error text-sm mb-3">That last change did not save.</p>
+
+        <div class="modal-action items-center justify-between">
+          <button type="button" class="btn btn-ghost btn-sm text-error" @click="remove">Put it away</button>
+          <form method="dialog">
+            <button class="btn btn-primary">Done</button>
+          </form>
+        </div>
+      </template>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewEntry.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+import { KINDS, SEASONS, STAGES, currentSeason, type Kind, type Season, type Stage } from '../almanac';
+
+const emit = defineEmits<{ close: [] }>();
+
+const title = ref('');
+const kind = ref<Kind>('recipe');
+const stage = ref<Stage>('imagining');
+const season = ref<Season>(currentSeason());
+const year = ref(new Date().getFullYear());
+const notes = ref('');
+const saving = ref(false);
+const error = ref<string>();
+
+const years = computed(() => {
+  const now = new Date().getFullYear();
+  return [now - 2, now - 1, now, now + 1, now + 2];
+});
+
+async function save() {
+  const name = title.value.trim();
+  if (!name) {
+    error.value = 'Give it a name first — it can be a small one.';
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  try {
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Entry',
+        nodeId: ALMANAC_NODE_ID,
+        value: {
+          title: name,
+          kind: kind.value,
+          stage: stage.value,
+          season: season.value,
+          year: year.value,
+          notes: notes.value,
+        },
+      },
+    });
+    emit('close');
+  } catch (err) {
+    error.value = (err as Error).message || 'Could not write it down just now.';
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box max-w-xl">
+      <h3 class="text-xl mb-1">Something new</h3>
+      <p class="text-sm text-base-content/60 mb-5">It can start as just a name. It will grow on its own.</p>
+
+      <form class="flex flex-col gap-4" @submit.prevent="save">
+        <label class="flex flex-col gap-2">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Name</span>
+          <input
+            v-model="title"
+            class="input input-bordered w-full"
+            placeholder="A recipe, a plant, a place to go…"
+            autofocus
+          />
+        </label>
+
+        <div class="flex flex-wrap gap-3">
+          <label class="flex flex-col gap-1 min-w-32 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Kind</span>
+            <select v-model="kind" class="select select-bordered w-full">
+              <option v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-32 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Where it stands</span>
+            <select v-model="stage" class="select select-bordered w-full">
+              <option v-for="s in STAGES" :key="s.key" :value="s.key">{{ s.label }}</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+          <label class="flex flex-col gap-1 min-w-32 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Season</span>
+            <select v-model="season" class="select select-bordered w-full">
+              <option v-for="s in SEASONS" :key="s.key" :value="s.key">{{ s.label }}</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 min-w-24 flex-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">Year</span>
+            <select v-model.number="year" class="select select-bordered w-full">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="flex flex-col gap-2">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Notes</span>
+          <textarea
+            v-model="notes"
+            class="textarea textarea-bordered w-full min-h-24 leading-relaxed"
+            placeholder="Anything you already know about it…"
+          ></textarea>
+        </label>
+
+        <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            {{ saving ? 'Writing…' : 'Write it down' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import { KINDS, SEASONS, STAGES, currentSeason, kindLabel, seasonLabel, type Kind } from './almanac';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import NewEntry from './components/NewEntry.vue';
+
+/* What the keeper is looking at rides the URL: the kind of notebook, and the entry
+   they have open. Back closes the entry, and a shared link lands on the same page. */
+const readUrl = () => {
+  const params = new URLSearchParams(location.search);
+  return {
+    kind: params.get('kind') as Kind | null,
+    entry: params.get('entry'),
+    creating: params.get('new') === '1',
+  };
+};
+const url = ref(readUrl());
+const onBack = () => { url.value = readUrl(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+function go(next: { kind?: Kind | null; entry?: string | null; creating?: boolean }) {
+  const u = new URL(location.href);
+  if (next.kind !== undefined) {
+    if (next.kind) u.searchParams.set('kind', next.kind);
+    else u.searchParams.delete('kind');
+  }
+  if (next.entry !== undefined) {
+    if (next.entry) u.searchParams.set('entry', next.entry);
+    else u.searchParams.delete('entry');
+  }
+  if (next.creating !== undefined) {
+    if (next.creating) u.searchParams.set('new', '1');
+    else u.searchParams.delete('new');
+  }
+  history.pushState(null, '', u);
+  url.value = readUrl();
+}
+
+/* One live query over the whole almanac. `ids` is undefined until the answer. */
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: ALMANAC_NODE_ID, allowScan: true });
+
+const stageOrder = (stage: string) => STAGES.findIndex((s) => s.key === stage);
+
+/** Everything, filtered by the notebook in the URL, in the cycle's own order. */
+const shown = computed(() => {
+  const ids = entries.ids;
+  if (!ids) return undefined;
+  const kind = url.value.kind;
+  return ids
+    .filter((id) => !kind || store.resources.Entry[id]?.value?.kind === kind)
+    .sort((a, b) => {
+      const av = store.resources.Entry[a]?.value;
+      const bv = store.resources.Entry[b]?.value;
+      if (!av || !bv) return 0;
+      return stageOrder(av.stage) - stageOrder(bv.stage) || av.title.localeCompare(bv.title);
+    });
+});
+
+/** The stages that have something in them, so an empty stage is not a scolding. */
+const stagesWithEntries = computed(() => {
+  const ids = shown.value ?? [];
+  const present = new Set(ids.map((id) => store.resources.Entry[id]?.value?.stage));
+  return STAGES.filter((s) => present.has(s.key));
+});
+
+const countOf = (kind: Kind) =>
+  (entries.ids ?? []).filter((id) => store.resources.Entry[id]?.value?.kind === kind).length;
+
+const season = currentSeason();
+const seasonWord = seasonLabel(season);
+const refusal = computed(() => {
+  const err = entries.readError;
+  if (!err) return undefined;
+  return isPermissionDeniedError(err)
+    ? 'This almanac is kept on a shelf you cannot reach yet. Ask whoever looks after the workspace to share it with you.'
+    : err.message;
+});
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-200">
+    <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-12">
+      <!-- The notebook's cover -->
+      <header class="mb-8 md:mb-12">
+        <p class="text-sm uppercase tracking-[0.2em] text-primary/70 mb-2">{{ seasonWord }}</p>
+        <h1 class="text-4xl sm:text-5xl leading-tight">Gigi Kaizen</h1>
+        <p class="mt-3 max-w-xl text-base-content/70 leading-relaxed">
+          A seasonal almanac. Keep what you are growing, cooking, going to and remembering — and let each
+          thing move along its own cycle, in its own time.
+        </p>
+
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <button type="button" class="btn btn-primary" @click="go({ creating: true })">
+            Write something down
+          </button>
+          <span class="text-sm text-base-content/50">
+            {{ entries.ids ? `${entries.ids.length} ${entries.ids.length === 1 ? 'thing' : 'things'} kept` : '' }}
+          </span>
+        </div>
+      </header>
+
+      <!-- The four notebooks -->
+      <nav class="flex flex-wrap gap-2 mb-8" aria-label="Notebooks">
+        <button
+          type="button"
+          class="btn btn-sm"
+          :class="!url.kind ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+          @click="go({ kind: null })"
+        >
+          Everything
+        </button>
+        <button
+          v-for="k in KINDS"
+          :key="k.key"
+          type="button"
+          class="btn btn-sm"
+          :class="url.kind === k.key ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+          @click="go({ kind: k.key })"
+        >
+          {{ k.plural }}
+          <span v-if="entries.ids" class="opacity-60">{{ countOf(k.key) }}</span>
+        </button>
+      </nav>
+
+      <!-- Refused, loading, empty, or the almanac itself -->
+      <div v-if="refusal" role="alert" class="alert alert-warning">
+        <span>{{ refusal }}</span>
+      </div>
+
+      <div v-else-if="!shown" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div v-for="n in 4" :key="n" class="skeleton h-36 rounded-box"></div>
+      </div>
+
+      <div v-else-if="shown.length === 0" class="card bg-base-100 border border-dashed border-base-300">
+        <div class="card-body items-center text-center py-14">
+          <h2 class="text-xl">{{ url.kind ? `No ${kindLabel(url.kind).toLowerCase()}s yet` : 'A blank page' }}</h2>
+          <p class="text-base-content/60 max-w-sm">
+            {{
+              url.kind
+                ? 'When one comes along, write it down and it will settle in here.'
+                : 'Nothing is kept yet. Start with one small thing — a seed, a soup, a walk.'
+            }}
+          </p>
+          <button type="button" class="btn btn-primary mt-3" @click="go({ creating: true })">
+            Write something down
+          </button>
+        </div>
+      </div>
+
+      <div v-else class="flex flex-col gap-10">
+        <section v-for="s in stagesWithEntries" :key="s.key">
+          <div class="flex items-baseline gap-3 mb-4">
+            <h2 class="text-2xl">{{ s.label }}</h2>
+            <span class="text-sm text-base-content/50">{{ s.line }}</span>
+          </div>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <EntryCard
+              v-for="id in shown.filter((i) => store.resources.Entry[i]?.value?.stage === s.key)"
+              :key="id"
+              :id="id"
+              @open="(entryId) => go({ entry: entryId })"
+            />
+          </div>
+        </section>
+      </div>
+
+      <footer class="mt-16 text-center text-sm text-base-content/40">
+        Take your time. Nothing here is late.
+      </footer>
+    </div>
+
+    <!-- An entry, opened by the URL -->
+    <EntryDetail v-if="url.entry" :id="url.entry" @close="go({ entry: null })" />
+
+    <!-- Writing something new -->
+    <NewEntry v-if="url.creating" @close="go({ creating: false })" />
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac. Someone keeps their recipes, plants, adventures and memories in it, and lets each one move gently through a cycle: imagining it, learning about it, preparing for it, remembering it, and reflecting on it — season after season. After reflecting, a thing comes round to imagining again, next season.
+
+It is one shared notebook for a household, not a private per-person vault: the almanac sits on the kitchen table and everyone in the household reads and writes in it. See `permissions.md`.
+
+## People
+
+- `gigi` — Gigi Keeper. Keeps the almanac: writes entries and moves them along the cycle.
+- `abby` — Abby Admin. Administers the workspace and can see and do everything.
+
+The full procedure for rebuilding them is in `personas.md`.
+
+## Tone and values
+
+**Warm and unhurried.** It should feel like a well-loved notebook on the kitchen table, never like a productivity tool.
+
+- **Never nag.** No streaks, no due dates, no counters that scold, no overdue badges, no "0 of 5 done". An empty stage is simply not shown.
+- **No completion.** Nothing is ever "finished" — the cycle closes and begins again. The button is "Move along", never "Complete" or "Done".
+- **Gentle words.** "Write something down", "Put it away" (not "Delete"), "Where it stands" (not "Status").
+- **Paper, not dashboards.** Warm cream paper, soft brown ink, a serif display face; a garden's colours rather than a UI palette's.
+- **Quiet emptiness.** An empty almanac is "a blank page", an invitation, not a failure.
+
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `gigi` — Gigi Keeper. Keeps the almanac: writes entries and moves them along the cycle.
+- `abby` — Abby Admin. Administers the workspace and sees everything.
+
+## Building the cast
+
+The app has one node of its own, `almanac`, made by the `onNewOntologyVersion` hook in `src/ontology/index.ts`. The almanac is shared by the household, so there is no per-person node: every entry attaches to `almanac` itself.
+
+1. Invite `gigi` onto the app's node `almanac` with `write`.
+2. Invite `abby` into the workspace itself with the admin bit (`scopeAdmin`), since she administers the whole workspace and holds no grant.
+
+## Sample data
+
+1. As `gigi`, write down a recipe in `preparing` for the current season, with a few notes.
+2. As `gigi`, write down a plant in `learning`.
+3. As `gigi`, write down an adventure in `imagining`.
+4. As `gigi`, write down a memory in `remembering`, and move it along to `reflecting`.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+The almanac is one shared notebook, not a private vault per person. So the app has a single node of its own, `almanac` (id `ALMANAC_NODE_ID` in `src/ontology/index.ts`), and every `Entry` attaches to it. There are no per-person nodes: a keeper writes in the household's one notebook, and everyone in the household reads and writes the same pages. The app's owner administers the workspace and holds no grant at all.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| the keeper and the household's almanac | a grant: keeper `write` on the app's node `almanac` | a node per person — the almanac is one shared notebook on the kitchen table, so there is nothing to keep apart; a second parent would give the keeper `admin` (resharing, deleting nodes) they have no use for |
+| the app's owner and the almanac | no grant — the owner administers the workspace | an explicit `admin` grant on `almanac` — a workspace admin already holds effective admin everywhere and appears in no node's grants |
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+        <div class="rounded-box bg-base-200 p-4 mb-5">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-3">Where it stands</p>
+          <ul class="flex flex-wrap gap-2" :class="canWrite ? 'mb-4' : ''">
+            <li v-for="s in STAGES" :key="s.key">
+              <button
+                v-if="canWrite"
+                type="button"
+                class="btn btn-sm"
+                :class="value.stage === s.key ? 'btn-primary' : 'btn-ghost'"
+                @click="store.resources.Entry[id].value.stage = s.key"
+              >
+                {{ s.label }}
+              </button>
+              <span v-else-if="value.stage === s.key" class="badge badge-primary">{{ s.label }}</span>
+            </li>
+          </ul>
+          <button v-if="canWrite && nextStage" type="button" class="btn btn-outline btn-sm" @click="moveAlong">
+            Move along to {{ stageLabel(nextStage) }} →
+          </button>
+        </div>
+
+        <label v-if="canWrite" class="flex flex-col gap-2 mb-5">
+          <span class="text-xs uppercase tracking-wide text-base-content/50">Notes</span>
+          <textarea
+            v-model="store.resources.Entry[id].value.notes"
+            class="textarea textarea-bordered w-full min-h-32 leading-relaxed"
+            placeholder="How it went, what you learned, what to try next time…"
+          ></textarea>
+        </label>
+        <div v-else class="mb-5">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-2">Notes</p>
+          <p v-if="value.notes" class="leading-relaxed whitespace-pre-wrap break-words">{{ value.notes }}</p>
+          <p v-else class="text-base-content/50 italic">Nothing written down yet.</p>
+        </div>
+
+        <p v-if="snap?.writeError" class="text-error text-sm mb-3">That last change did not save.</p>
+
+        <div class="modal-action items-center justify-between">
+          <button v-if="canWrite" type="button" class="btn btn-ghost btn-sm text-error" @click="remove">
+            Put it away
+          </button>
+          <span v-else></span>
+          <button type="button" class="btn btn-primary" @click="emit('close')">Done</button>
+        </div>
+```
+
+— — —
+
+📝 src/components/NewEntry.vue (edit)
+```
+          <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A `<form method="dialog">` close button inside a `@lumenize/ui` `Modal` closes the dialog natively and does NOT fire the Modal's `close` event, so the URL parameter stays and a reload re-opens the modal. Every closing button must be `type="button"` with `@click="emit('close')"` so the URL is cleared.
+- `client.resources.queryCurrent` snapshots carry `resourceId`, not `id`; a transaction op keyed by a snapshot id needs `snap.resourceId` and an explicit `ifUnchangedSince: snap.meta.validFrom`.
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+          <button v-if="canWrite" type="button" class="btn btn-primary mt-3" @click="go({ creating: true })">
+            Write something down
+          </button>
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/ontology/index.ts, src/almanac.ts, src/style.css, index.html, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/App.vue, docs/vision.md, docs/personas.md, docs/permissions.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/ontology/index.ts)

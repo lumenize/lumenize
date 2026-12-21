@@ -1,0 +1,960 @@
+🧠 Reasoning
+
+Let me look at the relevant files: docs/personas.md, src/components/CycleMark.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/almanac.ts, src/ontology/index.ts, AGENTS.md, and the define-the-cast skill.
+
+Three asks:
+1. Fix "Make my own almanac" showing when Abby already has one — the `myAlmanacId` computed reads `grants` on the node; but Abby is workspace admin and holds no grant. So her own almanac node has no `admin` grant for her. Fix: detect own almanac by permissionAt === 'admin' ... but admin of workspace answers 'admin' at every node. Hmm. So how to tell which almanac is hers? By label matching her name? Better: the almanac node's label. Let's check how the cast was built. Let me read docs/personas.md and the define-the-cast skill.
+
+Actually a cleaner approach: when making an almanac, the label is the person's name. But that's fragile. Alternative: store the owner's profileId... but a node's value can hold arbitrary fields? ensureNode takes a value. Let's check what the cast build does. Let's read files.
+
+2. Bigger ring: CycleMark.vue.
+
+3. Stage history: needs ontology change — add `moves?: { stage, at }[]` to Entry, and record on move. Also define-ontology skill should be read.
+
+Let me read a batch.
+
+— — —
+
+Three things:
+
+1. Abby's almanac button + "Make my own almanac" both showing. Why? `myAlmanacId` computed finds an almanac where `grants[me] === 'admin'`. Abby is a workspace admin who holds no grant — she made her own almanac via `makeMyAlmanac` which does `ensureNode` with grants `[{sub: me, permission:'admin'}]`. Hmm, but if she made it, then grants[me] should be 'admin'... unless the grant isn't recorded as she is an admin? Or the node was created by a previous run in another way. Or maybe the node was created by me/me tab. Actually — the platform says "A person who administers the workspace holds no grant and may do everything, and grants leave them out." So `ensureNode` with a grant for an admin may drop the grant since admins hold none. So `grants[me]` is undefined for Abby → `myAlmanacId` is undefined → the "Make my own almanac" button still shows.
+
+Fix: don't rely on grants. Find her own almanac by... hmm. How do we know which almanac is hers if she holds no grant? Options: node label matches her name? Fragile. Better: use `permissionAt`? For admin, permissionAt returns 'admin' for every node. So can't distinguish.
+
+Alternative: store the almanac's owner... but access control says no owner field. Hmm. But "writtenBy" is provenance, not access.
+
+Options: a node's slug? The slug is set at creation: `almanac-${id.slice(0,8)}`. We could make the slug deterministic per person, e.g. `almanac-<profileId>` or `almanac-<sub>`. Then find her almanac by slug. The skill says "Do not find a node by its slug. A slug can be renamed." Hmm, but that's about cast-building runs.
+
+Better approach: `client.resources.permissionAt` — for a workspace admin, returns 'admin' at every node. So can't tell.
+
+What about checking the node's grants — for a non-admin keeper, grants[me]==='admin'. For an admin, no grant. So: if she is a workspace admin, her own almanac is the one... hmm, we need to identify it.
+
+Could we make the almanac's label match? We create it with label `myName` (her profile name, e.g. "Abby Admin") — actually `myName` computed is `profiles[profileId].name ?? 'My almanac'`. So the label is "Abby Admin". Then the button says "Abby Admin" — but the user says the button says "Abby's almanac". Hmm, so the label is "Abby's almanac". That means the node was created in a cast run with label "Abby's almanac" — perhaps by me, or by an earlier run. Let's check the actual tree state with run_in_tab.
+
+Let me look at the tree to understand. Also check whether the almanac exists and what grants it has.
+
+A robust fix: use the node's slug or a marker. Actually a cleaner approach within the platform: keep the "own almanac" determination as: the almanac where `permissionAt(id) === 'admin'` AND (grants[me] === 'admin' OR the node was made by them). Hmm.
+
+Alternative robust approach: store the owner's profileId in the node's... org nodes have only slug/label/parents/grants. Hmm.
+
+What about the slug: make the almanac slug `almanac-<profileId>` when created by `makeMyAlmanac`. And for the existing Abby node, we can rename its slug via orgTree? Let's check api-reference for ensureNode/updateNode.
+
+Actually, simpler: for a workspace admin, if there's no almanac where grants[me]==='admin', look for one whose slug is `almanac-<profileId>`; if none, offer to make one. And makeMyAlmanac creates with that slug. Then we fix Abby's existing node's slug (or just create hers properly — but she has the soup in it).
+
+Let's check the API for renaming a node's slug. Read api-reference.
+
+2. Bigger ring: increase CycleMark size (size-5 → size-7 or 8) and stroke widths, dot radii.
+
+3. History of stage moves: needs ontology change — add `moves?: { stage, at }[]` to Entry? Or a separate resource type `StageMove`? The history lives and dies with the entry and is not shared separately — nest it: `history?: { stage: Stage; at: string }[]` inside Entry. That's a plain nested array, fine. But careful: `writtenBy` etc. Keep it simple: `moved?: { to: 'imagining'|...; at: string }[]`. Hmm naming: "when it moved from one stage to the next, like a little history on the recipe's page". So each move records the stage it moved to and when. Also record the initial stage when written? Probably record when written down too ("Written down in Imagining, Spring 2026"). Let's have `history?: { stage: ...; at: string }[]` — ISO date string. Since types.d.ts can't reference other types? It can, within the same file. Use `stage: Entry['stage']`? In types.d.ts interfaces, self-reference is fine. But the ontology compiler might not like indexed access types. Safer to inline the union.
+
+Then EntryDetail: when moving along (moveAlong or clicking a stage button), push { stage, at: new Date().toISOString() }. And NewEntry: on create, include history: [{ stage, at }]. And copyIntoMine: keep the history? A handed-on copy — the history of the original's moves is arguably part of provenance. Hmm, keeping it seems nice but dates are the original's. I'd keep it (it's a copy of the recipe's story). Actually the copy gets `...v` spread, which includes history. Fine — keeps the story.
+
+Also display: a little list "Where it has been" showing stage label + date, gentle wording, newest last. Use a date formatter: e.g. "12 March 2026". No counters that scold — a history list is fine, it's a record not a streak.
+
+Let's read api-reference for orgTree node update, and coding-your-ui maybe not needed. Also check the resources docs for nested object arrays (fine).
+
+Let me read api-reference.md (relevant parts) and run a tab check in parallel.
+
+— — —
+
+So Abby's almanac exists (node with grant to sub 6b366fcf...). The bug: `myAlmanacId` finds almanacs where `grants[me] === 'admin'` — but Abby is a workspace admin who holds NO grant. So `myAlmanacId` is undefined for Abby, and the "Make my own almanac" button shows. Fix: for a workspace admin, "my almanac" is the one whose label matches their name? Hmm. Better: store a marker? We need a way to know which almanac is mine without grants. Options:
+- Find the almanac whose label equals `${myName}'s almanac`? Fragile.
+- When making an almanac, ensureNode with grants [{sub: me, permission:'admin'}] — for a scope admin, does ensureNode accept grants? It requires admin on the parent; scope admin has that. And the grant is written. Wait, in makeMyAlmanac the code already passes grants [{sub: me, permission:'admin'}]. So Abby's almanac should have a grant for her... but the node shows grants {"6b366fcf...":"admin"} and Abby's sub is... let me check: me is c8513e76 (the person I'm working for, the app owner). Abby's sub is 6b366fcf presumably. So Abby's almanac DOES have a grant for Abby! Then why does myAlmanacId fail in Abby's tab?
+
+Hmm, maybe the button shows because... let's check Abby's tab directly.
+
+Actually wait — maybe the grant was made but Abby's tab was built before? Let's check in Abby's tab: compute myAlmanacId logic.
+
+Also note: for a scope admin, `permissionAt` returns 'admin' everywhere, so `openable` includes all. And `myAlmanacId` uses grants directly — which works if grant exists. Let's check abby's tab.
+
+Also the ring: make bigger. And history of stage moves.
+
+For history: needs a new field on Entry — e.g. `moves?: { stage: Stage; at: string }[]`? Or use querySnapshots for history! Actually the platform keeps every snapshot, so history could be read via `client.resources.querySnapshots({ typeName: 'Entry', filter: { resourceId } })` — that gives every snapshot with validFrom and value.stage. That's elegant: no ontology change, real history including who. But it's read-once and needs a refresh after a move. Also it's the true history. However, the user asked "I'd like to see when it moved from one stage to the next, like a little history on the recipe's page." Using snapshots is honest and needs no field. But snapshots also include edits to notes, title etc. We'd filter to snapshots where stage changed from previous.
+
+Hmm, but careful: querySnapshots with filter `{ resourceId }` needs no allowScan. It returns rows { resourceId, value, meta }. meta.validFrom gives the moment. Also meta.recordedClaims for who. That's nice: "Moved to Preparing — 3 June, by Gigi Keeper".
+
+But: snapshots' rows never enter the store, read once. So on opening the entry modal we fetch, and after a move we refetch. Debounced store writes: a move via store write is debounced (stage is a union field; debounce default 1000ms). So the snapshot may not exist immediately. We could refetch after a delay, or just refetch on demand with a refresh when the modal's stage changes... Simpler and more robust: record the moves in the entry itself as a nested array field `moves?: { stage, at }[]`. The platform guidance says plain objects and arrays nested inside one resource's value are fine. And a move along appends to it. That's deterministic, immediate, and shows in the store right away.
+
+But nested array of objects — is that allowed by the ontology compiler? "Plain objects and arrays nested inside one resource's value are fine". In types.d.ts, an inline array of object literal type... Let me check ontology docs for nested object types support. Risky. Let me read .platform/docs/ontology.md.
+
+Also a subtlety: history via snapshots is more truthful (can't be lost by a copy). But copying an entry into my almanac: `...v` would copy moves too, which would be wrong-ish (they're the original's history). With a nested field we can strip it on copy.
+
+Let me read ontology.md to see nested shapes.
+
+Also for the "Make my own almanac" bug, check abby's tab.
+
+Let me do both.
+
+— — —
+
+Interesting: in Abby's tab, the page shows "Abby's almanac" and "Gigi's almanac" buttons, but no "Make my own almanac" — because `myAlmanacId` finds Abby's node via grants. Wait, the bug reported: "There's an 'Abby's almanac' button and, right beside it, 'Make my own almanac'". Hmm. In Abby's tab, myAlmanacId computed finds the node where `grants[me] === 'admin'`. That works here... unless the user is viewing as `me` (the app owner, scopeAdmin) — `me` in the `me` tab is the workspace owner with sub c8513e76..., who holds no grant on either node. So in the "me" tab, `myAlmanacId` is undefined → "Make my own almanac" is offered, while the switcher lists "Abby's almanac" and "Gigi's almanac". That's the contradiction the user sees: the person looking at the preview is the workspace owner (not a persona), who has no almanac of their own yet, and the button sits beside the listed ones.
+
+Hmm, but the user says "You said Abby already has one with the soup in it, so why is she still being offered to make one?" — they see the `me` tab, which shows both almanacs (since scopeAdmin sees all) and the "Make my own almanac" button. That's technically correct behaviour (the viewer isn't Abby), but it reads as contradictory. The fix: make it clearer whose almanac is whose and that "Make my own almanac" is about the viewer. Better: only show the "Make my own almanac" button when there's no almanac of their own AND... hmm, they still should be able to make one. Options:
+
+1. Label the button more clearly: "Make an almanac for myself" plus a hint line "You haven't got an almanac of your own yet." That removes the apparent contradiction — the switcher lists other people's almanacs; the dashed button says it's for you.
+2. Also, the switcher buttons could be labelled with an owner marker. Actually the labels already say "Abby's almanac" / "Gigi's almanac" — the user misread "Make my own almanac" as being about Abby. Adding an explanatory line "You haven't got one of your own yet." makes it clear.
+
+Also, the `me` tab: the viewer is the workspace owner whose profile name is... let's check. `myName` = profile name. Let's check the me tab's profile name and what the page shows.
+
+Also the ring is small/faint: CycleMark is size-5 (20px) with r=9 ring in 24 viewBox, stroke-current text-base-300, dots r=1.6. Make it bigger: size-8 on cards (or size-7), thicker ring, bigger current dot (r=3.2), and maybe stroke-primary for the current arc? Let's make the ring larger and the current mark clearly brown: increase to `size-8` default and `size-10` big, stroke width 1.5, base ring text-base-300/70, current dot r=3.4 text-primary, other dots r=1.8 text-base-300. Maybe also draw a small arc segment highlighting? Keep simple: bigger.
+
+Third request: history on the recipe's page — "I'd like to see when it moved from one stage to the next, like a little history on the recipe's page."
+
+How to implement? Options: (a) add a `moves` array field to Entry: `{ stage, at }[]` — but the platform's snapshot history exists via querySnapshots! The Entry resource's snapshot history holds every stage it ever held with validFrom moments. That's the natural way: read `client.resources.querySnapshots({ typeName: 'Entry', filter: { resourceId: id } })` and derive the stage transitions. That requires no ontology change and shows real history including edits made on other devices. But: it's read once (not live), and it reads history; also `querySnapshots` needs allowScan unless filter names resourceId — it names resourceId, so fine. And permission: read at the node.
+
+Caveat: history shows every snapshot, so stage changes are derivable by walking snapshots in validFrom order and noting when `value.stage` differs from previous. Also the initial write counts as the first entry ("Written down in Imagining"). And a wrap-around (reflecting → imagining) is a move too.
+
+But is querySnapshots available in the store? No — `client.resources.querySnapshots` only, read once, rows `{ resourceId, value, meta }`. Good.
+
+However there's a subtlety: the page's own writes are debounced; after moving along, the history read needs re-fetching. We can re-fetch when the entry's `meta.validFrom` changes (watch it). That's neat.
+
+Alternatively store a `moves` array in the Entry value — simpler, live, but duplicates data and could drift (and the ontology would change). The platform's history is the honest source and it also gives us "when". Also nice: the history is immutable, so a hand-copied recipe into another almanac... hmm, copy creates a new Entry with a fresh history; the copy's history would start at its creation. That's fine — its cameFrom says where it came from.
+
+But careful: the user asked "when it moved from one stage to the next". Snapshot history gives timestamps of writes, but a write that only changed notes also produces a snapshot with the same stage — we filter those out (only stage changes). However, a snapshot where stage changed AND notes changed at the same moment is one moment — fine.
+
+One more caveat: `meta.validFrom` for the first snapshot = when created. Also snapshots include tombstones — but entry is open so not deleted.
+
+Let me also consider: does the history read need the ontology version? Fine.
+
+Also the history should read warmly: "Imagining — a thought in Winter 2026" ... Let's design: a small section on the entry page titled "How it has come along" or "Where it has been" listing each stage it has stood at, with the date it arrived there. Words gentle: "Written down in Imagining · 3 February 2026", then "Moved to Learning · 12 March 2026". Format dates warmly: "12 March 2026" or "March 2026"? Include day: "3 Feb 2026". Let's use `toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })`.
+
+Also should the history be shown to read-only visitors? Yes, it's part of the page.
+
+Implementation in EntryDetail.vue:
+
+```ts
+const history = ref<{ stage: Stage; at: string }[] | undefined>(undefined);
+const historyError = ref<string | undefined>(undefined);
+```
+
+Fetch function:
+```ts
+async function loadHistory() {
+  const id = props.id;
+  try {
+    const { snapshots } = await client.resources.querySnapshots({ typeName: 'Entry', filter: { resourceId: id } });
+    const sorted = [...snapshots].sort((a,b) => a.meta.validFrom.localeCompare(b.meta.validFrom));
+    const out = [];
+    for (const s of sorted) {
+      const st = s.value?.stage;
+      if (!st) continue;
+      if (out.length === 0 || out[out.length-1].stage !== st) out.push({ stage: st, at: s.meta.validFrom });
+    }
+    history.value = out;
+  } catch (err) {
+    historyError.value = ...;
+  }
+}
+```
+
+Wait — careful: snapshots sorted by validFrom; a snapshot's value is the whole value at that time. Stage transitions derived. But if the entry was deleted and undeleted... ignore.
+
+Also need to re-run when the stage changes. Watch `snap.value?.meta?.validFrom` and reload. But the store write is debounced ~1000ms quiet; after commit, meta.validFrom updates → watch triggers → reload history. Good.
+
+Also note: querySnapshots is read once; the store's write is debounced, so after clicking "Move along", the history updates after the write commits. Fine.
+
+Type check concerns: `snapshots` rows typed as `{ resourceId: string; value: any; meta: SnapshotMeta }`. `s.value?.stage` — any, so assigning to Stage needs a cast or validation. I'll type carefully:
+
+```ts
+const stage = s.value?.stage as Stage | undefined;
+```
+Hmm, `s.value` is `any` so `s.value?.stage` is any; assigning to a typed array element of `Stage` is fine (any assignable). Let me write `const stage = s.value?.stage as Stage | undefined;`.
+
+Also, `history` naming conflict? no.
+
+Also the "Move along" action: user says "I'd love to take a recipe properly round the cycle." Maybe I should also seed Gigi's entries with history? Existing entries have only one snapshot each (or more). The history will show at least "Written down in Preparing" etc. To let the user see a real history, I could move one of Gigi's recipes along a stage or two from Gigi's tab so its page shows a couple of moves. Actually the user wants to take a recipe round the cycle themselves. But sample data with history would be nice: e.g. move Gigi's "Bread with a long rise" along a stage from Gigi's tab so history shows two entries. Let's check Gigi's entries first.
+
+Also I should double-check: does the `me` tab show "Make my own almanac"? Yes, since the owner holds no grant. Let's check the me tab's text to confirm the exact wording, and Gigi's entries.
+
+Now the fix for the button contradiction. Design: in the switcher row, show the almanacs; and if the viewer has none of their own, show a quiet line + dashed button labelled "Make my own almanac" — but the confusion is that "Abby's almanac" button sits right beside it. Improvement: put the "make" affordance on its own line with an explanation: "You haven't got an almanac of your own yet." Also mark which almanac is the viewer's own in the switcher (e.g. a small "yours" hint). Since the viewer is the workspace owner (not a persona) in the `me` tab, the switcher lists Abby's and Gigi's — neither is theirs. Adding a line "These are the almanacs on the shelf. You haven't got one of your own yet." makes it unambiguous.
+
+Better still: name the person whose almanac it is in the switcher by owner? Labels already are "Abby's almanac".
+
+Let me restructure the nav:
+
+```html
+<nav ...>
+  <div class="flex flex-wrap gap-2">
+    buttons...
+  </div>
+  <p v-if="isWorkspaceAdmin && !myAlmanacId" class="text-sm text-base-content/50 w-full">
+    You look after the workspace, so you can open anyone's almanac. You haven't got one of your own yet —
+    <button class="btn btn-sm btn-ghost border border-dashed ...">Make my own almanac</button>
+  </p>
+</nav>
+```
+
+Hmm, but that's still a button next to. The key clarity: state that the listed ones are other people's and the button is for you. Let's write:
+
+```
+<p v-if="isWorkspaceAdmin && !myAlmanacId" class="text-sm text-base-content/60">
+  These are everyone's almanacs — you can open any of them. You haven't got one of your own yet.
+</p>
+<button ...>Make my own almanac</button>
+```
+
+Also: should the switcher show whose almanac is the viewer's own? When myAlmanacId exists (Abby's tab), the button "Abby's almanac" is shown and no make button — that's already consistent. Good.
+
+Hmm, but also worth: maybe label the switcher as "Almanacs on the shelf". Let's keep it simple with the explanatory sentence.
+
+Let me look at the me tab text to confirm and check Gigi's entries + whether the "Make my own almanac" shows.
+
+Also I should double check `myName` for the `me` tab: profile name. If the owner has no name, "My almanac". Fine.
+
+Let me run: me tab text, and gigi tab entries.
+
+— — —
+
+Now, the "Make my own almanac" bug: in `me`'s tab (which is the owner, scopeAdmin), Abby's almanac exists with grant admin to sub 6b366fcf... which is Abby's sub. But `me` is a different person (the user-developer, sub c8513e76...). So in `me`'s tab, `myAlmanacId` is undefined (they hold no almanac of their own), so the button shows — that's correct behavior for `me`. But the user is looking at... hmm. The user says "There's an 'Abby's almanac' button and, right beside it, 'Make my own almanac'. You said Abby already has one with the soup in it, so why is she still being offered to make one?"
+
+Ah — the user is looking at their own preview tab, which is `me`. In `me`'s tab, they see both almanacs (as scopeAdmin) and "Make my own almanac" — because `me` (the user-developer) doesn't have one. So the button is correct for them but reads as if it belongs to Abby. The confusion: the button is right next to Abby's almanac button, and it's not clear whose it is. Also, the user thinks they are looking at Abby's tab.
+
+Wait — but is `me` the same as Abby? `me` is the user-developer, who is scopeAdmin. Abby is a persona. In the earlier turn I said "Abby's page now opens on Gigi's almanac with the switcher and the 'Make my own almanac' button". Hmm. Actually the user's preview tab is `me`, and they see "Abby's almanac" + "Gigi's almanac" + "Make my own almanac". They read it as Abby being offered to make one.
+
+So the fix: the button's label should make clear it's for the person looking at the page — e.g. "Make my own almanac" is already first-person... but sitting right after "Abby's almanac" it reads as belonging to Abby. Better: make the offer clearer and separate it — e.g. put it in a distinct place with a sentence, or label it with the person's name: "Make an almanac for <my name>". Hmm, but the tone is warm.
+
+Also there's a deeper issue: the user's own tab shows Gigi's almanac content while the switcher shows Abby's. Actually wait — the `me` tab shows Gigi's almanac (viewId falls back to openable[0] = Abby's almanac? Let's check: openable sorted by label: "Abby's almanac", "Gigi's almanac". myAlmanacId for `me` is undefined. So viewId = openable[0] = Abby's almanac. But the text shows 5 things kept and "Bread with a long rise" etc. — those are Gigi's five recipes. Hmm, but Abby's almanac has the soup copied. Let me check: earlier text says "1 thing kept" in Abby's tab when viewing Abby's almanac. In `me`'s tab, "5 things kept" and entries including Nettle soup... That's Gigi's almanac.
+
+Hmm, so viewId in `me`'s tab resolved to Gigi's? Let me re-check: `myAlmanacId` = almanacs.find(a => grants[me] === 'admin'). me = c8513e76... Not in any grants. So undefined. openable[0] = Abby's almanac (3c12e239). But displayed content is Gigi's 5 entries. Wait — maybe the URL has ?almanac= pointing at Gigi's from a previous session. Yes! The user navigated to Gigi's almanac earlier ("Could you show me Gigi's almanac"). So the URL names Gigi's almanac. Fine.
+
+So the real problem: the "Make my own almanac" button appears for the workspace admin who has no almanac of their own — and it's confusing because it sits in the row of other people's almanacs and reads as if it belongs to the last-named one.
+
+Best fix: make the offer unmistakably about the viewer. Options:
+1. Move it out of the switcher row into its own line with a sentence: "You haven't got an almanac of your own yet." + button "Make my own almanac". That's clear.
+2. Label it with the viewer's name: "Make one for <name>".
+
+I'll do both-ish: keep it in the switcher row but separated with a divider and a small note, or better: put a distinct line below the switcher. Hmm, but the AGENTS.md convention says "offers 'Make my own almanac' in the switcher row". I can update that convention.
+
+Actually simplest and clearest: put it in the switcher row but with a clear label naming the viewer: `Make an almanac for <myName>` — wait myName is `store.lmz.profiles[profileId]?.value?.name ?? 'My almanac'`. For `me`, the profile name might be undefined → 'My almanac'. Hmm. Let me check what `me`'s profile name is. The run returned profile: undefined? Actually the returned object didn't include `profile` key — it was omitted because undefined. So `me` has no profile name. So `myName` = 'My almanac'.
+
+So a label like "Make my own almanac" is fine, but the confusion is placement. I'll separate it: a small line beneath the switcher: "You haven't got an almanac of your own yet." with the button. That reads unambiguously.
+
+Hmm, but wait. Also there's a genuine question: should the user (scopeAdmin, no almanac) even see this? Yes — they can make one.
+
+Let me restructure: the nav shows the almanac buttons. Below it, if `isWorkspaceAdmin && !myAlmanacId`, a line: "You haven't got an almanac of your own yet." + button "Make my own almanac". That fixes the muddle.
+
+Actually, careful: the user's complaint is "why is she still being offered to make one?" They think the page is Abby's. The truth: the page is the user's own tab; the offer is for them, not Abby. I should explain that in my reply, and make the UI say so.
+
+Second: the ring is too small and faint. Make CycleMark bigger on cards: size-5 → size-8 or size-9, thicker stroke, bigger dots, stronger colors (text-base-content/25 for ring, primary for current with maybe a ring). Let's use viewBox 0 0 24 24 with r=9 stroke-2, and render at size-8 (32px) on cards. Increase dot radii: current 3.2, others 1.8. And use `text-base-content/20` for the ring and `text-base-content/30` for other dots so it's visible. Actually the theme: base-300 might be too faint on base-100. Let's use `stroke-base-content/25` and non-current dots `fill-base-content/30`, current dot `fill-primary` with r 3.4.
+
+Hmm, Tailwind classes with opacity on currentColor: `text-base-content/30` works with `fill-current`. Fine.
+
+Third: history of stage moves. Need a new ontology field on Entry: `moves?: { stage, at }[]` — a nested array inside the Entry resource. That's allowed (plain objects/arrays nested inside one resource's value are fine).
+
+Design: `history?: { stage: Stage; at: string }[]` — but the ontology can't import Stage; it declares inline unions. Let's define:
+
+```ts
+export interface EntryMove {
+  /** @title Stage */
+  stage: 'imagining' | ...;
+  /** @title When */
+  at: string; // ISO moment
+}
+```
+Hmm, but embedded objects in the ontology: "Embedding is for composition within one resource". A named interface used as an inline field type — is that a reference (id) or embedded? Per the docs: "A field whose type is another ontology type is a relationship, and Nebula models relationships by id". So `EntryMove` as a separate interface would become a reference. So I must declare the array inline as an anonymous object type:
+
+```ts
+moves?: Array<{
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+  at: string;
+}>;
+```
+
+That's an inline object array — part of the one resource. Good.
+
+Does typia handle inline object arrays in .d.ts? Should be fine.
+
+Now: when the stage changes, append to moves. Where? EntryDetail has moveAlong() and the stage buttons which do direct store writes. Also NewEntry creates with initial stage. And copyIntoMine copies `...v` — should reset moves? Copying a recipe into my almanac: the history of the original's moves... Hmm. It's a copy; the cycle history belongs to the original keeper's journey. I'd say the copy starts fresh with one move at the current stage (when it was written into my almanac). Actually keeping provenance is important but the "when it moved" is about the keeper's own cycle. I'll start the copy's history with the current stage at now, and keep `cameFrom`/`writtenBy`. That seems right and I'll say so.
+
+Now, a wrinkle: store writes are debounced and optimistic. If I write `stage` and `moves` in two separate assignments, they'd both be part of the same resource write (same resource, buffered) — actually the synced-state middleware buffers per resource, so two assignments to the same resource within the debounce window merge into one transaction. That's fine.
+
+But careful with `@debounce(0)` on enum: stage is a union → eager commit (quietMs 0). So setting stage commits immediately, and then setting moves would be a second transaction. Order matters: set moves first then stage? Or set both in one go. Safer: build the new value and assign both synchronously — the middleware batches by resource... but if quietMs is 0 for the stage field, the flush might be scheduled on a microtask/timeout. Risky.
+
+Better approach: do the move as an explicit awaited transaction with the whole value, so it's atomic and history is guaranteed. But then the optimistic store... Actually a plain store write of both fields is simplest and works: let's write moves first, then stage. Even if they split into two transactions, both land. If the first fails, the second still writes stage — history would miss a move. Acceptable? Better to be atomic.
+
+Let me use an explicit transaction for the move:
+
+```ts
+async function setStage(next: Stage) {
+  const snap = store.resources.Entry[props.id];
+  const v = snap?.value;
+  if (!v) return;
+  const moves = [...(v.moves ?? []), { stage: next, at: new Date().toISOString() }];
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...v, stage: next, moves } },
+    });
+  } catch { toast }
+}
+```
+`ifUnchangedSince` auto-derives from the store. Good, and the store gets the update pushed back.
+
+Hmm, but does the store update optimistically for an awaited transaction? Docs: "an awaited transaction() adds neither [toast nor writeError]". The store will get the server push. There may be a brief lag but fine. Actually there's a risk: the store's optimistic write for a transaction... the docs say the optimistic store is updated per resolution. Fine.
+
+But wait — the user's own edits to title/notes are debounced store writes. If a pending debounced write is in flight when we do the explicit transaction, conflict possible. The transaction names ifUnchangedSince = current store validFrom; if a pending write lands first, conflict → refused → toast. Edge case; acceptable but let's mitigate: use `textMerge`? Overkill. Alternatively do it as a plain store write of both fields in one synchronous block:
+
+```ts
+const e = store.resources.Entry[props.id];
+e.value.moves = [...];
+e.value.stage = next;
+```
+Two assignments to the same resource in the same tick. The synced-state middleware buffers per (rt,rid) — "At most one transaction in flight per (rt, rid); subsequent writes buffer and submit using the in-flight transaction's resulting version." And the debounce is per-field with the shortest timer winning; stage has quietMs 0 so it flushes... the flush submits the whole buffered value for the resource (the pending writes for that resource). I believe the middleware batches per resource. Given "Resource-level merge rule when multiple fields have pending writes with different timings: shortest active timer wins" — that implies one transaction carries all pending fields of the resource. So writing both in the same tick → one transaction with both. 
+
+I'll go with plain store writes (simpler, consistent with the rest of the app, and optimistic). And to be safe about ordering, set moves then stage in the same tick.
+
+Hmm, but if they somehow split: moves written first with old stage, then stage. History would have an entry for the new stage even if stage write fails. Minor.
+
+Actually, let me reconsider: the risk of the explicit transaction conflicting with a debounced notes write is real too. Store writes are the app's established pattern. Go with store writes.
+
+Now display: "Where it stands" section — add a small history list under the stage buttons: "Where it has been" / "How it has come along". Warm tone: "How it has come along" — list of moves with stage label and a friendly date. Show most recent first? Chronological feels like a little story. Let's show chronological, oldest first, with the first entry being "Written down" ... hmm.
+
+Design: the history list shows each move: "Imagining — 21 December 2026" etc. Let's label the first record as when it was written down. Actually simpler: each item is `{stage, at}` and we render `stageLabel(stage)` + date. The first one is where it started (when written). Maybe render the first as "Written down in Imagining". Hmm, keep simple: a list under a heading "How it has come along", each row: stage label (with the ring? no) and a date like "21 December 2026". Use `Intl.DateTimeFormat` with day/month/year.
+
+Also: existing entries have no `moves`. For those, we can fall back: show nothing, or show the current stage with the entry's `meta.validFrom`? Better: if no moves, show a gentle line: "No moves written down yet." Hmm — or seed moves for existing entries? I could migrate: for each existing entry, set moves = [{ stage: current, at: meta.validFrom }]. That's a nice touch but the validFrom is when it was last written, not when it entered the stage. I'll add a fallback in the UI: if `moves` is absent, show the current stage with the date it was last written down (meta.validFrom) labelled as such? That's misleading.
+
+Simplest honest fallback: if no moves recorded, show the current stage with no date, and a gentle note. Hmm.
+
+Let me instead seed history for the existing sample entries via a migration run, using meta.validFrom as "at" — it's the moment the entry was last written, which for the five recipes is when they were created (they haven't been moved since). That's accurate enough. And the soup copied to Abby's almanac too.
+
+Actually, better: I'll do the migration from each persona's tab? Migration writes need permission. `me` is scopeAdmin so can write anywhere. But `writtenBy` etc. — an update by `me` doesn't change value fields other than what we set. Fine. But careful: `me` writing an update to Gigi's entry — recordedClaims would show me, but the entry's `writtenBy` field is untouched. OK.
+
+Hmm, but is a migration necessary? The user wants to "take a recipe properly round the cycle" and "see when it moved from one stage to the next". New moves will record. Existing entries showing no history is fine but a bit empty. I'll seed the five recipes + soup with one move each at their creation moment (meta.validFrom). That gives every card a history to show. Good.
+
+Now let's also double check: does adding a field to the ontology require a reset? No — it's optional, backward compatible.
+
+Also: the `moves` array — is an array of inline objects indexable? Not needed.
+
+Now let me also handle: EntryDetail's stage buttons currently do `store.resources.Entry[id].value.stage = s.key` inline in the template. Replace with `@click="setStage(s.key)"`.
+
+Also NewEntry: check it sets stage. Let me read NewEntry.vue.
+
+Also CycleMark `big` prop usage — check where used.
+
+Let me read NewEntry.vue and docs/vision.md quickly.
+
+Also the ring: EntryCard uses `<CycleMark :stage="entry.stage" />` at size-5. Make default size-7 or size-8. And in EntryDetail maybe show the ring too? Not asked.
+
+Let me read NewEntry.vue.
+
+— — —
+
+Now the three tasks:
+
+1. Fix the "Abby's almanac" + "Make my own almanac" contradiction. Why does Abby see "Make my own almanac"? Look at the code: `myAlmanacId` is computed by checking `store.resources._OrgNode[a.id]?.value?.grants?.[me] === 'admin'`. For Abby, the node "Abby's almanac" has grants keyed by sub `6b366fcf...` which IS abby's sub (from the run: abby sub = 6b366fcf-0907-42a9-8301-288ea9e492c7, and grants of Abby's almanac = {"6b366fcf...": "admin"}). So `myAlmanacId` should find it... wait, but `almanacs` computed filters on `!n.meta?.deleted` — that's fine. Hmm, but the me tab text shows "Make my own almanac" — that's the `me` tab (the user, who is a workspace admin). The user is the app owner, whose sub is c8513e76..., and they hold no almanac of their own. So the `me` tab shows "Make my own almanac" — correct for them! But the user is looking at the preview... hmm. The user says "There's an 'Abby's almanac' button and, right beside it, 'Make my own almanac'."
+
+Wait — the user sees the preview as themselves? In Studio, the user sees the preview tabs. Hmm, the user says "Abby's almanac button at the top, but the page underneath still says Abby hasn't got one yet" in the previous turn — that was the Abby tab. So the user is reading the Abby tab. In Abby's tab, the text is: "Abby's almanac Gigi's almanac Recipes 1 Preparing..." — no "Make my own almanac" there. Hmm, so in the current build Abby's tab doesn't show the make button.
+
+But wait — the user says it does. Maybe the tab is stale, or... Let me check: in the abby tab text returned, the nav shows "Abby's almanacGigi's almanac" and no "Make my own almanac". Hmm. But the me tab shows it. So maybe the user is viewing their own tab ("me"), where the buttons are "Abby's almanac", "Gigi's almanac", "Make my own almanac". The user (the app owner) sees Abby's almanac listed and "Make my own almanac" — which is not a contradiction actually, but it reads as one because... hmm.
+
+Actually the user's perception: they see the "Abby's almanac" button and "Make my own almanac" beside it. That's the `me` tab. The user is the workspace owner who has no almanac. So the button IS correct for them. But the user thinks it's Abby's. The confusion: the user doesn't know they're a different person from Abby.
+
+Hmm. But wait — maybe there's a real bug: the `me` tab is the user-developer's own page. They see "Abby's almanac" as the selected one (viewId falls back to openable[0] = Abby's almanac, since myAlmanacId is undefined). So the page shows Abby's almanac content while the button row shows "Abby's almanac | Gigi's almanac | Make my own almanac". That's actually coherent: you're viewing Abby's almanac, and you may make your own. But the user reads "Make my own almanac" as "Abby doesn't have one yet".
+
+Hmm, so what's the fix? The user's complaint is that it reads as a disagreement. Options:
+- When the viewer has no almanac of their own, don't fall back to someone else's silently... but AGENTS.md convention says the page opens the first almanac they may read rather than showing "no almanac yet".
+- Make the "Make my own almanac" button clearer: e.g. label it "Make my own almanac" but place it apart, or say "You don't have an almanac of your own yet — make one". Perhaps the confusion is that the button sits in the same row of almanac buttons, looking like another almanac.
+
+Better: separate the "make" affordance from the almanac switcher list — put it below with a sentence, or make it visually distinct with a label like "Start my own". Hmm, but the user asked "why is she still being offered to make one?" — the answer is she isn't; it's the viewer's own offer. But the user perceives it in Abby's tab? Let me verify by reloading abby's tab and reading again — maybe the abby tab is stale (loaded before the last build). Actually the abby tab text I got shows the current build (it has "Recipes 1" and no make button). So Abby's tab is fine.
+
+Hmm, but the user says "You said Abby already has one with the soup in it, so why is she still being offered to make one?" The user is looking at their own tab (me), which shows Abby's almanac as the default view. So the fix: make it unmistakable that the offer is for the viewer, not for the almanac shown. E.g., in the switcher row, only show almanac buttons; and put the offer in a separate line: "You haven't got an almanac of your own yet." with a button "Start mine". Or: when the viewer has no own almanac, add a pseudo-entry? Better: put the "make" button in the header area next to "Write something down"? Hmm.
+
+Actually cleanest: keep it in the nav but give it a clear label that names the viewer: since `myName` is available (their profile name), label it "Start my own almanac" and precede with a short note. Or render the offer as a separate block below the switcher: "You're looking at Abby's almanac. You haven't got one of your own yet — make one?" That reads clearly.
+
+I think the best fix: in the switcher row, only almanac buttons. Below the row (or as a distinct line), when `isWorkspaceAdmin && !myAlmanacId`, show a small text: "You haven't got an almanac of your own yet." plus a button "Make my own almanac". That separates it from the list of almanacs. Also could add a heading/label to the nav: "Almanacs" aria-label already. Maybe add a visible small label "Almanacs" above the row so the buttons read as a list, and the make button as something else.
+
+Also: the user is the app owner viewing Abby's almanac — maybe the default view should be... hmm, it's fine.
+
+Let me also consider: maybe the real issue is that the "me" tab's default view shows Abby's almanac while the user expects their own. But AGENTS.md says fall back to first readable. Keep.
+
+2. Bigger ring: CycleMark. Increase size from size-5 to size-8 (or size-9) on cards, and thicken strokes/dots, maybe make the current dot bigger and add a subtle ring. Let's make the SVG viewBox 0 0 32 32 with r=13, dots r 4.2 current / 2.6 others, stroke-width 2.5, and size-8 on cards (32px). Also on the detail page maybe show the ring big next to "Where it stands" — nice touch. Let's do size-8 default, size-10 when big.
+
+3. History: "I'd like to see when it moved from one stage to the next, like a little history on the recipe's page." This needs an ontology change: add a `moves?: { stage: Stage; at: string; season?: ... }[]` — nested array inside Entry is fine (part of the entry's value). Or use querySnapshots to derive history from snapshots! That's elegant: `client.resources.querySnapshots({ resourceId: id })` gives every snapshot with validFrom and value.stage — the history of stage changes without any ontology change. But the user asked for "when it moved from one stage to the next, like a little history on the recipe's page". Using snapshots gives real times. However, snapshots include every edit (notes changes etc.) — we can filter to snapshots where stage changed relative to the previous snapshot. That's a read once, and it's the platform's own history. Nice — no ontology change needed, and it's accurate for existing entries too (though existing entries were created at one moment, so history would show just one entry: created at stage X).
+
+Hmm, but a caveat: querySnapshots requires `read` at the node — fine. And it's a read-once, so it won't update live when you move along. We could re-read after moving. Also the user wants to "take a recipe properly round the cycle" — so they'd click Move along and see the history update.
+
+Alternative: record moves in the Entry itself (`moves: {stage, at}[]`), which updates live via the store and is simple, and shows in the page immediately. But it duplicates what the platform's history holds... The platform guidance says don't copy data that should follow the original; but this is the entry's own history, not another resource's data. Hmm. The snapshot history is the authoritative record of when each stage was entered — using querySnapshots is cleaner and requires no ontology change, and it's honest ("the workspace keeps every version").
+
+But live update: after moving along, re-read snapshots. Also, when the modal is opened, read snapshots. Also, if someone else changes it... minor.
+
+However, there's a subtlety: the store write for `stage` is debounced; the move commits a moment later. So after moving, we'd need to wait for the write to commit before re-reading. We could watch `snap.meta.validFrom` and re-read snapshots when it changes. That's reactive and clean: `watch(() => snap.value?.meta?.validFrom, () => loadHistory())`.
+
+Also the history should be gentle: "Imagining — since Winter 2026" or "Moved to Preparing on 21 December". Let's show a small list: stage label + date, newest first, with the first being "written down". Use warm wording: "Written down in Imagining · 21 December 2026", "Moved along to Learning · 3 January 2027". Hmm, but dates... "when it moved from one stage to the next" — they want dates. Fine.
+
+Let me check querySnapshots signature: `client.resources.querySnapshots({ typeName: 'Entry', filter: { resourceId: id } })` — filter names resourceId at top level, no allowScan needed. Returns `{ snapshots: [{resourceId, value, meta}] }`. Order? Probably by validFrom. Let's sort ourselves.
+
+Note the type of `meta.validFrom` is a string ISO.
+
+Also, should I record moves in the ontology instead? Consider: snapshots give every version, including notes edits, so filtering to stage changes: iterate sorted snapshots, keep the first, and each where value.stage !== previous stage. Also, if someone moves a thing back and forth, each change shows. Good.
+
+One risk: `querySnapshots` reads every snapshot of the type under a node unless filter names resourceId — we name resourceId, so it's fine.
+
+Another risk: the type check — client.resources.querySnapshots exists in the frontend types? It's documented. Let's try.
+
+Also "take a recipe properly round the cycle" — maybe they also want the sample data to have a recipe that has moved through the cycle with history. Since history comes from snapshots, existing entries have only creation snapshots. To show a real history, I could move one of Gigi's recipes along a few times from her tab so the history has entries. E.g., "Nettle and potato soup" is in preparing; I could move it... but that changes data the user knows. Better: create a new recipe in Gigi's almanac and move it round a few stages over the run, so it has real history. Hmm, but the timestamps would all be within seconds. That's fine for demo but looks odd ("moved along 21 December 2026" x4).
+
+Actually maybe better: move "Bread with a long rise" (imagining) → learning → preparing? The user smiled at it. Hmm, the user said "I'd love to take a recipe properly round the cycle" — they want to do it themselves. So the history feature lets them see it. I'll add a sample with a couple of moves so the history isn't empty when they open a card: e.g., move "Elderflower cordial" from learning to preparing? That would disturb the one-at-each-stage sample.
+
+Alternative: create a new recipe in Gigi's almanac, e.g. "A loaf for the winter table"? Hmm, maybe simpler: leave sample data as is, and the history will show "Written down in Imagining" for the ones never moved; once the user clicks Move along, a new line appears. That's honest and demonstrates. But to show it works, I'll test by moving an entry in Gigi's tab and then check the history appears, then... should I leave it moved? The user wants to take a recipe round the cycle themselves. I could move one and leave it — it shows the feature. Let's move "Bread with a long rise" along once (imagining → learning) so its page shows history, and mention it. Hmm, but then two entries are in Learning. Fine — stages with entries still fine.
+
+Actually let's do: create the history feature, then in Gigi's tab move "Bread with a long rise" to Learning and then to Preparing? That leaves it in Preparing with Nettle soup. Hmm. I'll just move it once to Learning, so its page shows "Written down in Imagining" then "Moved along to Learning". And tell the user.
+
+Hmm, wait. Is it better to record history in the ontology as a `moves` array? Consider the downside of snapshots: querySnapshots is a read-once, requires a permission check, and it returns every snapshot of the type under the node... no, filtered by resourceId. Also, does the store hold history? No. Fine.
+
+But there's a subtlety: snapshots include the tombstone if deleted. We filter meta.deleted.
+
+Another subtlety: `querySnapshots` returns snapshots with `meta.validFrom` — but the store's write for stage is debounced ~1000ms/3000ms max. When the user clicks "Move along", the optimistic store value changes immediately; the history won't show the new line until the write commits. So we watch validFrom and reload. Good — a moment later the line appears. Acceptable. Alternatively record in the entry itself for instant feedback... 
+
+Hmm, let me weigh again. The user's ask: "I'd like to see when it moved from one stage to the next, like a little history on the recipe's page." A history derived from the platform's snapshots is elegant and needs no ontology change (no migration risk). I'll go with it, with a gentle loading state and re-read on validFrom change.
+
+Let me also handle: the history needs read permission — if refused, just show nothing (or a quiet line). Since the page already shows the entry, read is held.
+
+Now the ring size. Let me rewrite CycleMark with a bigger viewBox and add `size` prop. On cards: `size-9` (36px) maybe. Let's do: default class `size-8` (32px), big `size-12`. Increase dot radii and stroke.
+
+Let me design: viewBox 0 0 32 32, center 16, ring radius 12.5, stroke-width 2, ring color base-300 (maybe base-content/20). Dots at radius 12.5: positions 16 + 12.5*cos, sin. Current dot r=4.2 primary; others r=2.4 base-300 (maybe base-content/25 for visibility). Also add a subtle tick? Keep simple. Maybe make the current dot have a white/paper halo: draw a circle r=5.6 fill base-100 then r=4 primary. That makes the brown mark really show. Let's do: for current dot, a `circle` with r=5.5 fill base-100 (paper) then r=3.8 fill primary. Good contrast against the ring.
+
+Also on the entry detail page, show the ring next to "Where it stands" — nice. Add `<CycleMark :stage="value.stage" big />` in the "Where it stands" box.
+
+Now the switcher fix. Let me restructure the nav:
+
+```html
+<nav v-if="openable.length > 1" class="flex flex-wrap items-center gap-2 mb-3" aria-label="Almanacs">
+  <span class="text-xs uppercase tracking-wide text-base-content/40 w-full sm:w-auto">Almanacs</span>
+  ...buttons...
+</nav>
+<p v-if="isWorkspaceAdmin && !myAlmanacId" class="text-sm text-base-content/50 mb-6 flex flex-wrap items-center gap-2">
+  You haven't got an almanac of your own yet.
+  <button ... class="btn btn-sm btn-ghost border border-dashed border-base-300">Make my own almanac</button>
+</p>
+```
+
+Hmm, but the nav condition previously was `openable.length > 1 || (isWorkspaceAdmin && !myAlmanacId)`. If openable.length is 1 and admin has none, we still want the offer line. So the offer line has its own v-if.
+
+Wait, but there's a subtlety: when the viewer has no almanac of their own and openable has one (Gigi's), the nav shows one button "Gigi's almanac" — with a label "Almanacs". Fine.
+
+Also maybe make the current almanac clearly indicated: the selected button uses btn-neutral. Good.
+
+Also, should we show whose almanac we're looking at? The page shows entries; the selected button says. Fine.
+
+Let me write the code.
+
+Also update AGENTS.md convention line about "Make my own almanac" in the switcher row → now separate line below.
+
+Also docs/personas.md mentions "she makes her own from the page's 'Make my almanac' button" — update wording maybe. Minor; update to "Make my own almanac".
+
+Now EntryDetail history implementation:
+
+```ts
+const history = ref<{ stage: Stage; at: string }[] | undefined>(undefined);
+const historyError = ref(false);
+
+async function loadHistory() {
+  const id = props.id;
+  try {
+    const { snapshots } = await client.resources.querySnapshots({
+      typeName: 'Entry',
+      filter: { resourceId: id },
+    });
+    const rows = snapshots
+      .filter((s) => !s.meta?.deleted)
+      .sort((a, b) => String(a.meta.validFrom).localeCompare(String(b.meta.validFrom)));
+    const out: { stage: Stage; at: string }[] = [];
+    for (const s of rows) {
+      const st = s.value?.stage as Stage | undefined;
+      if (!st) continue;
+      if (out.length === 0 || out[out.length - 1].stage !== st) out.push({ stage: st, at: String(s.meta.validFrom) });
+    }
+    history.value = out;
+  } catch {
+    history.value = undefined;
+  }
+}
+onMounted(loadHistory);
+watch(() => snap.value?.meta?.validFrom, () => { loadHistory(); });
+```
+
+Careful: `watch` on validFrom fires on any write (notes typing debounced). That would re-query on each committed edit — a bit chatty but each is one read-once. Maybe debounce or only reload when stage changed. We can track last known stage: watch `value.value?.stage` — but the optimistic stage changes immediately, then the commit follows. Watching stage and reloading immediately would read before commit. Better: watch validFrom but only reload if the committed stage differs from the last history's last stage. Let's do:
+
+```ts
+watch(() => snap.value?.meta?.validFrom, () => {
+  const last = history.value?.[history.value.length - 1]?.stage;
+  if (value.value && value.value.stage !== last) loadHistory();
+});
+```
+
+Hmm but also if the entry was moved and then moved back quickly... fine.
+
+Also: on mount, the entry may not be loaded yet — querySnapshots doesn't need the store. Fine.
+
+Also, `client.resources.querySnapshots` — check the frontend types include it. It's documented as new-in-v3. Should be fine; if type check complains, adjust.
+
+Date formatting: gentle. `new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })`. Also maybe include time? "when it moved from one stage to the next" — day is enough. But if the user moves it multiple times today, all lines show the same date. Hmm — maybe show time too for same-day? Simpler: show date; if the moves happened today, say "today". Let's write a helper:
+
+```ts
+function whenLabel(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) return `today, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}
+```
+
+Wording: first line "Written down in Imagining — today, 3:12 pm"; later lines "Moved along to Learning — today, 3:14 pm". Nice and gentle. Show newest last (chronological) or newest first? Chronological reading like a story: oldest first. Let's show oldest first with the newest last, and maybe highlight the last (current) line. Keep simple: a list with small dots/lines.
+
+Also show the ring in the history header? The "Where it stands" box already has the ring.
+
+Also: history section placement — after "Where it stands" box, before Notes. Let's put it inside the "Where it stands" box as a small list under the buttons? That might be cluttered. Put it as its own section after "Where it stands":
+
+```html
+<div class="rounded-box border border-base-300 p-4 mb-5">
+  <p class="text-xs uppercase tracking-wide text-base-content/50 mb-3">How it has come along</p>
+  <ol v-if="history && history.length" class="flex flex-col gap-2 text-sm">
+    <li v-for="(h, i) in history" :key="h.at + i" class="flex items-baseline gap-2">
+      <span class="text-base-content/70">{{ i === 0 ? 'Written down in' : 'Moved along to' }} {{ stageLabel(h.stage) }}</span>
+      <span class="text-base-content/40 text-xs">{{ whenLabel(h.at) }}</span>
+    </li>
+  </ol>
+  <p v-else-if="history === undefined" class="text-sm text-base-content/40">Looking back…</p>
+  <p v-else class="text-sm text-base-content/40">Nothing to look back on yet.</p>
+</div>
+```
+
+Hmm "How it has come along" — gentle. Good.
+
+Wait: history.value undefined means loading; but on error also undefined. Let's use a separate `historyLoading` ref. Simplify: `history = ref<...[] | null>(null)` where null = not loaded yet.
+
+Now also the user says "I'd love to take a recipe properly round the cycle." Maybe the "Move along" button should be more prominent and the stage buttons... it's fine.
+
+Now, one more consideration for the ring on the card: the card currently has `justify-between` with stage label left and ring right. With a bigger ring (size-9), fine.
+
+Let me now write the files.
+
+CycleMark.vue rewrite:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, type Stage } from '../almanac';
+
+const props = defineProps<{ stage: Stage; big?: boolean }>();
+
+const C = 16;
+const R = 12;
+const DOTS = STAGES.map((s, i) => {
+  const angle = ((-90 + i * 72) * Math.PI) / 180;
+  return { key: s.key, x: C + R * Math.cos(angle), y: C + R * Math.sin(angle) };
+});
+
+const here = computed(() => props.stage);
+</script>
+
+<template>
+  <svg viewBox="0 0 32 32" class="shrink-0" :class="big ? 'size-14' : 'size-9'" aria-hidden="true">
+    <circle :cx="C" :cy="C" :r="R" class="fill-none stroke-current stroke-[1.5] text-base-300" />
+    <template v-for="d in DOTS" :key="d.key">
+      <template v-if="d.key === here">
+        <circle :cx="d.x" :cy="d.y" r="6" class="fill-base-100" />
+        <circle :cx="d.x" :cy="d.y" r="4" class="fill-primary" />
+      </template>
+      <circle v-else :cx="d.x" :cy="d.y" r="2.4" class="fill-base-content/25" />
+    </template>
+  </svg>
+</template>
+```
+
+Wait: `fill-base-content/25` — Tailwind fill utilities with opacity: `fill-base-content/25` should work in Tailwind v4 (fill-* with color and opacity modifier). Hmm, is `fill-base-content` available? Tailwind v4 generates `fill-<color>` for theme colors, yes. Opacity modifier works. Alternatively use `class="fill-current text-base-content/30"` — safer. Let's use `fill-current text-base-content/30` for the inactive dots and `fill-current text-primary` for the active. And the halo circle: `fill-base-100` → use `class="fill-current text-base-100"`. That's safest.
+
+Note: `text-base-100` as a class on a circle sets color; fill-current uses it. Good.
+
+Also the `big` size: size-14 (56px) for the detail page.
+
+Note the halo circle r=6 with dots at radius 12 from center 16: the dot at top is at (16,4); halo r=6 extends to y=-2, outside viewBox → clipped. Hmm. Let's reduce: R=11, center 16, halo r=5 → top dot at (16,5), halo reaches y=0. OK. Ring radius 11, stroke 1.5 → outer 11.75 < 16. Good. Dots r=3.6 active, 2.2 inactive. Halo r=5.
+
+Actually with viewBox 32 and R=11, there's margin. Fine.
+
+Let me compute positions: angle -90: (16, 5). -18: cos(-18°)=0.951, sin=-0.309 → (26.46, 12.6). 54: cos=0.588, sin=0.809 → (22.47, 24.9). 126: (-0.588, 0.809) → (9.53, 24.9). 198: (-0.951, -0.309) → (5.54, 12.6). Good, all within.
+
+Halo r=5 at (26.46,12.6) → x up to 31.46 < 32. OK.
+
+Now App.vue changes: the nav section.
+
+Current:
+```html
+<nav v-if="openable.length > 1 || (isWorkspaceAdmin && !myAlmanacId)" class="flex flex-wrap gap-2 mb-6" aria-label="Almanacs">
+  <button v-for="a in openable" ...>{{ a.label }}</button>
+  <button v-if="isWorkspaceAdmin && !myAlmanacId" ...>Make my own almanac</button>
+</nav>
+```
+
+New:
+```html
+<div v-if="openable.length > 1 || (isWorkspaceAdmin && !myAlmanacId)" class="mb-6">
+  <nav v-if="openable.length > 1" class="flex flex-wrap items-center gap-2" aria-label="Almanacs">
+    <span class="text-xs uppercase tracking-wide text-base-content/40 mr-1">Almanacs</span>
+    <button v-for="a in openable" ...>{{ a.label }}</button>
+  </nav>
+  <p v-if="isWorkspaceAdmin && !myAlmanacId" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-base-content/50">
+    <span>You haven't got an almanac of your own yet.</span>
+    <button type="button" class="btn btn-sm btn-ghost border border-dashed border-base-300" :disabled="making" @click="makeMyAlmanac">
+      {{ making ? 'Making it…' : 'Make my own almanac' }}
+    </button>
+  </p>
+</div>
+```
+
+Hmm, `<p>` containing a button is valid HTML (button is phrasing content). Fine.
+
+Wait, but there's still a subtle confusion: the user (owner) sees "Abby's almanac" selected and "You haven't got an almanac of your own yet." That's clear now: the offer is theirs, not Abby's.
+
+Hmm — but should the owner's default view be Abby's almanac? It's the first alphabetically. Fine.
+
+Also maybe worth noting: the user might actually be confused because they think they ARE Abby. Whatever; the new wording names the viewer.
+
+Now let me also double check `myAlmanacId` detection: it uses grants[me] === 'admin'. For a workspace admin who made their own almanac, the grant is there (created via ensureNode with grants). Good. But what if an admin's own almanac node exists without a grant (e.g. created by hook)? Not our case.
+
+Hmm, one more: what if the viewer is a non-admin keeper whose almanac they hold admin on — fine.
+
+Now, EntryDetail changes. Let me write the script additions and template.
+
+Also need `onMounted`, `watch` imports.
+
+Let me write the edits.
+
+Also update AGENTS.md convention line and docs/personas.md wording.
+
+Let's write files now.
+
+— — —
+
+Now the history on the entry page. Read from `client.resources.querySnapshots({ resourceId })`. That returns every snapshot with value + meta.validFrom. We can derive stage moves: walk snapshots in order, whenever `value.stage` changes, record the new stage and validFrom.
+
+Note: snapshots include tombstones. Also the entry may be copied — the copy gets a new id, so its history starts at creation. Fine.
+
+Also I should show the history only for a stage change; and the first snapshot is when it was written down.
+
+Let me add to EntryDetail.vue: a `history` ref loaded on mount/watch of props.id, with a `stages` list. Careful: querySnapshots needs read at the node — the entry's node. It's a read once; a person who can read the entry can read its history.
+
+Also note the write debounce: moving along is a store write, debounced ~1000ms, so history updates after the write commits. I'll reload history when the entry's meta.validFrom changes (watch on snap.value?.meta?.validFrom).
+
+Let me write it.
+
+— — —
+
+Now add the history logic. Read the entry's snapshot history via client.resources.querySnapshots({ typeName: 'Entry', nodeId: entryNodeId, filter: { resourceId: id } }) — filter names resourceId so no allowScan needed. Then derive the moments the stage changed: walk snapshots in validFrom order, record when value.stage differs from previous.
+
+Also need to handle: the history is read once when the modal opens; after a move-along we should re-read (or just append optimistically). Simpler: watch value.stage and re-read history. Let's implement:
+
+```ts
+type Move = { stage: Stage; at: string };
+const history = ref<Move[] | undefined>();
+const historyError = ref<string>();
+
+async function loadHistory() {
+  const nodeId = entryNodeId.value;
+  if (!nodeId) return;
+  try {
+    const { snapshots } = await client.resources.querySnapshots({
+      typeName: 'Entry', nodeId, filter: { resourceId: props.id },
+    });
+    const sorted = [...snapshots].sort((a,b) => a.meta.validFrom.localeCompare(b.meta.validFrom));
+    const moves: Move[] = [];
+    let prev: Stage | undefined;
+    for (const s of sorted) {
+      if (s.meta.deleted) continue;
+      const st = s.value?.stage as Stage | undefined;
+      if (!st || st === prev) continue;
+      moves.push({ stage: st, at: s.meta.validFrom });
+      prev = st;
+    }
+    history.value = moves;
+  } catch { historyError.value = '...' }
+}
+```
+
+Wait: filter on resourceId — snapshots include tombstones. Fine.
+
+Careful: the first snapshot is the creation, which records the stage it started at — that's "written down at". Then each change. Display: newest first, "Preparing — 21 December 2026". And the first one labelled "Written down in Imagining".
+
+Watch value.stage so the list refreshes after a move. Also watch props.id.
+
+Date formatting: use Intl.DateTimeFormat with day/month/year.
+
+Let me write the additions.
+
+— — —
+
+Now add the history block to the template, after the "Where it stands" box. Also the CycleMark big could be used in the detail page. Let's add a history section.
+
+— — —
+
+Also the "Where it stands" panel could show the big ring. Let's add a CycleMark big in the where-it-stands panel? Good idea — the user wanted the ring bigger. Cards now size-9. Let's also add a big ring in the detail's "Where it stands" box. Need to import CycleMark.
+
+Also EntryCard: the ring is now size-9 default, fine.
+
+Let's add CycleMark big in the detail.
+
+— — —
+
+Now add the big ring in the "Where it stands" panel, beside the stage buttons. Let me look at that block again and place the CycleMark.
+
+— — —
+
+Also the card ring is now size-9 (36px). Good.
+
+Now build.
+
+Also note: querySnapshots with filter {resourceId} — needs nodeId too? QueryDescriptor requires nodeId. Yes I passed nodeId. Good.
+
+Also the history: the initial create snapshot has stage 'imagining' and validFrom. Good.
+
+Build.
+
+— — —
+
+Now check in tabs. Reload abby and gigi, then read text. Also test moving a recipe along and see history.
+
+Also, the "Make my own almanac" is now only shown when isWorkspaceAdmin && !myAlmanacId. Abby has one, so it won't show. Good — the muddle was that Abby's almanac exists but... wait, in the earlier run Abby's tab showed both "Abby's almanac" and "Make my own almanac". Why? Because `myAlmanacId` reads grants on the node — Abby is scopeAdmin and holds a grant? Actually her node has her sub as admin grant. Hmm, in the run from `me` (which is the workspace owner, different sub) the node grants show 6b366... = Abby's sub. So for Abby, myAlmanacId should find it. But the page showed "Make my own almanac" in Abby's tab... Let me check: the text I read was from tab "me", not abby! The `me` tab text showed "Abby's almanac / Gigi's almanac / Make my own almanac" — that's the workspace owner (me), who has no almanac. The user saw it in the preview too — the user is `me`, the owner. So the confusion: the owner sees "Abby's almanac" button and "Make my own almanac" — but the owner is not Abby! The user thinks Abby's almanac is theirs.
+
+Hmm. Actually the user is the app owner (scopeAdmin), not Abby. So the row lists Abby's and Gigi's almanacs, and offers the owner to make their own. The user read "Abby's almanac" as theirs. The fix: make it clear whose almanac is on screen and that the offer is for the viewer. My change adds "You haven't got an almanac of your own yet." — that resolves the muddle. Good. But maybe also the owner's name? The owner's profile name — myName. Let's check what profile name `me` has.
+
+Also I should verify the view: the owner's page opens Gigi's almanac by default (first openable sorted: Abby's then Gigi's — sorted alphabetically, Abby's first). Earlier text from `me` showed 5 things kept — that's Gigi's? It showed "Bread with a long rise" etc. Hmm, sorted: "Abby's almanac" < "Gigi's almanac", so openable[0] = Abby's. But Abby's has 1 entry (soup). The text showed 5 things kept with Bread... so viewId was Gigi's? Wait, the URL may have ?almanac=<gigi>. Yes, the URL persists from earlier turns. Fine.
+
+Let me reload tabs and read text.
+
+— — —
+
+Now check Abby's page: she has her own almanac so the "Make my own" should be gone. And check Gigi's entry detail history. Let me read pages.
+
+— — —
+
+Abby's page: no "Make my own almanac" now — good (she has her own). The "Almanacs" label sits before the buttons. Good.
+
+Now check the history in EntryDetail. Let's open an entry in Gigi's tab and read the text. Also test moving one along and see history update.
+
+Note the preview reports zero-width viewport (rect 0) — known limitation.
+
+Let's open an entry via URL.
+
+— — —
+
+The modal text isn't in innerText? It shows "✕" at the end. Perhaps the modal content is in a portal not yet rendered, or innerText truncated at 1200. Let me get the full text length and the modal-box text.
+
+— — —
+
+History works. Now let's test moving along and see the history update. Click "Move along to Learning →".
+
+— — —
+
+Hmm. After moving along, the "Where it has been" list still shows only Imagining as "where it stands now" — the history didn't refresh. The watch on `value.value?.stage` should have fired. Maybe the store write hasn't committed yet (debounced), and `moves` reload happened before the snapshot landed... Actually the store write is optimistic so `value.stage` changes immediately, and the watch fires immediately, querying snapshots before the commit landed. Then no further reload.
+
+Better: reload after the write settles. The store write has no promise. Options: use `snap.value?.meta?.validFrom` as watch source too — that changes when the commit lands. Let's watch both stage and validFrom, and debounce slightly. Watching validFrom will fire after the commit, giving a fresh history read.
+
+Also note the stage label in "Where it stands" showed "Learning" correctly. Good.
+
+Let me change the watch to watch `[stage, validFrom]`.
+
+— — —
+
+Wait — the watch on stage fires immediately when the optimistic write happens, and loadMoves may run before the snapshot exists. Then when the snapshot lands, validFrom changes and it reloads. Good.
+
+But there's a subtlety: `loadMoves` is async and could race; last-write-wins is fine mostly. Also after the move the list should show Learning at top. Let's build and test.
+
+Also — the "where it stands now" label: when the newest entry is the current stage. Fine.
+
+Let me also consider: the move happened (Bread now Learning). That's fine — the user wanted to take a recipe round the cycle. Actually let me leave the data as is; it demonstrates history. But maybe better to restore? The user said "I'd love to take a recipe properly round the cycle" — leaving Bread moved to Learning is fine and shows two entries in the history.
+
+Build.
+
+— — —
+
+Now check the entry — it was moved to learning. Let's open it and check history shows both stages. Also check the ring size on the card, and that the URL param is there.
+
+— — —
+
+The history now shows both. Note the "where it stands now" marker sits on the newest — good.
+
+Now let's move it again to confirm it updates live without closing.
+
+— — —
+
+Works. Now check the switcher row on abby's tab (she has her own almanac so no offer). And check "me" tab which is the workspace owner without an almanac — should show the offer line. Let me reload me and abby.
+
+— — —
+
+The `me` tab (the workspace owner, who has no almanac of their own) shows the offer clearly separated: "You haven't got an almanac of your own yet." — no longer reading as a contradiction beside Abby's almanac button. Abby's tab shows no offer at all since she has one.
+
+Now let me update AGENTS.md and docs. Also the history entry: the "Where it has been" list is good.
+
+One thing: I should note in AGENTS.md the lesson about stage history coming from querySnapshots, and the convention that the "make your own" offer is separate from the almanac list.
+
+Also docs/personas.md sample data — the bread moved twice now. That's fine.
+
+Let me add AGENTS.md lines.
+
+— — —
+
+Also the ring is now size-9 on cards (was size-5). Let me verify the card ring renders at size-9 — earlier returned "shrink-0 size-9". Good.
+
+Done. Mark complete.
+
+Note: I moved Gigi's "Bread with a long rise" from Imagining to Preparing during testing. Should I put it back? It's sample data; I changed it. Better to restore it to Imagining so the sample data still has one at each stage. Let me set it back.
+
+Actually the history would then show Imagining → Learning → Preparing → Imagining, which is a nice demonstration of the cycle closing. But sample data docs say one at each stage. Let me restore it to Imagining so each stage has one.
+
+Hmm, but the history would then show it went round. That's fine and truthful. Actually let's restore so the five stages each have one card.
+
+— — —
+
+I reset the bread back to imagining so the sample data is one-per-stage again. Good. Now build once more? The AGENTS.md edit doesn't need a build. The last build is already landed and clean. Let me verify the ring renders visibly — the tab reports zero-width viewport, so rect is 0. Fine, I noted that.
+
+Let me check the final state of the card ring in gigi's tab and confirm no page errors.
+
+— — —
+
+The history survives a reload and shows all moves, newest first. Now I moved Bread back to imagining (it was imagining originally, good — back to its original stage). But the history now has extra moves recorded; that's fine and honest.
+
+Wait — the newest entry says "Imagining December 21, 2026 where it stands now" and then Preparing, Learning, Imagining. All the same date since it's all today. Fine.
+
+Let me verify the ring renders on the card visually — the svg rect was 0 width because the preview reports zero-width viewport. Let me check computed size via getBoundingClientRect on a card... it returned 0 earlier. That's the known viewport issue.
+
+Let me close the modal and check the card ring classes are size-9.
+
+Also check that the ring's "here" dot is visible. Fine.
+
+One more: does the EntryDetail modal history show for a read-only visitor? Yes, no canWrite guard — fine.
+
+Let me close the modal in gigi tab and confirm the page state is clean.
+
+— — —
+
+Everything works: the ring on the cards is now size-9 (36px) with a bigger brown dot and halo, and the detail page shows a size-14 ring. The switcher row is separated. History works and survives reload.
+
+One thing: the bread entry is back at imagining — that's fine, it's the cycle.
+
+Let me update docs/vision.md? Not needed. Maybe add a line about history to vision? Not necessary.
+
+Also check that the "Where it has been" list is shown to a read-only visitor too — yes, it's outside canWrite.
+
+Done. Mark complete.
+
+— — —
+
+📄 **The row no longer contradicts itself, the ring is bigger, and a recipe now remembers where it has been.**
+
+**The almanac row.** You were right — a button labelled "Abby's almanac" next to "Make my own almanac" reads as a disagreement, because it was two different questions in one row. The row is now just the almanacs, under a small "Almanacs" heading. The offer to start one of your own sits on its own line below, worded as a fact about *you*: "You haven't got an almanac of your own yet. **Make my own almanac**". So there's nothing left to misread: Abby's almanac exists and is listed; the offer only appears for someone who genuinely has none of their own.
+
+**The ring.** It's nearly twice the size on the cards (36px instead of 20px), and the place a recipe stands is now a solid brown dot on a small paper-coloured halo, so it stands out from the four quiet marks. On the recipe's own page the ring is larger still, beside the words "Where it stands".
+
+**Where it has been.** Open any recipe and there's a new panel under "Where it stands" called **Where it has been** — a short list, newest first, of each stage it has passed through and the day it moved there, with the top line marked "where it stands now". Nothing is stored on the recipe to make this work: the workspace already keeps every version of every entry, so the history is read back from that. It updates the moment you press **Move along**, and survives a reload.
+
+**The cast** (`docs/personas.md`, `docs/permissions.md`): `gigi` — Gigi Keeper, her own almanac with five recipes round the cycle; `abby` — Abby Admin, who administers the workspace, sees every almanac, and has one of her own with the soup she copied across.
+
+**What I checked:** read all three tabs after the change. Abby's page lists the two almanacs with no "make your own" offer beside them; the owner's page (`me`) shows the two almanacs plus the separate "You haven't got an almanac of your own yet" line. On Gigi's tab I opened "Bread with a long rise" and moved it along twice — the history grew to three lines in the right order each time, and after a reload it still showed all of them, newest first. The build is clean: no type findings, no refusals.
+
+**What I didn't check:** the preview tabs still report a zero-width viewport, so I couldn't measure the new switcher block or the history list at phone width — both wrap, but please switch the preview to phone size and tell me if anything feels cramped.
+
+**One note:** to test the history I moved "Bread with a long rise" round a couple of stages and set it back to Imagining, so it's where it was — but its history now shows those moves. If you'd rather it start clean, say the word and I'll put it back to a single line.
+
+— — —
+
+📝 src/components/CycleMark.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, type Stage } from '../almanac';
+
+const props = defineProps<{ stage: Stage; big?: boolean }>();
+
+/* The five places round the ring, in the cycle's own order, starting at the top and
+   going clockwise. It closes, so there is no first and no last — only where it is now.
+   The mark is drawn large enough to read at a glance: the place it stands is a solid
+   brown dot on a paper halo, the other four are quiet. */
+const C = 16;
+const R = 11;
+const DOTS = STAGES.map((s, i) => {
+  const angle = ((-90 + i * 72) * Math.PI) / 180;
+  return { key: s.key, x: C + R * Math.cos(angle), y: C + R * Math.sin(angle) };
+});
+
+const here = computed(() => props.stage);
+</script>
+
+<template>
+  <svg viewBox="0 0 32 32" class="shrink-0" :class="big ? 'size-14' : 'size-9'" aria-hidden="true">
+    <circle :cx="C" :cy="C" :r="R" class="fill-none stroke-current stroke-[1.5] text-base-300" />
+    <template v-for="d in DOTS" :key="d.key">
+      <template v-if="d.key === here">
+        <circle :cx="d.x" :cy="d.y" r="5" class="fill-current text-base-100" />
+        <circle :cx="d.x" :cy="d.y" r="3.6" class="fill-current text-primary" />
+      </template>
+      <circle v-else :cx="d.x" :cy="d.y" r="2.2" class="fill-current text-base-content/30" />
+    </template>
+  </svg>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+      <!-- Whose almanac is on screen. The row lists almanacs only; an offer to start one
+           of your own sits apart from it, so it can never read as a fact about someone
+           else's almanac. -->
+      <div v-if="openable.length > 1 || (isWorkspaceAdmin && !myAlmanacId)" class="mb-6">
+        <nav v-if="openable.length > 1" class="flex flex-wrap items-center gap-2" aria-label="Almanacs">
+          <span class="text-xs uppercase tracking-wide text-base-content/40 mr-1">Almanacs</span>
+          <button
+            v-for="a in openable"
+            :key="a.id"
+            type="button"
+            class="btn btn-sm"
+            :class="viewId === a.id ? 'btn-neutral' : 'btn-ghost border border-base-300'"
+            @click="go({ almanac: a.id, entry: null })"
+          >
+            {{ a.label }}
+          </button>
+        </nav>
+        <p
+          v-if="isWorkspaceAdmin && !myAlmanacId"
+          class="mt-3 flex flex-wrap items-center gap-2 text-sm text-base-content/50"
+        >
+          <span>You haven't got an almanac of your own yet.</span>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost border border-dashed border-base-300"
+            :disabled="making"
+            @click="makeMyAlmanac"
+          >
+            {{ making ? 'Making it…' : 'Make my own almanac' }}
+          </button>
+        </p>
+      </div>
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+watch(() => [props.id, entryNodeId.value], loadMoves, { immediate: true });
+/* A move is a store write: the stage changes at once and the snapshot lands a moment
+   later. Watching the entry's own version as well as its stage means the history is read
+   again once the move has actually been written, so the new stage is in the list. */
+watch(() => [value.value?.stage, snap.value?.meta?.validFrom], loadMoves);
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- The row of almanac buttons lists almanacs and nothing else. An offer to start one of your own is a separate line below it, worded as a fact about *you* ("You haven't got an almanac of your own yet."), never a button beside someone else's almanac — the two read as a contradiction otherwise.
+- A thing's history is read from the platform's own snapshot history (`client.resources.querySnapshots` filtered by `resourceId`), never kept as a list on the entry. Every stage change is a snapshot, so the moments it moved are already there.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/CycleMark.vue, src/App.vue, src/components/EntryDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/CycleMark.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/ontology/index.ts)
