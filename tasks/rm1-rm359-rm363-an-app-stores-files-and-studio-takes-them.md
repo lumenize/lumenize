@@ -7,7 +7,7 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 # An app stores files, and Studio's chat takes them
 
-**Status:** Pass 1, design intent only. Larry read it on 2026-12-20 and 2026-12-21, and Stage 1's review is being applied before the phases are written. It builds rows RM1, RM359 and RM363 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. One part of RM363 is not built: a picture inside a document, which D3 covers. Larry joined the three on 2026-12-19: a file given to Studio's chat is an attachment on its post, stored the way an app's own files are. § *Relationships* says what it follows and what waits for it.
+**Status:** Pass 2 written, waiting for the Stage 2 review. Larry read Pass 1 on 2026-12-20 and 2026-12-21, and Stage 1's review is applied. It builds rows RM1, RM359 and RM363 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. One part of RM363 is not built: a picture inside a document, which D3 covers. Larry joined the three on 2026-12-19: a file given to Studio's chat is an attachment on its post, stored the way an app's own files are. § *Relationships* says what it follows and what waits for it.
 
 ## Conventions
 
@@ -213,6 +213,93 @@ Missing: what § *Objective* describes, and the blockers § *Context* names stan
 | D5 | The type's name is `_File` (was Q3; Larry, 2026-12-20). The browser's own `File` has the same `name`, `type` and `size`, and a user-developer says "file". | **`_Blob`** names how the bytes are stored, and a browser `Blob` has no `name`. **`_Media`** leaves out a document. **`_Attachment`** fits a chat post and not a profile photo. |
 | D7 | Bytes that no resource holds are left where they are, and a key keeps its scope first (Larry, 2026-12-20). R2 charges about $0.015 for a GB each month, so a thousand abandoned 5 MB photos cost about 8 cents a month. The scope in the key lets one mesh node sweep its own files later, with no call to any other. | **A sweep now:** the mesh node would keep a table of the file ids it holds, written in every transaction, for a cost of cents. **A count of references in R2's metadata:** R2 changes an object's metadata only by writing the object again. **A key with no scope,** so that scopes share one file: a sweep would then ask every node, and a scope's teardown could not tell which keys are its own. |
 | D8 | A spec has two homes, and each belongs to one side (Larry, 2026-12-21). A document kept under `docs/spec/` is the workspace's, and the model edits it. RM376's repo folder is the user-developer's, and the model never writes it. The repo folder wins where they disagree. | **No document is copied into the workspace,** and the model reopens it from its post: one home, but the model could not edit an attached spec, and most first users have no repo. **Leaving it to RM376's task file:** this file's document half would be reviewed with no stated user. |
+
+## Phases
+
+Each phase ends with its own tests green and a commit. A `/live` scenario is the default tier (`live.md`), and a test in a lane says why it needed no running system.
+
+1. **The claims nobody has run are run, before anything is built on them.** C6 is proved where `_File` lands: the platform declares `_File` as a `type` alias, and a test app's type holds `photos: _File[]`. C5 and C10 are proved in a throwaway Worker, `experiments/experiment-file-claims`, deployed and then deleted from the dashboard. It sends the default model a picture through the transport in `apps/nebula/src/model-stream.ts`, and calls `env.AI.toMarkdown` on a `.docx`. Each result is written beside its claim in this file.
+   - **Success criteria (capable of failing):**
+     - A transaction that creates the test type with two files commits, and a read answers both `_File` values whole, `display` included.
+     - A transaction whose `photos` holds a file with no `id` is refused by the validator.
+     - The default model's answer names the word drawn in the picture it was sent.
+     - `toMarkdown` through the binding returns a unique word the `.docx` holds.
+   - **Mutation note:** declaring `_File` as an `interface` turns the field into a reference, and the first criterion goes red. A blank picture reds the third, and an empty `.docx` the fourth.
+   - **A false claim stops the build.** C6 false takes the general fix C6 names. C5 or C10 false goes back to Larry before any later phase, since DI15 rests on both.
+
+2. **A mesh node signs file tickets, and nothing else accepts one.** `Resources.requests` gains `files`, so a page calls `ctn<Star>().resources.files.tickets(...)` through the one gate each host already has (`mesh.md` § *Object-capability access: gate once, then chain*). It takes a list of reads and a list of stores. A read names a resource id and a file id. A store names an orgTree node, a new id and a size. Signing and checking a ticket are two pure functions in `packages/resources`, built on the functions `mintAccessToken` signs with. A ticket's claims are `{ typ: 'file-ticket', scope, id, op, size?, exp }`.
+   - **Success criteria (capable of failing):** these are a refusal table over a pure pair of functions and one request, so they run in the `apps/nebula` test-app lane. Phase 4's scenario covers the same path with real logins.
+     - A member with `read` at the resource's orgTree node gets a read ticket, and a member without it gets a typed Error and no ticket.
+     - A read for a file id that the resource's latest version does not hold gets no ticket.
+     - A store at an orgTree node the caller may not `write` at gets no ticket, and neither does a size over the 25 MiB constant.
+     - `verifyAccessToken` answers `null` for a ticket, and the ticket check refuses an access token.
+     - A ticket past its `exp` is refused. The test moves the clock with `vi.setSystemTime`.
+   - **Mutation note:** dropping the latest-version lookup greens the second criterion's request. Dropping `typ` from the check lets an access token through. Each other criterion names its own check.
+
+3. **The Worker stores and serves a file's bytes for a ticket.** `apps/nebula/src/files.ts` holds the two handlers, and `entrypoint.ts`'s route table gains `PUT` and `GET` rows for `/files/:id`. Each handler takes the ticket from `Authorization`, and requires its `scope` to be the scope the host spells, its `id` to be the path's and its `op` to match the method. The `PUT` requires `Content-Length` to equal the ticket's `size`, streams the body to `files/{scope}/{id}`, and refuses an id that already holds bytes with R2's conditional put. The `GET` streams the object with DI8's headers. No log line carries the header or the request's URL.
+   - **Success criteria (capable of failing):** a refusal table again, in the same lane, with tickets a real node signed.
+     - A `PUT` then a `GET` answer the same bytes, and the `GET` carries `nosniff`, `Content-Security-Policy: sandbox` and `Cache-Control: private, max-age=31536000, immutable`.
+     - A second `PUT` to the same id is refused, and the first bytes are still served.
+     - A ticket for another scope, another id or the other op is refused, and so is a request with no ticket.
+     - A body shorter or longer than the ticket's `size` is refused, and nothing is stored.
+     - `npm run audit:do-http` passes. Run on 2026-12-21 before this phase, it passed.
+   - **Mutation note:** removing the scope comparison lets a ticket from one Star read another's key. Removing the conditional lets the second `PUT` overwrite. Each header is asserted by name.
+   - **Standing guidance, changed here because no later phase adds a route:** `docs/vision/auth.md` § *Routes outside both sequences* gains `/files/{id}`, the header comment of `entrypoint.ts` lists it, and `tasks/roadmap-backlog.md` row RM209 loses "the last authenticated route".
+
+4. **A page stores a file and gets it back, and a scope's files go with the scope.** The client gains `resources.files.upload` and `resources.files.url` as DI11 and DI24 describe them. The code that draws a smaller picture moves out of `App.vue` into the client, and Studio's profile picture calls it there. `Star` and `Galaxy` remove everything under `files/{scope}/` in `beforeScopeTeardown`. The Galaxy has that hook today, and the Star gains it.
+   - **Success criteria (capable of failing):** a `/live` scenario, `file-roundtrip`, with two real logins in one Star and a real JPEG wider than 1600 pixels.
+     - Member A uploads it and pushes the value into an entry through the store. A second page of A's reads the entry, and `url` for the original answers bytes whose hash is the file's.
+     - The value's `display` names a second id whose bytes are a smaller picture.
+     - Member B, who holds no `read` at the entry's orgTree node, is rejected by `url` with a typed Error. B's plain `fetch` of `/files/{id}` is refused.
+     - A grants B `read`, and B's `url` then answers the bytes.
+     - Forty `url` calls in one tick reach the mesh node as one `tickets` call, read from the Worker's logs.
+     - In the test-app lane, a scope's teardown leaves no key under its prefix and leaves another scope's keys alone. The harness cannot list the bucket, which is why this one is in a lane.
+   - **Mutation note:** writing the entry before the `PUT` is not caught here, and Phase 6's refused upload catches it. Skipping the display copy reds the second criterion. Removing the same-tick batch makes forty calls. A teardown that deletes `files/` whole reds the other scope's keys.
+
+5. **An app shows a picture with one component, and the model is taught the whole path.** `@lumenize/ui` gains `FileImage` (DI21). A page under `website/docs/nebula` teaches DI12's path, and its example is checked by `@check-example`. The guidance tree is generated from that folder, so the model reads the page on its next turn.
+   - **Success criteria (capable of failing):**
+     - A `/live` UI scenario, `file-image-shows`: a page with forty `FileImage`s shows a picture with a natural width above zero for a reader, and an empty frame for a person without `read`. The mesh node logs one `tickets` call at mount.
+     - An image far below the viewport has fetched no bytes until it is scrolled to, read from the page's network record.
+     - `npm run test:doc` passes with the new page's example.
+     - A `/live` scenario with the real model: asked for a journal whose entries take photos, the built app's source holds a `_File[]` field and a `FileImage`. This gates on a request that names the feature, so the model's freedom does not decide it.
+   - **Mutation note:** fetching at mount reds the second criterion. Removing the page from `website/docs/nebula` reds the fourth. A `FileImage` that binds the `/files/{id}` address itself shows nothing, since an `<img>` sends no ticket.
+
+6. **Studio's chat takes files.** `Message` gains `attachments?: _File[]`. `@lumenize/ui` gains `MessageInput` (DI14, DI22), and Studio's chat uses it in place of the `<textarea>`. A post shows its attachments: a picture through `FileImage`, and any other file as its name, which downloads it.
+   - **Success criteria (capable of failing):** a `/live` UI scenario, `chat-takes-files`, with the owner and a collaborator.
+     - The owner picks a PNG with `+`, drops a `.docx` on the text box and pastes a second PNG. Each shows as a chip, and the post that follows holds all of them.
+     - After a reload the post shows both pictures and the document's name. The collaborator's page shows the same.
+     - A file over 25 MiB shows an error on its chip, and no post is written while it is there.
+     - Typed text with no file still posts, and the turn starts as it does today.
+   - **Mutation note:** emitting `send` before the uploads settle writes a post whose file has no bytes, and the reload shows a broken picture. Dropping the paste handler reds the first criterion's third file.
+
+7. **The model reads what the chat was given.** `ChatMessage.content` carries text and image parts, and `messages-api.ts` maps them for the alternate lane (DI20). The turn that takes up a post gets its attachments as DI15 says. History carries one line for each (DI16). The loop gains `read_attachment` and `keep_attachment`, each a thin wrapper over a method (DI17, DI18). The guidance gains DI19's rules and D3's: name a picture a `.docx` held, and ask for it.
+   - **Success criteria (capable of failing):**
+     - A `/live` scenario, `model-sees-a-file`, with the real model: a post holds a picture of a drawn word and asks for the word, and the reply holds it. A second post holds a `.docx` with a unique word and asks for it, and the reply holds it.
+     - In the same scenario, a post asks the model to keep that document as the app's spec. A file under `docs/spec/` in the workspace then holds the unique word.
+     - Which tool the model picks on a later turn cannot be asked of the real model, so these run in the lane that scripts the model's output behind the real commit path. `read_attachment` answers the document's Markdown. `keep_attachment` writes Markdown equal to what `toMarkdown` returned, refuses a picture, and refuses a path `assertModelPath` refuses.
+     - A pure test of `renderHistoryBundle`: a post with two attachments adds two lines holding each name, type and id, and no line holds file content.
+     - A pure test of `messages-api.ts`: an image part maps to the alternate lane's image block.
+   - **Mutation note:** sending the picture's name without its bytes reds the first criterion. A `keep_attachment` that returns the Markdown for the model to write reds the equality check only when the model changes a word, so the lane test compares bytes. Putting a document's Markdown into the history line reds the pure test.
+
+8. **Close-out.** The registry is swept, the deployed-only paths are run, and the hand check is done.
+   - **Success criteria (capable of failing):**
+     - `drive.ts all` passes locally on the final tree.
+     - `deploy-test.sh` prints that the test Worker matches `HEAD`, and this task's scenarios pass against it. The deployed pass is owed because this task adds a route, response headers and writes to R2 (`live.md`).
+     - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue.
+     - C9, by hand on a real iPhone: a photo taken in the app's page uploads and shows, in Safari and in the page opened on a desktop Chrome. Larry or Jennifer does this, and the result is written beside C9.
+     - No task handle is left in source: `grep -nE '\b(DI|[SDQCB])([1-9][0-9]*)\b|\bPhase[ -][0-9]+\b'` over the changed source files prints nothing that names this file's items.
+     - Rows RM1, RM359 and RM363 are marked shipped, and RM321's row says it starts from a stored attachment.
+   - **Mutation note:** a deployed pass run before the self-check matches `HEAD` passes against the old deploy, which is why the first line of that criterion is the match.
+
+## Non-goals
+
+- **Video.** § *Beyond this task* says why it is not a larger `_File`.
+- **A sweep of bytes no resource holds,** and any count of references (D7).
+- **Reading a cached file with no ticket.** § *Beyond this task* names what would call for it.
+- **Pulling a picture out of a `.docx`** (D3).
+- **A picture copied into an app's source.** RM321 builds it on `keep_attachment`.
+- **A ticket for a visitor who logged in nowhere.** RM24, in `tasks/roadmap-pre-alpha-fast-follow.md`.
+- **Metering or a ceiling on a scope's storage,** erasing a file for good, a file shared between scopes, and converting a phone's photo format. Each is a design consideration above.
 
 ## Open questions
 
