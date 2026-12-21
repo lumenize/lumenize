@@ -28,7 +28,7 @@ import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
-import { FileImage, MessageInput, Modal } from "@lumenize/ui";
+import { FileImage, FileLink, MessageInput, Modal } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
@@ -161,6 +161,8 @@ type ThreadMsg = {
   content: string; thought?: string;
   /** The files the post carries: a picture shows through `FileImage`, any other file as its name. */
   attachments: _File[];
+  /** The `meta.validFrom` of the version shown, which names it when a file's ticket is asked for. */
+  validFrom: string;
   /** One per tool call the agent made under a person's claims: which tool, and whose authority it
    *  used, read from the record the Galaxy wrote as the call ran, never from the reply's text. */
   marks: Array<{ index: string; name: string; message: string; sub: string; who: string }>;
@@ -214,6 +216,7 @@ const thread = computed<ThreadMsg[]>(() => {
       })),
       content: String(snap.value.content ?? ""),
       attachments: Array.isArray(snap.value.attachments) ? snap.value.attachments as _File[] : [],
+      validFrom: snap.meta.validFrom,
       thought: typeof snap.value.thought === "string" ? snap.value.thought : undefined,
       marks: (marksByMessage.get(id) ?? []).map((mark) => {
         const person = mark.parties[mark.parties.length - 1]!;
@@ -781,25 +784,6 @@ async function send({ text, attachments }: { text: string; attachments: _File[] 
   }
 }
 
-/**
- * Save a post's file that is no picture under its own name. `url` hands back its bytes as
- * `application/octet-stream`, and `download` saves them, so the file never opens as a page here.
- */
-async function download(resourceId: string, file: _File) {
-  const files = nebula.value?.client.resources.files;
-  if (!files) return;
-  try {
-    const href = await files.url(resourceId, file);
-    const link = document.createElement("a");
-    link.href = href;
-    link.download = file.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(href), 60_000);
-  } catch (e) {
-    log("error", `download failed: ${(e as Error).message}`);
-  }
-}
-
 // ── The Universe page (UniverseView) — create an app, or open an existing one ──────────────────
 const createError = ref<string | undefined>();
 
@@ -987,9 +971,10 @@ const confirmingAccount = ref(false);
               {{ m.content }}
               <div v-if="m.attachments.length" class="mt-2 flex flex-wrap gap-2" data-testid="post-attachments">
                 <template v-for="f in m.attachments" :key="f.id">
-                  <FileImage v-if="isPictureType(f.type)" :resource="m.id" :file="f" :alt="f.name"
+                  <FileImage v-if="isPictureType(f.type)" :resource="m.id" :valid-from="m.validFrom" :file="f" :alt="f.name"
                     class="h-32 max-w-48 rounded object-cover" data-testid="post-picture" :data-name="f.name" />
-                  <a v-else href="#" class="link" data-testid="post-file" :data-name="f.name" @click.prevent="download(m.id, f)">{{ f.name }}</a>
+                  <FileLink v-else :resource="m.id" :valid-from="m.validFrom" :file="f" class="link" data-testid="post-file" :data-name="f.name"
+                    @error="(e) => log('error', `download failed: ${e.message}`)" />
                 </template>
               </div>
             </div>

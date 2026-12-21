@@ -201,12 +201,22 @@ export async function run(stack: DevStack): Promise<void> {
     }, { entry, team }), 'A uploading the picture', 60_000);
     const { file, hash } = uploaded;
     console.log(`[file-roundtrip] uploaded ${file.size} bytes as ${file.id}, display ${JSON.stringify(file.display)}`);
+    // The store's push lands before its commit, so the version that holds the picture is read back.
+    const validFrom = await within(a1.evaluate(async ({ entry }) => {
+      for (let i = 0; i < 100; i++) {
+        const read = await window.__lmz!.client.resources.read('Entry', entry);
+        if (read?.value?.photos?.length) return read.meta.validFrom as string;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      throw new Error('the entry never held the picture');
+    }, { entry }), 'the version holding the picture');
+    const shownVersion = { id: entry, validFrom };
 
     /** The SHA-256 of what `url` answers for `f` on `page`, or the rejection it met. */
-    const urlOn = (page: Page, f: _File, original: boolean) => within(page.evaluate(async ({ entry, f, original }) => {
+    const urlOn = (page: Page, f: _File, original: boolean) => within(page.evaluate(async ({ shownVersion, f, original }) => {
       const { client } = window.__lmz!;
       try {
-        const address: string = await client.resources.files.url(entry, f, { original });
+        const address: string = await client.resources.files.url(shownVersion, f, { original });
         const blob = window.__blobs.get(address)!;
         URL.revokeObjectURL(address);
         const hash = await window.__sha256(blob);
@@ -217,7 +227,7 @@ export async function run(stack: DevStack): Promise<void> {
         const err = e as Error & { retryable?: unknown; status?: unknown };
         return { rejected: { name: err.name, message: err.message, hasRetryable: 'retryable' in err, retryable: err.retryable, status: err.status } };
       }
-    }, { entry, f, original }), `url on ${page.url()}`);
+    }, { shownVersion, f, original }), `url on ${page.url()}`);
 
     // Mutation: have `url` ask for `display.id` when `original` is set → the hash differs.
     await limb('a second page of A\'s reads the entry, and the original\'s bytes are the picture\'s', async () => {
@@ -291,11 +301,11 @@ export async function run(stack: DevStack): Promise<void> {
 
     // Mutation: send each `url`'s ticket request on its own → forty lines of one read each.
     await limb('forty url calls in one tick ask the Star for tickets once', async () => {
-      const done = await within(a1.evaluate(async ({ entry, file }) => {
-        const addresses: string[] = await Promise.all(Array.from({ length: 40 }, () => window.__lmz!.client.resources.files.url(entry, file)));
+      const done = await within(a1.evaluate(async ({ shownVersion, file }) => {
+        const addresses: string[] = await Promise.all(Array.from({ length: 40 }, () => window.__lmz!.client.resources.files.url(shownVersion, file)));
         addresses.forEach((a) => URL.revokeObjectURL(a));
         return addresses.length;
-      }, { entry, file }), 'forty url calls', 60_000);
+      }, { shownVersion, file }), 'forty url calls', 60_000);
       assert.equal(done, 40);
       await waitForDebugLines(stack, (all) => all.some((l) => l.namespace === 'nebula.Resources.files' && l.message === 'tickets'
         && l.data.instanceName === dev && l.data.reads === 40), `one tickets line naming forty reads at ${dev}`);
@@ -313,7 +323,7 @@ export async function run(stack: DevStack): Promise<void> {
       const keptBytes = new TextEncoder().encode('the second app keeps this');
       const keptStore = () => tickets(second, secondDev, undefined, { stores: [{ nodeId: ROOT_NODE_ID, fileId: kept, size: keptBytes.byteLength }] });
       assert.equal((await put(secondDev, kept, ticketIn((await keptStore()).stores[0]), keptBytes)).status, 201);
-      const held = ticketIn((await tickets(aDev, dev, version, { reads: [{ resourceId: entry, fileId: file.id }] })).reads[0]);
+      const held = ticketIn((await tickets(aDev, dev, version, { reads: [{ resourceId: entry, validFrom, fileId: file.id }] })).reads[0]);
       const before = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
       assert.equal(before.status, 200, 'the held ticket should read the picture before the deletion');
       await before.body?.cancel();

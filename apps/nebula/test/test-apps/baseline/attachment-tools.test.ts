@@ -15,6 +15,7 @@ import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, messa
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot, _File } from '@lumenize/resources';
 import { universeAdminClient, turnCallsOf } from '../../test-helpers';
+import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
@@ -110,9 +111,11 @@ describe('read_attachment and keep_attachment', () => {
     const spec = await upload(SPEC, 'spec.md', 'text/markdown');
     const dot = await upload(PNG, 'dot.png', 'image/png');
     const docx = await upload('PK\u0003\u0004 not a real document', 'notes.docx', DOCX_TYPE);
+    // A GIF one byte past the bound, which `upload` draws no display copy of.
+    const big = await upload(new Uint8Array(ATTACHMENT_PICTURE_LIMIT + 1), 'big.gif', 'image/gif');
     // The first post's turn ends at once, so the second post's turn runs the tools on its own.
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().seedChatScriptForTest([call('mark_complete', { message: 'Got them.' })]));
-    await client.postUserMessage('Here are my files.', [spec, dot, docx]);
+    await client.postUserMessage('Here are my files.', [spec, dot, docx, big]);
     await callsOf(client, scope, () => chat.resourceIds!, 'Got them.');
     // The other app's owner posts a file of their own, whose id this chat's tools must refuse.
     const otherScope = uniqueScope();
@@ -131,6 +134,7 @@ describe('read_attachment and keep_attachment', () => {
       call('keep_attachment', { id: spec.id, path: '.nebula/spec.md' }),
       call('read_attachment', { id: theirs.id }),
       call('keep_attachment', { id: theirs.id, path: 'docs/spec/theirs.md' }),
+      call('read_attachment', { id: big.id }),
       call('mark_complete', { message: 'Kept the spec.' }),
     ]));
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest());
@@ -147,6 +151,8 @@ describe('read_attachment and keep_attachment', () => {
     expect(calls[6]!.error, 'keeping at a refused path').toMatch(/\.nebula/);
     expect(calls[7]!.error, 'reading another app\'s file').toBe(`no post in this chat holds the file ${theirs.id}`);
     expect(calls[8]!.error, 'keeping another app\'s file').toBe(`no post in this chat holds the file ${theirs.id}`);
+    // Mutation: drop the size check in `openAttachment` → the GIF answers as a picture.
+    expect(calls[9]!.error, 'reading a picture past the bound').toBe(`big.gif (image/gif, id ${big.id}): this picture is too large to show you. Ask for a smaller copy, such as a JPEG under 3.75 MiB.`);
 
     // The model read the spec's text in the tool's result, and saw the picture in the message after it.
     const seen = await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Seen[];

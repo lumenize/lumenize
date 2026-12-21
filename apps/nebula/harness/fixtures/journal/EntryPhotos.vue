@@ -30,6 +30,7 @@ async function addPhotos(event: Event) {
       v-for="photo in entry().value.photos"
       :key="photo.id"
       :resource="entryId"
+      :valid-from="entry().meta.validFrom"
       :file="photo"
       :alt="photo.name"
       class="h-64 w-full object-cover"

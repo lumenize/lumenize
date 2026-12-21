@@ -9,6 +9,7 @@ import { LUMENIZE_STORE } from './store-key';
 
 export { default as Modal } from './Modal.vue';
 export { default as FileImage } from './FileImage.vue';
+export { default as FileLink } from './FileLink.vue';
 export { default as MessageInput } from './MessageInput.vue';
 export { LUMENIZE_STORE } from './store-key';
 
@@ -22,7 +23,7 @@ export interface LumenizeUiOptions {
 }
 
 /**
- * The Vue plugin a page installs. It provides `store` to every component, which `FileImage` reads.
+ * The Vue plugin a page installs. It provides `store` to every component, which `FileImage` and `FileLink` read.
  * It sets the app's `errorHandler`, which adds a toast that offers a reload and logs
  * `[lumenize] uncaught` with the Error, since Vue logs nothing itself once a handler is set. The
  * Error also joins the page's log, where a page keeps one. It mounts the toast list as an app of its

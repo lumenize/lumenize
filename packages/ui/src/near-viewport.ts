@@ -1,7 +1,7 @@
 /**
  * One `IntersectionObserver` for every `FileImage` on the page, at 200 pixels past the viewport.
- * The pictures that come near it together settle in one callback, so the tickets they ask again
- * share one request, as the first asks at mount did.
+ * The pictures that come near it together settle in one callback, so the tickets they ask for
+ * share one request.
  */
 const settle = new WeakMap<Element, () => void>();
 let observer: IntersectionObserver | undefined;

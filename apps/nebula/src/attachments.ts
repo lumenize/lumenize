@@ -22,6 +22,14 @@ const TEXT_EXTENSIONS = /\.(md|markdown|txt|svg|json|csv)$/i;
  */
 export const ATTACHMENT_TEXT_LIMIT = 64 * 1024;
 
+/**
+ * The most bytes of a picture the model is shown. 3.75 MiB is 5 MB once base64-encoded, the
+ * smallest per-image limit Claude's platforms document (Amazon Bedrock's), so a request carrying
+ * one is not refused for it. A picture with a display copy is shown that copy, which `upload` draws
+ * at most 1600 pixels on a side, so this bounds a GIF and a picture too small to get one.
+ */
+export const ATTACHMENT_PICTURE_LIMIT = 3.75 * 1024 * 1024;
+
 /** A file as the model's lines name it. */
 export type NamedFile = Pick<_File, 'id' | 'name' | 'type'>;
 
@@ -42,6 +50,11 @@ export function shownPicture(file: _File): StoredImagePart {
 /** `file` by name, type and id, as every line the model reads names it. The id is what the tools take. */
 export function attachmentLabel(file: NamedFile): string {
   return `${file.name} (${file.type || 'no type'}, id ${file.id})`;
+}
+
+/** What the model is told of a picture past {@link ATTACHMENT_PICTURE_LIMIT}, and what to ask for instead. */
+export function tooLargeToShow(file: NamedFile): string {
+  return `${attachmentLabel(file)}: this picture is too large to show you. Ask for a smaller copy, such as a JPEG under ${ATTACHMENT_PICTURE_LIMIT / (1024 * 1024)} MiB.`;
 }
 
 /** What the model is told of a file it cannot read, and what to ask for instead. */
@@ -67,17 +80,22 @@ export function picturePart(bytes: Uint8Array, mediaType: string): SentImagePart
 }
 
 /**
- * `file` as the model reads it: its text, the picture it is shown, or `unreadable` for a file it
- * cannot read. `read_attachment` and a turn's prompt both open a file here, so they cannot differ.
+ * `file` as the model reads it: its text, the picture it is shown, or `unreadable`, the line saying
+ * why it cannot read the file. `read_attachment` and a turn's prompt both open a file here, so they
+ * cannot differ.
  */
 export async function openAttachment(
   file: _File, read: (id: string) => Promise<Uint8Array>,
-): Promise<AttachmentRead | { file: NamedFile; unreadable: true }> {
+): Promise<AttachmentRead | { file: NamedFile; unreadable: string }> {
   const named: NamedFile = { id: file.id, name: file.name, type: file.type };
   const kind = attachmentKind(file);
-  if (kind === 'picture') return { file: named, picture: shownPicture(file) };
+  if (kind === 'picture') {
+    const shown = file.display ?? file;
+    if (shown.size > ATTACHMENT_PICTURE_LIMIT) return { file: named, unreadable: tooLargeToShow(named) };
+    return { file: named, picture: shownPicture(file) };
+  }
   if (kind === 'text') return { file: named, text: attachmentText(await read(file.id)) };
-  return { file: named, unreadable: true };
+  return { file: named, unreadable: cannotRead(named) };
 }
 
 /** `text` in a fence no line of it can close. */
@@ -99,14 +117,13 @@ export async function promptAttachments(files: readonly _File[], read: (id: stri
   const pictures: StoredImagePart[] = [];
   const lines: string[] = [];
   // A text file whose bytes cannot be read gets a line, so the turn still runs and answers its post.
-  const unread = (file: _File) => ({ file: { id: file.id, name: file.name, type: file.type }, unread: true as const });
+  const unread = (file: _File) => {
+    const named: NamedFile = { id: file.id, name: file.name, type: file.type };
+    return { file: named, unreadable: `${attachmentLabel(named)}: its bytes could not be read.` };
+  };
   for (const opened of await Promise.all(files.map((file) => openAttachment(file, read).catch(() => unread(file))))) {
     const label = attachmentLabel(opened.file);
-    if ('unread' in opened) {
-      const line = `Attached ${label}: its bytes could not be read.`;
-      items.push(`- ${line}`);
-      lines.push(line);
-    } else if ('picture' in opened) {
+    if ('picture' in opened) {
       pictures.push(opened.picture);
       items.push(`- ${label}: picture ${pictures.length} after this text`);
       lines.push(`${label}: picture`);
@@ -114,7 +131,7 @@ export async function promptAttachments(files: readonly _File[], read: (id: stri
       items.push(`- ${label}, whose text is:\n${fenced(opened.text)}`);
       lines.push(`${label}: text`);
     } else {
-      const line = `Attached ${cannotRead(opened.file)}`;
+      const line = `Attached ${opened.unreadable}`;
       items.push(`- ${line}`);
       lines.push(line);
     }

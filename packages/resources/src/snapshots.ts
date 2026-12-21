@@ -753,26 +753,28 @@ export class Snapshots {
   }
 
   /**
-   * The ids of every file any snapshot of `resourceId`, past or latest, holds in one of
-   * `fileFields`, each a field declared `_File` or `_File[]`: each value's `id` and its
-   * `display.id`. No permission check: a caller asks `read` through {@link read} first.
+   * The ids of the files the snapshot of `resourceId` at `validFrom` holds in one of `fileFields`,
+   * each a field declared `_File` or `_File[]`: each value's `id` and its `display.id`. `null` when
+   * no snapshot is there, or it is a tombstone. One row, read by the primary key. No permission
+   * check: a caller asks `read` through {@link read} first.
    */
-  fileIdsHeld(resourceId: string, fileFields: string[]): Set<string> {
+  fileIdsAt(resourceId: string, validFrom: string, fileFields: string[]): Set<string> | null {
+    const row = this.#ctx.storage.sql.exec(
+      `SELECT value FROM Snapshots WHERE resourceId = ? AND validFrom = ? AND deleted = 0`, resourceId, validFrom,
+    ).toArray()[0];
+    if (!row) return null;
     const ids = new Set<string>();
-    if (fileFields.length === 0) return ids;
+    const value = parse(row.value as string) as Record<string, unknown> | null;
+    if (typeof value !== 'object' || value === null) return ids;
     const add = (file: unknown): void => {
       if (typeof file !== 'object' || file === null) return;
       const f = file as { id?: unknown; display?: { id?: unknown } };
       if (typeof f.id === 'string') ids.add(f.id);
       if (typeof f.display?.id === 'string') ids.add(f.display.id);
     };
-    for (const row of this.#ctx.storage.sql.exec(`SELECT value FROM Snapshots WHERE resourceId = ? AND deleted = 0`, resourceId)) {
-      const value = parse(row.value as string) as Record<string, unknown> | null;
-      if (typeof value !== 'object' || value === null) continue;
-      for (const field of fileFields) {
-        const held = value[field];
-        if (Array.isArray(held)) held.forEach(add); else add(held);
-      }
+    for (const field of fileFields) {
+      const held = value[field];
+      if (Array.isArray(held)) held.forEach(add); else add(held);
     }
     return ids;
   }

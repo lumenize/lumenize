@@ -48,10 +48,9 @@ export interface Entry {
 
 ## Show a picture: `FileImage`
 
-`FileImage` from `@lumenize/ui` shows a picture a resource holds: `<FileImage :resource="entry.id" :file="photo" alt="Cobbler" />`. `resource` is the id of the resource that holds the file, and `file` is its `_File` value. It shows the display copy when the value names one. Add `original` to show the original instead. A class goes on its `<img>`.
+`FileImage` from `@lumenize/ui` shows a picture a resource holds: `<FileImage :resource="entryId" :valid-from="entry.meta.validFrom" :file="photo" alt="Cobbler" />`. `resource` is the id of the resource that holds the file, `valid-from` is the `meta.validFrom` of the version the page shows, and `file` is its `_File` value. The version is the one beside the value you show, in the store or in a row of `querySnapshots`. It shows the display copy when the value names one. Add `original` to show the original instead. A class goes on its `<img>`.
 
-- **It asks for its file's permission when it mounts,** and the `FileImage`s a list mounts together share one request.
-- **It fetches the picture only when it nears the viewport,** so a list of forty photos downloads only the ones a person scrolls to. Give each one a height, such as `class="h-64 w-full object-cover"`. A picture with no height takes up no room before it loads, so every one of the forty is near the viewport and all are fetched at once.
+- **It asks for its file's permission and fetches the picture only when it nears the viewport,** and the `FileImage`s that come near together share one request. So a list of forty photos downloads only the ones a person scrolls to. Give each one a height, such as `class="h-64 w-full object-cover"`. A picture with no height takes up no room before it loads, so every one of the forty is near the viewport and all are fetched at once.
 - **A person who may not read the resource sees an empty frame,** and the component emits `error` with the Error, a `PermissionDeniedError`.
 - **It frees the picture's memory when it leaves the page.**
 
@@ -89,6 +88,7 @@ async function addPhotos(event: Event) {
       v-for="photo in entry().value.photos"
       :key="photo.id"
       :resource="entryId"
+      :valid-from="entry().meta.validFrom"
       :file="photo"
       :alt="photo.name"
       class="h-64 w-full object-cover"
@@ -103,9 +103,14 @@ async function addPhotos(event: Event) {
 
 ## Any other file
 
-A file that is no picture is stored the same way and held the same way. To let a person open or save it, ask for its address with `client.resources.files.url(resourceId, file)`. It resolves with a `blob:` address of the bytes. A link `<a :href="href" :download="attachment.name">` saves them under the file's name. Free the address with `URL.revokeObjectURL(href)` once nothing shows it.
+A file that is no picture is stored the same way and held the same way. `FileLink` from `@lumenize/ui` lets a person save it: `<FileLink :resource="entryId" :valid-from="entry.meta.validFrom" :file="notes" />`. It shows the file's name, or what you put inside it, and a click saves the file under that name.
 
-`url` rejects with `PermissionDeniedError` when the caller may not read the resource. The `url` calls a page makes together share one request, as `FileImage`'s do. Pass `{ original: true }` for a picture's original rather than its display copy.
+- **It saves the file and never opens it.** An `.html` or `.svg` file opened as a page on the app's host would run its script as the person, so the bytes arrive with no type a browser would run.
+- **A person who may not read the resource saves nothing,** and the component emits `error` with the Error, a `PermissionDeniedError`.
+
+Write no `<a href="/files/…">` for a file, for the reason an `<img>` shows nothing: the bytes are served only for a ticket, which a link cannot send.
+
+A page that needs the bytes itself asks for their address with `client.resources.files.url({ id: entryId, validFrom: entry.meta.validFrom }, file)`, which resolves with a `blob:` address. Free the address with `URL.revokeObjectURL(href)` once nothing uses it. `url` rejects with `PermissionDeniedError` when the caller may not read the resource. The `url` calls a page makes together share one request, as `FileImage`'s do. Pass `{ original: true }` for a picture's original rather than its display copy.
 
 ## Which picture is which
 

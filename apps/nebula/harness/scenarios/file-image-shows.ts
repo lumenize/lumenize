@@ -15,16 +15,21 @@
  *  1. **A adds forty pictures through the page's own file input.** Forty small PNGs, each a
  *     different color, go in through `<input type="file">`, and the entry then holds forty values.
  *     *Reds when the taught component's upload or transaction breaks.*
- *  2. **A fresh page asks for tickets once, at mount, and the first picture shows.** The Star logs
- *     one `tickets` line naming forty reads after the page opened, and the first `<img>` has a
- *     natural width above zero. *Reds when each `FileImage` asks on its own.*
+ *  2. **A fresh page asks once for the tickets of the pictures near the viewport, and the first
+ *     shows.** The Star logs one `tickets` line after the page opened, naming more than none and
+ *     fewer than forty reads, and the first `<img>` has a natural width above zero. *Reds when each
+ *     `FileImage` asks on its own, or when every one asks at mount.*
  *  3. **A picture far below the viewport has fetched nothing.** The page's network record holds no
  *     `GET` of the last picture's id, and fewer than forty `GET`s in all. *Reds when `FileImage`
  *     fetches at mount.*
- *  4. **After the ticket's five minutes, the last picture still shows.** The page waits past the
- *     ticket's lifetime, scrolls to the last image, and its natural width is above zero. The Star
- *     logs a second `tickets` line after the scroll. *Reds when `url` fetches on the ticket it held.*
- *  5. **B sees an empty frame.** B's page shows three of the entry's values through `FileImage`.
+ *  4. **The last picture asks for its ticket when it is scrolled to, and shows.** The page scrolls to
+ *     the last image, and its natural width is above zero. The Star logs a second `tickets` line
+ *     after the scroll. *Reds when a picture is no longer watched once the first ones settle.*
+ *  5. **A picture refused under an older version shows once the page holds the version that has it.**
+ *     The page shows the last picture under the entry's first version, which the Star refuses with
+ *     `InvalidArgumentError`, then under the version holding it, and its natural width is above
+ *     zero. *Reds when `FileImage` asks only once.*
+ *  6. **B sees an empty frame.** B's page shows three of the entry's values through `FileImage`.
  *     Each emits `PermissionDeniedError` and keeps a natural width of zero. *Reds when the mesh node
  *     signs a read without the tree's `read`, or when `FileImage` shows what it cannot read.*
  *
@@ -38,7 +43,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
-import { ROOT_NODE_ID, FILE_TICKET_TTL_SECONDS, type _File } from '@lumenize/resources/client';
+import { ROOT_NODE_ID, type _File } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
 import { problemsOf } from '../../src/build-report';
 import type { BuildReport } from '../../src/build-report';
@@ -71,12 +76,12 @@ import { client, store } from './nebula';
 import EntryPhotos from './components/EntryPhotos.vue';
 
 const entryId = new URLSearchParams(location.search).get('entry');
-const shown = ref<{ resource: string; files: any[] } | null>(null);
+const shown = ref<{ resource: string; validFrom: string; files: any[] } | null>(null);
 const refusals: string[] = [];
 Object.assign(window, {
   __lmz: { client, store },
   __refusals: refusals,
-  __show: (resource: string, files: any[]) => { shown.value = { resource, files }; },
+  __show: (resource: string, validFrom: string, files: any[]) => { shown.value = { resource, validFrom, files }; },
 });
 </script>
 
@@ -88,6 +93,7 @@ Object.assign(window, {
         v-for="f in shown.files"
         :key="f.id"
         :resource="shown.resource"
+        :valid-from="shown.validFrom"
         :file="f"
         :alt="f.name"
         class="h-64 w-full"
@@ -98,7 +104,7 @@ Object.assign(window, {
 </template>
 `;
 
-declare global { interface Window { __lmz?: { client: any; store: any }; __refusals: string[]; __show: (resource: string, files: _File[]) => void } }
+declare global { interface Window { __lmz?: { client: any; store: any }; __refusals: string[]; __show: (resource: string, validFrom: string, files: _File[]) => void } }
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -149,11 +155,13 @@ export async function run(stack: DevStack): Promise<void> {
     const team = crypto.randomUUID();
     const lobby = crypto.randomUUID();
     const entry = crypto.randomUUID();
-    await within(a1.evaluate(async ({ team, lobby, root, entry }) => {
+    /** The entry's first version, which holds no picture. */
+    const emptyVersion = await within(a1.evaluate(async ({ team, lobby, root, entry }) => {
       const { client } = window.__lmz!;
       await client.orgTree.ensureNode(team, root, 'team', 'Team');
       await client.orgTree.ensureNode(lobby, root, 'lobby', 'Lobby');
       await client.resources.transaction({ [entry]: { op: 'create', typeName: 'Entry', nodeId: team, value: { text: 'forty colors', photos: [] } } });
+      return (await client.resources.read('Entry', entry)).meta.validFrom as string;
     }, { team, lobby, root: ROOT_NODE_ID, entry }), 'A creating the nodes and the entry');
 
     let photos: _File[] = [];
@@ -173,6 +181,8 @@ export async function run(stack: DevStack): Promise<void> {
       await page.close();
     });
     assert.equal(photos.length, PICTURES, 'the later limbs need the forty pictures');
+    const validFrom = await within(a1.evaluate(async ({ entry }) =>
+      (await window.__lmz!.client.resources.read('Entry', entry)).meta.validFrom as string, { entry }), 'the version holding the forty');
     const last = photos[PICTURES - 1]!;
 
     // A fresh page of A's, its `GET`s of `/files/` recorded from before it loads.
@@ -190,20 +200,23 @@ export async function run(stack: DevStack): Promise<void> {
       return img && img.complete && img.naturalWidth > 0 ? img.naturalWidth : false;
     }, i, { timeout: timeoutMs }).then((h) => h.jsonValue() as Promise<number>, () => 0), `the width of image ${i}`, timeoutMs + 5_000);
 
-    // Mutation: ask for each `url`'s ticket on its own → forty lines of one read each.
-    await limb('a fresh page asks for tickets once, at mount, and the first picture shows', async () => {
-      await waitForDebugLines(stack, (all) => ticketLines(all, openedAt).some((l) => l.data.reads === PICTURES),
-        `a tickets line naming ${PICTURES} reads at ${dev}`);
+    // Mutation: ask for each `url`'s ticket on its own → a line of one read for each picture in view.
+    // Mutation: call `url` at mount in FileImage → one line naming forty reads.
+    await limb('a fresh page asks once for the tickets of the pictures near the viewport, and the first shows', async () => {
+      await waitForDebugLines(stack, (all) => ticketLines(all, openedAt).length > 0, `a tickets line at ${dev}`);
       // A second tickets line, from another invocation, can arrive after this one deployed.
       await settleForAbsence();
       const all = debugLines(stack.logs());
       // Counted by when each was logged: a deployed capture can hold one line twice.
       const logged = new Set(ticketLines(all, openedAt).map((l) => l.at));
-      assert.equal(logged.size, 1, `one tickets call at mount: ${JSON.stringify(ticketLines(all, openedAt).map((l) => l.data))}`);
+      const asked = ticketLines(all, openedAt).map((l) => l.data);
+      assert.equal(logged.size, 1, `one tickets call for the pictures in view: ${JSON.stringify(asked)}`);
+      const reads = asked[0]!.reads as number;
+      assert.ok(reads > 0 && reads < PICTURES, `the tickets call should name the pictures in view, not ${reads} of ${PICTURES}`);
       assert.ok(await widthOf(viewer, 0) > 0, 'the first picture should show');
     });
 
-    // Mutation: resolve `fetchAfter` at mount in FileImage → every picture is fetched at once.
+    // Mutation: call `url` at mount in FileImage → every picture is fetched at once.
     await limb('a picture far below the viewport has fetched nothing', async () => {
       await widthOf(viewer, 0);
       await viewer.waitForTimeout(2_000);
@@ -212,16 +225,26 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(gets.length < PICTURES, `only the pictures near the viewport should be fetched, not ${gets.length}`);
     });
 
-    // Mutation: drop the second ticket request in `url` → the last picture's GET is refused.
-    await limb('after the ticket\'s five minutes, the last picture still shows', async () => {
-      const lapse = Date.parse(openedAt) + (FILE_TICKET_TTL_SECONDS + 15) * 1000 - Date.now();
-      console.log(`  ↳ waiting ${Math.round(lapse / 1000)} s for the mount's tickets to lapse`);
-      if (lapse > 0) await viewer.waitForTimeout(lapse);
+    // Mutation: stop watching every picture once the first callback settles some → the last never shows.
+    await limb('the last picture asks for its ticket when it is scrolled to, and shows', async () => {
       const scrolledAt = new Date().toISOString();
       await viewer.locator('img').nth(PICTURES - 1).scrollIntoViewIfNeeded();
-      assert.ok(await widthOf(viewer, PICTURES - 1) > 0, 'the last picture should show after the lapse');
+      assert.ok(await widthOf(viewer, PICTURES - 1) > 0, 'the last picture should show once scrolled to');
       assert.ok(gets.includes(last.id), 'the last picture should have been fetched once scrolled to');
       await waitForDebugLines(stack, (all) => ticketLines(all, scrolledAt).length > 0, `a second tickets line at ${dev} after the scroll`);
+    });
+
+    // A page that adds a picture by a store write shows the new value before the commit's
+    // `validFrom` reaches it, so its first ask names the older version. Shown here directly.
+    // Mutation: drop FileImage's watch on `validFrom` → the picture refused under the older version stays empty.
+    await limb('a picture refused under an older version shows once the page holds the version that has it', async () => {
+      await viewer.evaluate(({ entry, emptyVersion, f }) => window.__show(entry, emptyVersion, [f]), { entry, emptyVersion, f: last });
+      await viewer.locator('[data-testid="shown"] img').first().scrollIntoViewIfNeeded();
+      await within(viewer.waitForFunction(() => window.__refusals.length >= 1, undefined, { timeout: 0 }), 'the refusal under the older version', 25_000);
+      const refusals = await viewer.evaluate(() => [...window.__refusals]);
+      assert.deepEqual(refusals, ['InvalidArgumentError'], `the ask naming the version with no picture: ${JSON.stringify(refusals)}`);
+      await viewer.evaluate(({ entry, validFrom, f }) => window.__show(entry, validFrom, [f]), { entry, validFrom, f: last });
+      assert.ok(await widthOf(viewer, PICTURES) > 0, 'the picture should show once the page holds the version that has it');
     });
     await viewer.close();
 
@@ -237,7 +260,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: drop the tree's `read` check from the read ticket → B's pictures show.
     await limb('B, without read, sees an empty frame', async () => {
       const shown = photos.slice(0, 3);
-      await bPage.evaluate(({ entry, shown }) => window.__show(entry, shown), { entry, shown });
+      await bPage.evaluate(({ entry, validFrom, shown }) => window.__show(entry, validFrom, shown), { entry, validFrom, shown });
       await within(bPage.waitForFunction((n) => window.__refusals.length >= n, shown.length, { timeout: 0 }),
         `B's ${shown.length} FileImages emitting their refusals`, 25_000);
       const refusals = await bPage.evaluate(() => [...window.__refusals]);

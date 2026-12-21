@@ -282,6 +282,7 @@ export async function run(stack: DevStack): Promise<void> {
     });
 
     // Mutation: give a non-picture's blob its own type and drop `download` → the page's script runs.
+    // Mutation: drop FileLink's `link.download` → the .html file is saved under its address, not its name.
     await limb('an attached .html file and an .svg file run no script when clicked in the post', async () => {
       const script = `try { localStorage.setItem('lmz-marker', '1') } catch {} new Image().src = '${markerUrl}'`;
       const page: FileSpec = { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from(`<!doctype html><body><script>${script}</script>`) };

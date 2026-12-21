@@ -10,7 +10,7 @@
  */
 import { InvalidArgumentError, createAbortError, createNetworkError, createQuotaExceededError } from '@lumenize/mesh/client';
 import type { _File } from './file-wire';
-import { FILE_TICKET_TTL_SECONDS, MAX_FILE_BYTES, fileTicketAuthorization } from './file-wire';
+import { MAX_FILE_BYTES, fileTicketAuthorization } from './file-wire';
 import type { FileReadRequest, FileStoreRequest, FileTicketAnswer, FileTicketsAnswer, FileTicketsRequest } from './resources';
 
 /** The longer side of a picture's display copy, in pixels. A picture no larger gets none. */
@@ -30,22 +30,10 @@ export function isPictureType(type: string): boolean {
   return PICTURE_TYPES.has(type);
 }
 
-/**
- * How long after asking `url` treats a read ticket as good: its lifetime less half a minute, so a
- * ticket is not spent on a `GET` that reaches the Worker after it lapsed.
- */
-const READ_TICKET_GOOD_MS = (FILE_TICKET_TTL_SECONDS - 30) * 1000;
-
 /** What `url` takes beside the file. */
 export interface FileUrlOptions {
   /** The original's address, where the value names a display copy too. */
   original?: boolean;
-  /**
-   * The bytes are fetched only once this settles. The ticket is asked for at once, so the calls a
-   * list makes as it mounts share one request, and asked for again if it has lapsed by then. A
-   * component passes a promise its first sight of the viewport resolves.
-   */
-  fetchAfter?: Promise<unknown>;
   /** Aborting it rejects the call with `AbortError`, and cancels a `GET` under way. */
   signal?: AbortSignal;
 }
@@ -150,26 +138,23 @@ export class ClientFiles {
   }
 
   /**
-   * A `blob:` address for `file`, which the resource `resourceId` holds: its display copy where it
-   * has one, or the original when `original` is set. A picture's blob carries the picture's type,
+   * A `blob:` address for `file`, which the version of a resource the page shows holds:
+   * `url({ id: entryId, validFrom: entry.meta.validFrom }, photo)`. It is the display copy where
+   * the value names one, or the original when `original` is set. A picture's blob carries the picture's type,
    * so an `<img>` shows it; any other file's is `application/octet-stream`, which a link saves.
    * The `url` calls a task makes share one request for tickets. The caller releases the address
    * with `URL.revokeObjectURL` once nothing shows it.
    */
-  async url(resourceId: string, file: _File, options?: FileUrlOptions): Promise<string> {
-    if (typeof resourceId !== 'string' || resourceId === '') throw new InvalidArgumentError('files.url needs the id of the resource that holds the file');
+  async url(version: { id: string; validFrom: string }, file: _File, options?: FileUrlOptions): Promise<string> {
+    if (typeof version?.id !== 'string' || version.id === '' || typeof version.validFrom !== 'string' || version.validFrom === '') {
+      throw new InvalidArgumentError('files.url needs { id, validFrom }: the resource that holds the file, and the meta.validFrom of the version shown');
+    }
     if (typeof file?.id !== 'string') throw new InvalidArgumentError('files.url takes the `_File` value the resource holds');
     const signal = options?.signal;
     const shown = !options?.original && file.display ? file.display : file;
-    const request = { resourceId, fileId: shown.id };
-    const ask = async () => ticketOf(await untilAborted(this.#readTicket(request), signal));
-    const askedAt = Date.now();
-    let ticket = await ask();
-    if (options?.fetchAfter) {
-      await untilAborted(options.fetchAfter, signal);
-      // A ticket lives five minutes, and a picture far down a list can wait longer than that.
-      if (Date.now() - askedAt > READ_TICKET_GOOD_MS) ticket = await ask();
-    }
+    const request = { resourceId: version.id, validFrom: version.validFrom, fileId: shown.id };
+    // The ticket is asked for just before the bytes, so it cannot lapse while the call waits.
+    const ticket = ticketOf(await untilAborted(this.#readTicket(request), signal));
     const res = await this.#fetchFile('GET', shown.id, ticket, undefined, signal);
     if (!res.ok) throw await refusalOf(res, 'read');
     const bytes = await res.blob();

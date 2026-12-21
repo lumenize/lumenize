@@ -46,7 +46,8 @@ async function setup() {
       text: 'held', photos: [{ id, name: 'page.html', type: 'text/html', size }],
     } } });
     expect(outcome.kind).toBe('committed');
-    return { id, read: ticketOf((await starTickets({ reads: [{ resourceId: entry, fileId: id }] })).reads[0]!) };
+    const validFrom = (await devAdmin.resources.read('Entry', entry))!.meta.validFrom;
+    return { id, read: ticketOf((await starTickets({ reads: [{ resourceId: entry, validFrom, fileId: id }] })).reads[0]!) };
   };
   /** Stores `bytes` on the `.dev` Star's host as a file an `Entry` holds, and answers a read ticket for it. */
   const storeHeld = async (bytes: Uint8Array) => {

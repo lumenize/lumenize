@@ -46,7 +46,7 @@ import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { readScopeFile, removeScopeFiles } from './files';
-import { attachmentKind, cannotRead, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
+import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
@@ -855,7 +855,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
   async readAttachment(id: string): Promise<AttachmentRead> {
     const opened = await openAttachment(this.#attachment(id), this.#readFile);
-    if ('unreadable' in opened) throw new InvalidArgumentError(cannotRead(opened.file));
+    if ('unreadable' in opened) throw new InvalidArgumentError(opened.unreadable);
     return opened;
   }
 

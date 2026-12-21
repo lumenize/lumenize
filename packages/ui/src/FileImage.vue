@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * Shows a picture a resource holds: `<FileImage :resource="entry.id" :file="photo" alt="Cobbler" />`.
- * `file` is the `_File` value from the resource, and `resource` the id of the resource holding it.
+ * Shows a picture a resource holds:
+ * `<FileImage :resource="entryId" :valid-from="entry.meta.validFrom" :file="photo" alt="Cobbler" />`.
+ * `file` is the `_File` value, `resource` the id of the resource holding it, and `validFrom` the
+ * `meta.validFrom` of the version the page shows, which the Star reads to sign the ticket.
  * It shows the display copy where the value names one, and the original when `original` is set.
  *
- * It asks for its file's ticket when it mounts, so the `FileImage`s of one list share one request.
- * It fetches the bytes only once its `<img>` comes within 200 pixels of the viewport, since a `blob:`
- * address gets none of the browser's own lazy loading, and `files.url` asks again for a ticket that
- * has lapsed by then. It releases the address when it leaves the page or its file changes. A caller
+ * It asks for its file's ticket and bytes only once its `<img>` comes within 200 pixels of the
+ * viewport, since a `blob:` address gets none of the browser's own lazy loading. The `FileImage`s
+ * that come near together share one request for their tickets. It releases the address when it leaves the page or its file changes. A caller
  * that may not read the file sees an empty frame, and the component emits `error` with the Error.
  *
  * It needs the page's store, which `createLumenizeUi` provides; it is written `<script setup>` with
@@ -18,7 +19,7 @@ import { clientOf, type _File } from '@lumenize/resources/frontend';
 import { LUMENIZE_STORE } from './store-key';
 import { nearViewport } from './near-viewport';
 
-const props = defineProps<{ resource: string; file: _File; alt: string; original?: boolean }>();
+const props = defineProps<{ resource: string; validFrom: string; file: _File; alt: string; original?: boolean }>();
 const emit = defineEmits<{ error: [error: Error] }>();
 
 const store = inject(LUMENIZE_STORE, undefined);
@@ -41,20 +42,23 @@ function load(): void {
   release();
   const own = new AbortController();
   controller = own;
-  const fetchAfter = img.value ? nearViewport(img.value, own.signal) : new Promise<void>(() => {});
-  files.url(props.resource, props.file, { original: props.original, fetchAfter, signal: own.signal })
+  if (!img.value) return;
+  nearViewport(img.value, own.signal)
+    .then(() => files.url({ id: props.resource, validFrom: props.validFrom }, props.file, { original: props.original, signal: own.signal }))
     .then((url) => {
       if (own.signal.aborted) return URL.revokeObjectURL(url);
       src.value = url;
     })
     .catch((error: Error) => {
       if (own.signal.aborted) return;
-      own.abort(); // a refused picture stops being watched
       emit('error', error);
     });
 }
 
 watch([() => props.resource, () => props.file.id, () => props.file.display?.id, () => props.original], load);
+// A picture already shown keeps its bytes when the resource moves on, since a file's bytes never
+// change. One not yet shown asks again, under the version now on the page.
+watch(() => props.validFrom, () => { if (!src.value) load(); });
 onMounted(load);
 onBeforeUnmount(release);
 </script>

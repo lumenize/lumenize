@@ -8,7 +8,7 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import type { _File } from '@lumenize/resources';
 import {
-  ATTACHMENT_TEXT_LIMIT, attachmentKind, attachmentText, chatCompletionsMessages, picturePart, promptAttachments, withPictureBytes,
+  ATTACHMENT_PICTURE_LIMIT, ATTACHMENT_TEXT_LIMIT, attachmentKind, attachmentText, chatCompletionsMessages, picturePart, promptAttachments, withPictureBytes,
 } from '../src/attachments';
 import { toMessagesRequest } from '../src/messages-api';
 import { DEFAULT_LOOP_CONFIG, rebuildTurn } from '../src/codegen-loop';
@@ -60,6 +60,21 @@ describe('a post\'s files in its turn\'s prompt', () => {
       'photo.png (image/png, id f-photo): picture',
       `Attached notes.docx (${DOCX}, id f-notes): you cannot read this kind of file. Ask for it as Markdown or text.`,
     ]);
+  });
+});
+
+describe('a picture past the bound', () => {
+  it('is a line when it has no display copy, and its display copy is shown when it has one', async () => {
+    const gif = file({ id: 'f-gif', name: 'big.gif', type: 'image/gif', size: ATTACHMENT_PICTURE_LIMIT + 1 });
+    const photo = file({ id: 'f-photo', name: 'photo.jpg', type: 'image/jpeg', size: 20 * 1024 * 1024, display: { id: 'f-small', type: 'image/jpeg', size: 300_000 } });
+    // Mutation: drop the size check → the GIF is sent as a picture.
+    const built = await promptAttachments([gif, photo], async () => new Uint8Array());
+    expect(built.lines, 'the lines past the bound').toEqual([
+      'Attached big.gif (image/gif, id f-gif): this picture is too large to show you. Ask for a smaller copy, such as a JPEG under 3.75 MiB.',
+      'photo.jpg (image/jpeg, id f-photo): picture',
+    ]);
+    // Mutation: measure the original in place of what is shown → the photo becomes a line.
+    expect(built.pictures, 'the display copy shown').toEqual([{ type: 'image', mediaType: 'image/jpeg', fileId: 'f-small' }]);
   });
 });
 
