@@ -8,13 +8,12 @@
  * (`GalaxyTest.seedChatScriptForTest`). `model-sees-a-file` runs the scene with the real model.
  * workerd has no `createImageBitmap`, so the picture here has no display copy.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, messagesOf } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot, _File } from '@lumenize/resources';
-import { universeAdminClient, turnCallsOf } from '../../test-helpers';
+import type { _File } from '@lumenize/resources';
+import { universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
@@ -49,18 +48,7 @@ async function owner(scope: string) {
   return { client, upload };
 }
 
-/** The calls of the agent message whose content is `content`, once it has landed. */
-async function callsOf(client: StudioClientTest, scope: string, ids: () => readonly string[], content: string): Promise<ToolCall[]> {
-  let found: string | undefined;
-  await vi.waitFor(async () => {
-    for (const id of ids()) {
-      const snap = await client.resources.read('Message', id) as Snapshot | null;
-      if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as { content: string }).content === content) found = id;
-    }
-    expect(found).toBeDefined();
-  }, { timeout: 20_000, interval: 250 });
-  return await turnCallsOf(client, scope, found!) as ToolCall[];
-}
+const callsOf = async (...args: Parameters<typeof turnCallsSaying>): Promise<ToolCall[]> => await turnCallsSaying(...args) as ToolCall[];
 
 const textOf = (content: string | Part[]): string =>
   typeof content === 'string' ? content : content.map((p) => p.text ?? '').join('\n');

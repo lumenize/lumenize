@@ -93,6 +93,7 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
       run_in_tab: () => {},
       read_attachment: async () => { throw new Error('no attachments here'); },
       keep_attachment: async () => { throw new Error('no attachments here'); },
+      git: async () => { throw new Error('no git here'); },
     },
   };
 }

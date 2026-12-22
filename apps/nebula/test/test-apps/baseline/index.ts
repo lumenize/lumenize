@@ -900,6 +900,7 @@ export class GalaxyTest extends Galaxy {
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
       read_attachment: (id) => under(() => entries.read_attachment(id)),
       keep_attachment: (id, path) => under(() => entries.keep_attachment(id, path)),
+      git: (args) => under(() => entries.git(args)),
     };
     const params: unknown[] = [];
     for (let invocations = 1; ; invocations++) {

@@ -17,7 +17,7 @@
  * an autonomous tool reads, writes and builds. A build that lands changes the types the `.dev`
  * Star runs, which touches only test data. Only a person wipes. Nothing a build compiles reaches
  * a Star with real users (ADR-024). Path safety is the ENTRY's rule (`assertModelPath`, in
- * `galaxy.ts`), so a refused path reaches the loop as a thrown tool dep and is captured like any
+ * `model-paths.ts`), so a refused path reaches the loop as a thrown tool dep and is captured like any
  * other tool error.
  *
  * @see tasks/archive/nebula-codegen-loop.md
@@ -29,6 +29,7 @@ import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
 import { attachmentLabel, type NamedFile } from './attachments';
+import { gitSubcommand, type GitResult } from './git-tool';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
 // Re-exported for the loop's consumers (tests, the Galaxy record) — the shapes live in
@@ -72,6 +73,7 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   run_in_tab: 'RunInTabArgs',
   read_attachment: 'ReadAttachmentArgs',
   keep_attachment: 'KeepAttachmentArgs',
+  git: 'GitArgs',
 };
 
 /**
@@ -284,6 +286,31 @@ export const CODEGEN_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'git',
+      description:
+        'Run one git command and get back what it printed and its exit code. args is a list, one ' +
+        'argument each, with no quoting: ["log", "-n", "5"]. It runs in the workspace, whose every ' +
+        'write_file and edit_file is already a commit. To go back, find the commit with log and run ' +
+        '["reset", "--hard", "<commit>"]. ' +
+        'To read a repo from outside Lumenize, clone it as a reference, into a folder of its own ' +
+        'under .references/: ["clone", "--depth", "1", "<url>", ".references/<name>"]. Leave ' +
+        '--depth out only when you mean to read its history, since a full clone keeps every earlier ' +
+        'version of every file. Then run git in it with -C: ["-C", ".references/<name>", "pull"]. ' +
+        'remove_reference deletes a reference. An address that carries a user or a token is ' +
+        'refused. Run ["help"] for the commands and options this git has.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['args'],
+        properties: {
+          args: { type: 'array', items: { type: 'string' }, description: 'The command and its arguments, without the word git, e.g. ["status", "--short"].' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'mark_complete',
       description:
         'Call when the app is finished and the last build report is acceptable — ' +
@@ -328,7 +355,7 @@ export function markCompleteMessage(args: unknown): string | undefined {
 }
 
 /** `mark_complete`'s definition, the one tool every step is offered. */
-const MARK_COMPLETE_TOOL = CODEGEN_TOOLS[CODEGEN_TOOLS.length - 1]!;
+const MARK_COMPLETE_TOOL = CODEGEN_TOOLS.find((tool) => tool.function.name === 'mark_complete')!;
 
 /**
  * A decision's pick. It reaches no Galaxy entry, as `mark_complete` reaches none, so it is no
@@ -474,8 +501,9 @@ export function modelText(value: unknown): string {
  *  read → edit → read would otherwise end the turn `loop-detected`. `mark_complete`
  *  ends the turn before the detector runs. `run_in_tab` because the same code is rightly
  *  run again: a persona's tab opens a few seconds after its invite, and a read of a page is
- *  worth repeating after a change. `read_attachment` for the reason `read_file` is. */
-const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab']);
+ *  worth repeating after a change. `read_attachment` for the reason `read_file` is, and `git`
+ *  because a second `git status` is how a model sees what changed since the first. */
+const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab', 'git']);
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
@@ -631,6 +659,10 @@ export interface LoopToolDeps {
   /** Copy a text file a post in this chat holds into the Workspace at `path`, its bytes unchanged.
    *  Throws for a picture, a file the model cannot read, and a path the write rule refuses. */
   keep_attachment(id: string, path: string): Promise<{ oid: string; path: string }>;
+  /** Run one git command, in the workspace or in a reference. What git answers is the result, a
+   *  failure included. Throws for a folder it may not run in or write, and for an address that
+   *  carries a user or a token. */
+  git(args: string[]): Promise<GitResult>;
 }
 
 /** What `read_attachment` answers: the file, and its text or the picture the model is shown. */
@@ -693,6 +725,8 @@ export interface CodegenLoopDeps {
    * `undefined` when it ran under none. Asked after the call, whether it returned or threw, and
    * written on the call's record. The turn copied both when it took the message up, and the call
    * ran only once its block found that message still current, so they are what it ran under.
+   * Before the first call it is what the turn's row holds: a call an eviction cut off is recorded
+   * first, and it may have run under those (ADR-016).
    */
   attribution?: () => { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined;
   /** typia shape validation of tool args (+ the unknown-key refusal). Async — the validator is a facet. */
@@ -822,7 +856,7 @@ export function renderHistoryBundle(entries: HistoryEntry[]): string {
           `stop=${m.stop}`,
           `rounds=${m.rounds}`,
           m.appliedPaths.length > 0 ? `applied=${m.appliedPaths.join(',')}` : '',
-          m.sourceCommit ? `sourceCommit=${m.sourceCommit.slice(0, 7)}` : '',
+          m.sourceCommit ? `sourceCommit=${m.sourceCommit}` : '',
           formatProblemsInline(problemsOfRecord(m)),
         ].filter(Boolean).join(' ')}]`
       : '';
@@ -1067,7 +1101,8 @@ export interface BlobStore {
 /** The error a call a wake found in flight is answered with, in place of running it again. */
 export const INTERRUPTED_CALL_ERROR =
   'This call was cut off when the server restarted, and it was not run again. It may have run, so ' +
-  'files may have changed: read what you need before you rely on it.';
+  'files may have changed: read what you need before you rely on it. A git command may have moved ' +
+  'the head, so read git log -n 1 before you repeat one.';
 
 /** The note a rebuild puts after the round before one whose model call was cut off. */
 export const INTERRUPTED_ROUND_NOTE =
@@ -1369,6 +1404,9 @@ export function rebuildTurn(input: {
   return state();
 }
 
+/** The file tools that write the workspace. A git command may too (`gitWroteWorkspace`). */
+export const WRITE_TOOLS: ReadonlySet<string> = new Set(['write_file', 'edit_file', 'keep_attachment']);
+
 /** The `oid` of every `read_file` and `read_attachment` result in `rounds`, which a rebuild reads back. */
 const READS_A_BLOB: ReadonlySet<string> = new Set(['read_file', 'read_attachment']);
 function readOids(rounds: StoredRound[]): string[] {
@@ -1526,7 +1564,7 @@ async function dispatch(
     ? record({ error: POST_MOVED_DETAIL })
     : record({ error: e instanceof Error ? e.message : String(e), ...acted() });
 
-  if (cut) return record({ error: INTERRUPTED_CALL_ERROR });
+  if (cut) return record({ error: INTERRUPTED_CALL_ERROR, ...acted() });
   if (tc.args === undefined) {
     // A reply that reaches its length limit ends mid-string, which is what this most often is.
     return record({ error: `malformed tool arguments: ${tc.argsParseError ?? 'not JSON'}. If they were cut off, your reply reached its length limit: write a smaller file, moving part of it into \`src/components/*.vue\`, and add the rest with edit_file.` });
@@ -1640,8 +1678,16 @@ async function dispatch(
         deps.onProgress?.(stepLine(`edited ${written.path}`));
         return record({ result: { edited: written.path, oid: written.oid }, ...by });
       } catch (e) { return failed(e); }
-    default: {
-      // write_file: a PURE write. The path rule is the entry's, so a refused path arrives here as
+    case 'git':
+      try {
+        const result = await deps.tools.git(args.args);
+        const by = acted();
+        // The subcommand alone: an argument can be anything a person typed.
+        deps.onProgress?.(stepLine(`git ${gitSubcommand(args.args)}`.trimEnd()));
+        return record({ result, ...by });
+      } catch (e) { return failed(e); }
+    case 'write_file': {
+      // A PURE write. The path rule is the entry's, so a refused path arrives here as
       // a throw and is recorded as the call's error.
       try {
         const written = await deps.tools.write_file(args.path, args.content);
@@ -1650,5 +1696,7 @@ async function dispatch(
         return record({ result: { written: written.path, oid: written.oid }, ...by });
       } catch (e) { return failed(e); }
     }
+    default:
+      return record({ error: `no code runs the tool '${tc.name}'` });
   }
 }

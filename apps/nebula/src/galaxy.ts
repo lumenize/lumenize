@@ -29,7 +29,7 @@ import { debug } from '@lumenize/debug';
 import { Workspace } from '@cloudflare/computer';
 import { ContainerBackend, WorkspaceContainerAPI } from '@cloudflare/computer/backends/container';
 import type { ContainerLaunchSpec } from '@cloudflare/computer/backends/container';
-import { createGitClient } from '@cloudflare/computer/git';
+import { createGitClient, type GitIdentity } from '@cloudflare/computer/git';
 import {
   getParserValidatorFacet,
   type ParserValidator,
@@ -46,6 +46,8 @@ import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { readScopeFile, removeScopeFiles } from './files';
+import { assertModelPath, ONTOLOGY_TYPES_PATH } from './model-paths';
+import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
@@ -107,6 +109,8 @@ import {
   type ModelParams,
   type LoopResult,
   type CallClaims,
+  type ToolCall,
+  WRITE_TOOLS,
   type RoundStore,
   type RoundWriteOutcome,
   type StoredRound,
@@ -134,10 +138,6 @@ export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-compi
  * nothing runs is never read again.
  */
 const DEV_ONTOLOGY_ROW_KEY = 'galaxy:devOntologyRow';
-
-/** The app's types, in its ontology folder: compiled to the runtime validator (the ontology is
- *  just source files in the Workspace). */
-const ONTOLOGY_TYPES_PATH = `${ONTOLOGY_PATH}/${ONTOLOGY_TYPES_FILE}`;
 
 const GIT_AUTHOR = { name: 'Lumenize', email: 'noreply@lumenize.io' };
 const GIT_INITED_KEY = 'galaxy:gitInited';
@@ -258,25 +258,37 @@ export function heldBackLine(lastBuild: BuildReport | undefined): string | undef
 /**
  * What a turn says when it reached the loop's step limit with no words of its own. It says where
  * the work stands, since "see the thought process" leaves the person to work that out, and that
- * asking again continues it. `unbuiltWrites` is whether a file was written after the last build.
+ * asking again continues it.
  */
-export function stepLimitFallback(appliedPaths: number, lastBuild: BuildReport | undefined, unbuiltWrites: boolean): string {
-  const state = appliedPaths === 0 ? 'I changed no files.'
+export function stepLimitFallback(toolCalls: ReadonlyArray<RanCall>, lastBuild: BuildReport | undefined): string {
+  const state = !toolCalls.some(writesWorkspace) ? 'I changed no files.'
     : lastBuild === undefined ? 'My changes are saved and not yet built, so the preview is unchanged.'
-    : unbuiltWrites ? 'My last changes are saved and not yet built, so the preview shows the build before them.'
+    : unbuiltWrites(toolCalls) ? 'My last changes are saved and not yet built, so the preview shows the build before them.'
     : lastBuild.preview.refreshed ? 'The preview shows my last build.'
     : 'My changes are saved.';
   return `I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`;
 }
 
-/** Whether a file was written after the turn's last build, so the preview lacks it. */
-export function unbuiltWrites(toolCalls: ReadonlyArray<{ name: string; error?: string }>): boolean {
+/** A tool call a turn made, with what came of it. */
+type RanCall = Pick<ToolCall, 'name' | 'result' | 'error'> & { args?: unknown };
+
+/** Whether a call changed the workspace: a file tool's write, or a git command there that succeeded
+ *  and does more than read. */
+function writesWorkspace(call: RanCall): boolean {
+  if (call.error !== undefined) return false;
+  if (call.name === 'git') {
+    return gitWroteWorkspace((call.args as { args: string[] }).args, call.result as GitResult);
+  }
+  return WRITE_TOOLS.has(call.name);
+}
+
+/** Whether the workspace changed after the turn's last build, so the preview lacks it. */
+export function unbuiltWrites(toolCalls: ReadonlyArray<RanCall>): boolean {
   let lastWrite = -1;
   let lastBuild = -1;
   toolCalls.forEach((tc, i) => {
-    if (tc.error !== undefined) return;
-    if (tc.name === 'write_file' || tc.name === 'edit_file') lastWrite = i;
-    if (tc.name === 'build') lastBuild = i;
+    if (writesWorkspace(tc)) lastWrite = i;
+    if (tc.name === 'build' && tc.error === undefined) lastBuild = i;
   });
   return lastWrite > lastBuild;
 }
@@ -409,45 +421,6 @@ export function requireChatFloor(instance: Galaxy): void {
   instance.resources.orgTree().requirePermission(MESSAGES_NODE_ID, 'write');
 }
 
-/**
- * The path rule for a model- or client-chosen Workspace path, enforced IN THE ENTRIES
- * (`readSource` / `writeSource`) so a direct call and a loop tool agree. Normalises a
- * leading `./`, then refuses an absolute path and any `..` segment; for a WRITE, also
- * refuses every path whose first segment starts with `.` other than `.agents` —
- * `.platform/` and `.universe/` are mounts, `.nebula/` is machine-owned (the build writes its
- * compiled row there), `.git/` is git's, `.env` is where
- * a secret would go. Reads of a dot path stay allowed (the build box reads `.git/index`
- * and the compiled row). A WRITE to `src/ontology/_platform.d.ts` is refused too, however the path
- * spells it: the Galaxy writes that file from the platform's own types before each build, so an edit
- * there would be overwritten. That refusal is a courtesy to the model; what holds the line is the
- * rewrite before each hash and the landing's own hash of the row's files. Returns the normalised
- * relative path. Pure; throws on reject.
- */
-export function assertModelPath(path: string, opts: { write: boolean }): string {
-  if (typeof path !== 'string' || path.length === 0) {
-    throw new Error(`Invalid source path: ${String(path)}`);
-  }
-  const rel = path.replace(/^(\.\/)+/, '');
-  if (rel.startsWith('/') || rel.startsWith('\\')) {
-    throw new Error(`Absolute source path rejected: ${path}`);
-  }
-  const segments = rel.split(/[/\\]/);
-  if (segments.includes('..')) {
-    throw new Error(`'..' segment rejected in source path: ${path}`);
-  }
-  if (opts.write && segments.filter((segment) => segment !== '.' && segment !== '').join('/') === PLATFORM_TYPES_PATH) {
-    throw new Error(
-      `Reserved path rejected for write: ${path} — ${PLATFORM_TYPES_PATH} holds the platform's own types, which Lumenize writes before each build; declare the app's types in ${ONTOLOGY_TYPES_PATH}`,
-    );
-  }
-  if (opts.write && segments[0]!.startsWith('.') && segments[0] !== '.agents') {
-    throw new Error(
-      `Reserved path rejected for write: ${path} — a path whose first segment starts with a dot (a file like .env, or a directory like .git/ or .nebula/) is not writable, except under .agents/`,
-    );
-  }
-  return rel;
-}
-
 /** The chat's own nodes: the ones this Galaxy creates at its start and never leaves deleted. */
 const OWN_NODE_IDS: readonly string[] = [CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID];
 
@@ -457,9 +430,10 @@ const CHAT_MESSAGES_STORED = storedFormOf('current', messagesOf(DEFAULT_CHAT_ID)
 
 /** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
  *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
- *  not name, and the resource-surface test reads it to assert every `@mesh()`-decorated entry
- *  it names sits at the chat floor, and that `buildForTurn`, `invite` and `runInTab` have no
- *  `@mesh()` at all.
+ *  not name. An entry only a turn may run has no `@mesh()`, since a call straight from a client
+ *  would leave no record on a turn's round, and the loop checks the chat floor before it. Every
+ *  `@mesh()`-decorated entry here sits at the chat floor. The resource-surface test holds both,
+ *  and lists the names.
  *  `mark_complete` reaches nothing and is not listed. */
 export const LOOP_TOOL_ENTRIES = {
   read_file: ['readSource'],
@@ -470,6 +444,7 @@ export const LOOP_TOOL_ENTRIES = {
   run_in_tab: ['runInTab'],
   read_attachment: ['readAttachment'],
   keep_attachment: ['keepAttachment'],
+  git: ['runGit'],
 } as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
 
 /** The reserved mounts a `read_file` path may name, and what answers each: `.platform/`
@@ -512,7 +487,7 @@ function runAnswerOf(answer: unknown): RunAnswer {
 }
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment';
+type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -888,6 +863,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     throw new InvalidArgumentError(`no post in this chat holds the file ${id}`);
   }
 
+  /**
+   * Run one git command for the model's `git` tool, in the workspace or in a reference
+   * (`git-tool.ts`). A commit it makes names the person it acts for, with the agent as committer
+   * ({@link commitIdentities}). No `@mesh()`: a member at the chat floor could otherwise move the
+   * head or push straight from a client, and no turn's round would hold the call.
+   */
+  async runGit(args: string[]): Promise<GitResult> {
+    return runGitCommand(await this.#workspace(), args, commitIdentities(this.#claimsIfAny()));
+  }
+
   /** The Workspace's newest commit, or `undefined` in a repo with none. `protected` so a test
    *  probe can read whom a commit names. */
   protected async headCommit(): Promise<{ oid: string; author: { name: string; email: string }; committer: { name: string; email: string } } | undefined> {
@@ -960,10 +945,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * The Workspace's ontology version: the tree id of its `src/ontology/` folder (ADR-024), so
    * `git rev-parse HEAD:src/ontology` prints it once the folder is committed. It first writes
    * `src/ontology/_platform.d.ts` from the types this deploy carries whenever the file differs,
-   * and commits that one path under git's default identity, naming no person, as the scaffold's
-   * commit does. So a build hashes the declarations it compiles with, whatever a box or a chat
-   * write left there. A build that finds the file unchanged commits nothing. The SINGLE source of the version a build lands with, so a Star's lazy-pull and the
-   * client's pinned version agree by construction. `undefined` when the folder holds no
+   * and commits that one path as Lumenize, naming no person ({@link commitIdentities}). So a build hashes the declarations it compiles with, whatever a box or a chat write
+   * left there. A build that finds the file unchanged commits nothing. The SINGLE source of the
+   * version a build lands with, so a Star's lazy-pull and the client's pinned version agree by
+   * construction. `undefined` when the folder holds no
    * `types.d.ts`; a failed write or commit throws, so no build lands on a version git never recorded.
    */
   async #readOntology(): Promise<{ version: string } | undefined> {
@@ -976,7 +961,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (files[PLATFORM_TYPES_FILE] !== PLATFORM_TYPES_DTS) {
       await ws.fs.writeFile(wsPath(PLATFORM_TYPES_PATH), PLATFORM_TYPES_DTS);
       await ws.git.add({ dir: WS_ROOT, paths: [PLATFORM_TYPES_PATH] });
-      await ws.git.commit({ dir: WS_ROOT, message: `update ${PLATFORM_TYPES_PATH}` });
+      await ws.git.commit({ dir: WS_ROOT, message: `update ${PLATFORM_TYPES_PATH}`, ...commitIdentities(undefined) });
       files[PLATFORM_TYPES_FILE] = PLATFORM_TYPES_DTS;
     }
     return { version: await ontologyVersionOf(files) };
@@ -2689,7 +2674,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           : stop === 'error'
             ? `I couldn't finish — ${result.detail}. Try again in a moment.`
             : stop === 'max-depth'
-              ? stepLimitFallback(result.appliedPaths.length, result.lastBuild, unbuiltWrites(result.toolCalls))
+              ? stepLimitFallback(result.toolCalls, result.lastBuild)
               : "I couldn't finish cleanly — see the thought process.";
     const reply = [text || (cutShort ? undefined : fallback), cutShort, heldBack].filter(Boolean).join('\n\n');
 
@@ -3315,7 +3300,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const entries = this.loopToolDeps();
     // What the latest call ran under, kept from inside the same block the tool ran in, so the
     // record of a call and the call itself can never name two snapshots.
-    let acted: { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined;
+    // It starts as the row's own: a call an eviction cut off may have run, and under those.
+    let acted: { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined =
+      row.claims && { messageSnapshot: row.messageSnapshot, claims: row.claims };
     const under = <T>(run: () => T): T => {
       acted = undefined;
       const snapshot = row.messageSnapshot;
@@ -3329,8 +3316,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // meets on its decorator, which an in-process call skips. A poster whose `write` on the chat
     // node is gone is refused here, and the model reads why.
     const atChatFloor = <T>(run: () => T): T => under(() => { requireChatFloor(this); return run(); });
-    // The write deps fire the warm before they write — the latch makes the second and later
-    // calls no-ops, so firing from both is what "the first write" means.
+    // The write deps fire the warm before they write, and git once a command is known to have
+    // written. The latch makes the second and later calls no-ops, so firing from each is what
+    // "the first write" means.
     const fire = onFirstWrite ?? ((): void => {});
     const tools: LoopToolDeps = {
       read_file: (path) => atChatFloor(() => entries.read_file(path)),
@@ -3345,6 +3333,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
       read_attachment: (id) => atChatFloor(() => entries.read_attachment(id)),
       keep_attachment: (id, path) => atChatFloor(() => { fire(); return entries.keep_attachment(id, path); }),
+      git: (args) => atChatFloor(async () => {
+        const result = await entries.git(args);
+        if (gitWroteWorkspace(args, result)) fire();
+        return result;
+      }),
     };
     const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
     // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
@@ -3565,6 +3558,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       run_in_tab: () => (tab, code, at) => via('run_in_tab', 'runInTab')(tab, code, at),
       read_attachment: () => (id) => via('read_attachment', 'readAttachment')(id),
       keep_attachment: () => (id, path) => via('keep_attachment', 'keepAttachment')(id, path),
+      git: () => (args) => via('git', 'runGit')(args),
     };
     return Object.fromEntries(
       (Object.keys(LOOP_TOOL_ENTRIES) as LoopToolName[]).map((tool) => [tool, factories[tool]()]),
@@ -3816,15 +3810,16 @@ function withClosing(result: LoopResult, closing: StoredRound): LoopResult {
  * authority the write used, at an address built from their `profileId`: the display stamp a
  * write pins (ADR-013), on a domain that can never receive mail. The committer is the agent
  * when the agent made the write for them, and the person again for their own direct call. A
- * write with no claims, which only an in-process probe makes, leaves git's default identity.
+ * write with no claims is the platform's own and names Lumenize. A commit names both every time,
+ * since git prefers the repo's own `user.name`, which the model's `git config` can set, over the
+ * client's default.
  */
-function commitIdentities(claims: AuthClaims | undefined): { author?: GitIdentity; committer?: GitIdentity } {
-  if (!claims) return {};
+function commitIdentities(claims: AuthClaims | undefined): { author: GitIdentity; committer: GitIdentity } {
+  if (!claims) return { author: GIT_AUTHOR, committer: GIT_AUTHOR };
   const person = { name: claims.profileId, email: `${claims.profileId}@profiles.lumenize.invalid` };
   const byAgent = (claims.act as { sub?: string } | undefined)?.sub === NEBULA_SUB;
   return { author: person, committer: byAgent ? { name: 'Lumenize', email: 'agent@lumenize.invalid' } : person };
 }
-type GitIdentity = { name: string; email: string };
 
 /** A set of tool definitions one model request offers. */
 type OfferedTools = ReadonlyArray<{ function: { name: string } }>;

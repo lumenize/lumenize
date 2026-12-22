@@ -6,12 +6,12 @@
 import { expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { parseJwtUnsafe } from '@lumenize/crypto';
-import { RESERVED_STAR_SLUGS } from '@lumenize/mesh/auth';
+import { NEBULA_SUB, RESERVED_STAR_SLUGS } from '@lumenize/mesh/auth';
 import type { AuthClaims } from '@lumenize/mesh/auth';
 import { hostOrigin } from '@lumenize/mesh/client';
 import { NebulaClient } from '@lumenize/resources';
 import type { NebulaClientConfig } from '@lumenize/resources';
-import type { QueryPage } from '@lumenize/resources';
+import type { QueryPage, Snapshot } from '@lumenize/resources';
 import type { Galaxy } from '../src/galaxy';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../src/chat-constants';
 import { roundsOf, turnCalls } from '../src/participants';
@@ -623,4 +623,22 @@ export async function turnCallsOf(client: NebulaClient, scope: string, messageId
   const read = await client.lmz.callAsync('GALAXY', scope,
     client.ctn<Galaxy>().resources.queryCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION, roundsOf(messageId))) as QueryPage;
   return turnCalls(read.snapshots);
+}
+
+/**
+ * The calls of the turn whose agent message reads `content`, once that message has landed. `ids`
+ * answers the ids of the chat's messages, as a subscription to them has it.
+ */
+export async function turnCallsSaying(
+  client: NebulaClient, scope: string, ids: () => readonly string[], content: string, timeout = 20_000,
+): Promise<TurnCall[]> {
+  let found: string | undefined;
+  await vi.waitFor(async () => {
+    for (const id of ids()) {
+      const snap = await client.resources.read('Message', id) as Snapshot | null;
+      if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as { content: string }).content === content) found = id;
+    }
+    expect(found, `an agent message reading: ${content}`).toBeDefined();
+  }, { timeout, interval: 250 });
+  return turnCallsOf(client, scope, found!);
 }

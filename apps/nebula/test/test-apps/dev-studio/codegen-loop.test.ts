@@ -143,6 +143,7 @@ function harness(
       run_in_tab: run_in_tab ?? (() => {}),
       read_attachment: async () => { throw new Error('no attachments here'); },
       keep_attachment: async () => { throw new Error('no attachments here'); },
+      git: async () => { throw new Error('no git here'); },
     },
     validateToolArgs: async () => ({ ok: true }),
     rounds: memoryRoundStore(),

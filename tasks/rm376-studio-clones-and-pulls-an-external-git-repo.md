@@ -297,4 +297,40 @@ None. Q1 to Q9 are answered, and § *Decisions* and § *Design intent* hold the 
 
 ## Build notes
 
-None yet. The build writes each phase's findings here, and C10's measurement.
+Each phase's findings are here. C10's measurement goes under Phase 6.
+
+### Phase 1
+
+- **Changed from the file: a command in a reference runs on a git client of its own.** The workspace's client lives as long as the Galaxy does, and it keeps every pack it has read. A clone's history is one pack, so several references could fill the 128 MB a Durable Object has. The client made for a reference ends with its command.
+- **Changed from the file: a second `-C` is refused.** Git joins several. The client would run in the second one, which the tool had not checked.
+- **Changed from the file: a git command warms the build box.** The first write of a turn wakes the box, so that a build that follows finds it up. A git command that wrote the workspace now does the same.
+- **`attachmentText` shares the cut.** `firstBytes` in `apps/nebula/src/tool-output.ts` ends a cut at a whole character. `attachmentText` used to answer a U+FFFD where its cut split one. Its limit and its wording are as they were.
+- **Edits outside the diff.**
+  - `turnCallsSaying` in `apps/nebula/test/test-helpers.ts` replaces the same polling loop in `attachment-tools.test.ts` and `run-in-tab.test.ts`.
+  - `WRITE_TOOLS` in `codegen-loop.ts` is the one list of the file tools that write.
+- **`/simplify` on an untouched file** picked `apps/nebula/src/cast.ts`. It is 45 lines. I read it without the review agents, saw nothing to change, and made no edit.
+- **Close-out candidates, not built.**
+  - Each update of a round rewrites the whole round, and Resources keeps every version. A round of several long git outputs therefore stores each one again for every call after it. Keeping the output in the round was decided (D19), so this is a cost to know and no defect.
+  - The chat floor is asked for by each source tool's wrapper in `#runFromRow`. A map with the floor as the default, and the few exceptions named, would leave no wrapper to forget.
+- **Retro.**
+  - Two tests outside the files the phase touched list the loop's tools by name, `waiting-posts.test.ts` and `chat-trigger.test.ts`. A grep for `run_in_tab', 'mark_complete'` finds them.
+  - The client answers exit code 1 where git answers 128, both for a missing `-C` folder and for a clone that fails.
+  - The client's `status --short` prints an untracked file as ` ? name`, where git prints `?? name`.
+- **Runs.**
+  - `npm test` in `apps/nebula` passed: 1900 tests, with 2 skipped.
+  - `/live` ran by name, and each scenario passed on its first run. `rounds-as-they-land`, `deploy-cuts-a-turn` and `refusal-reaches-the-model` cover what a turn records of a call. `model-sees-a-file` covers `attachmentText`. `build-box` covers the scaffold's new `.gitignore`.
+- **Mutations.** Each was caught by the assertion it aims at.
+  - In `git-tool.test.ts`, on the folders:
+    - every command run at the root, and no folder check at all
+    - the last argument read as the folder, `--depth`'s value read as one, and what follows `--` ignored
+    - no name taken from the address, and the folder not joined onto `-C`
+    - a second `-C` let through, and the mount itself let through
+    - no check for a folder that holds anything, and `.references/` not reserved for `write_file`
+  - In `git-tool.test.ts`, on what a command carries and answers:
+    - the address check skipped for `config`, blind to a user that holds a space, blind to an address inside a longer argument, and widened to any `@`
+    - the author dropped, the committer dropped, and the platform commit's identity dropped
+    - `diff` left to the client, `reset` left to the client, and `reset --hard` refused
+    - the output uncut, and `git` out of the detector's exemptions
+  - In `tool-output.test.ts`: a cut that splits a character, and a length counted in characters.
+  - In `ontology-landing.test.ts`: git never counted as a write, a reading command counted, a failed one counted, and one in a reference counted.
+  - One each in `source-chat-floor.test.ts` (no floor for git), `turn-wake.test.ts` (no claims on a cut call), `history-bundle.test.ts` (a short commit id) and `galaxy-resource-surface.test.ts` (`@mesh()` on `runGit`).

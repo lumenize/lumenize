@@ -4,6 +4,7 @@
  * gets each file this way, and `read_attachment` answers one the same way on a later turn.
  */
 import type { _File } from '@lumenize/resources';
+import { firstBytes } from './tool-output';
 import type { AttachmentRead, ChatMessage, SentImagePart, SentMessage, StoredImagePart } from './codegen-loop';
 
 /** The picture types the model reads as an image. An SVG is not among them: it is text, and the model reads it as text. */
@@ -64,9 +65,8 @@ export function cannotRead(file: NamedFile): string {
 
 /** A text file's content for the model, cut at {@link ATTACHMENT_TEXT_LIMIT} with a line saying so. */
 export function attachmentText(bytes: Uint8Array): string {
-  if (bytes.length <= ATTACHMENT_TEXT_LIMIT) return new TextDecoder().decode(bytes);
-  const head = new TextDecoder().decode(bytes.subarray(0, ATTACHMENT_TEXT_LIMIT));
-  return `${head}\n[cut at ${ATTACHMENT_TEXT_LIMIT} of ${bytes.length} bytes; keep_attachment copies the whole file]`;
+  const head = firstBytes(bytes, ATTACHMENT_TEXT_LIMIT);
+  return bytes.length <= ATTACHMENT_TEXT_LIMIT ? head : `${head}\n[cut at ${ATTACHMENT_TEXT_LIMIT} of ${bytes.length} bytes; keep_attachment copies the whole file]`;
 }
 
 /**

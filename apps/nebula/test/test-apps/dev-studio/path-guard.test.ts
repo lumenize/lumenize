@@ -1,5 +1,5 @@
 /**
- * The entries' path rule (`assertModelPath`, galaxy.ts), operand by operand. It runs FIRST
+ * The entries' path rule (`assertModelPath`, model-paths.ts), operand by operand. It runs FIRST
  * inside `readSource` and `writeSource`, so a direct client call and a loop tool agree on
  * what a path may name; `codegen-loop.test.ts` proves a rejected path never lands through
  * the loop, and `source-chat-floor.test.ts` (baseline) proves it through a real client.
@@ -8,7 +8,7 @@
  * normalisation, and the write-only reserved-prefix operand with its one exception.
  */
 import { describe, it, expect } from 'vitest';
-import { assertModelPath } from '../../../src/galaxy';
+import { assertModelPath } from '../../../src/model-paths';
 
 const W = { write: true } as const;
 const R = { write: false } as const;
@@ -66,6 +66,7 @@ describe('the entries\' path rule (assertModelPath)', () => {
     ['.git/config'],
     ['.env'],
     ['.gitignore'],
+    ['.references/a/x.md'],
     ['./.env'],
   ])('refuses a WRITE to the reserved path %s', (path) => {
     expect(() => assertModelPath(path, W)).toThrow(/Reserved path rejected/);
