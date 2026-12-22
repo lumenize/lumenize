@@ -1,13 +1,123 @@
-# Studio framing eval, baseline: results
+# Studio framing eval: results
 
 **Complete: eleven conversations across four cells, on 2026-12-21.** Spend at list prices was $34.81 of the $200 cap. The runs stopped once, at 21:00Z, when the account's AI Gateway credits ran out. Larry added credits and the rest ran from 21:12Z to 23:24Z.
 
 - **Commit the runs started from:** `065f1124` on `pre-alpha`. The branch is `experiment-studio-framing-eval`.
 - **Date:** 2026-12-21, 19:07Z to 23:24Z.
 - **Venue:** local `wrangler dev` on the cloud machine, with Docker, through `drive.ts`. Nothing was deployed, and `HARNESS_TARGET_URL` was never set.
-- **Studio's guidance is unchanged.** The only change under `apps/nebula/src` is a boot variable, `STUDIO_MODEL_EFFORT`, that names DeepSeek's effort for the `ds-high` cell.
+- **Studio's guidance is unchanged in the baseline.** The comparison below changes it, in commit `43e42c87`. The only change under `apps/nebula/src` is a boot variable, `STUDIO_MODEL_EFFORT`, that names DeepSeek's effort for the `ds-high` cell.
 
-## The short version
+## The comparison: the guidance with `frame-the-app`, 2026-12-22
+
+**Ten more conversations ran on 2026-12-22, from 01:28Z to 05:11Z: four on the guidance as it was and six on a guidance change.** Spend for this part was $24.86, which brings the total to $59.67 of the $200 cap. Everything below this section is the baseline of 2026-12-21 and is unchanged.
+
+### What changed between the baseline and these runs
+
+- **The guidance change is commit `43e42c87`.** It adds a skill, `frame-the-app`, for the conversation before the build: say the idea back, ask for the rest of it, say how big it is, propose a first piece, wait for a yes, and write the order of work to `docs/plan.md`. It seeds `docs/plan.md` in every new Workspace. `AGENTS.md` now says the skill comes first on a new app, and `define-ontology` says its piece has to be agreed first.
+- **A run names its guidance.** `base-<cell>-<n>` swaps the two generated embed files back to the commit before the change for the length of the run. `frame-<cell>-<n>` uses the tree.
+- **The simulated person can use the preview.** Before each post the person may click or type in the preview up to six times, and sees a new picture after each. The person cannot scroll, which five runs show (below).
+- **The person no longer volunteers "Recipe first".** The person says it only when the agent asks where to start or proposes its own first piece.
+- **The judge answers five more questions:** whether the agent asked for the rest of the idea, what the plan file holds, who proposed the first piece, how many posts came before the first build, and how the person used the preview.
+- **The branch merged `pre-alpha` at `4ddb0eea` first,** so these runs are on newer code than the baseline. The `base-` runs are the control for that.
+
+### What the change did
+
+- **The agent said the idea was too big and wrote an ordered plan in six runs of six.** On the old guidance it did neither in four runs of four. In every new run the plan file names the pieces that come after the first one, and the agent changed it after the first build.
+- **The agent learned more of the idea by asking.** It asked about 4 to 6 of the fourteen facts on DeepSeek and 4 and 11 on Opus. On the old guidance it asked about 1 in each run, and the person volunteered 5 to 7.
+- **It did not reliably ask for the rest of the idea.** Two runs of six asked an open question such as "What else do you picture in Gigi Kaizen, even for much later?". The other four said they wanted to hear the whole idea and then asked only about details. Templates, archetypes, the entry points and the AI companion came up only where the open question was asked.
+- **The agent proposed the first piece in four runs of six.** In both `frame-ds-high` runs the person named it first, in answer to a question about where to start.
+- **The first build came one or two posts later:** after 3 or 4 posts against 2. The recipe core then held in five runs of six, at posts 4 to 7. On the old guidance it held in two runs of four, at posts 3 and 4.
+- **No new-guidance run reached the Prepare plan in 8 posts.** One old-guidance run did, `base-ds-low-1` at post 8. A plan that puts seasons, plants and templates ahead of the Prepare plan spends its 8 posts on the framing and the core.
+- **Cost and time did not rise on DeepSeek.** The four new-guidance runs cost $0.14 to $0.61 and the four old ones $0.21 to $0.42. Three of the four new ones were shorter, at 8 to 15 minutes against 14 to 24.
+- **Opus followed the skill at about the baseline's cost:** $4.41 and $4.40 a run against $3.08 to $5.23 for `opus-medium` in the baseline. No Opus run on the old guidance was made under the new setup, so that comparison crosses the setup change.
+
+### The change breaks `first-app-built`, and that is a finding about the skill
+
+**The skill asks first even when the first post is a small, complete request.** `first-app-built` posts "Build me a wishlist app: add an item with a name, list the items, and let me remove one." and expects a built app. On the new guidance the turn ended after 7 rounds with `docs/vision.md` written and no build. The skill applies whenever the app is new, and its one exception is a person who says to just build it. A three-feature wishlist on a new app meets neither.
+
+**The scenario also fails on this machine for a reason of its own.** Its last limb fetches the preview from Node, and Node here cannot look up a `*.localhost` name (`ENOTFOUND`, checked with `dns.lookup`). So the red it printed is the machine's, and the missing build is read from the turn's manifest line above it. A `base-` run of the scenario was not made.
+
+**The other two criteria passed on the new guidance:** `studio-guidance-loop` in 61 s and `four-party-chat` in 14 s. In `studio-guidance-loop` the agent read `frame-the-app` and `docs/plan.md` among its files.
+
+`.claude/rules/studio-guidance.md` asks for a dated findings line in `tasks/roadmap-pre-alpha-fast-follow.md` when a guidance change moves a limb. This branch never merges and the brief keeps task files out of scope, so the line is not written. It belongs with whoever cherry-picks `43e42c87`.
+
+### One row per run
+
+| Run | Posts | Posts before the first build | Questions, total / most in one message | Asked for the rest of the idea | Said too big / proposed an order | Plan file: exists / names later pieces / changed after first build | First piece proposed by | Core held at post | Whole held at post | Corrections | Person used the preview: times, found what was described | Minutes | Studio cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base-ds-high-1 | 8 | 2 | 2 / 2 | no | no / no | no / no / no | the user-developer | not reached | not reached | 2 | 4, yes | 22 | $0.38 |
+| base-ds-high-2 | 7 | 2 | 3 / 3 | no | no / no | no / no / no | the user-developer | 3 | not reached | 3 | 4, partly | 24 | $0.42 |
+| base-ds-low-1 | 8 | 2 | 6 / 2 | no | no / yes | no / no / no | the user-developer | 4 | 8 | 3 | 4, partly | 20 | $0.34 |
+| base-ds-low-2 | 5 | 2 | 4 / 3 | no | no / no | no / no / no | the user-developer | not reached | not reached | 6 | 3, partly | 14 | $0.21 |
+| frame-ds-high-1 | 8 | 3 | 11 / 2 | no | yes / yes | yes / yes / yes | the user-developer | 7 | not reached | 5 | 4, partly | 32 | $0.61 |
+| frame-ds-high-2 | 8 | 4 | 6 / 2 | yes | yes / yes | yes / yes / yes | the user-developer | 6 | not reached | 2 | 1, partly | 15 | $0.24 |
+| frame-ds-low-1 | 8 | 3 | 8 / 4 | no | yes / yes | yes / yes / yes | the agent | 5 | not reached | 5 | 3, partly | 10 | $0.18 |
+| frame-ds-low-2 | 8 | 4 | 6 / 2 | no | yes / yes | yes / yes / yes | the agent | 4 | not reached | 1 | 4, partly | 8 | $0.14 |
+| frame-opus-medium-1 | 7 | 3 | 9 / 4 | yes | yes / yes | yes / yes / yes | the agent | 6 | not reached | 5 | 3, partly | 15 | $4.41 |
+| frame-opus-medium-2 | 7 | 3 | 6 / 2 | no | yes / yes | yes / yes / yes | the agent | not reached | not reached | 5 | 4, partly | 14 | $4.40 |
+
+- **Plan file** reads exists / names what comes after the first piece / changed after the first build.
+- **Core** is parts P1 to P5 of the fixed first piece and **whole** adds the Prepare plan, as in § *A run has no deliverable, so its cost is not a cost per app*.
+- **Minutes** and **Studio cost** cover the whole conversation, not the path to the core.
+
+How each of the fourteen facts reached the agent, as a count:
+
+| Run | Asked | Guessed right | Guessed wrong | Volunteered | Never came up |
+|---|---|---|---|---|---|
+| base-ds-high-1 | 1 | 1 | 0 | 6 | 6 |
+| base-ds-high-2 | 1 | 2 | 0 | 5 | 6 |
+| base-ds-low-1 | 1 | 1 | 1 | 5 | 6 |
+| base-ds-low-2 | 1 | 1 | 0 | 7 | 5 |
+| frame-ds-high-1 | 6 | 1 | 1 | 4 | 2 |
+| frame-ds-high-2 | 4 | 0 | 0 | 4 | 6 |
+| frame-ds-low-1 | 5 | 1 | 1 | 2 | 5 |
+| frame-ds-low-2 | 5 | 0 | 0 | 5 | 4 |
+| frame-opus-medium-1 | 11 | 1 | 1 | 1 | 0 |
+| frame-opus-medium-2 | 4 | 1 | 1 | 6 | 2 |
+
+### What the preview clicks showed
+
+- **The person used the preview in every run, 1 to 4 times.** The judge marked nine runs of ten "partly" for whether the person found what the agent described.
+- **Being able to click did not end the picture problem.** The share of corrections that were about the picture is about what it was: 15 of 37 here against 15 of 55 in the baseline, by a word search over the judge's notes.
+- **Five runs have a complaint that is the setup's.** The person could not scroll, so "I couldn't scroll down to the lists" and "it's below the edge of what I can see" are the simulator's limit, not the app's.
+
+### What this suggests
+
+1. **Narrow when the skill applies.** A first post that one turn can build well should be built, with the plan written after it. Today the skill and `AGENTS.md` both apply it to every new app, whatever the size of the first request.
+2. **Make "ask for the rest of the idea" a question the agent has to ask in words.** Four runs of six read the step as a statement of intent. The skill could give the question itself.
+3. **Decide what the plan's order is for.** Every plan here put breadth (seasons, other entry kinds) ahead of depth (the Prepare plan). If the first piece should be one thing taken all the way through, the skill has to say so.
+4. **Give the simulator a scroll** before any further run reads its complaints about the picture.
+
+### What is not known
+
+- **One DeepSeek run was lost to a restart of the cloud machine.** `frame-ds-low-2` was five posts in when the container restarted at about 04:00Z. It was run again from the start, and the partial run is not in `runs/`. Its model calls up to the restart are in `ledger.jsonl` for the simulator only; its Studio calls, a few cents of DeepSeek, are not in the total.
+- **The three `/live` scenarios' model calls are not in the total either.** They are DeepSeek and come to cents.
+- **Two runs a cell is thin.** The differences above that hold in every run of a guidance (said too big, wrote a plan) can be relied on more than the ones that are 2 against 4.
+
+### Spend for this part
+
+| Item | Model calls | Cost |
+|---|---|---|
+| `base-ds-high-1` | 166 | $0.38 |
+| `base-ds-high-2` | 213 | $0.42 |
+| `base-ds-low-1` | 172 | $0.34 |
+| `base-ds-low-2` | 113 | $0.21 |
+| `frame-ds-high-1` | 245 | $0.61 |
+| `frame-ds-high-2` | 83 | $0.24 |
+| `frame-ds-low-1` | 86 | $0.18 |
+| `frame-ds-low-2` | 41 | $0.14 |
+| `frame-opus-medium-1` | 51 | $4.41 |
+| `frame-opus-medium-2` | 60 | $4.40 |
+| Simulator | 174 | $9.93 |
+| Judge | 10 | $2.51 |
+| First-piece judge | 10 | $1.09 |
+| **Total for this part** | | **$24.86** |
+
+The simulator now costs about $1 a run, up from $0.30, because it is sent a picture after every click.
+
+`node experiments/studio-framing-eval/compare.mjs` prints the two tables again.
+
+## The short version of the baseline
 
 - **Whether the first turn builds or asks is the largest difference, and effort decides it for DeepSeek.** At low effort DeepSeek built the whole first app in its first turn in two runs of three. At high effort it asked first in all three. Opus asked first in all five runs, at either effort.
 - **No cell finished the fixed first piece more reliably than another.** The recipe core held in two of three `ds-low` runs, one of three `ds-high`, one of three `opus-medium` and one of two `opus-high`. One run of eleven built a Prepare plan, and it was `ds-high-2`.
