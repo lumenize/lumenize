@@ -31,7 +31,7 @@ export interface StudioChat {
   /** The owner's own Client, on the Galaxy's host. */
   owner: Driver;
   /** Pick `files` with `+`, send `text` once every upload has finished, and answer the post and the
-   *  agent's reply to it. */
+   *  agent's reply to it. It finds its post by the text, so a text an earlier post holds throws. */
   post(text: string, files?: FileSpec[]): Promise<{ post: Post; reply: Reply }>;
   callsOf(reply: Reply): Promise<TurnCall[]>;
   close(): Promise<void>;
@@ -94,14 +94,20 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
     await page.goto(`${vite.scopeUrl(galaxy)}/`, { waitUntil: 'domcontentloaded' });
     await composer.waitFor({ state: 'visible', timeout: 60_000 });
 
-    /** The post whose text holds `marker`, once it has committed. */
+    /** The post in the chat now whose text holds `marker`. */
+    const postHolding = async (marker: string): Promise<Post | undefined> => {
+      for (const id of thread.resourceIds ?? []) {
+        const snap = await driver.client.resources.read('Message', id) as Snapshot | null;
+        if (snap && String((snap.value as { content?: string }).content ?? '').includes(marker)) return { ...snap, id } as Post;
+      }
+      return undefined;
+    };
+    /** {@link postHolding}'s, once it has committed. */
     const postWith = async (marker: string): Promise<Post> => {
       const deadline = Date.now() + 120_000;
       for (;;) {
-        for (const id of thread.resourceIds ?? []) {
-          const snap = await driver.client.resources.read('Message', id) as Snapshot | null;
-          if (snap && String((snap.value as { content?: string }).content ?? '').includes(marker)) return { ...snap, id } as Post;
-        }
+        const held = await postHolding(marker);
+        if (held) return held;
         assert.ok(Date.now() < deadline, `no post holding "${marker}" committed`);
         await new Promise((r) => setTimeout(r, 300));
       }
@@ -109,6 +115,7 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
     return {
       galaxy, page, owner: driver,
       post: async (text, files = []) => {
+        assert.equal(await postHolding(text), undefined, `an earlier message holds "${text}", so its reply would be taken for this post's`);
         if (files.length > 0) {
           const chooser = page.waitForEvent('filechooser');
           await page.getByTestId('attach-button').click();

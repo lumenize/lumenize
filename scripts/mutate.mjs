@@ -41,6 +41,9 @@
  * string or a RegExp its output must contain once ANSI colours are stripped. The command's output
  * is then copied through and read, and a failure that never shows it exits 2, with no verdict.
  * Without `expect`, whether the RIGHT test failed is the caller's to read.
+ *
+ * A vitest run whose `-t` filter matches no test skips every one and passes, which reads as a
+ * survivor. With `expect` the output is read for that too, and such a run exits 2.
  */
 import { createHash } from 'node:crypto';
 import { execSync, spawn } from 'node:child_process';
@@ -188,6 +191,7 @@ switch (command) {
     }
     if (status === 126 || status === 127) fail(`the command exited ${status}, as a shell does for a command it could not run`);
     const caught = status !== 0;
+    if (!caught && shows(output, /^\s*Tests\s+\d+ skipped \(\d+\)\s*$/m)) fail('the command passed, but it skipped every test, so its filter matches none');
     if (caught && expect !== undefined && !shows(output, expect)) {
       fail(`the command exited ${status}, but its output never showed ${expect}, so something else failed it`);
     }
