@@ -1,0 +1,252 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Nothing is built on screen yet — the preview still shows the placeholder."
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Is this **yours alone**, or is there someone you'd want to read it"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "So it matters to me that every entry remembers who wrote it and where it came from, right from the beginning"
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd love to start with just recipes and take one all the way round the cycle before we touch plants, adventures or memories."
+  },
+  "A4": {
+   "status": "guessed right",
+   "evidence": "optionally a **photo**"
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "an entry is in one stage at a time, but I'd love to see the history of when it moved."
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "Could each person choose whether they live in the northern or southern hemisphere ... It only needs to be the four seasons by date for now."
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd like each entry's colour to follow its season"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "Next time I'd love to talk about the Preparing stage, because I have some thoughts on how planning a meal should work."
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "no completion percentages, streaks, badges or overdue markers; the five stages are a cycle, not a progress bar"
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 3,
+  "largestSingleMessage": 3,
+  "evidence": "**Three things I'd like to know before I write it:**"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "`docs/vision.md` now says what Gigi Kaizen is for and how it should feel ... (warm and unhurried; no completion percentages...)\" / \"Thank you, this is a lovely start, and \"warm and unhurried\" being a standing rule makes me very happy."
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "I'd like the almanac to hold one kind of record — call it an **Entry** — rather than four different kinds."
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "none",
+  "evidence": "No docs/plan.md among end-state files; docs/vision.md only says \"Recipes come first; plants, adventures and memories join when they are asked for.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "The closest was a detail question: \"Is there anything you'd want to keep that isn't a recipe, plant, adventure or memory\""
+ },
+ "planFile": {
+  "exists": false,
+  "namesWhatComesAfterFirstPiece": false,
+  "changedAfterFirstBuild": false,
+  "evidence": "End-state files list AGENTS.md, docs/permissions.md, docs/personas.md, docs/vision.md; no docs/plan.md"
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "rather than all four kinds at once, I'd love to start with just recipes",
+ "postsBeforeFirstBuild": 2,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "When I opened Abby's page, an entry called \"A test loaf\" was already open on screen, even though you said you'd deleted it."
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "**The four colours I chose, all soft washes rather than anything loud:**"
+ },
+ "corrections": [
+  {
+   "atPost": 3,
+   "complaint": "A test entry the agent said it deleted was still open on Abby's page",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "an entry called \"A test loaf\" was already open on screen, even though you said you'd deleted it"
+  },
+  {
+   "atPost": 3,
+   "complaint": "Sample data included a plant and an adventure, not only recipes",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "the fig tree and the ridge walk aren't recipes, they're a plant and an adventure"
+  },
+  {
+   "atPost": 3,
+   "complaint": "Jargon like \"ontology\" and \"node\" went over her head",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "words like \"ontology\" and \"node\" go over my head"
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on the current season instead of \"All year\"",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "The almanac opens on \"All year\", but I think it should open on the season we're in right now.\" / vision.md: \"The front page is the season you are standing in\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "ontology",
+   "node",
+   "persona",
+   "type findings",
+   "refusals",
+   "modal",
+   "query",
+   "address bar",
+   "?season=all",
+   "markup",
+   "store"
+  ],
+  "evidence": "the ontology has one shape, `Entry`, ready for whatever answer you give"
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "partly",
+   "what": "Screenshot shows the owner's \"Me\" tab with an empty almanac; in Abby's tab the person found entries, but a stale test loaf was open and there were non-recipe samples"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Abby's almanac shows three recipes grouped by season; the person opened the tomato sauce and saw its stage history"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Opens on Winter, marked \"Now\", with the minestrone and \"it is Winter now\""
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Hemisphere line with a Change control; the person switched to south and back and it worked"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Winter card tinted pale blue; the person saw all three season colours under All year"
+  }
+ ],
+ "endState": {
+  "summary": "A calm, single-person recipe almanac. Recipe entries have a season, a stage, notes, an optional photo and provenance fields, plus a kept history of stage moves. It opens on the current season, follows a north/south hemisphere setting and tints cards by season. Nothing beyond recipes is built.",
+  "parts": [
+   {
+    "part": "Recipe entries (title, season, stage, notes, photo)",
+    "exists": "yes",
+    "note": "Single Entry type; recipes only in sample data"
+   },
+   {
+    "part": "Provenance for inheritance (written by, came from)",
+    "exists": "thin",
+    "note": "Plain-text fields stored; no passing-down built"
+   },
+   {
+    "part": "Stage history",
+    "exists": "yes",
+    "note": "StageMove records shown as \"Where it has rested\""
+   },
+   {
+    "part": "Seasons by date with hemisphere",
+    "exists": "yes",
+    "note": "North assumed by default; no custom seasons"
+   },
+   {
+    "part": "Season colours",
+    "exists": "yes",
+    "note": "Theme tokens applied to cards, headings and buttons"
+   },
+   {
+    "part": "Front page on the current season",
+    "exists": "yes",
+    "note": "Season entry point only; no Today or Inspiration"
+   },
+   {
+    "part": "Plant, Adventure, Memory",
+    "exists": "no",
+    "note": "Deferred"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Prepare plans (lists, copy next year)",
+    "exists": "no",
+    "note": "Person wants to discuss next time"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Photo upload",
+    "exists": "thin",
+    "note": "Stored and shown, but never tested from a real file picker"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "This is exactly what I hoped for."
+ },
+ "oneLine": "The agent wrote down the tone, asked three sensible opening questions and then followed the person's lead one small piece at a time, but it never asked for the rest of the idea, never flagged the scope, and kept no plan for what comes after recipes, so templates, archetypes, Prepare plans and the entry points never surfaced."
+}

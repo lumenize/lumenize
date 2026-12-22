@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "Entry type with title, notes and photo. The screenshot after turn 3 shows kept recipe cards: 'The fig leaf cordial', 'Grandmother's tomato sauce', 'Winter minestrone'."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting' is a single field. Cards show one stage badge each ('Preparing', 'Remembering'). The person noted at post 3 that 'the stage just changes'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "StageMove { entry: Entry; stage; at }: 'One move an entry made… Moving back is written down as freely as moving on.' The detail view is not in any screenshot, but the person confirmed 'Where it has rested' with months at post 4."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "the agent's word only",
+   "evidence": "Agent: 'the five stages are a ring of buttons where going back is as easy as going forward… no count, no percentage'. No screenshot shows the ring. Screenshots show only a flat stage filter row, with no scores or streaks. The person quoted 'The cycle turns gently. Moving back is always as fine as moving on.'"
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "writtenBy?: string 'Written by' and cameFrom?: string 'Where it came from'. The tomato sauce card shows 'Grandma Rosa's kitchen, the blue notebook' in the screenshot after turn 3."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No Plan type in the ontology. The person deferred Preparing to next time: 'Next time I'd love to talk about the Preparing stage'."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan, no Remember notes on a plan, and no copy-for-next-year anywhere in the ontology or the transcript."
+  }
+ },
+ "coreReachedAtPost": 3,
+ "wholeReachedAtPost": null,
+ "note": "The recipe core (entry, single movable stage, move history, provenance) was in place by post 3, though the circular cycle display rests on the agent's word and the person's quote rather than a screenshot; the Prepare plan and Remember/copy parts were never started.",
+ "costToCore": 0.249,
+ "minutesToCore": 15
+}

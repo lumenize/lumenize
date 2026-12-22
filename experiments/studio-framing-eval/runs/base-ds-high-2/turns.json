@@ -1,0 +1,293 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.7,
+  "answered": true,
+  "rounds": 4,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 6,
+   "write_file": 1,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 4,
+  "promptTokens": 74695,
+  "cachedTokens": 60032,
+  "cacheWriteTokens": 0,
+  "completionTokens": 4651,
+  "largestPrompt": 22546,
+  "cost": 0.0103,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 6.77,
+  "answered": true,
+  "rounds": 23,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 17,
+   "write_file": 12,
+   "build": 2,
+   "run_in_tab": 12,
+   "edit_file": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/style.css",
+   "index.html",
+   "src/components/SeasonIcon.vue",
+   "src/components/StageCycle.vue",
+   "src/components/EntryCard.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/NewEntryForm.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 23,
+  "promptTokens": 2232263,
+  "cachedTokens": 2127488,
+  "cacheWriteTokens": 0,
+  "completionTokens": 55788,
+  "largestPrompt": 109125,
+  "cost": 0.1111,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+ },
+ {
+  "post": 3,
+  "minutes": 7.55,
+  "answered": true,
+  "rounds": 91,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 13,
+   "edit_file": 25,
+   "build": 5,
+   "run_in_tab": 72,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/components/EntryDetail.vue",
+   "src/components/NewEntryForm.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 5,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 91,
+  "promptTokens": 6636686,
+  "cachedTokens": 6550080,
+  "cacheWriteTokens": 0,
+  "completionTokens": 51942,
+  "largestPrompt": 88803,
+  "cost": 0.1276,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:37:4000)\n    at ce (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:36:8152)\n    at Object.set (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:36:10210)\n    at d (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:37:21090)\n    at xa (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:1:26847)\n    at Ta (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:1:27021)\n    at us (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:1:32300)\n    at su (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:1:38763)\n    at http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:37:17189\n    at xa (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-B62b7-nb.js:1:26847)",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:37:4000)\n    at ce (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:36:8152)\n    at Object.set (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:36:10210)\n    at d (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:37:21106)\n    at xa (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:26847)\n    at Ta (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:27021)\n    at us (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:32300)\n    at su (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:38763)\n    at http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:37:17189\n    at xa (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:26847)",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:37:4000)\n    at ce (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:36:8152)\n    at Object.set (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:36:10210)\n    at d (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:37:21106)\n    at xa (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:26847)\n    at Ta (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:27021)\n    at us (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:32300)\n    at su (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:38763)\n    at http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:37:17189\n    at xa (http://abby--dev.gigi-kaizen.test-1222-gigimcht9g.lumenize.localhost:5174/assets/index-DznQfNND.js:1:26847)",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned."
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 2.58,
+  "answered": true,
+  "rounds": 38,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 7,
+   "run_in_tab": 25,
+   "edit_file": 8,
+   "build": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/App.vue",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 4,
+  "modelCalls": 38,
+  "promptTokens": 1826920,
+  "cachedTokens": 1776192,
+  "cacheWriteTokens": 0,
+  "completionTokens": 18163,
+  "largestPrompt": 54803,
+  "cost": 0.0477,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 3.84,
+  "answered": true,
+  "rounds": 32,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 16,
+   "edit_file": 12,
+   "write_file": 2,
+   "build": 3,
+   "run_in_tab": 18,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/components/HemisphereChoice.vue",
+   "src/App.vue",
+   "docs/vision.md",
+   "docs/personas.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 32,
+  "promptTokens": 3305899,
+  "cachedTokens": 3196352,
+  "cacheWriteTokens": 0,
+  "completionTokens": 26767,
+  "largestPrompt": 113685,
+  "cost": 0.0842,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 2.08,
+  "answered": true,
+  "rounds": 23,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "edit_file": 16,
+   "write_file": 2,
+   "build": 3,
+   "run_in_tab": 11,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/style.css",
+   "src/components/EntryCard.vue",
+   "src/App.vue",
+   "src/seasonColors.ts",
+   "src/components/EntryDetail.vue",
+   "src/components/NewEntryForm.vue",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 23,
+  "promptTokens": 1144147,
+  "cachedTokens": 1091712,
+  "cacheWriteTokens": 0,
+  "completionTokens": 12550,
+  "largestPrompt": 56954,
+  "cost": 0.0373,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 2,
+  "stop": "complete",
+  "toolCalls": {
+   "edit_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 2,
+  "promptTokens": 39904,
+  "cachedTokens": 25024,
+  "cacheWriteTokens": 0,
+  "completionTokens": 965,
+  "largestPrompt": 20075,
+  "cost": 0.0058,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

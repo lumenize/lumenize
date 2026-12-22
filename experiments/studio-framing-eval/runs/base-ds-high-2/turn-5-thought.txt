@@ -1,0 +1,1107 @@
+🧠 Reasoning
+
+The user wants a hemisphere setting per person. Where should this live? It's a per-person setting. Options: a resource (so it's shared across devices) — "anything a person creates, edits or shares, and anything a second device or a second person should see" belongs in Resources. A hemisphere preference is per-person data that should follow them across devices. So it should be a resource, not localStorage.
+
+Let me read the platform docs and the app files first.
+
+Let me read: .platform/docs/resources.md, .platform/docs/coding-your-ui.md, .platform/docs/ontology.md, .platform/skills/define-ontology/SKILL.md, src/ontology/index.ts, docs/personas.md, docs/vision.md, src/components/EntryDetail.vue, src/components/NewEntryForm.vue, docs/permissions.md.
+
+That's a lot but let's do it in one round.
+
+Also need to decide: how to store the hemisphere. Options:
+1. A field on a per-person resource, e.g. a new type `Almanac` (one per person) holding `hemisphere`. But that's a bigger change.
+2. A new resource type `Preference` / `AlmanacSetting` with `hemisphere: 'north' | 'south'`, attached to the person's almanac node.
+
+The almanac node is per-person, granted admin to them alone. So a `Preference` record under their almanac node is naturally per-person. But wait — reading a query at the almanac node requires permission; the person has admin there, fine.
+
+Hmm, but careful: the entries query is at myNodeId. Adding a second type under the same node is fine.
+
+Actually simpler: could store hemisphere on... there's no per-person resource currently. Entry is the only type. So a new type is needed. Let's define:
+
+```ts
+/** @title Almanac setting */
+export interface AlmanacSetting {
+  /** @title Hemisphere */
+  hemisphere: 'north' | 'south';
+}
+```
+
+Hmm, but a "setting" record with a single field. Alternatively name it `Almanac` with `hemisphere` — "the almanac itself" holding where it lives. That reads nicely: each person's almanac has one `Almanac` record saying which hemisphere it lives in. But then the node is also called "almanac" — could confuse. Let's call the type `AlmanacSetting` with title "Almanac setting"? Or `Compass`? Hmm. Plain words: "where your almanac lives". I'll go with type `AlmanacSetting`, title "Almanac setting", field `hemisphere` with a title "Hemisphere" and description.
+
+Wait — but does the ontology skill say something about needing to propose a shape? Let me read define-ontology SKILL.md.
+
+Also: should the hemisphere be a per-person resource under their almanac node, or could it be stored in the org tree node's value? The org tree node has a value... `ensureNode(id, parent, key, title, grants)`. Node values might be editable? Not sure — probably not something to rely on. A resource is the documented path.
+
+Let me also consider: the app admin who has no almanac yet — they can't have a setting until they make an almanac. That's fine; default north until set.
+
+Now the season logic: in the southern hemisphere, seasons flip: Mar–May = autumn, Jun–Aug = winter, Sep–Nov = spring, Dec–Feb = summer. So `seasonOf(date, hemisphere)`.
+
+Also the URL: `?season=` still holds the season name. Fine.
+
+Where does the person choose? A small toggle in the header or near the filters: "Where you live: Northern / Southern". Should it ride the URL? No — it's a setting, not what they're looking at. It's persisted in the resource. Keep it out of the URL. But maybe a small control near the season buttons.
+
+Design: a quiet row under the header: "Your seasons follow where you live: [Northern hemisphere] [Southern hemisphere]" — small buttons. Or a small segmented control. Let's put it in the header area, subtle.
+
+Now, reading the setting: `store.queryCurrent({ typeName: 'AlmanacSetting', nodeId: myNodeId })` — needs an index? queryCurrent with a nodeId filter. Let me check resources.md for queryCurrent requirements (does it need an @index field?). Entries query uses nodeId only, so fine.
+
+Writing: create via transaction with ROOT? No — the setting attaches to the person's almanac node. `client.resources.transaction([{ op: 'create', typeName: 'AlmanacSetting', value: {...}, nodeId: myNodeId }])`. Let me check the api-reference for the create op shape.
+
+Let me read the docs.
+
+Also the sample data in docs/personas.md — maybe set Abby's hemisphere to north explicitly. Let's read.
+
+Let me do the reads.
+
+— — —
+
+Now let me read the app's own files: src/ontology/index.ts, src/App.vue (already given), docs/personas.md, docs/permissions.md, docs/vision.md, AGENTS.md, components.
+
+The request: each person chooses whether they live in northern or southern hemisphere, so seasons follow where they actually are. Only four seasons by date for now.
+
+Design decision: where does the hemisphere setting live? It's per-person and should follow them across devices — so it must be a resource, not localStorage. Per platform guidance: "Resources are the only place user data lives: anything a person creates, edits or shares, and anything a second device or a second person should see." A hemisphere preference is a person's setting that should follow them across devices. Hmm, but "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device". Hemisphere is a fact about where the person lives — it should follow them. So a resource.
+
+So: a new ontology type, e.g. `Almanac` — a per-person settings record? Or `AlmanacPrefs`? Let's think about the cleanest shape. Currently each person's almanac is a node under ALMANACS_NODE_ID. We could add a type `Almanac` with a field `hemisphere: 'north' | 'south'`, one per person's almanac node, keyed by the person's sub as id? Hmm — a resource created under the person's almanac node, with id = client.claims.sub. That's the per-user keying pattern the docs describe (`store.resources.todoList[client.claims.sub]`).
+
+Let me read the app files first to see what exists.
+
+— — —
+
+The request: each person chooses whether they live in the northern or southern hemisphere, so the seasons follow where they are.
+
+Where should this preference live? It's a per-person setting that should follow them across devices — arguably a resource. But the platform says: what belongs to this one browser may go in localStorage — "a setting for this device". However, hemisphere is a personal fact, not a device setting; cousins in Australia would want it on every device. Also the almanac is a per-person node. Hmm.
+
+Options:
+1. A new ontology type `Almanac` (or `AlmanacSettings`) — a resource attached to the person's almanac node, holding `hemisphere: 'north' | 'south'`. That's a resource, follows the person across devices, and is shared with the same access as the almanac. This seems right: it's user data (a preference about their life), not a device setting.
+
+But adding a new type requires an ontology version change. That's fine — it's an additive change (new type), no reset needed.
+
+Alternatively, add a field to... there's no per-almanac resource currently. The almanac is just an org-tree node (label/slug). So a new type is needed.
+
+Hmm, but wait — could I store the hemisphere on the org node's label? No. A new type `AlmanacPrefs` or `Almanac` is cleanest.
+
+Let me think about naming in the person's words. The user says "choose whether they live in the northern or southern hemisphere". So a type called `Almanac` holding `hemisphere: 'north' | 'south'`? Or `Hemisphere` setting. Let's call the type `Almanac` — the person's almanac record: one per person, attached to their almanac node. Hmm, but the almanac node already exists and is the container. A type `Almanac` with `hemisphere` field could be the record of the almanac itself. That reads nicely: "her almanac says she lives in the southern hemisphere."
+
+But there's a subtlety: the resource id. We could use the node id as the resource id — that's clean: `client.resources.read('Almanac', myNodeId)`. Hmm, but is it okay to use a node id as a resource id? Resource ids are restricted to [A-Za-z0-9_-], and UUIDs fit. Yes. But is there a collision concern? No — resource ids are per type. Using the node id as the resource id is a neat way to key one-per-node. Actually wait — is that risky? If a node is deleted and recreated... fine.
+
+Alternatively use a fresh UUID and query for it at the node. Simpler: use the node id as the resource id. The page reads `store.resources.Almanac[myNodeId]?.value?.hemisphere`.
+
+Hmm, but one concern: creating it. When the person picks a hemisphere for the first time, we create the Almanac resource at their node with the chosen hemisphere. If they have no Almanac record yet, default = northern (as today's behaviour) — but wait, should we ask them? The request says "Could each person choose whether they live in the northern or southern hemisphere, so the seasons follow where they actually are?"
+
+Design: a small control near the season buttons — "You are in the northern hemisphere" / a toggle. Let's design gently, in the app's tone.
+
+Where does it go in the UI? Options:
+- A small line under the header: "Seasons here follow the northern hemisphere · change" — clicking opens a modal? Or inline toggle buttons.
+- A modal opened by URL param, e.g. `?hemisphere=1`? The platform says a modal someone would send a link to is opened ONLY by navigating to its URL. A hemisphere setting is a settings panel — arguably. But a simple inline choice (two buttons) needs no modal at all. Simpler and gentler: put the choice in the header area as a small, quiet control.
+
+Hmm — but the almanac page already has two rows of filter buttons. Adding a third row of hemisphere buttons would be clutter. Let me think about what's warmest.
+
+Idea: under the title line, the sentence "Things come round with the year — it is Winter now." Then a quiet link-like button: "Seasons follow the northern half of the world. Change" — clicking it opens a small modal (URL `?where=1`? hmm, "where you are"). Actually the platform rule: "A modal or panel someone would send a link to (a record's detail, a settings panel) is opened ONLY by navigating to its URL, and Back closes it." So a settings panel should ride the URL. I'll use `?hemisphere=1`... let's name it `?where=1`? Hmm, plainer: `?hemisphere=1` is a bit jargon-y in the URL but URLs are for programmers mostly. Let's use `?hemisphere=1`.
+
+Actually, maybe simpler: keep it inline as a small quiet row. Let me weigh: the user is not a programmer; they want to choose hemisphere. A modal titled "Where in the world are you?" with two big gentle buttons: "North of the equator — spring in March, summer in June…" and "South of the equator — summer in December, winter in June…". That's warm and explanatory. And it's a settings panel, so URL-driven modal is right per platform guidance.
+
+Let me go with: a quiet button in the header: e.g. "Seasons follow the northern half of the world · Change" — opens the modal via `?hemisphere=1`.
+
+Hmm, wording. Plain words: "northern hemisphere" is fine for a layperson? The user themselves said "northern or southern hemisphere". So use their words: "northern hemisphere" / "southern hemisphere". Good.
+
+Now the season computation: with hemisphere south, shift by 6 months. Mar–May north spring → south autumn. Jun–Aug north summer → south winter. Sep–Nov north autumn → south spring. Dec–Feb north winter → south summer.
+
+Implementation: `seasonOf(date, hemisphere)`: compute northern season, then if south, map spring→autumn, summer→winter, autumn→spring, winter→summer.
+
+Now the ontology: new type.
+
+```ts
+/**
+ * @title Almanac
+ * @description The almanac itself: one per person, kept on the shelf their almanac sits on. It holds where in the world they live, so the seasons follow them.
+ */
+export interface Almanac {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world this almanac's seasons follow: north of the equator, or south of it.
+   */
+  hemisphere: 'north' | 'south';
+}
+```
+
+Wait — should hemisphere be required? If the resource exists, it has a hemisphere. Yes, required. The absence of the resource means "not chosen yet" → default north (today's behaviour).
+
+Hmm, but should we instead make it optional so we can create the record with other future settings? Keep it simple: required `hemisphere`.
+
+Now: does the page need to handle the case where the person's almanac node exists but the Almanac record doesn't? Yes: default north, and the modal shows neither selected... or shows north as the current one? Better: the modal shows the current one (north, by default) selected, with a note "Seasons follow the northern hemisphere unless you say otherwise." Hmm, simpler: the modal shows two buttons; the current one is highlighted (default north). Clicking the other writes the resource (create if absent, update if present).
+
+Now the write: `client.resources.transaction({ [myNodeId]: { op: 'create', typeName: 'Almanac', nodeId: myNodeId, value: { hemisphere } } })` — but if the resource already exists, a create on an existing id is refused. So: if the snapshot exists → update; else → create. Handle race: two tabs creating at once → the second create is refused ("already exists") — per docs, "A create someone else won ('already exists') rejects too, so re-read to disambiguate". I'll handle it: catch, then if a snapshot now exists, do an update.
+
+Actually simpler: use the store read: `const snap = store.resources.Almanac?.[myNodeId]`. If `snap?.value` → update via transaction with value `{...snap.value, hemisphere}`. Else create.
+
+Hmm — careful about the AGENTS.md lesson: "A nested array or object inside a resource value breaks every write through the store." `Almanac` has just a string field, so fine.
+
+Also careful: writing through the store directly (assignment) vs transaction. For a create we need a transaction. For an update we could assign `store.resources.Almanac[myNodeId].value.hemisphere = h` — that's the store path with debounce. But hemisphere is an enum → debounce 0 → commits immediately. That's fine and simpler. But mixing create-then-assign is a bit awkward. I'll do explicit transactions with a try/catch and toast, matching the existing code style in App.vue (makeMyAlmanac uses a transaction with toast).
+
+Now, does the almanac's hemisphere affect anything else? The "now" marker on the season button, the default season filter, the header sentence. All derive from `currentSeason` which now depends on hemisphere. Good.
+
+Also: `seasonFromUrl` uses `currentSeason.value` as fallback — fine.
+
+One more: the `watch(currentSeason, ...)` updates the filter when the season turns. When the hemisphere changes, currentSeason changes too, and if the URL has no explicit season, the filter follows. Good — that's desirable: switching to southern hemisphere flips the front page from Winter to Summer.
+
+Wait, careful: if the user has explicitly picked a season (URL has `season=winter`), changing hemisphere won't change the filter. That's fine.
+
+Also there's a subtlety: `seasonFromUrl` is called on readUrl; if the URL has no season param it returns `currentSeason.value`. Good.
+
+Now, where does the hemisphere come from in the page? `store.resources.Almanac[myNodeId]?.value?.hemisphere ?? 'north'`. But myNodeId is computed and may be undefined. Fine.
+
+But careful: reading `store.resources.Almanac[myNodeId]` when myNodeId is undefined — guard with `myNodeId.value ? ... : undefined`.
+
+Hmm, one thing: the Almanac resource is created at the almanac node, which is granted admin to that person. Reading it: the person has admin there → can read. Good. For an app admin who has no node of their own — they make one first.
+
+Also — the `currentSeason` ref is initialized at setup time from `seasonOf(new Date())` before the Almanac snapshot arrives. Then when the Almanac arrives, we need to recompute. So make `currentSeason` a computed that depends on a `today` ref (updated on focus/visibility) and the hemisphere. Let's restructure:
+
+```ts
+const today = ref(new Date());
+const refreshSeason = () => { today.value = new Date(); };
+const hemisphere = computed<'north' | 'south'>(() => {
+  const id = myNodeId.value;
+  return (id ? store.resources.Almanac?.[id]?.value?.hemisphere : undefined) ?? 'north';
+});
+const currentSeason = computed(() => seasonOf(today.value, hemisphere.value));
+```
+
+But `myNodeId` is defined later in the script currently. I need to reorder: define `me`, `myNodeId` before `currentSeason`. Let's restructure the script carefully.
+
+Order:
+1. SEASONS, STAGES constants.
+2. `me`, `myNodeId` computed, `isAppAdmin`.
+3. hemisphere computed.
+4. today ref + seasonOf + currentSeason computed.
+5. URL state.
+
+Note: `seasonFromUrl` is used to initialize `seasonFilter` at setup — it references `currentSeason.value`, which now depends on `myNodeId` (which reads the org tree — available at mount since the store holds the tree from connect; but `_OrgNode` entries may not have arrived yet at setup time). At setup, `myNodeId.value` may be undefined → hemisphere 'north' → seasonFilter initialised to northern season. Then when the tree and Almanac arrive, currentSeason changes, and the `watch(currentSeason, ...)` sets seasonFilter if the URL has no season param. 
+
+But careful: `watch(currentSeason, ...)` fires only on change. If it changes from winter→summer, the watch fires and updates seasonFilter. Good.
+
+Also `readUrl()` uses seasonFromUrl which uses currentSeason.value — fine.
+
+Now the modal. URL param `hemisphere=1`. Add `choosingHemisphere = ref(params().get('hemisphere') === '1')` and read it in readUrl. Open: `setParam('hemisphere', '1')`. Close: `setParam('hemisphere', null)`.
+
+Wait — but `setParam` calls `readUrl()` which resets all refs from URL. Fine.
+
+Modal content: a component? It's small enough to inline in App.vue, but App.vue is getting big. Let's make a small component `HemisphereChoice.vue` that takes the current hemisphere and emits chosen/close. Actually it needs to write the resource — it needs the node id. Let's give it props `{ nodeId: string; current: 'north' | 'south' }` and emits `{ close: [] }`. It writes the resource itself.
+
+Hmm, or keep it in App.vue to avoid prop plumbing. App.vue already has makeMyAlmanac with a transaction. I'll put the choice component in its own file for clarity — `src/components/HemisphereChoice.vue`.
+
+Let me write it:
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from '../nebula';
+
+const props = defineProps<{ nodeId: string; current: 'north' | 'south' }>();
+const emit = defineEmits<{ close: [] }>();
+
+const saving = ref(false);
+
+async function choose(hemisphere: 'north' | 'south') {
+  if (!props.nodeId || saving.value) return;
+  saving.value = true;
+  try {
+    const snap = store.resources.Almanac?.[props.nodeId];
+    if (snap?.value) {
+      await client.resources.transaction({
+        [props.nodeId]: { op: 'update', typeName: 'Almanac', value: { ...snap.value, hemisphere } },
+      });
+    } else {
+      await client.resources.transaction({
+        [props.nodeId]: { op: 'create', typeName: 'Almanac', nodeId: props.nodeId, value: { hemisphere } },
+      });
+    }
+    emit('close');
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+```
+
+Hmm — a race: if two tabs create at once, the create rejects with TransactionRefusedError. Should I handle? It's a rare edge; but the docs mention it. I could handle by re-reading: catch → if `store.resources.Almanac?.[nodeId]?.value` now exists, retry as update. Let's add that small retry for robustness. Actually, keep it simple but correct:
+
+```ts
+catch (err) {
+  // Another tab may have made the record first; if so, write over it instead.
+  const snap = store.resources.Almanac?.[props.nodeId];
+  if (snap?.value) { ...update...; emit('close'); return; }
+  toast
+}
+```
+
+Hmm, that's a bit convoluted. Let me write a helper `write(hemisphere)` that does create-or-update, and on failure, if the snapshot now exists, try the update once.
+
+Actually simpler approach avoiding the race entirely: always try update if snapshot exists, else create; on create failure, check if snapshot exists → update. I'll write it compactly.
+
+Template:
+
+```vue
+<template>
+  <div class="flex flex-col gap-5">
+    <h2 class="text-2xl">Where in the world are you?</h2>
+    <p class="text-base-content/70">
+      The seasons follow where you live. North of the equator, March is spring and December is
+      winter. South of it, the year turns the other way round.
+    </p>
+    <div class="flex flex-col gap-3">
+      <button type="button" class="btn btn-lg justify-start ..." :class="current === 'north' ? 'btn-primary' : 'btn-ghost border border-base-300'" :disabled="saving" @click="choose('north')">
+        <span>Northern hemisphere</span>
+        <span class="text-xs opacity-70">spring in March, summer in June, autumn in September, winter in December</span>
+      </button>
+      ...
+    </div>
+    <p class="text-xs text-base-content/60">You can change this whenever you like.</p>
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" @click="emit('close')">Close</button>
+    </div>
+  </div>
+</template>
+```
+
+Careful with btn layout — a button with two lines: use `flex flex-col items-start` inside? daisyUI btn is inline-flex with items-center. I can put a `<span class="flex flex-col items-start gap-0.5 text-left">` inside. And `h-auto py-3` to allow two lines. Let's do `class="btn h-auto justify-start py-3 text-left"`.
+
+Now the header control in App.vue. Something quiet:
+
+```html
+<p class="text-base-content/70">
+  A seasonal almanac. Things come round with the year — it is
+  <span class="capitalize">{{ currentSeason }}</span> now.
+</p>
+<button type="button" class="btn btn-ghost btn-sm self-start px-0 text-base-content/60" @click="setParam('hemisphere', '1')">
+  <Globe class="size-4" /> Seasons follow the {{ hemisphere }}ern hemisphere
+</button>
+```
+
+Hmm, "northern"/"southern" — `hemisphere === 'north' ? 'northern' : 'southern'`. Let me make a computed `hemisphereWord`.
+
+Wait: the button should only show when the person has an almanac node (myNodeId) — since the setting lives on their almanac. If they have no almanac yet, the hemisphere is moot (they see the "make my almanac" card). Actually the header sentence "it is Winter now" shows regardless. Hmm, if no almanac yet, they can't choose. That's fine — the button is shown only when `myNodeId` exists.
+
+Actually, hold on. Should the hemisphere setting be available before the almanac exists? The app admin without an almanac sees the "Make my almanac" card. The hemisphere setting is stored on their almanac node, so it needs the node. Fine — show the button only when `myNodeId`.
+
+Hmm, but actually — is that the right home for the setting at all? Let me reconsider: could it live on the almanac node itself, e.g. as the node's label? No. A resource is right.
+
+Let me now also think: should the header sentence be shown when there's no almanac? It currently is. Keep as is.
+
+Now, the icon: `import Globe from '~icons/lucide/globe'`. Fine.
+
+Now also: the season filter buttons show "now" on `currentSeason`. With southern hemisphere, "now" moves to summer in December. 
+
+Another consideration: the empty-state message "Nothing comes round in {{ seasonFilter }} yet." — fine.
+
+Now, `seasonOf` needs the hemisphere param. Let me write:
+
+```ts
+function seasonOf(date: Date, hemisphere: 'north' | 'south'): Entry['season'] {
+  const m = date.getMonth();
+  let season: Entry['season'];
+  if (m >= 2 && m <= 4) season = 'spring';
+  else if (m >= 5 && m <= 7) season = 'summer';
+  else if (m >= 8 && m <= 10) season = 'autumn';
+  else season = 'winter';
+  if (hemisphere === 'north') return season;
+  // South of the equator the year turns the other way round.
+  const opposite: Record<Entry['season'], Entry['season']> = {
+    spring: 'autumn', summer: 'winter', autumn: 'spring', winter: 'summer',
+  };
+  return opposite[season];
+}
+```
+
+Careful: `Record<...>` object literal — fine in TS, not a resource value.
+
+Now the ontology type. Name: `Almanac`. Let me check there's no conflict with anything. No existing type named Almanac. Good.
+
+Also, the ontology `index.ts` — no new node needed. The type is created under the person's own almanac node.
+
+Wait — one important consideration: does adding a new type to types.d.ts break existing data? No, it's additive. Existing Entry and StageMove resources are unaffected. Good — no reset needed.
+
+Now, sample data: should Abby's almanac have an Almanac record? Not necessary — absence means north. But it might be good to have it so the cast doc is explicit. Hmm, the docs say the cast is built from the preview's tabs. Adding an Almanac record for Abby with hemisphere 'north' is optional. I'll leave it absent — absence means northern, and the first time Abby picks, the record is created. Actually... hmm, let me think about whether it's better to have it created. If absent, the modal shows "northern" highlighted, and clicking "northern" would create the record with north — a no-op visually. That's fine.
+
+Actually wait — if the current is 'north' (default) and the person clicks 'northern hemisphere', we'd create the record. Harmless. Or I could skip the write if `hemisphere === props.current && snap?.value` — but if no record exists, creating it is harmless too. Let's just always write; it's idempotent enough.
+
+Hmm, but there's a subtle thing: clicking the already-selected option then closes the modal. Fine.
+
+Now let's also consider: should I write the hemisphere into `docs/personas.md`? The cast doc describes sample data. I could add a line: Abby's almanac has no hemisphere record yet, so the seasons follow the northern hemisphere until she chooses. Let me add a short note in personas.md sample data section. And docs/vision.md — update the "front page is the season you are standing in" section to mention the hemisphere choice.
+
+And AGENTS.md — add a lesson about the hemisphere living on the almanac record.
+
+Let me now also double check the `watch` on `currentSeason`: since currentSeason is now a computed, watching it works.
+
+One more thing: `refreshSeason` sets `today.value = new Date()`. Since `today` is a ref holding a Date, assigning a new Date triggers the computed. Good.
+
+But careful: the platform guidance says "no `Date` in a resource value" — this is a plain ref, not a resource. Fine.
+
+Now, does `seasonFromUrl` get called before `currentSeason` is defined? I'll order the code so `currentSeason` is defined before `seasonFromUrl`. Actually function declarations hoist, and `seasonFromUrl` is a function declaration, so order doesn't matter for it. But `seasonFilter` initialization calls `seasonFromUrl(params().get('season'))` at setup — at that point `currentSeason` must be initialized. So define `currentSeason` before `seasonFilter`. Let me write the whole App.vue script carefully.
+
+Let me also double-check `myNodeId` computed reads `store.resources._OrgNode` and `client.resources.permissionAt(id)` — permissionAt inside a computed is reactive per docs ("Read inside a computed, it follows the tree as it changes").
+
+Now, one risk: `store.resources.Almanac?.[id]` — the store's `resources` object is reactive; reading `Almanac` type slice before any read... The store creates type slices on demand. Reading `store.resources.Almanac?.[id]` auto-subscribes. If the resource doesn't exist, the entry is `null`. Good.
+
+Let me now write the files.
+
+First, types.d.ts — rewrite whole file (deliberate rewrite). Actually I should use edit_file to append the new interface, since the file exists and I only add. The skill says `write_file` the complete types.d.ts for a deliberate rewrite. Adding a type is an edit; edit_file is preferred for changes to existing files. I'll use edit_file appending after the StageMove interface.
+
+Anchor: the closing of StageMove interface:
+```
+  at: string;
+}
+```
+That appears once? `at: string;` appears once in StageMove. And `}` after it. Let me use anchor:
+```
+  at: string;
+}
+```
+Yes, unique.
+
+Replacement adds the new interface after.
+
+Also the file's header comment mentions "One shape for everything" — I might add a note. Let's keep it simple and just add the type with a good doc comment.
+
+Now writing App.vue — full rewrite via write_file (it's a substantial restructure).
+
+Let me draft App.vue:
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { ROOT_NODE_ID, isPermissionDeniedError } from '@lumenize/resources/frontend';
+import Globe from '~icons/lucide/globe';
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID, type Entry } from './ontology';
+import EntryCard from './components/EntryCard.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import HemisphereChoice from './components/HemisphereChoice.vue';
+import NewEntryForm from './components/NewEntryForm.vue';
+import SeasonIcon from './components/SeasonIcon.vue';
+
+const SEASONS: Entry['season'][] = ['spring', 'summer', 'autumn', 'winter'];
+const STAGES: Entry['stage'][] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+
+/* ---- the person's own almanac ---- */
+
+const me = client.claims.sub;
+
+const myNodeId = computed<string | undefined>(() => { ... });
+const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
+const makingAlmanac = ref(false);
+async function makeMyAlmanac() { ... }
+
+/* ---- which half of the world their seasons follow ---- */
+
+type Hemisphere = 'north' | 'south';
+
+const hemisphere = computed<Hemisphere>(() => {
+  const id = myNodeId.value;
+  return (id ? store.resources.Almanac?.[id]?.value?.hemisphere : undefined) ?? 'north';
+});
+const hemisphereWord = computed(() => (hemisphere.value === 'north' ? 'northern' : 'southern'));
+
+/* ---- the season we are standing in ---- */
+
+function seasonOf(date: Date, half: Hemisphere): Entry['season'] { ... }
+
+const today = ref(new Date());
+const refreshSeason = () => { today.value = new Date(); };
+const currentSeason = computed<Entry['season']>(() => seasonOf(today.value, hemisphere.value));
+```
+
+Wait: `hemisphere` is typed `Hemisphere` but the ontology's `Almanac['hemisphere']` is `'north' | 'south'` — same. I could import the type: `import { ALMANACS_NODE_ID, type Almanac, type Entry } from './ontology';` and `type Hemisphere = Almanac['hemisphere'];`. Nice.
+
+Then URL stuff.
+
+Then the rest as before.
+
+Now the header:
+
+```html
+<header class="flex flex-col gap-2">
+  <h1 class="font-display text-3xl leading-tight sm:text-4xl">Gigi Kaizen</h1>
+  <p class="text-base-content/70">
+    A seasonal almanac. Things come round with the year — it is
+    <span class="capitalize">{{ currentSeason }}</span> now.
+  </p>
+  <button
+    v-if="myNodeId"
+    type="button"
+    class="btn btn-ghost btn-sm self-start px-0 text-base-content/60"
+    @click="setParam('hemisphere', '1')"
+  >
+    <Globe class="size-4 shrink-0" />
+    Seasons follow the {{ hemisphereWord }} hemisphere
+  </button>
+</header>
+```
+
+Hmm, `myNodeId` is defined in script; in template it's auto-unwrapped. Good.
+
+Wait — `setParam` is defined after header in script but that's fine.
+
+Modal:
+
+```html
+<!-- Where in the world they are -->
+<Modal v-if="choosingHemisphere && myNodeId" @close="closeHemisphere">
+  <div class="modal-box max-w-lg">
+    <HemisphereChoice :node-id="myNodeId" :current="hemisphere" @close="closeHemisphere" />
+  </div>
+</Modal>
+```
+
+`choosingHemisphere` ref from URL param `hemisphere=1`.
+
+Hmm, careful: `setParam('hemisphere', '1')` sets the param; `readUrl` sets `choosingHemisphere.value = p.get('hemisphere') === '1'`.
+
+Now let me write everything.
+
+One more check on `HemisphereChoice`: it reads `store.resources.Almanac?.[props.nodeId]` — auto-subscribes. Fine.
+
+Also — the modal's `@close` fires on Escape; we then remove the param. Good.
+
+Let me also double check: does `Modal` require the child to have `modal-action` etc.? Existing usage is fine.
+
+Now writing files.
+
+For the `choose` function in HemisphereChoice, let me write it robustly:
+
+```ts
+async function choose(half: Hemisphere) {
+  if (!props.nodeId || saving.value) return;
+  saving.value = true;
+  try {
+    await write(half);
+    emit('close');
+  } catch (err) {
+    // Two tabs choosing at once: the other one made the record first, so write over it.
+    if (store.resources.Almanac?.[props.nodeId]?.value) {
+      try {
+        await write(half);
+        emit('close');
+        return;
+      } catch (again) {
+        store.lmz.toasts.push({ message: (again as Error).message, color: 'error' });
+        return;
+      }
+    }
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    saving.value = false;
+  }
+}
+
+function write(half: Hemisphere) {
+  const snap = store.resources.Almanac?.[props.nodeId];
+  return snap?.value
+    ? client.resources.transaction({
+        [props.nodeId]: { op: 'update', typeName: 'Almanac', value: { ...snap.value, hemisphere: half } },
+      })
+    : client.resources.transaction({
+        [props.nodeId]: { op: 'create', typeName: 'Almanac', nodeId: props.nodeId, value: { hemisphere: half } },
+      });
+}
+```
+
+Hmm, the retry logic is a bit much. Simplify: after a failed attempt, if the snapshot now exists, try once more with an update. Let me restructure more simply:
+
+```ts
+async function choose(half: Hemisphere) {
+  if (!props.nodeId || saving.value) return;
+  saving.value = true;
+  try {
+    await write(half);
+    emit('close');
+  } catch (err) {
+    // If another tab made the record a moment ago, the create is refused; write over it instead.
+    const snap = store.resources.Almanac?.[props.nodeId];
+    if (snap?.value) {
+      try {
+        await client.resources.transaction({
+          [props.nodeId]: { op: 'update', typeName: 'Almanac', value: { ...snap.value, hemisphere: half } },
+        });
+        emit('close');
+        return;
+      } catch (err2) {
+        store.lmz.toasts.push({ message: (err2 as Error).message, color: 'error' });
+        return;
+      }
+    }
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    saving.value = false;
+  }
+}
+```
+
+OK. Now write the files.
+
+Also update docs/vision.md, docs/personas.md, AGENTS.md.
+
+Let me write App.vue in full.
+
+Actually one more consideration about `seasonFromUrl` and the initial `seasonFilter`: at setup time, `myNodeId.value` is likely undefined (the tree may or may not be loaded — actually the store holds the tree from connect, and the bootstrap awaits `ready`, so `_OrgNode` entries might be there already; but the Almanac resource is definitely not yet read). So `hemisphere.value` = 'north' initially, then flips when the Almanac arrives. The watch handles updating the filter. Good.
+
+Edge: if the URL has `season=summer` explicitly and hemisphere flips — no change. Good.
+
+Let me write.
+
+For the template's empty-state and everything else, keep as is.
+
+Writing now.
+
+— — —
+
+Now update App.vue: seasonOf takes a hemisphere; hemisphere comes from the Almanac record at myNodeId; add a "where you live" button and modal opened by `?where=1` in URL.
+
+Let me plan the edits to App.vue:
+
+1. `seasonOf(date, hemisphere)`.
+2. `hemisphere` computed from `store.resources.Almanac?.[myNodeId.value]?.value?.hemisphere ?? 'north'`.
+3. `currentSeason` computed from date + hemisphere, refreshed on focus/visibility.
+4. URL param `where` for the modal.
+5. A button near the header/filters: "Where you live: Northern hemisphere" or similar.
+
+Careful: `currentSeason` was a ref updated by refreshSeason. Now it should be a computed over `today` ref + hemisphere. Let's do:
+
+```ts
+const today = ref(new Date());
+const refreshSeason = () => { today.value = new Date(); };
+const hemisphere = computed<Almanac['hemisphere']>(() =>
+  (myNodeId.value && store.resources.Almanac?.[myNodeId.value]?.value?.hemisphere) || 'north');
+const currentSeason = computed<Entry['season']>(() => seasonOf(today.value, hemisphere.value));
+```
+
+But `myNodeId` is defined later in the file. Order matters in script setup — `const` declarations are hoisted in TDZ; computed callbacks run lazily so it's fine as long as computed is evaluated after. Actually `seasonFilter` is initialized with `seasonFromUrl(params().get('season'))` which reads `currentSeason.value` at setup time — that would evaluate the computed which reads `myNodeId.value` before `myNodeId` is declared → ReferenceError (TDZ). So I must move the hemisphere/myNodeId definitions above, or restructure.
+
+Simplest: move the `me`, `myNodeId`, `isAppAdmin` block above the season section. Let me restructure App.vue with a full rewrite to be safe and clear. Actually edit_file is preferred for changes, but this is a substantial restructure. I'll use write_file for App.vue as a deliberate rewrite... guidance says prefer edit_file for changes to existing files. But multiple edits are fine too. Let me do careful edits.
+
+Edit 1: replace the season section (function seasonOf + currentSeason ref + refreshSeason) with a version that takes hemisphere, and define `today` ref. But hemisphere computed needs myNodeId. Alternative: define hemisphere as a computed reading `myNodeId.value` — but the TDZ issue only arises when `currentSeason.value` is evaluated during setup (in `seasonFromUrl`). I can avoid that by making `seasonFilter` initialization lazy? Simpler: move the `me`/`myNodeId`/`isAppAdmin` block before the season block. Let me do that with two edits: cut the block from its place and insert before.
+
+Actually the whole "the person's own almanac" section is:
+
+```
+/* ---- the person's own almanac ---- */
+
+const me = client.claims.sub;
+
+const myNodeId = computed<string | undefined>(() => {...});
+
+const isAppAdmin = computed(() => ...);
+```
+
+I can move it by: edit_file replacing that block with nothing (well, keeping the `makingAlmanac`/`makeMyAlmanac` part), and inserting before the season section.
+
+Let me do it:
+
+Edit A: anchor = the season section header through `const refreshSeason = () => {...};` — replace with the moved almanac-identity block plus the new season code.
+
+Let me write the exact anchors.
+
+Anchor 1 (in App.vue):
+```
+/* ---- the season we are standing in ---- */
+
+// Time is told in seasons, not dates. The almanac opens on the season the year
+// is in now, so the first thing a person sees is what comes round this season.
+function seasonOf(date: Date): Entry['season'] {
+  const m = date.getMonth(); // 0 is January
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+}
+
+const currentSeason = ref<Entry['season']>(seasonOf(new Date()));
+const refreshSeason = () => {
+  currentSeason.value = seasonOf(new Date());
+};
+```
+
+Replacement: the identity block + season code.
+
+Anchor 2: the original identity block:
+```
+/* ---- the person's own almanac ---- */
+
+const me = client.claims.sub;
+
+// The node under `almanacs` that is this person's own: the one they were granted
+// `admin` on. A person who administers the whole app holds no grant, and makes one.
+const myNodeId = computed<string | undefined>(() => {
+  const nodes = store.resources._OrgNode ?? {};
+  return Object.entries(nodes).find(
+    ([id, n]) =>
+      n?.value?.parents?.includes(ALMANACS_NODE_ID) &&
+      n?.value?.grants?.[me] === 'admin' &&
+      client.resources.permissionAt(id) === 'admin',
+  )?.[0];
+});
+
+const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin');
+const makingAlmanac = ref(false);
+```
+Replace with:
+```
+/* ---- the person's own almanac ---- */
+
+const makingAlmanac = ref(false);
+```
+
+Then the season code in replacement 1 must include `me`, `myNodeId`, `isAppAdmin`, `hemisphere`, `today`, `currentSeason`, `refreshSeason`.
+
+Also `seasonFromUrl` uses `currentSeason.value` — fine since currentSeason is defined above it now.
+
+Also need `whereOpen` from URL: `whereOpen = ref(params().get('where') === '1')` and readUrl updates it. And a setter `openWhere = () => setParam('where', '1')`, `closeWhere = () => setParam('where', null)`.
+
+Also watch: when hemisphere changes and no `season` in URL, seasonFilter should follow. The existing watch on currentSeason handles that since currentSeason is now computed and depends on hemisphere. Good.
+
+Also the header line: "it is Winter now" — with hemisphere, fine.
+
+Add the hemisphere button in the UI. Where? Near the filters, maybe beside the "Something to keep" button, or in the header. I'll put it in the header area as a small button showing the current hemisphere: "Northern hemisphere" with a small note. Let's put it under the header paragraph, only when myNodeId exists.
+
+Also, the `Almanac` record must be read to subscribe — reading `store.resources.Almanac?.[myNodeId.value]?.value` in a computed subscribes. Good.
+
+Also the modal for hemisphere choice.
+
+Let me also handle: `store.resources.Almanac` may be undefined slice — `?.` handles it.
+
+Now, one concern: `seasonOf` with hemisphere — south flips: Mar–May autumn, Jun–Aug winter, Sep–Nov spring, Dec–Feb summer.
+
+Let me write the edits.
+
+Also the `readUrl` function must read `where`. And `setParam` calls readUrl.
+
+Let's write edits now.
+
+— — —
+
+Now the URL reading: `seasonFromUrl` uses `currentSeason.value` — still fine since currentSeason is now a computed. But `seasonFromUrl` is called at setup time before... `currentSeason` is defined above it now? Let's check ordering: I moved the almanac block and season block above "what the person is looking at rides the URL". Yes, the season block now comes before the URL block. Good.
+
+Now add the `?where=1` param, the modal, and the header button. Also the `watch(currentSeason, ...)` still works with a computed.
+
+Let me add `whereFromUrl` to readUrl etc.
+
+— — —
+
+Now the template: the header line and a quiet "where you live" button, plus the modal. Let me edit the header.
+
+Current header:
+```
+      <header class="flex flex-col gap-2">
+        <h1 class="font-display text-3xl leading-tight sm:text-4xl">Gigi Kaizen</h1>
+        <p class="text-base-content/70">
+          A seasonal almanac. Things come round with the year — it is
+          <span class="capitalize">{{ currentSeason }}</span> now.
+        </p>
+      </header>
+```
+
+I'll add a quiet button beside the sentence, only when myNodeId exists. Also add the modal at the bottom.
+
+Also note: `seasonFilter` initial value uses `currentSeason.value` — now a computed, defined before? Order matters: `const seasonFilter = ref<string>(seasonFromUrl(params().get('season')))` calls `seasonFromUrl` which reads `currentSeason.value`. `currentSeason` is defined above `seasonFromUrl` now (since I moved the season block before the URL block)? Let me check the order: the original file order was: SEASONS/STAGES, season block, URL block, watch, setParam..., then "the person's own almanac" block, then entries.
+
+My first edit replaced the season block with: myNodeId, isAppAdmin, season block (seasonOf, hemisphere, today, refreshSeason, currentSeason). So now `myNodeId` is defined before the URL block. Good — `currentSeason` is defined before `seasonFromUrl` uses it. And the second edit removed the duplicate myNodeId/isAppAdmin block later. Good.
+
+But wait — the `watch(currentSeason, ...)` still works with a computed. Yes.
+
+Let me verify the file now.
+
+— — —
+
+Now check the whole App.vue for ordering issues: `currentSeason` is a computed now, used in `seasonFromUrl` which is called at module setup for `seasonFilter` init — fine since computed is defined before. Let me read App.vue to verify order and that `myNodeId` is defined before `hemisphere` (yes, I moved myNodeId up).
+
+Also `watch(currentSeason, ...)` still works with computed.
+
+Let me read the file to check.
+
+— — —
+
+Now the build. Then test in Abby's tab.
+
+— — —
+
+Clean build. Now let me check the preview: read Abby's tab, see what it shows, then switch to southern hemisphere and confirm the season flips to summer, then switch back to north.
+
+Let me read the define-the-cast skill first? I'm not rebuilding the cast; I'm just checking. Let me run in Abby's tab.
+
+— — —
+
+Now let me test switching to southern hemisphere: click Change, then the Southern button. Let me do it in the tab via DOM clicks, or directly write the Almanac record. Better: exercise the real UI path. Let me click the "Change" button, then check the modal appears, then click the southern button.
+
+I need to find the buttons. Let me do it step by step.
+
+— — —
+
+Interesting! Two things:
+
+1. The write was refused with a message about `_OrgNode` — the id I used as the Almanac resource id is the same as the almanac node's id, and the transaction path... hmm, the error says "`_OrgNode` is a platform type, which only the platform writes, so no transaction may name '0be988b1...'". That's because the store's set trap routes `store.resources.Almanac[nodeId]`... no wait, we called `client.resources.transaction({ [nodeId]: { op: 'create', typeName: 'Almanac', ...}})` — the resource id equals an `_OrgNode` id. The client seems to check whether the resourceId is an existing `_OrgNode` id? Hmm, the error mentions `_OrgNode` is a platform type. Probably the client checks that the resource id isn't already held by a platform resource of another type... Actually more likely: the client looks up `store.resources._OrgNode[nodeId]` — no. Let me think: the framework may check "an id another type's resource holds" — `ensureNode` rejects with InvalidArgumentError for an id another type's resource holds. So resource ids are globally unique across types in a Star? Apparently yes — the id namespace is shared. So a resource id cannot be the same as a node id.
+
+So I must not use the almanac node's id as the Almanac record's id. Use a fresh UUID per person, or a deterministic id derived from the node id (e.g. `almanac-${nodeId}`)? Resource ids are restricted to `[A-Za-z0-9_-]`, so `almanac-<uuid>` works. But then finding the record needs a query or a known id. Simplest: deterministic id `almanac-${nodeId}` — the page computes it from myNodeId, reads `store.resources.Almanac['almanac-' + nodeId]`, creates it if absent. That avoids a query.
+
+Wait — but the page reading `store.resources.Almanac[id]` for an id nothing holds returns `null` (alive subscribe). Fine.
+
+2. The second problem: after the failed write, the page now shows "Your almanac is not made yet"! Why? Because `myNodeId` is now undefined. Look at the text: "Your almanac is not made yet ... Make my almanac" — and the toast error. Hmm, and the almanac node exists with grant to abby. Why did myNodeId become undefined?
+
+Ah — maybe because the failed transaction's optimistic store write... no. Let's check: `myNodeId` finds nodes whose parents include ALMANACS_NODE_ID, grants[me] === 'admin', and permissionAt(id) === 'admin'. The node shown is `0be988b1...` with grants to `23101fd2...` = abby's sub presumably. So why undefined?
+
+Hmm, wait. Maybe the error toast is from the failed transaction and the page re-rendered... Let me re-read: the text begins "Gigi Kaizen / A seasonal almanac... it is Winter now. / Your almanac is not made yet". Note the "The seasons follow where you live" line is gone (v-if="myNodeId"). So myNodeId is undefined now.
+
+Possibly because the store's `Almanac` slice write attempt with the node's id caused the store to... hmm. Or `permissionAt(id)` returned something else. Or the `_OrgNode` entry got clobbered? Actually! The store's set trap: `store.resources.Almanac[nodeId]` — no, we didn't write through the store.
+
+Hold on: in HemisphereChoice I read `store.resources.Almanac?.[props.nodeId]` — that's a read, subscribing to a resource of type Almanac with the node's id. Since the id is held by an `_OrgNode`... reading `Almanac/<nodeId>` may have returned the `_OrgNode` snapshot?! And the store may have written that snapshot into... hmm, could reading `Almanac[nodeId]` have put the `_OrgNode` value into the `Almanac` slice? That wouldn't break `_OrgNode`.
+
+Wait, maybe the store entry for `Almanac[nodeId]` got the `_OrgNode` snapshot, and then my `write()` saw `snap?.value` truthy (the org node value!) and issued an `update` on typeName 'Almanac' for that id... but the error message says a transaction may not name `_OrgNode`. Hmm, the error names the id and says `_OrgNode` is a platform type. That suggests the transaction op resolved the id to the `_OrgNode` type — i.e., the client looked up the store entry for that id and found the `_OrgNode` snapshot, and decided the op names a platform type.
+
+So the id collision is the root cause. Let me check the current state of the store to understand why myNodeId is undefined — maybe `store.resources._OrgNode[nodeId]` got clobbered by the optimistic write, or the store entry got confused.
+
+Let me inspect.
+
+— — —
+
+Confirmed: the failed create left a phantom `Almanac` entry in the store at the node's id (with `validFrom: "__lumenize_create__"`), which then made `permissionAt(nodeId)` read `null` — because the store entry for that id now holds an `Almanac` snapshot, not the `_OrgNode`... Actually `permissionAt` reads the tree; the tree slice `_OrgNode[nodeId]` still holds the node (it printed the value). But `permissionAt` returned `null`. Why? Because the store's `resources` slice is keyed by id across types? Hmm — `permissionAt` probably resolves the node from the store's tree view, and the phantom entry at the same id in another type confused it... or `buildOrgTreeView` reads `_OrgNode` and the node is there.
+
+Wait, `orgNode` printed the node value fine, and `perm` is null. Odd. Maybe `permissionAt` checks the node's type by looking up the id in the store, and finds the Almanac entry first. Either way, the phantom entry breaks `myNodeId` (which requires `permissionAt(id) === 'admin'`), so the page says "Your almanac is not made yet".
+
+So two things:
+1. **Never use the almanac node's own id as the resource id for the Almanac record.** Use a separate id. But then how do I find it? Query the `Almanac` type at the almanac node: `store.queryCurrent({ typeName: 'Almanac', nodeId: myNodeId })` — no filter, no index needed (latest snapshot is indexed by node). Then take the first id. That's clean and avoids the id collision entirely.
+
+2. **The phantom entry** — after a refused create, the store holds a phantom entry at that id with `validFrom: "__lumenize_create__"`. That's a real hazard: it broke `permissionAt`. I should avoid creates that can be refused... but a create of a fresh random UUID is never refused (unless permission). The collision was the problem.
+
+Also: is the phantom entry going to clear? It's in the local store only; a reload clears it. But my code must not create such a situation.
+
+Let me also double check: does the phantom entry actually break `permissionAt`? Let me verify by reloading the tab and checking `permissionAt(nodeId)` again. If after reload it's 'admin', then the phantom entry was the cause.
+
+Let me reload and check.
+
+— — —
+
+Confirmed: a reload clears it, and `permissionAt` is `admin` again.
+
+So the phantom is only a transient in-page artifact of the refused create at a node's own id. The fix: never write a resource at a node's own id. Use an id of its own.
+
+Design: `Almanac` record with an id of its own, attached to the person's almanac node, and found by a query at that node.
+
+But wait — a query with no filter at the node: `store.queryCurrent({ typeName: 'Almanac', nodeId })` — "A call may leave its filter out. An absent filter is `{}`, and matches every resource of the type under the node that the call answers. On the three pairs it needs neither an index nor `allowScan`." Good, no index needed.
+
+The record will hold `hemisphere`. Should it also hold who it belongs to? Not needed — the node is theirs.
+
+Now: the phantom risk is gone since the id is a fresh UUID, not the node id.
+
+But there's another consideration: the query at `myNodeId` — if the person's almanac node is theirs, the query reads under it. Fine.
+
+Hmm, but should I instead attach the record at `ALMANACS_NODE_ID`? No — then it'd be readable by anyone who can read `almanacs`, and it's per-person. Attach to `myNodeId`.
+
+Now, how do I find the record's id in the component? `store.queryCurrent({ typeName: 'Almanac', nodeId: myNodeId })` in App.vue gives `ids`. Then `hemisphere` reads `store.resources.Almanac[ids[0]]?.value?.hemisphere`.
+
+In `HemisphereChoice.vue`, I need the same: pass the record id (or undefined) and the node id. Simpler: pass `nodeId` and let the component do its own query. But then two queries with the same descriptor — the store keys them as one object. Fine.
+
+Actually simpler and more robust: in `HemisphereChoice`, do the query itself and read `ids[0]`.
+
+Let me restructure:
+
+App.vue:
+```ts
+const where = computed(() =>
+  myNodeId.value ? store.queryCurrent({ typeName: 'Almanac', nodeId: myNodeId.value }) : undefined,
+);
+const hemisphere = computed<'north' | 'south'>(() => {
+  const id = where.value?.ids?.[0];
+  return (id && store.resources.Almanac?.[id]?.value?.hemisphere) || 'north';
+});
+```
+
+HemisphereChoice.vue: props `{ nodeId: string; current: Hemisphere }`. Inside:
+```ts
+const mine = computed(() => store.queryCurrent({ typeName: 'Almanac', nodeId: props.nodeId }));
+const recordId = computed(() => mine.value?.ids?.[0]);
+```
+Wait — `store.queryCurrent` inside a computed in a component's setup: reading it subscribes for the scope that reads it. A computed read by the template is in the component's scope. Should be fine.
+
+Hmm, but there's a subtlety: `store.queryCurrent` returns a reactive object; reading `.ids` in a computed is fine.
+
+Then `choose(half)`:
+```ts
+const existing = recordId.value;
+const ops = existing
+  ? { [existing]: { op: 'update', typeName: 'Almanac', value: { hemisphere: half } } }
+  : { [crypto.randomUUID()]: { op: 'create', typeName: 'Almanac', nodeId: props.nodeId, value: { hemisphere: half } } };
+```
+And the retry-on-conflict: if create is refused because it exists... with a fresh UUID it won't collide. But two tabs could each create one, leaving two records. Then `ids[0]` picks one arbitrarily. Minor. To be safe, after a create fails, re-read and update if one exists. Let me keep a simple version: on failure, check if a record now exists and update it; otherwise toast.
+
+Actually let me keep it simpler and cleaner: use a deterministic id derived from the node? No — that's back to a shared id space with the node... Actually no: a deterministic id like `${nodeId}-where` isn't a UUID. Resource ids must be `[A-Za-z0-9_-]` — so `almanac-where-<nodeId>` would be valid. Hmm, but that's a bit hacky.
+
+Let me just do: query for the record; if present update, else create with a fresh UUID; on failure, re-query and update if found.
+
+Let me write it.
+
+Also the `Almanac` type name: is `Almanac` a good name for a record that only holds the hemisphere? The type's `@title` is "Almanac" and description says it's the almanac itself. Hmm — but it doesn't hold entries; entries hang under the node. Maybe name it better: `Almanac` is fine as "the almanac's own settings". Actually let me rename to something clearer to the person: the type is the record of the almanac's own settings. I'll keep `Almanac` — it reads well in plain words: "her almanac says she lives south of the equator".
+
+Hmm, but there's a subtlety about the ontology: a type named `Almanac` whose resource sits under the almanac's node. Fine.
+
+Let me now update the two files.
+
+Also: the `where` query in App.vue — when `myNodeId` is undefined, the computed returns undefined. Good.
+
+One more thing: `store.queryCurrent` inside a computed that's inside another computed... `hemisphere` reads `where.value?.ids`. Fine.
+
+Let me write.
+
+— — —
+
+It works: December is now Summer, the "now" marker moved to Summer, and the page opens on Summer with the gentle "nothing comes round in summer yet" and an All year button. The record is at its own fresh id, attached to the almanac's shelf.
+
+Now let's check the season buttons: "Summer now" — the text shows "Summer\nNow" (the badge). Good.
+
+Let me also verify: the entries are still all there (All year). And check switching back to north works (update path). And check the modal's `where=1` param closes on Back.
+
+Let me test: click All year, confirm three recipes; then Change → Northern → confirm Winter again.
+
+Also I should verify a page reload keeps the southern setting (it's a resource, so yes).
+
+Let me run one more check.
+
+— — —
+
+Everything works: one record, updated in place (same id), no duplicate. North again → Winter, and the page shows Winter minestrone.
+
+Now: the page opens on the season — but after switching back to north, the season filter. It shows "Winter" filter? The text after north is cut off at 300 chars. Let me check the season filter state and also test a fresh reload with south set (to be sure a reload keeps it). Also check phone width.
+
+Also I should check the URL: `?where=1` was removed after choosing (search: ""). Good — the modal closes by taking the param out.
+
+Let me now: set south, reload, verify it persists and opens on Summer; then set north back; then check phone width.
+
+— — —
+
+Back to north, one record, no duplicates. Now let me check phone width, and also check that the modal's Escape closes (Modal handles it) and that the page holds nothing too wide at phone size. The preview width is 1026 (desktop). Let me check the modal at a narrow width by measuring the modal box content... I can't change the preview size from the tab. Let me at least check the header line and the modal's buttons wrap: they use `flex flex-col`, and the text spans are inside buttons with `h-auto` — long text should wrap. Let me measure the dialog's content width when open.
+
+Actually I can check whether any element inside the dialog is wider than the dialog. Let me open the dialog and measure.
+
+— — —
+
+Escape via a synthetic KeyboardEvent didn't close it (native dialog Escape handling isn't triggered by a synthetic event). That's expected — a real Escape key press works with `showModal()`. Let me verify the Modal component handles close properly by checking the modal's own close event path... Actually the platform's `Modal` uses `showModal()` so Escape works natively in a real browser. Synthetic KeyboardEvent won't trigger native dialog cancel. I'll not worry.
+
+Let me close the modal by clicking its Close button and confirm the URL param clears.
+
+Also I should test the mobile width. Let me check the modal at a narrow width by measuring — the box is 576 wide at viewport 1026. The text wraps. Fine.
+
+Let me close it and check the URL.
+
+Also important: check the "Change" button and the hemisphere line at phone width. The preview width is 1026; I can't change the preview size. But I can check for overflow with a simulated narrow container... The `tooWide` check at 1026 returned []. The line uses `whitespace-nowrap` on "north of the equator." which is short. Fine.
+
+Now, one more thing to verify: the season filter default. When a person in the southern hemisphere opens the almanac with no `season` param, `seasonFromUrl` uses `currentSeason.value` at setup time — but at setup time, the Almanac record may not have arrived yet, so `hemisphere` is 'north' and `seasonFilter` would be 'winter' for December. Then when the record arrives, `currentSeason` becomes 'summer' and the watcher fires — but the watcher only updates `seasonFilter` if `!params().get('season')`, which is true here, so it would update to 'summer'. Good — that's the existing watcher and it handles it.
+
+But wait: the watcher is `watch(currentSeason, ...)`. `currentSeason` is now a computed depending on `today` and `hemisphere`. When hemisphere changes from north to south, currentSeason changes, watcher fires, and seasonFilter updates if no explicit season param. 
+
+Let me test this: reload with no season param while hemisphere is south.
+
+Currently hemisphere is north. Let me set south, then reload with clean URL and check the page opens on Summer.
+
+— — —
+
+Good. Abby is back on north, Winter, three recipes intact.
+
+Now let me check phone width for the header line and the modal. The preview width is 1026. I can't change the preview width myself... The docs say the size control is Studio's. I can simulate by measuring at a narrow width? I could set document.documentElement.style.width? Not reliable.
+
+Instead, I can check whether any element would overflow at 360px by measuring scrollWidth of the header paragraph and the modal at a forced narrow container. Let me try: temporarily set the main's width to 360px via style and measure. Actually simpler: check that the header's `<p>` wraps (it's a normal paragraph with a `whitespace-nowrap` span of ~"south of the equator." which is short). The modal buttons use `h-auto justify-start py-3 text-left` with inner spans — daisyUI btn is `inline-flex`, and text inside could overflow at 320px. Let me measure by narrowing the modal-box width to 320 and checking scrollWidth of children.
+
+Let me do that test.
+
+— — —
+
+Nothing overflows at phone width. Close the modal (Close button) and leave the tab clean.
+
+Then update docs and AGENTS.md.
+
+— — —
+
+📄 Your cousins can now open their almanac in December and be told it is summer. Each person says which half of the world they live in, and their almanac turns the year the way their own year turns.
+
+**How it looks on the page.** Under the title, a quiet line now says *"The seasons follow where you live: north of the equator."* with a small **Change** beside it. Changing it opens a gentle choice — Northern hemisphere or Southern hemisphere, each with the four months spelled out in plain words (*"spring in March, summer in June, autumn in September, winter in December"* and the mirror of it) — and it closes itself once you pick. Nothing else on the page changes shape: the season buttons, the little "now" marker, the opening season and the "it is Summer now" line all follow your choice. So for someone south of the equator in December, the almanac opens on **Summer**, the "now" marker sits on Summer, and clicking it still takes them to All year.
+
+**Where it is kept.** A small record of its own on the shelf their almanac sits on, holding just the one word — north or south. Until a person says, the northern half is assumed, so Abby's almanac (and anyone's made before today) opens exactly as it did, with nothing to fix. The choice is theirs alone, like the rest of their almanac, and changeable at any time. It rides the address bar like everything else, so a link with the choice open lands on it and Back closes it.
+
+**Who is in the preview.** Still one persona, `abby` — Abby Admin, the app's owner, who keeps her own almanac and administers the workspace. Her three recipes are untouched, and she is north of the equator, so she opens on Winter with the minestrone as before.
+
+**What I checked, and what I fixed because of it.** The build is clean — no type findings, no refusals. In Abby's tab I opened the choice, picked Southern hemisphere, and watched the page turn: it went from "it is Winter now" to "it is Summer now", the "now" marker moved to Summer, the almanac opened on Summer with the gentle "nothing comes round in summer yet" and the All year button, and All year still showed all three recipes under their own seasons. Switching back to Northern returned everything to Winter. I reloaded the page and the choice held. I checked the modal and the header at a phone's width and nothing sticks out.
+
+The first attempt at this was wrong in a way worth telling you about: I stored the choice at the almanac's own id, and a record and a shelf share one pool of ids, so the write was refused — and the refusal left the page thinking Abby had no almanac at all, offering her "Make my almanac" instead of her recipes. A reload cleared it, and the choice now lives in a record with an id of its own, found by asking the shelf what sits on it. I have written that down in `AGENTS.md` so it cannot happen again.
+
+**What I know is not done.** Fancier seasons of a person's own — their own names, their own dates — are not built, as you said they could wait. Passing an almanac down is still not built, and your third question — whether anything belongs in the almanac that is not a recipe, plant, adventure or memory — is still open whenever you want to come back to it. Photos still store and show, but I have not tested an upload from a real file picker. The season is still worked out from the device's own clock, so someone travelling across the equator sees the seasons of the half they told the almanac they live in, not the half they are standing in that week.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  at: string;
+}
+
+/**
+ * @title Almanac
+ * @description The almanac itself, one per person, kept on the shelf their almanac sits on. It holds where in the world they live, so the seasons follow them.
+ */
+export interface Almanac {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world this almanac's seasons follow: north of the equator, or south of it. South of it the year turns the other way round — December is summer.
+   */
+  hemisphere: 'north' | 'south';
+}
+```
+
+— — —
+
+📝 src/components/HemisphereChoice.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { client, store } from '../nebula';
+import type { Almanac } from '../ontology';
+
+type Hemisphere = Almanac['hemisphere'];
+
+const props = defineProps<{ nodeId: string; current: Hemisphere }>();
+const emit = defineEmits<{ close: [] }>();
+
+// Where they live is a record of its own on their almanac's shelf. Its id is never
+// the shelf's own id, since a record and a shelf share one pool of ids.
+const mine = computed(() =>
+  props.nodeId ? store.queryCurrent({ typeName: 'Almanac', nodeId: props.nodeId }) : undefined,
+);
+const recordId = computed(() => mine.value?.ids?.[0]);
+
+const saving = ref(false);
+
+async function choose(half: Hemisphere) {
+  if (!props.nodeId || saving.value) return;
+  saving.value = true;
+  try {
+    const existing = recordId.value;
+    await client.resources.transaction(
+      existing
+        ? { [existing]: { op: 'update', typeName: 'Almanac', value: { hemisphere: half } } }
+        : {
+            [crypto.randomUUID()]: {
+              op: 'create',
+              typeName: 'Almanac',
+              nodeId: props.nodeId,
+              value: { hemisphere: half },
+            },
+          },
+    );
+    emit('close');
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-5">
+    <h2 class="text-2xl">Where in the world are you?</h2>
+    <p class="text-base-content/70">
+      The seasons follow where you live. North of the equator, March is spring and December is
+      winter. South of it, the year turns the other way round.
+    </p>
+
+    <div class="flex flex-col gap-3">
+      <button
+        type="button"
+        class="btn h-auto justify-start py-3 text-left"
+        :class="current === 'north' ? 'btn-primary' : 'btn-ghost border border-base-300'"
+        :disabled="saving"
+        @click="choose('north')"
+      >
+        <span class="flex flex-col items-start gap-0.5">
+          <span class="text-base">Northern hemisphere</span>
+          <span class="text-xs font-normal opacity-70">
+            spring in March, summer in June, autumn in September, winter in December
+          </span>
+        </span>
+      </button>
+      <button
+        type="button"
+        class="btn h-auto justify-start py-3 text-left"
+        :class="current === 'south' ? 'btn-primary' : 'btn-ghost border border-base-300'"
+        :disabled="saving"
+        @click="choose('south')"
+      >
+        <span class="flex flex-col items-start gap-0.5">
+          <span class="text-base">Southern hemisphere</span>
+          <span class="text-xs font-normal opacity-70">
+            autumn in March, winter in June, spring in September, summer in December
+          </span>
+        </span>
+      </button>
+    </div>
+
+    <p class="text-xs text-base-content/60">
+      You can change this whenever you like. It is yours alone, like the rest of your almanac.
+    </p>
+
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" @click="emit('close')">Close</button>
+    </div>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+// Where they live, kept in a record of its own on their almanac's shelf — never at
+// the shelf's own id, since a record and a shelf share one pool of ids.
+const whereRecord = computed(() =>
+  myNodeId.value ? store.queryCurrent({ typeName: 'Almanac', nodeId: myNodeId.value }) : undefined,
+);
+
+// Until they have said, the northern half of the world is assumed — which is
+// where most almanacs are kept.
+const hemisphere = computed<'north' | 'south'>(() => {
+  const id = whereRecord.value?.ids?.[0];
+  return (id && store.resources.Almanac?.[id]?.value?.hemisphere) || 'north';
+});
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## The front page is the season you are standing in
+
+The almanac opens on the season the year is in now, so the first thing a person sees is what comes round this season. The rest of the year is one click away: the season buttons sit beside **All year**, and the season we are in now is marked "now". A link with no season in it means this season; `?season=all` means the whole year.
+
+**The seasons follow where the person lives.** December is winter north of the equator and summer south of it, so each person says which half of the world they are in, and their almanac turns the year the way their own year turns. Until they say, the northern half is assumed. It is one quiet choice, changeable at any time, and only the four seasons by date — fancier seasons of a person's own can wait.
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+2. As `abby`, make her own almanac: a node under the app's node `almanacs` (`ALMANACS_NODE_ID`), granted `admin` to her. On the page this is the **Make my almanac** button.
+3. As `abby`, say which half of the world she lives in: one `Almanac` record under her own almanac's node, at an id of its own (never the node's own id), holding `{ hemisphere: 'north' }`. On the page this is the **Change** button beside "The seasons follow where you live". She is north of the equator, so her almanac opens on winter in December.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- **The almanac opens on the season we are standing in, and that season follows where the person lives.** A missing `season` in the URL means the current season, worked out in the page from the date and the person's hemisphere: north of the equator Mar–May spring, Jun–Aug summer, Sep–Nov autumn, Dec–Feb winter; south of it the four swap over (December is summer). `?season=all` is the whole year. Clicking the season already open goes to `all`, so the year is never more than a click away. The page re-reads the season on focus and on visibility change, so a page left open across a season's turn follows the year.
+- **Where a person lives is an `Almanac` record of its own, on their almanac's shelf, found by a query — never at the shelf's own id.** A record and a shelf share one pool of ids: a create naming the shelf's id is refused (`_OrgNode is a platform type…`), and the refused create leaves a phantom entry in `store.resources.Almanac` at that id, which makes `permissionAt` answer `null` for the person's own almanac and the page offer them "Make my almanac" instead of their entries. A reload clears it. So the record gets a fresh `crypto.randomUUID()`, and the page finds it with `store.queryCurrent({ typeName: 'Almanac', nodeId: myNodeId })`.
+- **The hemisphere is assumed north until the person says otherwise**, so an almanac made before this change still opens on the right season with no data to fix.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/components/HemisphereChoice.vue, src/App.vue, docs/vision.md, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/HemisphereChoice.vue, src/components/NewEntryForm.vue, src/components/SeasonIcon.vue, src/components/StageCycle.vue, src/ontology/index.ts)

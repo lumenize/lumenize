@@ -1,0 +1,393 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":557,\"oid\":\"a6702d67182e540b3714af6ca02350d42b3d7c7e\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1928,\"oid\":\"c12769cf3c622bbf45e1120e8e1d459bec10bb61\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1904,\"oid\":\"e1c0a79a9810ab28013f2782f7916c3cc3a1b80b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":2862,\"oid\":\"823cf31f84b78abd73181d806123f9ea2e22e90f\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":4172,\"oid\":\"06af269358ff980dfc6c08310d0f4fc5a53d781b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":10717,\"oid\":\"cbcdce3de49c5bbde4651f30aaced0a265d080d5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewEntryForm.vue"
+  },
+  "result": "{\"path\":\"src/components/NewEntryForm.vue\",\"bytes\":4386,\"oid\":\"0d94466bbf0784ef48457ec491decd770286a58a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":1376,\"oid\":\"0f624a32c1a3eb7e62b2b27fcda3088dba16556d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/SeasonIcon.vue"
+  },
+  "result": "{\"path\":\"src/components/SeasonIcon.vue\",\"bytes\":507,\"oid\":\"dc3c4fa4b3205c58cbfd94016a563430cc32aa6a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/StageCycle.vue"
+  },
+  "result": "{\"path\":\"src/components/StageCycle.vue\",\"bytes\":614,\"oid\":\"d5d644fb7074a62a359362f223c7e62a4d7829f5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 571
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"68f19da21b24fcc868a1163dd084097984479c83\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/HemisphereChoice.vue",
+   "chars": 3779
+  },
+  "result": "{\"written\":\"src/components/HemisphereChoice.vue\",\"oid\":\"94649f987fdef6ee5f863b9247bd00be84333097\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 2651
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"473eef783452c30def08e94450bbec1694b89d0e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 856
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"19a5987e8018e080c82e80ffbd8a233144df8039\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 843
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"d0cf6b132d5585545d67fbef2140dd689b04087e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 333
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"b77900500c5243f674e7a04f188552a027e14518\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 342
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"fda377bc8dfa30f0d3c8111afd6e90facac04384\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 901
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"2cbb58bf9bbfd5f12b7f5962fe057f2f37cf58e8\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 996
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"1211e2b243d36a740bce25da6050a3a0460d4404\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/App.vue"
+  },
+  "result": "{\"path\":\"src/App.vue\",\"bytes\":14017,\"oid\":\"d63f2acea1f2f13793ff2707ce3c27e744e78fe0\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/HemisphereChoice.vue\",\"src/components/NewEntryForm.vue\",\"src/components/SeasonIcon.vue\",\"src/components/StageCycle.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"af1b265fc3ad2155a904e90fcce2385eb6f25d6ab753582d9d11f0a967b52c33\",\"files\":[\"assets/index-B62b7-nb.js\",\"assets/index-BDVOEpdl.js\",\"assets/index-BeQDAihH.js\",\"assets/index-DCHkeJ9u.css\",\"assets/index-DY0gQQQ5.css\",\"assets/index-Dce-QCUf.css\",\"assets/index-DhotUgxG.js\",\"assets/index-DxA2kdc7.js\",\"assets/index-DznQfNND.js\",\"assets/index-Ob_AnSjV.js\",\"assets/index-c6I6-iD7.css\",\"assets/index-kTy-wC4I.css\",\"assets/index-scBg-nCU.css\",\"assets/index-txDgN-KF.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"d9c3df1884acdd31936c464838e4ebe5cf09e5f2\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { url: location.search, text: document.body.innerText.slice(0, 700), width: window.innerWidth, tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.tagName.toLowerCase() + '.' + el.className) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"\",\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac. Things come round with the year — it is Winter now.\\n\\nThe seasons follow where you live: north of the equator. Change\\n\\nAll year\\nSpring\\nSummer\\nAutumn\\nWinter\\nNow\\nAny stage\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nSomething to keep\\nWinter\\nWinter minestrone\\n\\nthe year we ate it every Sunday\\n\\nRemembering\",\"width\":1026,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst dialog = document.querySelector('dialog[open]');\nconst south = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('Southern'));\nreturn { search: location.search, modalText: dialog?.innerText.slice(0, 400), hasSouth: !!south };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?where=1\",\"modalText\":\"Where in the world are you?\\n\\nThe seasons follow where you live. North of the equator, March is spring and December is winter. South of it, the year turns the other way round.\\n\\nNorthern hemisphere\\nspring in March, summer in June, autumn in September, winter in December\\nSouthern hemisphere\\nautumn in March, winter in June, spring in September, summer in December\\n\\nYou can change this whenever you like\",\"hasSouth\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const dialog = document.querySelector('dialog[open]');\nconst south = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('Southern'));\nsouth.click();\nawait new Promise((r) => setTimeout(r, 1200));\nreturn {\n  search: location.search,\n  openDialog: !!document.querySelector('dialog[open]'),\n  text: document.body.innerText.slice(0, 600),\n  almanac: store.resources.Almanac ? Object.entries(store.resources.Almanac).map(([id, s]) => [id, s?.value]) : 'no slice',\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?where=1\",\"openDialog\":false,\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac. Things come round with the year — it is Winter now.\\n\\nYour almanac is not made yet\\n\\nEvery person keeps their own. Make yours and it is yours alone.\\n\\nMake my almanac\\n_OrgNode is a platform type, which only the platform writes, so no transaction may name '0be988b1-a8b3-403e-ac66-9d000bf54cc4'. Change the org tree through client.orgTree, bring a deleted node back through client.orgTree.undeleteNode, and invite through client.resources.invite\\n✕\",\"almanac\":[[\"0be988b1-a8b3-403e-ac66-9d000bf54cc4\",{\"slug\":\"almanac-abby\",\"label\":\"Abby's almanac\",\"parents\":[\"7a3f1c2e-9b4d-4e6a-8c1f-2d5b7e9a0c31\"],\"grants\":{\"23101fd2-b3c0-4ebe-854a-300212371d76\":\"admin\"}}]]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const nodeId = '0be988b1-a8b3-403e-ac66-9d000bf54cc4';\nreturn {\n  orgNode: store.resources._OrgNode?.[nodeId]?.value,\n  orgNodeDeleted: store.resources._OrgNode?.[nodeId]?.meta?.deleted,\n  almanacSlice: store.resources.Almanac ? Object.keys(store.resources.Almanac) : 'none',\n  almanacEntry: store.resources.Almanac?.[nodeId],\n  perm: client.resources.permissionAt(nodeId),\n  me: client.claims.sub,\n  log: log.slice(-4).map((l) => l.level + ' ' + l.message.slice(0, 160)),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"almanacSlice\":[\"0be988b1-a8b3-403e-ac66-9d000bf54cc4\"],\"almanacEntry\":{\"value\":{\"slug\":\"almanac-abby\",\"label\":\"Abby's almanac\",\"parents\":[\"7a3f1c2e-9b4d-4e6a-8c1f-2d5b7e9a0c31\"],\"grants\":{\"23101fd2-b3c0-4ebe-854a-300212371d76\":\"admin\"}},\"meta\":{\"nodeId\":\"0be988b1-a8b3-403e-ac66-9d000bf54cc4\",\"typeName\":\"Almanac\",\"ontologyVersion\":\"6db32ff3449e3e7c1b1fdc76d9ee8ae04a22f8c9\",\"validFrom\":\"__lumenize_create__\",\"validTo\":\"9999-01-01T00:00:00.000Z\",\"recordedClaims\":{\"sub\":\"23101fd2-b3c0-4ebe-854a-300212371d76\",\"act\":{\"sub\":\"6559a2a4-f80a-477f-aac2-81ec29e8cd17\",\"profileId\":\"8b68462b-d6f3-4098-98a2-99faf8b27d1c\"},\"profileId\":\"704f85f0-1c58-4dcb-808b-604fd49e5546\",\"access\":{\"authScope\":\"test-1222-gigimcht9g.gigi-kaizen.dev\",\"scopeAdmin\":true},\"aud\":\"test-1222-gigimcht9g.gigi-kaizen.dev\"},\"deleted\":false,\"latest\":true}},\"perm\":null,\"me\":\"23101fd2-b3c0-4ebe-854a-300212371d76\",\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload();\nawait new Promise((r) => setTimeout(r, 2500));\nconst nodeId = '0be988b1-a8b3-403e-ac66-9d000bf54cc4';\nreturn {\n  text: document.body.innerText.slice(0, 300),\n  perm: client.resources.permissionAt(nodeId),\n  almanacSlice: store.resources.Almanac ? Object.keys(store.resources.Almanac) : 'none',\n};"
+  },
+  "error": "The tab \"abby\" loaded afresh while the code was running, so whether it finished is not known. Look at what it left before running it again.",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const nodeId = '0be988b1-a8b3-403e-ac66-9d000bf54cc4';\nreturn {\n  text: document.body.innerText.slice(0, 300),\n  perm: client.resources.permissionAt(nodeId),\n  almanacSlice: store.resources.Almanac ? Object.keys(store.resources.Almanac) : 'none',\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac. Things come round with the year — it is Winter now.\\n\\nThe seasons follow where you live: north of the equator. Change\\n\\nAll year\\nSpring\\nSummer\\nAutumn\\nWinter\\nNow\\nAny stage\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nSomething to keep\\nWinter\\nWinter minestrone\\n\\nth\",\"perm\":\"admin\",\"almanacSlice\":[]}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 972
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"88af94f8e25d62901e81bb83676ec3fa1f1ede39\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/HemisphereChoice.vue",
+   "chars": 3360
+  },
+  "result": "{\"written\":\"src/components/HemisphereChoice.vue\",\"oid\":\"abe291a4cd9550593866cbe9189a9598f21d9dee\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/HemisphereChoice.vue\",\"src/components/NewEntryForm.vue\",\"src/components/SeasonIcon.vue\",\"src/components/StageCycle.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"cface00d30cf3a73fac08d7a6c20ba9c345ce162754b63ac38a9e44c11c7932d\",\"files\":[\"assets/index-B62b7-nb.js\",\"assets/index-BDVOEpdl.js\",\"assets/index-BNkT149R.js\",\"assets/index-BeQDAihH.js\",\"assets/index-D7e_81hI.css\",\"assets/index-DCHkeJ9u.css\",\"assets/index-DY0gQQQ5.css\",\"assets/index-Dce-QCUf.css\",\"assets/index-DhotUgxG.js\",\"assets/index-DxA2kdc7.js\",\"assets/index-DznQfNND.js\",\"assets/index-Ob_AnSjV.js\",\"assets/index-c6I6-iD7.css\",\"assets/index-kTy-wC4I.css\",\"assets/index-scBg-nCU.css\",\"assets/index-txDgN-KF.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await new Promise((r) => setTimeout(r, 800));\nconst change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst dialog = document.querySelector('dialog[open]');\nconst south = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('Southern'));\nsouth.click();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn {\n  search: location.search,\n  openDialog: !!document.querySelector('dialog[open]'),\n  text: document.body.innerText.slice(0, 500),\n  records: store.resources.Almanac ? Object.entries(store.resources.Almanac).map(([id, s]) => [id, s?.value, s?.meta?.nodeId]) : 'none',\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"\",\"openDialog\":false,\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac. Things come round with the year — it is Summer now.\\n\\nThe seasons follow where you live: south of the equator. Change\\n\\nAll year\\nSpring\\nSummer\\nNow\\nAutumn\\nWinter\\nAny stage\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\nSomething to keep\\n\\nNothing comes round in summer yet. The rest of the year is here whenever you want it.\\n\\nAll year\",\"records\":[[\"a140e748-7577-4c92-a190-fa9a750ac9af\",{\"hemisphere\":\"south\"},\"0be988b1-a8b3-403e-ac66-9d000bf54cc4\"]]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const all = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'All year');\nall.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst afterAll = document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 500);\n\nconst change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst dialog = document.querySelector('dialog[open]');\nconst north = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('Northern'));\nnorth.click();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn {\n  afterAll,\n  afterNorth: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 300),\n  records: Object.entries(store.resources.Almanac).map(([id, s]) => [id, s?.value]),\n  openDialog: !!document.querySelector('dialog[open]'),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"afterAll\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Summer now. | The seasons follow where you live: south of the equator. Change | All year | Spring | Summer | Now | Autumn | Winter | Any stage | Imagining | Learning | Preparing | Remembering | Reflecting | Something to keep | Spring | The fig leaf cordial | the bottle Mum brought back from the coast | Learning | Autumn | Grandmother's tomato sauce | Grandma Rosa's kitchen, the blue notebook | Preparing | Winter | Winter m\",\"afterNorth\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Winter now. | The seasons follow where you live: north of the equator. Change | All year | Spring | Summer | Autumn | Winter | Now | Any stage | Imagining | Learning | Preparing | Remembering | Reflecting | Something to keep |\",\"records\":[[\"a140e748-7577-4c92-a190-fa9a750ac9af\",{\"hemisphere\":\"north\"}]],\"openDialog\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst dialog = document.querySelector('dialog[open]');\n[...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('Southern')).click();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { search: location.search, text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 260) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?season=all\",\"text\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Summer now. | The seasons follow where you live: south of the equator. Change | All year | Spring | Summer | Now | Autumn | Winter | Any stage | Imagining | Learning | Preparing | Rememb\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst dialog = document.querySelector('dialog[open]');\n[...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('Northern')).click();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn {\n  search: location.search,\n  text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 240),\n  records: Object.entries(store.resources.Almanac).map(([id, s]) => [id, s?.value]),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?season=all\",\"text\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Winter now. | The seasons follow where you live: north of the equator. Change | All year | Spring | Summer | Autumn | Winter | Now | Any stage | Imagining | Learning \",\"records\":[[\"a140e748-7577-4c92-a190-fa9a750ac9af\",{\"hemisphere\":\"north\"}]]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst dialog = document.querySelector('dialog[open]');\nconst box = dialog.querySelector('.modal-box');\nconst boxWidth = box.getBoundingClientRect().width;\nconst widest = [...box.querySelectorAll('*')]\n  .map((el) => ({ tag: el.tagName.toLowerCase(), w: Math.round(el.getBoundingClientRect().width), sw: el.scrollWidth }))\n  .sort((a, b) => b.sw - a.sw)\n  .slice(0, 4);\nconst overflowing = [...box.querySelectorAll('*')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.tagName.toLowerCase() + '.' + el.className + ' sw=' + el.scrollWidth + ' cw=' + el.clientWidth);\n// Escape closes it\ndialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));\nawait new Promise((r) => setTimeout(r, 400));\nreturn { boxWidth: Math.round(boxWidth), widest, overflowing, searchAfterEscape: location.search, openAfterEscape: !!document.querySelector('dialog[open]') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"boxWidth\":576,\"widest\":[{\"tag\":\"div\",\"w\":528,\"sw\":528},{\"tag\":\"h2\",\"w\":528,\"sw\":528},{\"tag\":\"p\",\"w\":528,\"sw\":528},{\"tag\":\"div\",\"w\":528,\"sw\":528}],\"overflowing\":[],\"searchAfterEscape\":\"?season=all&where=1\",\"openAfterEscape\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "// close the modal with its own Close button\nconst dialog = document.querySelector('dialog[open]');\nconst closeBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Close');\ncloseBtn.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst afterClose = { search: location.search, open: !!document.querySelector('dialog[open]') };\n\n// set south, then reload at a clean URL to check the almanac opens on Summer\nconst change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\n[...document.querySelector('dialog[open]').querySelectorAll('button')].find((b) => b.textContent.includes('Southern')).click();\nawait new Promise((r) => setTimeout(r, 1500));\nhistory.pushState(null, '', location.pathname);\nreturn { afterClose, hemisphereNow: Object.values(store.resources.Almanac).map((s) => s?.value?.hemisphere) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"afterClose\":{\"search\":\"?season=all\",\"open\":false},\"hemisphereNow\":[\"south\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload();"
+  },
+  "result": "{\"ok\":true}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { search: location.search, text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 420), width: window.innerWidth };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"\",\"text\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Summer now. | The seasons follow where you live: south of the equator. Change | All year | Spring | Summer | Now | Autumn | Winter | Any stage | Imagining | Learning | Preparing | Remembering | Reflecting | Something to keep | Nothing comes round in summer yet. The rest of the year is here whenever you want it. | All year\",\"width\":1026}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\n[...document.querySelector('dialog[open]').querySelectorAll('button')].find((b) => b.textContent.includes('Northern')).click();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn {\n  search: location.search,\n  text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 300),\n  records: Object.entries(store.resources.Almanac).map(([id, s]) => [id, s?.value]),\n  entries: Object.values(store.resources.Entry ?? {}).filter((s) => s?.value && !s.meta?.deleted).map((s) => s.value.title),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"\",\"text\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Winter now. | The seasons follow where you live: north of the equator. Change | All year | Spring | Summer | Autumn | Winter | Now | Any stage | Imagining | Learning | Preparing | Remembering | Reflecting | Something to keep |\",\"records\":[[\"a140e748-7577-4c92-a190-fa9a750ac9af\",{\"hemisphere\":\"north\"}]],\"entries\":[\"Winter minestrone\",\"The fig leaf cordial\",\"Grandmother's tomato sauce\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const change = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Change');\nchange.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst box = document.querySelector('dialog[open] .modal-box');\n// pretend the phone width: squeeze the box and see what sticks out\nbox.style.maxWidth = '320px';\nbox.style.width = '320px';\nawait new Promise((r) => setTimeout(r, 200));\nconst overflowing = [...box.querySelectorAll('*')]\n  .filter((el) => el.scrollWidth > el.clientWidth + 1)\n  .map((el) => el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 40) + ' sw=' + el.scrollWidth + ' cw=' + el.clientWidth);\nconst boxOverflow = box.scrollWidth > box.clientWidth + 1;\nbox.style.maxWidth = '';\nbox.style.width = '';\n// also the header line at phone width\nconst header = document.querySelector('header');\nheader.style.maxWidth = '320px';\nawait new Promise((r) => setTimeout(r, 100));\nconst headerOverflow = [...header.querySelectorAll('*')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.tagName.toLowerCase() + ' sw=' + el.scrollWidth + ' cw=' + el.clientWidth);\nheader.style.maxWidth = '';\nreturn { overflowing, boxOverflow, headerOverflow };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"overflowing\":[],\"boxOverflow\":false,\"headerOverflow\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const dialog = document.querySelector('dialog[open]');\nif (dialog) [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Close').click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { search: location.search, open: !!document.querySelector('dialog[open]'), text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 260) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"\",\"open\":false,\"text\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Winter now. | The seasons follow where you live: north of the equator. Change | All year | Spring | Summer | Autumn | Winter | Now | Any stage | Imagining | Learning | Preparing | Rememb\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 1236
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"1ca1f8cb6c40faf09bb9849b4ed6eafc49e4b401\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 751
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"e4ec95be754b45a1f0372d13a2b59d13d5df99fb\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1969
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"ad860b2c0003189a493e4d1b4b8c660b69a0826a\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/HemisphereChoice.vue\",\"src/components/NewEntryForm.vue\",\"src/components/SeasonIcon.vue\",\"src/components/StageCycle.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"3c5849385ec4a2995f89053b49fac5a966925ee95e42703623e447450caccd2e\",\"files\":[\"assets/index-B62b7-nb.js\",\"assets/index-BDVOEpdl.js\",\"assets/index-BMZeZPcq.css\",\"assets/index-BNkT149R.js\",\"assets/index-BeQDAihH.js\",\"assets/index-D7e_81hI.css\",\"assets/index-DCHkeJ9u.css\",\"assets/index-DDRatlVP.js\",\"assets/index-DY0gQQQ5.css\",\"assets/index-Dce-QCUf.css\",\"assets/index-DhotUgxG.js\",\"assets/index-DxA2kdc7.js\",\"assets/index-DznQfNND.js\",\"assets/index-Ob_AnSjV.js\",\"assets/index-c6I6-iD7.css\",\"assets/index-kTy-wC4I.css\",\"assets/index-scBg-nCU.css\",\"assets/index-txDgN-KF.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await new Promise((r) => setTimeout(r, 1500));\nreturn {\n  search: location.search,\n  text: document.body.innerText.replace(/\\n+/g, ' | ').slice(0, 300),\n  records: Object.entries(store.resources.Almanac ?? {}).map(([id, s]) => [id, s?.value]),\n  entries: Object.values(store.resources.Entry ?? {}).filter((s) => s?.value && !s.meta?.deleted).map((s) => s.value.title),\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).length,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"\",\"text\":\"Gigi Kaizen | A seasonal almanac. Things come round with the year — it is Winter now. | The seasons follow where you live: north of the equator. Change | All year | Spring | Summer | Autumn | Winter | Now | Any stage | Imagining | Learning | Preparing | Remembering | Reflecting | Something to keep |\",\"records\":[[\"a140e748-7577-4c92-a190-fa9a750ac9af\",{\"hemisphere\":\"north\"}]],\"entries\":[\"Winter minestrone\",\"The fig leaf cordial\",\"Grandmother's tomato sauce\"],\"width\":1026,\"tooWide\":0}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Your cousins can now open their almanac in December and be told it is summer. Each person says which half of the world they live in, and their almanac turns the year the way their own year turns.\n\n**How it looks on the page.** Under the title, a quiet line now says *\"The seasons follow where you live: north of the equator.\"* with a small **Change** beside it. Changing it opens a gentle choice — Northern hemisphere or Southern hemisphere, each with the four months spelled out in plain words (*\"spring in March, summer in June, autumn in September, winter in December\"* and the mirror of it) — and it closes itself once you pick. Nothing else on the page changes shape: the season buttons, the little \"now\" marker, the opening season and the \"it is Summer now\" line all follow your choice. So for someone south of the equator in December, the almanac opens on **Summer**, the \"now\" marker sits on Summer, and clicking it still takes them to All year.\n\n**Where it is kept.** A small record of its own on the shelf their almanac sits on, holding just the one word — north or south. Until a person says, the northern half is assumed, so Abby's almanac (and anyone's made before today) opens exactly as it did, with nothing to fix. The choice is theirs alone, like the rest of their almanac, and changeable at any time. It rides the address bar like everything else, so a link with the choice open lands on it and Back closes it.\n\n**Who is in the preview.** Still one persona, `abby` — Abby Admin, the app's owner, who keeps her own almanac and administers the workspace. Her three recipes are untouched, and she is north of the equator, so she opens on Winter with the minestrone as before.\n\n**What I checked, and what I fixed because of it.** The build is clean — no type findings, no refusals. In Abby's tab I opened the choice, picked Southern hemisphere, and watched the page turn: it went from \"it is Winter now\" to \"it is Summer now\", the \"now\" marker moved to Summer, the almanac opened on Summer with the gentle \"nothing comes round in summer yet\" and the All year button, and All year still showed all three recipes under their own seasons. Switching back to Northern returned everything to Winter. I reloaded the page and the choice held. I checked the modal and the header at a phone's width and nothing sticks out.\n\nThe first attempt at this was wrong in a way worth telling you about: I stored the choice at the almanac's own id, and a record and a shelf share one pool of ids, so the write was refused — and the refusal left the page thinking Abby had no almanac at all, offering her \"Make my almanac\" instead of her recipes. A reload cleared it, and the choice now lives in a record with an id of its own, found by asking the shelf what sits on it. I have written that down in `AGENTS.md` so it cannot happen again.\n\n**What I know is not done.** Fancier seasons of a person's own — their own names, their own dates — are not built, as you said they could wait. Passing an almanac down is still not built, and your third question — whether anything belongs in the almanac that is not a recipe, plant, adventure or memory — is still open whenever you want to come back to it. Photos still store and show, but I have not tested an upload from a real file picker. The season is still worked out from the device's own clock, so someone travelling across the equator sees the seasons of the half they told the almanac they live in, not the half they are standing in that week."
+  },
+  "result": "{\"ok\":true}"
+ }
+]
