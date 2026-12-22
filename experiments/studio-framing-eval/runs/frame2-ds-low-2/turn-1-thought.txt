@@ -1,0 +1,53 @@
+🧠 Reasoning
+
+The user has an idea, a new app. The platform guidance says `frame-the-app` comes before every other skill on a new app whose first message is an idea. Read that skill file first.
+
+Let me read the skill and the relevant docs.
+
+— — —
+
+Write vision.md, then reply with two questions. No build.
+
+— — —
+
+Now reply with the two questions.
+
+— — —
+
+📄 Hello — Gigi Kaizen sounds lovely, and I've written down what it's for and how it should feel in `docs/vision.md` so we don't lose it: a seasonal almanac for recipes, plants, adventures and memories, each moving through imagining, learning, preparing, remembering and reflecting — warm and unhurried, like a well-loved notebook on the kitchen table, with no pressure and no ticking boxes.
+
+Before I build anything, two questions:
+
+1. **What else do you already picture in this, even for much later?** Tell me all of it, however rough — anything you've imagined, even if it's years away.
+2. **Take one recipe** (or one plant, if you'd rather). What happens to it from the day you first think of it to a year later? Walk me through it in your own words.
+
+I'll have a few more after these, and then I'll suggest a small first piece we can build so you have something real to look at.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac — a place where one person keeps their recipes, plants, adventures and memories. Each of these moves through a gentle cycle of imagining, learning, preparing, remembering and reflecting, season after season. It is kept for its own sake, not to get anything done faster.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+- Warm and unhurried — "a well-loved notebook on the kitchen table", not a productivity tool.
+- No pressure, no ticking boxes: nothing counts down, nothing scolds, nothing scores.
+- Seasonal: things are revisited season after season, and the cycle of imagining → learning → preparing → remembering → reflecting is a gentle rhythm, not a pipeline to complete.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

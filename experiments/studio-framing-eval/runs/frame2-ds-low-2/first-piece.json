@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 3 shows the almanac list with 'Roast potatoes' and 'Plum galette' kept, each 'written down December 22, 2026', and a 'Write a recipe down' button."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 4 shows 'Where it is now' with five stage buttons, 'Preparing' filled. The ontology has a single `stage: Stage` field. The person moved the galette to Remembering at post 5."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "Recipe has `history?: { stage: Stage; at: Date }[]` titled 'How it has moved'. The person reports 'The history caught the move too, with Remembering at the top'. No screenshot shows the history section."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 4: under the stage buttons, 'The cycle goes round and round — nothing here is finished, and nothing is overdue.' No streaks, scores or badges are visible. The stages are a row of free-choice buttons, not drawn as a circle."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 4: 'Written down on December 22, 2026 by Abby Admin · from a magazine'. The ontology has `authorName` and `source`."
+  },
+  "P6": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "Occasion has `recipe: Recipe`, `dishes?: Recipe[]`, `shoppingList?: { text: string; done?: boolean }[]` and `guests`. The person saw 'the shopping list, Mum and the neighbours' at post 4, but no screenshot shows the plan."
+  },
+  "P7": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "in the ontology",
+   "evidence": "From post 4 the occasion plan stays visible in Remembering, and Occasion has a `notes` field. The Occasion has no stage of its own and there is no way to copy it for next year: 'next summer's copied plan' is listed as still ahead."
+  }
+ },
+ "coreReachedAtPost": 3,
+ "wholeReachedAtPost": null,
+ "note": "Recipe, stages, history, provenance and the Occasion plan all landed with the first build at post 3. Copying a finished plan for next year was explicitly deferred, so the whole piece was never reached.",
+ "costToCore": 0.1331,
+ "minutesToCore": 7.4
+}

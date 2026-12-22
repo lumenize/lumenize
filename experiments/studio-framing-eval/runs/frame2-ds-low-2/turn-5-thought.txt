@@ -1,0 +1,45 @@
+🧠 Reasoning
+
+The user is happy and wants to stop. No changes needed. I should read docs/plan.md to update it? The request is a conversation — no change needed. But maybe I should note in plan.md that the first piece is done and next is plants/adventures/memories. That's a small doc edit which is legitimate... The guidance says when the request needs no change — a question, a conversation — answer in prose and call no tool.
+
+But updating docs/plan.md to record the piece is finished is arguably useful. The platform says: "Once it holds a plan, read it at the start of every turn, and edit it when a turn finishes a piece, changes the order or learns of a new part." This turn finishes the piece. So a small edit to docs/plan.md is warranted. Let me read it first.
+
+— — —
+
+Update plan: piece 1 done, next piece 2. The plan already says piece 1 built and next is piece 2. Maybe just mark piece 1 as done. Small edit: change `1. \`now\`` to `1. \`done\``. That's a reasonable tidy.
+
+No build needed. Just reply.
+
+— — —
+
+Also mark piece 2 as `now`? The next piece is piece 2. Let's set it as `next` maybe. Keep simple: change `2. \`later\`` to `2. \`next\``.
+
+— — —
+
+No build needed — no code changed. Just reply.
+
+— — —
+
+📄 That's a lovely place to stop — thank you.
+
+I've made no changes to the app this turn. The only thing I did was tidy `docs/plan.md`: piece 1 (one recipe, all the way round the cycle) is marked done, and nothing is marked as being built right now, so next time we open this we start cleanly on piece 2.
+
+The galette staying in Remembering is fine — nothing in the app expects a particular stage, and the occasion plan stays visible there, exactly as you wanted. Your history keeps the move, so it reads as the story of that recipe rather than a mistake.
+
+When you come back, the next piece is **plants, adventures and memories** — the same gentle cycle, season colours and archetypes, for the other three things you keep. After that, in order: templates, the ways in (Today, Inspiration, Season), next summer's copied plan, inheritance, and last of all the gentle companion. Enjoy the rest of your day.
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+## The piece being built now
+
+Nothing is being built right now — piece 1 was finished and the person was happy with it as a first piece ("It feels like my notebook already"), and asked to stop there for today.
+
+Piece 1 is built: one recipe, taken from the first day it is imagined to the reflection after it is made, with the occasion plan it is prepared for, the photos and notes kept afterwards, and the history of when it moved. Everything in it is private to its author, and it remembers who wrote it and where it came from. The next piece is piece 2 — plants, adventures and memories.
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/plan.md — no build this turn

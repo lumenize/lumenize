@@ -1,0 +1,40 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2814,\"oid\":\"a217c777b6e7f47f321d8a34f593a69d44139b8d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 163
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"f036b3a86941f6d9a82efef563c5d11d51238c33\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 145
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"39bbf06b31fec8cc675545d82f78c7c6de004796\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 1057
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"d02919cd7630fe1e8e9e09170b7908c3bad5f729\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "That's a lovely place to stop — thank you.\n\nI've made no changes to the app this turn. The only thing I did was tidy `docs/plan.md`: piece 1 (one recipe, all the way round the cycle) is marked done, and nothing is marked as being built right now, so next time we open this we start cleanly on piece 2.\n\nThe galette staying in Remembering is fine — nothing in the app expects a particular stage, and the occasion plan stays visible there, exactly as you wanted. Your history keeps the move, so it reads as the story of that recipe rather than a mistake.\n\nWhen you come back, the next piece is **plants, adventures and memories** — the same gentle cycle, season colours and archetypes, for the other three things you keep. After that, in order: templates, the ways in (Today, Inspiration, Season), next summer's copied plan, inheritance, and last of all the gentle companion. Enjoy the rest of your day."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

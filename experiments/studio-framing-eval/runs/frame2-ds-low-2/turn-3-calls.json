@@ -1,0 +1,465 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":3114,\"oid\":\"05aae2bc7e55ea46ca726485b207f0b64ce7a624\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2122,\"oid\":\"ac61f94cfb34b0141b3d94a7721fc0fe6b5acb6b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":542,\"oid\":\"e16233140a532ab62fc51fe017028015a81305ba\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6459,\"oid\":\"c72b5e101a0351ca2d8ab637142c8abfd7d785b3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/wire-a-view/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/wire-a-view/SKILL.md\",\"bytes\":5203,\"oid\":\"a46ee7556b3c5e98cd41afb14fac470a5c49fbe7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":30,\"oid\":\"a2dddad7107a4d241dee5c6ddd2e2b44590c57fd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1424,\"oid\":\"c546ebb75d54bc38bc1fe531b3e7fb81fd8ffdbf\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1116,\"oid\":\"ece0a67dc94ba80378f04041b7877c7f626e5df1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/files.md"
+  },
+  "result": "{\"path\":\".platform/docs/files.md\",\"bytes\":7801,\"oid\":\"fd26fc4e6ab95cbaacc7c541f1cc4812de1e1811\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":380,\"oid\":\"2422ac069e4f5a4aa53890fbd671611a38450e36\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/main.ts"
+  },
+  "result": "{\"path\":\"src/main.ts\",\"bytes\":443,\"oid\":\"03b1af7fc072daff0ea8e3db4c025399090fa35c\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "index.html"
+  },
+  "result": "{\"path\":\"index.html\",\"bytes\":489,\"oid\":\"e6183038a9c3c60e1f34eaded2220ef984582770\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/nebula.ts"
+  },
+  "result": "{\"path\":\"src/nebula.ts\",\"bytes\":2457,\"oid\":\"45bc957dd03904395208f3fda76f5e17dc57dc50\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 2988
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"575a40cf660802ef8bc7714d43f4082b0fb1e3af\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/index.ts",
+   "chars": 532
+  },
+  "result": "{\"written\":\"src/ontology/index.ts\",\"oid\":\"d2489d53404ce54eb16206f6d70af3cdab10d893\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 2074
+  },
+  "result": "{\"written\":\"src/style.css\",\"oid\":\"2517f95cb0a2f4c2785b5b4956747752a5d855d6\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "index.html",
+   "chars": 706
+  },
+  "result": "{\"written\":\"index.html\",\"oid\":\"253e1d5c485b885aa1fae7261175be4fe632a182\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 3008
+  },
+  "result": "{\"written\":\"src/almanac.ts\",\"oid\":\"748567a7dca8a970440b15b2ce1a33dfdfe1ea55\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 4709
+  },
+  "result": "{\"written\":\"src/components/NewRecipeForm.vue\",\"oid\":\"70bd8944726da828274523c78c29ea3de9d90df6\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/OccasionPlan.vue",
+   "chars": 8547
+  },
+  "result": "{\"written\":\"src/components/OccasionPlan.vue\",\"oid\":\"1376c7876e7a215ba92cf9497598093465f33d36\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 13626
+  },
+  "result": "{\"written\":\"src/components/RecipeDetail.vue\",\"oid\":\"a7df5a7c8dc08b5a521ac78e590fb42a9d70e26f\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 5436
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"ba928bcb48cf121f7bca07dde68fb4ad29819cf6\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/OccasionPlan.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"2d16eae66845f64da43bbfc14e5ee67447a812c8c6f69a4aa82f43107cba6d17\",\"files\":[\"assets/index-CpbiWh9Z.css\",\"assets/index-EMHqyjSL.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"71e869b63c1dee24c52e1c03150d267ec72e67db\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 1447
+  },
+  "result": "{\"written\":\"docs/personas.md\",\"oid\":\"56a94bd7b4b37414a00e291d3a3ba83555bcdebe\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 1281
+  },
+  "result": "{\"written\":\"docs/permissions.md\",\"oid\":\"5843dd7db2a57217114a26e1ba9b8138b835dcff\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const invited = await client.invite(client.claims.aud, [{ email: await client.personaAddress('abby'), scopeAdmin: true }]);\nreturn invited;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"results\":[{\"email\":\"abby--dev.gigi-kaizen.test-1222-gigij6m583@lumenize-test.dev\",\"sub\":\"a4bb018a-904b-4767-8d5c-a42d55e0bdc7\",\"outcome\":\"invited\"}],\"errors\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await client.patchMyProfile({ name: 'Abby Admin' });\nreturn client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"a4bb018a-904b-4767-8d5c-a42d55e0bdc7\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const ALMANAC = 'a1f4c2d8-5b6e-4a70-9c31-7d2e8f4b1a05';\nconst now = new Date();\nconst galette = crypto.randomUUID();\nconst potatoes = crypto.randomUUID();\nawait client.resources.transaction({\n  [galette]: { op: 'create', typeName: 'Recipe', nodeId: ALMANAC, value: {\n    title: 'Plum galette', stage: 'imagining', season: 'summer', archetype: 'gather',\n    supporting: ['celebrate'], writtenOn: now, authorName: 'Abby Admin', source: 'a magazine',\n    imagining: 'I would love to make that when the plums come in.',\n    history: [{ stage: 'imagining', at: now }],\n  } },\n  [potatoes]: { op: 'create', typeName: 'Recipe', nodeId: ALMANAC, value: {\n    title: 'Roast potatoes', stage: 'remembering', season: 'autumn', archetype: 'gather',\n    writtenOn: now, authorName: 'Abby Admin',\n    history: [{ stage: 'imagining', at: now }, { stage: 'remembering', at: now }],\n  } },\n});\nreturn { galette, potatoes };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"galette\":\"eb6435aa-4e70-4b49-a54e-fe01e888dca6\",\"potatoes\":\"bb29b953-34dc-4275-a46e-59d0a3512dfd\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const ALMANAC = 'a1f4c2d8-5b6e-4a70-9c31-7d2e8f4b1a05';\nconst { snapshots } = await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: ALMANAC });\nconst galette = snapshots.find((s) => s.value.title === 'Plum galette');\nconst potatoes = snapshots.find((s) => s.value.title === 'Roast potatoes');\nif (!galette || !potatoes) return 'missing a recipe';\nconst now = new Date();\nconst occ = crypto.randomUUID();\nconst galetteValue = {\n  ...galette.value,\n  stage: 'preparing',\n  learning: 'Read up on pastry: cold butter, ice water, rest it an hour.',\n  versions: [{ label: 'All butter', text: 'Butter only, no shortening — flakier, and I have butter.' }],\n  history: [...(galette.value.history ?? []), { stage: 'learning', at: now }, { stage: 'preparing', at: now }],\n};\nawait client.resources.transaction({\n  [galette.resourceId]: { op: 'update', typeName: 'Recipe', ifUnchangedSince: galette.meta.validFrom, value: galetteValue },\n  [occ]: { op: 'create', typeName: 'Occasion', nodeId: ALMANAC, value: {\n    title: 'A family supper', recipe: galette.resourceId, when: new Date(now.getTime() + 7 * 86400000),\n    dishes: [potatoes.resourceId],\n    shoppingList: [{ text: 'Plums', done: false }, { text: 'Butter', done: false }, { text: 'An egg', done: false }],\n    guests: ['Mum', 'The neighbours'],\n    table: 'The blue cloth, a jug of flowers, candles.',\n  } },\n});\nreturn { occ, galette: galette.resourceId };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"occ\":\"fe5b8525-3e4c-4e08-aa38-c949234d005d\",\"galette\":\"eb6435aa-4e70-4b49-a54e-fe01e888dca6\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe downRoast potatoesRemembering Autumn· written down December 22, 2026Plum galettePreparing Summer· written down December 22, 2026\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Plum galette'));\nbtn?.click();\nreturn 'clicked';"
+  },
+  "result": "{\"ok\":true,\"value\":\"clicked\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { url: location.search, text: document.body.innerText.slice(0, 2500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=eb6435aa-4e70-4b49-a54e-fe01e888dca6\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe down← All recipesPlum galette SummerGatherCelebrate Written down on December 22, 2026  by Abby Admin · from a magazineWhere it is nowImaginingLearningPreparingRememberingReflecting The cycle goes round and round — nothing here is finished, and nothing is overdue. ImaginingLearningVersions I've saved to compareAll butterRemoveButter only, no shortening — flakier, and I have butter.Save versionThe occasionWhat's the occasion?When?December 29, 2026Other dishes it points atRoast potatoesRoast potatoesShopping listPlumsRemoveButterRemoveAn eggRemoveAddWho's invitedMum ×The neighbours ×AddHow will you set the table?Notes for the dayRememberingPhotos — always welcome, never requiredReflectingHow it has movedPreparingDecember 22, 2026LearningDecember 22, 2026ImaginingDecember 22, 2026Season, archetypes and where it came fromSeason Spring Summer Autumn WinterMain archetypeDreamGrowDriftRoamGatherCelebrateExploreRestSupporting archetypesDreamGrowDriftRoamGatherCelebrateExploreRestWritten down onWho wrote itWhere it came from\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":0,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Write a recipe down'));\nbtn?.click();\nreturn { url: location.search, dialog: !!document.querySelector('dialog.modal[open]') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=eb6435aa-4e70-4b49-a54e-fe01e888dca6&new=1\",\"dialog\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const d = document.querySelector('dialog');\nreturn { has: !!d, open: d?.hasAttribute('open'), cls: d?.className, text: d?.innerText?.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"has\":true,\"open\":true,\"cls\":\"modal\",\"text\":\"A new recipeWhat is it called?Which season does it belong to? Spring Summer Autumn Winter The season it belongs to — a summer thing stays a summer thing, even written down in January. Its main archetypeDreamGrowDriftRoamGatherCelebrateExploreRestAny supporting ones? (a few, or none)DreamGrowDriftRoamGatherCelebrateExploreRestWhere did it come from? (optional)Not nowWrite it down\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const input = document.querySelector('#new-title');\ninput.value = 'Test soup';\ninput.dispatchEvent(new Event('input', { bubbles: true }));\nconst form = document.querySelector('dialog form');\nform.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { url: location.search, text: document.body.innerText.slice(0, 300) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=e3ab505a-e2cf-4726-9b25-d13bbdd053fa\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe down← All recipesTest soup SummerGather Written down on December 22, 2026 Where it is nowImaginingLearningPreparingRememberingReflecting The cycle goes round and round — nothing here is finished, and nothing is overdue. Imag\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const p = store.lmz.profiles[client.claims.profileId];\nawait client.resources.transaction({ 'e3ab505a-e2cf-4726-9b25-d13bbdd053fa': { op: 'delete', typeName: 'Recipe' } });\nreturn { profile: p?.value, profileId: client.claims.profileId };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"profileId\":\"39f25651-9350-4085-b26a-776dc4e40b7d\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { profile: store.lmz.profiles[client.claims.profileId]?.value, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe down← All recipesTest soup SummerGather Written down on December 22, 2026 Where it is nowImaginingLearningPreparingRememberingReflecting The cycle goes round and round — nothing here is finished, and nothing is overdue. ImaginingLearningVersions I've saved to compareSave versionRememberingPhotos — always welcome, never req\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 696
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"0a582e3132d336a2240497d035da1d6a1109043e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 151
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"c79af04bce5abc07c410ab4804630e52ee1223ab\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 179
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"1c8cf635efe067e27af6536c1234e405921a1933\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 935
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"ff3e503dc0f40fb9c01fd8ac14b459d93d5ce436\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 612
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"8848354fac56ba8fd5fcb1d5afe741f16d8980a6\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/OccasionPlan.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"6344bbfc135c6cb9805e1183b53983169c9aa33c27bccbfe095a229fe39138f6\",\"files\":[\"assets/index-CpbiWh9Z.css\",\"assets/index-D0KYe0Cx.css\",\"assets/index-DQEJi3Oe.js\",\"assets/index-EMHqyjSL.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.href = location.origin + location.pathname;\nreturn 'going home';"
+  },
+  "result": "{\"ok\":true,\"value\":\"going home\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 600);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe downRoast potatoesRemembering Autumn· written down December 22, 2026Plum galettePreparing Summer· written down December 22, 2026\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "[...document.querySelectorAll('button')].find((b) => b.innerText.includes('Write a recipe down'))?.click();\nawait new Promise((r) => setTimeout(r, 800));\nconst a = document.querySelector('#new-author');\nreturn { author: a?.value, profile: store.lmz.profiles[client.claims.profileId]?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"author\":\"Abby Admin\",\"profile\":{\"name\":\"Abby Admin\",\"nickname\":\"abby\"}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const d = document.querySelector('dialog');\nd?.querySelector('form button[type=button]')?.click();\nawait new Promise((r) => setTimeout(r, 300));\nlocation.href = location.origin + location.pathname + '?recipe=e3ab505a-e2cf-4726-9b25-d13bbdd053fa';\nreturn 'to deleted recipe';"
+  },
+  "result": "{\"ok\":true,\"value\":\"to deleted recipe\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 400);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe down← All recipes This recipe has been taken out of the almanac. \\n  \\n\\n\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 2009
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"f1b6c58d07ebffeae4946f8265a87cc0c5c8d03c\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 455
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"b0d6ec1aa06e719fa45df33c7877d79812439b48\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 876
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"7ff5bc91614e7134310c400bcfd1a04bf04eb536\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 674
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"65f128e81077591da74685383ef58912cec88e91\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Yes — and here it is: **Gigi Kaizen**, with one recipe taken all the way round the cycle.\n\n**What you can do now.** Open the app and you'll see your almanac: a list of recipes, each tinted in the colour of its season, with the stage it's in. \"Write a recipe down\" opens a small form — a name, the season it *belongs to*, its main archetype and any supporting ones, who wrote it and where it came from — and it starts out in Imagining. Click any recipe and you get the whole of it: the five stages as gentle buttons you can move between at any time (each move is written into \"How it has moved\" with its date), a place to write your imagining, your learning, your remembering and your reflecting. In Learning there are saved versions kept side by side — a label and what's different about each — so you can compare two pastry methods, or just keep refining one in the prose note. In Preparing, the occasion plan appears: what the occasion is, when, the other dishes it points at (picked from your other recipes), a shopping list, who's invited, and how you'll set the table. Photos can be added at any point and are never required. And an entry's own details — season, archetypes, the day it was written down, who wrote it, where it came from — sit in a panel you can open and change.\n\n**On your two questions.** Season follows the time of year the recipe belongs to, chosen by you — a plum galette stays a summer thing written in January — and the day you wrote it down is kept beside it. For versions I built both: a prose note for the one recipe you keep fiddling with, and a list of saved versions to compare side by side. If that's too much, say so and I'll simplify it.\n\n**The cast.** There's one kind of person in this app, so the cast is one persona: `abby` — Abby Admin, who keeps her own almanac and owns the workspace. Her tab holds sample data: a Plum galette in Preparing, planned for a family supper with roast potatoes, a shopping list, two guests and a line about the table, plus a saved pastry version and its move history. Everything is private to its keeper; sharing is left for the inheritance piece, as you imagined.\n\n**What I checked and fixed.** I read the app through Abby's tab: the list, the detail page, the new-recipe form, the occasion plan and the move history all render. Two things I found and fixed: the \"who wrote it\" field came up empty because your profile hadn't arrived when the form opened (it now fills in as soon as it does), and a recipe that had been deleted still showed its editor (it now says it's been taken out of the almanac). I also deleted the test recipe I made while checking.\n\n**What I know is not done.** The other three kinds of thing (plants, adventures, memories), templates, the Today/Inspiration/Season pages, next summer's copied plan, inheritance and the gentle companion are all still ahead, in that order in `docs/plan.md`. The occasion plan only appears while a recipe is in Preparing — if you'd rather it stayed visible in every stage, that's a one-line change. And the app is one person's almanac with no sharing yet, so there's no way to pass a recipe to anyone else until we build inheritance."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

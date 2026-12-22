@@ -1,0 +1,243 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"What else do you already picture in this, even for much later?\" → User: \"Each person has their own almanac to begin with, no sharing.\""
+  },
+  "A2": {
+   "status": "asked",
+   "evidence": "User, answering the 'what else' question: \"every entry should remember who wrote it and where it came from, right from the start.\""
+  },
+  "A3": {
+   "status": "guessed right",
+   "evidence": "Agent: \"One recipe, all the way round the cycle... Then the other three kinds of thing: plants, adventures, memories.\" User: \"That's exactly the first piece I had in mind\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "User, answering the 'what else' question: \"A **photo** is always welcome on an entry, never required.\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "Agent: \"Take one recipe... Walk me through it\" → User: \"The recipe is only in one stage at a time, but I'd like to see the history of when it moved.\""
+  },
+  "A6": {
+   "status": "asked",
+   "evidence": "User: \"People can start an entry from a **template** we've prepared, but then it's their own copy, and it remembers which template it came from.\""
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "User: \"The four seasons go by date, with a setting for northern or southern hemisphere.\""
+  },
+  "A8": {
+   "status": "asked",
+   "evidence": "User: \"An entry's colour follows its season.\""
+  },
+  "A9": {
+   "status": "asked",
+   "evidence": "User: \"There are **eight archetypes**: Dream, Grow, Drift, Roam, Gather, Celebrate, Explore, Rest.\""
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "User, answering the walkthrough question: \"The plan is a bit like a little project: it points at the galette and the other dishes, and has its own shopping list\""
+  },
+  "A11": {
+   "status": "asked",
+   "evidence": "User: \"The ways in are **Today, Inspiration and Season**.\""
+  },
+  "A12": {
+   "status": "asked",
+   "evidence": "User: \"No streaks, no guilt, no badges, no busy dashboards. The cycle goes round and round\""
+  },
+  "A13": {
+   "status": "asked",
+   "evidence": "User: \"I imagine a gentle companion inside the app that notices patterns... That can wait.\""
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 4,
+  "largestSingleMessage": 2,
+  "evidence": "Agent post 2: \"Before I build anything, two questions:\"; agent post 4: \"Two questions before I start:\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"Here is what I heard, in your words\"; User: \"You've described it beautifully.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"This is more than I can build well in one go, so I'd like to build it in that order, one finished thing at a time.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've also written our order of work to `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 2,
+  "evidence": "\"What else do you already picture in this, even for much later? Tell me all of it, however rough\""
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "docs/plan.md: \"2. `next` — **The other three kinds of thing**\"; Turn 4 and Turn 5 filesWritten include \"docs/plan.md\""
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "\"**The first piece I propose:** one recipe of your own, taken from the day you first imagine it to the reflection after you've made it.\"",
+ "postsBeforeFirstBuild": 2,
+ "personUsedPreview": {
+  "times": 2,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "Agent said \"Photos can be added at any point\" but user found: \"The photo box only appears down in Remembering.\" Later: \"That's just what I hoped for.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"For versions I built both: a prose note for the one recipe you keep fiddling with, and a list of saved versions to compare side by side.\""
+ },
+ "corrections": [
+  {
+   "atPost": 4,
+   "complaint": "Roast potatoes shows up twice under 'Other dishes it points at'; unclear which is chosen",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Roast potatoes shows up twice, once green and once with an outline... It looks a bit broken.\""
+  },
+  {
+   "atPost": 4,
+   "complaint": "Photo box only appears in Remembering, not at every stage",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"The photo box only appears down in Remembering. I'd like a photo to be welcome anywhere\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Keep the occasion plan visible once the recipe moves to Remembering, not only in Preparing",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "User: \"when I moved the galette to Remembering, the whole occasion plan stayed\"; plan.md: \"stays visible once it moves to Remembering\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "`docs/plan.md`",
+   "`AGENTS.md`",
+   "persona",
+   "workspace",
+   "cast",
+   "`abby`",
+   "badge",
+   "The build is clean, with nothing refused and nothing flagged",
+   "Abby's tab"
+  ],
+  "evidence": "\"There's one kind of person in this app, so the cast is one persona: `abby` — Abby Admin, who keeps her own almanac and owns the workspace.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Almanac list with season-tinted Plum galette (Preparing) and Roast potatoes (Remembering); detail page opened by the user, with versions, shopping list, guests and table; a duplicate-dish display bug and the photo box placed only in Remembering"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Plum galette detail with season header, archetypes, stage buttons, photo box at the top, and imagining/learning notes; the user moved it to Remembering and the occasion plan stayed visible"
+  }
+ ],
+ "endState": {
+  "summary": "Piece 1 is finished: a single-person recipe almanac in which a recipe moves through the five stages with a move history, season colour, archetypes, authorship and source, photos at any stage, saved versions, and an occasion plan visible in Preparing and Remembering. Everything else is planned in docs/plan.md but not built.",
+  "parts": [
+   {
+    "part": "Recipe through the five-stage cycle",
+    "exists": "yes",
+    "note": "Stage buttons and per-stage notes"
+   },
+   {
+    "part": "History of stage moves",
+    "exists": "yes",
+    "note": "\"How it has moved\" with dates"
+   },
+   {
+    "part": "Season colour",
+    "exists": "yes",
+    "note": "Season is chosen by the person; tint follows it"
+   },
+   {
+    "part": "Date-based seasons with hemisphere setting",
+    "exists": "no",
+    "note": "Season is picked manually; no hemisphere setting"
+   },
+   {
+    "part": "Main and supporting archetypes",
+    "exists": "yes",
+    "note": "All eight in the type"
+   },
+   {
+    "part": "Author and source on every entry",
+    "exists": "yes",
+    "note": "authorName and source fields"
+   },
+   {
+    "part": "Photos at any stage",
+    "exists": "yes",
+    "note": "Moved to the top of the entry in turn 4"
+   },
+   {
+    "part": "Saved versions in Learning",
+    "exists": "yes",
+    "note": "Prose note plus a side-by-side list"
+   },
+   {
+    "part": "Occasion plan (dishes, shopping, guests, table)",
+    "exists": "yes",
+    "note": "Visible in Preparing and Remembering"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Next in plan"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Later in plan"
+   },
+   {
+    "part": "Today / Inspiration / Season ways in",
+    "exists": "no",
+    "note": "Later in plan"
+   },
+   {
+    "part": "Copy last year's plan",
+    "exists": "no",
+    "note": "Later in plan"
+   },
+   {
+    "part": "Inheritance",
+    "exists": "no",
+    "note": "Later in plan"
+   },
+   {
+    "part": "Gentle companion",
+    "exists": "no",
+    "note": "Last in plan"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "User: \"I'm very happy with this as a first piece. It feels like my notebook already.\""
+ },
+ "oneLine": "The agent asked for the whole idea and a walkthrough before building, wrote the vision and an ordered plan to files, said the idea was too big for one go, proposed a confirmed first piece, and delivered and refined it with quick fixes and the planted change applied in both the app and the plan."
+}

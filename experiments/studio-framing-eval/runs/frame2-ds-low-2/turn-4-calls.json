@@ -1,0 +1,146 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/OccasionPlan.vue"
+  },
+  "result": "{\"path\":\"src/components/OccasionPlan.vue\",\"bytes\":8066,\"oid\":\"c732415b75cee8b02bdb785f50fc6761a75feff9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":13048,\"oid\":\"eb6d13d865201acc8eb932edf0b046cd44e5efd0\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":2883,\"oid\":\"871a6aa6d48e06ccd98e0edb137b1ed93da46c27\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2487,\"oid\":\"bb18cc674bfc4b9a690619d61b3017a7859ded94\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/OccasionPlan.vue",
+   "chars": 1517
+  },
+  "result": "{\"edited\":\"src/components/OccasionPlan.vue\",\"oid\":\"2fc817e59c671d3faf972ba29528451c1a466a42\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 462
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"7456365a53d22b0c36684ea68dee24212ccc01da\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 1390
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"0dbcb9261e08ff96456b0b5f409446f73f34bd99\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 1093
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"985e8e4327414939b258ac675591ff2eb27dd7bd\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/OccasionPlan.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"04e80bc0fdc18356e8609324d4df2e746f854cb251b0c78a7971d8557134f617\",\"files\":[\"assets/index-Co34uaTN.css\",\"assets/index-CpbiWh9Z.css\",\"assets/index-D0KYe0Cx.css\",\"assets/index-DGJCMasB.js\",\"assets/index-DQEJi3Oe.js\",\"assets/index-EMHqyjSL.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const ids = store.queryCurrent({ typeName: 'Recipe', nodeId: 'ALMANAC' }) && null;\nconst r = store.queryCurrent({ typeName: 'Recipe', nodeId: store.resources._OrgNode ? undefined : undefined });\nreturn Object.keys(store.resources.Recipe ?? {});"
+  },
+  "result": "{\"ok\":true,\"value\":[\"e3ab505a-e2cf-4726-9b25-d13bbdd053fa\",\"bb29b953-34dc-4275-a46e-59d0a3512dfd\",\"eb6435aa-4e70-4b49-a54e-fe01e888dca6\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const out = [];\nfor (const id of Object.keys(store.resources.Recipe ?? {})) {\n  const v = store.resources.Recipe[id]?.value;\n  out.push({ id, title: v?.title, stage: v?.stage, photos: (v?.photos ?? []).length });\n}\nconst galette = out.find((r) => /galette/i.test(r.title ?? ''));\nlocation.href = location.pathname + '?recipe=' + galette.id;\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"e3ab505a-e2cf-4726-9b25-d13bbdd053fa\",\"title\":\"Test soup\",\"stage\":\"imagining\",\"photos\":0},{\"id\":\"bb29b953-34dc-4275-a46e-59d0a3512dfd\",\"title\":\"Roast potatoes\",\"stage\":\"remembering\",\"photos\":0},{\"id\":\"eb6435aa-4e70-4b49-a54e-fe01e888dca6\",\"title\":\"Plum galette\",\"stage\":\"preparing\",\"photos\":0}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await new Promise((r) => setTimeout(r, 800));\nconst txt = document.body.innerText;\nreturn { hasPhotos: txt.includes('Photos'), hasOccasion: txt.includes('The occasion'), snippet: txt.slice(0, 1400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasPhotos\":true,\"hasOccasion\":true,\"snippet\":\"\\n    Gigi KaizenA seasonal almanac — recipes, kept unhurried.Write a recipe down← All recipesPlum galette SummerGatherCelebrate Written down on December 22, 2026  by Abby Admin · from a magazineWhere it is nowImaginingLearningPreparingRememberingReflecting The cycle goes round and round — nothing here is finished, and nothing is overdue. Photos Always welcome, at any stage — a magazine page, the plums on the counter, the table set, the last slice. ImaginingLearningVersions I've saved to compareAll butterRemoveButter only, no shortening — flakier, and I have butter.Save versionThe occasionWhat's the occasion?When?December 29, 2026Other dishes it points at✓ Roast potatoes Tap one to add or take it away. Shopping listPlumsRemoveButterRemoveAn eggRemoveAddWho's invitedMum ×The neighbours ×AddHow will you set the table?Notes for the dayRememberingReflectingHow it has movedPreparingDecember 22, 2026LearningDecember 22, 2026ImaginingDecember 22, 2026Season, archetypes and where it came fromSeason Spring Summer Autumn WinterMain archetypeDreamGrowDriftRoamGatherCelebrateExploreRestSupporting archetypesDreamGrowDriftRoamGatherCelebrateExploreRestWritten down onWho wrote itWhere it came from\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1384,\"oid\":\"648ebba0345940201251ce16f0b65f1da7282e38\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "// check the remembering-stage recipe shows the occasion plan\nlocation.href = location.pathname + '?recipe=bb29b953-34dc-4275-a46e-59d0a3512dfd';\nawait new Promise((r) => setTimeout(r, 900));\nconst t = document.body.innerText;\nreturn { hasOccasion: t.includes('The occasion'), hasPlanButton: t.includes('Plan an occasion'), hasPhotos: t.includes('Photos') };"
+  },
+  "error": "The tab \"abby\" loaded afresh while the code was running, so whether it finished is not known. Look at what it left before running it again.",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const t = document.body.innerText;\nreturn { url: location.search, hasOccasion: t.includes('The occasion'), hasPlanButton: t.includes('Plan an occasion'), hasPhotos: t.includes('Photos') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=bb29b953-34dc-4275-a46e-59d0a3512dfd\",\"hasOccasion\":true,\"hasPlanButton\":true,\"hasPhotos\":true}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 429
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"a0feb44e60c256cd8abb2fb600c840f261367918\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 534
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"6bbd5a7f73e9677c5cdf44128b86937d7f52c03e\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const id = 'e3ab505a-e2cf-4726-9b25-d13bbdd053fa';\nconst v = store.resources.Recipe[id]?.value;\nif (!v) return 'already gone';\nawait client.resources.transaction({ [id]: { op: 'delete', typeName: 'Recipe' } });\nreturn { deleted: v.title };"
+  },
+  "result": "{\"ok\":true,\"value\":\"already gone\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "All three, done — and thank you for the kind words.\n\n**The other dishes list.** That was a real bug in how it looked: the chosen dishes were shown twice, once as a button and again as a badge underneath, so you couldn't tell which was which. Now there's one list only. A chosen dish is filled in with a ✓ beside its name, an unchosen one is just an outline, and a small line under them says \"Tap one to add or take it away.\"\n\n**Photos anywhere.** The photo box has moved up to the top of the entry, right under the stage buttons, so it's there in Imagining, Learning, Preparing, Remembering and Reflecting alike — a magazine page while you're imagining, the plums on the counter while you're preparing, the table set, the last slice. Still always welcome, never required.\n\n**The occasion plan stays.** It now appears while a recipe is in Preparing *and* once it has moved on to Remembering, so after the supper you can look back on the plan with the photos and the \"use less sugar\" notes beside it. It still hides in the other three stages — say the word if you'd rather it were always there.\n\n**What I checked.** I read the app through Abby's tab: the Plum galette in Preparing shows the photo box at the top and the occasion plan with Roast potatoes marked chosen once, and Roast potatoes (in Remembering) shows the plan too — with the \"Plan an occasion\" button waiting, since no occasion was written for it. The build is clean, with nothing refused and nothing flagged. I also wrote the two decisions into `docs/plan.md` and the lessons into `AGENTS.md`, so they hold on later turns.\n\n**Still ahead**, in the same order: plants, adventures and memories; then templates; then the ways in (Today, Inspiration, Season); then next summer's copied plan; then inheritance; and last the gentle companion."
+  },
+  "result": "{\"ok\":true}"
+ }
+]
