@@ -95,6 +95,23 @@ Its reasons rested on `.dev` holding only test data, so re-derive them here:
 
 Rejected: the outbox as the whole answer, since it cannot hold a value in its quiet window or a write already refused ([on-hold/mesh-call-durable.md](on-hold/mesh-call-durable.md) § *Findings from the reload detour*). Also rejected: waiting for the queue to drain before reloading, since the queue has already dropped a refused write.
 
+**A built app keeps working when the platform changes under it** (Larry, 2026-12-22). This is the platform's version, not the app's own two versions ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). Publishing is what makes it matter, because the people using a published app cannot rebuild it.
+
+- **Nothing is built until the first breaking change to the platform.** From then on each app carries a platform version. An app that carries none is at version 1, so nothing is backfilled.
+- **The platform supports its current version and the one before it.** A user-developer sees deprecation warnings while their app is one version behind, and moves it in that time.
+- **The version is a setting on the app, not a label in its host.** `almanac.gg.1.lumenize.dev` would need a certificate for each app at each version, and every upgrade would change the app's address.
+- **One Worker serves both versions.** A Durable Object belongs to the Worker that defines it, so a Worker per version would mean copying an app's data at each upgrade.
+- **A platform data type needs no setting.** Each Star already holds the platform types its app was built with, and [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md) § *RM27: Retiring the code that writes an old platform shape* works from those.
+- **Candidate: a user-developer tries the next version on a `preview` Star,** at `preview.almanac.gg.lumenize.dev`. That slug is reserved, and the app's certificate already covers the host.
+
+**An app too old to connect has to say so.** This part is built before the first publish, or before the next change to the wire protocol if that comes first. A page keeps the client it was built with, so a fix made later never gets into apps already built. Today such an app retries forever:
+
+- **The Gateway refuses it before any version is compared.** `client-gateway.ts` answers 426 to a Client that does not offer the current `WS_PROTOCOL`, today `lmz.2`. The browser hides that status, so the Client takes it for a dropped connection and reconnects with backoff.
+- **The ontology version does not catch it.** The platform's types enter that version only when an app builds (`#readOntology` in `apps/nebula/src/galaxy.ts`). After a deploy, an app nobody rebuilt still matches its Star.
+- **A reload does not fix it,** since it brings back the same build.
+
+The fix is for the Gateway to accept that socket and close it with a code of its own. The Client then stops, and the page says the app needs an update. `WS_CLOSE_GONE` (4410) already does this for a deleted host. The same problem is [roadmap-backlog.md](roadmap-backlog.md), row RM247.
+
 This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-file.md), iceboxed on 2026-10-11.
 
 ## RM5: The published tier serves one `dist` to every tenant Star

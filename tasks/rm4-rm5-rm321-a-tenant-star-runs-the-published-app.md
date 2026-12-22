@@ -19,7 +19,7 @@ Jennifer adds `dueDate?: string` to `Deal` in `.dev` and publishes. Her tenant S
 
 **The roadmap sections this file absorbs.** Each stays the authority until Pass 1:
 
-- [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *RM4: The prod ontology install path* — expand and contract, the check at publish, and what `publish()` records.
+- [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *RM4: The prod ontology install path* — expand and contract, the check at publish, what `publish()` records, and how a built app outlives a platform change.
 - The same file, § *RM5: The published tier serves one `dist` to every tenant Star* — the copy to `/dist-prod/`, and how a page learns its build is stale.
 - The same file, § *RM321: Studio takes files into an app's source* — Jennifer's curated templates and photos, shipped with the app.
 
