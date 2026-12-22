@@ -59,6 +59,11 @@ export const HAS_DOCKER: boolean = (() => {
   }
 })();
 
+/** What to do about a daemon that is not there. A cloud session's dies with its container. */
+export const START_DOCKER = process.platform === 'linux'
+  ? 'Start it (in a cloud session, `bash scripts/claude-web-session.sh`) and retry.'
+  : 'Start Docker Desktop and retry.';
+
 /** The harness's own superuser on a deployed target; its mail routes to the email-test Worker. */
 export const DEPLOYED_SUPERUSER = 'claude@lumenize.io';
 
@@ -161,9 +166,9 @@ export async function bootDevStack(
   const withContainer = opts.withContainer ?? true;
   if (withContainer && !HAS_DOCKER) {
     throw new Error(
-      'bootDevStack: Docker Desktop is not reachable (`docker info` failed). The apps/nebula ' +
-        'container image builds at `wrangler dev` boot, so Docker is required. Start Docker Desktop and retry, ' +
-        'or pass `withContainer: false` if this scenario never touches `ctx.container`.',
+      'bootDevStack: no Docker daemon is reachable (`docker info` failed). The apps/nebula ' +
+        `container image builds at \`wrangler dev\` boot, so Docker is required. ${START_DOCKER} ` +
+        'Or pass `withContainer: false` if this scenario never touches `ctx.container`.',
     );
   }
   const undeclared = Object.keys(opts.vars ?? {}).filter((name) => !declaredEnvNames().has(name));

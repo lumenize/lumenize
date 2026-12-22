@@ -30,7 +30,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bootDevStack, HAS_DOCKER, readDevVar, type DevStack } from './lib/harness';
+import { bootDevStack, HAS_DOCKER, readDevVar, START_DOCKER, type DevStack } from './lib/harness';
 import { stopOrphanedContainers } from './lib/containers';
 import { hostSleptLine, HOST_SLEPT_MARK, watchForHostSleep } from './lib/host-sleep';
 import { HARNESS_PATHS, LOCAL_STACK_EXTRA_PATHS, hashPaths, isFlake, namesToRerun, readRecord, scenarioPath, writeRecord } from './lib/sweep-record';
@@ -459,6 +459,15 @@ async function sweep(fast: boolean, concurrency: number, rerun: boolean, only?: 
   } else if (rerun) {
     toRun = namesToRerun(names, record, tree.id, fileHashOf);
     console.error(`[harness] --rerun: ${names.length - toRun.length} passed on this tree already, so ${toRun.length} run`);
+  }
+  // Refused before the first boot: each such scenario would otherwise fail on its own, two seconds
+  // apiece, and the sweep would read as a dozen broken scenarios (2026-12-22, a cloud session whose
+  // container had restarted).
+  const needDocker = deployed ? [] : toRun.filter((n) => SCENARIOS[n].needsContainer ?? true);
+  if (needDocker.length > 0 && !HAS_DOCKER) {
+    console.error(`[harness] no Docker daemon is reachable, and ${needDocker.length} of these ${toRun.length} scenarios need one. ${START_DOCKER} \`--fast\` skips them.`);
+    process.exitCode = 3;
+    return;
   }
   const flakes: string[] = [];
 
@@ -949,7 +958,7 @@ async function main(): Promise<void> {
     return;
   }
   if (!target && needsContainer && !HAS_DOCKER) {
-    console.error('[harness] Docker Desktop is not reachable — the build-box image builds at boot. Start Docker and retry.');
+    console.error(`[harness] no Docker daemon is reachable — the build-box image builds at boot. ${START_DOCKER}`);
     process.exitCode = 3;
     return;
   }

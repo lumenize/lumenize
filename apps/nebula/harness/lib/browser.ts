@@ -38,17 +38,25 @@ export const ARTIFACTS_DIR = resolve(HARNESS_DIR, '.artifacts');
  * Chromium executable for the raw-Playwright driver. `undefined` → Playwright's default launch
  * (the pinned build, present after `playwright install`). Falls back to a pre-installed Chromium
  * under `PLAYWRIGHT_BROWSERS_PATH` when the pinned build is absent (the hosted image ships one that
- * may not match). Lifted verbatim from `test/ui-smoke/smoke.test.ts`.
+ * may not match).
+ *
+ * A headless run takes the headless shell, the build Playwright itself launches headless. The full
+ * browser asks every page for `/favicon.ico`, which a local stack answers with a 404, and Chromium
+ * logs that as a console error, so in a cloud session on 2026-12-22 it failed the two scenarios
+ * that check a page logs none.
  */
-function resolveChromiumExecutable(): string | undefined {
+function resolveChromiumExecutable(headless: boolean): string | undefined {
   if (existsSync(chromium.executablePath())) return undefined;
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
   if (!root || !existsSync(root)) return undefined;
-  for (const dir of readdirSync(root)) {
-    if (!dir.startsWith('chromium-')) continue;
-    for (const sub of ['chrome-linux/chrome', 'chrome-linux64/chrome']) {
-      const candidate = resolve(root, dir, sub);
-      if (existsSync(candidate)) return candidate;
+  const shell = ['chromium_headless_shell-', ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell']] as const;
+  const full = ['chromium-', ['chrome-linux64/chrome', 'chrome-linux/chrome']] as const;
+  for (const [prefix, subs] of headless ? [shell, full] : [full]) {
+    for (const dir of readdirSync(root).filter((d) => d.startsWith(prefix))) {
+      for (const sub of subs) {
+        const candidate = resolve(root, dir, sub);
+        if (existsSync(candidate)) return candidate;
+      }
     }
   }
   return undefined;
@@ -56,10 +64,11 @@ function resolveChromiumExecutable(): string | undefined {
 
 /** Launch a headless chromium (default headless; `HARNESS_HEADED=1` to watch). */
 export async function launchChromium(): Promise<Browser> {
+  const headless = process.env.HARNESS_HEADED !== '1';
   // Every page the browser opens is heard by the page check `drive.ts` runs at the scenario's end.
   return hearBrowser(await chromium.launch({
-    executablePath: resolveChromiumExecutable(),
-    headless: process.env.HARNESS_HEADED !== '1',
+    executablePath: resolveChromiumExecutable(headless),
+    headless,
     // Every host of a local stack is a `*.lumenize.localhost` name on loopback. Chromium resolves
     // `*.localhost` there itself; the rule makes that explicit, so no resolver is ever asked.
     args: ['--host-resolver-rules=MAP *.lumenize.localhost 127.0.0.1, MAP lumenize.localhost 127.0.0.1',

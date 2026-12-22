@@ -1,18 +1,14 @@
 name: CI
 
+# OFF since 2026-12-22 (Larry): it runs only when someone starts it by hand. Each fix to it was
+# followed by another break, and its last green run was on 2026-10-17. What it ran, a person or a
+# Claude session runs instead: `npm test`, `npm run type-check` and `drive.ts all`.
+#
+# Before turning it back on: `ubuntu-latest` became Ubuntu 26.04, which our Playwright does not
+# support, so the install step fails until `runs-on` is pinned or Playwright is bumped. `main` is
+# protected by three checks that no longer report, `run-doc-tests` among them, whose job is gone.
 on:
-  pull_request:
-    branches:
-      - main
-  # Run CI on pushes to main too — post-merge verification (catches anything the PR
-  # gate didn't). `main` is branch-protected to require the audit/test/doc checks
-  # before merge. NON-main branches do NOT run CI on push
-  # (policy 2026-06-29): CI runs on PRs to main. For continuous feedback on a
-  # long-lived phase branch, keep a draft PR → main open (pull_request:synchronize
-  # fires on every push) rather than re-adding a per-branch push trigger.
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 # Cancel superseded in-progress runs of THIS workflow on the SAME ref (per-workflow,
 # per-branch) when a newer commit is pushed — kills the run pile-up, frees runners,

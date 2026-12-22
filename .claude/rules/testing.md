@@ -51,7 +51,7 @@ A test that passes regardless of the implementation's correctness is worse than 
 
 **Every test MUST reach an assertion, or say on or above it why it needs none.** A test that asserts
 nothing is the limit case of the list above: it fails only by crashing. `npm run audit:test-assertions`
-is the proof, and CI runs it after the test step. Its first run (2026-10-04) found fifteen, among them
+is the proof, and `npm test` runs it before the suites. Its first run (2026-10-04) found fifteen, among them
 six routing doc examples that each ended in a comment saying the behaviour was verified elsewhere, and
 a mesh client test named for a branch the constructor's default makes unreachable. The script's header
 says what counts as an assertion and how to opt out.

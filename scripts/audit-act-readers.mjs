@@ -21,7 +21,7 @@
  * It also fails on an `ALLOWED` entry that no longer reads `act`, so the list stays what is true.
  *
  * Pass directories to scan them in place of the defaults, which is how the check itself is tested.
- * CI runs it after the tests. It prints what it found on every run, so an empty failure list is
+ * `npm test` runs it before the suites. It prints what it found on every run, so an empty failure list is
  * never the only output.
  */
 import ts from 'typescript';
