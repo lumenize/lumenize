@@ -12,7 +12,7 @@ import { SCAFFOLD_FILES } from '../src/scaffold-seed';
 import { parseCast } from '../src/cast';
 
 describe('scaffold-seed embed invariants', () => {
-  it('carries the whole 12-file scaffold, with the load-bearing members present, and none of the files the image owns', () => {
+  it('carries the whole 13-file scaffold, with the load-bearing members present, and none of the files the image owns', () => {
     const paths = Object.keys(SCAFFOLD_FILES).sort();
     expect(paths).toEqual([
       // The Galaxy layer of the guidance tree — seeded into every new Workspace.
@@ -20,6 +20,7 @@ describe('scaffold-seed embed invariants', () => {
       'CLAUDE.md',
       'docs/permissions.md',
       'docs/personas.md',
+      'docs/plan.md',
       'docs/vision.md',
       'index.html',
       'src/App.vue',
@@ -39,7 +40,7 @@ describe('scaffold-seed embed invariants', () => {
     // there gets the same tree through this one line (the import syntax is Claude-only,
     // which is why the platform file itself points with plain paths).
     expect(SCAFFOLD_FILES['CLAUDE.md']).toBe('@AGENTS.md\n');
-    for (const p of ['AGENTS.md', 'docs/vision.md', 'docs/personas.md', 'docs/permissions.md']) {
+    for (const p of ['AGENTS.md', 'docs/vision.md', 'docs/plan.md', 'docs/personas.md', 'docs/permissions.md']) {
       expect(SCAFFOLD_FILES[p]).toContain('Write this when');
     }
     // The steps any cast is built from ride the personas template.

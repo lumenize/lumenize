@@ -30,11 +30,12 @@ function frontmatter(text: string): { name?: string; description?: string } {
 describe('platform-embed invariants', () => {
   const skillKeys = Object.keys(PLATFORM_FILES).filter((k) => /^\.platform\/skills\/[^/]+\/SKILL\.md$/.test(k)).sort();
 
-  it('carries the platform AGENTS.md, three seed skills and every Nebula doc page', () => {
+  it('carries the platform AGENTS.md, four seed skills and every Nebula doc page', () => {
     expect(PLATFORM_FILES['.platform/AGENTS.md']).toBe(PLATFORM_AGENTS_MD);
     expect(skillKeys).toEqual([
       '.platform/skills/define-ontology/SKILL.md',
       '.platform/skills/define-the-cast/SKILL.md',
+      '.platform/skills/frame-the-app/SKILL.md',
       '.platform/skills/wire-a-view/SKILL.md',
     ]);
     // The resource core's two named pages — the ones the always-on layer sends the model to.

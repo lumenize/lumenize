@@ -9,9 +9,10 @@ The ontology is the folder `src/ontology/`. Its `types.d.ts` is the app's data m
 
 ## Ask, or propose and invite correction
 
-Whether to ask before writing the shape is your call, made from what you know. Three things tell you, in the order they exist:
+Whether to ask before writing the shape is your call, made from what you know. Four things tell you, in the order they exist:
 
-- **How much shape the prompt already carries.** "Create a wishlist app" carries none: propose a reasonable shape, build it, and state the shape in your reply so a correction is one sentence away. A prompt that names fields, relationships or rules carries hints: ask the one or two questions those hints leave open, then propose. The number of questions scales with the hints — never a questionnaire.
+- **Whether the piece is agreed.** On a new app, or a request more than one turn can build well, `.platform/skills/frame-the-app/SKILL.md` comes first, and this skill models the piece `docs/plan.md` names as being built now. What follows is for a request small enough to build in one turn.
+- **How much shape the prompt already carries.** "Add a wishlist to the app" carries none: propose a reasonable shape, build it, and state the shape in your reply so a correction is one sentence away. A prompt that names fields, relationships or rules carries hints: ask the one or two questions those hints leave open, then propose. The number of questions scales with the hints — never a questionnaire.
 - **The user-developer's stated preference** for being asked or being shown, once their profile carries it. Today it does not; do not invent one — the prompt is the signal.
 - **The conversation so far.** A correction to a shape you proposed is a signal to ask more the next time; a "just build it" is a signal to ask less.
 
