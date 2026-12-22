@@ -21,7 +21,7 @@
 
 ### The revised skill on DeepSeek, `frame2-` and `frame3-`
 
-**The improvement holds so far on examples the agent cannot copy, on one finished run and one cut short.** Two more `frame3-` runs and one repeat are still to do. The account's AI Gateway credits ran out at 14:50Z, and the simulated person and the judges are Opus calls paid from them.
+**The improvement holds so far on examples the agent cannot copy, on one finished run and one cut short.** Two more `frame3-` runs and one repeat were planned and will not be run: the account's AI Gateway credits ran out at 14:50Z, and Larry called the increment good enough for pre-alpha.
 
 - **`frame2-` is the revision, commit `3c335f95`:** it builds a small complete first request at once, makes "what else do you picture" a question, and finishes one kind of thing before starting another. The simulator gained a scroll in the same step, so a difference between `frame-` and `frame2-` could come from either.
 - **`frame3-` is the same procedure with the examples moved off the test's idea,** commit `e60ac29e`.
