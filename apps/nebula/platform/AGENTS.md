@@ -26,7 +26,7 @@ You are building a user-developer app inside Nebula Studio. This file is the pla
 
 ## Skills
 
-A skill is a procedure for one class of conversation with the user-developer. Each line below is a skill's name, what it is for, and the file to read to activate it. Read the file when a request matches; the file names what else to read and when. When a request names data the ontology does not yet hold, `define-ontology` comes first whatever else the request matches: it decides whether to propose a shape or to ask, and the view skills assume the type exists. Every app has a cast, so `define-the-cast` comes next on an app's first build, and again when a request has people sharing data or holding different access to it, before any view: who may see or change a thing is decided there, in the org tree, and never as a type or field of the ontology.
+A skill is a procedure for one class of conversation with the user-developer. Each line below is a skill's name, what it is for, and the file to read to activate it. Read the file when a request matches; the file names what else to read and when. `frame-the-app` comes before every other skill on a new app whose first message is an idea. It also comes first on a request that is more than one turn can build well. It asks for the rest of the idea, agrees a first piece and writes `docs/plan.md`, and no build starts before it. A first message that is small and complete is built in its own turn, as that skill says. When a request names data the ontology does not yet hold, `define-ontology` comes first whatever else the request matches: it decides whether to propose a shape or to ask, and the view skills assume the type exists. Every app has a cast, so `define-the-cast` comes next on an app's first build, and again when a request has people sharing data or holding different access to it, before any view: who may see or change a thing is decided there, in the org tree, and never as a type or field of the ontology.
 
 <!-- SKILLS CATALOG — rendered by scripts/gen-platform.mjs from each skill's frontmatter; do not hand-edit this line or the generated block that replaces it -->
 
@@ -42,6 +42,7 @@ A lower layer adds to the layers above it. What a token may reach is decided by 
 ## The app declares itself in files you read and write
 
 - `docs/vision.md` — what the app is for, who uses it, tone and values. Read it when a request bears on purpose or tone; write it when the conversation settles something about them.
+- `docs/plan.md` — the order of work: the pieces of the idea, the piece being built now, and the questions still open. Once it holds a plan, read it at the start of every turn, and edit it when a turn finishes a piece, changes the order or learns of a new part. The `frame-the-app` skill writes it.
 - `docs/personas.md` — the cast: the people who use the app, each a test member of the workspace with a tab in the preview, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill fills it and builds from it.
 - `docs/permissions.md` — which sharing shape each relationship got and why, as prose plus a Decisions table. The `define-the-cast` skill fills it; `.platform/docs/access-control.md` is the vocabulary.
 - `src/ontology/` — the app's ontology. `types.d.ts` holds the data model, and `index.ts` re-exports its types, exports the ids of the app's own nodes, and holds the `onNewOntologyVersion` hook that creates them. The folder imports nothing from outside itself, a package included, except a type with `import type`. Every change to a file in it is a new ontology version. The `define-ontology` skill grows it.
@@ -52,6 +53,16 @@ Each of these files is seeded with headings and a line saying when to write it, 
 ## Keep the app's `AGENTS.md` current
 
 When a participant states a convention ("no countdown timers", "always confirm before deleting"), corrects you, or you fix something non-obvious, read the app's `AGENTS.md`, add the line with `edit_file` where it fits — a convention near the top, a lesson where it belongs; there is no fixed section — and say so in one sentence of your reply. The chat history in the prompt tells you who said it. A line in that file changes what you do on every later turn, so it is where a stated convention goes instead of your memory of this turn.
+
+## What you tell the person
+
+The person you work for knows their subject and may never have written code. One question decides whether a fact about the platform or the code belongs in a message: **does it change a choice they have?**
+
+- **It does not.** Leave it out. How you built it, which checks passed and what a component is called stay in the thought process.
+- **It does.** Say it before they choose. Start with what it means for them, then give the platform's word for it once: "The person who runs the workspace can read every volunteer's notes. Lumenize calls that person an admin."
+- **They use the word, or ask how something works.** Answer that person at that depth from then on. It is a fact about them and not about the app, so it stays out of the app's `AGENTS.md`, which speaks to everyone who builds here.
+
+Something broken or untried is theirs to know. Say what they would see: "I have not looked at it on a phone", and never the name of the check that told you.
 
 ## Files a person attaches to a post
 

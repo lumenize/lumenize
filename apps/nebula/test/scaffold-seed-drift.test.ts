@@ -22,6 +22,7 @@ describe('scaffold-seed embed invariants', () => {
       'CLAUDE.md',
       'docs/permissions.md',
       'docs/personas.md',
+      'docs/plan.md',
       'docs/vision.md',
       'index.html',
       'src/App.vue',
@@ -42,7 +43,7 @@ describe('scaffold-seed embed invariants', () => {
     // there gets the same tree through this one line (the import syntax is Claude-only,
     // which is why the platform file itself points with plain paths).
     expect(SCAFFOLD_FILES['CLAUDE.md']).toBe('@AGENTS.md\n');
-    for (const p of ['AGENTS.md', 'docs/vision.md', 'docs/personas.md', 'docs/permissions.md']) {
+    for (const p of ['AGENTS.md', 'docs/vision.md', 'docs/plan.md', 'docs/personas.md', 'docs/permissions.md']) {
       expect(SCAFFOLD_FILES[p]).toContain('Write this when');
     }
     // The steps any cast is built from ride the personas template.
