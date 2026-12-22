@@ -11,7 +11,7 @@
 // stored): workers that read keys from vitest `miniflare.bindings` get their own
 // ephemeral pair from the vitest config; workers that read keys from `.dev.vars`
 // (e.g. mesh's spawned wrangler-dev browser-e2e worker) get these.
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const need = (name) => {
@@ -42,6 +42,9 @@ const lines = [
   `JWT_PUBLIC_KEY_BLUE="${blue.pub}"`,
   `JWT_PRIVATE_KEY_GREEN="${green.priv}"`,
   `JWT_PUBLIC_KEY_GREEN="${green.pub}"`,
+  // Made up for this file, as the keys above are: `/live`'s `turnstile-canary` sends it to a local
+  // Worker that reads it from here too. It opens nothing deployed, where the secret is another.
+  `AUTH_TURNSTILE_BYPASS_TOKEN=${randomBytes(32).toString('hex')}`,
 ];
 
 // Optional: the Workers-AI REST path, for the hosted lane, which has no binding
