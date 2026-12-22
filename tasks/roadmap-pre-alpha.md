@@ -23,15 +23,16 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
 | RM376 | **Studio clones and pulls an external git repo** — a user-developer names a repo in the chat, such as one that holds a spec, and the model clones it, reads it, and pulls it when asked | [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md) | Built (2026-12-22); the retro and the archive move remain | deploy |
-| RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
-| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
+| RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
+| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Objective and goals drafted; Pass 1 next | data |
+| RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
+| RM389 | **A generated app exports its data as files** — one turn on a local stack is asked for one entry as a PDF and for every entry as a ZIP, with each photo's original inside. Both open with the app gone | § *RM389: A generated app exports its data as files* | None: its section is the spec | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
-**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last, after the wipe, because its check reads a turn back from the deploy itself. A tab subscribing in batches went first (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design was settled and it changed a stored shape. It shipped 2026-12-18. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe comes after every item that is built (Larry, 2026-12-19), after a look at what else to pull in from fast-follow, so one wipe covers whatever that brings. RM334 went first, while the subscription code RM329 rewrote was fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today. RM359, RM360 and RM1 are what Jennifer needs to start Gigi Kaizen (Larry, 2026-12-19). RM1 comes first of them (Larry, 2026-12-19), since a file given to Studio is proposed as RM1's blob on a chat post, so RM359 and RM363 build on its storage. RM359 comes before RM360, whose plan is written from the documents it brings in. RM363 shares RM359's task file (Larry, 2026-12-19), since both take a file through one button. RM364 comes first of the Gigi Kaizen items (Claude, 2026-12-19), right after Vapor, so RM1's pictures and RM29's chat are built under the policy and not fitted to it later. RM362 follows it (Larry, 2026-12-19), so the font is confirmed under the policy it will run with, and it is one turn. RM365 comes before any stage of her app is built, since a layout built for a wide screen only is rebuilt page by page. RM29 is built last of these, since Jennifer can start without it and every app gains the agent at its next build. Its design is the least settled in this file, so its task file's Pass 1 is written first, for Larry's read, while the smaller items are built. § *What Gigi Kaizen waits for* points at the list Jennifer is given of what her book asks for that this round leaves out, and [gigi-kaizen-questions.md](gigi-kaizen-questions.md) holds the questions to ask her in her Studio chat.
+**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last, after the wipe, because its check reads a turn back from the deploy itself. A tab subscribing in batches went first (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design was settled and it changed a stored shape. It shipped 2026-12-18. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe comes after every item that is built (Larry, 2026-12-19), after a look at what else to pull in from fast-follow, so one wipe covers whatever that brings. RM334 went first, while the subscription code RM329 rewrote was fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today. RM359, RM360 and RM1 are what Jennifer needs to start Gigi Kaizen (Larry, 2026-12-19). RM1 comes first of them (Larry, 2026-12-19), since a file given to Studio is proposed as RM1's blob on a chat post, so RM359 and RM363 build on its storage. RM359 comes before RM360, whose plan is written from the documents it brings in. RM363 shares RM359's task file (Larry, 2026-12-19), since both take a file through one button. RM364 comes first of the Gigi Kaizen items (Claude, 2026-12-19), right after Vapor, so RM1's pictures and RM29's chat are built under the policy and not fitted to it later. RM362 follows it (Larry, 2026-12-19), so the font is confirmed under the policy it will run with, and it is one turn. RM365 comes before any stage of her app is built, since a layout built for a wide screen only is rebuilt page by page. RM29 is built last of these, since Jennifer can start without it and every app gains the agent at its next build. Its design is the least settled in this file, so its task file's Pass 1 is written first, for Larry's read, while the smaller items are built. RM389 holds no place in the order until Jennifer says whether she wants it. § *What Gigi Kaizen waits for* points at the list Jennifer is given of what her book asks for that this round leaves out, and [gigi-kaizen-questions.md](gigi-kaizen-questions.md) holds the questions to ask her in her Studio chat.
 
 **The first invite waits on both tables, and on RM47 reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
@@ -58,6 +59,8 @@
 ## RM360: A build too big for one turn is planned in stages
 
 **Goal:** a user-developer asks for an app too big for one turn. Studio writes a plan of stages into the workspace, and each later turn builds one stage and leaves a preview that works.
+
+**Status (Larry, 2026-12-21):** a session is running experiments to find the plan for this item, and no task file is expected. Each cycle makes a small change to Studio and then runs the experiments again. Larry expects those cycles to leave Studio good enough to call this item done. The shape below is where the experiments started, not a design to build.
 
 **Why:** every app built so far was built in one turn, and Gigi Kaizen is too big for that (Larry, 2026-12-19). Its proposed first version has a few parts:
 
@@ -86,6 +89,11 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 - **Each stage ends with a build that passes**, and the model marks the stage done in the plan.
 - **The plan holds the questions the model must ask.** Jennifer's chapter 12 calls its first version "subject to validation", and her architecture chapter leaves questions open on templates, seasons and Prepare plans. A model that guesses at them builds the wrong app with confidence.
 
+**Her spec is now a repo, and it assumes its team picks the infrastructure** (Claude, 2026-12-21). `jmaccherone/gigikaizen` holds her book since 2026-12-20, and RM376 clones it. A few things in it bear on the plan:
+
+- **Its workshop file lists nine stages**, each with what a person can do when it is done. That is the order she expects, so the experiments can compare the plan Studio writes against it.
+- **The same file asks where files are stored, how search is indexed and how backups run.** The platform decides those, and a model that reads them as its own work designs storage in place of the app. § *What Gigi Kaizen waits for* says how we answer the file.
+
 **Open: who starts the next stage.** The user-developer can say "next", or the agent can post the next stage to itself until a question stops it. The first is safe and slow. The second is what RM15's wake check in the agent roadmap would make cheap.
 
 **Done when:**
@@ -95,6 +103,8 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 - Jennifer's own build is the real test, and RM47 reads its turns back.
 
 ## RM29: Every app includes an agent
+
+**Its task file is [rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), which holds an objective, goals and decisions so far.** Where the two differ, the task file is right. Its D3 replaces the split into a core that this section's Goal describes.
 
 **Goal:** Agent chat becomes a capability a user-developer's app includes. Studio's chat splits into a core any app composes and the Galaxy's own tools (Larry, 2026-12-04).
 
@@ -119,18 +129,57 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 - **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it.
 - **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
 
+## RM389: A generated app exports its data as files
+
+**Goal:** a person downloads one entry as a PDF, and everything they own as a ZIP that opens with the app gone.
+
+**Why:** Jennifer approved both for Gigi Kaizen's first release on 2026-12-20, in `docs/gigi-kaizen/decisions.md` of her repo. Our list of what waits had put export after this round. Her repo's audit of the same day names that gap as her highest delivery risk, and asks for a small export before the rest is built.
+
+**It is open until Jennifer says what she wants** (Larry, 2026-12-22). These requirements may have come from her Claude, and she may not care about them. So our answer in her repo says only that retention, recovery, export and migration require discussion. Larry owns that discussion. A few facts for it:
+
+- **Export, backup, restore and migration may be one mechanism**, which RM366's copy between Stars would share.
+- **Cloudflare can restore a Durable Object to any moment of the last 30 days.** Nothing here uses it yet, and it works only deployed. A Star's files stay in R2 while the Star exists, so they would still match.
+- **A page cannot load a copy back whole.** What it writes is dated now and recorded as written by whoever runs it. To keep each version's date and author, the platform has to do the load.
+
+What follows is the check as first proposed.
+
+**It is a check first, as RM362 was for a font** (Claude, 2026-12-21). What exists suggests a page can do all of it:
+
+- **The PDF can be the browser's own print.** The page shows a preview under a print stylesheet, and the person saves it as a PDF.
+- **The ZIP can be built in the page.** A page reads each entry with the queries it already has, and each earlier version with `querySnapshots`.
+- **A page can save a file it built.** On 2026-12-22 a page served with the policy `pageContentSecurityPolicy` gives an app saved a 5 MB file through a `blob:` link, in its own tab and in a frame of another origin. That was Chromium. Safari is not run.
+- **A page can read a photo's original bytes.** `client.resources.files.url` resolves with a `blob:` address, as `website/docs/nebula/files.md` teaches.
+
+**Not known, and what the check is for:**
+
+- Whether the model writes the ZIP format itself or needs a library, and whether a build can add one.
+- How long a ZIP of a few hundred photos takes in a tab.
+
+**Done when:** one turn on a local stack, asked for both, leaves a preview where a persona downloads a PDF of one entry and a ZIP of every entry. Unzipped on a disk, the ZIP holds a Markdown file for each entry, each photo in its original bytes, and a JSON file whose ids and paths all resolve. Whatever the check finds missing becomes a row of its own.
+
+**RM366 may share the file.** Its section in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) says a file of resources, their photos and their authors could be read into another Star.
+
 ## What Gigi Kaizen waits for
 
-**The list is a Google Doc in Jennifer's own folder, written to her: [Gigi Kaizen: what comes after this first round](https://docs.google.com/document/d/141nBstYYRl9J0J7r60lYHM3rzVm7cQ4Snp2TU65ztE0/edit)** (Larry, 2026-12-19). It says what this round plans to bring and what waits, with what she does until then. When her Studio chat finds something else that waits, the Doc gains a line. We build Studio, and Studio builds Gigi Kaizen, so her book is read here only for what it asks Studio and the platform to do.
+**The source of truth for her app is her private repo, `jmaccherone/gigikaizen`** (Larry, 2026-12-22). She has left the Google Docs behind. We build Studio, and Studio builds Gigi Kaizen, so her book is read here only for what it asks Studio and the platform to do.
 
-Where each line of the Doc is tracked:
+**The list of what waits is our written answer in her repo,** `docs/gigi-kaizen/lumenize-architecture-workshop.md` § *Answers from Lumenize*. She asked there for a workshop on how to build her first release, and we answer in writing, as a pull request (Larry, 2026-12-21). It says of each question whether the platform does it, the choice is hers, or it waits. When her Studio chat finds something else that waits, that file gains a line. It takes over from the first list, which the repo keeps as `docs/gigi-kaizen/vision/working-notes/what-comes-after-this-first-round.md`.
+
+Where each thing that waits is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 - **An AI that speaks first**, such as one that brings a memory back at the right season: no row yet. RM29's agent answers when asked, and it is in this round.
+- **Her first release has the app's agent** (Larry, 2026-12-22), so RM29 stays before the first invite. Her decision log of 2026-12-20 defers all AI, because Larry had suggested that when he expected the agent to take too long. She would rather have it, and Studio's own agent has settled much of the design.
 - **Trying the app at phone size:** RM365, which shipped 2026-12-20. A photo from a real phone's camera is checked by hand, as RM388.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
 - **A link to an entry that opens without a login:** RM24, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after RM5.
-- **An entry two Stars both edit, export, and more about each photo:** no row yet.
+- **Export**, one entry as a PDF and a whole almanac as a ZIP: RM389, which is open until she says what she wants.
+- **Keyword search across an almanac:** the app's agent does it in this round, which is part of why RM29 stays (Larry, 2026-12-22). The search box in her specs has no row yet. A query's `$contains` is case-sensitive, and the platform has no full-text index.
+- **Restoring a whole almanac:** no row yet, and it is part of the same discussion.
+- **Permanent deletion and retention periods:** not planned until an enterprise customer requires them (Larry, 2026-12-22). We do not offer them to her.
+- **Who sees a tenant's data, and what the app tells people about it:** our answer recommends that only Jennifer has that access, and no collaborator until someone does end-user support for her. It also recommends a standard EULA (Larry, 2026-12-22). RM5's publish is when both start to matter.
+- **What storage costs at volume:** no row yet. Her workshop file asks for it.
+- **An entry two Stars both edit, and more about each photo:** no row yet.
 
 ## RM50: The wipe
 
