@@ -1,6 +1,6 @@
 # Studio clones and pulls an external git repo
 
-**Status:** Stage 2 ran on 2026-12-21 and its findings are applied. No question is open. It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
+**Status:** Built, and its last scenario passed on 2026-12-22. The retro and the archive move wait for Larry. One criterion is unmet for a reason older than this build, `audit:prose` (§ *Phase 6* of the build notes). It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
 
 ## Conventions
 
@@ -397,7 +397,7 @@ Each phase's findings are here. C10's measurement goes under Phase 6.
 
 ### Phase 5
 
-- **`model-pulls-a-reference` has not run against GitHub yet.** `GITHUB_FIXTURE_TOKEN` is absent from `.dev.vars`, and only Larry can make it. The scenario ran against a git server on this machine instead, in a scratch copy where a stand-in took the place of `reference-fixture.ts`. All its limbs passed on the first run. What is unproved is the helper that makes the branch through GitHub's API, and a clone from `github.com`.
+- **`model-pulls-a-reference` first ran against a git server on this machine.** `GITHUB_FIXTURE_TOKEN` was absent until 2026-12-22, so a stand-in took the place of `reference-fixture.ts` in a scratch copy. All its limbs passed on the first run there. Its runs against GitHub are under § *Phase 6*.
 - **`reset-then-build` uses no browser.** It posts through a Client, since no limb looks at a page.
 - **Shared by several scenarios now.**
   - `harness/lib/studio-chat.ts` opens an app's Studio and posts from it. `model-sees-a-file` moved onto it.
@@ -444,18 +444,19 @@ The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 
   - **A shallow clone adds about 1 second to a build, and a full one about 2.** An earlier run that stopped before the full clone gave the same first two rows, within half a second.
   - **The bytes are not the push's own.** Neither the push's span nor the job's report carries bytes. The sizes come from cloning the same repo with git on a Mac.
   - **A removed reference still costs entries.** The full clone holds about as many files as the shallow one, yet the push grew by about 515 more. `@cloudflare/computer` pushes a delete record for each path that was ever removed, and a new box receives all of them. A record holds a path and no content. This belongs in RM379.
-- **The deployed pass.** `deploy-test.sh` printed "Test worker live and matches HEAD" at `3f2230f`, run from the checkout `deployed-sweep.sh` keeps. `reset-then-build` and `model-sees-a-file` passed there on the first run. `model-pulls-a-reference` waits for `GITHUB_FIXTURE_TOKEN`.
+- **The deployed pass.** `deploy-test.sh` printed "Test worker live and matches HEAD" at `3f2230f`, run from the checkout `deployed-sweep.sh` keeps. `reset-then-build` and `model-sees-a-file` passed there on the first run. `model-pulls-a-reference` passed there on 2026-12-22, once the token was in, with the Worker still at `3f2230f`. A deployed run starts its capture of the Worker's logs before its first request, and keeps the file only when it fails.
 - **For the close-out: a turn that ends destroys the build box a direct `buildNow` is using.** `#asRun` has done so since 2026-11-18, so it is no fault of this build. It cut off a build in the first measuring run, where the script asked for one while a turn ran. Studio's pages never call `buildNow`.
 - **The closing sweep.** `drive.ts all` ran on the committed tree and took 73 minutes. It passed 104 of 108, with the two scenarios that redeploy the test Worker parked, as always. The four that failed:
   - `model-pulls-a-reference`, for want of the token.
   - `first-app-built` and `broadcast-120-subscribers`, while the Mac slept. The harness records no verdict for either.
   - `persona-tabs`, which never started. Cloudflare answered "Could not create remote preview session on your account" to the local server it boots.
 - **The rerun of those four,** with nothing changed. `first-app-built`, `broadcast-120-subscribers` and `persona-tabs` passed. `persona-tabs` is a flake, since the harness had recorded its failure on this tree. `model-pulls-a-reference` failed again for want of the token.
+- **`model-pulls-a-reference` against GitHub, on 2026-12-22.** It passed on its first run in each venue, 26 seconds locally and 46 deployed. The model cloned from `github.com`, and pulled a commit made through GitHub's API. Both runs deleted their branch, and no log holds the token. The harness calls the local pass a flake, since it had recorded a failure on this tree. It is none: the missing token was the cause. With it, 108 of the 108 scenarios a sweep runs have passed.
 - **The phase's other criteria.**
   - `npm run type-check`, `audit:do-http` and `audit:act-readers` pass.
   - `npm run audit:prose` exits 1, since 20 files of the repo are over budget. None of them is a file this build changed, and that gate is judged by the diff (`.claude/rules/prose-voice.md` § *The budgets*).
   - The source-handle grep found one old handle, in the header and the title of `chat-trigger.test.ts`. Both are reworded, and the file passed again.
-- **Workers Issues on `test-nebula` since the deploy:** no new kind. Those seen again date from 2026-12-17 or before.
+- **Workers Issues on `test-nebula` since the deploy:** no new kind. Those seen again date from 2026-12-17 or before. The run of 2026-12-22 raised only `galaxy-reset`, which every lease of a kept app raises.
 
 ## Phase Retro
 
