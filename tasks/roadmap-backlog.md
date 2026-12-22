@@ -738,7 +738,6 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - A reply UI like Discord's.
   - Only a message's author, or nobody, can change it.
   - A decision's model call sends no heartbeat.
-  - A model's malformed tool-call arguments end the turn.
   - `callModel` has no timeout.
   - The `this.svc.ai` capability.
   - `NebulaWorker`.

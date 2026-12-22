@@ -370,6 +370,46 @@ describe('the commit IS the codegen trigger', () => {
     client[Symbol.dispose]();
   });
 
+  // The baseline lane, because no scenario can make the model service fail on demand.
+  it('T8c: a failed model call says so in plain words, after whatever the model wrote, and shows no error text', async () => {
+    const scope = uniqueChatScope();
+    const { client } = await devClient(scope);
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
+    const SECRETIVE = 'Workers AI REST 400: account 0123abcd model @cf/some/model';
+    const fails = (refused: boolean) => ({ __throws: { refused, message: SECRETIVE } });
+    const wrote = (content: string) => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: [
+      { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content: `<template><p>${content}</p></template>` }) } },
+    ] } }] });
+    const turn = async (script: unknown[], text: string) => {
+      await seedScript(client, scope, script);
+      const q = await client.postUserMessage(text);
+      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
+      return (await agentReplies(client, sub.resourceIds!)).get(q)!.value as { content: string; thought?: string };
+    };
+    const silent = 'The AI model did not answer, so I stopped. What I saved is kept: ask again in a moment and I will carry on from it.';
+    const refused = 'The AI model refused what I sent it, so I stopped. What I saved is kept. Asking for the same thing may end the same way, so try asking for a smaller part of it.';
+    // Mutation: say the same line for both → one of them reds.
+    const outage = await turn([fails(false)], 'add a counter');
+    expect(outage.content).toBe(silent);
+    const refusal = await turn([fails(true)], 'add every feature');
+    expect(refusal.content).toBe(refused);
+    // Mutation: let the model's own text stand alone → red, and the person never learns it stopped.
+    const midway = await turn([wrote('Adding the counter now.'), fails(false)], 'add a counter again');
+    expect(midway.content).toBe(`Adding the counter now.\n\n${silent}`);
+    // Nobody reads the service's own error, in the reply or in the thought process beside it.
+    // Mutation: put `result.detail` back in either → red.
+    for (const [reply, line] of [[outage, silent], [refusal, refused], [midway, silent]] as const) {
+      expect(reply.thought).toContain(`🔧 ${line}`);
+      expect(JSON.stringify(reply)).not.toContain('0123abcd');
+    }
+    // Our logs keep it: a refusal at error, which raises an issue, and an outage at warn.
+    // Mutation: drop `model-refused` from `BAD_STOPS` → red.
+    const logged = entries.filter((e) => e.data?.instanceName === scope && String(e.data?.detail ?? '').includes('0123abcd')).map((e) => [e.level, e.message]);
+    expect(logged).toEqual([['warn', 'the turn ended on an error'], ['error', 'a turn ended badly: model-refused'], ['warn', 'the turn ended on an error']]);
+
+    client[Symbol.dispose]();
+  });
+
   // The scripted turn builds over the faked job (`fake-build.ts`), whose `findings` stand in for a
   // real type error, so the landing runs unchanged. The baseline lane, because which build ends a
   // turn is the model's choice, and a scripted model makes it certain.

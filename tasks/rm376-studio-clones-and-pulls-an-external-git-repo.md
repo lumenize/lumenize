@@ -429,9 +429,9 @@ The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 
   - A commit message that starts with an address and holds a later `@` is refused as a credential. The client reads such an argument as an address with a user in it.
   - A `grep` fails when a build deletes a `dist/` file between the listing and the read. A repeat succeeds.
 - **For the close-out: too many bytes of pictures ended a turn, and one picture with too many pixels still ends one on the alternate model.** Measured on 2026-12-22 on a local stack, with pictures in a reference, each under the 3.75 MiB limit.
-  - **On Studio's model, the bytes were the fault, and D22's limit fixes it.** Four pictures of 3.53 MiB each passed, and a turn that opened five ended with Workers AI's error 8006, "wrapper body size limit". Requests padded to a chosen size then found the limit: 19.9 MiB passed and 20.1 MiB was refused.
+  - **On Studio's model, the bytes were the fault, and D22's limit fixes it.** Four pictures of 3.53 MiB each passed, and a turn that opened five ended with Workers AI's error 8006, "wrapper body size limit". Requests padded to a chosen size then found the limit: 19.9 MiB passed and 20.1 MiB was refused. That was over REST. The deployed `AI` binding has the same limit (`experiments/experiment-ai-binding-errors/RESULTS.md`).
   - **On the alternate model, a side over 8000 pixels ends the turn, and still does.** The Messages API refused a picture of 9000 by 1200 and one of 10000 by 10000. Studio's model read the word in both. The alternate model took ten pictures of 3.53 MiB in one turn.
-  - **The reply to such a failure says "Try again in a moment",** though the same request fails again. It also shows the provider's whole error to the person, with our Cloudflare account id and the model's id in it. This is older than the build.
+  - **The reply to such a failure said "Try again in a moment",** though the same request fails again, and it showed the provider's error to the person. This was older than the build, and Larry had it fixed here (§ *The reply when the model call fails*).
   - **A reply's record names Studio's model when the alternate one answered.** `codegen.model` is always `STUDIO_MODEL`, and only the `nebula.Galaxy.model` log line names the model that ran. This is older than the build too.
 - **Run after the fixes.** Both scenarios passed in the copy, `model-pulls-a-reference` against the git server on this machine. Two mutations ran live there. With a reference's text file made to answer an error, the first limb and the pull's limb failed on the missing read. With a git call recorded without claims, only the claims limb failed.
 - **Mutations,** each caught: the option check dropped, the file left on disk, `--cached` ignored, an untracked path let through, the limit's two halves, and `branch` counted as a write. `gen-platform.mjs --check` went red on an embed edited by hand, and so did the new guidance test.
@@ -450,6 +450,28 @@ Built on 2026-12-22 after the panel, from D22.
   - On the count: a post's picture left out while its prompt is built, a post's pictures left out of the turn, and an opened picture left out.
   - On the check: dropped from `read_file`, dropped from `read_attachment`, and refusing a picture that fills the limit exactly.
   - On the size: the original measured in place of its display copy.
+
+### The reply when the model call fails
+
+Built on 2026-12-22 after the panel, on Larry's answer.
+
+- **What a person saw.** The reply was *"I couldn't finish — the model call failed: Workers AI REST 400 at /client/v4/accounts/…. Try again in a moment."* The thought process showed the same error. When the model had written something before the call failed, the reply was that text alone, and nothing said the turn had stopped.
+- **What a person sees now.** A line of ours follows whatever the model wrote, and no error text is shown. When the service did not answer, the line says to ask again in a moment. When it refused the request, the line says the same request may end the same way, and suggests asking for a smaller part of it. The error stays in our logs.
+- **A deployed Worker calls the model through the `AI` binding, and only a local stack with a token uses REST.** I had this wrong when I put the question to Larry. So the account id was shown only on local stacks, and a person on a deployed Studio saw the binding's error, such as `8006: Invalid data for body`.
+- **The two paths now share one handler,** `#modelResponse` in `apps/nebula/src/galaxy.ts`. The binding is asked for its raw response, which carries the HTTP status its Error leaves out.
+- **So a deployed turn is now retried, which it was not.** A model that is out of capacity is asked twice more, as REST already did. A refused call on the binding is now logged with its whole body as well.
+- **A refusal ends the turn as `model-refused`,** a stop of its own. It logs at error, so it raises a Workers Issue. A 408, a 429 or a 5xx still ends it as `error`.
+- **Every other 4xx counts as a refusal,** a bad token included. The line's advice does not help there, and our own set-up is at fault.
+- **Seen in a running stack,** in a scratch copy that called the binding. A real turn streamed its answer. A model id that does not exist gave the refused line at once. A made-up 429 gave the other line after two retries and 20 seconds. The next turn knew that the last one had stopped, and why.
+- **RM59 was most likely the row Larry remembered,** and `c582b5e` had fixed it on 2026-10-14. Its lines are deleted.
+- **`/simplify` was not run.** The change itself merged two copies of the retry and the refusal log into one.
+- **The whole suite of `apps/nebula` passes,** 1930 tests with 2 skipped. That is the count before this change and the six tests it adds.
+- **Mutations,** each caught:
+  - On the retry: none at all, a refused request retried, and 408, 429 and 5xx each left out.
+  - On the kind of Error: a refusal thrown as an outage, an outage thrown as a refusal, and the loop ending both the same way.
+  - On the log: the body cut short, the line dropped to debug, and the refusal kept out of the stops that raise an issue.
+  - On the reply: one line for both, no line for an outage, and the raw error back in the thought process.
+  - On the binding: the raw response not asked for.
 
 ### Phase 6
 
@@ -490,13 +512,15 @@ A draft, for Larry to go through before the archive move.
    - A model told to do one thing finds another way. With clones refused, it built the repo by hand from `remote add`, `fetch` and `cat-file`. A limb that read only the reply would have passed.
    - `drive.ts --list` loads the loop in Node, so a new import that leads to `cloudflare:workers` fails far from the line that added it.
    - The build waited on a token that only Larry could make.
+   - Nobody had measured how large a request Studio's model takes. The first turn to open five large pictures found the limit, after the panel had passed the build.
+   - Claude took the local stack's path to the model for the deployed one, and told Larry what users see from that. The secrets each Worker holds said otherwise, and listing their names is one command.
 3. **Did any tests fail unexpectedly?**
    - `query-holds-its-result.test.ts` failed once under load and passed alone. It is a flake, and this build does not touch it.
    - A step of our own test had done nothing since Phase 1. It ran `git rm` on a file git did not track, and the client answered 0.
 4. **Impact on follow-on work?**
    - RM378, RM379 and RM215 say what this build found.
    - The candidates named under each phase above need a row each, or a decision to drop them.
-5. **Process changes proposed,** none made yet.
+5. **Process changes,** made on 2026-12-22.
    - `live-scenarios.md`: a limb about one tool checks that the tool was called and answered, beside what the reply says.
-   - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It now says the mutation survived, which happened twice in this build.
+   - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It used to say the mutation survived, which happened twice in this build.
    - `harness/lib/studio-chat.ts`: `post` refuses a text already posted. It finds a post by its text, so a repeated one returned the first one's reply in the measuring script.

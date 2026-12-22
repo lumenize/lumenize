@@ -70,7 +70,7 @@ import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOp
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
 import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
-import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
+import { ModelRefusedError, runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
 import { removeScopeFiles } from '../../../src/files';
 import type { TurnRow } from '../../../src/galaxy';
@@ -639,7 +639,7 @@ export class GalaxyTest extends Galaxy {
   // shared `runModel` router — the loop's every round rides it) + an always-ok build, so the
   // trigger pipeline is drivable in-lane. A `{ __delayMs }`
   // entry sleeps then falls through — the lever for spanning a generation across
-  // commits (the single-flight tests). The REAL container drive is the build-box /live
+  // commits (the single-flight tests). A `{ __throws }` entry fails the call, as a transport does. The REAL container drive is the build-box /live
   // scenario; nothing here reaches ctx.container (absent under vitest-plugin anyway).
   //
   // The script, the build faults, the deadline, the holds and the write faults live in
@@ -674,6 +674,8 @@ export class GalaxyTest extends Galaxy {
         await new Promise((r) => setTimeout(r, delay));
         continue;
       }
+      const failure = (next as { __throws?: { refused: boolean; message: string } }).__throws;
+      if (failure) throw failure.refused ? new ModelRefusedError(failure.message) : new Error(failure.message);
       return next;
     }
   }

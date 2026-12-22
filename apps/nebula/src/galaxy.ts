@@ -121,6 +121,7 @@ import {
   type StoredRound,
   type StoredCall,
   type StopReason,
+  ModelRefusedError,
   type CallPlace,
   type BuildOutcome,
   type BuildCallResult,
@@ -352,9 +353,9 @@ const BUILD_ENV = {
  * keeps doing so when the call is gateway-routed, since that is the same endpoint plus
  * a header. The bare-value branch is kept anyway: it costs one `in` check and it is what
  * absorbs a response shape changing under us rather than letting it reach
- * `parseModelTurn`. Throws on `success: false`. Exported so the cheap shape probe can
- * assert the unwrap feeds `parseModelTurn` unchanged (the binding path needs no unwrap,
- * so only REST exercises this).
+ * `parseModelTurn`. The binding's raw response takes that branch too, since its body is the bare
+ * value. Throws on `success: false`. Exported so the cheap shape probe can assert the unwrap
+ * feeds `parseModelTurn` unchanged.
  */
 export function unwrapWorkersAiRest(json: unknown): unknown {
   if (json && typeof json === 'object' && 'success' in json) {
@@ -2662,7 +2663,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       instanceName: this.lmz.instanceName, stop: result.stop,
       rounds: result.rounds, applied: result.appliedPaths.length,
     });
-    // A failed model call's cause otherwise reaches only the reply the turn commits.
+    // The reply says only that the model did not answer, so the cause is logged here.
     if (result.stop === 'error') debug('nebula.Galaxy.chat').warn('the turn ended on an error', { instanceName: this.lmz.instanceName, detail: result.detail ?? null });
     const row = this.turnRow();
     if (result.stop === 'waiting') return;
@@ -2701,11 +2702,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           ? 'Your changes are saved, but the build box could not run just now, so the preview is unchanged. Ask me to build again in a moment.'
           : stop === 'post-moved'
             ? POST_MOVED_LINE
-          : stop === 'error'
-            ? `I couldn't finish — ${result.detail}. Try again in a moment.`
-            : stop === 'max-depth'
-              ? stepLimitFallback(result.toolCalls, result.lastBuild)
-              : "I couldn't finish cleanly — see the thought process.";
+          : stop === 'max-depth'
+            ? stepLimitFallback(result.toolCalls, result.lastBuild)
+            : "I couldn't finish cleanly — see the thought process.";
     const reply = [text || (cutShort ? undefined : fallback), cutShort, heldBack].filter(Boolean).join('\n\n');
 
     // The tool-calling loop carries the generated code in `write_file` *args*, not the
@@ -2732,7 +2731,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (result.reasoning) parts.push(`🧠 Reasoning\n\n${result.reasoning}`);
     if (result.output) parts.push(`📄 ${result.output}`);
     for (const [path, content] of written) parts.push(`📝 ${path}\n\`\`\`\n${content}\n\`\`\``);
-    parts.push(`🔧 ${result.detail ?? stop}\nFiles: ${files.join(', ') || '(none)'} — ${check}`);
+    parts.push(`🔧 ${cutShort ?? result.detail ?? stop}\nFiles: ${files.join(', ') || '(none)'} — ${check}`);
     const thought = parts.join('\n\n— — —\n\n');
     // The turn's summary. Its calls are its rounds', which `Round where message == id` reads.
     // `scaffold` stays absent until the scaffold store exists.
@@ -2983,12 +2982,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * so the test harness replays a synthetic script with no AI binding.
    *
    * Two shipping transports, selected by `WORKERS_AI_TOKEN` presence:
-   * - **token present → Workers-AI REST** ({@link Galaxy.#callModelRest}). The hosted lane
-   *   has no CF account creds, so the `env.AI` binding can't authenticate there; a scoped
-   *   plaintext token + REST works in every lane (and powers the nightly replay loop).
-   * - **token absent → the `env.AI` binding** — GHA/local, where account creds are
-   *   present. So a token-less hosted lane fails (the binding can't auth without creds),
-   *   which is the point: a green hosted turn proves it went through REST.
+   * - **token present → Workers-AI REST** ({@link Galaxy.#callModelRest}): a stack run with a
+   *   `.dev.vars` that sets one. A lane with no Cloudflare login can only take this one, since the
+   *   binding can't authenticate there.
+   * - **token absent → the `env.AI` binding**: every deployed Worker, and a local stack without a
+   *   token, whose binding `wrangler login` authenticates.
    *
    * The model id stays isolated to `STUDIO_MODEL` and is never surfaced. A boot that sets
    * `STUDIO_ALT_MODEL_EFFORT` sends every call to `STUDIO_ALT_MODEL` instead
@@ -3046,28 +3044,27 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // — and `assembleStream` hands the text out live while rebuilding the whole-response shape the
     // caller parses. Without one nothing changes: the call stays a whole response.
     if (onDelta) body = { ...body, stream: true };
-    // WORKERS_AI_TOKEN / CLOUDFLARE_ACCOUNT_ID / CF_AI_GATEWAY come from `.dev.vars`, and
-    // `.dev.vars.example` types them on `Env` as strings; a deployed Worker sets none of them,
-    // so each read here treats missing and empty alike.
-    const env = this.env;
-    if (this.modelLane() === 'rest') return this.#callModelRest(env, env.WORKERS_AI_TOKEN, model, body, onDelta);
-    // The model-catalog types don't cover every @cf id; run() is treated loosely. The
-    // options carry the session-affinity header (`extraHeaders` is the binding's own knob).
-    const out = await this.aiBinding().run(model, body, { extraHeaders: this.modelCallHeaders() });
-    if (onDelta && out instanceof ReadableStream) return assembleStream(out, onDelta);
-    return out;
+    const resp = this.modelLane() === 'rest'
+      ? await this.#callModelRest(model, body)
+      // The raw response carries the HTTP status, which the Error the binding throws leaves out.
+      : await this.#modelResponse('Workers AI', body, () => this.aiBinding().run(
+        model, body, { extraHeaders: this.modelCallHeaders(), returnRawResponse: true },
+      ));
+    if (onDelta && resp.body) return assembleStream(resp.body, onDelta);
+    return unwrapWorkersAiRest(await resp.json());
   }
 
-  /** Which transport {@link runModel} takes — REST when a `WORKERS_AI_TOKEN` is present
-   *  (the hosted lane), else the `env.AI` binding. `protected` so a probe can pin either
-   *  lane and assert what it sends. */
+  /** Which transport {@link runModel} takes — REST when a `WORKERS_AI_TOKEN` is present, else the
+   *  `env.AI` binding, as on every deployed Worker. `protected` so a probe can pin either lane and
+   *  assert what it sends. */
   protected modelLane(): 'rest' | 'binding' {
     return this.env.WORKERS_AI_TOKEN ? 'rest' : 'binding';
   }
 
   /** The `env.AI` binding — a seam so a probe can capture the options the binding lane
-   *  passes without a real inference. */
-  protected aiBinding(): { run(model: string, body: unknown, options?: unknown): Promise<unknown> } {
+   *  passes, and script its response, without a real inference. The model-catalog types don't cover
+   *  every @cf id, so `run()` is typed here, and only as this lane calls it. */
+  protected aiBinding(): { run(model: string, body: unknown, options: { returnRawResponse: true; extraHeaders: Record<string, string> }): Promise<Response> } {
     return this.env.AI as any;
   }
 
@@ -3084,13 +3081,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Workers AI over REST — the hosted-lane AI path (no `env.AI` binding there). **One URL,
+   * Workers AI over REST, for a stack whose `.dev.vars` sets a `WORKERS_AI_TOKEN`. **One URL,
    * always**: gateway routing is a `cf-aig-gateway-id` header on the ordinary `/ai/run`
    * endpoint, not a different origin. `CF_AI_GATEWAY` therefore selects *observability*,
    * never the transport — so a gateway typo can no longer change which API answers.
    * The `/ai/run` response wraps the binding's result in `{ result, success, errors }` —
    * {@link unwrapWorkersAiRest} unwraps `.result` so `parseModelTurn` reads the same
-   * shape the binding returns.
+   * shape the binding's response holds.
    *
    * ⚠️ **An unset `CF_AI_GATEWAY` is a deliberate default, not an oversight.** Naming a
    * gateway turns on full request+response payload logging account-side (prompts and
@@ -3098,65 +3095,56 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * objects instead. Adding a gateway id here is a data-handling decision — make it
    * on purpose, and see `tasks/on-hold/tenant-ai-billing.md` first.
    *
-   * **Never log the token or the `Authorization` header** (critical.md); errors carry the
-   * URL `pathname` + status only (the token rides the header, never the URL). A refused call
-   * logs the provider's whole body at warn, beside identifiers and nothing from `headers`.
+   * **Never log the token or the `Authorization` header** (critical.md). The token rides the
+   * header and never the URL, whose path a refusal logs.
    */
-  async #callModelRest(
-    env: { CLOUDFLARE_ACCOUNT_ID?: string; CF_AI_GATEWAY?: string },
-    token: string,
-    model: string,
-    body: Record<string, unknown>,
-    onDelta?: (text: string) => void,
-  ): Promise<unknown> {
-    const accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  async #callModelRest(model: string, body: Record<string, unknown>): Promise<Response> {
+    // WORKERS_AI_TOKEN / CLOUDFLARE_ACCOUNT_ID / CF_AI_GATEWAY come from `.dev.vars`, and
+    // `.dev.vars.example` types them on `Env` as strings; a deployed Worker sets none of them,
+    // so a read treats missing and empty alike.
+    const { WORKERS_AI_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, CF_AI_GATEWAY: gateway } = this.env;
     if (!accountId) throw new Error('Workers AI REST path needs CLOUDFLARE_ACCOUNT_ID');
     const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
-    const headers = workersAiRestHeaders({ token, gateway: env.CF_AI_GATEWAY, extra: this.modelCallHeaders() });
+    const headers = workersAiRestHeaders({ token, gateway, extra: this.modelCallHeaders() });
     const payload = JSON.stringify(body);
-    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
-    if (!resp.ok) {
-      // A 400 is not retried and only its body says why. The error, which becomes the reply,
-      // carries it bounded; the log carries it whole, because a nested `AiError` runs past
-      // any bound a reply can hold (2026-10-12: two sweeps' build turns ended on a 400 whose
-      // cause was cut at 300 characters, and nothing else recorded it).
-      const text = await resp.text().catch(() => '');
-      const path = new URL(url).pathname;
-      debug('nebula.Galaxy.model').warn('model call refused', {
-        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
-        status: resp.status,
-        path,
-        attempts: attempt + 1,
-        requestBytes: payload.length,
-        messages: Array.isArray(body.messages) ? body.messages.length : undefined,
-        body: text,
-      });
-      throw new Error(`Workers AI REST ${resp.status} at ${path}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
-    }
-    if (onDelta && resp.body) return assembleStream(resp.body, onDelta);
-    return unwrapWorkersAiRest(await resp.json());
+    return this.#modelResponse('Workers AI REST', body, () => this.restFetch(url, { method: 'POST', headers, body: payload }), url);
   }
 
   /**
-   * POST one model call, retrying a refusal the service may lift: a refused call is retried twice
-   * with backoff (`Retry-After` when the service says, else 5 s then 15 s). Workers AI answers 429
-   * under the sweep's call volume, and on 2026-09-06 one 429 ended a turn with no reply while the
-   * client waited on nothing; the Messages API answers 529 when overloaded. Past the retries the
-   * last response comes back, and the caller fails it into the loop's controlled error, which
-   * still replies.
+   * Send one model call on any lane, and answer the provider's response once it is a good one. A
+   * failure that may pass is retried twice with backoff (`Retry-After` when the service says, else
+   * 5 s then 15 s): Workers AI answers 429 when it is out of capacity, and the Messages API 529.
+   *
+   * A call that still failed is logged and thrown. The log holds the provider's whole body, beside
+   * identifiers and nothing from the request's headers, because a nested `AiError` runs past any
+   * bound an Error should carry (2026-10-12: two sweeps' build turns ended on a 400 whose cause
+   * was cut at 300 characters, and nothing else recorded it).
    */
-  async #postModelCall(url: string, headers: Record<string, string>, payload: string): Promise<{ resp: Response; attempt: number }> {
-    let resp: Response;
-    let attempt = 0;
-    for (; ; attempt++) {
-      resp = await this.restFetch(url, { method: 'POST', headers, body: payload });
-      if (resp.ok || attempt >= 2 || !(resp.status === 429 || resp.status >= 500)) break;
-      await resp.body?.cancel().catch(() => { /* nothing to free */ });
-      const retryAfter = Number(resp.headers.get('retry-after'));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
-      await new Promise((r) => setTimeout(r, waitMs));
+  async #modelResponse(api: string, body: { messages?: unknown }, send: () => Promise<Response>, url?: string): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const resp = await send();
+      if (resp.ok) return resp;
+      const mayPass = resp.status === 408 || resp.status === 429 || resp.status >= 500;
+      if (mayPass && attempt < 2) {
+        await resp.body?.cancel().catch(() => { /* nothing to free */ });
+        const retryAfter = Number(resp.headers.get('retry-after') ?? NaN);
+        const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
+        await new Promise((r) => setTimeout(r, waitMs));
+        continue;
+      }
+      const text = await resp.text().catch(() => '');
+      debug('nebula.Galaxy.model').warn('model call refused', {
+        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
+        status: resp.status,
+        ...(url ? { path: new URL(url).pathname } : {}),
+        attempts: attempt + 1,
+        requestBytes: JSON.stringify(body).length,
+        messages: Array.isArray(body.messages) ? body.messages.length : undefined,
+        body: text,
+      });
+      const detail = `${api} ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`;
+      throw mayPass ? new Error(detail) : new ModelRefusedError(detail);
     }
-    return { resp, attempt };
   }
 
   /**
@@ -3188,35 +3176,23 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and WORKERS_AI_TOKEN or CLOUDFLARE_ACCOUNT_ID is not');
     }
     const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/messages`;
-    const request = toMessagesRequest(messages, tools);
-    const payload = JSON.stringify({
+    const body = {
       model: STUDIO_ALT_MODEL,
       max_tokens: params.max_tokens,
       stream: true,
       thinking: { type: 'adaptive', display: 'summarized' },
       output_config: { effort },
       cache_control: { type: 'ephemeral' },
-      ...request,
-    });
+      ...toMessagesRequest(messages, tools),
+    };
+    const payload = JSON.stringify(body);
     const headers = {
       ...workersAiRestHeaders({ token, gateway: this.env.CF_AI_GATEWAY, extra: {} }),
       'anthropic-version': '2023-06-01',
       'cf-aig-collect-log-payload': 'false',
     };
-    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
-    if (!resp.ok || !resp.body) {
-      const text = await resp.text().catch(() => '');
-      debug('nebula.Galaxy.model').warn('model call refused', {
-        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
-        status: resp.status,
-        path: new URL(url).pathname,
-        attempts: attempt + 1,
-        requestBytes: payload.length,
-        messages: request.messages.length,
-        body: text,
-      });
-      throw new Error(`Messages API ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
-    }
+    const resp = await this.#modelResponse('Messages API', body, () => this.restFetch(url, { method: 'POST', headers, body: payload }), url);
+    if (!resp.body) throw new Error('Messages API answered with no body');
     const out = await assembleStream(resp.body, onDelta, reduceMessagesEvent);
     return { ...out, usage: chatUsageOf(out.usage as MessagesUsage | undefined) };
   }
@@ -3800,7 +3776,7 @@ export interface TurnRow {
  * The stops that end a turn through its own commit with the work undone, and that nothing else
  * logs at error. A deadline and a throw log there already.
  */
-const BAD_STOPS: ReadonlySet<StopReason> = new Set<StopReason>(['max-depth', 'loop-detected', 'build-unavailable']);
+const BAD_STOPS: ReadonlySet<StopReason> = new Set<StopReason>(['max-depth', 'loop-detected', 'build-unavailable', 'model-refused']);
 
 /** What a turn's message says when another writer changed one of its rounds while it ran. */
 const ROUND_CONFLICT_LINE = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';
@@ -3810,9 +3786,14 @@ const INTERRUPTED_LINE = 'I was interrupted twice at the same step, so I stopped
 const DEADLINE_LINE = 'This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.';
 /** What a turn's message says when its run threw. */
 const TURN_FAILED_LINE = 'Something went wrong on my side, so I stopped. What I saved is kept: ask again and I will carry on from it.';
+/** What a turn's message says when the model service did not answer, which may pass. */
+const MODEL_SILENT_LINE = 'The AI model did not answer, so I stopped. What I saved is kept: ask again in a moment and I will carry on from it.';
+/** What a turn's message says when the model service refused the request itself. */
+const MODEL_REFUSED_LINE = 'The AI model refused what I sent it, so I stopped. What I saved is kept. Asking for the same thing may end the same way, so try asking for a smaller part of it.';
 /** The line each stop that cuts a turn short ends in, after whatever the model last wrote. */
 const CUT_SHORT_LINES: Partial<Record<StopReason, string>> = {
   conflict: ROUND_CONFLICT_LINE, interrupted: INTERRUPTED_LINE, deadline: DEADLINE_LINE,
+  error: MODEL_SILENT_LINE, 'model-refused': MODEL_REFUSED_LINE,
 };
 
 /**

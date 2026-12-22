@@ -645,7 +645,15 @@ export type StopReason =
   | 'conflict'        // another writer changed a round of this turn
   | 'interrupted'     // a wake found the same model call cut off twice
   | 'deadline'        // the run passed the generation deadline, and our own code ended the turn
-  | 'error';          // a controlled loop error, or a run that threw (never an uncaught crash)
+  | 'model-refused'   // the model service refused the request itself, and would refuse it again
+  | 'error';          // the model service did not answer, or a run threw (never an uncaught crash)
+
+/** What {@link CodegenLoopDeps.callModel} throws when the service refused the request itself, such
+ *  as one past its size limit, so the same request would be refused again. Any other throw means
+ *  the service did not answer, which may pass. */
+export class ModelRefusedError extends Error {
+  override name = 'ModelRefusedError';
+}
 
 export interface LoopResult {
   /** How the turn stopped, or how this invocation paused: `waiting` for a call that left the
@@ -667,7 +675,8 @@ export interface LoopResult {
   output: string;
   /** Accumulated chain-of-thought across rounds (the recorder's `reasoning`). */
   reasoning: string;
-  /** Human-readable stop detail. */
+  /** What stopped the turn, for our logs. It may quote the model service's own error, so a stop
+   *  with a line of ours shows a person that line instead. */
   detail?: string;
   /** The posts `mark_complete` named as answered by the final message, as the model wrote them. */
   answers?: string[];
@@ -769,7 +778,8 @@ export type BuildCallResult = BuildReport & { install?: InstallOutcome };
 export type LoopToolName = keyof LoopToolDeps;
 
 export interface CodegenLoopDeps {
-  /** Abstracts `env.AI.run(STUDIO_MODEL, …)` — fake (script) in tests. */
+  /** One model call. It throws {@link ModelRefusedError} for a request the service refuses, and
+   *  any other Error when the service does not answer. Fake (a script) in tests. */
   callModel(messages: ChatMessage[], params: ModelParams): Promise<unknown>;
   /** Where the turn's rounds are kept: read before every step, written as each reply and each
    *  call's outcome arrives ({@link RoundStore}). */
@@ -1600,10 +1610,10 @@ export async function runCodegenLoop(
         raw = await deps.callModel(state.messages, state.params);
       } catch (e) {
         // A refused or broken model call is a CONTROLLED end, never an uncaught throw: the
-        // turn still commits a reply that names the cause, so nobody waits on a turn that
-        // already died (2026-09-06: a Workers AI 429 threw out of the turn and no reply landed).
+        // turn still commits a reply, so nobody waits on a turn that already died (2026-09-06: a
+        // Workers AI 429 threw out of the turn and no reply landed).
         // `rounds` stays the count of the turn's stored rounds: a failed call left none.
-        return resultOf(state, 'error', `the model call failed: ${e instanceof Error ? e.message : String(e)}`);
+        return resultOf(state, e instanceof ModelRefusedError ? 'model-refused' : 'error', `the model call failed: ${e instanceof Error ? e.message : String(e)}`);
       }
       const turn = parseModelTurn(raw);
       // Emit this round's thinking as a progress step (coarse, not tokens) — unless it

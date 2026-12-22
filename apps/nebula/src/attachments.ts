@@ -35,8 +35,9 @@ export const ATTACHMENT_PICTURE_LIMIT = 3.75 * 1024 * 1024;
 /**
  * The most bytes of pictures one turn is shown, its post's and those it opens together, since every
  * request of a turn carries all of them. Workers AI refuses a request past 20 MiB, which ends the
- * turn (measured 2026-12-22: 19.9 MiB passed, 20.1 was refused). 12 MiB is 16 once base64-encoded,
- * and the 4 left hold about as much text as the model's window does.
+ * turn (measured 2026-12-22, over REST and the deployed binding alike: 19.8 MiB passed, 20.1 was
+ * refused). 12 MiB is 16 once base64-encoded, and the 4 left hold about as much text as the model's
+ * window does.
  */
 export const TURN_PICTURE_LIMIT = 12 * 1024 * 1024;
 

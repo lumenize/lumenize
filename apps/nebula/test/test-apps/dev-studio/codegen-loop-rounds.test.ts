@@ -35,7 +35,7 @@ const malformed = (name: string, id: string) => ({ id, type: 'function', functio
 const resp = (calls: unknown[], content = '', reasoning = '') =>
   ({ choices: [{ message: { content, reasoning_content: reasoning, tool_calls: calls } }] });
 /** A script entry that makes the model call throw. */
-const THROWS = { throws: 'Workers AI REST 429 at /ai/run/x' };
+const THROWS = { throws: 'Workers AI REST 429: busy' };
 
 const report = (over: Partial<BuildReport> = {}): BuildReport => ({
   container: { ran: true, ok: true },
