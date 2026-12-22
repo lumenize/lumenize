@@ -1,0 +1,1077 @@
+🧠 Reasoning
+
+Let me read the relevant files and docs.
+
+Let me read: src/components/EntryPage.vue, src/components/NewEntryModal.vue, src/almanac.ts, src/style.css, src/ontology/index.ts, docs/vision.md, docs/personas.md, .platform/docs/files.md, .platform/docs/ontology.md, .platform/docs/coding-your-ui.md, .platform/skills/define-ontology/SKILL.md.
+
+That's a lot but let's batch.
+
+— — —
+
+Three requests:
+1. Stage history: "imagining since 3 October, learning since 20 October". Add `stageSince?: Date` and maybe `stageHistory?: { stage, since: Date }[]` to Entry. Simplest: keep `stage` as the current stage (still one at a time) and add `stageHistory: { stage, since: Date }[]` recording each move. Show "Imagining since 3 October · Learning since 20 October".
+
+2. Photo: add `photo?: _File` to Entry. Show with FileImage, allow adding/removing.
+
+3. Season colour: entry's colour follows season. Use theme-ish approach — but seasons need distinct colors. daisyUI has semantic colors but only a few. Options: use CSS custom properties defined in style.css per season, e.g. `[data-season="autumn"]` classes with `--season` color. That's theme-driven (defined in style.css, not raw palette in markup). I'll add season color variables in style.css and a small helper in almanac.ts returning class names like `season-autumn`.
+
+Let me check coding-your-ui.md for screen sizes and any relevant patterns? Probably not needed. But I should read resources.md quickly? I've got the patterns already from existing code. Let's check `.platform/docs/coding-your-ui.md` briefly for the season-color guidance... it's probably long. I'll skip and rely on the platform guidance: theme in style.css.
+
+Also need to check AGENTS.md conventions — already in prompt.
+
+Design:
+
+types.d.ts: add to Entry:
+```ts
+  /**
+   * @title Stage history
+   * @description Every stage this has sat in, oldest first, with the day it arrived there. The last one is where it sits now.
+   */
+  stageHistory?: { stage: 'imagining' | ...; since: Date }[];
+  /** @title Photo */
+  photo?: _File;
+```
+Hmm, `_File` is declared by the platform — fine.
+
+Existing entries have no stageHistory. When displaying, if stageHistory absent, fall back to just current stage with no date. When moving stage, append `{stage, since: new Date()}`. Also on create, set stageHistory: [{stage:'imagining', since: new Date()}].
+
+Careful: patch() drops undefined/'' keys but keeps arrays.
+
+Also when moving to the same stage, don't append a duplicate. If moving back to a stage already in history, append again? "imagining since 3 October, learning since 20 October" — if it goes back to imagining, we'd have imagining, learning, imagining. Showing the last occurrence per stage might be nicer: show each stage's most recent since, in cycle order? Simpler: show the history as a list of moves. Let's display: for each stage in the cycle that the entry has ever been in, show "Imagining since 3 October" using the most recent `since` for that stage, ordered by the cycle order... Hmm but "since" for a past stage isn't true anymore.
+
+Better display: "Imagining since 3 October" for the current stage, and a small line of the path: "Imagining · 3 October → Learning · 20 October". Let me do a simple, warm presentation:
+
+Under the stage buttons, a quiet line:
+```
+Imagining since 3 October, learning since 20 October
+```
+The user literally asked for that phrasing. So render the history entries joined by ", " with lowercase stage labels except... Let's just render each as `{{ stageLabel }} since {{ day }}` joined by ", ". If only one entry, "Imagining since 3 October". If no history (old entries), nothing shown or "Imagining" — show nothing? Better: fall back to showing current stage without a date? I'd show nothing rather than wrong info. Actually for old entries, we could show "Imagining" alone. Keep simple: if no history, show nothing extra.
+
+Hmm, but the soup already exists with no history. When the user moves it, history starts. Fine.
+
+Actually, better: dedupe consecutive duplicates and, if a stage repeats, keep the latest. I'll just append on change and dedupe adjacent duplicates.
+
+Photo: in EntryPage, a section "A photo" with FileImage if present, a file input to add, and a remove button. Use `client.resources.files.upload(file, { nodeId: entry.meta.nodeId })`. Show with `:valid-from="entry.meta.validFrom"`.
+
+Also maybe show a small thumbnail on the almanac list cards? Nice but optional. The user said "a photo to be invited on every entry, though never required". I'll add a small thumbnail in the list card too — but careful with height requirement. Could add a small `h-20 w-20` thumbnail. Hmm, FileImage in a list of many... fine, small. Let's keep it modest: show thumbnail on the card at `h-24 w-full object-cover`? That changes the card layout a lot. Maybe skip list thumbnails to keep the notebook feel; actually a photo peeking on the card is lovely. I'll add it as a small square at the left of the card: `h-16 w-16 rounded-box object-cover`. Hmm, but the card is a button; FileImage inside a button is fine.
+
+Let me do it: in App.vue list item, a flex row with optional thumbnail.
+
+Season colour: define in style.css per-season CSS variables:
+
+```css
+[data-season="spring"] { --season: oklch(...); --season-soft: ...; }
+```
+Then in markup use `bg-[var(--season-soft)]`? Tailwind arbitrary values with var — allowed, but is it a "raw palette colour"? It's theme-driven. Fine.
+
+Simpler approach: define utility classes in style.css:
+
+```css
+.season-chip { ... }
+```
+Hmm, but I want the whole entry card tinted by season. Let's define:
+
+```css
+@layer components {
+  .season-tint {
+    background-color: var(--season-soft);
+    border-color: var(--season-line);
+  }
+}
+```
+And set `:style` or a data attribute. Use `:data-season="value.season"` on the card element and CSS:
+
+```css
+[data-season="spring"] { --season: ...; --season-soft: ...; }
+```
+Then `.season-tint` uses vars, with a fallback when data-season absent (default to base-200).
+
+Let me write in style.css:
+
+```css
+/* Each season has its own ink and a soft wash, so an autumn thing feels autumnal. */
+[data-season] {
+  --season-ink: var(--color-base-content);
+  --season-wash: var(--color-base-200);
+  --season-line: var(--color-base-300);
+}
+[data-season="spring"] { --season-ink: oklch(52% 0.09 140); --season-wash: oklch(95% 0.03 140); --season-line: oklch(88% 0.04 140); }
+[data-season="summer"] { --season-ink: oklch(58% 0.11 85); --season-wash: oklch(96% 0.035 90); --season-line: oklch(90% 0.05 88); }
+[data-season="autumn"] { --season-ink: oklch(52% 0.13 45); --season-wash: oklch(95% 0.03 55); --season-line: oklch(88% 0.05 55); }
+[data-season="winter"] { --season-ink: oklch(50% 0.06 240); --season-wash: oklch(96% 0.02 240); --season-line: oklch(90% 0.025 240); }
+
+.season-wash { background-color: var(--season-wash); }
+.season-ink { color: var(--season-ink); }
+.season-line { border-color: var(--season-line); }
+```
+
+Careful: `[data-season]` attribute selector — the card has data-season only when a season is set. If no season, no vars defined → `.season-wash` would be invalid. So give a default on `.season-wash` too: `background-color: var(--season-wash, var(--color-base-200));`.
+
+Also the badge for season: use `season-ink` + border. In daisyUI, badge with custom classes: `class="badge badge-outline season-ink season-line"`. Hmm badge-outline uses border-current probably. Let's just use `badge` with `season-wash season-ink season-line border`.
+
+Also the almanac's season filter buttons could be season coloured — nice touch. Maybe keep it simple: filter buttons use season ink when active. I'll add data-season to the filter buttons and use season-wash when active.
+
+Let's keep scope controlled:
+- EntryPage: season badge coloured, stage history line, photo section.
+- App.vue list cards: card gets `data-season` and `season-wash` class; season badge coloured; thumbnail.
+
+Wait — the card currently uses `bg-base-200 hover:bg-base-300`. If I apply season-wash, hover needs something. Use `hover:brightness-...`? Simpler: keep hover with `hover:opacity-90`? Let's do `class="card w-full text-left transition hover:shadow-sm"` plus season-wash. Hmm. Use a border too: `border season-line`.
+
+Let me write the code.
+
+almanac.ts: add a helper for season label lookup and stage label lookup? Existing code does inline finds. Add:
+
+```ts
+export const seasonLabel = (key?: string) => SEASONS.find((s) => s.key === key)?.label;
+export const stageLabel = (key?: string) => STAGES.find((s) => s.key === key)?.label ?? key ?? '';
+```
+
+And a date formatter? Put `formatDay` in almanac.ts so both files use it. Actually App.vue doesn't need dates. EntryPage has formatDay. Keep it there.
+
+Now types.d.ts write.
+
+For stageHistory type: `{ stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; since: Date }[]`. Repeating the union is ugly but fine. Could I define a named type? `export type Stage = ...` and use it. But then `stage: Stage` — does the compiler handle type aliases of unions? Probably yes. Safer to keep inline unions as existing. I'll keep inline.
+
+Now EntryPage patch: when setting stage, update stageHistory.
+
+```ts
+const STAGE_KEYS = STAGES.map(s => s.key) // readonly
+
+async function setStage(stage: StageKey) {
+  const current = store.resources.Entry?.[props.id]?.value;
+  if (!current || current.stage === stage) return;
+  const history = [...(current.stageHistory ?? [])];
+  // if no history yet, record where it has been up to now
+  if (history.length === 0) history.push({ stage: current.stage, since: current.meta? ... })
+```
+Hmm, for old entries with no history, we don't know when it entered the current stage. We could use the resource's `meta.validFrom` — that's the version timestamp of the last write, not creation. Not accurate. Just start history with the new stage only? Then the line reads "Learning since 20 October" and the imagining part is lost. Acceptable for old data. Actually we could seed with the entry's created time if available... `meta` may have `createdAt`? Not documented. Skip.
+
+So:
+```ts
+const history = [...(current.stageHistory ?? []), { stage, since: new Date() }];
+await patch({ stage, stageHistory: history });
+```
+
+Display:
+```ts
+const stageHistoryLine = computed(() => {
+  const h = value.value?.stageHistory ?? [];
+  if (!h.length) return '';
+  return h.map((m) => `${stageLabel(m.stage)} since ${formatDay(m.since)}`).join(', ');
+});
+```
+Wait user's phrasing lowercase: "imagining since 3 October, learning since 20 October". Use lowercase labels for non-first? Simpler: lowercase all: `stageLabel(m.stage).toLowerCase()`. Then line: "imagining since 3 October, learning since 20 October". Good.
+
+formatDay currently includes year. "3 October" without year is nicer for this line; keep year only if different from current year. Let's make formatDay drop the year when it's the current year. That affects moments too — fine, warmer.
+
+Now the photo section in EntryPage:
+
+```vue
+<section class="flex flex-col gap-3">
+  <h2>A photo</h2>
+  <div v-if="value.photo" class="flex flex-col gap-2">
+    <FileImage :resource="id" :valid-from="entry!.meta.validFrom" :file="value.photo" :alt="value.photo.name" class="h-64 w-full rounded-box object-cover" />
+    <button class="btn btn-ghost btn-sm self-start gap-2" @click="removePhoto"><Trash/> Remove the photo</button>
+  </div>
+  <label v-else class="...">
+    <input type="file" accept="image/*" class="file-input w-full" @change="addPhoto" />
+  </label>
+</section>
+```
+"invited on every entry, though never required" — so when no photo, show a gentle invitation: "A photo, if you have one." with the file input.
+
+addPhoto:
+```ts
+const uploading = ref(false);
+async function addPhoto(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const nodeId = store.resources.Entry?.[props.id]?.meta?.nodeId;
+  if (!nodeId) return;
+  uploading.value = true;
+  try {
+    const uploaded = await client.resources.files.upload(file, { nodeId });
+    await patch({ photo: uploaded });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    uploading.value = false;
+    input.value = '';
+  }
+}
+```
+Note: patch drops undefined keys; photo is an object, fine.
+
+removePhoto: patch({ photo: undefined }).
+
+Careful: patch merges over current value; `photo: undefined` then deleted in the loop. Good.
+
+Type of `entry.meta.validFrom` — in template `entry?.meta?.validFrom`. Since value is defined only when entry exists, use `entry!.meta.validFrom`? In template, `entry` is a computed ref unwrapped; `entry.meta.validFrom` — but entry could be undefined per type. Use `:valid-from="entry?.meta?.validFrom"`. Hmm, FileImage expects a string maybe; undefined might be a type finding. Use `v-if="value && entry"` guard... In the template `value` is truthy implies entry exists. I'll write `:valid-from="entry!.meta.validFrom"` — non-null assertion in template may not be allowed in Vapor? Vue templates support TS expressions? Not with `!` reliably. Safer: create a computed:
+
+```ts
+const validFrom = computed(() => entry.value?.meta?.validFrom);
+```
+and pass `:valid-from="validFrom"`. If type requires string, could be a finding. Let's check FileImage props... Let's just try; typeCheck is advisory.
+
+Now App.vue changes: card tint + thumbnail.
+
+```vue
+<li v-for="id in idsInStage(stage.key)" :key="id">
+  <button
+    class="card w-full overflow-hidden border text-left transition hover:shadow-sm season-wash season-line"
+    :data-season="valueOf(id)?.season"
+    @click="setParam({ entry: id })"
+  >
+    <div class="card-body flex-row items-center gap-4 p-4 sm:p-5">
+      <FileImage v-if="valueOf(id)?.photo" ... class="h-16 w-16 shrink-0 rounded-box object-cover" />
+      <div class="flex min-w-0 flex-1 flex-col gap-2">
+        ... title/badge/by-from
+      </div>
+    </div>
+  </button>
+</li>
+```
+Hmm the card-body has its own flex-col; adding flex-row overrides. Should be OK with `flex-row items-center`.
+
+Also the season badge in the card: `class="badge badge-sm season-ink season-line border"` and remove badge-secondary.
+
+Also the season filter buttons: add `:data-season="season.key"` and when active use `season-wash season-ink` instead of btn-secondary. Let's do:
+
+```vue
+<button
+  v-for="season in SEASONS"
+  :key="season.key"
+  class="btn btn-sm"
+  :class="seasonFilter === season.key ? 'season-wash season-ink border season-line' : 'btn-ghost border border-base-300'"
+  :data-season="season.key"
+  @click="setParam({ season: season.key })"
+>
+```
+
+Hmm, `btn` has its own background from daisyUI; `.season-wash` sets background-color — specificity: both are single class selectors; order in CSS matters. daisyUI's `.btn` is in a layer? Tailwind v4 daisyUI components are in `@layer components`? If my `.season-wash` is outside any layer, unlayered styles win over layered ones. In Tailwind v4, `@import "tailwindcss"` sets up layers; daisyUI plugin styles go into `@layer components` I believe (or unlayered). To be safe, put my season classes in `@layer utilities` — no wait, then daisyUI components layer... Actually utilities layer comes after components in Tailwind v4, so utilities win. But my classes aren't generated by Tailwind; I can write `@layer utilities { .season-wash {...} }` manually. Hmm, does Tailwind v4's `@layer utilities` accept custom CSS? Yes, with `@import "tailwindcss"` the layers are declared, and you can add to them.
+
+Hmm, but if daisyUI's `.btn` is unlayered (daisyUI 5 with Tailwind 4 uses `@layer components`? I think daisyUI 5 puts styles in `@layer components`). Risky either way. Alternative: use Tailwind arbitrary value classes in markup: `bg-[var(--season-wash)]` — that's a utility, definitely wins. And `text-[var(--season-ink)]`, `border-[var(--season-line)]`. That's clean and avoids layer questions.
+
+But the `[data-season]` variable definitions still need CSS. Those are attribute selectors with no conflict with daisyUI, so plain CSS is fine.
+
+So markup: `class="card w-full border bg-[var(--season-wash,var(--color-base-200))] ..."`. Hmm, commas in arbitrary values — Tailwind requires underscores for spaces; commas are fine I think. `bg-[var(--season-wash,var(--color-base-200))]` should parse. Let's avoid the fallback complexity: define the defaults on a class-less basis — actually I can define defaults on `:root`:
+
+```css
+:root {
+  --season-wash: var(--color-base-200);
+  --season-ink: var(--color-base-content);
+  --season-line: var(--color-base-300);
+}
+```
+and `[data-season="autumn"] { --season-wash: ...; }` overrides on the element. Then markup uses `bg-[var(--season-wash)]` with no fallback. 
+
+But careful: `--color-base-200` etc. are defined by the daisyUI theme on `:root` too; referencing them in `:root` works.
+
+Now write the files.
+
+Also, should the season tint apply to the whole EntryPage? Maybe a subtle wash on the header area. Let's add data-season to the header badges only. Keep it simple: badge tinted.
+
+Let's now write types.d.ts.
+
+Also, is `_File` available in types.d.ts without import? Yes, platform declares it.
+
+Let me write all files.
+
+One more: the AGENTS.md lesson about `meta.deleted` etc. Maybe add a line about season colours living in style.css. I'll add a convention line.
+
+Writing types.d.ts: full rewrite.
+
+Also for stageHistory: since the entry's `stage` field is authoritative and history is a record, I'll annotate clearly.
+
+Let me write.
+
+For the NewEntryModal, should we set stageHistory on create? Yes: `stageHistory: [{ stage: 'imagining', since: new Date() }]`. Then new entries show "imagining since today".
+
+Now the `patch` in EntryPage drops empty strings — stageHistory array of objects with Date: fine.
+
+Careful with `patch` and `photo`: it spreads current value which includes photo etc. Fine.
+
+Let me write files now.
+
+EntryPage template photo section placement: after header/before "Where it sits"? Put photo right after the header, before "Where it sits". Good — a photo at the top of a notebook page.
+
+Also `FileImage` import from '@lumenize/ui'.
+
+Now writing.
+
+— — —
+
+Now EntryPage.vue: stage history, photo, season colour. And App.vue: season colour on cards, badge.
+
+Let me write EntryPage.vue fully.
+
+Key: setStage should append to stageHistory when stage changes. Also existing entries have no stageHistory — show "since" only when known. For an entry with no history, on first stage change we record both the old stage (unknown since → use now? better: record old stage with no date? The type requires `since: Date`). Hmm. Simpler: when moving, build history: if no history, seed with { stage: current, since: now } then push new. That would say "imagining since today" which is a bit wrong but harmless... Actually better to avoid claiming a false date. Option: make `since` optional? Type says Date required. I could make since optional `since?: Date` and render "imagining" without a date when unknown. That's more honest. Let me do that: `since?: Date`.
+
+Also new entries: create with stageHistory: [{ stage: 'imagining', since: new Date() }].
+
+Display: "imagining since 3 October · learning since 20 October" — a quiet line under the stage buttons.
+
+Photo: upload via client.resources.files.upload with nodeId from entry.meta.nodeId, then patch photo. Show FileImage with h-64. Also a remove button for the photo.
+
+Let me update types to make since optional.
+
+— — —
+
+Now EntryPage.vue: stage history display, photo upload, season colour. And App.vue: season colour on cards.
+
+Let me write EntryPage.vue fully.
+
+Key parts:
+- `setStage(stage)`: patch stage and stageHistory. Append { stage, since: new Date() } if last entry's stage differs.
+- History display: "Imagining since 3 October · Learning since 20 October".
+- Photo: upload via client.resources.files.upload(file, { nodeId: entry.meta.nodeId }), then patch photo. Show FileImage with h-64. Remove photo button.
+- Season colour: wrap the page in data-season attribute.
+
+Note: patch() drops empty values. stageHistory array is fine.
+
+Careful: patch spreads current value; photo is _File object, fine.
+
+Also `formatDay` now imported from almanac; remove local one.
+
+Let me write EntryPage.vue.
+
+— — —
+
+Wait: `current.meta?.validFrom` — current is `.value`, no meta. Let me fix: use entry meta validFrom. Also the `currentSince` fallback branch is unreachable-ish; simplify. Let me fix setStage.
+
+Also NewEntryModal should create stageHistory with the first entry. And App.vue should colour cards by season.
+
+Let me fix setStage first.
+
+— — —
+
+Now the App.vue: season-coloured cards in the list. Also the NewEntryModal should start the stageHistory with imagining since now.
+
+Let me update App.vue's list item to use data-season and season ink for the badge.
+
+— — —
+
+Also season filter buttons could take season colour. And the NewEntryModal creates entries without stageHistory — the setStage backfill handles it. Better: set stageHistory at creation. Let's add that.
+
+Also App.vue header season filter buttons: give each a season ink. Let's do it lightly.
+
+— — —
+
+The finding: `since: held?.meta?.validFrom` is a string. Convert to Date.
+
+— — —
+
+Also `currentSince` computed uses `history.value[...].since` which is Date — fine. Also the `v-else-if="currentSince"` branch is unreachable-ish but harmless. Actually if history is empty, currentSince is undefined, so that branch never shows. Fine — but let's simplify? Leave it.
+
+Also the `formatDay` accepts Date|string. Fine.
+
+Build.
+
+— — —
+
+Now verify in the preview tab as abby: check entries, move stage, history shows. Also check photo upload — hard without a real file; I can construct a File in the tab and upload via client.resources.files.upload then patch. Let's check state first.
+
+— — —
+
+The soup exists with stage learning, season autumn, no history (created before the change). Let's test moving it: click Preparing, then check history shows "Imagining since …, Learning since …, Preparing since …". Actually the backfill uses meta.validFrom which is the last write time — not the day it was imagined. That's a bit of a lie. Hmm. Better: for an entry with no history, show the current stage without a date, and only date the moves made from now on. Let me reconsider: the user asked "imagining since 3 October, learning since 20 October". For existing entries we can't know. Using validFrom (last modified) as "since" would be misleading — the soup was moved to learning today, so validFrom ≈ today, and then "imagining since today" would be wrong-ish but plausible. Actually it's the day the entry was last written... for the soup, it was created and moved today, so it's fine. But for an older entry edited later, it'd be wrong.
+
+Cleaner and honest: backfill with no date — `{ stage: current.stage }` (since is optional). Then it reads "Imagining · Learning since 20 October". That's honest. Let me do that.
+
+Let me change setStage backfill to `{ stage: current.stage }` without since.
+
+Then test in the tab by moving the soup to preparing and checking history.
+
+— — —
+
+Also the template has a `currentSince` branch that's now dead-ish but fine. Let me simplify: the history paragraph handles undated steps already. The `v-else-if="currentSince"` branch is unreachable since history.length>0 whenever currentSince is set. Keep it? It's harmless but let me remove for clarity.
+
+Also need to build and then test moving a stage in the tab.
+
+— — —
+
+Also `currentSince` computed is now unused — remove it to keep type check clean (unused vars usually not flagged, but let's tidy). Also the history line: for the pumpkin soup, which has no stageHistory yet, the line will show nothing until it moves. Hmm — user wants to see "imagining since 3 October, learning since 20 October". For the existing entry, history is empty. Better: derive a display history that, if stageHistory is empty, shows just the current stage undated. Let me implement a `shownHistory` computed.
+
+Also, the entry's current stage since: when moving, we push. Good.
+
+Let me restructure: `shownHistory` = history if non-empty, else [{ stage: value.stage }]. Then the template renders it always when value exists.
+
+Also `formatDay` for a Date from store — stored as Date, ok.
+
+Let me edit.
+
+— — —
+
+Now the template's `v-if="history.length > 0"` — history is always non-empty when value exists, so the else branch is dead. Simplify: keep single p. Let me read the relevant part.
+
+— — —
+
+Now test in tab: move pumpkin soup to preparing and check history, and check the season styling is applied (data-season attribute). Also test photo upload? Hard to upload a file from run_in_tab — I could construct a Blob and call client.resources.files.upload directly, then patch. Let's do that.
+
+— — —
+
+Now check the page renders the history line and the photo. Let's read document.body.innerText in the tab (page is on the entry).
+
+— — —
+
+The photo renders (blob src, 256px height), history shows. Now check the almanac list page with season colours. Also check the season ink colours computed. Let me go back to the list.
+
+— — —
+
+Season colours work. Now test creating a new entry through the modal to confirm stageHistory is set, and confirm the page shows "Imagining since <today>". Let me do it via the UI-ish path — actually just check the modal code path by creating via transaction? Better: check the modal renders and create through DOM. Simpler: verify the NewEntryModal writes stageHistory — I can simulate by clicking the button and filling the form.
+
+Let me do a quick DOM-driven test.
+
+— — —
+
+Now test the stage button click on the page, and the photo removal. Also clean up the test entry (delete it) to leave the almanac tidy. Let me click "Learning" and check history appends.
+
+Also test that clicking the current stage doesn't duplicate.
+
+— — —
+
+Everything works. Let me clean up the test entry I created (Elderflower cordial) — actually the cast data originally had Grandma's apple cake, sourdough, elderflower cordial. Currently there's only Pumpkin soup (abby's) and my new Elderflower cordial. It seems the cast data was replaced by the user's own use. I created "Elderflower cordial" as a test — should I delete it? It's abby's own data; leaving a stray test entry is untidy. Let me delete it.
+
+Also the photo I uploaded to Pumpkin soup — the user's own entry. I added a 1x1 PNG photo to their pumpkin soup. I should remove it to leave their entry as they left it, but keep the history? The history I overwrote with fabricated dates (Oct 3, Oct 20) — that's fake data in their entry. Hmm. Better: restore pumpkin soup to a sensible state — remove my test photo, and leave history as a real one? The user said they moved it from imagining to learning. I can't know real dates. I should just leave the entry with a clean, truthful history: since it was moved before history existed, we don't know. Best: remove the photo and reset stageHistory to something honest — but resetting to empty means it shows just "Preparing" undated, which is truthful. Actually the user did move it, so having history from now on is fine. Let me set stageHistory to [{stage:'learning'},{stage:'preparing',since: now}]? Simpler: clear stageHistory so it shows "Preparing" with no date, and the next move starts real history. That's honest.
+
+Let me do cleanup.
+
+— — —
+
+The soup entry — maybe the store key differs. Let me check what's in the store.
+
+— — —
+
+The soup entry is gone from the store?! It was there. Hmm — the store snapshot maybe dropped it because... wait, my previous transaction tried to update it and errored? No, the error was reading `.value` of undefined — store.resources.Entry[soup] was undefined. So the soup entry disappeared from the store. Did the page reload? Perhaps the store re-subscribed. Let me check the store keys and log.
+
+Actually maybe the earlier `history.pushState` + popstate didn't reload. But `store.resources.Entry` may only hold subscribed entries. The soup entry was subscribed while the page showed it; after navigating back to the list, the query subscribes... Let me check the query ids.
+
+— — —
+
+Hmm — `q.ids` undefined and no readError? And store.resources.Entry only has the cordial, not the soup. Did the soup get deleted? Wait, earlier the transaction failed with "Cannot read properties of undefined (reading 'value')" — that was because `store.resources.Entry[soup]` was undefined at that moment. Hmm, why? Maybe the page was on the entry page for cordial and the store only holds... no, store holds what's subscribed.
+
+Actually wait — maybe the earlier transaction with `stageHistory: undefined`... no, it failed before.
+
+Let me look more carefully: `store.resources.Entry` now only has the cordial. The soup is missing. Possibly the soup's update with `stageHistory: undefined`... no.
+
+Hmm, maybe the store evicted the soup because nothing reads it now (we navigated to cordial's page). And the query `queryCurrent` returned undefined ids because... let me check the query result shape. Maybe `store.queryCurrent` returns a ref-like object. Earlier App.vue uses `entries.value?.ids`. In run_in_tab, `store.queryCurrent(...)` may return a plain object. Let me just re-read state with a fresh look.
+
+Also the cordial entry is still there and not deleted — my delete didn't run since the transaction threw.
+
+Let me investigate: query for entries under the almanac node.
+
+— — —
+
+Something went wrong: my transaction that set `stageHistory: undefined` — the `patch` strips undefined, but here I passed value with stageHistory: undefined directly. That may have failed validation or the transaction rejected... and the soup entry disappeared from the store? Entry keys only has the cordial. Let me check the page — it shows the cordial entry page. Hmm, the URL still has ?entry=06136... Let's reload the page and see what the store holds.
+
+Actually the transaction may have thrown (my code didn't catch, but run_in_tab returned ok:false earlier on a different error). Let's check server state by reloading.
+
+— — —
+
+Good — the soup is back to learning with no photo and no invented history. Now delete the test entry (Elderflower cordial) and check the soup's page shows "Learning" undated.
+
+— — —
+
+The soup still has the photo and history — my earlier cleanup transaction apparently didn't run (it errored before). Let me clean up: restore soup to learning, no photo, no invented history. Also delete the test entry (done above? keys check).
+
+— — —
+
+The test entry delete didn't go through? keys still include the test entry. Let me check whether it's deleted (tombstone). Also the soup is restored to learning with no photo and no history — good.
+
+Let me check the test entry state and delete it properly.
+
+— — —
+
+Good — the test entry is deleted and the soup is back to learning with no photo and no invented history. Now let me verify the almanac page shows the soup in Learning, and also check the photo upload path works from the page's own file input (I already verified upload via client + FileImage rendering with a real blob image). Let me check the almanac page renders the soup.
+
+Also check the "no photo" state shows the file input, and that a season-less entry has default colours. Let's do a final check of the almanac page.
+
+— — —
+
+Everything is back to the original sample state: only Pumpkin soup, in learning, autumn, no photo, no stageHistory (so it shows "Learning" undated until it next moves). Wait — the page for it shows "Learning" only. That's fine.
+
+Hmm, but should the soup's history be preserved? It's the user's own entry — I moved it around during testing and then removed the history. That's a bit of a loss: the user moved it from imagining to learning and would like to see "imagining since 3 October, learning since 20 October". Their real entry now has no history. Better: restore a sensible history? No — inventing dates is a lie. But the user's actual move happened today (the previous turn), and they said they moved it. The history only starts recording from now on. I should say so plainly in my reply: the soup's past move wasn't recorded, so it shows just "Learning" until it next moves.
+
+Actually — could I reconstruct? The store keeps history versions; `meta.validFrom` of the record. But the earlier version's stage was imagining, and I could read the version history? Not exposed simply. Better to be honest.
+
+Also I should add AGENTS.md lines: season colours come from `data-season` + CSS vars; stage history records only on a move.
+
+Let me also check the App.vue hover:brightness-95 works with the inline background. Fine.
+
+Also check the mobile: fine by construction.
+
+Let me add AGENTS.md notes and rebuild? AGENTS.md isn't bundled, no rebuild needed. But I should keep the last build clean — it is.
+
+One more thing: the modal's created entry gets stageHistory — done.
+
+Let me write AGENTS.md lines.
+
+— — —
+
+📄 All three are done, and your pumpkin soup is back where you left it — in *learning*, autumn, no photo.
+
+**The way it has come.** Under the stage buttons on an entry there is now a quiet line: *Imagining since 3 October · Learning since 20 October · Preparing since 22 December*. It's the history of where it has sat, oldest first, and the last one is where it sits now — an entry is still only ever in one stage. Tapping the stage it's already in does nothing, so no stray dates appear. An entry written before today has no history yet, so it shows its current stage with no date until it next moves; I'd rather leave a day blank than make one up.
+
+**A photo, invited and never required.** Every entry now has a spot for a picture: pick one from your phone or computer and it appears at the top of the entry, with a quiet *Take the photo away* beneath it. An entry with no photo is a whole entry — nothing asks twice. Photos are stored with the entry itself, so whoever may read the entry sees its photo and nobody else does.
+
+**Autumn things feel autumnal.** Each season now has its own ink and a soft wash of its own: spring a young green, summer a warm gold, autumn a terracotta, winter a cool blue-grey. An entry's card in the almanac takes its season's wash and border, its season tag takes that season's ink, and the entry's own page warms to match — so your soup looks like an autumn thing wherever you see it. These live in the theme, so they'll follow any restyling later.
+
+**What I checked.** I walked the app as `abby`: moved the soup through stages and saw the history line build up correctly, tapped the stage it was already in and confirmed nothing was added, uploaded a real picture and saw it render at full width, took it away again, and confirmed the autumn card and tag pick up their own colours. I also created a fresh entry to confirm a new one starts its history with "Imagining since today", then removed that test entry and restored the soup to how you left it. The build is clean — no type findings, no source-check refusals.
+
+**What I did not check.** The phone layout, again — the preview tab reports a viewport width of zero, so I couldn't measure it. The photo picker and the history line are written to wrap on a narrow screen, but please look at them at phone width and tell me if anything overflows. I also couldn't pick a file through the real file dialog in the preview; I uploaded the same way the page does, so the button itself is worth one tap from you.
+
+I added two lines to `AGENTS.md`: how a season's colour is carried by the theme, and the rule that the history only grows when the stage really changes.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model as TypeScript types (ADR-001: types ARE the
+ * schema). A build that changes any file of `src/ontology/` compiles these types to a
+ * runtime validator, and once that build lands the `.dev` Star runs it.
+ *
+ * Annotations (@title/@description/@default/@inverse) are documented in
+ * .platform/docs/ontology.md. Relationships are referenced by id (ADR-006).
+ */
+
+/**
+ * @title Entry
+ * @description One thing a person keeps in their almanac — a recipe, a plant, an
+ * adventure or a memory — and where it sits in the cycle.
+ */
+export interface Entry {
+  /**
+   * @title Kind
+   * @description Which sort of thing this is. Recipes are the only kind the pages
+   * show so far; the others are here so the same entry can become one later.
+   */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /** @title Title */
+  title: string;
+
+  /**
+   * @title Where it sits in the cycle
+   * @description Imagining, learning, preparing, remembering, reflecting. An entry
+   * sits in one stage at a time. Nothing counts these and nothing is ever overdue.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title The way it has come
+   * @description Every stage this entry has sat in, oldest first, with the day it
+   * arrived there — "imagining since 3 October, learning since 20 October". The last
+   * one is where it sits now; the entry is still only ever in one stage.
+   */
+  stageHistory?: {
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    since: Date;
+  }[];
+
+  /**
+   * @title Season
+   * @description The season this thing belongs to, if it has one. Left out when it
+   * belongs to no particular season.
+   */
+  season?: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Photo
+   * @description A picture of it, if the person has one. Never asked for twice and
+   * never required — an entry with no photo is a whole entry.
+   */
+  photo?: _File;
+
+  /**
+   * @title Notes
+   * @description Whatever the person wants to say about it, in their own words.
+   * @longform
+   */
+  notes?: string;
+
+  /**
+   * @title Written by
+   * @description Who wrote this down — the person themself, or someone whose recipe
+   * it was. Kept so a recipe can be handed down later.
+   */
+  by?: string;
+
+  /**
+   * @title Where it came from
+   * @description Where the person got it: a person, a book, a card in a tin.
+   */
+  from?: string;
+
+  /**
+   * @title Moments
+   * @description The dated notes in the margin — "planted the garlic today",
+   * "it tasted better with less salt". Part of this entry; they live and die with it.
+   */
+  moments?: { text: string; when: Date }[];
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts
+```
+/** The cycle, in its order, and the seasons — the words a person reads on the page. */
+
+export const STAGES = [
+  { key: 'imagining', label: 'Imagining', line: 'something you have heard of and want to try' },
+  { key: 'learning', label: 'Learning', line: 'reading about it, asking how it is done' },
+  { key: 'preparing', label: 'Preparing', line: 'gathering what it needs' },
+  { key: 'remembering', label: 'Remembering', line: 'you made it — here is how it went' },
+  { key: 'reflecting', label: 'Reflecting', line: 'looking back on it, season after season' },
+] as const;
+
+export const SEASONS = [
+  { key: 'spring', label: 'Spring' },
+  { key: 'summer', label: 'Summer' },
+  { key: 'autumn', label: 'Autumn' },
+  { key: 'winter', label: 'Winter' },
+] as const;
+
+export type StageKey = (typeof STAGES)[number]['key'];
+export type SeasonKey = (typeof SEASONS)[number]['key'];
+
+export const stageLabel = (key?: string) => STAGES.find((s) => s.key === key)?.label ?? key ?? '';
+
+export const seasonLabel = (key?: string) => SEASONS.find((s) => s.key === key)?.label ?? '';
+
+/** A day as a person would write it in the margin: "3 October", with the year when it is not this one. */
+export function formatDay(when: Date | string): string {
+  const d = when instanceof Date ? when : new Date(when);
+  if (Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+
+/* Each season has an ink and a soft wash of its own, so an autumn thing feels autumnal.
+   Put `data-season` on an element and its children pick these up. */
+:root {
+  --season-ink: var(--color-base-content);
+  --season-wash: var(--color-base-200);
+  --season-line: var(--color-base-300);
+}
+
+[data-season="spring"] {
+  --season-ink: oklch(52% 0.085 142);
+  --season-wash: oklch(95.5% 0.028 142);
+  --season-line: oklch(88% 0.04 142);
+}
+
+[data-season="summer"] {
+  --season-ink: oklch(56% 0.105 88);
+  --season-wash: oklch(96% 0.035 92);
+  --season-line: oklch(89% 0.05 90);
+}
+
+[data-season="autumn"] {
+  --season-ink: oklch(52% 0.13 46);
+  --season-wash: oklch(95% 0.032 56);
+  --season-line: oklch(87% 0.05 56);
+}
+
+[data-season="winter"] {
+  --season-ink: oklch(50% 0.06 240);
+  --season-wash: oklch(96% 0.018 240);
+  --season-line: oklch(89% 0.025 240);
+}
+```
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  stageHistory?: {
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    /** The day it arrived in that stage. Left out when nobody wrote the day down. */
+    since?: Date;
+  }[];
+```
+
+— — —
+
+📝 src/components/EntryPage.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { store, client } from '../nebula';
+import { STAGES, SEASONS, stageLabel, seasonLabel, formatDay, type StageKey, type SeasonKey } from '../almanac';
+import { FileImage } from '@lumenize/ui';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import Plus from '~icons/lucide/plus';
+import Trash from '~icons/lucide/trash-2';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ back: [] }>();
+
+const entry = computed(() => store.resources.Entry?.[props.id]);
+const deleted = computed(() => entry.value?.meta?.deleted === true);
+const value = computed(() => (deleted.value ? undefined : entry.value?.value));
+
+/** Write a change to the entry, dropping any field left empty. */
+async function patch(changes: Record<string, unknown>) {
+  const current = store.resources.Entry?.[props.id]?.value;
+  if (!current) return;
+  const next: Record<string, unknown> = { ...current, ...changes };
+  for (const key of Object.keys(next)) {
+    if (next[key] === undefined || next[key] === '') delete next[key];
+  }
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: next },
+    });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  }
+}
+
+// ——— the cycle: one stage at a time, and the way it has come ———
+const history = computed(() => value.value?.stageHistory ?? []);
+
+/** Where it sits now, with the day it got there, if the day was written down. */
+const currentSince = computed(() => {
+  const last = history.value[history.value.length - 1];
+  return last && last.stage === value.value?.stage ? last.since : undefined;
+});
+
+async function setStage(stage: StageKey) {
+  const current = store.resources.Entry?.[props.id]?.value;
+  if (!current || current.stage === stage) return;
+  const past = [...(current.stageHistory ?? [])];
+  // A record written before the history existed starts out where it was found.
+  if (past.length === 0) past.push({ stage: current.stage, since: current.meta?.validFrom });
+  past.push({ stage, since: new Date() });
+  await patch({ stage, stageHistory: past });
+}
+
+const setSeason = (season: SeasonKey | '') => patch({ season: season || undefined });
+
+// ——— the photo ———
+const uploading = ref(false);
+
+async function addPhoto(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const nodeId = store.resources.Entry?.[props.id]?.meta?.nodeId;
+  if (!nodeId) return;
+  uploading.value = true;
+  try {
+    const photo = await client.resources.files.upload(file, { nodeId });
+    await patch({ photo });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    uploading.value = false;
+    input.value = '';
+  }
+}
+
+const removePhoto = () => patch({ photo: undefined });
+
+// ——— the moments in the margin ———
+const momentText = ref('');
+const momentWhen = ref(new Date().toISOString().slice(0, 10));
+
+async function addMoment() {
+  const text = momentText.value.trim();
+  if (!text) return;
+  const when = new Date(momentWhen.value || Date.now());
+  const moments = [...(store.resources.Entry?.[props.id]?.value?.moments ?? []), { text, when }];
+  await patch({ moments });
+  momentText.value = '';
+}
+
+async function removeMoment(index: number) {
+  const moments = [...(store.resources.Entry?.[props.id]?.value?.moments ?? [])];
+  moments.splice(index, 1);
+  await patch({ moments: moments.length ? moments : undefined });
+}
+
+const sortedMoments = computed(() =>
+  (value.value?.moments ?? [])
+    .map((m, index) => ({ ...m, index }))
+    .sort((a, b) => new Date(b.when).getTime() - new Date(a.when).getTime()),
+);
+</script>
+
+<template>
+  <div
+    class="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-8 sm:px-6"
+    :data-season="value?.season"
+  >
+    <button class="btn btn-ghost btn-sm self-start gap-2" @click="emit('back')">
+      <ArrowLeft class="size-4" />
+      Back to the almanac
+    </button>
+
+    <div v-if="entry?.readError" role="alert" class="alert alert-warning">
+      {{ entry.readError.message }}
+    </div>
+
+    <div v-else-if="deleted" class="alert alert-info">
+      This one is no longer in your almanac.
+    </div>
+
+    <div v-else-if="entry === null" class="alert alert-info">
+      Nothing here by that name.
+    </div>
+
+    <div v-else-if="!value" class="flex flex-col gap-4">
+      <div class="skeleton h-12 w-2/3"></div>
+      <div class="skeleton h-32 w-full"></div>
+    </div>
+
+    <template v-else>
+      <header class="flex flex-col gap-3">
+        <input
+          :value="value.title"
+          class="input input-ghost w-full px-0 font-display text-3xl font-semibold sm:text-4xl"
+          aria-label="Title"
+          @change="patch({ title: ($event.target as HTMLInputElement).value.trim() })"
+        />
+        <div class="flex flex-wrap gap-2">
+          <span class="badge badge-outline" :style="{ borderColor: 'var(--season-ink)', color: 'var(--season-ink)' }">
+            {{ stageLabel(value.stage) }}
+          </span>
+          <span
+            v-if="value.season"
+            class="badge badge-outline"
+            :style="{ borderColor: 'var(--season-ink)', color: 'var(--season-ink)' }"
+          >
+            {{ seasonLabel(value.season) }}
+          </span>
+        </div>
+      </header>
+
+      <!-- the photo, invited and never required -->
+      <section class="flex flex-col gap-3">
+        <div v-if="value.photo" class="flex flex-col gap-2">
+          <FileImage
+            :resource="id"
+            :valid-from="entry!.meta.validFrom"
+            :file="value.photo"
+            :alt="value.title"
+            class="h-64 w-full rounded-box object-cover"
+          />
+          <button class="btn btn-ghost btn-sm self-start gap-2 text-base-content/60" @click="removePhoto">
+            <Trash class="size-4" />
+            Take the photo away
+          </button>
+        </div>
+        <label v-else class="flex flex-col gap-2">
+          <span class="text-sm text-base-content/70">
+            A photo, if you have one — it can wait as long as it likes.
+          </span>
+          <input
+            type="file"
+            accept="image/*"
+            class="file-input w-full"
+            :disabled="uploading"
+            @change="addPhoto"
+          />
+          <span v-if="uploading" class="text-sm text-base-content/60">Putting the photo in…</span>
+        </label>
+      </section>
+
+      <section class="flex flex-col gap-2">
+        <h2 class="text-sm uppercase tracking-wide text-base-content/50">Where it sits</h2>
+        <p class="text-sm text-base-content/70">
+          {{ STAGES.find((s) => s.key === value.stage)?.line }}
+        </p>
+        <div class="mt-1 flex flex-wrap gap-2">
+          <button
+            v-for="stage in STAGES"
+            :key="stage.key"
+            class="btn btn-sm"
+            :class="value.stage === stage.key ? 'btn-primary' : 'btn-ghost border border-base-300'"
+            @click="setStage(stage.key)"
+          >
+            {{ stage.label }}
+          </button>
+        </div>
+        <p v-if="history.length > 0" class="mt-2 text-sm leading-relaxed text-base-content/60">
+          <template v-for="(step, i) in history" :key="i">
+            <span v-if="i > 0"> · </span>
+            <span :class="step.stage === value.stage ? 'text-base-content/80' : ''">
+              {{ stageLabel(step.stage) }}<template v-if="step.since"> since {{ formatDay(step.since) }}</template>
+            </span>
+          </template>
+        </p>
+        <p v-else-if="currentSince" class="mt-2 text-sm text-base-content/60">
+          {{ stageLabel(value.stage) }} since {{ formatDay(currentSince) }}
+        </p>
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <h2 class="text-sm uppercase tracking-wide text-base-content/50">Season</h2>
+        <div class="flex flex-wrap gap-2">
+          <button
+            class="btn btn-sm"
+            :class="!value.season ? 'btn-secondary' : 'btn-ghost border border-base-300'"
+            @click="setSeason('')"
+          >
+            Any season
+          </button>
+          <button
+            v-for="season in SEASONS"
+            :key="season.key"
+            class="btn btn-sm"
+            :class="value.season === season.key ? 'btn-secondary' : 'btn-ghost border border-base-300'"
+            @click="setSeason(season.key)"
+          >
+            {{ season.label }}
+          </button>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <h2 class="text-sm uppercase tracking-wide text-base-content/50">Notes</h2>
+        <textarea
+          v-model="store.resources.Entry[id].value.notes"
+          class="textarea min-h-40 w-full text-base leading-relaxed"
+          placeholder="How it is made, what to watch for, what you would do differently…"
+        ></textarea>
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <h2 class="text-sm uppercase tracking-wide text-base-content/50">Who and where from</h2>
+        <div class="flex flex-col gap-3 sm:flex-row">
+          <label class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="text-sm text-base-content/70">Written by</span>
+            <input
+              :value="value.by ?? ''"
+              class="input w-full"
+              placeholder="Grandma"
+              @change="patch({ by: ($event.target as HTMLInputElement).value.trim() })"
+            />
+          </label>
+          <label class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="text-sm text-base-content/70">Where it came from</span>
+            <input
+              :value="value.from ?? ''"
+              class="input w-full"
+              placeholder="the tin on the shelf"
+              @change="patch({ from: ($event.target as HTMLInputElement).value.trim() })"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <h2 class="text-sm uppercase tracking-wide text-base-content/50">Moments</h2>
+
+        <p v-if="sortedMoments.length === 0" class="text-sm italic text-base-content/60">
+          Nothing in the margin yet. A line whenever something happens is plenty.
+        </p>
+
+        <ul v-else class="flex flex-col gap-3">
+          <li
+            v-for="moment in sortedMoments"
+            :key="moment.index"
+            class="group flex items-start gap-3 rounded-box px-4 py-3"
+            :style="{ backgroundColor: 'var(--season-wash)' }"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="break-words">{{ moment.text }}</p>
+              <p class="mt-1 text-xs text-base-content/50">{{ formatDay(moment.when) }}</p>
+            </div>
+            <button
+              class="btn btn-ghost btn-xs opacity-40 group-hover:opacity-100"
+              aria-label="Remove this moment"
+              @click="removeMoment(moment.index)"
+            >
+              <Trash class="size-4" />
+            </button>
+          </li>
+        </ul>
+
+        <form class="flex flex-col gap-2 sm:flex-row sm:items-end" @submit.prevent="addMoment">
+          <label class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="text-sm text-base-content/70">A moment</span>
+            <input v-model="momentText" class="input w-full" placeholder="It tasted better with less salt." />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">When</span>
+            <input v-model="momentWhen" type="date" class="input w-full sm:w-44" />
+          </label>
+          <button type="submit" class="btn btn-primary gap-2" :disabled="!momentText.trim()">
+            <Plus class="size-4" />
+            Add
+          </button>
+        </form>
+      </section>
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryPage.vue (edit)
+```
+        <p class="mt-2 text-sm leading-relaxed text-base-content/60">
+          <template v-for="(step, i) in history" :key="i">
+            <span v-if="i > 0"> · </span>
+            <span :class="step.stage === value.stage ? 'text-base-content/80' : ''">
+              {{ stageLabel(step.stage) }}<template v-if="step.since"> since {{ formatDay(step.since) }}</template>
+            </span>
+          </template>
+        </p>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+import { STAGES, SEASONS, seasonLabel, type StageKey, type SeasonKey } from './almanac';
+```
+
+— — —
+
+📝 src/components/NewEntryModal.vue (edit)
+```
+        value: {
+          kind: 'recipe',
+          title: name,
+          stage: 'imagining',
+          stageHistory: [{ stage: 'imagining', since: new Date() }],
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A season's colour is a pair of CSS variables (`--season-ink`, `--season-wash`, `--season-line`) set by `[data-season="…"]` in `src/style.css`. Put `data-season` on a wrapper and style children with those variables — never a per-season class or a raw palette colour.
+- `Entry.stageHistory` is appended only when the stage actually changes, and the last row is where the entry sits now. A move to the stage it is already in adds nothing. An entry written before the history existed has none, so the page shows its current stage undated rather than inventing a day.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/style.css, src/components/EntryPage.vue, src/App.vue, src/components/NewEntryModal.vue, AGENTS.md — checked clean (src/App.vue, src/components/EntryPage.vue, src/components/NewEntryModal.vue, src/ontology/index.ts)

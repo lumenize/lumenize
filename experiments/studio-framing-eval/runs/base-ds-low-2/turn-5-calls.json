@@ -1,0 +1,9 @@
+[
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "That's a lovely place to stop. Nothing changed today — the app is exactly as you left it, with your pumpkin soup sitting in Reflect.\n\nTwo things I'm holding for next time, so you don't have to remember them:\n\n- **What Prepare means to you** — a little plan with its own lists, rather than just a stage. That's a real change to the shape of an entry (a plan with its own items, living and dying with the entry), and it deserves a proper conversation rather than a quick guess. When you're ready, tell me what a plan looks like on paper for you — a list of steps, a list of things to gather, both — and I'll shape it from there.\n- **The history line repeating a date** — when several stages land on the same day it reads \"December 22\" over and over. A small tidy-up: grouping the stages that share a day, so it reads something like *\"imagining, learning, preparing since 22 December\"*. Easy to do whenever you'd like it.\n\nEnjoy the soup. Come back when the light changes and you want to talk about planning."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

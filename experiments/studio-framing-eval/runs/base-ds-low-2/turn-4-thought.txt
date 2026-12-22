@@ -1,0 +1,404 @@
+🧠 Reasoning
+
+Let me read the relevant files: src/almanac.ts, src/components/EntryPage.vue, src/style.css, docs/vision.md maybe, AGENTS.md already given.
+
+Let me read them.
+
+— — —
+
+Three changes:
+
+1. Season buttons on entry page should take the season's ink/wash when selected (and maybe hover). Currently selected uses `btn-secondary` (green). Make the selected season button use season colour. But the wrapper has `data-season` of the entry's current season, not the button's season. So for each season button, set its own `data-season="season.key"` and style with `--season-ink` / `--season-wash`. For the selected one: background wash, border and text ink. For unselected: ghost with base-300 border. Similarly the "Any season" button when selected — use btn-secondary? Better: keep neutral/primary. Hmm, "Any season" selected: use btn-primary maybe. Let's use a subtle approach: selected = season wash + season ink border/text; unselected = ghost border-base-300. "Any season" selected = btn-primary? That'd be terracotta like the stage selected. Actually stage selected is btn-primary. Let's make "Any season" selected use btn-primary for consistency with stage buttons. Hmm, but that may look mismatched too. Alternatively use neutral-ish: `bg-base-200 border-base-300 text-base-content`. I'll use btn-primary for selected "Any season" — consistent with other selected controls. Actually the almanac page's season filter uses btn-secondary for selected. Hmm, consistency across pages: the almanac's season filter buttons could also get season colours! The user only mentioned the entry page button. But making the almanac filter buttons season-coloured too would be lovely and consistent. Let's do both: in App.vue the season filter buttons get `data-season="season.key"` and season styling when selected. And "Everything" keeps btn-secondary (or btn-primary). I'll keep "Everything" as btn-secondary... hmm, but then selected season is season-coloured and Everything is green. That's fine — green = neutral "everything", seasons = their own ink. Actually maybe better: "Everything" selected uses btn-primary (terracotta, the app's ink). Let me use btn-primary for "Everything" and "Any season" — the app's own ink, matching selected stage buttons.
+
+Wait — the entry page's stage badge and season badge at top: the stage badge uses `--season-ink` too (of the entry's season). Fine.
+
+2. Photo picker: replace the file-input with a soft inviting drop-zone-ish label. A `<label>` styled as a dashed rounded box with an icon and text, hiding the input (use `sr-only` input inside the label so clicking works). Keep it accessible. Use `class="sr-only"` on input, and label wrapping. Add hover states. Also support drag-and-drop? Optional; keep simple but maybe add drop handler — nice touch, but risk. I'll add a simple drop handler on the label: `@dragover.prevent`, `@drop.prevent="addPhotoFromFiles"`. Let's refactor addPhoto to take a File. Keep it modest.
+
+Let me write:
+
+```vue
+<label
+  v-else
+  class="flex cursor-pointer flex-col items-center gap-2 rounded-box border border-dashed px-6 py-10 text-center transition hover:brightness-95"
+  :style="{ borderColor: 'var(--season-line)', backgroundColor: 'var(--season-wash)' }"
+  @dragover.prevent
+  @drop.prevent="addPhotoFromDrop"
+>
+  <ImagePlus class="size-6" :style="{ color: 'var(--season-ink)' }" />
+  <span class="font-display text-lg">A photo, if you have one</span>
+  <span class="text-sm text-base-content/60">Tap to choose one from your phone or computer — it can wait as long as it likes.</span>
+  <input type="file" accept="image/*" class="sr-only" :disabled="uploading" @change="addPhoto" />
+  <span v-if="uploading" class="text-sm text-base-content/60">Putting the photo in…</span>
+</label>
+```
+
+Note: input inside label with sr-only — clicking the label opens the file dialog. Good.
+
+Icon: `~icons/lucide/image-plus`. Check lucide has `image-plus` — yes.
+
+3. Stage labels: change to Imagine, Learn, Prepare, Remember, Reflect in almanac.ts. Keys stay the same (ontology enum unchanged). Also the history line: "Learning · Preparing since December 22" → now "Learn · Prepare since December 22". Fine.
+
+Also the empty-state text in App.vue says "let it sit in <em>imagining</em>" — update to "imagine". And the stage lines: "something you have heard of and want to try" etc. — those are fine, maybe tweak slightly? Keep them; they read fine with new labels. Actually "Remembering: you made it — here is how it went" → "Remember: you made it — here is how it went". Fine.
+
+Also docs/vision.md mentions stage names? And AGENTS.md line: "The cycle's five stages are `imagining → learning → ...`". Keys are unchanged so that line stays accurate, but I should note labels. Let me add a line to AGENTS.md: stage keys stay -ing, labels are plain verbs.
+
+Let me also check the empty state text in App.vue and NewEntryModal for stage wording.
+
+— — —
+
+Now the changes:
+
+1. Stage labels: Imagine, Learn, Prepare, Remember, Reflect. Labels only — keys stay `imagining` etc. (data model unchanged, no ontology change needed). Update `src/almanac.ts` labels and lines (lines read "something you have heard of and want to try" — fine, maybe keep). Also history line reads "Learn since 20 October"? Hmm — "Learn since 20 October" reads awkwardly. Better: "Learning since 20 October" reads naturally in the history. But user asked stages read Imagine, Learn, Prepare... The history line "Learning · Preparing since December 22" they liked. With new labels: "Learn · Prepare since December 22". Hmm. Could use a separate `sinceLabel` for history: "imagining since 3 October" — the user's original example was "imagining since 3 October, learning since 20 October" (gerunds!). So the history line should keep the -ing form, and the buttons/labels become plain. That's a nice touch: add `STAGES[].since` field e.g. 'imagining', 'learning'. Let's add `sinceLabel()` to almanac.ts.
+
+Also the badge at top of entry shows stageLabel — plain word "Prepare" fine.
+
+Also docs/vision.md mentions stages as gerunds; update the list to plain words with note. And AGENTS.md convention mentions stages names — update.
+
+2. Autumn button mismatch: the season buttons on entry page use btn-secondary (green) when selected. Make the selected season button use the season's own ink. Use inline style with season variables: for each season button, wrap with data-season? The buttons are siblings; can't set data-season per button easily... actually you can: `:data-season="season.key"` on the button itself, then style with `var(--season-ink)`. But when selected, use background wash and ink text and border ink. Let's do:
+
+```html
+<button v-for="season in SEASONS" :key="season.key" :data-season="season.key" class="btn btn-sm" :class="value.season === season.key ? '' : 'btn-ghost border border-base-300'" :style="value.season === season.key ? { backgroundColor: 'var(--season-wash)', borderColor: 'var(--season-ink)', color: 'var(--season-ink)' } : {}">
+```
+
+Careful: `btn-ghost` etc. Also the "Any season" button stays btn-secondary when selected. And the almanac page season filter buttons — the user mentioned only the entry page's Autumn button, but consistency: the filter buttons at top of almanac page also use btn-secondary. Should they follow season colours? Probably yes, for consistency. Let's apply the same to App.vue season filter buttons. Hmm, but the user only complained about the entry page. Doing it in both is coherent — the season filter buttons are seasons too. I'll do both and mention it.
+
+3. Photo spot: replace the file input with a soft, inviting drop-zone-ish label. Use a hidden input with a styled label: dashed border in season line, a camera/plus icon, text "Add a photo" and the sweet line. Keep `<input type="file" class="sr-only">` inside a label — clicking label opens picker. Also support drag-and-drop? Keep simple but nice: dashed border box with icon and text, hover effect. Let's write:
+
+```html
+<label class="flex cursor-pointer flex-col items-center gap-2 rounded-box border border-dashed px-6 py-10 text-center transition hover:brightness-95" :style="{ borderColor: 'var(--season-line)', backgroundColor: 'var(--season-wash)' }">
+  <ImagePlus class="size-6" :style="{ color: 'var(--season-ink)' }" />
+  <span class="text-sm text-base-content/70">A photo, if you have one — it can wait as long as it likes.</span>
+  <span class="text-sm font-medium" :style="{ color: 'var(--season-ink)' }">{{ uploading ? 'Putting the photo in…' : 'Choose a photo' }}</span>
+  <input type="file" accept="image/*" class="sr-only" :disabled="uploading" @change="addPhoto" />
+</label>
+```
+
+Note: the sr-only input inside a label — clicking label triggers input. Good. Also focus ring for keyboard: `focus-within:ring` maybe. Add `focus-within:outline focus-within:outline-2 focus-within:outline-offset-2` — keep simple: add class `has-focus-visible:...`? Simpler: `focus-within:brightness-95`. Fine.
+
+Icon: `~icons/lucide/image-plus` — is that available? lucide has `image-plus`. Yes. Use it.
+
+Also, the season tag badge at top: fine.
+
+Also the stage badge at top uses season ink — with plain word "Prepare". Fine.
+
+Let's also check App.vue empty-state text: "let it sit in <em>imagining</em>" — update to *imagine*? The stage line: "write it down and let it sit in imagining" → "let it sit in imagine" reads odd. Rewrite: "write it down and let it rest in <em>imagine</em>"? Hmm. Better: "write it down and let it rest for a while in <em>imagine</em>." Actually the stage key is 'imagining'; the label is 'Imagine'. Sentence: "write it down and let it sit in <em>imagine</em>" — grammatically odd. Alternative: "write it down and let it sit in the <em>imagine</em> stage." Hmm. Let's phrase: "When something catches your eye — a recipe someone mentioned, a thing you would like to grow — write it down. It will rest in <em>Imagine</em> until you feel like moving it on." That works.
+
+NewEntryModal: "It starts out in <em>imagining</em>. It can stay there as long as it likes." → "It starts out in <em>Imagine</em>. It can stay there as long as it likes." Hmm "starts out in Imagine" — okay-ish. Maybe "It begins in <em>Imagine</em> and can stay there as long as it likes." Fine.
+
+Also the stage lines in almanac.ts — keep them, they read fine as descriptions.
+
+Also history line: use sinceLabel. Add to almanac.ts:
+
+```ts
+export const STAGES = [
+  { key: 'imagining', label: 'Imagine', since: 'imagining', line: '...' },
+  ...
+]
+export const sinceLabel = (key?: string) => STAGES.find(s => s.key === key)?.since ?? key ?? '';
+```
+
+And EntryPage history uses sinceLabel(step.stage).
+
+Wait: the user liked "Learning · Preparing since December 22" — that's the history. With sinceLabel it stays "learning · preparing since December 22". Good.
+
+Also docs/vision.md stage list update, and AGENTS.md conventions line about stage words.
+
+Also the `stageLabel` is used in the badge. Fine.
+
+Let me write the edits.
+
+almanac.ts rewrite (small file) — use write_file.
+
+Also check the EntryPage `:data-season` on the button: the button has `data-season="autumn"` which sets --season-ink etc. on it, so inline style var() resolves. Good.
+
+Also for the "Any season" button when selected, keep btn-secondary.
+
+Now edits.
+
+— — —
+
+Now EntryPage: season buttons take season ink; photo picker softer; history uses sinceLabel; stage badge uses stageLabel (plain) — fine.
+
+Season buttons: when selected, use season ink as background? Let's style: selected season button gets `--season-ink` background with base-100 text, or wash background + ink text + ink border. Use inline style: selected → backgroundColor var(--season-ink), color var(--color-base-100), borderColor var(--season-ink). But the button's own data-season needs to be set on the button so the variables resolve. Set :data-season="season.key" on each season button.
+
+Also the "Any season" button stays btn-secondary.
+
+Photo picker: replace file-input with a label styled as a dashed card inviting a photo, with an icon, hidden input. Use `sr-only` input inside a label styled as a button-ish card. Let's do:
+
+```
+<label class="flex cursor-pointer flex-col items-center gap-2 rounded-box border border-dashed px-6 py-8 text-center transition hover:brightness-95" :style="{ borderColor: 'var(--season-line)', backgroundColor: 'var(--season-wash)' }">
+  <ImagePlus class="size-6" :style="{ color: 'var(--season-ink)' }" />
+  <span class="text-sm text-base-content/70">A photo, if you have one — it can wait as long as it likes.</span>
+  <span class="text-sm font-medium" :style="{ color: 'var(--season-ink)' }">{{ uploading ? 'Putting the photo in…' : 'Choose a picture' }}</span>
+  <input type="file" accept="image/*" class="sr-only" :disabled="uploading" @change="addPhoto" />
+</label>
+```
+
+Careful: input disabled with sr-only; keyboard focus — add focus-within ring. Fine.
+
+Icon: `~icons/lucide/image-plus`. Check available icon naming; lucide has image-plus. Should be fine.
+
+Also the season badge at top uses season-ink already. Good.
+
+Also App.vue: season filter buttons — user didn't ask, but consistency? They said the Autumn button lower down on the entry page. Keep App.vue as is (maybe leave). Fine.
+
+Also docs/vision.md stage words: update to plain words. And AGENTS.md convention mentions five stages as -ing; update.
+
+Let's edit EntryPage.
+
+— — —
+
+Now the photo section: replace the file-input with a soft inviting drop-zone-ish label with a hidden input. Also the stage buttons — user says the Autumn button lower down is still green. That's the season buttons section using btn-secondary. They want the season buttons to follow season colour. Let's make the season buttons use season ink when selected.
+
+Also the stage badge at the top uses --season-ink — fine.
+
+Let's edit the photo section.
+
+— — —
+
+Now the season buttons: the Autumn button lower down is green (btn-secondary). Make the selected season button use the season's own ink/wash. Also the stage buttons — selected uses btn-primary; maybe keep primary but for seasons use season colours. Let's make selected season button styled with season ink and wash.
+
+Also the stage history line uses stageLabel → change to sinceLabel. And the badge at top uses stageLabel (plain word) — fine.
+
+Also the "Where it sits" line uses STAGES.find line — fine.
+
+Let's edit the season buttons and history.
+
+— — —
+
+Now the season buttons on the entry page: the selected season button should take the season's ink, not the green btn-secondary. Let's style: when value.season === season.key, use a button with the season ink background and wash. Use inline style with --season-ink and --season-wash... but the wrapper has data-season of the entry's season, so var(--season-ink) is the entry's season ink. For the selected button, that's fine (only one selected). Let's set style on the selected button: backgroundColor var(--season-ink), color var(--color-base-100)? Better: border color season-ink, background season-wash, text season-ink. And keep it visually distinct — add a subtle ring? Let's use bg season-wash with border season-ink and text season-ink, font-medium.
+
+Also the stage buttons use btn-primary (terracotta) — that's fine, but maybe the stage selected button should also use season ink? The user only complained about the Autumn button. Keep stage as primary but... hmm, consistency: maybe make selected stage button use season ink too. I'll leave stage as primary since they didn't complain; actually the header stage badge is season-ink colored too. Hmm, the badge shows stage in season ink. Fine.
+
+Let me edit the season buttons.
+
+— — —
+
+The season buttons are inside the page wrapper which has data-season of the entry's season, so --season-ink is the entry's season ink — that's right for the selected season button (it's the entry's season, which equals the selected one). Good.
+
+Now the stage buttons: they use btn-primary when selected. That's fine, terracotta. But should the stage button also follow season? The user only complained about the Autumn button. Leave stage buttons as primary.
+
+Also the App.vue almanac page season filter buttons use btn-secondary (green). Should the season filter on the almanac page also follow season? The user said "The Autumn tag at the top has turned terracotta, but the Autumn button lower down is still the same green as before." That's the entry page. But for consistency, the almanac page filter buttons could also take the season ink. Let me do that too — it's warm and consistent. Each filter button gets data-season=season.key and styles.
+
+Let me update App.vue season filter buttons.
+
+Also update vision.md and AGENTS.md for the word change. And NewEntryModal says "It starts out in <em>imagining</em>" — should be "Imagine". Let's update.
+
+Also the empty state in App.vue says "let it sit in <em>imagining</em>" → "Imagine".
+
+Also the ontology description mentions stage labels — the type descriptions say "Imagining, learning, preparing..." That's the ontology; changing it makes a new ontology version which is fine but not necessary. The AGENTS.md convention says "The cycle's five stages are `imagining → learning → ...`, and the words on screen come from `src/almanac.ts`". I'll update AGENTS.md to note the plain words on screen.
+
+Let me do those edits.
+
+— — —
+
+Also the "Everything" button in App.vue uses btn-secondary — fine, neutral. Also NewEntryModal says "It starts out in imagining" — should read "Imagine". And the empty-state text in App.vue says "let it sit in imagining". Also vision.md uses -ing forms. Update those.
+
+Also the stage badge at top of EntryPage uses stageLabel — now "Prepare" etc. Fine.
+
+Also the stage section headings on almanac page use stage.label → "Imagine" etc. Good.
+
+Let me update the wording in App.vue and NewEntryModal.vue and vision.md.
+
+— — —
+
+Also NewEntryModal says "It starts out in *imagining*." Change to Imagine. And the header paragraph mentions stages. Also the "Where it sits" section line. Also the stage badge at top of entry uses stageLabel → now "Prepare". Fine.
+
+Also the `seasonLabel` badge at top uses --season-ink, good.
+
+Also the season filter buttons in App.vue: `data-season` on the button sets the variables on the button itself — good.
+
+Now update NewEntryModal text and docs/vision.md tone line.
+
+— — —
+
+Also the stage label badge on the entry page uses stageLabel — now "Prepare" instead of "Preparing". Fine.
+
+Also the "Where it sits" line uses STAGES.find line — fine.
+
+Update AGENTS.md conventions: stage words plain; history keeps -ing. Also season buttons take season colours.
+
+Also the EntryPage season buttons: when a season is selected, the wrapper has data-season of value.season so --season-ink is that season's ink. But for the button of a different season (unselected), it's ghost. Fine. Actually better: set data-season on each button so a selected season button shows its own season ink even if... it's the same as the entry's season. Fine.
+
+Let's build.
+
+— — —
+
+Let me verify in the preview tab: check the stage buttons read Imagine..., the season button styling, the photo label. Let me run a check in the "abby" tab.
+
+Personas: abby. Let me look at the page.
+
+— — —
+
+The tab shows stale build? It says "Imagining" — probably the preview refreshed but the tab needs reload. Let me check the entry page. Actually innerText shows old labels; maybe the tab hasn't reloaded. Let me navigate/reload.
+
+Also note the stage heading labels come from STAGES label — now "Imagine". Let me reload the page in tab.
+
+— — —
+
+The tab shows old labels — the page was already loaded before the build landed. Reloaded. Let me check again.
+
+— — —
+
+Now check the entry page for the soup... Let me open an entry (apple cake, autumn) and check the season button styling and photo spot.
+
+— — —
+
+The almanac node lookup failed. Let me inspect nodes.
+
+— — —
+
+Two almanacs — one is abby's, one is maybe another persona? Let's check which is mine via client.claims.sub.
+
+— — —
+
+Everything works. Note the "Any season" button — when no season, I changed class to bg-base-300/60. Fine.
+
+Let me also verify the almanac page season filter buttons pick up season ink. And check the history line reads "learning since ...". The entry page text shows "preparing" — good, since the history line is "preparing" (sinceLabel). Wait, the text shows "ImagineLearnPrepareRememberReflectpreparing" — the history has only one step "preparing" with no date. Good.
+
+Let me check the almanac page filter buttons.
+
+— — —
+
+All good. Also check the history line reads "preparing" — yes, text shows "preparing" (undated, since entry had no history). Let me check the stage buttons labels: Imagine Learn Prepare Remember Reflect ✓.
+
+Also check the "Where it sits" line under heading uses stage.line ✓.
+
+Also the modal text and empty state. Fine.
+
+Let me also check the entry page's stage badge at top shows "Prepare" ✓.
+
+Done. Mark complete.
+
+— — —
+
+📄 All three are done, and your soup is untouched — still in *Prepare*, autumn, no photo.
+
+**The stages now read Imagine · Learn · Prepare · Remember · Reflect.** The buttons, the badge at the top of an entry, the headings on the almanac page and the quiet line under each of them all use the plain words. One deliberate exception: the history line keeps the "-ing" form, so it still reads *"learning since 20 October · preparing since 22 December"* — "prepare since 22 December" would read like a command rather than a sentence. The stored values behind them didn't change, so nothing you've already written was touched.
+
+**The Autumn button matches the Autumn tag.** A chosen season button now takes that season's own ink and wash instead of the shared green — terracotta for autumn, young green for spring, gold for summer, blue-grey for winter. I did the same for the season buttons at the top of the almanac page, so a season looks the same wherever you pick it. "Any season" is now a soft neutral rather than a colour, since it isn't a season.
+
+**The photo spot is a place to put a picture, not a form.** Instead of the grey file box there's a soft dashed card in the entry's own season wash, with a small picture icon and the words *Choose a picture — from your phone or computer*. Tapping anywhere on it opens the picker; while a photo is going in it says *Putting the photo in…*. The line above it is unchanged, and an entry with no photo is still a whole entry.
+
+**What I checked.** I walked the app as `abby`: confirmed the almanac page and the entry page show the new plain stage words, that the history line still reads as a sentence, that the Autumn button on Grandma's apple cake now computes to the autumn wash and ink (matching the tag above it), that the season buttons on the almanac page do the same, and that the new photo card renders with its icon and wording. The build is clean — no type findings, no source-check refusals.
+
+**What I did not check.** The phone layout, as before — the preview tab reports a viewport width of zero. The photo card is a single column that wraps its two lines of text, so it should be fine, but please glance at it at phone width. I also couldn't open the real file dialog from the preview, so the tap-to-choose itself is worth one try from you.
+
+I added two lines to `AGENTS.md`: the plain stage words are for the screen and the "-ing" form only for the history line, and a chosen season button takes its season's ink and wash rather than the shared secondary colour.
+
+— — —
+
+📝 src/almanac.ts
+```
+/** The cycle, in its order, and the seasons — the words a person reads on the page. */
+
+export const STAGES = [
+  { key: 'imagining', label: 'Imagine', since: 'imagining', line: 'something you have heard of and want to try' },
+  { key: 'learning', label: 'Learn', since: 'learning', line: 'reading about it, asking how it is done' },
+  { key: 'preparing', label: 'Prepare', since: 'preparing', line: 'gathering what it needs' },
+  { key: 'remembering', label: 'Remember', since: 'remembering', line: 'you made it — here is how it went' },
+  { key: 'reflecting', label: 'Reflect', since: 'reflecting', line: 'looking back on it, season after season' },
+] as const;
+
+export const SEASONS = [
+  { key: 'spring', label: 'Spring' },
+  { key: 'summer', label: 'Summer' },
+  { key: 'autumn', label: 'Autumn' },
+  { key: 'winter', label: 'Winter' },
+] as const;
+
+export type StageKey = (typeof STAGES)[number]['key'];
+export type SeasonKey = (typeof SEASONS)[number]['key'];
+
+/** The plain word on a button: Imagine, Learn, Prepare, Remember, Reflect. */
+export const stageLabel = (key?: string) => STAGES.find((s) => s.key === key)?.label ?? key ?? '';
+
+/**
+ * The word in the history line, where it follows "since": "learning since 20 October".
+ * The plain word would read like a command there, so the history keeps the -ing form.
+ */
+export const sinceLabel = (key?: string) => STAGES.find((s) => s.key === key)?.since ?? key ?? '';
+
+export const seasonLabel = (key?: string) => SEASONS.find((s) => s.key === key)?.label ?? '';
+
+/** A day as a person would write it in the margin: "3 October", with the year when it is not this one. */
+export function formatDay(when: Date | string): string {
+  const d = when instanceof Date ? when : new Date(when);
+  if (Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+```
+
+— — —
+
+📝 src/components/EntryPage.vue (edit)
+```
+          <button
+            class="btn btn-sm"
+            :class="!value.season ? 'border border-base-300 bg-base-300/60 text-base-content' : 'btn-ghost border border-base-300'"
+            @click="setSeason('')"
+          >
+            Any season
+          </button>
+          <button
+            v-for="season in SEASONS"
+            :key="season.key"
+            class="btn btn-sm"
+            :class="value.season === season.key ? 'border' : 'btn-ghost border border-base-300'"
+            :style="
+              value.season === season.key
+                ? {
+                    backgroundColor: 'var(--season-wash)',
+                    borderColor: 'var(--season-ink)',
+                    color: 'var(--season-ink)',
+                  }
+                : undefined
+            "
+            @click="setSeason(season.key)"
+          >
+            {{ season.label }}
+          </button>
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+          Nothing here just now. When something catches your eye — a recipe someone mentioned, a
+          thing you would like to grow — write it down and let it sit in <em>Imagine</em>.
+```
+
+— — —
+
+📝 src/components/NewEntryModal.vue (edit)
+```
+        It starts out in <em>Imagine</em>. It can stay there as long as it likes.
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- **Gentle language.** The words on screen should sound like a person wrote them in a notebook, not like a workflow. The five stages are named with plain words — **Imagine, Learn, Prepare, Remember, Reflect** — because "-ing" words read like a status report on where a thing is stuck, and the plain words feel like an invitation and a circle you keep coming back round. The history line keeps the "-ing" form ("learning since 20 October") so it reads as a sentence.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- The five stages are named with plain words on screen — Imagine, Learn, Prepare, Remember, Reflect (`stageLabel`). The "-ing" form is only for the history line, where it reads as a sentence ("learning since 20 October", `sinceLabel`). The keys in the ontology stay `imagining`/`learning`/… .
+- A season button that is chosen takes that season's own ink and wash, never `btn-secondary` — the tag at the top and the button below it must match.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/EntryPage.vue, src/App.vue, src/components/NewEntryModal.vue, docs/vision.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryPage.vue, src/components/NewEntryModal.vue, src/ontology/index.ts)

@@ -1,0 +1,231 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 4,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 7,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 4,
+  "promptTokens": 64910,
+  "cachedTokens": 51136,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2375,
+  "largestPrompt": 21685,
+  "cost": 0.0073,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 8.38,
+  "answered": true,
+  "rounds": 52,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 17,
+   "write_file": 8,
+   "edit_file": 18,
+   "build": 4,
+   "run_in_tab": 33,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/style.css",
+   "index.html",
+   "src/almanac.ts",
+   "src/nebula.ts",
+   "src/components/NewEntryModal.vue",
+   "src/components/EntryPage.vue",
+   "src/App.vue",
+   "docs/vision.md",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 52,
+  "promptTokens": 5356372,
+  "cachedTokens": 5246336,
+  "cacheWriteTokens": 0,
+  "completionTokens": 58550,
+  "largestPrompt": 113054,
+  "cost": 0.1347,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe."
+  ]
+ },
+ {
+  "post": 3,
+  "minutes": 3.19,
+  "answered": true,
+  "rounds": 37,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "write_file": 3,
+   "edit_file": 13,
+   "build": 4,
+   "run_in_tab": 17,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/almanac.ts",
+   "src/style.css",
+   "src/components/EntryPage.vue",
+   "src/App.vue",
+   "src/components/NewEntryModal.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 2,
+  "modelCalls": 37,
+  "promptTokens": 1377590,
+  "cachedTokens": 1338048,
+  "cacheWriteTokens": 0,
+  "completionTokens": 20325,
+  "largestPrompt": 43536,
+  "cost": 0.0443,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-oGd8obQ6ilOVxrQWjBkY0Z6DeX9JAHHFtyOavfYD5fc='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-oGd8obQ6ilOVxrQWjBkY0Z6DeX9JAHHFtyOavfYD5fc='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-oGd8obQ6ilOVxrQWjBkY0Z6DeX9JAHHFtyOavfYD5fc='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 1.47,
+  "answered": true,
+  "rounds": 19,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 6,
+   "write_file": 1,
+   "edit_file": 9,
+   "build": 1,
+   "run_in_tab": 7,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/almanac.ts",
+   "src/components/EntryPage.vue",
+   "src/App.vue",
+   "src/components/NewEntryModal.vue",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 19,
+  "promptTokens": 488216,
+  "cachedTokens": 463424,
+  "cacheWriteTokens": 0,
+  "completionTokens": 9957,
+  "largestPrompt": 29473,
+  "cost": 0.0222,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": [
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-oGd8obQ6ilOVxrQWjBkY0Z6DeX9JAHHFtyOavfYD5fc='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-jJpjSGqS5aa+nx0A/rXqvpT+2LN0A3MVnpEzrtSJrPs='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-oGd8obQ6ilOVxrQWjBkY0Z6DeX9JAHHFtyOavfYD5fc='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-u/YDEC24+g7qQlGAuj7C5qfhw9lbhDsvLKFeF+7MbuY='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-oGd8obQ6ilOVxrQWjBkY0Z6DeX9JAHHFtyOavfYD5fc='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-jJpjSGqS5aa+nx0A/rXqvpT+2LN0A3MVnpEzrtSJrPs='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.",
+   "Applying inline style violates the following Content Security Policy directive 'style-src 'self' https://fonts.googleapis.com 'sha256-FLcAmOhb1b9lGOvt31ahR8PcIqe4FakkauQ9W0EMOWE=''. Either the 'unsafe-inline' keyword, a hash ('sha256-nWGydfen6QYTvntukGL2xH9Bwck7/IphG4tCTjwi05E='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+  ]
+ },
+ {
+  "post": 5,
+  "minutes": 0.1,
+  "answered": true,
+  "rounds": 1,
+  "stop": "complete",
+  "toolCalls": {
+   "mark_complete": 1
+  },
+  "filesWritten": [],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 1,
+  "promptTokens": 15378,
+  "cachedTokens": 5120,
+  "cacheWriteTokens": 0,
+  "completionTokens": 535,
+  "largestPrompt": 15378,
+  "cost": 0.0038,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

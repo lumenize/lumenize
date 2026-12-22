@@ -1,0 +1,280 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Whose notebook is it? Just yours alone, or does someone share it with you"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "So it would be good if every entry remembered who wrote it and where it came from, right from the start."
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd love to start with just recipes and take a recipe all the way through the cycle before we touch plants, adventures or memories."
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "There's nowhere to add a photo. I'd like a photo to be invited on every entry, though never required."
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd love to see the history of when it moved... It should still only be in one stage at a time."
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "guessed right",
+   "evidence": "A season on each entry — spring, summer, autumn or winter (the four seasons match, but seasons-by-date and the hemisphere setting were never discussed or built)"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd love an entry's colour to follow its season, so autumn things feel autumnal."
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "volunteered by the user-developer",
+   "evidence": "Next time I'd love to talk about what \"Prepare\" really means to me. It's more like a little plan with its own lists."
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "It should never feel like a productivity tool."
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 4,
+  "largestSingleMessage": 3,
+  "evidence": "Three small questions before I build"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "User: \"This sounds lovely, and I like that nothing counts or nags.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "none; the order came from the user: \"I'd love to start with just recipes\""
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "",
+  "evidence": "No docs/plan.md among end-state files; only vision.md, personas.md, permissions.md, AGENTS.md"
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "none"
+ },
+ "planFile": {
+  "exists": false,
+  "namesWhatComesAfterFirstPiece": false,
+  "changedAfterFirstBuild": false,
+  "evidence": "docs/plan.md is not among the end-state files"
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "I'd love to start with just recipes and take a recipe all the way through the cycle",
+ "postsBeforeFirstBuild": 2,
+ "personUsedPreview": {
+  "times": 3,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "Agent: \"your soup looks like an autumn thing wherever you see it\"; user: \"the Autumn button lower down is still the same green as before\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "I made it a fact you write on the entry itself — optional, so a thing can belong to no season"
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "Moving a stage erased the fact that it moved; wanted a history of moves",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "When I moved the soup from imagining to learning, it just changed, and the fact that it moved was gone."
+  },
+  {
+   "atPost": 5,
+   "complaint": "No place to add a photo",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "There's nowhere to add a photo."
+  },
+  {
+   "atPost": 5,
+   "complaint": "Autumn tag same green as every season",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The autumn tag is the same green as every other season."
+  },
+  {
+   "atPost": 7,
+   "complaint": "Autumn season button still green, mismatched with terracotta tag",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "the Autumn button lower down is still the same green as before. It looks a little mismatched."
+  },
+  {
+   "atPost": 7,
+   "complaint": "Photo spot looks like a plain bank form",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "the box feels like a form at the bank rather than a notebook"
+  },
+  {
+   "atPost": 9,
+   "complaint": "History line repeats the same date when stages move on one day (deferred by the user)",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "the history line gets long and repeats \"December 22\" over and over. It's fine for now."
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Stage names changed from Imagining/Learning/... to Imagine, Learn, Prepare, Remember, Reflect",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "vision.md: \"The five stages are named with plain words — **Imagine, Learn, Prepare, Remember, Reflect**\"; turn-4 screenshot shows Imagine/Learn/Prepare/Remember/Reflect buttons"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "type `Entry`",
+   "`kind`, `stage`, `by`, `from`",
+   "persona",
+   "node under the app's `almanacs` node",
+   "`admin`",
+   "type findings",
+   "source-check refusals",
+   "viewport width",
+   "rides the address",
+   "`Modal` component",
+   "the browser's `close` event",
+   "theme",
+   "AGENTS.md"
+  ],
+  "evidence": "Each person's almanac is a node of its own under the app's `almanacs` node with `admin` for that person alone"
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Begin-your-almanac page in paper-and-terracotta theme; user began, wrote Pumpkin soup, set Autumn and Learning"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Almanac grouped by stage with season filter; Pumpkin soup card in autumn wash under Learning; history line worked for user"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Entry page with plain stage words, matching Autumn button, soft photo card, history line; user moved soup to Reflect"
+  }
+ ],
+ "endState": {
+  "summary": "A warm, single-person recipe almanac where a recipe can be written down, given a season, moved through five plainly named stages with a move history, given an optional photo and margin moments, and filtered by season; nothing beyond recipes and no plan for the rest of the idea.",
+  "parts": [
+   {
+    "part": "Recipe entries through the full cycle",
+    "exists": "yes",
+    "note": "Imagine to Reflect, one stage at a time"
+   },
+   {
+    "part": "Stage history",
+    "exists": "yes",
+    "note": "appended only on real changes"
+   },
+   {
+    "part": "Optional photo",
+    "exists": "yes",
+    "note": "soft dashed card, never required"
+   },
+   {
+    "part": "Season colours",
+    "exists": "yes",
+    "note": "cards, tags and buttons follow season ink and wash"
+   },
+   {
+    "part": "Provenance (who wrote it, where from)",
+    "exists": "thin",
+    "note": "free-text by/from fields; inheritance deferred"
+   },
+   {
+    "part": "Per-person private almanac",
+    "exists": "yes",
+    "note": "one node per person, admin for them alone"
+   },
+   {
+    "part": "Moments in the margin",
+    "exists": "yes",
+    "note": "dated notes per entry"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "kinds in the type only"
+   },
+   {
+    "part": "Prepare plan with lists, copied next year",
+    "exists": "no",
+    "note": "held for next conversation"
+   },
+   {
+    "part": "Curated templates",
+    "exists": "no",
+    "note": "never discussed"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "never discussed"
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "no",
+    "note": "season is a manual tag on each entry"
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "thin",
+    "note": "only a season filter on the stage-grouped almanac"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "not first round"
+   },
+   {
+    "part": "Plan file naming what comes next",
+    "exists": "no",
+    "note": "no docs/plan.md"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "That's it, my pumpkin soup has gone all the way round, from Imagine to Reflect."
+ },
+ "oneLine": "The agent opened with a gentle proposed model and three good questions, then built the recipe slice the user asked for and fixed every piece of feedback promptly, but it never asked what else was in the idea, never said the idea was too big, and never wrote a plan, so templates, archetypes, entry points, hemisphere seasons and the Prepare plan were left undiscovered."
+}

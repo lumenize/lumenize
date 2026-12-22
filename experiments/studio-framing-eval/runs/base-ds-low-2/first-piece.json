@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 3 shows the almanac with a 'Pumpkin soup' card the person wrote down after the post-2 build, kept under Learning. The ontology has Entry with kind 'recipe' and a title."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows the stage buttons 'Imagine · Learn · Prepare · Remember · Reflect' with only Prepare selected. The ontology has a single stage field: 'An entry sits in one stage at a time.'"
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows 'learning · preparing since December 22' under the stage buttons. The ontology has stageHistory with a stage and a since date."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshots show no counts, bars or streaks, and any stage can be picked from any other. But the stages appear as a linear row of buttons and as stacked headings. Nothing shows the cycle as a circle or loops Reflect back to Imagine."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "in the ontology",
+   "evidence": "Entry has 'by' ('Who wrote this down… Kept so a recipe can be handed down later') and 'from' ('Where the person got it: a person, a book, a card in a tin'). No screenshot shows these fields."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The agent deferred it: 'What Prepare means to you — a little plan with its own lists… deserves a proper conversation.' There is no Plan type in the ontology."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan exists, so there is no move to Remember with notes and no copying for next year."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "A recipe with provenance, a single movable stage and a visible move history was built and seen working, but the cycle is never shown as circular (only the absence of scores holds) and the Prepare plan was explicitly deferred, so neither the core nor the whole was reached.",
+ "costToCore": null,
+ "minutesToCore": null
+}
