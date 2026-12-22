@@ -46,8 +46,12 @@ cd "$ROOT_DIR"
 
 # Pre-flight: TEST_MODE leak audit. Fail fast before running test suites if any
 # *_TEST_MODE pattern leaked into wrangler configs, npm scripts, shell scripts,
-# CI workflows, or .dev.vars files. (Harmless if CI also runs it as its own job.)
+# CI workflows, or .dev.vars files.
 "$ROOT_DIR/scripts/audit-test-mode.sh"
+# Two more that take about two seconds together: a test that asserts nothing, and a new reader of
+# `act` (ADR-016). Only CI ran them until 2026-12-22, when CI was turned off.
+node "$ROOT_DIR/scripts/audit-test-assertions.mjs"
+node "$ROOT_DIR/scripts/audit-act-readers.mjs"
 echo ""
 
 # Discover workspaces with a test script (the single discovery rule).
