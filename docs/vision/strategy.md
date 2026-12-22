@@ -106,7 +106,7 @@ Each of these is written down as an Architecture Decision Record, a short commit
 
 The agent runs in a pair of places, under the same rule. In Studio it builds the app with the user-developer. In a finished app it answers that app's end users from their own data.
 
-> **Today's code differs.** Studio's agent works this way. An app's own agent is not built yet: Studio's chat is first being split into a core any app can include, and the tools only Studio needs.
+> **Today's code differs.** Studio's agent works this way. An app's own agent is not built yet. It is to come before the first invite, made from the same components as Studio's.
 
 **State the claim exactly that way.** It is the bounded, defensible one. Prompt injection can still misuse data inside the user's legitimate reach. What the platform guarantees is that the damage from any such attack stops at what that user could already see. "An AI that can't leak", unqualified, is an absolute that a CISO-grade reviewer will break.
 

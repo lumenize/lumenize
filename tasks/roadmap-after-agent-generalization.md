@@ -11,7 +11,7 @@
 - **RM27, retiring an old platform shape.** It waits for the first platform type that must drop, rename or retype a field.
 - **RM10, Studio drives the preview.** The agent loop's tools change under RM29 and RM30.
 - **RM14 and RM28.** Nothing forces them earlier. Each keeps the trigger it had.
-- **RM322, the wallet.** The cost it exists to cover is a model call an app's own agent makes, and RM29 adds that agent. An app that charges anyone before then moves it earlier.
+- **RM322, the wallet.** The cost it exists to cover is a model call an app's own agent makes. RM29 adds that agent before the first invite, when nobody pays and Larry chooses the users. So an app that charges, or a bill we no longer want to carry, moves it earlier.
 
 ## RM27: Retiring the code that writes an old platform shape
 
@@ -91,7 +91,7 @@ Every dependency here needs Larry's approval. Selector generation in the style o
 
 **Goal:** an end user tops up one dollar wallet with Lumenize and spends it in any app on the platform. Each billable action debits the wallet of the person who did it. It credits the user-developer whose app ran it. Lumenize keeps its cut and pays the rest out. [strategy.md](../docs/vision/strategy.md) § *How the money moves* proposes the model and holds its open questions, which this item does not copy. Building it starts once that section is decided.
 
-**Trigger:** RM29's agent in every app, or the first app that charges anyone, whichever comes first. Under a flat subscription one heavy user of an AI feature can cost an app more than they pay, and the wallet charges for each model call as it happens. Strategy also makes the wallet the only way to pay, so no paid app can ship before it.
+**Trigger:** the first app that charges anyone, or a bill for the agents in people's apps that we no longer want to carry, whichever comes first. It was RM29's agent in every app until that moved ahead of the first invite (2026-12-22). Under a flat subscription one heavy user of an AI feature can cost an app more than they pay, and the wallet charges for each model call as it happens. Strategy also makes the wallet the only way to pay, so no paid app can ship before it.
 
 **What every call already carries.** A billable action names two parties, and a call holds both (Larry, 2026-12-09). The token's `sub` names the person whose wallet pays. The Star the call ran on names the app, and so the user-developer Lumenize pays. An anonymous visitor's read through a grant to `anyone` is paid by whoever wrote the grant, so RM24 keeps each such grant's author.
 

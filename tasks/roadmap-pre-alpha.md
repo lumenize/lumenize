@@ -24,7 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
-| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Pass 1 drafted; Stage 1 review next | data |
+| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Pass 1 reviewed at Stage 1; its open questions are Larry's | deploy |
 | RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
 | RM389 | **A generated app exports its data as files** — one turn on a local stack is asked for one entry as a PDF and for every entry as a ZIP, with each photo's original inside. Both open with the app gone | § *RM389: A generated app exports its data as files* | None: its section is the spec | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
@@ -163,7 +163,7 @@ What follows is the check as first proposed.
 Where each thing that waits is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
-- **An AI that speaks first**, such as one that brings a memory back at the right season: no row yet. RM29's agent answers when asked, and it is in this round.
+- **An AI that speaks first**, such as one that brings a memory back at the right season: RM29's agent, in this round, may speak first when a person comes back to the page. One that wakes with nobody there is RM396 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **Her first release has the app's agent** (Larry, 2026-12-22), so RM29 stays before the first invite. Her decision log of 2026-12-20 defers all AI, because Larry had suggested that when he expected the agent to take too long. She would rather have it, and Studio's own agent has settled much of the design.
 - **Trying the app at phone size:** RM365, which shipped 2026-12-20. A photo from a real phone's camera is checked by hand, as RM388.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
