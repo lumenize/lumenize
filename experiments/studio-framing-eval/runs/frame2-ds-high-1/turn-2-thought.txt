@@ -1,0 +1,134 @@
+🧠 Reasoning
+
+Let me read the relevant skill files. The request is the second turn of a new app; the frame-the-app skill is active. Let me read docs/vision.md, docs/plan.md, and the frame-the-app skill.
+
+— — —
+
+The person has answered my two questions with a rich answer. Now per frame-the-app: step 3 — ask at most two questions in one message, keep asking over several messages. Stop when I can list the parts and the person adds nothing new. Then step 4: say how big it is, list parts. Step 5: propose first piece and wait for a yes.
+
+I now know a lot: personal almanac per person, handing down later, entries remember who wrote it and where it came from, seasons by date with hemisphere setting, entry colour from season, eight archetypes (one main, a few supporting), templates (copy, remembers which template), photo welcome but not required, gentle companion later, no streaks/guilt/points/dashboards. One recipe's year: stages cycle, plan is a little project pointing to recipes with lists for shopping/invitations/decorating, becomes a memory with photos and notes, reflecting, a year later copy last year's plan and tweak. Entry in one stage at a time with history of moves. Circle not steps.
+
+What remains unknown that would change the most? Let me think about what to ask next. Two questions max.
+
+Candidates:
+- Plants and adventures and memories: how do they differ from a recipe? Do they all work the same way (an entry with a stage), or does a plant have its own things (planted, watering, harvest)? That's a big one for the ontology.
+- What would make the first version useful to you? / which of the four kinds do you want first?
+- Whose is it — one person's, household? They said "each person has their own almanac" — answered.
+- Templates: who makes the ready-made templates? You, or the app provides a few lovely ones? That's a real question.
+
+I think the two most valuable: (1) do plants, adventures and memories each have their own particular things, or are they all "an entry" moving through the cycle? (2) templates — where do the ready-made ones come from?
+
+Actually maybe better: "What would make the first version feel useful to you?" is a good one too. But the four kinds question is more decision-shaping for the ontology.
+
+Hmm, but also the "preparing" plan being a little project with lists — that's a distinct kind of thing. And the "companion" is much later.
+
+I'll ask two:
+1. Plants, adventures, memories — do they each have their own particular things (a plant's planting and harvest, an adventure's route), or are they all just entries moving through the cycle?
+2. The ready-made templates — where do they come from? A few the app offers, or ones you write yourself for yourself?
+
+Keep it short and in plain words. No file changes needed this turn — vision.md is written; I could add the new things learned to vision.md. Actually the platform says write vision.md when the conversation settles something about purpose or tone. The person settled: seasons matter, no streaks/points/busy dashboards (already there), handing down. I could add a line to vision.md about the seasons and handing down. That's worthwhile — it's a declaration. Let me add a short section.
+
+Let me edit docs/vision.md to add the seasonal/hemisphere and handing-down notes. Keep it brief.
+
+Then reply with two questions. No build this turn.
+
+I should also note the "no streaks, guilt, points or busy dashboards" is already in tone. Add to vision: seasons (four by date, hemisphere setting, entry colour from season), eight archetypes, handing down, templates.
+
+Let me write it.
+
+— — —
+
+Now write docs/plan.md.
+
+— — —
+
+Now write the reply: say back what I heard, say how big it is, list parts, propose first piece, wait for yes. Also ask at most two questions. Per skill step 5: propose first piece and wait for a yes. So no build this turn.
+
+Two questions: the open questions above, in plain words.
+
+Also mention plan written at docs/plan.md.
+
+— — —
+
+📄 Thank you — that's a much clearer picture now. I've written the whole dream into `docs/vision.md` so none of it gets lost: your own almanac, the handing down to the grandchildren one day, the four seasons and the hemisphere setting, the eight archetypes, ready-made templates, a welcome-but-never-required photo, and the gentle companion much later. And I've written the order of work in `docs/plan.md`.
+
+**It is more than I can build well in one go, so I suggest we build it in pieces.** Here is the order I would take:
+
+1. **One entry, all the way round the circle** — a recipe you write down by hand, with a photo if you like, its season's colour, its one main archetype and a few supporting ones, and who wrote it and where it came from. You move it through imagining, learning, preparing, remembering and reflecting, and it keeps the history of when it moved. Your almanac is your own.
+2. **A preparing plan as a little project** — pointing to the cake and other recipes, with its own lists for shopping, invitations and decorating, becoming a memory afterwards.
+3. **Starting from a lovely ready-made template**, your copy remembering which one it came from.
+4. **Last year's plan, copied and tweaked** when plums come round again.
+5. **Plants, adventures and memories** as their own kinds of entry.
+6. **Handing an almanac down** to the grandchildren.
+7. **The gentle companion** that brings things back at the right season.
+
+**I'd like to build the first piece first**, and only that: one entry, taken all the way round the circle. When it's done you'll be able to sit down, write a plum cake into your almanac, give it a photo and its archetypes, see it take the colour of the season, and move it gently from imagining to learning to preparing and round again — with the story of when it moved kept. No plans, no templates, no sharing yet.
+
+Two questions before I start:
+
+1. **Who wrote it and where it came from** — for Grandma's plum cake, what would you want that line to say? A person, a book, a place, or all of those? (I'm picturing one free line you can write anything in.)
+2. **The northern or southern hemisphere setting** — is that one choice for your whole almanac, or could a single entry be somewhere else? (I'm picturing one choice for the whole almanac.)
+
+Shall I go ahead with that first piece?
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## What the dream holds
+
+- **Each person has their own almanac.** Nobody has to share at first.
+- **One day an almanac is handed down.** All the grandchildren receive Grandma's recipes, each into their own almanac. So every entry remembers **who wrote it and where it came from**, from the very start, even though the handing-down itself comes later.
+- **Seasons matter a great deal.** The four seasons by date, with a setting for northern or southern hemisphere, and each entry takes its colour from its season.
+- **Eight archetypes:** Dream, Grow, Drift, Roam, Gather, Celebrate, Explore and Rest. An entry has one main archetype and can have a few supporting ones.
+- **Templates.** Someone can start an entry from a lovely ready-made template. It becomes their own copy, but it remembers which template it came from.
+- **A photo is welcome on every entry, never required.**
+- **Much later: a gentle companion** that notices patterns and brings things back at the right season — "you made this soup last November."
+- **A preparing plan is a little project.** It points to the cake and other recipes, and has its own lists for shopping, invitations and decorating. After the occasion it becomes a memory, with photos and notes on what to do differently.
+- **A year later** you pull up last year's plan, copy it and tweak it.
+- **An entry is in one stage at a time**, and keeps the history of when it moved. It is a circle, not steps to finish.
+
+## Tone and values
+```
+
+— — —
+
+📝 docs/plan.md
+```
+# Plan
+
+The order of work for this app: the pieces of the idea, which one is being built now, and what waits. The `frame-the-app` skill says how to write this file.
+
+## The pieces, in order
+
+1. **now — One entry, all the way round the circle.** A recipe (or plant, adventure, memory) you write down: its name, what it is, a photo if you like, its season's colour, its one main archetype and supporting ones, who wrote it and where it came from. You move it through imagining → learning → preparing → remembering → reflecting and round again, and you can see when it moved. Your own almanac, private to you, with the northern/southern hemisphere setting.
+2. **later — A preparing plan as a little project.** A plan points to the cake and other recipes, and holds its own lists for shopping, invitations and decorating. After the occasion it becomes a memory with photos and notes on what to do differently.
+3. **later — Starting from a lovely ready-made template.** Your copy remembers which template it came from.
+4. **later — Last year's plan, copied and tweaked.** A year later, when plums come round again, pull up last year's plan and copy it.
+5. **later — Plants, adventures and memories as their own kinds of entry.** Each with what that kind needs.
+6. **later — Handing an almanac down.** All the grandchildren receive Grandma's recipes, each into their own almanac — built on the who-wrote-it and where-it-came-from every entry already keeps.
+7. **later — A gentle companion.** Notices patterns and brings things back at the right season: "you made this soup last November."
+
+## The piece being built now
+
+**One entry, all the way round the circle.**
+
+- You write an entry by hand: a title, a few words about it, a photo if you have one, and where it came from.
+- Each entry takes its colour from the season of its date, and you choose northern or southern hemisphere once for your almanac.
+- You give it one main archetype and, if you like, a few supporting ones.
+- You move it round the circle — imagining, learning, preparing, remembering, reflecting — and the entry keeps the history of when it moved, with your own notes at each turn.
+- Your almanac is your own; nobody else sees it.
+
+Left for later: plans with their lists, templates, copying last year's plan, the other kinds of entry, handing down, and the companion.
+
+## Open questions
+
+- Does the hemisphere setting belong to the person's almanac as a whole, or could one entry be in another hemisphere? (Assumed: the almanac as a whole.)
+- Where does "where it came from" come from — a person, a book, a place? (Assumed: a free line of text, so it can be any of them.)
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, docs/plan.md — no build this turn

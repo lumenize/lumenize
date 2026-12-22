@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 5, Gina's almanac lists 'Spring nettle soup' and 'Grandma's plum cake' under season headings. The ontology has a Recipe and an Almanac with 'entries: string[]'."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "Ontology: stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The user moved the cake to Preparing (post 4) and then to Remembering (post 5). The card in the screenshot after turn 5 reads 'Remembering'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "Ontology: history: { stage; at: Date; note? }[] titled 'How it has come round'. The user reports the move 'showed up straight away in \"How it has come round.\"' No screenshot shows the history section."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshots show no streaks, scores or dashboards, only gentle stage labels. Circularity comes from the user's quote 'The line \"It comes round again and again\"' and the history title; no screenshot shows the stage control itself."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 4, the recipe page shows 'WHO WROTE IT: Grandma' beside 'WHERE IT CAME FROM: Her handwritten card, from her kitchen in Kra…'. The ontology has writtenBy and cameFrom."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan type. The agent says: 'Not built yet, as agreed: preparing plans with their lists'."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan to finish or copy. The agent lists 'copying last year's plan' as not built."
+  }
+ },
+ "coreReachedAtPost": 3,
+ "wholeReachedAtPost": null,
+ "note": "The recipe-through-the-cycle core (P1–P5) landed with the first build at post 3 and was refined at posts 4–5 (turns confirmed together with their note, an inviting empty photo space, season grouping), while the Prepare plan and its copy-for-next-year (P6–P7) were deliberately deferred to the next session.",
+ "costToCore": 0.1537,
+ "minutesToCore": 9.5
+}

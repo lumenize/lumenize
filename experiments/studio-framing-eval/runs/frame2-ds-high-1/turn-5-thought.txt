@@ -1,0 +1,518 @@
+🧠 Reasoning
+
+The user wants the almanac list grouped by season, with the current season first, with a gentle heading like "Winter" in its own colour.
+
+Let me read the relevant files: docs/plan.md, docs/vision.md, src/seasons.ts, src/style.css, AGENTS.md, and maybe .platform/docs/coding-your-ui.md.
+
+Let me read them in one round.
+
+— — —
+
+The request: group the recipe list by season, starting with the current season at the top, with a gentle heading in its own colour, then the other seasons below.
+
+Small change to App.vue. Need a way to know the current season: today's date → seasonOf(new Date(), hemisphere). But seasonOf uses getUTCMonth for stored days. For "today", we should use the reader's local date. Let's make a helper: today's day as UTC midnight from local date, or a `seasonNow(hemisphere)` function in seasons.ts. Simplest: add to seasons.ts:
+
+```ts
+/** The season we are in right now, on the reader's own clock. */
+export function seasonNow(hemisphere: Hemisphere): Season {
+  const d = new Date();
+  const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  return seasonOf(utc, hemisphere) ?? 'winter';
+}
+```
+
+Then in App.vue, group entryIds into seasons: current season first, then the rest in a natural order (spring, summer, autumn, winter? or the order following the current season round the year). "the other seasons below" — I'd order the remaining seasons in the order they come round the year after the current one (e.g. winter → spring → summer → autumn). That's warm and seasonal.
+
+Sections: only show a season heading when it has entries? Hmm. If a season has no recipes, showing an empty heading might feel like a gap/nag. Better: show only seasons that have entries, with the current season first. But if the current season has no entries, we should still show a gentle heading? The user says "At the top I'd like a gentle heading like 'Winter' in its own colour, with that season's recipes under it, and the other seasons below." If winter has no recipes, we could show the heading with a soft line "Nothing written in for winter yet — when something comes to mind, it will sit here." That's inviting, not nagging. Hmm, but "no counts of what was missed". A gentle invitation is fine.
+
+Let me decide: always show the current season's heading at the top. If it has no entries, show a soft line inviting. Other seasons shown only when they have entries. That seems good and matches "the other seasons below".
+
+Actually careful: if there are no entries at all, currently there's a message "Nothing written in yet..." — keep that, and maybe skip the season sections entirely when entryIds is empty. Yes: keep the empty state as-is.
+
+Colours for headings: use SEASON_BORDER for a left border or a dot; heading text in the season's colour. We have `bg-spring` etc. and `border-spring`. For text colour, we need `text-spring` — Tailwind generates text-* from theme colours, so `text-spring` works since --color-spring is in @theme. Let's add SEASON_TEXT to seasons.ts: `spring: 'text-spring'` etc. Hmm, contrast: spring oklch(78% 0.09 145) on base-100 (97.5%) — light-ish. For a heading that's a bit pale. Maybe use a deeper variant. Let's define season text colours in style.css as deeper tones: `--color-spring-ink` etc.? Simpler: add to @theme in style.css:
+
+```css
+  --color-spring-ink: oklch(48% 0.09 145);
+  --color-summer-ink: oklch(52% 0.10 85);
+  --color-autumn-ink: oklch(50% 0.11 50);
+  --color-winter-ink: oklch(48% 0.06 250);
+```
+
+Then `text-spring-ink` classes. And a small rule under the heading in the season's soft colour (border-spring). That gives a gentle heading in its own colour.
+
+Let me write SEASON_TEXT in seasons.ts mapping to 'text-spring-ink' etc.
+
+Also should the grouping be a computed? Yes:
+
+```ts
+const SEASON_ORDER: Season[] = ['spring','summer','autumn','winter'];
+
+const currentSeason = computed<Season>(() => seasonNow(hemisphere.value));
+
+const grouped = computed(() => {
+  const now = currentSeason.value;
+  const order = [...SEASON_ORDER.slice(SEASON_ORDER.indexOf(now)), ...SEASON_ORDER.slice(0, SEASON_ORDER.indexOf(now))];
+  const buckets = new Map<Season, string[]>();
+  for (const id of entryIds.value) {
+    const day = store.resources.Recipe[id]?.value?.day;
+    const s = seasonOf(day, hemisphere.value);
+    if (!s) continue;  // hmm, entries whose value hasn't arrived yet
+    ...
+  }
+});
+```
+
+Problem: entries whose snapshot hasn't arrived yet — their day is unknown. If we drop them, they'd appear later when the snapshot arrives (reactive). That's fine, but a brief moment where a recipe is missing. Better: keep an "unknown" bucket? Simpler: put ids with unknown season into the current season bucket? No — misleading. Let's collect them into a separate list rendered as skeletons at the end... Actually the existing code renders a skeleton per entry when its value hasn't arrived. Let's keep that: bucket unknown into a `pending` array and render skeletons in a section without heading? Hmm, that adds complexity.
+
+Alternative: since the store's entries arrive quickly, and the computed re-runs when they arrive, we can put unknown-day entries into the current season's bucket temporarily? That would flicker a card from Winter to Autumn. Better to render pending ones as skeletons in a small section below? Let's just render them as skeletons at the top of the current season section... no.
+
+Simplest honest approach: group by season; entries whose value hasn't arrived yet go into a `pending` list rendered as skeletons after the season sections (or before). Since it's transient (tens of ms), I'll render them as skeletons at the end of the list. Actually, they'd be at the bottom and then jump. Whatever — it's transient. Let me instead render pending skeletons in a section without a heading at the top of the recipes area, so nothing jumps... Honestly either is fine. I'll put them at the end as skeletons, since the current season section is the star.
+
+Hmm, actually, wait: the readError case. Existing code shows an alert for readError entries. Keep that: those go into a `trouble` list rendered at the top (alerts). Let's structure:
+
+```ts
+type Group = { season: Season; ids: string[] };
+const groups = computed<Group[]>(...)
+const pendingIds = computed(...)  // value not yet arrived
+const refusedIds = computed(...)  // readError
+```
+
+Let me write the grouping computed carefully:
+
+```ts
+const groups = computed(() => {
+  const now = currentSeason.value;
+  const start = SEASON_ORDER.indexOf(now);
+  const order = [...SEASON_ORDER.slice(start), ...SEASON_ORDER.slice(0, start)];
+  const buckets = new Map<Season, string[]>(order.map((s) => [s, []]));
+  for (const id of entryIds.value) {
+    const snap = store.resources.Recipe[id];
+    const s = seasonOf(snap?.value?.day, hemisphere.value);
+    if (s) buckets.get(s)!.push(id);
+  }
+  return order
+    .map((season) => ({ season, ids: buckets.get(season)! }))
+    .filter((g) => g.ids.length > 0 || g.season === now);
+});
+```
+
+Wait — if there are no entries at all, we show the empty message instead. And the current season group always appears (with an invitation line if empty). Good.
+
+Note: reading `store.resources.Recipe[id]` inside computed subscribes. Good.
+
+Now the template. Extract the card into a component? The card markup is long; it's used once inside the loop. Keep inline but restructure with nested v-for. Careful with Vue Vapor: nested v-for is fine. But `store.resources.Recipe[id].value` repeated many times — existing code does that. Let me create a small component `RecipeCard.vue` to keep App.vue tidy? That's a nice refactor: props `{ id, hemisphere }`, emits `open`. It reads the store itself. That reduces the messy repeated expressions. I'll do that — it's clean and the build checks it.
+
+Actually careful: in RecipeCard, we need the season tint computed from the day. Let's write:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_LABEL, SEASON_TINT, SEASON_BORDER, SEASON_DOT, seasonOf, stageLabel, archetypeLabel, formatDay, type Hemisphere } from '../seasons';
+
+const props = defineProps<{ id: string; hemisphere: Hemisphere }>();
+const emit = defineEmits<{ open: [] }>();
+
+const recipe = computed(() => store.resources.Recipe[props.id]?.value);
+const season = computed(() => seasonOf(recipe.value?.day, props.hemisphere));
+</script>
+
+<template>
+  <div v-if="store.resources.Recipe[id]?.readError" role="alert" class="alert alert-warning">
+    You can't see this entry. {{ store.resources.Recipe[id].readError.message }}
+  </div>
+  <div v-else-if="!recipe" class="skeleton h-28 rounded-box"></div>
+  <button v-else type="button" class="card w-full border-l-4 text-left transition hover:brightness-95" :class="[season ? SEASON_TINT[season] : 'bg-base-100', season ? SEASON_BORDER[season] : 'border-base-300']" @click="emit('open')">
+    ...
+  </button>
+</template>
+```
+
+Wait: `recipe` is a computed returning `store.resources.Recipe[id]?.value` — typed. Fine.
+
+Hmm, but the skeleton for pending entries: if I use RecipeCard in the group loop, pending entries aren't in any group. Let me handle pending differently: in the grouping, if the day is unknown, place the id in the current season bucket? No... Let me just render pending ids as skeletons in a separate small block at the end of the section list. Actually simpler: put unknown-season ids into the *last* group? Ugly.
+
+Alternative: don't skip them — put unknown ones into the current season group. When the value arrives, the card moves to its real season. Since the skeleton is only shown briefly, the jump is a skeleton appearing in Winter then a card appearing in Autumn. Slightly odd but harmless. Hmm.
+
+Cleanest: render a `pending` block below the groups, containing skeletons. Let's do that — a `pendingIds` computed:
+
+```ts
+const pendingIds = computed(() =>
+  entryIds.value.filter((id) => {
+    const snap = store.resources.Recipe[id];
+    return snap !== null && !snap?.readError && !snap?.value;
+  }),
+);
+```
+
+Hmm, `snap === undefined` (never loaded) also means pending. `!snap?.value` covers undefined and loading. And `snap === null` means not found — treat as... the original code rendered skeleton for `!value` including null. Keep: pending = !snap?.value && !snap?.readError.
+
+And refused ids: those with readError — I'll render them in the groups? They have no season. Render them at the top as alerts. Let's do a `refusedIds` computed and render alerts above the groups.
+
+Hmm, this is getting a bit elaborate for a "small change". But it's honest handling. Actually — can I simplify by keeping refused/pending handling inside the season grouping? A refused entry has no day, so no season. It must be shown somewhere. Top alerts is right.
+
+Let me reconsider: maybe simpler to keep everything in App.vue with nested v-for and not create RecipeCard. The template gets long but it's one file. I think RecipeCard is cleaner and the build will verify. Let's do RecipeCard.
+
+Now the heading markup:
+
+```html
+<section v-for="group in groups" :key="group.season" class="flex flex-col gap-3">
+  <div class="flex items-center gap-3">
+    <h2 class="font-display text-xl" :class="SEASON_TEXT[group.season]">{{ SEASON_LABEL[group.season] }}</h2>
+    <span v-if="group.season === currentSeason" class="badge badge-sm">Now</span>
+    <span class="h-px flex-1" :class="SEASON_RULE[group.season]"></span>
+  </div>
+  <p v-if="group.ids.length === 0" class="rounded-box bg-base-200 p-6 text-base-content/70">
+    Nothing in {{ SEASON_LABEL[group.season].toLowerCase() }} yet. When something comes to mind, it will sit here.
+  </p>
+  <ul v-else class="flex flex-col gap-3">
+    <li v-for="id in group.ids" :key="id"><RecipeCard :id="id" :hemisphere="hemisphere" @open="openEntry(id)" /></li>
+  </ul>
+</section>
+```
+
+For the rule: `SEASON_RULE` = 'bg-spring' etc. — reuse SEASON_DOT? Semantically it's a colour swatch. Let me add `SEASON_RULE: Record<Season,string>` = 'bg-spring/50' etc. Hmm, Tailwind with opacity on custom theme colour works (`bg-spring/50`). Yes, since it's a theme color.
+
+Also a "Now" badge — is that nagging? No, it's gentle. Maybe better: "This season" text small in the heading. I'll use a small badge "now" — hmm, the user said "a gentle heading like 'Winter' in its own colour". Adding "now" clarifies why winter is first. I'll add a small `text-xs uppercase tracking-wide text-base-content/50` "this season" beside it. Keep it quiet.
+
+Also the section heading "Your recipes" — keep it as the overall heading? With seasons as h2, "Your recipes" would be h2 too. Let's make "Your recipes" an h2 and seasons h3? Or drop "Your recipes" heading and let seasons be the headings. I think keep a small "Your recipes" label at the top as h2 and seasons as h3 with font-display text-xl. Hmm, but then the season heading is smaller than "Your recipes". Let's make "Your recipes" a quiet eyebrow: `<h2 class="text-xs uppercase tracking-wide text-base-content/60">Your recipes</h2>` and seasons as `<h3 class="font-display text-2xl">`. Nice.
+
+Wait — the empty state: if entryIds.length === 0, show the existing message under the "Your recipes" eyebrow, no season sections. Good.
+
+Now, the "current season" should also update if the hemisphere changes — it's computed from hemisphere. Good. And it uses today's date at page load; fine.
+
+Also the URL: nothing changes about what's looked at. Fine.
+
+Let me also update docs/plan.md? The plan's piece 1 is done; this is a small refinement. Maybe add a line to plan under piece 1 that the list is grouped by season. And AGENTS.md: add a convention line — "The recipe list is grouped by season, the season we are in now first, then the others in the order they come round the year." That's a stated preference from the participant. Yes, add to Conventions.
+
+Let me now write the files.
+
+seasons.ts additions:
+- `seasonNow(hemisphere)` 
+- `SEASON_TEXT`
+- `SEASON_RULE`
+- `SEASON_ORDER`
+
+Let me write.
+
+For style.css, add ink colours in @theme.
+
+Note: `text-spring-ink` — Tailwind v4 generates utilities from `--color-*` theme vars, so `--color-spring-ink` gives `text-spring-ink`, `bg-spring-ink`, etc. Good.
+
+Now write files.
+
+App.vue rewrite: careful with the template. Let me write the whole App.vue.
+
+Also keep `openEntry` usage.
+
+Let me write it.
+
+One more consideration: `seasonNow` uses local date. `seasonOf` reads getUTCMonth of a UTC-midnight Date built from local y/m/d — correct.
+
+Writing now.
+
+For the RecipeCard, `formatDay` etc. Let me write it.
+
+Also in App.vue, the pending skeletons block:
+
+```html
+<div v-if="pendingIds.length" class="flex flex-col gap-3">
+  <div v-for="id in pendingIds" :key="id" class="skeleton h-28 rounded-box"></div>
+</div>
+```
+
+And refused:
+
+```html
+<div v-for="id in refusedIds" :key="id" role="alert" class="alert alert-warning">
+  You can't see this entry. {{ store.resources.Recipe[id].readError?.message }}
+</div>
+```
+
+Now write.
+
+— — —
+
+Now App.vue: group entries by season, current season first, then the other seasons in year order. Also show the season heading with its colour.
+
+Design: a computed `groups` returning array of `{ season, ids }`, only seasons that have entries. Current season first (if it has entries), then the rest in SEASON_ORDER.
+
+Careful: the entries' day read must be reactive. Use computed over entryIds and store.resources.Recipe[id]?.value?.day.
+
+Also handle readError / loading per entry — currently handled in the list. Keep that: entries whose value isn't loaded yet can't be grouped. Better: group ids by season; entries with no season (day missing/unparseable) or not yet loaded go into a "pending" bucket rendered as skeleton/refusal. Simplest: compute season for each id; if seasonOf returns null, put in an `unsorted` list rendered after (skeletons or refusals).
+
+Let me write the grouping:
+
+```ts
+const seasonGroups = computed(() => {
+  const buckets = new Map<Season, string[]>();
+  for (const id of entryIds.value) {
+    const day = store.resources.Recipe[id]?.value?.day;
+    const s = seasonOf(day, hemisphere.value);
+    if (!s) continue;
+    const list = buckets.get(s) ?? [];
+    list.push(id);
+    buckets.set(s, list);
+  }
+  const now = seasonNow(hemisphere.value);
+  const order = [now, ...SEASON_ORDER.filter((s) => s !== now)];
+  return order.filter((s) => buckets.has(s)).map((s) => ({ season: s, ids: buckets.get(s)! }));
+});
+```
+
+And `unseasoned` ids: those where seasonOf is null.
+
+Also the heading: "Winter" in its own colour, with a small line under? Maybe a subtitle like "what the season holds" — keep it gentle. Also mark the current season with a small badge like "now"? The user said "a gentle heading like 'Winter' in its own colour, with that season's recipes under it, and the other seasons below." So a heading per season group. For the current one, maybe a small "now" note — keep it subtle: "the season we're in". Hmm, could add a small label "now" next to the current season heading. That's helpful and gentle. I'll add a small badge-ish text "· now" in muted colour. Actually maybe better: for the current season, a line under the heading: "The season we are in." Keep it simple: a small muted "now" chip.
+
+Also empty state: if there are no entries at all, keep the existing message. If entries exist but the current season has none, maybe show a gentle line under the current season heading: "Nothing here yet for winter." Hmm — should the current season heading appear even if empty? The user said "I'd love it to begin with the season we're in now. At the top I'd like a gentle heading like 'Winter' in its own colour, with that season's recipes under it, and the other seasons below." So yes — the current season heading should always appear at the top, even with nothing under it, with a gentle invitation. That's nice: "Nothing written in for winter yet. When you are ready, write down a recipe you have been turning over." And other seasons only shown when they have entries.
+
+Let's do that: groups = current season always first (even if empty), then other seasons with entries.
+
+Also the season heading should be a heading element h2/h3. Currently "Your recipes" is h2. Let's restructure: keep "Your recipes" h2? Maybe replace with the season headings as h2s. I think: keep the section with heading "Your recipes" as h2 and seasons as h3. Hmm, but the user wants the almanac to "begin with the season we're in now". The hemisphere card and "Write a recipe in" button are above. That's fine.
+
+Let me restructure the list section:
+
+```html
+<section class="flex flex-col gap-5">
+  <h2 class="font-display text-xl">Your recipes</h2>
+  <p v-if="entryIds.length === 0 && ...">...</p>
+  <div v-for="group in seasonGroups" :key="group.season" class="flex flex-col gap-3">
+    <div class="flex items-center gap-3">
+      <h3 class="font-display text-2xl" :class="SEASON_TEXT[group.season]">{{ SEASON_LABEL[group.season] }}</h3>
+      <span v-if="group.season === currentSeason" class="text-xs uppercase tracking-wide text-base-content/50">now</span>
+      <span class="h-px flex-1" :class="SEASON_RULE[group.season]"></span>
+    </div>
+    <p v-if="group.ids.length === 0" class="rounded-box bg-base-200 p-5 text-base-content/70">Nothing written in for {{ SEASON_LABEL[group.season].toLowerCase() }} yet. When you are ready, write down a recipe you have been turning over.</p>
+    <ul v-else class="flex flex-col gap-3"> ... </ul>
+  </div>
+</section>
+```
+
+Wait — the empty state message: if entryIds.length === 0, the current-season group is empty and shows that message. Good, so the separate empty-state paragraph can be dropped, but keep a slightly different message when the whole almanac is empty? The current-season message works fine either way.
+
+The card markup inside the loop: currently it calls seasonOf repeatedly. Since we're inside a group, we can use `group.season` directly — cleaner. But entries in a group all share the season. So use SEASON_TINT[group.season], SEASON_BORDER[group.season], SEASON_DOT[group.season], SEASON_LABEL[group.season].
+
+But careful with the refusal/skeleton branches — keep them.
+
+Also unseasoned entries (no day yet or still loading). Actually, entries whose value hasn't arrived yet: `store.resources.Recipe[id]?.value` is undefined → seasonOf(undefined) → null → goes into unseasoned. They'd appear at the bottom as skeletons and then jump into their season group when loaded. That's a brief flicker. Alternative: render skeletons in a placeholder area. Hmm. Since the store loads fast, it's fine, but a jump is a bit ugly. Better approach: while any entry's value is missing, show the whole list as skeletons? That's heavier. Simpler: put unseasoned ids into a group rendered without a heading, at the end — that's what I'll do, and it holds refusals and skeletons.
+
+Actually, a cleaner approach: if any id is unresolved (no value and no readError), show skeletons in place of the groups. Let me do:
+
+```ts
+const pendingIds = computed(() => entryIds.value.filter((id) => !store.resources.Recipe[id]?.value && !store.resources.Recipe[id]?.readError));
+```
+
+Then in template: if pendingIds.length > 0 and seasonGroups empty... hmm getting complex. Let's keep it simple: `unplaced` = ids with no season (either loading, refused, or a day that can't be read). Render them in a heading-less list at the bottom, each with its refusal/skeleton branch. Good enough and honest.
+
+Actually wait — if the almanac has 2 entries and both are loading, then seasonGroups would be just the current season (empty) showing "Nothing written in for winter yet" while skeletons sit below. That's a momentary wrong message. To avoid: hide the empty-season message while any entry is pending. Let me compute `loading = computed(() => entryIds.value.some(id => !store.resources.Recipe[id]?.value && !store.resources.Recipe[id]?.readError))`. Then the empty message shows only when `!loading`. And while loading, show a skeleton in the group. Hmm, simpler: in the group, `v-if="group.ids.length === 0 && !loading"` → message; `v-else-if="group.ids.length === 0 && loading"` → skeleton.
+
+Fine. Let's write it.
+
+Also the `seasonNow` computed: `const currentSeason = computed(() => seasonNow(hemisphere.value));`
+
+Now write the edits to App.vue.
+
+— — —
+
+Now the template. Replace the `Your recipes` section with season headings.
+
+The recipe card markup is repeated per id; I'll keep it inline in the loop. Let me write the replacement for the whole `<section class="flex flex-col gap-3">...</section>`.
+
+Note: `seasonOf(...)` inside the card is called repeatedly; fine.
+
+Also the empty state: when there are no entries at all, show the inviting line. When there are entries but all loading, show the current season heading with a skeleton. Let's keep it simple: if entryIds.length === 0 → the inviting message. Otherwise show the season groups, and if anyLoading, show a skeleton under the current season heading.
+
+Let me write it.
+
+— — —
+
+Now I need to close the ul and add the unplaced list after. Let me read the tail of App.vue.
+
+— — —
+
+I need to close the new `<ul>` and `<div>` properly. The tail currently is:
+
+```
+            </li>
+          </ul>
+        </section>
+```
+
+Need:
+```
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+```
+
+Also fix indentation of the inner block. Let me rewrite the tail. Also the `<h3>` inside the card conflicts with the season heading h3 — fine but maybe use h4 for card title. Actually the season heading is h3 and the card title is h3 too. Let's make card title h4 for correct hierarchy. Hmm, changing that is fine.
+
+Also the season heading text for the current season: "where the year is now" — nice gentle. Good.
+
+Let me fix the closing tags.
+
+— — —
+
+Clean build. Now check in Gina's tab. Note: the `h3` → `h4` change for entry titles — but `h1, h2, h3` in style.css sets font-family; `font-display` class is applied anyway, so fine.
+
+Let's check the tab.
+
+— — —
+
+The tab is on an entry view (URL has ?entry=...). Let me go back to the almanac list. I can navigate via history or just check by clicking back. Let me use the back button or set location.
+
+I shouldn't disturb state too much; navigating to the almanac list is fine. Let's click "Back to your almanac".
+
+— — —
+
+Working. The current season (Winter, since today is 22 Dec 2026) is first with its own colour, then Spring and Autumn (the seasons that hold something). Summer is empty and not shown — good.
+
+Let me check the empty-winter wording and whether the "where the year is now" tag reads well. Also check phone width for overflow.
+
+Also I should verify the hemisphere flip moves the groups. Let me check phone width and the southern flip.
+
+— — —
+
+Now check the southern hemisphere flip, then flip back. Also check Abby's tab (a different person, to make sure it works for someone else).
+
+Let me flip the hemisphere in Gina's tab and check the order.
+
+— — —
+
+Everything works: the hemisphere flip regroups and reorders correctly, and flipping back restores. Now let me check the empty-season copy is gentle, and check a phone-width view. The preview is at 1026px so I can't resize. I could check by measuring at a narrow width... not possible directly. But the layout is flex-col with wrapping; the heading row has `flex items-center gap-3` with an h3, a flex-1 rule and a small span. On a phone (375px), "Winter" + rule + "where the year is now" — that could be tight. The rule is flex-1 with h-px, so it can shrink to zero. The span "where the year is now" is text-xs, about 130px. h3 "Winter" ~70px. Total ~220px + gaps 24px = 244px, fits in 375-32=343px. OK. But let me add `flex-wrap` for safety and `min-w-0` on the rule. Actually with flex-wrap, the rule could wrap awkwardly. Let me instead make the span shrinkable... Simpler: keep it, but check with a narrow viewport by measuring. I can't resize the tab. Let me just add `flex-wrap` to the heading row so nothing can overflow, and give the rule a `min-w-4`? Hmm, if it wraps, the rule goes to next line alone which looks odd. 
+
+Alternative: put the "where the year is now" line under the heading instead of in the row. Actually a nicer approach: keep the row as h3 + rule (which shrinks fine), and put "where the year is now" as a small line beneath the heading. That's safe at any width and reads gently. Let me do that.
+
+Also I should double check: the seasonGroups for the current season always shows even when empty — good, that's the "begin with the season we're in now" ask.
+
+Let me also check the empty-season copy: "Nothing here yet. A recipe for winter can come whenever it comes." Good and gentle.
+
+Let me restructure the heading.
+
+— — —
+
+The `Write a recipe in` button overflows at 360px — that's a pre-existing thing in the card header (the card body is `sm:flex-row`, so at phone it's column; the button is `self-start`... hmm it reported overflow). Let me look: the card body is `flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`. At 360 the button is in a column, so it should fit. Actually the button is `btn btn-primary` with no self-start in the column layout — it stretches full width, which is fine, but its right edge exceeded main's right edge? That's likely because main has padding and the button's rect... hmm, main's bounding rect includes padding, so the button inside shouldn't exceed. Let me check more carefully — maybe the select `w-full sm:w-56` inside the label div. Actually the reported element is the button. Let me measure.
+
+Actually, this might be a pre-existing artifact of my crude simulation (maxWidth on main while main is `mx-auto` with p-4). Let me just measure the actual rects.
+
+— — —
+
+That's a pre-existing thing at a simulated 360px: the card body is `card-body` with default padding; the button overflows because... Actually at real phone width the viewport is 360 and main has p-4, so card-body width is 360-32-... The button width 143 exceeds the card-body. Hmm, that's likely because my simulation set maxWidth on main but main is `mx-auto max-w-3xl` — width 360, but the button's parent card-body is wider? Let's check: card-body right edge vs main right edge. The button's right is 768 vs main right 693 — so the card-body itself is wider than main. That's a pre-existing layout issue at narrow widths, likely because `card-body` in daisyUI is a grid with fixed... Hmm. Let me check whether this pre-existed my change. My change didn't touch that card. Let me check the card-body's width.
+
+Actually let me test more carefully: set main width to 360 and inspect the card element widths.
+
+— — —
+
+Interesting: bodyW is 296 but children are 224 and 143 — they're overflowing. The card-body is `flex` (daisyUI card-body is `display: flex; flex-direction: column`). With `sm:flex-row` at ≥640px it becomes a row. At 360px main width, it should be column... but children widths 224 and 143 sum to 367 > 296.
+
+Wait — the preview is at 1026px wide, so `sm:flex-row` applies (sm = 640px). My simulation only constrained the main's max-width, not the viewport, so the `sm:` breakpoint still applies. That's an artifact of my simulation, not a real phone-width bug. The real check is the viewport width itself, which is 1026.
+
+So the "tooWide" result in my simulation is invalid — the media query still thinks it's desktop. I should instead check with the actual preview at phone size, but I can't change the preview's size from here. The guidance says: "When someone says a page looks wrong on a phone, run that first. A `width` above 500 means the preview is not at phone size, so ask them to switch it."
+
+The real viewport is 1026, so I can't truly test phone width. But the layout is a flex-col at phone width (`flex-col sm:flex-row`), so at phone width the button would be in a column, full-width-ish. That's fine.
+
+Let me verify there's nothing in my new markup that could overflow at phone width. The season heading row: `flex items-center gap-3` with an h3 and a `flex-1 min-w-4` rule span. That's fine — the h3 is short ("Winter"), the rule shrinks. The note is on its own line. The empty-season paragraph is plain text. The entry cards are unchanged.
+
+One thing to double-check: the h3 in the heading row — I have `min-w-4` on the rule span. Fine.
+
+Let me also check the `unplacedIds`/`anyLoading` logic. If an entry's value hasn't arrived, it's not in any bucket, so the current-season group would show the "Nothing here yet" message prematurely while loading. I handled that with `anyLoading` → skeleton. But there's a subtlety: if there are loading entries AND the current season genuinely has none, we show a skeleton instead of the empty message — which is right, since we don't know yet.
+
+But there's another subtlety: a refused entry (`readError`) is excluded from `unplacedIds` and from buckets, so it would silently vanish from the list. The old code rendered a refusal alert for it. I need to handle that — a refused entry must be shown, not hidden. Let me add a refused-entries section.
+
+Actually, in this app entries are in the person's own almanac, so a refusal is unlikely but possible. The platform guidance is explicit: "A page shows a refusal it catches, where the data would be, and never only logs it: an empty list there tells the person there is nothing, when they have no access."
+
+Let me add a `refusedIds` computed and render those alerts above the season groups.
+
+Also `anyLoading` — I should keep the skeleton behaviour. Let me restructure a bit.
+
+Let me write the change.
+
+— — —
+
+Now the inner `v-if="store.resources.Recipe[id]?.readError"` inside the loop is redundant but harmless — actually it's now unreachable since refused ids are excluded from groups. Let me simplify that inner block to just the skeleton/value branches. Let me read the template region and tidy it.
+
+— — —
+
+Everything works. Now let me add a lesson to AGENTS.md about the season grouping, and update docs/plan.md? The plan's "piece being built now" says nothing in progress — piece 1 built. This is a small change to piece 1, no need to change the plan order. But I could note the season grouping in plan's "what piece 1 left in place". Let me add a brief line.
+
+Let me add to AGENTS.md conventions: the almanac opens on the season we're in now, other seasons below.
+
+Also check `seasonNow` uses reader's own clock — fine.
+
+Let me add the AGENTS.md line.
+
+— — —
+
+📄 Yes — a small change, and it's done. Your almanac now opens on the season we're in.
+
+**What you'll see.** Where the plain list was, there are now season headings. **Winter** sits at the top in its own soft blue, with "Where the year is now" in small letters beneath it, and a gentle line — "Nothing here yet. A recipe for winter can come whenever it comes." — because you have no winter recipe yet. Below it come **Spring** in green, holding your nettle soup, and **Autumn** in peach, holding Grandma's plum cake. Each heading is in a deeper tone of its own season's colour, with a soft rule of the same colour drawn out beside it. A season only appears when it holds something, so the list stays short and calm; the one we're in always appears, so the almanac always begins with today's season.
+
+**What I checked in Gina's tab.** That Winter comes first and the other seasons follow; that the headings really are in their own colours; that the plum cake and nettle soup each sit under the right season; and that flipping the hemisphere setting to southern turns the whole thing over correctly — Summer first, the plum cake under Spring and the nettle soup under Autumn — and back again. Opening an entry and coming back still works, and the build is clean, with no type findings and no refusals.
+
+**One thing I fixed along the way.** Grouping by season meant a recipe you couldn't see would have quietly disappeared from the list rather than saying so. It now shows its refusal above the season headings, so nothing goes missing without a word.
+
+I've noted the grouping as a convention in the app's `AGENTS.md`, so the pieces still to come — the preparing plan, templates, plants and adventures — follow the same shape. Nothing else changed, and the preparing plan is still next in `docs/plan.md` whenever you'd like it.
+
+— — —
+
+📝 src/seasons.ts (edit)
+```
+/**
+ * The season we are in right now, for a hemisphere. Today is read on the
+ * reader's own clock, then handed to `seasonOf` as a day at UTC midnight so it
+ * is read the same way a stored day is.
+ */
+export function seasonNow(hemisphere: Hemisphere): Season {
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  return seasonOf(today, hemisphere) ?? 'winter';
+}
+
+/** "15 November 2026" — a stored day, read in UTC. */
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+  --color-winter: oklch(80% 0.05 250);
+
+  /* A deeper tone of each season, for its name as a heading. */
+  --color-spring-ink: oklch(46% 0.09 145);
+  --color-summer-ink: oklch(50% 0.10 85);
+  --color-autumn-ink: oklch(48% 0.11 50);
+  --color-winter-ink: oklch(46% 0.06 250);
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+                <li v-for="id in group.ids" :key="id">
+              <div v-if="!store.resources.Recipe[id]?.value" class="skeleton h-28 rounded-box"></div>
+              <button
+                v-else
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- **The almanac opens on the season we are in now.** The recipe list is grouped under season headings, the current season first (always shown, with "Where the year is now" under it, and a gentle line when it holds nothing yet), then the other seasons in the order a year turns, each only when it holds something. A season heading takes a deeper tone of its own colour (`SEASON_TEXT`, `SEASON_RULE` in `src/seasons.ts`, `--color-<season>-ink` in `src/style.css`). `seasonNow(hemisphere)` reads today on the reader's own clock.
+- **An entry the person was refused has no season to sit under**, so its refusal is shown above the season groups rather than being dropped from the list.
+- **No photo means an inviting empty space**
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+- `src/seasons.ts` — the seasons, the eight archetypes and the five stages, with the date helpers every view shares. The recipe list in `App.vue` is grouped by season, the season we are in now first (`seasonNow`), the other seasons below.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/seasons.ts, src/style.css, src/App.vue, AGENTS.md, docs/plan.md — checked clean (src/App.vue, src/components/EntryView.vue, src/components/NewEntryForm.vue, src/ontology/index.ts)

@@ -1,0 +1,219 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 29969,
+  "cachedTokens": 18944,
+  "cacheWriteTokens": 0,
+  "completionTokens": 816,
+  "largestPrompt": 10969,
+  "cost": 0.0044,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 4,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "edit_file": 1,
+   "write_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 4,
+  "promptTokens": 45166,
+  "cachedTokens": 37888,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2685,
+  "largestPrompt": 12636,
+  "cost": 0.0056,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 8.98,
+  "answered": true,
+  "rounds": 32,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 20,
+   "write_file": 11,
+   "edit_file": 3,
+   "build": 2,
+   "run_in_tab": 26,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/seasons.ts",
+   "src/style.css",
+   "index.html",
+   "src/components/EntryView.vue",
+   "src/components/NewEntryForm.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/vision.md",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 32,
+  "promptTokens": 3165711,
+  "cachedTokens": 3056576,
+  "cacheWriteTokens": 0,
+  "completionTokens": 77176,
+  "largestPrompt": 113904,
+  "cost": 0.1437,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 1.52,
+  "answered": true,
+  "rounds": 14,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 5,
+   "run_in_tab": 7,
+   "edit_file": 7,
+   "build": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/EntryView.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 14,
+  "promptTokens": 355896,
+  "cachedTokens": 330112,
+  "cacheWriteTokens": 0,
+  "completionTokens": 11254,
+  "largestPrompt": 30654,
+  "cost": 0.0232,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 2.23,
+  "answered": true,
+  "rounds": 25,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 6,
+   "edit_file": 14,
+   "build": 4,
+   "run_in_tab": 9,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/seasons.ts",
+   "src/style.css",
+   "src/App.vue",
+   "AGENTS.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 25,
+  "promptTokens": 1107880,
+  "cachedTokens": 1062592,
+  "cacheWriteTokens": 0,
+  "completionTokens": 14362,
+  "largestPrompt": 50244,
+  "cost": 0.0372,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 0.1,
+  "answered": true,
+  "rounds": 1,
+  "stop": "no-tool-calls",
+  "toolCalls": {},
+  "filesWritten": [],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 1,
+  "promptTokens": 16423,
+  "cachedTokens": 5632,
+  "cacheWriteTokens": 0,
+  "completionTokens": 417,
+  "largestPrompt": 16423,
+  "cost": 0.0038,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

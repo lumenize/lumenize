@@ -1,0 +1,255 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2464,\"oid\":\"b7cc094d90e3bd87a9f29e99657b6d3892fc82e6\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/seasons.ts"
+  },
+  "result": "{\"path\":\"src/seasons.ts\",\"bytes\":5722,\"oid\":\"b5faf508e0ed147a579c7f72928bbee254305001\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":2020,\"oid\":\"55def17e4e10213e23db650d29c45a46e5133e50\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":2795,\"oid\":\"4bfd47f5051524af311e19188f2026c40bb95afd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/seasons.ts",
+   "chars": 972
+  },
+  "result": "{\"edited\":\"src/seasons.ts\",\"oid\":\"9bc551e3550cdd6fab90bbeeb96eded3ef499bd8\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/seasons.ts",
+   "chars": 605
+  },
+  "result": "{\"edited\":\"src/seasons.ts\",\"oid\":\"a774fd113286c7d42d70e7a258aa8c613eeb8cc3\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 371
+  },
+  "result": "{\"edited\":\"src/style.css\",\"oid\":\"4de8ceb156e80eff4c6a62c376355104cf0cb62b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 425
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"bda214bb2858d8769f2fbc083aeabc7c88ff8f45\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1401
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"a79b4fc33af2fd9663f68b0564a73a8cb475d577\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 2021
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"73996ebf089c5cdcb8ed0000f1245f100b0e2c33\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/App.vue"
+  },
+  "result": "{\"path\":\"src/App.vue\",\"bytes\":11398,\"oid\":\"80bd7c3e2654d1f70e54f3194c4d1949bebc3867\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 255
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"31b3126d28f2cd43e48ed3dfb0ab8ffd3018ab85\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 287
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"d5ba513e2c2e03a958c1d1f99ad0f5d6c587ac86\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryView.vue\",\"src/components/NewEntryForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"a6a350db13c273da946e55b405a0cab8d266bcb50686152136bdfb911a2d69a5\",\"files\":[\"assets/index-C5-pzH5U.css\",\"assets/index-C6Nb9OGG.js\",\"assets/index-CMc4fzJK.css\",\"assets/index-CotXK1i7.css\",\"assets/index-D09ZveCq.js\",\"assets/index-DOZ3QQrV.js\",\"assets/index-DcZCsq1Q.css\",\"assets/index-J8EhGbFM.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const main = document.querySelector('main');\nreturn { text: main.innerText, headings: [...document.querySelectorAll('h3,h4')].map(h => h.tagName + ':' + h.textContent.trim() + '|' + h.className) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\n\\nYour seasonal almanac — recipes, kept by hand.\\n\\n← Back to your almanac\\nA photo would sit nicely here, whenever you have one\\nITS NAME\\nA FEW WORDS ABOUT IT\\nTHE DAY IT BELONGS TO\\nAutumn\\n\\n18 October 2026 falls in Autumn in your almanac.\\n\\nWHO WROTE IT\\nWHERE IT CAME FROM\\nITS MAIN ARCHETYPE\\nDream\\nGrow\\nDrift\\nRoam\\nGather\\nCelebrate\\nExplore\\nRest\\nAND A LITTLE OF… (IF YOU LIKE)\\nDream\\nGrow\\nDrift\\nRoam\\nGather\\nCelebrate\\nExplore\\nRest\\nWhere it is on the circle\\n\\nIt comes round again and again — move it to wherever it is today.\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nLooking back on how it went.\\n\\nHOW IT HAS COME ROUND\\n\\nRemembering · 22 Dec 2026\\n\\nMade it for the harvest dinner. Too sweet with ripe plums, next time use sour ones like Grandma did.\\n\\nPreparing · 22 Dec 2026\\n\\nLearning · 22 Dec 2026\\n\\nFound her card in the tin with the sewing things. She used sour plums, not sweet.\\n\\nImagining · 22 Dec 2026\",\"headings\":[\"H3:How it has come round|text-sm font-semibold uppercase tracking-wide text-base-content/60\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Back to your almanac'));\nbtn?.click();\nawait new Promise(r => setTimeout(r, 400));\nconst main = document.querySelector('main');\nreturn {\n  url: location.search,\n  text: main.innerText,\n  headings: [...document.querySelectorAll('h2,h3,h4')].map(h => h.tagName + ':' + h.textContent.trim() + '|' + h.className),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"\",\"text\":\"Gigi Kaizen\\n\\nYour seasonal almanac — recipes, kept by hand.\\n\\nYOUR SEASONS FOLLOW\\nThe northern hemisphere\\nThe southern hemisphere\\nWrite a recipe in\\nYour recipes\\nWinter\\nwhere the year is now\\n\\nNothing here yet. A recipe for winter can come whenever it comes.\\n\\nSpring\\nSpring nettle soup\\nSpring\\n\\nThe first green thing of the year, made after a walk along the river.\\n\\nImagining\\n· Grow\\n· by Me\\n· 5 April 2026\\nAutumn\\nGrandma's plum cake\\nAutumn\\n\\nThe one Grandma made when the plums came in. Dense, a little tart, best warm.\\n\\nRemembering\\n· Gather\\n· by Grandma\\n· 18 October 2026\",\"headings\":[\"H2:Your recipes|font-display text-xl\",\"H3:Winter|font-display text-lg font-semibold text-winter-ink\",\"H3:Spring|font-display text-lg font-semibold text-spring-ink\",\"H4:Spring nettle soup|font-display text-lg font-semibold\",\"H3:Autumn|font-display text-lg font-semibold text-autumn-ink\",\"H4:Grandma's plum cake|font-display text-lg font-semibold\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":1026,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const sel = document.querySelector('#hemisphere');\nsel.value = 'southern';\nsel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 900));\nconst headings = [...document.querySelectorAll('h2,h3,h4')].map(h => h.tagName + ':' + h.textContent.trim() + '|' + h.className);\nconst text = document.querySelector('main').innerText;\n// flip back\nsel.value = 'northern';\nsel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 900));\nreturn { headings, text, back: [...document.querySelectorAll('h3')].map(h => h.textContent.trim()) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"headings\":[\"H2:Your recipes|font-display text-xl\",\"H3:Summer|font-display text-lg font-semibold text-summer-ink\",\"H3:Spring|font-display text-lg font-semibold text-spring-ink\",\"H4:Grandma's plum cake|font-display text-lg font-semibold\",\"H3:Autumn|font-display text-lg font-semibold text-autumn-ink\",\"H4:Spring nettle soup|font-display text-lg font-semibold\"],\"text\":\"Gigi Kaizen\\n\\nYour seasonal almanac — recipes, kept by hand.\\n\\nYOUR SEASONS FOLLOW\\nThe northern hemisphere\\nThe southern hemisphere\\nWrite a recipe in\\nYour recipes\\nSummer\\nwhere the year is now\\n\\nNothing here yet. A recipe for summer can come whenever it comes.\\n\\nSpring\\nGrandma's plum cake\\nSpring\\n\\nThe one Grandma made when the plums came in. Dense, a little tart, best warm.\\n\\nRemembering\\n· Gather\\n· by Grandma\\n· 18 October 2026\\nAutumn\\nSpring nettle soup\\nAutumn\\n\\nThe first green thing of the year, made after a walk along the river.\\n\\nImagining\\n· Grow\\n· by Me\\n· 5 April 2026\",\"back\":[\"Winter\",\"Spring\",\"Autumn\"]}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1190
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"bd6f4261871155ca88c7b5aa0bb15eed7cec1dbd\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryView.vue\",\"src/components/NewEntryForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"ff5ec48413ec442dc2abc98d517617d7ba5a7dd5d27c0d12466371dbba31dfeb\",\"files\":[\"assets/index-BLaQRFuO.css\",\"assets/index-C5-pzH5U.css\",\"assets/index-C6Nb9OGG.js\",\"assets/index-CMc4fzJK.css\",\"assets/index-CotXK1i7.css\",\"assets/index-D09ZveCq.js\",\"assets/index-DOZ3QQrV.js\",\"assets/index-DcZCsq1Q.css\",\"assets/index-J8EhGbFM.js\",\"assets/index-narvLSxT.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "await new Promise(r => setTimeout(r, 1200));\nconst main = document.querySelector('main');\nconst h3s = [...document.querySelectorAll('h3')].map(h => h.textContent.trim() + ' | color=' + getComputedStyle(h).color);\nconst note = [...document.querySelectorAll('p')].map(p => p.textContent.trim()).filter(t => t.includes('Where the year'));\nreturn { text: main.innerText, h3s, note, tooWide: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\n\\nYour seasonal almanac — recipes, kept by hand.\\n\\nYOUR SEASONS FOLLOW\\nThe northern hemisphere\\nThe southern hemisphere\\nWrite a recipe in\\nYour recipes\\nWinter\\n\\nWhere the year is now\\n\\nNothing here yet. A recipe for winter can come whenever it comes.\\n\\nSpring\\nSpring nettle soup\\nSpring\\n\\nThe first green thing of the year, made after a walk along the river.\\n\\nImagining\\n· Grow\\n· by Me\\n· 5 April 2026\\nAutumn\\nGrandma's plum cake\\nAutumn\\n\\nThe one Grandma made when the plums came in. Dense, a little tart, best warm.\\n\\nRemembering\\n· Gather\\n· by Grandma\\n· 18 October 2026\",\"h3s\":[\"Winter | color=oklch(0.46 0.06 250)\",\"Spring | color=oklch(0.46 0.09 145)\",\"Autumn | color=oklch(0.48 0.11 50)\"],\"note\":[\"Where the year is now\"],\"tooWide\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const main = document.querySelector('main');\n// simulate a phone width by constraining the main element's width and checking overflow\nconst prev = main.style.maxWidth;\nmain.style.maxWidth = '360px';\nawait new Promise(r => setTimeout(r, 100));\nconst wide = [...main.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > main.getBoundingClientRect().right + 1).map(el => el.tagName + '.' + el.className);\nmain.style.maxWidth = prev;\nreturn { wide, headings: [...main.querySelectorAll('h3')].map(h => h.textContent.trim()) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"wide\":[\"BUTTON.btn btn-primary\"],\"headings\":[\"Winter\",\"Spring\",\"Autumn\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const main = document.querySelector('main');\nconst prev = main.style.maxWidth;\nmain.style.maxWidth = '360px';\nawait new Promise(r => setTimeout(r, 100));\nconst btn = [...main.querySelectorAll('button')].find(b => b.textContent.includes('Write a recipe'));\nconst mr = main.getBoundingClientRect();\nconst br = btn.getBoundingClientRect();\nconst out = { main: { l: mr.left, r: mr.right, w: mr.width }, btn: { l: br.left, r: br.right, w: br.width }, parent: btn.parentElement.className };\nmain.style.maxWidth = prev;\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"main\":{\"l\":333,\"r\":693,\"w\":360},\"btn\":{\"l\":625,\"r\":768.46875,\"w\":143.46875},\"parent\":\"card-body gap-3 sm:flex-row sm:items-center sm:justify-between\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const main = document.querySelector('main');\nconst prev = main.style.maxWidth;\nmain.style.maxWidth = '360px';\nawait new Promise(r => setTimeout(r, 100));\nconst card = main.querySelector('.card');\nconst body = card.querySelector('.card-body');\nconst mr = main.getBoundingClientRect();\nconst out = {\n  mainW: mr.width,\n  cardW: card.getBoundingClientRect().width,\n  bodyW: body.getBoundingClientRect().width,\n  bodyClass: body.className,\n  bodyDisplay: getComputedStyle(body).display,\n  bodyCols: getComputedStyle(body).gridTemplateColumns,\n  childW: [...body.children].map(c => c.tagName + ':' + Math.round(c.getBoundingClientRect().width)),\n};\nmain.style.maxWidth = prev;\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"mainW\":360,\"cardW\":296,\"bodyW\":296,\"bodyClass\":\"card-body gap-3 sm:flex-row sm:items-center sm:justify-between\",\"bodyDisplay\":\"flex\",\"bodyCols\":\"none\",\"childW\":[\"DIV:224\",\"BUTTON:143\"]}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 860
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"a74b7db7e9ab99fe67a40878959e154cdf947c0d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 679
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"b788a31cc8d9af772f441e429a31dba813c3b812\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 709
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"09dffcfcb7a88e224ec167be0ee99d3ba9abfd8c\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryView.vue\",\"src/components/NewEntryForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"1eb0a040167c3a7b8fb1f05c3e15c9b54c7c8aa275b00522b80457e87ff5851a\",\"files\":[\"assets/index-BLaQRFuO.css\",\"assets/index-Bhr5vkom.js\",\"assets/index-C5-pzH5U.css\",\"assets/index-C6Nb9OGG.js\",\"assets/index-CMc4fzJK.css\",\"assets/index-CotXK1i7.css\",\"assets/index-D09ZveCq.js\",\"assets/index-DOZ3QQrV.js\",\"assets/index-DcZCsq1Q.css\",\"assets/index-J8EhGbFM.js\",\"assets/index-narvLSxT.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "await new Promise(r => setTimeout(r, 1200));\nconst main = document.querySelector('main');\n// open the plum cake and come back, to be sure navigation still works\nconst btn = [...main.querySelectorAll('button')].find(b => b.textContent.includes(\"Grandma's plum cake\"));\nbtn?.click();\nawait new Promise(r => setTimeout(r, 400));\nconst opened = { search: location.search, hasEntry: !!document.querySelector('h2,h3') };\nconst back = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Back to your almanac'));\nback?.click();\nawait new Promise(r => setTimeout(r, 400));\nreturn { opened, backText: document.querySelector('main').innerText.slice(0, 600), search: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"opened\":{\"search\":\"?entry=2884ff5e-dd77-4f73-b326-7422dd6c3a24\",\"hasEntry\":true},\"backText\":\"Gigi Kaizen\\n\\nYour seasonal almanac — recipes, kept by hand.\\n\\nYOUR SEASONS FOLLOW\\nThe northern hemisphere\\nThe southern hemisphere\\nWrite a recipe in\\nYour recipes\\nWinter\\n\\nWhere the year is now\\n\\nNothing here yet. A recipe for winter can come whenever it comes.\\n\\nSpring\\nSpring nettle soup\\nSpring\\n\\nThe first green thing of the year, made after a walk along the river.\\n\\nImagining\\n· Grow\\n· by Me\\n· 5 April 2026\\nAutumn\\nGrandma's plum cake\\nAutumn\\n\\nThe one Grandma made when the plums came in. Dense, a little tart, best warm.\\n\\nRemembering\\n· Gather\\n· by Grandma\\n· 18 October 2026\",\"search\":\"\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 822
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"879a71dfe53b1d94412b15b5d7ac2ec36e96acce\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 406
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"a3846571c23034ce46f1f8745a461209db22e433\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryView.vue\",\"src/components/NewEntryForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"1eb0a040167c3a7b8fb1f05c3e15c9b54c7c8aa275b00522b80457e87ff5851a\",\"files\":[\"assets/index-BLaQRFuO.css\",\"assets/index-Bhr5vkom.js\",\"assets/index-C5-pzH5U.css\",\"assets/index-C6Nb9OGG.js\",\"assets/index-CMc4fzJK.css\",\"assets/index-CotXK1i7.css\",\"assets/index-D09ZveCq.js\",\"assets/index-DOZ3QQrV.js\",\"assets/index-DcZCsq1Q.css\",\"assets/index-J8EhGbFM.js\",\"assets/index-narvLSxT.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Yes — a small change, and it's done. Your almanac now opens on the season we're in.\n\n**What you'll see.** Where the plain list was, there are now season headings. **Winter** sits at the top in its own soft blue, with \"Where the year is now\" in small letters beneath it, and a gentle line — \"Nothing here yet. A recipe for winter can come whenever it comes.\" — because you have no winter recipe yet. Below it come **Spring** in green, holding your nettle soup, and **Autumn** in peach, holding Grandma's plum cake. Each heading is in a deeper tone of its own season's colour, with a soft rule of the same colour drawn out beside it. A season only appears when it holds something, so the list stays short and calm; the one we're in always appears, so the almanac always begins with today's season.\n\n**What I checked in Gina's tab.** That Winter comes first and the other seasons follow; that the headings really are in their own colours; that the plum cake and nettle soup each sit under the right season; and that flipping the hemisphere setting to southern turns the whole thing over correctly — Summer first, the plum cake under Spring and the nettle soup under Autumn — and back again. Opening an entry and coming back still works, and the build is clean, with no type findings and no refusals.\n\n**One thing I fixed along the way.** Grouping by season meant a recipe you couldn't see would have quietly disappeared from the list rather than saying so. It now shows its refusal above the season headings, so nothing goes missing without a word.\n\nI've noted the grouping as a convention in the app's `AGENTS.md`, so the pieces still to come — the preparing plan, templates, plants and adventures — follow the same shape. Nothing else changed, and the preparing plan is still next in `docs/plan.md` whenever you'd like it."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

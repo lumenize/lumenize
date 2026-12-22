@@ -1,0 +1,38 @@
+{
+ "run": "frame2-ds-high-1",
+ "cell": "frame2-ds-high",
+ "galaxy": "test-1222-gigi93wxpq.gigi-kaizen",
+ "endedBy": "the simulator was done for today",
+ "posts": 6,
+ "cost": 0.2179,
+ "minutes": 13.4,
+ "filesWritten": [
+  "AGENTS.md",
+  "docs/permissions.md",
+  "docs/personas.md",
+  "docs/plan.md",
+  "docs/vision.md",
+  "index.html",
+  "src/App.vue",
+  "src/components/EntryView.vue",
+  "src/components/NewEntryForm.vue",
+  "src/ontology/index.ts",
+  "src/ontology/types.d.ts",
+  "src/seasons.ts",
+  "src/style.css"
+ ],
+ "endState": {
+  "AGENTS.md": 3974,
+  "docs/vision.md": 2787,
+  "docs/plan.md": 2554,
+  "docs/personas.md": 1536,
+  "docs/permissions.md": 2132,
+  "src/ontology/types.d.ts": 2153,
+  "src/App.vue": 11726,
+  "src/ontology/index.ts": 463,
+  "src/seasons.ts": 6759,
+  "src/style.css": 2256,
+  "src/components/EntryView.vue": 14568,
+  "src/components/NewEntryForm.vue": 6491
+ }
+}

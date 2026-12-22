@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@plugin "daisyui";
+
+/* The almanac's own theme: warm paper, ink, and a soft terracotta for the things
+   you press. Everything on screen takes its colour from here. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97.5% 0.012 85);
+  --color-base-200: oklch(94.5% 0.018 85);
+  --color-base-300: oklch(89% 0.022 85);
+  --color-base-content: oklch(30% 0.028 60);
+
+  --color-primary: oklch(52% 0.095 45);
+  --color-primary-content: oklch(97% 0.01 85);
+  --color-secondary: oklch(58% 0.07 150);
+  --color-secondary-content: oklch(98% 0.01 150);
+  --color-accent: oklch(72% 0.09 85);
+  --color-accent-content: oklch(30% 0.028 60);
+  --color-neutral: oklch(38% 0.03 60);
+  --color-neutral-content: oklch(96% 0.01 85);
+
+  --color-info: oklch(62% 0.06 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(58% 0.08 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(76% 0.10 80);
+  --color-warning-content: oklch(30% 0.028 60);
+  --color-error: oklch(56% 0.13 25);
+  --color-error-content: oklch(98% 0.01 25);
+
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* The four seasons, as colours an entry takes from its day. */
+@theme {
+  --color-spring: oklch(78% 0.09 145);
+  --color-summer: oklch(84% 0.10 90);
+  --color-autumn: oklch(76% 0.11 55);
+  --color-winter: oklch(80% 0.05 250);
+
+  /* A deeper tone of each season, for its name as a heading. */
+  --color-spring-ink: oklch(46% 0.09 145);
+  --color-summer-ink: oklch(50% 0.10 85);
+  --color-autumn-ink: oklch(48% 0.11 50);
+  --color-winter-ink: oklch(46% 0.06 250);
+
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";

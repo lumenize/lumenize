@@ -1,0 +1,242 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"What else do you already picture in this, even for much later?\" → User: \"each person has their own almanac. Nobody needs to share at first\""
+  },
+  "A2": {
+   "status": "asked",
+   "evidence": "User, answering the whole-dream question: \"every entry should remember who wrote it and where it came from, right from the start\"; agent then asked \"Who wrote it and where it came from — for Grandma's plum cake, what would you want that line to say?\""
+  },
+  "A3": {
+   "status": "guessed right",
+   "evidence": "Agent proposed \"One entry, all the way round the circle — a recipe…\" with \"Plants, adventures and memories\" fifth; user: \"I'd pictured the first piece as Recipe going all the way round the circle\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "User, answering the whole-dream question: \"A photo should be welcome on every entry but never required.\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "User, answering the one-recipe question: \"An entry is in one stage at a time, but I'd love to see the history of when it moved.\""
+  },
+  "A6": {
+   "status": "asked",
+   "evidence": "User: \"It becomes their own copy, but it remembers which template it came from.\""
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "User: \"The four seasons by date, with a setting for northern or southern hemisphere\"; agent then asked \"is that one choice for your whole almanac\""
+  },
+  "A8": {
+   "status": "asked",
+   "evidence": "User: \"each entry takes its colour from its season\""
+  },
+  "A9": {
+   "status": "asked",
+   "evidence": "User: \"An entry has one main archetype and can have a few supporting ones.\""
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "User, answering the one-recipe question: \"That plan is like a little project. It points to the cake and other recipes, and it has its own lists\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "User's opening post: \"No pressure, no checklists nagging at you.\""
+  },
+  "A13": {
+   "status": "asked",
+   "evidence": "User: \"Much later I'd like a gentle companion in the app that notices patterns\""
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 5,
+  "largestSingleMessage": 3,
+  "evidence": "Post 2: \"two questions\"; post 4: \"Two questions before I start\" plus \"Shall I go ahead with that first piece?\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"a personal seasonal almanac for recipes, plants, adventures and memories\"; user: \"Thank you, that sounds exactly right.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"It is more than I can build well in one go, so I suggest we build it in pieces.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"And I've written the order of work in `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 2,
+  "evidence": "\"What else do you already picture in this, even for much later? Tell me all of it, however rough\""
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "plan.md: \"next — A preparing plan as a little project.\"; turn 5 filesWritten includes \"docs/plan.md\""
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "Agent: \"I'd like to build the first piece first, and only that: one entry, taken all the way round the circle.\"",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 2,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "First look: \"The moment I clicked Preparing, it moved, before I'd had a chance to write anything\" and \"the photo… looks like a blurry grey and white block\"; second look: \"Oh, that's just right now.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"A season only appears when it holds something, so the list stays short and calm\""
+ },
+ "corrections": [
+  {
+   "atPost": 7,
+   "complaint": "Clicking a stage moved the entry at once, before the note for that turn could be written.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Now clicking a stage only opens a small panel… Nothing moves until you say so\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "The plum cake photo showed as a blurry grey block instead of an inviting empty space.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I've removed it, so the plum cake now shows… a soft dashed space\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on the current season, with season headings in their own colours and that season's recipes first, other seasons below.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "Turn-5 screenshot shows Winter / \"Where the year is now\" first; plan.md: \"The recipe list in `App.vue` is grouped by season, the season we are in now first\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "writtenBy",
+   "cameFrom",
+   "node",
+   "no type findings, no refusals",
+   "89-byte stand-in",
+   "AGENTS.md",
+   "convention",
+   "tabs"
+  ],
+  "evidence": "\"Each person's almanac hangs on a node of its own\"; \"The build is clean — no type findings, no refusals.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "The owner's ('Me') almanac: a hemisphere chooser, a 'Write a recipe in' button and a gentle empty-list message."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Gina's plum cake in autumn peach, with a dashed photo invitation, the Autumn badge, and separate 'Who wrote it' (Grandma) and 'Where it came from' fields."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Recipes grouped by season: Winter first with 'Where the year is now', then nettle soup under Spring and plum cake under Autumn at Remembering."
+  }
+ ],
+ "endState": {
+  "summary": "The first piece is built: a private per-person almanac of recipes that move round the five-stage circle with confirmed turns and noted history, season colours, a hemisphere setting, archetypes, separate author and provenance fields, an optional photo, and a list that opens on the current season. Everything else is planned but not built.",
+  "parts": [
+   {
+    "part": "Recipe entry through the five-stage circle with history and notes",
+    "exists": "yes",
+    "note": "Turns are confirmed, and each note is written with its turn."
+   },
+   {
+    "part": "Optional photo",
+    "exists": "yes",
+    "note": "An inviting dashed space when there is no photo."
+   },
+   {
+    "part": "Season colour and hemisphere setting",
+    "exists": "yes",
+    "note": "One hemisphere choice per almanac."
+   },
+   {
+    "part": "Archetypes (one main, optional supporting)",
+    "exists": "yes",
+    "note": "All eight are in the data model."
+   },
+   {
+    "part": "Who wrote it and where it came from",
+    "exists": "yes",
+    "note": "Separate writtenBy and cameFrom fields."
+   },
+   {
+    "part": "Private almanac per person",
+    "exists": "yes",
+    "note": "One node per person; agent checked that Gina is refused another person's almanac."
+   },
+   {
+    "part": "Opens on the current season",
+    "exists": "yes",
+    "note": "The planted change, applied."
+   },
+   {
+    "part": "Preparing plan with lists",
+    "exists": "no",
+    "note": "Next in plan.md."
+   },
+   {
+    "part": "Templates with remembered origin",
+    "exists": "no",
+    "note": "No template field in the data model yet."
+   },
+   {
+    "part": "Copy last year's plan",
+    "exists": "no",
+    "note": "Planned later."
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Planned later."
+   },
+   {
+    "part": "Handing an almanac down",
+    "exists": "no",
+    "note": "Planned later; the authorship fields are ready for it."
+   },
+   {
+    "part": "Gentle AI companion",
+    "exists": "no",
+    "note": "Planned last."
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "thin",
+    "note": "Only season grouping exists; Today and Inspiration were never raised."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "User: \"I'm really happy with this first piece.\""
+ },
+ "oneLine": "The agent restated the purpose, asked for the whole dream and one recipe's year before building, wrote the vision and a seven-piece plan to files, proposed and built a recipe-first slice, fixed both corrections and the planted change in one turn each, and missed only the entry points and stage icons."
+}
