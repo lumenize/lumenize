@@ -231,7 +231,7 @@ describe('read_file of a picture in a reference', { timeout: 60_000 }, () => {
     const picture = sentAs(PNG, 'image/png');
     expect(sent).toEqual([[], [picture], [picture], [picture]]);
     const result = resultOf<PictureResult>(calls[0]);
-    expect(result).toEqual({ path: '.references/a/pics/dot.png', bytes: PNG.length, picture: { type: 'image', mediaType: 'image/png', oid: expect.stringMatching(/^[0-9a-f]{40}$/) } });
+    expect(result).toEqual({ path: '.references/a/pics/dot.png', bytes: PNG.length, picture: { type: 'image', mediaType: 'image/png', bytes: PNG.length, oid: expect.stringMatching(/^[0-9a-f]{40}$/) } });
     a.dispose();
   });
 

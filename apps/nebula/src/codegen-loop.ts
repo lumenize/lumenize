@@ -28,7 +28,7 @@ import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
-import { attachmentLabel, type NamedFile } from './attachments';
+import { attachmentLabel, pastTurnLimit, type NamedFile } from './attachments';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
 import { GREP_LIMIT } from './tool-output';
 import { gitSubcommand, type GitResult } from './git-tool';
@@ -41,8 +41,8 @@ export type { BuildReport, Finding, StepResult } from './build-report';
 
 /** One model tool call as the loop's result lists it, worked out from the turn's rounds: the
  *  call, and its result or error. A `read_file` records `{ path, bytes, oid }`, or for a picture
- *  `{ path, bytes, picture: { type, mediaType, oid } }`, never the content, which is kept in the
- *  Workspace's git store under `oid`: the record reaches every subscribed client. */
+ *  `{ path, bytes, picture: { type, mediaType, bytes, oid } }`, never the content, which is kept in
+ *  the Workspace's git store under `oid`: the record reaches every subscribed client. */
 export interface ToolCall {
   name: string;
   args: unknown;
@@ -575,8 +575,9 @@ const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file',
 
 /** A picture as a turn keeps it, in its row and on its rounds, never its bytes: `fileId` names a
  *  file under the Galaxy's own prefix in R2, and `oid` a blob in the Workspace's git store, which
- *  holds a reference's picture as it was when it was read. */
-export type StoredImagePart = { type: 'image'; mediaType: string } & ({ fileId: string } | { oid: string });
+ *  holds a reference's picture as it was when it was read. `bytes` is its size, which counts
+ *  toward what one turn is shown. */
+export type StoredImagePart = { type: 'image'; mediaType: string; bytes: number } & ({ fileId: string } | { oid: string });
 
 /** A picture as a model call sends it, its bytes in base64, read in just before the call. */
 export interface SentImagePart { type: 'image'; mediaType: string; data: string }
@@ -1255,6 +1256,8 @@ export interface TurnState {
   /** The repeated-text detector's memory. */
   textHashes: Set<string>;
   containerFailures: number;
+  /** The bytes of pictures the next request carries, its post's included. */
+  pictureBytes: number;
   /** The model calls the loop has made, the closing step's excluded. */
   rounds: number;
   toolCalls: ToolCall[];
@@ -1332,6 +1335,8 @@ export function rebuildTurn(input: {
   const reasoningParts: string[] = [];
   let lastBuild: BuildReport | undefined;
   let containerFailures = 0;
+  let pictureBytes = input.prompt.flatMap((m) => (typeof m.content === 'string' ? [] : m.content))
+    .reduce((sum, p) => sum + ('bytes' in p ? p.bytes : 0), 0);
   let output = '';
   let sawError = false;
   let answers: string[] | undefined;
@@ -1342,7 +1347,7 @@ export function rebuildTurn(input: {
   const loopRounds = closing ? sorted.slice(0, -1) : sorted;
   const state = (): TurnState => ({
     messages, params: sawError ? config.fixParams : config.generateParams, appliedPaths, lastBuild,
-    callHashes, textHashes, containerFailures, rounds: loopRounds.length, toolCalls, output,
+    callHashes, textHashes, containerFailures, pictureBytes, rounds: loopRounds.length, toolCalls, output,
     reasoning: reasoningParts.join('\n\n— — —\n\n'), ...(answers ? { answers } : {}),
     ...(closing ? { closing } : {}), next: next!,
   });
@@ -1360,6 +1365,7 @@ export function rebuildTurn(input: {
   const after: ChatMessage[] = [];
   // A tool's result is text, so the picture rides a user message after the round's results.
   const showPicture = (id: string, label: string, picture: StoredImagePart, named: object) => {
+    pictureBytes += picture.bytes;
     messages.push(toolResultMessage(id, { ...named, shown: 'as the picture in a message after the results' }));
     after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${label}:` }, picture] });
   };
@@ -1647,6 +1653,11 @@ async function dispatch(
   const failed = (e: unknown): Promise<RoundWriteOutcome> => postMoved(e)
     ? record({ error: POST_MOVED_DETAIL })
     : record({ error: e instanceof Error ? e.message : String(e), ...acted() });
+  /** Throw when a picture would take the turn past what it may be shown. */
+  const requireRoom = (label: string, bytes: number): void => {
+    const refused = pastTurnLimit(bytes, state.pictureBytes);
+    if (refused !== undefined) throw new Error(`${label}: ${refused}`);
+  };
   /** Record what `call` answers as it is, and show `step`. */
   const answered = async <T>(call: () => Promise<T>, step: (result: T) => string) => {
     try {
@@ -1733,11 +1744,12 @@ async function dispatch(
     case 'read_file':
       try {
         const content = await deps.tools.read_file(args.path, args.offset);
+        if (typeof content !== 'string') requireRoom(args.path, content.bytes.length);
         const by = acted();
         deps.onProgress?.(stepLine(`read ${args.path}`));
         if (typeof content !== 'string') {
           // The id sits inside `picture`, never at the result's own `oid`, which is read as text.
-          const picture: StoredImagePart = { type: 'image', mediaType: content.mediaType, oid: await deps.blobs.write(content.bytes) };
+          const picture: StoredImagePart = { type: 'image', mediaType: content.mediaType, bytes: content.bytes.length, oid: await deps.blobs.write(content.bytes) };
           return record({ result: { path: args.path, bytes: content.bytes.length, picture }, ...by });
         }
         // The model gets the content; the round records its size in UTF-8 bytes and the blob id
@@ -1749,6 +1761,7 @@ async function dispatch(
     case 'read_attachment':
       try {
         const read = await deps.tools.read_attachment(args.id);
+        if ('picture' in read) requireRoom(attachmentLabel(read.file), read.picture.bytes);
         const by = acted();
         deps.onProgress?.(stepLine(`opened ${read.file.name}`));
         if ('picture' in read) return record({ result: { ...read.file, picture: read.picture }, ...by });

@@ -39,6 +39,7 @@ import {
   type ChatMessage,
   type ModelParams,
 } from '../../../src/codegen-loop';
+import { TURN_PICTURE_LIMIT } from '../../../src/attachments';
 import { unwrapWorkersAiRest, workersAiRestHeaders, Galaxy, UNIVERSE_RESERVED_MESSAGE } from '../../../src/galaxy';
 import { PLATFORM_FILES } from '../../../src/platform-embed';
 
@@ -565,6 +566,32 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
     expect(r.stop).toBe('complete');
     expect(r.toolCalls[0].error).toContain('anchor matches 2 times');
     expect(r.appliedPaths).toEqual([]);
+  });
+
+  // Mutations: start the count at zero → the post's picture is not counted, and `f3.png` is shown;
+  // drop the check from `read_file` or from `read_attachment` → that tool shows one past the limit;
+  // refuse one that fills the limit exactly → `f2.png` is refused.
+  it('counts the post\'s pictures, and each one either tool opens, toward what the turn may be shown', async () => {
+    const third = TURN_PICTURE_LIMIT / 3;
+    const picture = (fileId: string) => ({ type: 'image' as const, mediaType: 'image/png', fileId, bytes: third });
+    const h = harness([
+      resp([
+        toolCall('read_file', { path: '.references/a/1.png' }, 'c1'), toolCall('read_attachment', { id: 'f2' }, 'c2'),
+        toolCall('read_attachment', { id: 'f3' }, 'c3'),
+      ]),
+      resp([toolCall('read_file', { path: '.references/a/2.png' })]),
+      resp([toolCall('mark_complete', { message: 'Done.' })]),
+    ], { read_file: async () => ({ bytes: new Uint8Array(third), mediaType: 'image/png' }) });
+    h.deps.tools.read_attachment = async (id) => ({ file: { id, name: `${id}.png`, type: 'image/png' }, picture: picture(id) });
+    const r = await runCodegenLoop(assembleCodegenPrompt({
+      systemBundles: ['sys'], userRequest: 'look at these', attached: { text: '', pictures: [picture('f1')] },
+    }), h.deps);
+    const full = `this picture is ${third} bytes, and the pictures of this turn already come to ${TURN_PICTURE_LIMIT} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown.`;
+    expect(r.toolCalls.map((c) => c.error)).toEqual([
+      undefined, undefined, expect.stringContaining(`f3.png (image/png, id f3): ${full}`), expect.stringContaining(`.references/a/2.png: ${full}`), undefined,
+    ]);
+    const parts = h.messagesSeen.at(-1)!.flatMap((m) => (typeof m.content === 'string' ? [] : m.content));
+    expect(parts.filter((p) => p.type === 'image')).toHaveLength(3);
   });
 });
 
