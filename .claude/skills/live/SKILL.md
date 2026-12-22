@@ -87,7 +87,7 @@ the pre-wipe build on another host, and the drive cannot log in there.
 ## Prerequisites (a clean checkout needs only these)
 
 - **Docker Desktop running** — the build-box image builds at boot (the harness probes `docker info`).
-- **`.dev.vars`** with the JWT signing keys (`JWT_PRIVATE_KEY_BLUE`) and `TEST_TOKEN` (browser login).
+- **`.dev.vars`** with the JWT signing keys (`JWT_PRIVATE_KEY_BLUE`) and `TEST_TOKEN` (browser login). `model-pulls-a-reference` also needs `GITHUB_FIXTURE_TOKEN`; `.dev.vars.example` says how to make it.
 - **`wrangler login`** OAuth session — the boot uses the **remote** AI / email bindings (NO `--local`).
 
 ## The runnable gate

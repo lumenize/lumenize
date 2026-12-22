@@ -29,125 +29,31 @@
  * `needsContainer = false`: no limb asks for a build.
  */
 import assert from 'node:assert/strict';
-import type { Page } from 'playwright';
-import type { Snapshot, _File } from '@lumenize/resources/client';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
-import type { DevStack, Driver } from '../lib/harness';
-import { connectDriver, readDevVar } from '../lib/harness';
-import { scenarioApp } from '../lib/kept-apps';
-import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
-import { waitForReply } from '../lib/replies';
+import type { DevStack } from '../lib/harness';
 import { waitForDebugLines, type DebugLine } from '../lib/stdio';
-import { within } from '../lib/within';
-import { refreshAccessToken } from '../../test/lib/email-login';
+import { limbs } from '../lib/limbs';
+import { drawWord, openStudioChat, pictureOf, replyText, type FileSpec } from '../lib/studio-chat';
 
 export const needsContainer = false;
 export const needsGalaxy = true;
 
-const COMPOSER = 'Describe a change…';
-/** A real model's reply, with the turn's queue ahead of it. */
-const REPLY_TIMEOUT_MS = 240_000;
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-/** Words a model is unlikely to give unprompted, one drawn at random for limb 1. */
-const WORDS = ['PELICAN', 'QUOKKA', 'WALRUS', 'BADGER', 'MARMOT', 'HERON', 'TAPIR', 'OCELOT'];
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-type Post = Snapshot & { id: string; value: { content?: string; attachments?: _File[] } };
-type FileSpec = { name: string; mimeType: string; buffer: Buffer };
 
 export async function run(stack: DevStack): Promise<void> {
-  const testToken = readDevVar('TEST_TOKEN');
-  const app = await scenarioApp(stack, 'seesfile', testToken, 'sf');
-  const galaxy = app.galaxy;
-  const universe = galaxy.split('.')[0]!;
-  const origin = stack.baseUrl.replace(/\/$/, '');
-  console.log(`[model-sees-a-file] scope: ${galaxy}`);
-  const browser = await launchChromium();
-  const vite = await bootStudioVite(stack.baseUrl);
-  const studioUrl = `${vite.scopeUrl(galaxy)}/`;
-  const owner = await instrumentedPage(browser);
-  const drivers: Driver[] = [];
-  const failures: string[] = [];
-  const limb = async (name: string, body: () => Promise<void>) => {
-    try {
-      await body();
-      console.log(`  ✓ ${name}`);
-    } catch (err) {
-      failures.push(`${name}: ${(err as Error).message}`);
-      console.log(`  ✗ ${name}: ${(err as Error).message}`);
-    }
-  };
-
+  const chat = await openStudioChat(stack, 'seesfile', 'sf');
   try {
-    await openAppInBrowser(owner, vite.viteBaseUrl, app, { nickname: 'Ada', testToken });
-    const p = owner.page;
-    const cookie = (await p.context().cookies()).find((c) => c.name === `__Host-refresh-token.${universe}`);
-    assert.ok(cookie, "the owner's sign-up set no refresh cookie for the account");
-    const ownerDriver = await connectDriver({ baseUrl: vite.viteBaseUrl, origin: stack.origin }, {
-      scope: galaxy, Client: StudioClient, connectTimeoutMs: 60_000,
-      session: await refreshAccessToken(origin, { refreshToken: cookie.value, authScope: universe }, galaxy),
-    });
-    drivers.push(ownerDriver);
-    using thread = ownerDriver.client.resources.subscribeCurrent(chatQuery); await thread.ready;
-
-    const composer = (page: Page) => page.getByPlaceholder(COMPOSER);
-    await p.goto(studioUrl, { waitUntil: 'domcontentloaded' });
-    await composer(p).waitFor({ state: 'visible', timeout: 60_000 });
-
-    /** The post whose text holds `marker`, once it has committed. */
-    const postWith = async (marker: string): Promise<Post> => {
-      const deadline = Date.now() + 120_000;
-      for (;;) {
-        for (const id of thread.resourceIds ?? []) {
-          const snap = await ownerDriver.client.resources.read('Message', id) as Snapshot | null;
-          if (snap && String((snap.value as { content?: string }).content ?? '').includes(marker)) return { ...snap, id } as Post;
-        }
-        assert.ok(Date.now() < deadline, `no post holding "${marker}" committed`);
-        await new Promise((r) => setTimeout(r, 300));
-      }
-    };
-    /**
-     * Pick `files` with `+`, send `text` once every upload has finished, and answer the post and the
-     * agent's reply to it.
-     */
-    const post = async (text: string, files: FileSpec[]): Promise<{ post: Post; reply: Snapshot & { id: string } }> => {
-      if (files.length > 0) {
-        const chooser = p.waitForEvent('filechooser');
-        await p.getByTestId('attach-button').click();
-        await (await chooser).setFiles(files);
-        await within(p.waitForFunction((n) => document.querySelectorAll('[data-testid="attachment-chip"]').length === n
-          && !document.querySelector('[data-testid="send-button"][aria-busy="true"]'), files.length, { timeout: 0 }),
-        `${files.length} chips, every upload finished`, 90_000);
-      }
-      await composer(p).fill(text);
-      await composer(p).press('Enter');
-      const found = await postWith(text);
-      assert.equal(found.value.attachments?.length ?? 0, files.length, `the post's attachments: ${JSON.stringify(found.value.attachments)}`);
-      const reply = await waitForReply(ownerDriver, thread, found.id, REPLY_TIMEOUT_MS);
-      return { post: found, reply };
-    };
-    const replyText = (r: Snapshot) => String((r.value as { content?: string }).content ?? '');
+    const { limb, finish } = limbs();
+    const { post, galaxy, owner: { client } } = chat;
     const tag = () => crypto.randomUUID().slice(0, 8);
 
     // Mutation: send each picture's line with no picture after it → the reply cannot name the word.
     await limb('a post holds a picture of a drawn word, and the reply names the word', async () => {
-      const word = WORDS[Math.floor(Math.random() * WORDS.length)]!;
-      const png = await within(p.evaluate(async (word) => {
-        const canvas = new OffscreenCanvas(480, 200);
-        const g = canvas.getContext('2d')!;
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, 0, 480, 200);
-        g.fillStyle = '#000000';
-        g.font = 'bold 72px sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(word, 240, 100);
-        const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
-        return btoa(String.fromCharCode(...bytes));
-      }, word), 'drawing the word', 10_000);
+      const word = drawWord();
+      const buffer = await pictureOf(chat.page, word);
       const { reply } = await post(
         `picture ${tag()} — what single word is written in the attached picture? Reply with that word alone, and change nothing.`,
-        [{ name: 'word.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }],
+        [{ name: 'word.png', mimeType: 'image/png', buffer }],
       );
       assert.match(replyText(reply), new RegExp(word, 'i'), `the reply should name ${word}: ${JSON.stringify(replyText(reply))}`);
     });
@@ -185,16 +91,14 @@ export async function run(stack: DevStack): Promise<void> {
       );
       const applied = ((reply.value as { codegen?: { appliedPaths?: string[] } }).codegen?.appliedPaths ?? []).filter((path) => path.startsWith('docs/spec/'));
       assert.ok(applied.length > 0, `the turn should change a file under docs/spec/; its reply: ${JSON.stringify(replyText(reply))}`);
-      const held = await Promise.all(applied.map((path) => ownerDriver.client.lmz.callAsync('GALAXY', galaxy,
-        ownerDriver.client.ctn<Galaxy>().readSource(path)) as Promise<string>));
+      const held = await Promise.all(applied.map((path) => client.lmz.callAsync('GALAXY', galaxy,
+        client.ctn<Galaxy>().readSource(path)) as Promise<string>));
       assert.ok(held.some((text) => text.includes(codeWord)), `a file under docs/spec/ should hold ${codeWord}: ${JSON.stringify(applied)}`);
     });
+    finish();
   } finally {
-    for (const d of drivers) d.dispose();
-    await vite.close();
-    await browser.close();
+    await chat.close();
   }
-  if (failures.length) throw new Error(`${failures.length} limb(s) failed:\n  ${failures.join('\n  ')}`);
 }
 
 /** The Galaxy's line for what a post's turn was told of its files. */

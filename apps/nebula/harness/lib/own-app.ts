@@ -55,3 +55,12 @@ export async function servedOntologyVersion(stack: Pick<DevStack, 'baseUrl' | 'o
   if (!content) throw new Error(`${star}'s page (${res.status}) carried no nebula-scope meta`);
   return (JSON.parse(content.replace(/&#39;/g, "'")) as { ontologyVersion?: string }).ontologyVersion;
 }
+
+/** The script a page served on `star`'s host loads, or `''` when it names none. `html` is the page
+ *  when the caller holds it already. */
+export async function servedScript(stack: Pick<DevStack, 'baseUrl' | 'origin'>, star: string, html?: string): Promise<string> {
+  const page = scopeUrlOf(stack, star);
+  const text = async (url: string) => (await fetch(url, { signal: AbortSignal.timeout(30_000) })).text();
+  const asset = /(assets\/[^"']+\.js)/.exec(html ?? await text(`${page}/`))?.[1];
+  return asset ? text(`${page}/${asset}`) : '';
+}
