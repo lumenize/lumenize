@@ -11,6 +11,14 @@
 
 **Ten more conversations ran on 2026-12-22, from 01:28Z to 05:11Z: four on the guidance as it was and six on a guidance change.** Spend for this part was $24.86, which brings the total to $59.67 of the $200 cap. Everything below this section is the baseline of 2026-12-21 and is unchanged.
 
+### ⚠️ The skill's example gave away part of the test, found 2026-12-22 at 13:53Z
+
+**The skill's worked example was the idea these runs test.** It showed a first reply "for a first message about a seasonal almanac for recipes and plants", and asked "Is an almanac one person's own, or do several people share one?" and "Take one recipe. What happens to it from the day you first think of it to a year later?". All six `frame-` runs opened with those two questions, some of them word for word. Another line told the agent that a thing passed on later "needs to keep who wrote it from the start", which is one of the fourteen facts.
+
+- **What this puts in doubt:** how many facts the agent learned by asking, and how good its first questions were. Those figures below are an upper bound.
+- **What it does not explain:** saying the idea was too big, writing the plan file and proposing a first piece. The example showed none of those three.
+- **The fix is commit `e60ac29e`.** The examples are now a volunteer bike workshop and a guest book. The `frame3-` runs use it, and are the ones to read for what the skill does on an idea it has not seen.
+
 ### What changed between the baseline and these runs
 
 - **The guidance change is commit `43e42c87`.** It adds a skill, `frame-the-app`, for the conversation before the build: say the idea back, ask for the rest of it, say how big it is, propose a first piece, wait for a yes, and write the order of work to `docs/plan.md`. It seeds `docs/plan.md` in every new Workspace. `AGENTS.md` now says the skill comes first on a new app, and `define-ontology` says its piece has to be agreed first.
