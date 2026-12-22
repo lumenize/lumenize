@@ -1,0 +1,166 @@
+🧠 Reasoning
+
+The user asks: "Where would you begin with recipes?" — this is a question, but also a request to work on recipes. Hmm. The post says "I'd like to take Recipe all the way round the cycle before we touch Plant, Adventure or Memory. A recipe should feel properly at home in every stage... Your second idea, giving a recipe its own ingredients, fits right into that." And "Where would you begin with recipes?"
+
+So they're asking where I'd begin — a plan question. But they've also clearly asked to take recipes further. The last line is a question: "Where would you begin with recipes?" That's asking for a plan before doing. Hmm — should I just answer in prose, or should I start building?
+
+The platform says: "When the request needs no change — a question, a conversation — answer it in prose and call no tool."
+
+But the user has expressed a clear desire: take Recipe all the way round the cycle, add ingredients. That's a build request with a question about ordering. I think the best response: propose the plan and... hmm. Given the pattern of this conversation, previous turns built things. But this post's literal ask is "Where would you begin with recipes?" — a question. Answering with a plan and asking for a go-ahead is legitimate and probably right, since the design decisions (which fields per stage) matter and the user has been consulted at each step.
+
+However, there's a risk of being unhelpful by doing nothing. Let me consider: the user said "I'd like to take Recipe all the way round the cycle before we touch Plant..." — that's an instruction. "Your second idea, giving a recipe its own ingredients, fits right into that." So they've approved ingredients. "Where would you begin with recipes?" — asking my plan.
+
+I think the ideal: give a short plan and start with the first piece? Hmm. But the design of "a recipe at home in every stage" needs choices. Actually, I think a good approach: answer the question with a concrete plan, and ask which to start with — but that could feel like stalling. Alternatively: begin with the first piece (ingredients on a recipe) and build it, then say what comes next.
+
+Let me think about what's most valuable. The user asked "Where would you begin with recipes?" — they want my judgment. I think the strongest response is: state the plan clearly (a short ordered list), and then actually do the first step — because they said "I'd like to take Recipe all the way round the cycle". Building the first piece shows progress rather than just talk. But if I build the wrong first piece, that's wasted.
+
+Hmm, but there's a real design question: "A recipe should feel properly at home in every stage" — what does that mean concretely? Imagining a recipe: maybe just a name and a hunch. Learning: who taught you, what you're reading. Preparing: ingredients, how long it takes, how many it serves. Remembering: photos, season notes. Reflecting: what you'd change next time. That's a nice mapping — fields that arrive with the stage.
+
+That's a design proposal that needs the user's input... or I could just propose it and build the ingredients piece, which they explicitly approved ("giving a recipe its own ingredients, fits right into that").
+
+I think: answer with the plan, and build the first step (ingredients + recipe-specific fields), since that's explicitly agreed. Then say what's next and ask if the shape of the rest matches what they picture.
+
+Hmm, but the platform says a turn should do what the person asked. They asked "where would you begin" — a question. Doing work they didn't ask for is a risk but they did say "I'd like to take Recipe all the way round the cycle". I lean toward: propose the plan AND build the first piece, being clear about what I chose and why, and asking about the rest.
+
+Actually wait. Let me reconsider. Doing the whole "recipe at home in every stage" would be a big change. Starting with ingredients is the natural first step and is explicitly approved. Let me do that: add recipe fields to the ontology, and show them on the entry form/detail only when kind === 'recipe'.
+
+But careful: ontology change → new version. Fields on Entry: ingredients, serves, time? Let's think about what a recipe wants:
+- ingredients: { item: string; amount?: string }[] — or just a list of strings? A structured list with amount and item is nicer for display. But nested arrays of objects in ontology — allowed (checklist example). Let's do `ingredients?: { amount?: string; item: string }[]`.
+- serves?: number or string
+- time?: string ("about an hour") — a string, since it's a notebook not a timer. Careful: AGENTS.md says no countdown timers. A string field "how long it takes" is fine and matches what I proposed earlier ("ingredients and how long it takes for a recipe").
+- Maybe `from whom` already exists as cameFrom.
+
+Also "feel at home in every stage" — maybe I should also do the stage-aware framing. But let's keep this turn focused: ingredients + a couple of recipe fields, and lay out the plan for the rest.
+
+Hmm, but is that enough to satisfy "take Recipe all the way round the cycle"? The rest (stage-specific prompts) is the bigger piece. Let me consider doing both: recipe fields now, and propose the stage-by-stage shape for the next turn.
+
+Actually, let me reconsider scope once more. A really satisfying answer might be: build recipe fields (ingredients, serves, how long) AND make the recipe page feel at home in each stage — e.g. the detail page's ring section shows a gentle prompt per stage for recipes. But that's speculative design the user hasn't confirmed.
+
+I'll go: build ingredients + serves + time (the concrete, agreed piece), and lay out the plan for the rest of the cycle, asking them to confirm the shape.
+
+Let me read the files I need: src/almanac.ts, src/components/EntryForm.vue, src/components/EntryDetail.vue, src/components/EntryCard.vue, docs/vision.md, docs/personas.md, .platform/skills/define-ontology/SKILL.md (since ontology change), .platform/docs/ontology.md, .platform/docs/coding-your-ui.md maybe.
+
+Let me read in one round.
+
+Also AGENTS.md I have in prompt already (the app's). Let me read the key files.
+
+Let me batch reads.
+
+— — —
+
+The user asks: "Where would you begin with recipes?" — this is a question, but they've also said "I'd like to take Recipe all the way round the cycle... Your second idea, giving a recipe its own ingredients, fits right into that." That's a fairly clear yes to recipe fields. But the request is phrased as a question: "Where would you begin with recipes?"
+
+Per define-ontology skill: the prompt carries hints (ingredients). I think the right move is to propose the shape and ask one or two questions — but they also asked "where would you begin", which invites a plan. Hmm. The conversation shows the user likes being shown things and corrected. Previous turns: I proposed and built. They said "I'm not sure yet... I'm happy to go with your suggestion."
+
+I think the best answer: propose a concrete shape for a recipe's own fields, and say where I'd begin — the ingredients on the page — and ask the one question that matters (what a recipe wants in each stage? or just the fields). Actually the user asked "Where would you begin with recipes?" — that's a question, and the skill says when the prompt carries hints, show the interfaces in prose and wait for their yes.
+
+But also: "A recipe should feel properly at home in every stage, from imagining it to reflecting on it." That's a hint about stage-specific content, which is interesting. Hmm — do I build stage-specific fields? That could be a lot. I'd propose:
+
+Recipe fields on Entry:
+- `ingredients?: { text: string; ... }[]` — or plain strings? A recipe's ingredients as a list of lines. Maybe `ingredients?: string[]` — simplest, "2 cups of flour". Or with quantity/name. Keep it as lines of text: a notebook writes "2 cups flour". I'd propose `ingredients?: string[]`.
+- `method?: string` (longform) — how it's made. Notes is the page itself; for a recipe, the method is the page. Hmm, maybe `method` is what notes already is. But notes is general. I'd propose `method?: string` @longform for a recipe's steps? That risks duplicating notes.
+
+Let me think about "at home in every stage". That suggests stage-specific prompts: imagining a recipe — where did you first taste it / what would it be for; learning — who taught you, what did you learn; preparing — how long, what you need; remembering — who was there; reflecting — what would you change. That's a lovely idea and fits the seasonNotes pattern... but seasonNotes is already the per-season writing. Hmm, maybe a `stageNotes`? That risks bloat.
+
+I think the honest answer: where I'd begin is the recipe's own fields — ingredients and a method — plus a small thing per stage. But the skill says don't invent fields not asked for. The user asked for ingredients explicitly, and "feel at home in every stage" is a hint.
+
+I think this turn should be: answer the question in prose (propose the shape, ask the one question), no tool calls. The user asked "Where would you begin with recipes?" — that's a question and the skill's step 4 says: when the prompt carried hints, show the interfaces in prose and wait for their yes.
+
+But wait — should I just build it? The user's tone across the thread is collaborative, and previous turns I built without asking. But this post is literally a question: "Where would you begin with recipes?" Answering with a plan + a shape proposal and asking for a yes is right. Also they said "I'm glad the data is already ready for it" about passing down — deferring.
+
+So: reply in prose, no tools, propose the shape, ask one question. Let me draft the shape.
+
+Proposal:
+
+```
+Entry (only when kind is 'recipe')
+  ingredients?: string[]        — "2 cups of flour", one line each, in the order you'd say them
+  method?: string  (@longform)  — how it's made, step by step
+  serves?: string               — "makes one 20cm cake", "enough for six"
+```
+
+Hmm, serves — is that invented? "how long it takes" I suggested earlier for recipes. Keep it tight: ingredients + method. Maybe also `takes?: string`? I said earlier "ingredients and how long it takes for a recipe". Let me propose ingredients and method as the core, and mention serves/takes as optional extras I'd skip for now.
+
+Then "at home in every stage": I'd propose a small line per stage that a recipe asks — but the simplest way that fits the existing shape: the stage ring already shows where it is; the page could show a quiet prompt for the current stage. That could be purely presentational (a line of text that changes with the stage), not new data — "what it could be for" when imagining, "who taught you" when learning... Actually that's nice: no new fields, just a gentle prompt beside the ring, and the season notes / notes hold the writing. That's a good design: stage prompts as text, not fields.
+
+So my answer: begin with two things:
+1. The recipe's own fields: ingredients (a list of lines) and method (long-form), shown only when kind is recipe, optional always.
+2. Each stage's own voice: a quiet prompt line on the open page that changes with the stage — imagining: "What do you picture?" learning: "Who could show you?" preparing: "What would you need?" remembering: "Who was there?" reflecting: "What would you change next time?" — no new data, just a nudge that's an invitation, never a task.
+
+And the one question: do they want the recipe's ingredients as plain lines ("2 cups flour") or as amounts+names so a list can be scaled? I'd recommend plain lines — a notebook doesn't do arithmetic. Ask that one question.
+
+Also should I write to AGENTS.md? Nothing settled yet. No tool calls. But maybe I should record the convention "recipes first, before other kinds" in AGENTS.md? That's a stated priority from a participant — a convention worth keeping. Hmm, "take Recipe all the way round the cycle before we touch Plant, Adventure or Memory" — that is a stated convention about order of work. I could add a line to AGENTS.md. But the turn is a question answer; adding a line is a tool call, which is allowed alongside mark_complete? The instruction: "When the request needs no change — a question, a conversation — answer it in prose and call no tool." So no tool calls. But keeping AGENTS.md current is a standing rule... The rule says when a participant states a convention, add the line. I think it's fine to add it — but the guidance also says for a question, call no tool. Hmm. The convention is real and would be forgotten otherwise. I'll add it — it's a small edit and it's a standing instruction. Actually, "answer it in prose and call no tool" is explicit for questions. But the AGENTS.md rule is also explicit. I'll do the edit_file (it's cheap and it's memory) and then mark_complete with the answer. I think that's defensible and useful.
+
+Let me do the edit: anchor "## Conventions" and add a line.
+
+Then mark_complete with the message.
+
+Let me write the message well — plain words, warm, no jargon.
+
+— — —
+
+The user asked a question: "Where would you begin with recipes?" They want a proposal, not necessarily a build. But per define-ontology skill: prompt carries hints (ingredients). I should propose the shape and... The user asked "where would you begin" — a question. I think the right move is to propose the shape in prose and ask for their yes, since the prompt carries hints and they've been in a conversational, decision-making mode. But they also said "Your second idea, giving a recipe its own ingredients, fits right into that." That's a yes to ingredients.
+
+The skill says: when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger. They asked "Where would you begin with recipes?" — that's asking for a plan. So I should answer in prose, no tool calls... but I already made an edit to AGENTS.md. That's fine, a small convention record.
+
+Actually, should I just build it? The question is explicitly "Where would you begin?" — a question, asking for a proposal. Answer in prose with the shape and wait. I'll do that.
+
+Let me propose: a recipe's own fields on Entry (optional, so other kinds stay untouched): ingredients (list of {amount?, item}), serves?, oven/time?, method/steps? Keep it modest and in the notebook spirit.
+
+I'll propose fields and ask one or two questions. Also mention the cycle: what a recipe wants in each stage — imagining (a dish you've only heard of), learning (where you found it, what it's like), preparing (ingredients, what to buy, when to cook it), remembering (how it turned out, photos, season notes), reflecting (what you'd change next time). Perhaps a "what I'd change next time" field, or leave it to season notes.
+
+Keep it concise.
+
+— — —
+
+📄 I've noted the convention in `AGENTS.md` — recipes first, all the way round the cycle, before plant, adventure or memory, and passing an almanac down waits.
+
+Here's where I'd begin, and I'd rather show you the shape before writing it than after.
+
+**One thing to settle first: where a recipe's own fields live.** I'd keep them on `Entry`, optional, rather than splitting out a separate `Recipe` type. That way a recipe is still a page in the same almanac, still moves round the same ring, still gets season notes and photos and history — and plant, adventure and memory simply leave those fields empty until their turn comes. Splitting a type out is for when a kind needs something the others cannot hold at all; ingredients don't.
+
+**What I'd give a recipe, and why each one:**
+
+```
+ingredients?: { amount?: string; item: string }[]
+  — "2 cups" / "flour", one line each. Amount optional, because
+    "a handful of rosemary" is a real instruction.
+serves?: string
+  — "4", or "a crowd". A string, not a number, so it can be a sentence.
+takes?: string
+  — "an hour and a half". Same reason: nobody thinks in minutes
+    when they're remembering their grandmother's kitchen.
+steps?: string[]        (or one long-form field)
+  — the method, in order.
+```
+
+I'd leave out cuisine, course, difficulty and anything that sorts or scores. They're the vocabulary of a recipe site, not of a notebook.
+
+**Then the part you actually asked about — a recipe at home in every stage.** The fields above are the same wherever the page sits; what changes is what the page *offers* you. My sketch:
+
+- **Imagining** — a dish you've only heard of. The page invites what caught your ear: who mentioned it, what it might be like. Ingredients can wait, half-remembered.
+- **Learning** — where it came from, what you found out. `cameFrom` and the notes carry this, and this is where a first attempt gets written down.
+- **Preparing** — the ingredients list comes forward, with the method beside it. This is the one stage where the page reads like a recipe card, so you can glance at it while your hands are floury.
+- **Remembering** — how it turned out. Photos, and a season note: *"Autumn 2025 — the apple cake, again, with the neighbours."*
+- **Reflecting** — what you'd do differently. I'd add one small field for this, `toChange?: string` — *"less sugar next time"* — because that's the thought that makes next season's Preparing better, and it doesn't belong in a season note about what happened.
+
+**Two questions before I write it:**
+
+1. **Steps: one long-form field or a list?** A list lets each step be a line you can tick off mentally while cooking; one long-form field is more like a page in a notebook, and easier to write in your own voice. I lean towards one long-form field — it's the notebook, and a list of steps starts to look like a checklist.
+2. **Should the recipe fields only appear when the kind is Recipe?** I'd say yes — open a plant and you see the plant's page as it is today, no empty ingredient boxes. The fields are on the type, but the page only offers them when they mean something.
+
+Tell me those two and I'll write the ontology, put the fields on the recipe page and the recipe form, and give each stage its own small invitation. I'll also give Grandma Rosa's apple cake its ingredients so there's a real recipe to look at.
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Recipes first: take `kind: 'recipe'` all the way round the cycle (its own fields, its own feel in every stage) before touching plant, adventure or memory. Passing an almanac down waits until recipes feel finished.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: AGENTS.md — no build this turn

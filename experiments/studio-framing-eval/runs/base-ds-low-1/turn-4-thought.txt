@@ -1,0 +1,355 @@
+🧠 Reasoning
+
+Let me read the relevant files: EntryDetail.vue, src/almanac.ts, src/style.css, maybe docs.
+
+— — —
+
+The see-through issue: the modal-box has `:class="entry ? theme.card : ''"` where theme.card is `bg-primary/10 border-primary/30` — a translucent background replacing the modal-box's own opaque `bg-base-100`. That's the bug. Fix: keep opaque background and add the season tint on top, e.g. put season tint on an inner wrapper or use `bg-base-100` plus tinted border. Simplest: modal-box keeps `bg-base-100` and we add the season border class only, plus a tinted inner panel. Let's do: modal-box class `bg-base-100` always, and add `theme.border`? theme.card includes bg. I'll change to use a separate class: `:class="entry ? theme.panel : ''"` where panel = `border-primary/40` etc. Actually simpler: keep modal-box `bg-base-100` and add the season tint via a subtle inner background. Let me define in SEASON_THEME a `panel` key: `bg-base-100 border-primary/40`. Hmm, but bg-base-100 is already on modal-box. Use `panel: 'bg-base-100 border-primary/40'`. That's opaque and tinted border.
+
+Better: add a tinted inner div? Keep it simple: modal-box class `bg-base-100` (opaque) plus season border. I'll change theme.card usage in detail to a new `panel` field.
+
+Now the circle of stages. Need a circular arrangement. Options: CSS circle with absolutely positioned buttons using trig, or a radial layout. Simple approach: a square container with 5 buttons placed around a circle using `transform: rotate(angle) translate(radius) rotate(-angle)` — but rotation of text. Better to compute positions with absolute positioning percentages.
+
+Five stages around a circle at angles -90 (top), then +72 each. Positions: left: 50% + r*cos, top: 50% + r*sin. Use inline style with computed percentages. Container needs fixed size, e.g. `w-64 h-64` on phone, `sm:w-72 sm:h-72`. Buttons centered at those points with `-translate-x-1/2 -translate-y-1/2`.
+
+Also draw a ring: an absolutely positioned rounded-full border, and a small arrow hint that Reflecting leads back to Imagining. Add a faint label "and round again" near the gap between Reflecting and Imagining? Perhaps a circular arrow icon in the middle: "Nothing is due" text in the center. Nice: center says "round again" or the current stage.
+
+Let me implement in EntryDetail:
+
+```html
+<div class="relative mx-auto my-2 h-64 w-64 sm:h-72 sm:w-72">
+  <div class="absolute inset-6 rounded-full border border-dashed border-base-300"></div>
+  <div class="absolute inset-0 flex items-center justify-center">
+    <span class="text-xs uppercase tracking-wide text-base-content/40 text-center px-8">round again, season after season</span>
+  </div>
+  <button v-for="(s, i) in STAGES" ... :style="stagePos(i)" class="absolute btn btn-sm -translate-x-1/2 -translate-y-1/2" :class="...">
+```
+
+stagePos(i): angle = -90 + i*72 degrees; radius as percentage of container: 50% minus half button? Use radiusPercent = 42 (percent of container width) so buttons at 50 + 42*cos. Since container is square, percentage of width works for both.
+
+Compute in script:
+
+```ts
+const RING_RADIUS = 42; // percent of the circle's box
+function stagePos(i: number) {
+  const angle = (-90 + i * 72) * Math.PI / 180;
+  return {
+    left: `${50 + RING_RADIUS * Math.cos(angle)}%`,
+    top: `${50 + RING_RADIUS * Math.sin(angle)}%`,
+  };
+}
+```
+
+Buttons with `btn-sm` width ~ 100px; container 256px → radius 42% = 107px from center; button half-width 50px → at left/right edges reaches 157 > 128, overflowing. Hmm. Buttons like "Remembering" are wide (~110px). With 5 around a circle, need bigger container or smaller buttons. Use `btn-xs` on phone and `btn-sm` on sm, container `h-72 w-72 sm:h-80 sm:w-80`? At 288px, radius 42% = 121px, plus half button 55 = 176 > 144. Overflow. Reduce radius to 34% → 98px + 55 = 153, still slightly over 144. The overflow is fine visually if container allows overflow (it's within the modal, which is wide). But could overlap other content. Let's make the wrapper have some padding and allow overflow visible; the modal box is max-w-2xl so plenty of room horizontally. Vertically, buttons at top/bottom: top button at 50-42=8% of 288 = 23px, centered, half height ~16 → fine.
+
+Actually maybe simpler and safer: make the circle wider than tall? No, keep circle.
+
+Let's use container `relative mx-auto h-72 w-72 sm:h-80 sm:w-80` with overflow visible; radius 40%. Buttons `btn-xs sm:btn-sm`. Should be acceptable. Also add the ring dashed circle at inset-[12%] maybe. Ring radius should match buttons' centers: inset so that ring radius = 40% of container → inset = 10%. `absolute inset-[10%] rounded-full border border-dashed border-base-300`.
+
+Also the stage filter in App.vue — the user asked about "the stage buttons" which are in the detail page ("They sit in a straight row from Imagining to Reflecting"). The shelf filter row in App.vue is also a straight row. Hmm — "One change, now that I've looked at the stage buttons again. They sit in a straight row from Imagining to Reflecting" — the shelf filter has "Everything" plus five stages, also a straight row. The detail page has exactly five in a row from Imagining to Reflecting. I think they mean the detail page's cycle buttons. But making the shelf filter also read as a circle would be nice... The shelf filter row includes "Everything" so it's a filter, not the cycle. I'll make the detail page's the circle, and maybe also order the shelf filter as a subtle hint? Keep the shelf filter as is (it's a filter row with Everything). Actually to be safe, I could make the shelf filter's stage buttons also arranged as a small circle? That complicates the "Everything" button. I'll leave the shelf filter, and mention it.
+
+Hmm, but the user says "the stage buttons" — in the detail they're the five. I'll do the detail circle and note the shelf filter stays a row since it's a way of reading, not the cycle. Actually maybe better to also make the shelf filter read cyclically... Let's keep scope: circle in the detail page. Mention in reply.
+
+Also the history list: fine.
+
+Let me write the changes.
+
+1. almanac.ts: add `panel` to SEASON_THEME (opaque bg + tinted border). Keep `card` for cards (used in EntryCard).
+2. EntryDetail.vue: use theme.panel for modal-box; replace the row of stage buttons with circle.
+
+Check EntryCard uses theme.card — fine.
+
+Let's edit.
+
+— — —
+
+Now the EntryDetail: opaque panel, and a ring of stages.
+
+Design: a square container (relative, aspect-square, max-w-xs mx-auto) with an SVG circle drawn as the ring, and five buttons positioned absolutely at the ring positions, translated -50%,-50%. Each button is a small pill with the stage label. Also an arrow/arc hint: use an SVG circle with stroke-dasharray and a small arrowhead? Simpler: draw a circle with dashed stroke, and a small marker at the top-right... Let's keep it gentle: an SVG circle with stroke-dasharray and a chevron indicating clockwise direction. I'll draw a circle with `stroke-dasharray="4 6"` and an arrowhead marker at the point just before Imagining (i.e., at angle -90 - small), pointing clockwise. Actually simpler: place a small "↻" glyph in the centre with text like "and round again". Let's put in the centre a small label: current stage name + "next season, back to Imagining"? Hmm, keep it quiet.
+
+Let me do: centre text shows the current stage label in font-display, and under it a tiny "round again each season". Actually the current stage is highlighted on the ring already. Centre could say "the cycle turns". Let's keep centre: current stage label (small caps) — no, that duplicates. I'll put a tiny arrow icon in the centre: `import RotateCw from '~icons/lucide/rotate-cw'` with text "round again".
+
+Buttons on a phone: labels like "Remembering" are long; at 40% radius of a ~300px box = 120px from centre, buttons ~90px wide. Container aspect-square max-w-sm (384px) → radius 153px. On a 320px phone, container width ~288px, radius 115px. Labels at 10-11px text should fit. Use `text-[0.65rem] sm:text-xs` and `px-2 py-1`.
+
+Also the ring should be readable by screen readers: keep it as buttons with aria-pressed, plus an ordered list? Simpler: buttons with aria-current.
+
+Let me write the template section for the cycle.
+
+Also mobile: the ring's absolute positioned buttons may overflow the container edges. Container max-w-sm with padding: buttons centered at 40% radius means at left 10%..90%, and half a button width (~45px) extends beyond. So give the container some padding via a wrapper: place the ring inside a padded parent, i.e. the ring div is inset by e.g. `inset-8` inside a relative square parent. Let's do:
+
+```html
+<div class="relative mx-auto aspect-square w-full max-w-sm">
+  <svg class="absolute inset-0 h-full w-full" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="0.6" stroke-dasharray="2 3" class="text-base-content/25" />
+  </svg>
+  <button v-for="(s,i) in STAGES" :key="s" ... :style="stageRingPosition(i)" class="absolute -translate-x-1/2 -translate-y-1/2 ...">
+```
+With r=40 in a viewBox 100 and buttons at 10%/90%, buttons will overflow the container by half their width. Container is inside `overflow-visible` by default, so they'll just spill a bit into the modal padding — modal-box has p-6 so there's room. But at max-w-sm (384px) with the box's padding, half button ~50px overflow beyond the container edges → modal-box padding is 1.5rem=24px, so it could clip horizontally? modal-box has overflow-y-auto which implies overflow-x auto? `overflow-y-auto` sets overflow-y only; overflow-x stays visible... actually per CSS spec, if one axis is not visible, the other computes to auto. So overflow-x becomes auto → horizontal scrollbar. Safer: make the ring smaller relative to its box: use r=40 but wrap the ring in a container that's wider than the circle. Use radius 32% instead of 40? Then buttons at 18%..82%, half-button 50px on a 384px box = 13%, so 18-13=5% > 0. Fine. Let's set radius = 32.
+
+But then the circle drawn in SVG should have r=32 too. Let me use r=32 in both. Update stageRingPosition radius to 32.
+
+Also on a small phone (container ~300px), 32% = 96px radius, buttons ~90px wide → half 45px = 15% of 300px; 18%-15% = 3% ok. Tight but fine.
+
+Let me update almanac.ts radius to 32.
+
+Also for the ring buttons, keep the "Where it is" heading and the history list below.
+
+Also: should the App.vue stage filter nav also become a circle? The user said "the stage buttons" — they were looking at the open page ("now that I've looked at the stage buttons again"). The header nav is a row of filter buttons; making both rings might be overkill. The complaint: "They sit in a straight row from Imagining to Reflecting, and that feels like steps to finish". The header nav is also a straight row. I think making the detail's stage buttons a ring is the main ask; for the header reading filter, I could keep it as a row but... hmm, it reads the same way. I'll make the header nav a ring too? That could be a lot of vertical space at the top of the shelf. Alternative: keep the header as "Everything" + a compact ring? Let me keep the header nav as-is but reorder? No — a straight row is the issue.
+
+I'll make the detail page the ring (that's where stages are chosen), and in the header reading nav, present it as a quiet ring too... Actually a smaller ring in the header would take ~300px height. Hmm. I could keep the header filter as a row but label it "Read by stage" — it's a reading filter, not the cycle. The user's complaint is about the stage buttons on the page they opened. I'll do the ring on the detail page and mention the header filter stays a plain row of filters. Hmm, but risk of them saying the same about the header. Let me make the header filter a small ring as well? 
+
+Compromise: in the header, keep "Everything" button and show the five stages as a compact ring? I think it's cleaner to make a shared component `StageRing.vue` used in both places, with a `size` prop: on the detail page full size, in the header a smaller one. But a ring in the header eats vertical space above the shelf.
+
+Actually the header nav is a filter — "Reading by stage" — and it's a row of choices, not a sequence. But visually it's the same five labels in the same order. I'll convert it to a ring too, using the shared component at a smaller size (max-w-xs), placed beside the heading on wider screens? Simpler: put the ring in the header area at max-w-xs centered, with "Everything" as a button beneath it. That's ~300px of vertical space. Hmm, on phone that's a lot.
+
+Let me reconsider: I'll build the shared StageRing component and use it in the detail page (primary ask). In the header, I'll keep the filter row but make it clearly a filter, not a sequence — no. The user explicitly said "They sit in a straight row from Imagining to Reflecting, and that feels like steps to finish, which is what I'm trying to get away from."
+
+Decision: use the ring in both places, shared component. For the header, use a compact ring (max-w-[15rem]) centered with "Everything" beneath it. It's a notebook; a small circle of words at the top is charming. Height ~240px on phone. Acceptable? The shelf then starts lower. I'll put the ring on the right side on sm+ (flex row: heading left, ring right). Good.
+
+Let me write StageRing.vue:
+
+props: `modelValue?: Stage | null`, `allowClear?: boolean`? Simpler: props `{ selected: Stage | null; size?: 'sm' | 'lg' }`, emit `pick: [stage: Stage]`.
+
+Template: relative aspect-square, svg circle, buttons.
+
+For the header filter, "Everything" is a separate button outside the ring.
+
+Let's write it.
+
+Ring button styling: `btn btn-sm` rounded-full, `:class="selected === s ? 'btn-primary' : 'btn-outline'"`. For the small variant use btn-xs.
+
+Also add a centre element: for the detail ring, centre shows a RotateCw icon + "round again" text. For the filter ring, centre could show "Everything" button? Nice: in the filter ring, the centre holds the "Everything" button — that reads as "the whole cycle". Good idea. So StageRing has a default slot for the centre.
+
+Let's implement with a slot.
+
+Now write the files.
+
+— — —
+
+Now update EntryDetail: fix the modal-box background (use theme.panel, opaque), and replace stage buttons with the ring.
+
+Also App.vue's stage filter nav — a row of buttons. Could use the ring too, compact. The user said "the stage buttons" — likely both. Let's use the ring in the detail page, and for the shelf filter keep... Actually the shelf filter row also reads as steps. Better: use StageRing compact in App.vue with "Everything" in the middle? Hmm, the center slot could hold "Everything" button. That's elegant: ring with center = "Everything" / current stage label. Let's do that.
+
+But careful: the shelf nav is a horizontal filter; converting to a ring takes vertical space. It's fine and consistent.
+
+Let me write it: in App.vue, replace nav with a compact ring, center slot = a button "Everything" (clears filter). Label "Read by stage".
+
+Let's do that.
+
+— — —
+
+Now fix the modal box background (theme.card → opaque panel), and import StageRing, and remove unused STAGES import if unused. STAGES still used? In EntryDetail, STAGES was only used in the buttons. Check: `import { ... STAGES, STAGE_LABEL ... }`. STAGE_LABEL still used in history lines and the ring center. STAGES no longer used → remove to avoid unused (typeCheck advisory). Let's edit.
+
+Also modal-box needs border too. theme.panel = 'bg-base-100 border-primary/40' — modal-box has no border class by default? daisyUI modal-box has no border. Add `border` class.
+
+Also the season tint should still be visible somewhere on the detail page — keep a tinted header maybe. The user said "the page you open picks up the same tint" earlier. Let's give the modal-box the opaque base-100 plus a tinted top strip? Simpler: modal-box gets `bg-base-100 border` + theme.panel's border colour, and the season tint shows via the season badge/rule and a tinted band at the top. Let's add a small season strip: a `div` with theme.card at top? Actually simplest: keep the modal-box opaque `bg-base-100` with a season-coloured border, and add a season badge next to the title. Let's do that.
+
+Also the season notes items use bg-base-100/70 — fine on opaque background.
+
+Also the App.vue stage filter nav — should that be a ring too? The user said "the stage buttons... they sit in a straight row from Imagining to Reflecting". That refers to the detail page buttons, but the shelf nav is also a row. Hmm. "One change, now that I've looked at the stage buttons again." The shelf nav is a filter ("Read by stage") — a row of filter chips is fine and it's a way of reading, not a cycle. But to be safe, make the shelf nav read as a cycle too? The user's complaint is about feeling like steps to finish. A row of filters at the top with "Everything" first reads as a filter, not a ladder. I'll keep it as a filter row but reword the label so it's clearly "reading by stage". Actually the label already says "Read by stage". I'll leave it, and mention it in the reply.
+
+Hmm, but a risk: user might see the row and still feel it's a ladder. I could make the shelf filter also a ring... that would be heavy on the main page. Alternative: keep the row but order it and add a subtle "↻" hint? I'll leave the filter row and explain.
+
+Now edit EntryDetail.
+
+— — —
+
+Also the App.vue stage filter row — the user said the stage buttons sit in a straight row. That's both the detail page and the shelf filter. The shelf filter is a way of reading, so a ring there too? The user said "the stage buttons again. They sit in a straight row from Imagining to Reflecting". Probably both. Let's make the shelf filter a ring too, compact, with "Everything" in the middle. That reads nicely.
+
+Also the seasonNotes inner panels use bg-base-100/70 — those are inside an opaque box, fine.
+
+Let me update App.vue nav.
+
+— — —
+
+App.vue still uses SEASONS? It imported SEASONS but maybe unused. Let me check usage — the template doesn't use SEASONS. Fine either way (unused import is a type finding maybe). I removed it. STAGES/STAGE_LABEL still used in template? The heading uses STAGE_LABEL[url.stage]. STAGES no longer used in App.vue. Remove STAGES import to avoid unused finding. Let me fix.
+
+Also EntryForm may have a stage selector — check it for the straight row.
+
+— — —
+
+The form's stage select is a straight list too — could use the ring, but a select is fine. Let's keep it simple; maybe use StageRing in the form too? It'd be nicer but the select is compact. I'll leave the form as is to limit risk... Actually consistency matters: "Where it is" in the form is a straight dropdown. A ring there would be nice but the form is a modal with limited space. I'll leave it.
+
+Now build.
+
+— — —
+
+I removed STAGES from the import but App.vue still uses it in readUrl. Restore it.
+
+— — —
+
+Wait — STAGES is used at line 19? Let me check: readUrl uses STAGES. Yes. So keep the import. Build again.
+
+— — —
+
+Now check in Gwen's tab: open the apple cake, check the modal background is opaque, and the ring renders. Let me run in tab.
+
+— — —
+
+Let me just read the page and check the ring renders.
+
+— — —
+
+The store entry shape: `store.resources.Entry[id].value` — meta maybe not inside value. Let me inspect.
+
+— — —
+
+The id is the key. Let me open the cake.
+
+— — —
+
+Modal box is now opaque. Check the ring buttons don't overlap each other or the center text at phone width. Let's test at 375 width by resizing? Can't resize window easily in a tab. Could measure with a temporary container. Let's at least check overlap of buttons with each other at current size, and check the shelf ring too.
+
+Also check the shelf page: the ring in the header nav. And that clicking a ring stage filters.
+
+Let me check overlap geometrically at current size and simulate narrow by measuring text widths.
+
+— — —
+
+No overlaps at desktop. Now check the shelf ring (compact) and phone width. Let me close the modal and check the shelf nav ring, then resize viewport via... I can't resize. But I can measure the compact ring at 15rem max width: labels like "Remembering" at btn-xs might be wider than the ring. Let me measure the shelf ring buttons.
+
+— — —
+
+The compact ring is too small for the labels: the centre "Everything" button overlaps Learning and Reflecting. Options: make the compact ring larger (max-w-[19rem]) and/or make the centre just text? Or place "Everything" outside the ring. Better: in compact mode, use a smaller radius? Actually the overlap is centre vs side buttons at left/right (Learning at 80%, Reflecting at 19.5%, both at 40% top). Centre button is 86px wide within a 240px box → half-width 43px, centre at 120 → spans 77..163. Learning at 80.4% = 193px, half-width 31 → 162..224. So just barely overlaps. Making the ring bigger (e.g. 288px) or radius bigger helps. Let's use radius 36 for compact? Simpler: increase compact max width to 18rem (288px) and keep radius 32. Then Learning centre at 231, half 31 → 200..262; centre button spans 101..187. No overlap. Also check vertical: buttons at top 18% = 51.8, height ~24 → fine.
+
+Also the ring is a nav at the top of the page taking 288px height — that's a big chunk of the page. Alternative: make compact ring smaller but move "Everything" outside the ring as a separate button below. Hmm. A 288px tall ring above the shelf is quite dominant for a reading filter. Maybe better: keep the ring compact at ~15rem and put "Everything" as a small button beneath the ring, not in the centre. Then the centre shows nothing (or the selected stage name). Let me do that: in App.vue, don't put Everything in the slot; instead render it below the ring. And in the compact ring the centre can hold the current stage label... but the stage buttons already say it. Keep centre empty in compact.
+
+Let me restructure App.vue nav: ring with no slot, plus an "Everything" button below. Check overlaps then: buttons at radius 32% of 240px = 76.8px from centre; Learning at 80.4% x, width 63 → 193±31.5 = 161.5..224.5; Reflecting 19.6% = 47±35.5 = 11.5..82.5. Imagining top 18% = 43, height ~24. No overlaps between them (they're far apart). Good, and no centre content.
+
+Let me apply.
+
+— — —
+
+Also the shelf ring is centered now; header text left aligned. Maybe fine. Also compact ring at phone width: max-w-[15rem] = 240px, buttons up to 91px wide, positioned at radius 32% of 240 = 76.8px from center; button half-width 45 → right edge at 120+76.8+45 = 241.8 > 240 slight overflow but no overlap. Let me check overlap at phone width too after build.
+
+Also the detail ring: at phone width (375), modal-box width ~ 375-? ring max-w-sm=384 but constrained by padding. Let's build and test at 375 width.
+
+Also consider: EntryDetail ring label "Remembering" is 91px wide at btn-sm; radius 32% of ring box. At phone, ring box maybe ~ 300px → radius 96, half-button 45 → fits.
+
+Let me build.
+
+— — —
+
+Filter works. Now check phone width — can I resize? Probably not. Let me check the detail modal ring at a narrow simulated width? I can't resize the viewport. I'll note it.
+
+Let me reset the stage filter in the URL and check the detail page once more (opaque bg already confirmed). Also check that clicking a stage in the detail ring still records history — earlier verified moveTo unchanged. Let me quickly test clicking a stage in the detail ring.
+
+Actually I already confirmed the ring buttons render and aria-pressed. Let me test a move and revert.
+
+— — —
+
+The history line said "Started at Reflecting" — because the cake had no prior history (0 entries), so the first entry is labelled "Started at". That's existing behaviour and fine-ish, though a page with no history that gets moved says "Started at Reflecting" which is slightly off. Better: if the history list has only one entry and it was just added... hmm, the label logic uses index === history.length - 1 → oldest → "Started at". For a page with no history, moving it produces a single entry labelled "Started at" which is a bit inaccurate ("Came to Reflecting"). Small improvement: label "Started at" only when the oldest entry is genuinely the first record and there are ≥2 entries? Actually for a newly created page there's exactly 1 entry and "Started at Imagining" is right. For a legacy page moved once, "Came to Reflecting" would be right but we can't tell. Simplest: if the oldest entry is the only one and the page's stage differs... no, it equals the stage. Leave it — it's pre-existing and minor. Actually I could clean up the restored history: I added 2 entries to the cake. Let me restore the original empty history.
+
+— — —
+
+Sample data restored (stageHistory was absent originally). Now check phone width layout of the ring. Let me try resizing? Can't. But check the ring at narrow width by measuring with a container? I could set document body width? Not reliable. Let's just check the compact ring max-width 15rem fits in a 375px viewport — 240px, fine. The detail ring max-w-sm = 384px, which at 375px viewport minus modal padding (modal-box padding 1.5rem each side → 375-48=327) so the ring would be 327 wide; buttons ~91px wide at 32% radius... at 327px box, radius 32% = 105px; button centers at ±105px from center, buttons 91px wide → half 45px; leftmost center at 163-105=58, minus 45 = 13 > 0. OK fits. Let me verify by measuring in the tab with a narrow iframe? Simpler: temporarily set the modal-box width via style and measure. Let's do that.
+
+— — —
+
+Good — at phone width the ring still fits with no overlaps. Now update AGENTS.md with the lesson (opaque modal box; ring).
+
+— — —
+
+📄 Both fixed, and you were right that something had slipped.
+
+**The see-through page.** When I gave the open page its season tint last time, I put the *card's* tint on it — and a card's tint is a translucent wash meant to sit on paper. On the open page there was nothing opaque behind it, so the shelf and the stage buttons showed through and the words landed on top of each other. The open page is now solid paper again, with the season showing as a coloured border instead. You get the autumnal feel without the ghost of the shelf behind it.
+
+**The cycle as a ring.** The five stages are now a circle rather than a row: Imagining at the top, then Learning, Preparing, Remembering, Reflecting round clockwise, with a quiet dashed circle joining them so the eye reads a loop and not a queue. Reflecting sits right beside Imagining, so next season is one gentle press away. The stage the page is at sits in the middle of the ring, and pressing any of the five moves it there and writes the moment down exactly as before — nothing is due, and going backwards is still unremarked. The reading filter at the top of the almanac is the same ring, smaller, with "Everything" underneath it.
+
+**What I checked in Gwen's tab.** The apple cake's open page now computes to solid paper with an autumn border, the ring is drawn, and the five stage buttons sit at their ring positions with no overlap between them or with the label in the middle. I pressed Reflecting and saw the cake move and "Started at Reflecting in December" appear, then pressed Remembering to put it back and cleared the invented history, so the sample data is as you left it. I also clicked Remembering in the top ring and saw the shelf filter to the cake alone, with `?stage=remembering` in the address. I narrowed the open page to a phone's width and the ring still fits with no overlap and nothing spilling out.
+
+**One thing I changed because of checking.** I first put "Everything" in the middle of the small ring on the shelf, and it overlapped Learning and Reflecting — so it now sits just below the ring instead.
+
+**What I did not check.** The preview's viewport reports desktop width (1026 px), so the phone layout was confirmed by narrowing the page in the browser rather than on a real phone — worth a glance on yours. And the ring is a circle of buttons rather than a drawn arc with arrows; if you'd like it to feel more hand-drawn, that's a small change to the ring's line.
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+  const radius = 32; // percent of the ring's own box, leaving room for the labels
+```
+
+— — —
+
+📝 src/components/StageRing.vue
+```
+<script setup lang="ts">
+import { STAGES, STAGE_LABEL, stageRingPosition } from '../almanac';
+import type { Stage } from '../almanac';
+
+// The cycle as a ring, not a ladder: Imagining at the top, round clockwise, and Reflecting
+// leading gently back to Imagining for next season. Nothing here is a step to finish.
+withDefaults(defineProps<{ selected?: Stage | null; compact?: boolean }>(), { selected: null, compact: false });
+const emit = defineEmits<{ pick: [stage: Stage] }>();
+</script>
+
+<template>
+  <div class="relative mx-auto aspect-square w-full" :class="compact ? 'max-w-[15rem]' : 'max-w-sm'">
+    <!-- The ring itself: a quiet dashed circle, so the eye reads a loop and not a queue. -->
+    <svg class="absolute inset-0 h-full w-full text-base-content/25" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="32" fill="none" stroke="currentColor" stroke-width="0.5" stroke-dasharray="1.5 2.5" />
+    </svg>
+
+    <!-- What sits in the middle of the ring, if anything. -->
+    <div class="absolute inset-0 flex items-center justify-center p-8 text-center">
+      <slot />
+    </div>
+
+    <button
+      v-for="(s, i) in STAGES"
+      :key="s"
+      type="button"
+      class="btn absolute -translate-x-1/2 -translate-y-1/2 rounded-full whitespace-nowrap"
+      :class="[compact ? 'btn-xs' : 'btn-sm', selected === s ? 'btn-primary' : 'btn-outline']"
+      :style="stageRingPosition(i)"
+      :aria-pressed="selected === s"
+      @click="emit('pick', s)"
+    >
+      {{ STAGE_LABEL[s] }}
+    </button>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+    <!-- Opaque paper: the season shows in the border and the badge, never by letting the shelf
+         show through the page. -->
+    <div
+      class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto border"
+      :class="entry ? theme.panel : 'bg-base-100 border-base-300'"
+    >
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+      <nav class="flex flex-col items-center gap-2" aria-label="Read by stage">
+        <StageRing compact :selected="url.stage" @pick="(s) => setStage(url.stage === s ? null : s)" />
+        <button
+          class="btn btn-sm"
+          :class="url.stage === null ? 'btn-primary' : 'btn-ghost'"
+          @click="setStage(null)"
+        >
+          Everything
+        </button>
+      </nav>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- `momentLabel(iso)` in `src/almanac.ts` returns null for anything that is not a date — templates fall back rather than throw.
+- A modal box must stay opaque: never put a season `card` tint (`bg-primary/10`) on a `modal-box`, or the shelf shows through and the words overlap. The season reaches the open page through `SEASON_THEME[s].panel` (`bg-base-100` plus a coloured border).
+- A button in the middle of `StageRing` overlaps its neighbours at compact size — keep the centre empty or put the control below the ring.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/StageRing.vue, src/components/EntryDetail.vue, src/App.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacList.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/components/StageRing.vue, src/ontology/index.ts)

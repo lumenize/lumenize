@@ -1,0 +1,447 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":1620,\"oid\":\"88710bf3674d08bd983b1869c37ad98b95144c43\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":30,\"oid\":\"a2dddad7107a4d241dee5c6ddd2e2b44590c57fd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":542,\"oid\":\"e16233140a532ab62fc51fe017028015a81305ba\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1424,\"oid\":\"c546ebb75d54bc38bc1fe531b3e7fb81fd8ffdbf\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1116,\"oid\":\"ece0a67dc94ba80378f04041b7877c7f626e5df1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/access-control.md"
+  },
+  "result": "{\"path\":\".platform/docs/access-control.md\",\"bytes\":22609,\"oid\":\"c619d20f0a41be43dfcca7ce79ac8764f6f766ee\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":380,\"oid\":\"2422ac069e4f5a4aa53890fbd671611a38450e36\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/main.ts"
+  },
+  "result": "{\"path\":\"src/main.ts\",\"bytes\":443,\"oid\":\"03b1af7fc072daff0ea8e3db4c025399090fa35c\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "index.html"
+  },
+  "result": "{\"path\":\"index.html\",\"bytes\":489,\"oid\":\"e6183038a9c3c60e1f34eaded2220ef984582770\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/nebula.ts"
+  },
+  "result": "{\"path\":\"src/nebula.ts\",\"bytes\":2457,\"oid\":\"45bc957dd03904395208f3fda76f5e17dc57dc50\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 1444
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"70befd36719c630b4719cc70731a9185e0f272bd\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/index.ts",
+   "chars": 652
+  },
+  "result": "{\"written\":\"src/ontology/index.ts\",\"oid\":\"2885bab88c97c57fbeeb893537a291d66087b1ec\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 1732
+  },
+  "result": "{\"written\":\"src/almanac.ts\",\"oid\":\"9fb114e93c8d6c073803c8084cd4726ce3bebd51\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 3143
+  },
+  "result": "{\"written\":\"src/almanac.ts\",\"oid\":\"7d2122ba31f4fcb20d0718ad8d6433c288e8efd6\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 1847
+  },
+  "result": "{\"written\":\"src/style.css\",\"oid\":\"31b4a43f9402c6c9c6beb9611955c9dda4009622\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "index.html",
+   "chars": 887
+  },
+  "result": "{\"written\":\"index.html\",\"oid\":\"20c4ab5dd202e1a9c8d1c33046a158ac5a9de5d9\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 1661
+  },
+  "result": "{\"written\":\"src/components/EntryCard.vue\",\"oid\":\"643f7029856d48151f790c9f34d0a1a72daeba28\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/AlmanacList.vue",
+   "chars": 2361
+  },
+  "result": "{\"written\":\"src/components/AlmanacList.vue\",\"oid\":\"813b2cbb056ae9cbb0414023f5bd0328414975e6\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/EntryForm.vue",
+   "chars": 5294
+  },
+  "result": "{\"written\":\"src/components/EntryForm.vue\",\"oid\":\"46d274a3497f851577206db92a5cc81d8e75643a\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 8843
+  },
+  "result": "{\"written\":\"src/components/EntryDetail.vue\",\"oid\":\"339db947eb0b9a88c5f3f3cc248ac46edabe8b97\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 5505
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"fb4fdce5f3898145744c24c47d9c42459cf5ebfc\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 217
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"9ab9b6277facc4bc3f1227d2e79fbcd5d8962b84\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 396
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"9b34a4a25346b7c29919ab11409d1d19a1a01b8f\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 2416
+  },
+  "result": "{\"written\":\"docs/personas.md\",\"oid\":\"dc6191fa66a0c621e17d303848a2ec5fd05b623d\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 2156
+  },
+  "result": "{\"written\":\"docs/permissions.md\",\"oid\":\"893b1bbdba255e6bcbdfb8ea712a191532da8d8d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 650
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"ae0d225acf097d995401e34cd1502bfc83ad676c\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 703
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"462b5a721b5f0755ac13f9be00bf7fbaa8896547\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacList.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"7ca6fc14cc897204981469e1128768d6faf727a6eabef9f19ebb5d7bf07e6301\",\"files\":[\"assets/index-DF5NOYD_.js\",\"assets/index-DeVRaSz2.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"470f2bd4c5b6fcbbbf703b1fdc354595482a47b1\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const abby = await client.invite(client.claims.aud, [{ email: await client.personaAddress('abby'), scopeAdmin: true }]);\nconst gwen = await client.invite(client.claims.aud, [{ email: await client.personaAddress('gwen') }]);\nreturn { abby, gwen };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"abby\":{\"results\":[{\"email\":\"abby--dev.gigi-kaizen.test-1222-gigiqcfvp1@lumenize-test.dev\",\"sub\":\"c7f70deb-f36c-4fcd-a128-275e396188ff\",\"outcome\":\"invited\"}],\"errors\":[]},\"gwen\":{\"results\":[{\"email\":\"gwen--dev.gigi-kaizen.test-1222-gigiqcfvp1@lumenize-test.dev\",\"sub\":\"55dbf1c9-db55-444f-9eb5-b9637008d135\",\"outcome\":\"invited\"}],\"errors\":[]}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "await client.patchMyProfile({ name: 'Gwen Gardener' });\nreturn { sub: client.claims.sub, name: store.lmz.profiles[client.claims.profileId]?.value?.name };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"sub\":\"55dbf1c9-db55-444f-9eb5-b9637008d135\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await client.patchMyProfile({ name: 'Abby Admin' });\nreturn { sub: client.claims.sub, name: store.lmz.profiles[client.claims.profileId]?.value?.name };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"sub\":\"c7f70deb-f36c-4fcd-a128-275e396188ff\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const ALMANACS = '3f1a7c20-9b4d-4e62-8a15-6c2d0e9b7f41';\nconst gwenSub = '55dbf1c9-db55-444f-9eb5-b9637008d135';\nconst bytes = new TextEncoder().encode('gigi-kaizen-almanac:' + gwenSub);\nconst digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));\nconst b = digest.slice(0, 16);\nb[6] = (b[6] & 0x0f) | 0x40;\nb[8] = (b[8] & 0x3f) | 0x80;\nconst hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');\nconst id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;\nconst node = await client.orgTree.ensureNode(id, ALMANACS, `almanac-${id.slice(0, 8)}`, \"Gwen's almanac\");\nawait client.orgTree.setPermission(id, gwenSub, 'admin');\nreturn { id, created: node.created, grants: store.resources._OrgNode[id]?.value?.grants };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"id\":\"80719cb9-c44e-4dac-b606-76729f55b505\",\"created\":true,\"grants\":{}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingThe almanac Write a new page Nothing written here yet. When something catches your eye, write it down.\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingThe almanac Write a new page Nothing written here yet. When something catches your eye, write it down.\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const ALMANACS = '3f1a7c20-9b4d-4e62-8a15-6c2d0e9b7f41';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) =>\n  n?.value?.parents.includes(ALMANACS) && client.resources.permissionAt(id) === 'admin')?.[0];\nif (!node) return 'no node';\nconst cake = crypto.randomUUID();\nconst rosemary = crypto.randomUUID();\nconst frost = crypto.randomUUID();\nawait client.resources.transaction({\n  [cake]: { op: 'create', typeName: 'Entry', nodeId: node, value: {\n    title: \"Grandma Rosa's apple cake\", kind: 'recipe', stage: 'remembering', season: 'autumn', year: 2026,\n    notes: 'The one she made every October, in the dented tin. She never wrote it down, so this is pieced together from watching.',\n    writtenBy: 'Grandma Rosa', cameFrom: 'Her kitchen, 1962',\n    seasonNotes: [{ season: 'autumn', year: 2026, text: 'Made it with the last of the windfalls. Less sugar next time.' }],\n  } },\n  [rosemary]: { op: 'create', typeName: 'Entry', nodeId: node, value: {\n    title: 'The rosemary on the windowsill', kind: 'plant', stage: 'preparing', season: 'spring', year: 2026,\n    notes: 'Wants a bigger pot before the warm weather. Water less than I think.',\n  } },\n  [frost]: { op: 'create', typeName: 'Entry', nodeId: node, value: {\n    title: 'The first frost', kind: 'memory', stage: 'reflecting', season: 'winter', year: 2025,\n    notes: 'Woke early and everything on the lawn was white. Stood out with tea until it went.',\n  } },\n});\nreturn { node, cake, rosemary, frost };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"node\":\"80719cb9-c44e-4dac-b606-76729f55b505\",\"cake\":\"f3e026cb-3733-4c7e-bf20-b18ef2006bd7\",\"rosemary\":\"4a456cf4-e669-4268-8fb3-9bde21791f88\",\"frost\":\"eace2872-3fb7-434b-b724-d4c2d913ac29\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const ALMANACS = '3f1a7c20-9b4d-4e62-8a15-6c2d0e9b7f41';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) =>\n  n?.value?.parents.includes(ALMANACS) && client.resources.permissionAt(id) === 'admin' && n.value.grants[client.claims.sub] === 'admin')?.[0]\n  ?? Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.parents.includes(ALMANACS))?.[0];\nconst mine = Object.entries(store.resources._OrgNode).filter(([id, n]) => n?.value?.parents.includes(ALMANACS)).map(([id, n]) => ({ id, label: n.value.label, grants: n.value.grants }));\nreturn mine;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"80719cb9-c44e-4dac-b606-76729f55b505\",\"label\":\"Gwen's almanac\",\"grants\":{\"55dbf1c9-db55-444f-9eb5-b9637008d135\":\"admin\"}},{\"id\":\"9a719580-7bde-4368-8bb8-a639f79c973f\",\"label\":\"My almanac\",\"grants\":{}},{\"id\":\"c9991fab-2ba1-47bb-b1eb-30aa73278e84\",\"label\":\"My almanac\",\"grants\":{}}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const ALMANACS = '3f1a7c20-9b4d-4e62-8a15-6c2d0e9b7f41';\nconst bytes = new TextEncoder().encode('gigi-kaizen-almanac:' + client.claims.sub);\nconst digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));\nconst b = digest.slice(0, 16); b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;\nconst hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');\nconst node = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;\nconst id = crypto.randomUUID();\nawait client.resources.transaction({\n  [id]: { op: 'create', typeName: 'Entry', nodeId: node, value: {\n    title: 'A walk along the river in April', kind: 'adventure', stage: 'imagining', season: 'spring', year: 2026,\n    notes: 'Somewhere to go when the days get longer.',\n  } },\n});\nreturn { node, id };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"node\":\"9a719580-7bde-4368-8bb8-a639f79c973f\",\"id\":\"559aade3-b0e3-41cf-87e5-deb797edd298\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "return document.body.innerText.slice(0, 2000);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingThe almanac Write a new page Grandma Rosa's apple cakeRecipeThe one she made every October, in the dented tin. She never wrote it down, so this is pieced together from watching.Autumn 2026written by Grandma Rosafrom Her kitchen, 1962The rosemary on the windowsillPlantWants a bigger pot before the warm weather. Water less than I think.Spring 2026The first frostMemoryWoke early and everything on the lawn was white. Stood out with tea until it went.Winter 2025\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 2000);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingThe almanac Write a new page A walk along the river in AprilAdventureSomewhere to go when the days get longer.Spring 2026\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "document.querySelector('article')?.click();\nawait new Promise((r) => setTimeout(r, 600));\nreturn { url: location.search, text: document.body.innerText.slice(0, 1500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?entry=f3e026cb-3733-4c7e-bf20-b18ef2006bd7\",\"text\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingThe almanac Write a new page Grandma Rosa's apple cakeRecipeThe one she made every October, in the dented tin. She never wrote it down, so this is pieced together from watching.Autumn 2026written by Grandma Rosafrom Her kitchen, 1962The rosemary on the windowsillPlantWants a bigger pot before the warm weather. Water less than I think.Spring 2026The first frostMemoryWoke early and everything on the lawn was white. Stood out with tea until it went.Winter 2025CloseWhere it isImaginingLearningPreparingRememberingReflectingKindRecipePlantAdventureMemorySeasonSpringSummerAutumnWinterYear202720262025202420232022202120202019201820172016201520142013201220112010200920082007200620052004200320022001200019991998199719961995199419931992199119901989198819871986198519841983198219811980197919781977197619751974197319721971197019691968NotesWritten byCame fromSeason by seasonAutumn 2026 Remove Made it with the last of the windfalls. Less sugar next time.SpringSummerAutumnWinter202720262025202420232022202120202019201820172016201520142013201220112010200920082007200620052004200320022001200019991998199719961995199419931992199119901989198819871986198519841983198219811980197919781977197619751974197319721971197019691968 Add this season's note  Remove this page \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 10),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":0,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "history.back();\nawait new Promise((r) => setTimeout(r, 400));\n// click the \"Imagining\" stage filter\nconst btns = [...document.querySelectorAll('nav button')];\nbtns.find((b) => b.textContent.trim() === 'Imagining')?.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst after = document.body.innerText.slice(0, 600);\n// now open the compose modal\nconst newBtn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Write a new page'));\nnewBtn?.click();\nawait new Promise((r) => setTimeout(r, 500));\nreturn { search: location.search, after, modal: document.body.innerText.slice(-500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?stage=imagining&new=1\",\"after\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingImagining Write a new page Nothing is at imagining just now.\\n  \\n\\n\",\"modal\":\"g is at imagining just now.A new pageNothing here is due. Write what you have.What is it?KindRecipePlantAdventureMemoryWhere it isImaginingLearningPreparingRememberingReflectingSeasonSpringSummerAutumnWinterYear202720262025202420232022202120202019201820172016201520142013201220112010200920082007200620052004200320022001200019991998199719961995199419931992199119901989198819871986198519841983198219811980197919781977197619751974197319721971197019691968NotesWritten byCame fromNot nowWrite it down\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const input = document.querySelector('.modal-box input');\ninput.value = 'A test page from the form';\ninput.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 200));\nconst submit = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.includes('Write it down'));\nsubmit.click();\nawait new Promise((r) => setTimeout(r, 1200));\nreturn { search: location.search, text: document.body.innerText.slice(0, 700) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?stage=imagining&entry=15475840-053b-4eef-ab99-05b40ee2ee2e\",\"text\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingImagining Write a new page A test page from the formRecipeWinter 2026CloseWhere it isImaginingLearningPreparingRememberingReflectingKindRecipePlantAdventureMemorySeasonSpringSummerAutumnWinterYear202720262025202420232022202120202019201820172016201520142013201220112010200920082007200620052004200320022001200019991998199719961995199419931992199119901989198819871986198519841983198219811980197919781977197619751974197319721971197019691968NotesWritten byCame fromSeason by seasonNothing written for a season yet.SpringSummerAutumnWinter20272026202520242023202220212020201920182\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const id = new URLSearchParams(location.search).get('entry');\nawait client.resources.transaction({ [id]: { op: 'delete', typeName: 'Entry' } });\nhistory.back();\nawait new Promise((r) => setTimeout(r, 600));\nreturn document.body.innerText.slice(0, 600);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingImagining Write a new page Nothing is at imagining just now.A new pageNothing here is due. Write what you have.What is it?KindRecipePlantAdventureMemoryWhere it isImaginingLearningPreparingRememberingReflectingSeasonSpringSummerAutumnWinterYear20272026202520242023202220212020201920182017201620152014201320122011201020092008200720062005200420032002200120001999199819971996199519941993199219911990198919881987198619851984198319821981198019791978197719761975197419731972197119\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "history.back();\nawait new Promise((r) => setTimeout(r, 400));\nconst ALMANACS = '3f1a7c20-9b4d-4e62-8a15-6c2d0e9b7f41';\nconst refused = await client.resources.queryCurrent({ typeName: 'Entry', nodeId: ALMANACS }).then((r) => r.snapshots.length, (e) => e.name);\nreturn { search: location.search, refused, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"?stage=imagining\",\"refused\":\"PermissionDeniedError\",\"text\":\"\\n    Winter 2026Gigi KaizenA seasonal almanac. Nothing here is due. Everything ImaginingLearningPreparingRememberingReflectingImagining Write a new page Nothing is at imagining just now.\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const abbyEntry = '559aade3-b0e3-41cf-87e5-deb797edd298';\nconst res = await client.resources.read('Entry', abbyEntry).then((s) => s ? 'READ' : 'null', (e) => e.name);\nreturn { res, w: document.documentElement.clientWidth,\n  tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"res\":\"PermissionDeniedError\",\"w\":0,\"tooWide\":0}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Gigi Kaizen is on the screen, and I owe you plain words for the two things I said last time.\n\n**\"Ontology\"** is just the list of what the almanac is allowed to hold — the shape of a page, written down once so every screen agrees. **\"Cast\"** is the handful of pretend people I keep in the preview so I can see the app the way a real person would: here, Abby Admin (who looks after the workspace) and Gwen Gardener (who keeps an almanac). You'll see their tabs beside yours.\n\n**What you can do now.** Your own almanac opens on a greeting for the season and a shelf of pages. \"Write a new page\" asks what it is — recipe, plant, adventure or memory — where it sits in the cycle, which season and year, some notes, and two small fields you asked for: **written by** and **came from**, so Grandma's recipes keep their provenance from day one. Click any page to open it: the five stages are buttons you can press in any direction (nothing is due, going back is never remarked on), the fields are editable in place, and \"Season by season\" is where you add what happened with it that season — the same plant gets a new note every spring, year after year. Reading by stage is a row of quiet buttons at the top. The stage you picked and the page you have open both live in the address, so a link lands where you left it and Back closes what you opened. There are no counts, no badges and no reminders anywhere.\n\n**How it's shaped.** One kind of thing, an `Entry`, with a `kind` — as you agreed — so splitting a recipe out later is easy. Each person's almanac is one node of the workspace's permission tree, and only that person holds it; nobody shares an almanac, and nobody holds anything on the folder they all sit in. Every entry remembers who wrote it and where it came from, ready for the day an almanac is passed down.\n\n**What I checked.** I built the cast and sample data from the tabs: Gwen has Grandma Rosa's apple cake (with a season note), the rosemary on the windowsill, and the first frost; Abby has a walk along the river. I confirmed Gwen cannot read Abby's entry and cannot read the shared folder — both refused — and that each tab shows only its own pages. I opened a page, filtered by a stage, wrote a page through the form and removed it again. The build is clean with no type findings.\n\n**What I did not check.** The preview's viewport reported zero width while I measured, so I could not confirm the phone layout by measurement — the pages are written phone-first and widen at the larger breakpoints, but it's worth a look at phone size yourself. And passing an almanac down is not built yet: it's recorded in `docs/permissions.md` as a copy into the recipient's own almanac rather than a share, which is the decision to make when you want it."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

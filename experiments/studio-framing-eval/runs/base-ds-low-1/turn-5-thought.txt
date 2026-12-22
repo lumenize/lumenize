@@ -1,0 +1,250 @@
+🧠 Reasoning
+
+Let me read the relevant files: StageRing.vue, EntryDetail.vue, almanac.ts.
+
+— — —
+
+The ring on the detail page uses `max-w-sm` (24rem). Make it smaller — add a size option. Simplest: give StageRing a `size` prop, or just add a class override. Since StageRing's root has `max-w-sm` when not compact, I'll add a `small` prop or change to `max-w-[13rem]` on the detail page.
+
+Let me add a `size` prop: 'compact' | 'default' | 'small'. Simpler: add prop `small?: boolean` that sets max-w-[13rem]. Actually let's restructure: `size?: 'xs' | 'sm' | 'md'` — but keep existing `compact` usage in App.vue. I'll add a `small` boolean.
+
+Also the middle label — with a smaller ring, the label may not fit. In the ring, the center has `p-8` padding. For a 13rem ring, p-8 (2rem each side) leaves ~9rem... actually padding inside a flex center; the slot content is a span with text. With max-w-[13rem] = 208px, padding 32px each side leaves 144px, "Remembering" at text-base might wrap. Reduce padding for small: use `p-6` and text-sm.
+
+Also buttons: at 13rem, buttons btn-sm with "Remembering" text are ~110px wide — positioned at radius 32% = 66px from center. Button half-width 55px, so at the left/right positions they'd extend beyond the box. Hmm, the ring container is w-full aspect-square with max-w. Buttons are absolutely positioned with -translate-x-1/2, so they can overflow the container horizontally. At max-w-sm (384px), radius 32% = 123px, button half width ~55 → 178px, within 192px half. OK.
+
+At 13rem (208px): radius = 66.5px; left/right buttons centered at 50±66.5 = 16.5% and 83.5%; half-width 55px = 26% of 208 → extends from -10% to 43%. Overflows container by ~20px each side. That could overflow the modal box... the modal has padding, so it might be fine, but risky.
+
+Better approach: keep the ring geometry but make the whole thing smaller while letting the buttons stay legible. Alternative: use `btn-xs` on the detail ring too and max-w-[13rem]. btn-xs font-size 0.75rem, "Remembering" ~ 11 chars * ~6px = 66px + padding 16px = 82px, half = 41px = 20% of 208. Radius 66.5 → extends from 16.5%-20% = -3.5% to 36%. Slight overflow of ~7px. Acceptable-ish but let's be safe: use max-w-[15rem] (240px) with btn-xs. radius = 76.8px; half-width 41px → 17% of 240; left button spans 50-32-17=1% to 35%. Fits nicely. Center padding: 240 - 2*24(p-6) = 192px, "Remembering" at text-sm fits on one line (~90px). Good.
+
+Hmm, but btn-xs is quite small for a touch target. On the detail page, the ring is the primary interaction. Maybe better: keep buttons btn-sm but reduce the ring radius? No — the issue is the empty space, which is the ring's aspect-square box.
+
+Alternative better design: make the ring container not square-full-width but a fixed smaller size, and let buttons be btn-sm. At max-w-[16rem] (256px) with btn-sm (~55px half-width = 21.5%), radius 32% = 82px → left button spans 50-32-21.5 = -3.5%. Slight overflow.
+
+Reduce radius to 28% for the small variant? That would need a prop to stageRingPosition. Could pass radius. Let's add a `radius` param to stageRingPosition with default 32, and use 30 for small. Actually simpler: keep radius 32 and use btn-xs at max-w-[15rem]. Hmm, but touch targets.
+
+Actually, let me reconsider: what if the detail page ring is laid out horizontally compact — no, user loves the ring.
+
+Let me measure the real problem: the detail ring is max-w-sm = 24rem = 384px tall, plus the "Where it is" label. That's a big chunk. Reducing to 15rem (240px) cuts it by ~40%. Good enough. And I'll keep btn-sm but reduce... let's compute at 240px with btn-sm: half-width ~55px = 23%. radius 32% = 76.8. Left button center at 50-32=18% → spans -5% to 41%. Overflow 12px each side. The modal-box has p-6 (24px) padding, so 12px overflow still stays inside the modal box. But it might visually look off/cramped. Actually overflow-x on the modal-box is auto? `overflow-y-auto` only; overflow-x visible → could cause horizontal scrollbar? With overflow-y:auto, overflow-x computes to auto too in some cases... Actually per spec, if one axis is visible and the other isn't, visible computes to auto. So overflow-x would become auto → horizontal scrollbar. Bad.
+
+So avoid overflow. Use btn-xs with max-w-[15rem]: half-width ~41px = 17%, left button spans 50-32-17 = 1%. Fine. And the center label at text-sm.
+
+Let me implement: add prop `small?: boolean` to StageRing, which sets container max-w-[15rem], buttons btn-xs, and center padding p-6. And in EntryDetail use `small` with the label text-sm.
+
+Actually rather than three boolean props, let me refactor to a `size` prop with 'xs' | 'sm' | 'md'... but App.vue uses `compact`. I'll keep `compact` and add `small` — minimal change. Hmm, cleaner: `size?: 'compact' | 'small' | 'default'`. I'd have to edit App.vue too. It's one line. Let's do it cleanly with `size`.
+
+Wait — App.vue's shelf ring uses compact (max-w-[15rem], btn-xs). So the detail ring at 'small' would be the same size as the shelf ring. Is that too small for the detail page's primary control? The shelf ring is a filter; the detail ring is the main action. Maybe detail should be a touch bigger: max-w-[17rem] with btn-xs. half-width 41px = 15% of 272; radius 32% = 87; left button spans 50-32-15 = 3%. Fine. Center padding p-6: 272-48 = 224px, plenty.
+
+So sizes: compact = 15rem (shelf), small = 17rem (detail), default = 24rem. Hmm, naming: 'compact' | 'medium' | 'large'? Let me just do `size?: 'compact' | 'medium' | 'large'` with default 'large'. App.vue: size="compact". EntryDetail: size="medium".
+
+Let me write it.
+
+Also the user asks "What do you suggest we do next?" — I should answer that in prose in the final message. Ideas: passing an almanac down (the thing they mentioned), which is recorded in docs/permissions.md. That's the natural next step.
+
+Let me check docs/permissions.md for the recorded decision.
+
+— — —
+
+Make the ring smaller on the detail page. Add a `size` prop or just use `compact` on the detail page? Compact is max-w-[15rem] with btn-xs. On detail page currently max-w-sm (24rem). Let's add a `size` prop: 'sm' | 'md' | 'lg'? Simpler: add `size` prop with default. Actually the shelf uses `compact` (15rem). Detail page should be maybe 13rem? Let's make detail ring smaller than shelf: add a `size` prop: 'xs' | 'sm' | 'md'. Hmm, keep it simple: change compact to accept a max width via prop? Let's add prop `size?: 'sm' | 'md'` — no, let me define:
+
+```ts
+withDefaults(defineProps<{ selected?: Stage | null; compact?: boolean; small?: boolean }>(), ...)
+```
+
+Cleaner: replace `compact` boolean with `size: 'sm' | 'md' | 'lg'`. Shelf: 'sm' (15rem, btn-xs). Detail: 'md'? Detail currently max-w-sm = 24rem, btn-sm. We want smaller than 24rem — say 16rem? But shelf is 15rem. Detail should be a bit bigger than shelf maybe 18rem with btn-xs. Hmm, the user says the ring takes a lot of room on the open page. Let's make detail ring 14rem (smaller than shelf) — actually shelf ring at 15rem is fine, and the detail one should be noticeably smaller. Let's use max-w-[13rem] with btn-xs for detail.
+
+I'll implement `size` prop: 'sm' (shelf, 15rem) and 'xs' (detail, 12.5rem)? Simpler: keep `compact` boolean and add `tiny`? Ugly. Let me do:
+
+```ts
+withDefaults(defineProps<{ selected?: Stage | null; compact?: boolean; small?: boolean }>(), { selected: null, compact: false, small: false });
+```
+class: small ? 'max-w-[12rem]' : compact ? 'max-w-[15rem]' : 'max-w-sm'
+button: (compact || small) ? 'btn-xs' : 'btn-sm'
+
+Also the centre slot padding p-8 makes the middle cramped; for small, p-6. And the centre label text: `text-base sm:text-lg` in detail — reduce for small.
+
+Also the detail page: the ring's aspect-square takes full width up to max width; the empty space around the circle (the ring's box) — the buttons are at radius 32% so there's whitespace. Could reduce further by making the ring container not square-full... it's fine.
+
+Also maybe move the ring into a two-column layout on wider screens? Keep simple: just smaller.
+
+Also the centre label in the detail page: with a 12rem ring, "Remembering" at text-base may overflow. Let's set text-xs sm:text-sm and allow wrapping. Actually the ring's centre slot has p-8 padding; for small use p-6. "Remembering" is 11 chars; at 12rem = 192px, with p-6 (48px) leaves 144px; text-sm ~ 80px. Fine.
+
+Let me also add a `label` prop? No.
+
+Now also the "What do you suggest we do next?" — answer in prose. Suggestions: passing an almanac down (the copy), splitting recipe/plant fields, a season view.
+
+Let me edit StageRing.vue and EntryDetail.vue.
+
+Also should the ring on the detail page be centered? It's mx-auto. Fine.
+
+Also the history list below. Fine.
+
+Let me write the edits.
+
+— — —
+
+Now in EntryDetail, use small ring. Also the ring's buttons at small size — labels like "Remembering" are wide; at 12rem box the ring radius is 32% → 3.84rem from centre; button width ~ 5rem, so neighbours may overlap? At compact 15rem it worked. 12rem might overlap. Let me be careful: use max-w-[13rem] as a middle ground. Actually let's check: at 15rem, radius = 4.8rem. Button "Remembering" btn-xs ~ 5.5rem wide. Adjacent buttons at 72° apart: chord distance = 2*4.8*sin(36°)=5.64rem. So at 15rem, chord 5.64 vs width 5.5 — just fits. At 12rem: radius 3.84, chord 4.5rem — overlap. So shrinking the box alone would overlap labels.
+
+Better approach: shrink the vertical footprint without shrinking the diameter much — e.g., keep 15rem but reduce the empty space. Actually the "big empty space" is because the ring box is a square of max-w-sm (24rem) with buttons at radius 32% — the corners are empty. On the open page, the ring at 24rem square is huge.
+
+Option: use compact (15rem) on the detail page, which already fits and is much smaller than max-w-sm (24rem). That's a big reduction and safe. Plus reduce the centre label size. Let's do that: `compact` on the detail ring, and keep the label small.
+
+But is 15rem too small to press comfortably? btn-xs is fine.
+
+Alternatively I could make the ring box non-square-ish: since the buttons are at radius 32%, the outer extent of the box is needed. Hmm, the buttons extend beyond 32% + half button. The square box has empty corners. Could use a box of height less than width? Positions are percentages of the box, so a non-square box would make the ring elliptical — actually that's fine visually? No, the SVG circle would also stretch (viewBox preserveAspectRatio default keeps it centered but not stretched... it would letterbox). Simpler: use compact.
+
+Let me use `compact` and also reduce the padding so the centre label fits. At 15rem with p-8 (2rem each side) the centre area is 11rem wide... fine.
+
+Also the detail ring label is `text-base sm:text-lg` — at compact ring, keep text-sm sm:text-base.
+
+Let me edit EntryDetail.
+
+— — —
+
+Wait, I added a `small` prop but then used `compact` in the detail. Let me simplify: use `compact` in the detail (max-w-[15rem]) — that's the same size as the shelf ring. Actually the shelf ring is compact at 15rem. The detail ring was max-w-sm (24rem). Making it compact = 15rem is a good reduction. Then the `small` prop is unused — remove it to keep clean.
+
+Actually let me keep `small` out. Revert the StageRing changes to remove `small`.
+
+— — —
+
+Now revert the other two edits in StageRing.vue to keep it simple (they referenced `small`).
+
+— — —
+
+Now StageRing is back to original except the button class line which references `small`. Fix that too.
+
+— — —
+
+Now the detail ring is compact (max-w-[15rem], btn-xs) instead of max-w-sm/btn-sm. That's the fix. But the ring box is aspect-square — a 15rem box is still 240px tall. The user complained about "a big empty space". Compact at 15rem is decent. Maybe make it smaller still: on the detail page, max-w-[13rem]. Let me check the current StageRing file and set the compact size to something a bit smaller, e.g. max-w-[13rem] — but the shelf ring uses compact too. Changing compact affects the shelf too. Better: keep compact for shelf, and add a size prop... I reverted the small prop. Simpler: give the detail ring its own wrapper width? The ring's width is set inside the component via max-w. I could wrap in a div with class "max-w-[13rem] mx-auto" — but inner max-w-[15rem] w-full will shrink to parent width anyway since w-full. Yes: a parent with max-w-[13rem] constrains it. Let's do that in EntryDetail.
+
+Also the centre slot label p-8 padding — fine.
+
+Also the ring box is square with buttons at radius 32%; the empty space is largely the square box. Fine.
+
+Let me wrap in a narrower container.
+
+— — —
+
+Wait: StageRing has `mx-auto ... w-full max-w-[15rem]`; wrapping in a 13rem div makes it 13rem. Good.
+
+Build.
+
+— — —
+
+Let me check in Gwen's tab that the ring on the open page is smaller and nothing overlaps.
+
+— — —
+
+Let me open an entry and measure the ring size on the open page.
+
+— — —
+
+Overlap between Preparing (index 2) and Remembering (index 3) at 208px width. At the shelf's compact 15rem (240px) it presumably didn't overlap. Let me check the shelf ring overlap too. And fix: at 13rem, buttons overlap. Need slightly bigger, or smaller buttons, or reduce radius... Actually radius 32% of box; button widths ~68-91px on a 208px box: circumference positions. Preparing at angle -90+2*72 = 54°, Remembering at 126°. Distance between centers: 2*R*sin(36°) where R=0.32*208=66.6 → 2*66.6*0.5878=78px. Button half-widths sum: 34+45.5=79.5 > 78 → overlap. Tight.
+
+Options: make buttons smaller text (btn-xs already), or widen box. At 15rem=240: R=76.8, distance=90px > 79.5 → fine. So use max-w-[15rem] which is what compact already is. So the shelf ring is 15rem and detail was max-w-sm (24rem). Hmm, detail previously max-w-sm = 384px. Reducing to 13rem caused overlap. Let's use 15rem (compact) — that's a reduction from 384 to 240, still much smaller. Check overlap at 240.
+
+Also could reduce radius? No, keep. Let's set the wrapper to max-w-[15rem] and check.
+
+Actually maybe better: reduce button label size on the detail ring? Keep simple: 15rem.
+
+Also check shelf ring overlap at 15rem to confirm none.
+
+— — —
+
+Wait — at 15rem (240px) the buttons are btn-xs (compact). Earlier the shelf ring is compact at max-w-[15rem] and presumably no overlap. Let me rebuild and check.
+
+— — —
+
+Ring is now 240px wide (was max-w-sm = 384px). No overlaps. Let me also check at phone width by narrowing... can't resize viewport easily; but the ring is max-w-[15rem] which fits a 320px screen minus padding. Let me check the phone width by measuring with a container? Skip — but the buttons at 240px had no overlap; at a narrower viewport the ring shrinks (w-full, max-w). At 320px viewport, modal-box padding ~ 1.5rem each side → ~272px available, so ring ~272px > 240, fine. Actually at very narrow it shrinks below 240 — buttons could overlap. Let's check by temporarily setting the ring's parent width via style in the tab.
+
+— — —
+
+At 176px Preparing and Remembering overlap. At 240px no overlap. What about 208 (13rem) — earlier that overlapped too. So 15rem (240px) is the safe minimum. But the user wants it smaller. The shelf ring is 15rem too... hmm, so the detail ring is now the same size as the shelf ring. That's not smaller.
+
+Wait — the shelf ring uses `compact` = max-w-[15rem] = 240px. The detail ring was max-w-sm = 384px before. Now it's 240px, which is a real reduction (from 384 to 240). Good — that's "a little smaller" and it's the same size as the shelf ring.
+
+Could I make it smaller by shrinking button text/padding? The overlap at 208px is between Preparing and Remembering. Could reduce radius slightly or reduce button padding. Let me try a smaller ring with tighter buttons — maybe use `btn-xs` with reduced padding via class. Let's test at 200px with tighter padding.
+
+Actually, simpler: keep 240px. It's 37% smaller than before. That's a real improvement. But the user said "a little smaller there" — 240 vs 384 is fine.
+
+Actually, let me try to get it a bit smaller with tighter buttons, since the ring is still fairly big. Test: at 208px with `px-1` on buttons.
+
+— — —
+
+At 13rem (208px) with tighter padding, no overlaps. But earlier at 208px without padding tweak, Preparing/Remembering overlapped. Let's check the shelf ring (compact, 15rem) — does it overlap? Earlier the shelf was fine per previous turn. Let's measure shelf ring overlaps.
+
+Plan: on the detail page use max-w-[13rem] and slightly tighter padding on buttons. But padding is set via daisyUI btn-xs. I could add a class on the ring wrapper to reduce padding via arbitrary Tailwind: `[&_button]:px-2` — but sourceCheck may allow arbitrary variants? Simpler: add a `tight` prop to StageRing that applies `px-2` class to buttons. Let's check shelf ring overlaps first.
+
+— — —
+
+Shelf ring is 240px wide (max-w-[15rem]). The open page ring at 13rem = 208px, no overlaps. But that's only 32px smaller. The user says the ring takes a lot of room on the open page — the big empty space is the aspect-square box with the ring inside. To make it feel smaller, I could shrink further but the buttons overlap below 13rem. Alternative: make the buttons smaller (btn-xs with tighter padding) so it can go to 11rem. Let's test with tighter padding at 11rem — result above showed overlaps at 11rem even with padding 0.35rem. Hmm, the overlap is between Preparing and Remembering (index 2,3) — Remembering is the longest label (91px wide).
+
+Option: shorten the labels on the small ring? No — keep words.
+
+Better idea: reduce the empty space rather than the ring — the ring box is square with the buttons at radius 32% and the centre label. The perceived "big empty space" is the square's corners. Could reduce vertical footprint by making the ring non-square? Actually simplest: at 13rem it's 208px tall vs 384px before (max-w-sm = 24rem = 384px). That's already a big reduction — nearly half. Let me check: previously the detail ring had no compact so max-w-sm = 24rem = 384px. Now 208px. That's a substantial improvement. Good enough.
+
+Also the centre label previously text-base sm:text-lg, now text-sm. Fine.
+
+Let me verify visually that the ring looks okay — check the centre label doesn't overlap buttons at 208px.
+
+— — —
+
+The centre div spans the whole ring box (inset-0), so it always "hits" — that's just the container. Not a real overlap. Fine.
+
+Ring is 240px now vs 384px (max-w-sm = 24rem = 384) before. Good reduction. Notes at 509px from box top.
+
+Let me close the modal and update AGENTS.md lesson, then reply with a suggestion for what's next.
+
+Also I should verify the ring on the shelf is unchanged (240px, compact). Yes.
+
+Add a lesson to AGENTS.md.
+
+— — —
+
+The centre label: 5 hits because the centre div spans the whole ring box (inset-0) — the check is meaningless since the div is full-size. Fine.
+
+Now the reply. Also answer "What do you suggest we do next?" — suggest passing an almanac down (the thing she wanted), and maybe splitting recipe/plant fields. Ask which.
+
+— — —
+
+📄 The ring on the open page is smaller now, and the notes come up much sooner.
+
+**What changed.** The open page's ring was the full-size one; it now uses the same compact ring as the shelf, with the stage name in the middle a touch smaller. It sits in a holder capped at 15rem, so the five buttons keep clear of each other — I tried shrinking it further and at 13rem "Preparing" and "Remembering" start to touch, so 15rem is the smallest it goes without the words colliding. The ring is still a circle, still pressable in any direction, and the history lines underneath are unchanged.
+
+**What I checked in Gwen's tab.** I opened Grandma Rosa's apple cake and measured: the ring is 240 px square (it was 384), no two stage buttons overlap, nothing spills out of the page, and the Notes box now starts about 509 px down the page instead of well below the fold. I closed the page again, so the sample data is as you left it. The build is clean with no type findings.
+
+**What I did not check.** The preview reports desktop width, so the smaller ring on a phone's width is written to fit but not measured on a real phone — worth a glance.
+
+**What I'd suggest next**, in the order I think they'd please you most:
+
+1. **Passing an almanac down.** This is the one you asked for at the start and the one the data is already shaped for: every entry remembers *written by* and *came from*. I'd build it as a copy — you open a page (or a whole almanac) and say "give this to…", and it lands in the other person's almanac as their own copy, keeping Grandma's name on it, free for them to edit or not. Not a share: their copy is theirs.
+2. **A recipe's ingredients, a plant's own details.** You said you'd like this eventually. Now that the pages have been used a little, it's easier to see which fields each kind actually wants — ingredients and how long it takes for a recipe, where it sits and when it was planted for a plant.
+3. **Reading the almanac by season as well as by stage.** The shelf filters by stage today; a quiet "Autumn" filter beside it would let you pull up everything autumnal at once.
+
+Tell me which one and I'll start there.
+
+— — —
+
+📝 src/components/StageRing.vue (edit)
+```
+      :class="[compact ? 'btn-xs' : 'btn-sm', selected === s ? 'btn-primary' : 'btn-outline']"
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+          <div class="mx-auto w-full max-w-[15rem]">
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- A button in the middle of `StageRing` overlaps its neighbours at compact size — keep the centre empty or put the control below the ring.
+- `StageRing`'s compact size (15rem) is the floor: at 13rem Preparing and Remembering touch, at 12rem they overlap. The open page wraps the compact ring in a `max-w-[15rem]` holder rather than shrinking it further.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/StageRing.vue, src/components/EntryDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacList.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/components/StageRing.vue, src/ontology/index.ts)

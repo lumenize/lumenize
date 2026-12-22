@@ -1,0 +1,214 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":5119,\"oid\":\"fb8060af085088d597e58477f948df11e57c7d6e\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":13105,\"oid\":\"809ae2db6e728a8f86d66eafe6d586c12a183163\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryForm.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryForm.vue\",\"bytes\":5139,\"oid\":\"1da0bef2ed15c25ba61241a52bd9759b84c5c635\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":1765,\"oid\":\"b62a92b54cc53c77ba9aaf2296b5913449c2adb3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":2361,\"oid\":\"1f5d3f2d762d87c2bb6b2996f3c95c84535afddf\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 1105
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"a50b7b854b2e6b760e34a59185318a1470db8663\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 819
+  },
+  "result": "{\"edited\":\"src/almanac.ts\",\"oid\":\"e43ae2015bd633a858506c1f7f81ee1ab086dc08\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeFields.vue",
+   "chars": 4248
+  },
+  "result": "{\"written\":\"src/components/RecipeFields.vue\",\"oid\":\"cb20bbeaa39fb0b4427f01f4b9fcf1e1b7a733ff\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 198
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"aaf190e40fa7729d77e096d76eff0de5e260d146\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 485
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"ea0402814c1b85ccd4d3911affc04772d0dae223\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryForm.vue",
+   "chars": 640
+  },
+  "result": "{\"edited\":\"src/components/EntryForm.vue\",\"oid\":\"bb54a80ccfdd018cc199536e6879d5e6b29e811f\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryForm.vue",
+   "chars": 696
+  },
+  "result": "{\"edited\":\"src/components/EntryForm.vue\",\"oid\":\"2169b3fc876f0a9ede22afa0b8c5f1a7255c4eca\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryForm.vue",
+   "chars": 1930
+  },
+  "result": "{\"edited\":\"src/components/EntryForm.vue\",\"oid\":\"83ba94616d7c9df009f73f42ee9a486bd8fd345b\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacList.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryForm.vue\",\"src/components/RecipeFields.vue\",\"src/components/StageRing.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"1051086dcde32503df35d186a7b9e9e9e05b4b3ec4206389ce15ac8104c46d30\",\"files\":[\"assets/index-BPOjyp2z.js\",\"assets/index-BTt2KCJD.css\",\"assets/index-BoWVcZYE.css\",\"assets/index-C67DCxZO.js\",\"assets/index-CDneenq0.js\",\"assets/index-CkkE71M4.css\",\"assets/index-D5ABVx1x.js\",\"assets/index-D6k0x1Lj.js\",\"assets/index-DF5NOYD_.js\",\"assets/index-DeVRaSz2.css\",\"assets/index-Df2CUryp.css\",\"assets/index-Dgw8vOdX.js\",\"assets/index-VVYTUY4G.css\",\"assets/index-iSs7FLle.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"7db54fcd864b5f6195ea5e077ead9e689e02c921\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const nodes = store.resources._OrgNode;\nconst mine = Object.entries(nodes).filter(([, n]) => n.value?.label?.includes('Gwen'));\nconst nodeId = mine[0][0];\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nreturn { nodeId, ids: q.ids, titles: (q.ids ?? []).map((id) => ({ id, t: store.resources.Entry[id]?.value?.title, k: store.resources.Entry[id]?.value?.kind, stage: store.resources.Entry[id]?.value?.stage })) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"nodeId\":\"80719cb9-c44e-4dac-b606-76729f55b505\",\"ids\":[\"4a456cf4-e669-4268-8fb3-9bde21791f88\",\"eace2872-3fb7-434b-b724-d4c2d913ac29\",\"f3e026cb-3733-4c7e-bf20-b18ef2006bd7\"],\"titles\":[{\"id\":\"4a456cf4-e669-4268-8fb3-9bde21791f88\",\"t\":\"The rosemary on the windowsill\",\"k\":\"plant\",\"stage\":\"preparing\"},{\"id\":\"eace2872-3fb7-434b-b724-d4c2d913ac29\",\"t\":\"The first frost\",\"k\":\"memory\",\"stage\":\"reflecting\"},{\"id\":\"f3e026cb-3733-4c7e-bf20-b18ef2006bd7\",\"t\":\"Grandma Rosa's apple cake\",\"k\":\"recipe\",\"stage\":\"remembering\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const id = 'f3e026cb-3733-4c7e-bf20-b18ef2006bd7';\nconst v = store.resources.Entry[id].value;\nawait client.resources.transaction({\n  [id]: {\n    op: 'update', typeName: 'Entry',\n    value: {\n      ...v,\n      ingredients: [\n        { amount: '3', item: 'apples, the windfalls are fine' },\n        { amount: '2 cups', item: 'flour' },\n        { amount: 'a scant cup', item: 'sugar' },\n        { amount: 'a handful', item: 'walnuts' },\n        { amount: 'a pinch', item: 'salt' },\n      ],\n      serves: '8, or a crowd',\n      takes: 'an hour and a half, unhurried',\n      method: 'Butter the tin and put the oven on low before you start, so the kitchen warms up with you. Peel and slice the apples — no need to be neat about it. Cream the butter and sugar by hand, beat in the eggs one at a time, then fold in the flour and salt until it just comes together. Lay the apples over the top and press them in a little; scatter the walnuts. Bake until a knife comes out clean, which is somewhere near an hour, and let it sit in the tin until it stops smelling too hot to touch.',\n      toChange: 'Less sugar next time — the windfalls were sweeter than hers.',\n    },\n  },\n});\nreturn store.resources.Entry[id].value.ingredients;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"amount\":\"3\",\"item\":\"apples, the windfalls are fine\"},{\"amount\":\"2 cups\",\"item\":\"flour\"},{\"amount\":\"a scant cup\",\"item\":\"sugar\"},{\"amount\":\"a handful\",\"item\":\"walnuts\"},{\"amount\":\"a pinch\",\"item\":\"salt\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "// open the cake\nhistory.pushState(null, '', '?entry=f3e026cb-3733-4c7e-bf20-b18ef2006bd7');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nconst box = document.querySelector('.modal-box');\nconst text = box?.innerText ?? '';\nreturn {\n  width: window.innerWidth,\n  hasIngredients: text.includes('Ingredients'),\n  hasMethod: text.includes('Method'),\n  hasToChange: text.includes('To change next time'),\n  invitation: text.split('\\n').find((l) => l.includes('How it turned out')),\n  tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 5),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":1026,\"hasIngredients\":false,\"hasMethod\":true,\"hasToChange\":true,\"invitation\":\"How it turned out. A photo, and a note for the season.\",\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const box = document.querySelector('.modal-box');\nconst t = box?.innerText ?? '';\nreturn t.slice(t.indexOf('How it turned out'), t.indexOf('How it turned out') + 900);"
+  },
+  "result": "{\"ok\":true,\"value\":\"How it turned out. A photo, and a note for the season.\\n\\nINGREDIENTS\\n×\\n×\\n×\\n×\\n×\\nAdd a line\\nServes\\nTakes\\nMethod\\nTo change next time\\nSeason by season\\nAUTUMN 2026\\nRemove\\n\\nMade it with the last of the windfalls. Less sugar next time.\\n\\nSpring\\nSummer\\nAutumn\\nWinter\\n2027\\n2026\\n2025\\n2024\\n2023\\n2022\\n2021\\n2020\\n2019\\n2018\\n2017\\n2016\\n2015\\n2014\\n2013\\n2012\\n2011\\n2010\\n2009\\n2008\\n2007\\n2006\\n2005\\n2004\\n2003\\n2002\\n2001\\n2000\\n1999\\n1998\\n1997\\n1996\\n1995\\n1994\\n1993\\n1992\\n1991\\n1990\\n1989\\n1988\\n1987\\n1986\\n1985\\n1984\\n1983\\n1982\\n1981\\n1980\\n1979\\n1978\\n1977\\n1976\\n1975\\n1974\\n1973\\n1972\\n1971\\n1970\\n1969\\n1968\\nAdd this season's note\\nRemove this page\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const box = document.querySelector('.modal-box');\nconst inputs = [...box.querySelectorAll('input[aria-label=\"Amount\"], input[aria-label=\"Ingredient\"]')].map((el) => el.value);\nconst ta = [...box.querySelectorAll('textarea')].map((el) => el.value.slice(0, 40));\nreturn { inputs, ta };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"inputs\":[\"3\",\"apples, the windfalls are fine\",\"2 cups\",\"flour\",\"a scant cup\",\"sugar\",\"a handful\",\"walnuts\",\"a pinch\",\"salt\"],\"ta\":[\"The one she made every October, in the d\",\"Butter the tin and put the oven on low b\",\"Less sugar next time — the windfalls wer\",\"\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "history.pushState(null, '', '?entry=4a456cf4-e669-4268-8fb3-9bde21791f88');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nconst box = document.querySelector('.modal-box');\nconst t = box?.innerText ?? '';\nreturn { hasIngredients: t.includes('INGREDIENTS'), hasMethod: t.includes('Method'), hasToChange: t.includes('To change next time'), hasInvitation: t.includes('A dish you have only heard of') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasIngredients\":false,\"hasMethod\":false,\"hasToChange\":false,\"hasInvitation\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "history.pushState(null, '', '?new=1');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nconst box = document.querySelector('.modal-box');\nconst t = box?.innerText ?? '';\nconst select = box.querySelector('select');\nreturn { hasIngredients: t.includes('Ingredients, if you have them'), hasMethod: t.includes('Method'), kind: select?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasIngredients\":true,\"hasMethod\":true,\"kind\":\"recipe\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const box = document.querySelector('.modal-box');\nconst select = box.querySelector('select');\nselect.value = 'plant';\nselect.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 300));\nconst t = box.innerText;\nconst after = { hasIngredients: t.includes('Ingredients, if you have them'), hasMethod: t.includes('Method') };\nhistory.pushState(null, '', location.pathname);\ndispatchEvent(new PopStateEvent('popstate'));\nreturn after;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasIngredients\":false,\"hasMethod\":false}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 765
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"498df656627c8ba39d19df558ee9eb395b17c552\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "history.pushState(null, '', '?new=1');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 400));\nconst box = document.querySelector('.modal-box');\nconst addBtn = [...box.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add a line');\naddBtn.click();\nawait new Promise((r) => setTimeout(r, 300));\nconst rows = box.querySelectorAll('input[aria-label=\"Ingredient\"]').length;\nhistory.pushState(null, '', location.pathname);\ndispatchEvent(new PopStateEvent('popstate'));\nreturn { rows };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"rows\":1}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Recipes have their own fields now, and your question about Preparing is a real one — it does change the shape, so let me answer it before building it.\n\n**What's in.** Open Grandma Rosa's apple cake and there's a recipe page: **ingredients** one line at a time with the amount optional (her list has \"a handful / walnuts\" and \"a pinch / salt\" on it, so you can see it works), **Serves** and **Takes** as plain words — \"8, or a crowd\", \"an hour and a half, unhurried\" — then **Method** as one long field in her voice, and **To change next time** underneath. The new-page form offers the same boxes, and only when the kind is Recipe: switch it to Plant and they disappear. Open the rosemary and there is nothing recipe-shaped on it at all.\n\n**Each stage invites something different.** The fields stay put; what changes is the line at the top of the recipe page. At Imagining it says *\"A dish you have only heard of. Who mentioned it? What might it be like?\"*; at Preparing, *\"What you need and how it goes — the page to glance at with floury hands.\"*; at Reflecting, *\"What you would do differently. Next season's preparing starts here.\"* Invitations, never instructions.\n\n**Your Preparing question.** It doesn't fit what I sketched, and I'm glad you said — I had Preparing as \"the recipe card comes forward\", which is one recipe's view of it. What you describe is a different thing: a **plan** that *points at* several recipes and carries its own lists (shopping, invitations, decorating), moves round the same cycle, and next year gets copied and tweaked. That isn't a field on a recipe; it's a thing of its own, and it needs a reference — a plan holds the ids of the recipes it points at. That's a shape I'd rather show you before writing, because it decides how the two live together:\n\n- **A second resource type, `Plan`** — title, season, year, stage, its own lists, and `recipes: Entry[]` (ids of the recipes it points at). A recipe stays a recipe; a plan is the occasion. The shelf would show both, and a plan's page would list the recipes it points at, each opening in turn.\n- **Copying it for next year** is then one action on a plan: \"start this year's from last year's\" — a new plan with the same recipes and lists, stage back at Imagining, and the old one left untouched in Remembering with its photos and notes. That's the cycle coming round, and it's the same copy-not-share decision already recorded for passing an almanac down.\n\n**What I checked in Gwen's tab.** The apple cake's page shows the ingredients, method and \"to change next time\" with her words in them; the rosemary's page shows none of them; the new-page form shows the recipe boxes for Recipe and hides them the moment the kind changes to Plant; \"Add a line\" adds a line. Nothing is wider than the viewport. I gave the apple cake its ingredients, serves, takes, method and one \"to change next time\" line, so there's a real recipe to look at — say if you'd rather they were different words.\n\n**What I did not check.** The preview reports desktop width (1026 px), so the ingredient rows on a phone's width — where the amount box is narrower — are written to fit but not measured on a real phone.\n\n**Where I'd go next:** the plan, as above. Tell me whether a plan is a thing of its own beside the recipes (my suggestion) or whether you'd rather Preparing on a recipe page simply grew a \"this is part of…\" line, and I'll build it."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

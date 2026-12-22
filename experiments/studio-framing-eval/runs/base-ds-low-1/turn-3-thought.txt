@@ -1,0 +1,1009 @@
+🧠 Reasoning
+
+Let me read the relevant files: platform docs (files.md, resources.md, ontology skill), src files.
+
+Let me read a batch.
+
+— — —
+
+Let me also read the coding-your-ui doc for screen sizes and the vapor doc briefly? I need to know how to add fields: photos: _File[], stageHistory: { stage, at? }[].
+
+Design:
+1. `photos?: _File[]` on Entry — optional, invited never required.
+2. `stageHistory?: { stage: Stage; season: Season; year: number }[]` — "came to Remembering in October". Hmm, they said "like 'came to Remembering in October'". So history entries need a date. Simplest: `{ stage, at: string }` where at is ISO date string? Or `{ stage, season, year }`. "in October" needs a month. Let's store `at: string` (ISO date-time) and format as "October 2026" or "October". Actually maybe store `season` and `year` for consistency with the almanac's seasonal language... but "October" is a month. I'll store `at` as ISO string, and display "October 2026" (or just month if current year). Hmm, "came to Remembering in October" — I'll render "Came to Remembering in October 2026". Keep it gentle.
+
+Actually simpler and robust: `{ stage, at: string }` where at = new Date().toISOString(). Display: month name + year.
+
+Also existing entries have no stageHistory — when a stage changes, we should seed history with the previous stage? We can't know when. We'll just record the new move. Maybe on first move, if history is empty, add an entry for the current stage with no date? That's inventing. Better: history just records moves from now on. But then for the cake, pressing a stage shows "Came to Remembering in October 2026". Fine.
+
+Hmm, but if history is empty, we could show nothing. Fine.
+
+3. Season colours: theme-based. Use daisyUI semantic classes per season? We need four distinct colours following the theme. Approach: add CSS variables in style.css for seasons (--color-spring etc.)? The rule says don't use raw Tailwind palette colours; style with daisyUI. Adding custom CSS vars in style.css is theme-level, which is fine. Let me read style.css.
+
+Let me read src/style.css, index.html, and docs/vision.md, docs/permissions.md quickly.
+
+— — —
+
+Now plan the changes.
+
+1. Ontology: add `photos?: _File[]` and `stageHistory?: { stage, at (string ISO? or season/year?), ... }[]`.
+
+The user wants "history of when it moved, like 'came to Remembering in October.'" So record a moment. Use `at: string` ISO timestamp? Or season+year? "in October" — month name. Storing an ISO date string is simplest and gives month. But ontology types: does the platform support Date? Let's keep `at: string` (ISO). Hmm, `@title` etc. Let's check ontology docs for date handling quickly? Probably fine with string. Actually the platform may support `Date` type... Let me just use a string ISO timestamp — safe.
+
+Actually simpler and warmer: `stageHistory?: { stage: Stage; at: string }[]` where at is ISO. Display "came to Remembering in October" — and if a different year, "in October 2024". Let's format: month name + year if not current year.
+
+Also existing entries have no stageHistory. Should we seed the initial stage in history on create? Yes: when creating an entry, record `{ stage, at: new Date().toISOString() }`? Hmm "came to Imagining in March" for a brand new page is a bit odd but fine. Better: record on create too so the history starts somewhere. Actually the user asked "when I press a different stage ... I'd love to see the history of when it moved". Let's record on create as the first line: "Written into Imagining in March" — hmm. Keep simple: on create record the initial stage with the timestamp; display lines as "came to X in Month". For the first entry maybe "began at Imagining in March". Let's do: first history entry shows "began in Imagining, March 2025"? Simpler: same phrasing "came to Imagining in March" for all. I'll do a small distinction: index 0 → "written into Imagining in March". That's warm.
+
+Existing entries (Grandma's cake) have no history. Should we show something? Maybe show nothing, or show "No moves recorded yet." Since the cake's stage was set at creation, showing "Nothing recorded yet" is fine. Could backfill? No — don't invent data. Actually we could show the current stage as a line: "Now at Remembering." Hmm. Keep: if empty, show "No moves written down yet." Fine.
+
+Where to record the move: EntryDetail's stage button click currently does `entry.stage = s` (v-model style optimistic write). We need to append history in the same write. Do it with a transaction: update value with stage and stageHistory appended. Use client.resources.transaction with the full value. That's fine.
+
+2. Photos: add `photos?: _File[]` to Entry. In EntryDetail, add a photo section with `<input type="file" accept="image/*" multiple class="file-input">`, upload via `client.resources.files.upload(file, { nodeId: entry().meta.nodeId })`, then transaction update. Show with FileImage. Also show photo on the card? Nice touch: first photo as a thumbnail on the card. That requires reading entry.meta.validFrom — EntryCard has access to `store.resources.Entry[props.id]` snapshot including meta. Let's add a small thumbnail on the card with h-32 w-full object-cover. That's lovely. But careful: FileImage with class height. Yes.
+
+Also allow removing a photo? "It should always be invited and never required." Removal is nice but adds scope. I'll add a small remove button on each photo in the detail — modest. Hmm, keep it: a "Remove" ghost button. Actually the bytes never change and removal just drops the value from the array. Fine, include it — small.
+
+3. Season colour on cards. Cards all look the same colour. "I'd like each entry's colour to follow its season." Use daisyUI theme colours? We have four seasons and daisyUI semantic colours: primary (terracotta), secondary (sage), accent (golden), info (blue). Spring → secondary? Let's map: spring → success/secondary (fresh green), summer → accent (golden), autumn → primary (terracotta), winter → info (cool blue). Card with `bg-<color>` would be too strong. Better: a left border accent + a tinted top band, or use `card` with a season-colored stripe. daisyUI has no "bg-primary/10"? Tailwind opacity modifiers work with daisyUI colors: `bg-primary/10` works since they're CSS vars in Tailwind v4 with color-mix. Yes, Tailwind v4 supports `bg-primary/10`.
+
+Design: card gets `border-l-4 border-l-primary` plus a subtle tint `bg-primary/5`? Hmm, with `bg-base-100` overridden. Let's do: `card bg-base-100 border border-base-300 border-t-4` with season color for the top border, plus a season badge. Hmm, but the user says "each entry's colour to follow its season, so autumn things feel autumnal" — a stronger wash would read better. Let's do a tinted card: `bg-<season>/10 border-<season>/30`. And the season label badge in that colour.
+
+Let me define in almanac.ts a `SEASON_THEME` map: season → { card: 'bg-primary/10 border-primary/30', dot: 'bg-primary', badge: 'badge-primary' }. Careful: Tailwind scans source files for class strings; static strings in almanac.ts are fine since it's a .ts in src (Tailwind scans the tree). Yes, @source default scans the project. Should be fine.
+
+Wait — is almanac.ts scanned? Tailwind v4 auto-detects source files in the project root, excluding gitignored. src/almanac.ts is a .ts, included. Good.
+
+Let's define:
+- spring: sage green — `secondary`
+- summer: golden — `accent`
+- autumn: terracotta — `primary`
+- winter: cool — `info`
+
+Card: `bg-secondary/10 border-secondary/30` etc. Text stays base-content. Good and warm.
+
+Also the detail modal could carry the season tint subtly? Maybe a season-coloured heading rule. Keep light: in the detail, the stage history lines and season select already there. Maybe add a thin season-coloured bar at the top of the modal. I'll add a season badge in the detail header. Keep simple.
+
+Now the stage history in the detail: list under the stage buttons, showing lines like "came to Remembering in October" newest first.
+
+Formatting helper in almanac.ts:
+
+```ts
+export function monthName(date: Date): string { ... }
+export function momentLabel(iso: string): string | null  // returns null on bad input
+```
+Rule: a function a template calls with what a person typed returns null for unusable input. Here it's a stored ISO string; still guard with null and fallback.
+
+`momentLabel(iso)`: parse; if NaN → null. Return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`? The user's example: "came to Remembering in October." Include year when different from current year. Let's return e.g. "October" if same year, "October 2024" otherwise. Hmm, for a 1962 entry... stage history is only recorded from now on, so years will be current. But keep the year-if-different logic.
+
+Actually simpler and unambiguous: always "October 2025"? The user's phrase was "in October". I'll do month only when the same year, else month + year. Fine.
+
+Now the ontology change: add fields to Entry. That's a new ontology version; existing entries lack the fields — they're optional so fine, no reset needed.
+
+Let me write the types.d.ts.
+
+```ts
+  /**
+   * @title Photos
+   * Pictures of it — always invited, never required.
+   */
+  photos?: _File[];
+
+  /**
+   * @title Where it has been
+   * Each time the page moved to another stage, and when.
+   */
+  stageHistory?: {
+    stage: 'imagining' | ... ;
+    /** @title When — an ISO moment. */
+    at: string;
+  }[];
+```
+
+Does the ontology compiler accept `_File[]`? Yes per files.md.
+
+Now the code.
+
+EntryDetail changes:
+- import FileImage from '@lumenize/ui'.
+- entry snapshot: `const snap = computed(() => store.resources.Entry[props.id]);` then `entry = computed(() => snap.value?.value)`.
+- moveStage(s): if same stage, return. Build next history: `[...(entry.value.stageHistory ?? []), { stage: s, at: new Date().toISOString() }]`, transaction update with `{...entry.value, stage: s, stageHistory: next}`.
+- photos: addPhotos(event), removePhoto(photo).
+- Show photos in a grid: `grid grid-cols-2 gap-3 sm:grid-cols-3`, each FileImage `h-40 w-full object-cover rounded-box`.
+
+Note: FileImage props: resource, valid-from, file, alt, class. Need `snap.meta.validFrom`.
+
+Careful with v-if guard: the template already has `<template v-else>` for entry existing; `snap` exists there.
+
+Now write files.
+
+For EntryCard: add thumbnail if photos[0], and season colours.
+
+EntryCard needs `snap` for meta.validFrom.
+
+Let me write EntryCard:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { store } from '../nebula';
+import { KIND_LABEL, SEASON_LABEL, SEASON_THEME } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const entry = computed(() => snap.value?.value);
+const season = computed(() => SEASON_THEME[entry.value?.season ?? 'spring']);
+const photo = computed(() => entry.value?.photos?.[0]);
+</script>
+```
+
+Template: article class `card border shadow-sm ...` with `:class="season.card"`.
+
+Then photo: `<FileImage v-if="photo" :resource="id" :valid-from="snap.meta.validFrom" :file="photo" :alt="entry.title" class="h-32 w-full object-cover rounded-t-box" />` — but card-body padding; the card has `overflow-hidden`? daisyUI card has overflow hidden by default I think. Add `overflow-hidden` to be safe.
+
+Wait: `snap.meta.validFrom` — in template inside v-if="entry" so snap exists. But TS in template: `snap` is a computed ref possibly undefined; using `snap?.meta?.validFrom`? In Vapor template, `snap.meta.validFrom` may produce a type error since snap is `Entry | null | undefined`. Use a computed `validFrom = computed(() => snap.value?.meta.validFrom)` and pass `:valid-from="validFrom"`. Hmm, prop type expects string. If undefined... but guarded by v-if="photo" which implies entry exists. Type checker may complain. Let's just compute `const validFrom = computed(() => snap.value?.meta.validFrom ?? '')`. Passing empty string is harmless since it's only rendered when photo exists. Fine.
+
+Actually in the detail component the same. Use `validFrom` computed.
+
+Now SEASON_THEME in almanac.ts:
+
+```ts
+/** Each season's colour, drawn from the theme so the whole almanac restyles with it. */
+export const SEASON_THEME: Record<Season, { card: string; badge: string; rule: string }> = {
+  spring: { card: 'bg-secondary/10 border-secondary/30', badge: 'badge-secondary', rule: 'bg-secondary' },
+  summer: { card: 'bg-accent/15 border-accent/40', badge: 'badge-accent', rule: 'bg-accent' },
+  autumn: { card: 'bg-primary/10 border-primary/30', badge: 'badge-primary', rule: 'bg-primary' },
+  winter: { card: 'bg-info/10 border-info/30', badge: 'badge-info', rule: 'bg-info' },
+};
+```
+
+Hmm `bg-secondary/10` — secondary is sage green (oklch 55% 0.06 145). Good for spring.
+
+Now also the season badge in the card: replace the kind badge? Keep kind badge outline and add season tint. The card's tinted background already conveys season; the season text line already says "Autumn 2024". Good.
+
+Also the detail modal: add a season-coloured top rule? Let's add the season badge next to the title? Simpler: in the detail, the stage-history section. And maybe the modal-box gets a top border in season colour. I'll add a small season chip in the header row showing "Autumn 2024" in season colour. Hmm, the season/year selects are already there. I'll skip extra chrome in detail except the history and photos.
+
+Now the history display in detail:
+
+```html
+<div v-if="history.length" class="mt-3 flex flex-col gap-1">
+  <p v-for="(h, i) in history" :key="i" class="text-sm text-base-content/60">
+    {{ i === history.length - 1 ? 'Written into' : 'Came to' }} {{ STAGE_LABEL[h.stage] }} in {{ momentLabel(h.at) ?? 'a while ago' }}
+  </p>
+</div>
+```
+
+Hmm, ordering: newest first reads better. Let's sort newest first: `[...list].reverse()` — but then "written into" is the oldest = last item. Let's do: newest first, and label the oldest one "Written into". So:
+
+```ts
+const history = computed(() => [...(entry.value?.stageHistory ?? [])].reverse());
+const isFirst = (i: number) => i === history.value.length - 1;
+```
+
+Text: `{{ isFirst(i) ? 'Written into' : 'Came to' }} {{ STAGE_LABEL[h.stage] }} in {{ momentLabel(h.at) ?? 'days gone by' }}`.
+
+Hmm "Written into Imagining in March" — fine.
+
+Empty: `<p v-else class="text-sm text-base-content/50 mt-2">Nothing moved yet.</p>`
+
+Wait: existing entries have no history; after the first move, history has one entry (the move), and it would be labelled "Written into". Slightly wrong but harmless. Better: label based on whether it's the oldest AND there's more than one? Simpler: always "Came to X in Month", except when the entry was just created (history length 1 and stage matches creation)... too fiddly. Let's just use "Came to" for all, and for the very first line when it's the only one... 
+
+Alternative phrasing that works for all: "Remembering — October 2025"? The user asked for "came to Remembering in October". Let's use: oldest line when history length > 1 → "Written into X in Month"; otherwise "Came to X in Month". Hmm, when an entry is created with history[0] = initial stage and then moved, length is 2, oldest = "Written into Imagining in March", newest = "Came to Remembering in October". 
+
+For pre-existing entries with no initial record, first move gives length 1 → "Came to Remembering in October". Correct! And for newly created entries, history starts at length 1 (initial) → "Written into Imagining in March". Correct. So rule: `i === history.length - 1 && history.length > 1` → "Written into", else "Came to". 
+
+Now EntryForm: record initial stageHistory on create. Add `stageHistory: [{ stage: stage.value, at: new Date().toISOString() }]`.
+
+Now writing files. Also need to check `store.lmz.toasts.push` usage exists — yes.
+
+Let me also handle photo upload errors with a toast.
+
+addPhotos:
+
+```ts
+const uploading = ref(false);
+async function addPhotos(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  if (!files.length || !entry.value || !snap.value) return;
+  uploading.value = true;
+  try {
+    const uploaded = await Promise.all(files.map((f) => client.resources.files.upload(f, { nodeId: snap.value!.meta.nodeId })));
+    const current = entry.value;  // careful: entry.value may have changed during upload
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...current, photos: [...(current.photos ?? []), ...uploaded] } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that picture just now.', color: 'error' });
+  } finally {
+    uploading.value = false;
+    input.value = '';
+  }
+}
+```
+
+Note: `entry.value` after await — computed re-reads, so fine. But if a write is in flight... acceptable.
+
+Wait: `snap.value!.meta.nodeId` — is `nodeId` on meta? files.md uses `entry().meta.nodeId`. Yes.
+
+removePhoto(photo): filter by id.
+
+Now, is `client.resources.files.upload` typed? Should be.
+
+Let's write the files.
+
+Also update docs? docs/vision.md maybe not needed. AGENTS.md lessons: maybe add a line about stage history and season colours. Let's add a convention line: "Each entry's colour follows its season (SEASON_THEME in src/almanac.ts) — never a raw palette colour." Good.
+
+Let's write everything now.
+
+For the detail's photos section placement: after Notes, before Written by? Put photos right after the notes textarea, before the provenance fields. Good.
+
+Write EntryDetail fully (rewrite via write_file since many changes).
+
+Careful with the template: `entry` is a computed of the value; existing template uses `entry.title` with v-model on `entry.title` — that works because computed value is a reactive object. Keep that pattern. `v-model="entry.title"` where entry is a computed ref — in template it unwraps to the object, and `entry.title` is writable on the reactive proxy. It already works in the current code, so keep.
+
+Now writing.
+
+For the stage buttons, replace `@click="entry.stage = s"` with `@click="moveStage(s)"`.
+
+Let me write the whole EntryDetail.vue.
+
+Also `history` needs `momentLabel`. Add to almanac.ts:
+
+```ts
+const MONTHS = ['January', ...];
+
+/** A moment written as a person would say it: "October", or "October 2024" when it was another year. */
+export function momentLabel(iso: string): string | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const month = MONTHS[d.getMonth()];
+  return d.getFullYear() === new Date().getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+```
+
+Good. Now write.
+
+— — —
+
+Now EntryCard: season colour + a small photo thumbnail? A card could show the first photo as a small cover. That's nice but optional. Let's include the first photo as a cover with FileImage (height h-32) — it's invited, not required. Need meta.validFrom for the card. Let's do it: read `store.resources.Entry[props.id]` snapshot for value + meta.
+
+Now EntryDetail: photos section (add/remove), stage change recording history, history list.
+
+Stage change: buttons call `setStage(s)` which does a transaction updating stage and appending history entry with `new Date().toISOString()`. Also the "Where it is" select in form? Form creates entry; should we record initial stage in history? Yes — on create, seed stageHistory with the initial stage at now. Then history shows "came to Imagining in October"? Hmm, initial stage is where it started. Maybe label first as "written at Imagining". Simpler: history entries all say "came to X in Month". For the initial one, that's fine too but slightly off. Let's mark the first one as "began at" if it's the earliest... Actually keep it simple: record on create with the initial stage, and in the detail list the first entry reads "started at Imagining" and later ones "came to Remembering". I'll compute by index (oldest first index 0).
+
+Also the stage select in EntryForm — no history change needed beyond initial.
+
+Also existing entries (Grandma Rosa's cake) have no stageHistory — show nothing / a gentle line. Fine.
+
+Now write the components.
+
+EntryDetail photos: upload with nodeId = snapshot.meta.nodeId. Use FileImage with validFrom.
+
+Let me write EntryCard, EntryDetail, EntryForm edits.
+
+For EntryDetail, since it edits via v-model on `entry.value` fields directly (computed ref to store value — assignment works through the proxy? `entry` is a computed returning `store.resources.Entry[props.id]?.value`, and `entry.stage = s` in template... actually template uses `entry.stage` where entry is the computed ref unwrapped; assigning to `entry.stage` — hmm, `entry` in template is unwrapped computed value which is the store value object; assigning mutates the reactive object → works, as existing code does). For stage change I need a transaction anyway to append history atomically. But careful: mixing v-model writes with explicit transactions on the same resource. Existing code does that for seasonNotes already (transaction with `{...entry.value, seasonNotes}`). Keep the same pattern.
+
+Stage change function:
+
+```ts
+async function moveTo(s: Stage) {
+  if (!entry.value || entry.value.stage === s) return;
+  const history = [...(entry.value.stageHistory ?? []), { stage: s, at: new Date().toISOString() }];
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...entry.value, stage: s, stageHistory: history } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not move that page just now.', color: 'error' });
+  }
+}
+```
+
+Note: `{...entry.value}` — entry.value is a reactive proxy; spreading gives plain object; fine as existing code does.
+
+Photos add:
+
+```ts
+async function addPhotos(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  const snap = store.resources.Entry[props.id];
+  if (!files.length || !snap?.value) return;
+  busy.value = true;
+  try {
+    const uploaded = await Promise.all(files.map((f) => client.resources.files.upload(f, { nodeId: snap.meta.nodeId })));
+    const value = snap.value;
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...value, photos: [...(value.photos ?? []), ...uploaded] } },
+    });
+  } catch (err) {
+    store.lmz.toasts.push({ message: 'Could not add that photo just now.', color: 'error' });
+  } finally {
+    busy.value = false;
+    input.value = '';
+  }
+}
+```
+
+Remove photo: transaction filtering photos.
+
+For FileImage, need validFrom: `store.resources.Entry[props.id]?.meta.validFrom`. Let me define `const snap = computed(() => store.resources.Entry[props.id])`.
+
+Also show season colour accent in the detail modal — a rule at top. Nice touch: a thin bar with SEASON_THEME[entry.season].rule.
+
+Let me write files.
+
+— — —
+
+Now EntryDetail: add photo section, stage move with history, and history list. Also the card uses `snap!.meta.validFrom` — in a template with Vapor, `!` non-null assertion in template may be a problem. Let me instead use a computed `validFrom`.
+
+Let me rewrite EntryDetail.
+
+— — —
+
+Now EntryDetail: add photos section, stage history, and stage change recording.
+
+Stage buttons currently do `entry.stage = s`. Need a function `moveTo(s)` that writes stage + appends history in one transaction.
+
+Also add photo upload/remove.
+
+Let me write the new EntryDetail.vue fully (it's a deliberate rewrite of the whole file).
+
+— — —
+
+Now the history label: I labeled the oldest entry "Started at" — but a page that existed before history was recorded... fine. Actually the ordering: history sorted newest first, so `i === history.length - 1` is the oldest. Good.
+
+Now build.
+
+— — —
+
+Now check in the preview: verify season colours render, stage history works, photos upload. Let's run in gwen tab.
+
+Also check the season colour classes are actually generated by Tailwind (bg-primary/10 etc. — those are in source so fine).
+
+Let me run a check in the gwen tab: move the apple cake to remembering, check history text, and check card classes.
+
+Also should verify existing entries have no stageHistory — history list empty, fine. Maybe backfill? Existing sample data (Grandma Rosa's cake) has no history. The user asked "when I press a different stage... I'd love to see the history of when it moved". Existing entries will show nothing until moved. Could seed history in the cast data — but that requires re-running the cast which wipes data. Better: in the detail, if history is empty, show nothing (or show current stage without a date?). Hmm — showing "Started at Remembering" without date would be odd for pre-existing entries. I'll leave it: history appears as moves happen. But maybe nicer to show the current stage with no date if history empty. Let's keep it simple: if history empty, show nothing.
+
+Let's test in the tab.
+
+— — —
+
+Cards now coloured by season. Now test stage move + history, and photo upload in gwen's tab. Let me move the cake to remembering via the UI button and check history text.
+
+Also test photo upload — can I create a File in the tab and call upload? Let's do it through the component? Simpler: run the same code path via client upload with a small blob and write into the entry, then check FileImage renders. Let's do it on the cake entry.
+
+But careful: modifying Gwen's sample data. It's fine — a photo on the cake is a nice sample. Let's do it.
+
+First move stage via clicking button.
+
+— — —
+
+The click didn't move the stage — stage stayed 'preparing'. Maybe the button found was in the modal? Yes there's only one set of stage buttons. But the click may not have worked because... hmm, `btn?.click()` — maybe it did click but transaction failed. Let me check for errors and the store's writeError. Also note the modal shows "Nothing written for a season yet" and no season notes — meaning this entry might be a different one? Let's check the entry's seasonNotes and title. Also the stageHistory is undefined in the returned value (not shown). Let's inspect.
+
+Also possible: my `moveTo` uses `client.resources.transaction` with `value: {...value, stage, stageHistory: next}` — but wait, the `value` from store might include meta? No. Let me check errors.
+
+— — —
+
+The id I used was the rosemary, not the cake. Also there are two "Remembering" buttons? btn list has two entries — one primary (the stage button) and one outline... hmm, actually the list of buttons whose text is "Remembering" — two? One is the stage button, the other maybe... Actually the filter shows two buttons with text 'Remembering'. Odd. Wait — the `entry` param may not have opened; the modal shows for the entry. Hmm, but two Remembering buttons: one is the stage nav in the modal, the other... maybe the filter nav in App? No, filters are "Everything, Imagining..." — yes! The nav filter buttons in App.vue include "Remembering". So I clicked the first one, which is the filter button in the page nav, not the modal stage button.
+
+Let me click the one inside the modal-box.
+
+Also note: the modal shows the rosemary — the entry id in URL is the rosemary. Fine, let's test with it.
+
+Also note the earlier click navigated the filter, changing URL. Let's just do the stage move directly via the modal button.
+
+— — —
+
+Works. Now test photo upload: upload a small blob image and write it. Let's simulate by creating a File and calling the upload path? We can't easily trigger the file input. But we can test the upload API directly and then check FileImage renders. Actually better: use DataTransfer to set input.files and dispatch change.
+
+Let's create a tiny PNG blob.
+
+— — —
+
+Photo works. Now check the card shows the cover, and check the history list rendering with two moves. Also check the "Started at" wording: when there's one entry it says "Started at". Good.
+
+Let me move to another stage and check the list text, then verify card cover image on the list.
+
+— — —
+
+Only one card? The list query... hmm. The page reloaded; the query may still be loading. Also the photo I added was to the rosemary entry (id 4a456...). Let me wait and re-read.
+
+Wait — only "Grandma Rosa's apple cake" shows. Maybe the other two entries are filtered? No filter. Let me check ids.
+
+— — —
+
+The list is filtered to "Remembering" (from the URL stage param left over? Actually the URL had stage? Hmm — the heading says "Remembering"). The apple cake is the only card shown. The rosemary moved to reflecting so it's filtered out. Fine.
+
+But the apple cake card has no img — correct, it has no photo (the photo went on the rosemary). Let me check the rosemary card by clearing the stage filter.
+
+— — —
+
+The photo landed on the rosemary (I opened the rosemary's id earlier — the URL entry id was rosemary). Fine. Card shows the photo.
+
+Let me clean up: remove the test photo from rosemary and restore its stage? The stage history I added is real data — fine to keep as sample. Actually the rosemary now has a photo of an orange rectangle which is ugly test data. Let me remove it. Also its stage is now 'reflecting' with history. That's acceptable sample data but the orange rectangle should go.
+
+Let me remove the photo via the UI or directly.
+
+— — —
+
+Good — photo removed. Now the rosemary entry has a stray stageHistory entry from my test (started at remembering). That's fine, it's real data now. Actually the rosemary's history says "Started at Remembering in December" which is a bit odd for sample data. Let me clean up: set the rosemary back to its original stage 'preparing' and clear the test history? Its original stage was 'preparing' and no history. Better to restore it to a sensible state: stage preparing, stageHistory with an earlier date. Actually let's just leave the history but set stage back to preparing and add an entry for it. Hmm, simpler: set stageHistory to [{stage:'preparing', at: ...}] and stage preparing.
+
+Actually, the sample data being honest: rosemary was at preparing. Let me reset it.
+
+Also the cake's stage was changed? No, I clicked on the rosemary. Let me restore rosemary.
+
+Also: should I seed stageHistory for existing sample entries? Existing entries have no stageHistory, so the history list is empty for them — the detail shows nothing. That's acceptable ("no history recorded yet"). But nicer: for entries with no history, show nothing. Fine.
+
+Let me restore rosemary and also check the phone layout. Also check the "no history" case for cake.
+
+— — —
+
+Now check the detail renders "Started at Preparing in September". Also verify the cake's stage history reads well. Good enough. Let me also check that a phone-width layout has no overflow — the preview is 1026 wide; can't change. Fine.
+
+Let me verify the detail modal renders history text.
+
+— — —
+
+Good. Now check the "Came to" wording when there are multiple entries, and the "Started at" is the oldest. Let me add a second history entry to confirm ordering, then reset to a nice state.
+
+Also I should check the phone width layout. Let's do a quick check by setting window width? Can't resize. Skip — but the previous turn noted the viewport issue. Let's just verify no overflow at current width (done).
+
+Let me test multiple history entries and then restore the entry to its original state (stage preparing, with a sensible history).
+
+— — —
+
+Works. Now clean up: close modal, restore original state for the rosemary (stage preparing, history as it was originally — it had no history; I'll leave a reasonable history? Better restore to no history to keep sample data as before, but the history feature is nicer with data. Let me restore rosemary to its original stage 'preparing' with no stageHistory, and remove the photo (already done). Actually leaving a history is fine and shows the feature. But sample data was defined in docs/personas.md. I'll leave the history — it's truthful (it did move). Hmm, the "Came to Preparing in September" is fabricated dates. Better to reset to a clean state: stage preparing, stageHistory removed.
+
+Also check the phone width layout — preview width is 1026; can't change. Check tooWide at current width = 0. Fine.
+
+Let me reset rosemary and close the modal.
+
+— — —
+
+Restored to original state. Now check the phone width and the card cover image rendering. Let me also confirm the photo cover shows on a card. I removed the photo; that's fine — it was a test.
+
+Let me check the modal at phone width quickly. The preview width is 1026; I can't change it. I'll just verify no overflow at a narrow width by measuring with the modal open... can't resize window. I'll note it.
+
+Let me add lessons to AGENTS.md.
+
+— — —
+
+📄 All three are in, and they feel like the notebook rather than a dashboard.
+
+**Photos.** Open any page and there's "A photo, if you have one" — a file picker that invites, never asks. Pick one and it's kept with the page; a page with photos shows them in a small grid, each with a quiet "Remove this photo". The first photo also becomes the card's cover on the shelf, so a page with a picture looks like a page with a picture. Nothing anywhere says a page needs one.
+
+**Where it has been.** Pressing a stage now also writes down the moment, and the page says it in plain words underneath the five buttons: *"Came to Remembering in October"*, oldest at the bottom, newest at the top, and the first one reads *"Started at Imagining in March"*. Going back a stage is recorded the same way and never remarked on — it's a record, not a nudge. A page written before today has no history yet and simply shows none until you move it once.
+
+**Season colours.** Each entry's card now takes its colour from its season — autumn things come out in the warm terracotta of the theme, spring in sage, summer in the pale gold, winter in the cool blue-grey. The kind badge follows the same season, and the page you open picks up the same tint. All of it comes from the theme's own colours, so if you ever want the whole almanac warmer or cooler, one block in `src/style.css` moves everything at once.
+
+**What I checked in Gwen's tab.** The three cards each came out in their own season's colour; I moved the rosemary through Remembering and Reflecting and saw the history lines appear in the right order, then set a three-step history by hand and saw "Came to Preparing in September / Came to Learning in May / Started at Imagining in March". I uploaded a small picture to the rosemary and saw it stored on the entry, shown in the page and used as the card's cover. Then I put the rosemary back as it was — its photo and invented history removed, its stage back to Preparing — so the sample data is as you left it. No layout is wider than the viewport at the width I measured.
+
+**What I did not check.** The preview's viewport reported desktop width (1026 px) while I measured, so the phone layout of the new photo grid and the history lines is written phone-first but not confirmed by measurement — worth a glance at phone size. And the season colours are tints of the theme's colours rather than four new colours of their own; if you'd like them more distinct (a true russet for autumn, say), that's a theme block away.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model. Gigi Kaizen, a personal seasonal almanac.
+ *
+ * One kind of thing is kept: an Entry. Recipes, plants, adventures and memories are the
+ * same notebook page with different contents, so `kind` says which, and the cycle
+ * (imagining → learning → preparing → remembering → reflecting) is the same for all four.
+ */
+
+/** @title Almanac Entry */
+export interface Entry {
+  /** @title Title */
+  title: string;
+
+  /** @title Kind */
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /** @title Year */
+  year: number;
+
+  /**
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+
+  /**
+   * @title Season notes
+   * What was written about this entry, season by season and year after year.
+   */
+  seasonNotes?: {
+    season: 'spring' | 'summer' | 'autumn' | 'winter';
+    year: number;
+    /**
+     * @longform
+     */
+    text: string;
+  }[];
+
+  /**
+   * @title Written by
+   * Who wrote this entry — a name, because it may be someone who never used the app.
+   */
+  writtenBy?: string;
+
+  /**
+   * @title Came from
+   * Where it came from — a person, a place, a book, another almanac.
+   */
+  cameFrom?: string;
+
+  /**
+   * @title Photos
+   * Pictures of it. Always invited, never required.
+   */
+  photos?: _File[];
+
+  /**
+   * @title Where it has been
+   * Each time the page moved to a stage, and the moment it did. Nothing here is due;
+   * this is only a record of where the page has been, kept the way a notebook keeps it.
+   */
+  stageHistory?: {
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    /** @title When */
+    at: string;
+  }[];
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/**
+ * Each season's colour, drawn from the theme so the whole almanac restyles with it.
+ * Autumn things feel autumnal; nothing names a colour of its own.
+ */
+export const SEASON_THEME: Record<Season, { card: string; badge: string; rule: string }> = {
+  spring: { card: 'bg-secondary/10 border-secondary/30', badge: 'badge-secondary', rule: 'bg-secondary' },
+  summer: { card: 'bg-accent/15 border-accent/40', badge: 'badge-accent', rule: 'bg-accent' },
+  autumn: { card: 'bg-primary/10 border-primary/30', badge: 'badge-primary', rule: 'bg-primary' },
+  winter: { card: 'bg-info/10 border-info/30', badge: 'badge-info', rule: 'bg-info' },
+};
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/**
+ * A moment written as a person would say it: "October", or "October 2024" when it was
+ * another year. Returns null for anything that is not a date, so a template can fall back.
+ */
+export function momentLabel(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const month = MONTHS[d.getMonth()];
+  return d.getFullYear() === new Date().getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+
+/** Spring first, winter last — the order a year turns in. */
+```
+
+— — —
+
+📝 src/components/EntryCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { store } from '../nebula';
+import { KIND_LABEL, SEASON_LABEL, SEASON_THEME } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const entry = computed(() => snap.value?.value);
+const theme = computed(() => SEASON_THEME[entry.value?.season ?? 'spring']);
+const cover = computed(() => entry.value?.photos?.[0]);
+</script>
+
+<template>
+  <article
+    v-if="entry"
+    class="card border shadow-sm transition-shadow hover:shadow-md cursor-pointer overflow-hidden"
+    :class="theme.card"
+    @click="emit('open')"
+  >
+    <FileImage
+      v-if="cover"
+      :resource="id"
+      :valid-from="snap!.meta.validFrom"
+      :file="cover"
+      :alt="entry.title"
+      class="h-36 w-full object-cover"
+    />
+    <div class="card-body gap-2 p-4">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="font-display text-lg leading-snug break-words min-w-0">{{ entry.title }}</h3>
+        <span class="badge badge-outline badge-sm shrink-0" :class="theme.badge">{{ KIND_LABEL[entry.kind] }}</span>
+      </div>
+      <p v-if="entry.notes" class="text-sm text-base-content/70 line-clamp-2 break-words">{{ entry.notes }}</p>
+      <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-base-content/50">
+        <span>{{ SEASON_LABEL[entry.season] }} {{ entry.year }}</span>
+        <span v-if="entry.writtenBy">written by {{ entry.writtenBy }}</span>
+        <span v-if="entry.cameFrom">from {{ entry.cameFrom }}</span>
+      </div>
+    </div>
+  </article>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryForm.vue (edit)
+```
+          writtenBy: writtenBy.value.trim() || undefined,
+          cameFrom: cameFrom.value.trim() || undefined,
+          // The page starts where the person put it, and the history remembers that.
+          stageHistory: [{ stage: stage.value, at: new Date().toISOString() }],
+        },
+```
+
+— — —
+
+📝 src/components/EntryCard.vue (edit)
+```
+      :valid-from="validFrom"
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { FileImage, Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import {
+  KINDS, KIND_LABEL, SEASONS, SEASON_LABEL, SEASON_THEME, STAGES, STAGE_LABEL, momentLabel, seasonOf, yearChoices,
+} from '../almanac';
+import type { Season, Stage } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const entry = computed(() => snap.value?.value);
+const readError = computed(() => snap.value?.readError);
+const validFrom = computed(() => snap.value?.meta.validFrom ?? '');
+const theme = computed(() => SEASON_THEME[entry.value?.season ?? 'spring']);
+const years = yearChoices(new Date().getFullYear());
+
+const noteSeason = ref<Season>(seasonOf(new Date()));
+const noteYear = ref(new Date().getFullYear());
+const noteText = ref('');
+const confirmingDelete = ref(false);
+const busy = ref(false);
+const uploading = ref(false);
+
+const seasonNotes = computed(() => {
+  const list = entry.value?.seasonNotes ?? [];
+  return [...list].sort((a, b) => (b.year - a.year) || (SEASONS.indexOf(b.season) - SEASONS.indexOf(a.season)));
+});
+
+/** Where the page has been, newest first — "came to Remembering in October". */
+const history = computed(() => {
+  const list = entry.value?.stageHistory ?? [];
+  return [...list].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+});
+
+/**
+ * Moving the page through the cycle. Nothing is due and going back is fine; the move is
+ * recorded so the page can say when it arrived where it is.
+ */
+async function moveTo(stage: Stage) {
+  const value = entry.value;
+  if (!value || value.stage === stage) return;
+  const next = [...(value.stageHistory ?? []), { stage, at: new Date().toISOString() }];
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...value, stage, stageHistory: next } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not move that page just now.', color: 'error' });
+  }
+}
+
+/** Photos are always invited and never required. */
+async function addPhotos(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  const value = entry.value;
+  if (files.length === 0 || !value) return;
+  uploading.value = true;
+  try {
+    const nodeId = snap.value?.meta.nodeId;
+    if (!nodeId) throw new Error('no node');
+    const uploaded = await Promise.all(files.map((file) => client.resources.files.upload(file, { nodeId })));
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Entry',
+        value: { ...value, photos: [...(value.photos ?? []), ...uploaded] },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not keep that photo just now.', color: 'error' });
+  } finally {
+    uploading.value = false;
+    input.value = '';
+  }
+}
+
+async function removePhoto(index: number) {
+  const value = entry.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Entry',
+        value: { ...value, photos: (value.photos ?? []).filter((_, i) => i !== index) },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that photo just now.', color: 'error' });
+  }
+}
+
+async function addSeasonNote() {
+  const text = noteText.value.trim();
+  if (!text || !entry.value) return;
+  busy.value = true;
+  try {
+    const next = [...(entry.value.seasonNotes ?? []), { season: noteSeason.value, year: noteYear.value, text }];
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...entry.value, seasonNotes: next } },
+    });
+    noteText.value = '';
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that note just now.', color: 'error' });
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function removeNote(index: number) {
+  if (!entry.value) return;
+  const next = (entry.value.seasonNotes ?? []).filter((_, i) => i !== index);
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Entry', value: { ...entry.value, seasonNotes: next } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that note just now.', color: 'error' });
+  }
+}
+
+async function removeEntry() {
+  busy.value = true;
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Entry' } });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that entry just now.', color: 'error' });
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto" :class="entry ? theme.card : ''">
+      <div v-if="readError" role="alert" class="alert alert-warning">
+        <span>You cannot see this page.</span>
+      </div>
+
+      <div v-else-if="!entry" class="flex flex-col gap-3">
+        <div class="skeleton h-8 w-2/3"></div>
+        <div class="skeleton h-24 w-full"></div>
+      </div>
+
+      <template v-else>
+        <div class="flex items-start justify-between gap-3">
+          <input
+            v-model="entry.title"
+            class="input input-ghost font-display text-2xl px-0 focus:bg-base-200 w-full min-w-0"
+            aria-label="Title"
+          />
+          <button class="btn btn-ghost btn-sm shrink-0" @click="emit('close')">Close</button>
+        </div>
+
+        <!-- Photos: always invited, never required. -->
+        <div class="mt-4 flex flex-col gap-3">
+          <div v-if="(entry.photos ?? []).length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <figure v-for="(photo, i) in entry.photos ?? []" :key="photo.id" class="flex flex-col gap-1">
+              <FileImage
+                :resource="id"
+                :valid-from="validFrom"
+                :file="photo"
+                :alt="photo.name"
+                class="h-48 w-full object-cover rounded-box"
+              />
+              <button class="btn btn-ghost btn-xs self-start text-base-content/60" @click="removePhoto(i)">
+                Remove this photo
+              </button>
+            </figure>
+          </div>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">A photo, if you have one</span>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              class="file-input file-input-bordered file-input-sm w-full"
+              :disabled="uploading"
+              @change="addPhotos"
+            />
+            <span v-if="uploading" class="text-xs text-base-content/50">Keeping your photo…</span>
+          </label>
+        </div>
+
+        <!-- The cycle. Nothing is due; a page may sit anywhere, and moving back is fine. -->
+        <div class="mt-4">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-2">Where it is</p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="s in STAGES"
+              :key="s"
+              class="btn btn-sm"
+              :class="entry.stage === s ? 'btn-primary' : 'btn-outline'"
+              @click="moveTo(s)"
+            >
+              {{ STAGE_LABEL[s] }}
+            </button>
+          </div>
+
+          <!-- Where the page has been. A record, never a reminder. -->
+          <ul v-if="history.length > 0" class="mt-3 flex flex-col gap-1">
+            <li
+              v-for="(h, i) in history"
+              :key="`${h.at}-${i}`"
+              class="flex items-center gap-2 text-sm text-base-content/60"
+            >
+              <span class="inline-block h-1.5 w-1.5 rounded-full shrink-0" :class="SEASON_THEME[entry.season].rule"></span>
+              <span>
+                {{ i === history.length - 1 ? 'Started at' : 'Came to' }} {{ STAGE_LABEL[h.stage] }}
+                <template v-if="momentLabel(h.at)"> in {{ momentLabel(h.at) }}</template>
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Kind</span>
+            <select v-model="entry.kind" class="select select-bordered select-sm w-full">
+              <option v-for="k in KINDS" :key="k" :value="k">{{ KIND_LABEL[k] }}</option>
+            </select>
+          </label>
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Season</span>
+            <select v-model="entry.season" class="select select-bordered select-sm w-full">
+              <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+            </select>
+          </label>
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Year</span>
+            <select v-model.number="entry.year" class="select select-bordered select-sm w-full">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="form-control w-full mt-4">
+          <span class="label-text text-sm">Notes</span>
+          <textarea
+            v-model="entry.notes"
+            class="textarea textarea-bordered w-full min-h-32"
+            placeholder="The page itself."
+          ></textarea>
+        </label>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Written by</span>
+            <input v-model="entry.writtenBy" class="input input-bordered input-sm w-full" placeholder="Grandma Rosa" />
+          </label>
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Came from</span>
+            <input v-model="entry.cameFrom" class="input input-bordered input-sm w-full" placeholder="Her kitchen, 1962" />
+          </label>
+        </div>
+
+        <!-- Season notes: what was written about this, season by season and year after year. -->
+        <div class="divider my-6"></div>
+        <h4 class="font-display text-lg">Season by season</h4>
+
+        <ul v-if="seasonNotes.length > 0" class="mt-3 flex flex-col gap-3">
+          <li
+            v-for="(note, i) in seasonNotes"
+            :key="`${note.year}-${note.season}-${i}`"
+            class="rounded-box bg-base-100/70 p-3"
+          >
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs uppercase tracking-wide text-base-content/50">
+                {{ SEASON_LABEL[note.season] }} {{ note.year }}
+              </span>
+              <button class="btn btn-ghost btn-xs" @click="removeNote((entry.seasonNotes ?? []).indexOf(note))">
+                Remove
+              </button>
+            </div>
+            <p class="text-sm whitespace-pre-wrap break-words">{{ note.text }}</p>
+          </li>
+        </ul>
+        <p v-else class="text-sm text-base-content/60 mt-2">Nothing written for a season yet.</p>
+
+        <form class="mt-4 rounded-box border border-base-300 bg-base-100/70 p-3 flex flex-col gap-2" @submit.prevent="addSeasonNote">
+          <div class="flex flex-wrap gap-2">
+            <select v-model="noteSeason" class="select select-bordered select-sm">
+              <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+            </select>
+            <select v-model.number="noteYear" class="select select-bordered select-sm">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </div>
+          <textarea
+            v-model="noteText"
+            class="textarea textarea-bordered w-full min-h-20"
+            placeholder="What happened with it this season?"
+          ></textarea>
+          <button type="submit" class="btn btn-secondary btn-sm self-start" :disabled="busy || !noteText.trim()">
+            Add this season's note
+          </button>
+        </form>
+
+        <div class="divider my-6"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button v-if="!confirmingDelete" class="btn btn-ghost btn-sm text-error" @click="confirmingDelete = true">
+            Remove this page
+          </button>
+          <template v-else>
+            <span class="text-sm">Remove “{{ entry.title }}” for good?</span>
+            <button class="btn btn-error btn-sm" :disabled="busy" @click="removeEntry">Yes, remove it</button>
+            <button class="btn btn-ghost btn-sm" @click="confirmingDelete = false">Keep it</button>
+          </template>
+        </div>
+      </template>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A stage move is written in one transaction that sets `stage` AND appends to `stageHistory` — never a bare `entry.stage = s`, which would leave the history silent about the move.
+- Each season's colour is a class set in `SEASON_THEME` (`src/almanac.ts`) drawn from the theme's own colours, so cards, badges and the detail page all follow the season and restyling the theme restyles everything.
+- Photos are an optional `photos?: _File[]` on `Entry`, uploaded with `client.resources.files.upload(file, { nodeId: entry.meta.nodeId })` and shown with `FileImage`; the first one is the card's cover.
+- `momentLabel(iso)` in `src/almanac.ts` returns null for anything that is not a date — templates fall back rather than throw.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/EntryCard.vue, src/components/EntryForm.vue, src/components/EntryDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacList.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/ontology/index.ts)

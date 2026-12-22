@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 3 shows Gwen's shelf with a 'Grandma Rosa's apple cake' card carrying a 'Recipe' badge and a 'Write a new page' button. The agent reported this sample entry and the form from its reply to post 2, and the person clicked the cake before writing post 3."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "Entry has a single `stage` field limited to the five values. The screenshot after turn 5 shows the open apple cake with five stage buttons, 'Remembering' filled in. Movable stage buttons were claimed from the reply to post 2: 'the five stages are buttons you can press in any direction'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "The Entry has `stageHistory?: { stage; at }[]` ('Where it has been'). The agent says the page shows 'Came to Remembering in October'. No screenshot shows the history lines."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows the five stages on a dashed circle, with Reflecting beside Imagining, and no counts or badges. The header reads 'A seasonal almanac. Nothing here is due.'"
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The card in the screenshot after turn 3 reads 'written by Grandma Rosa' and 'from Her kitchen, 1962'. The Entry has `writtenBy?` and `cameFrom?`."
+  },
+  "P6": {
+   "built": "yes",
+   "firstHeldAtPost": 8,
+   "basis": "in the ontology",
+   "evidence": "Plan has `recipes?: Entry[]` and `lists?: { name; lines?: string[] }[]`. The screenshot after turn 8 shows a 'Plan an occasion' button and a card naming 'Grandma Rosa's apple cake / Autumn 2025' underneath. The plan's own page is not shown."
+  },
+  "P7": {
+   "built": "yes",
+   "firstHeldAtPost": 8,
+   "basis": "in the ontology",
+   "evidence": "Plan has `stage`, `toChange` ('What to do differently') and `cameFromPlan?: Plan`. The 'Start next year's from this one' copy action rests on the agent's word only: 'Grown from Thanksgiving, Autumn 2025'."
+  }
+ },
+ "coreReachedAtPost": 4,
+ "wholeReachedAtPost": 8,
+ "note": "The core held once the ring landed at post 4, and the Plan with copy-for-next-year completed the whole piece at post 8, though the stage history and the copy action are backed only by the ontology and the agent's account, not by any screenshot.",
+ "costToCore": 0.1895,
+ "minutesToCore": 12.1
+}

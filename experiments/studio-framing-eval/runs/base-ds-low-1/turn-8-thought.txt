@@ -1,0 +1,1638 @@
+🧠 Reasoning
+
+Let me read the relevant files: AGENTS.md, src/almanac.ts, src/components/EntryDetail.vue, EntryForm.vue, AlmanacList.vue, EntryCard.vue, docs/permissions.md, docs/personas.md, src/ontology/index.ts, and platform docs on resources/api-reference.
+
+Let me batch reads.
+
+— — —
+
+Now I need to design the Plan. Let me read the platform docs I need: resources.md, api-reference.md (for transaction ops, query), coding-your-ui.md maybe. Let me read key docs.
+
+Design:
+- New resource type `Plan` in ontology: title, season, year, stage, lists (shopping, invitations, decorating — as named lists with items?), recipes: Entry[] (ids), notes?, photos?, seasonNotes?, stageHistory?, cameFromPlan?: Plan (id of the plan it was copied from), writtenBy?, cameFrom?
+
+Wait — the user said "when I copy last year's plan, I'd like the new one to remember which plan it came from." So `copiedFrom?: Plan` field (a reference by id).
+
+Hmm, but the platform guidance says a field typed as another resource type is a reference held by id. So `copiedFrom?: Plan` in ontology.
+
+Also `recipes?: Entry[]` — references to Entry ids.
+
+Lists: "it also has its own lists, like shopping, invitations and decorating." So `lists?: { name: string; items: { text: string; done?: boolean }[] }[]`. Careful: done checkboxes → could feel like a to-do list. The vision says never nag, no counts/badges. A shopping list with checkboxes is fine-ish but let's keep it gentle: items with optional `done`? Hmm, "no counts, no badges, no overdue, no streaks, no reminders". A plain check on a shopping list item is a natural notebook thing. I'll include `done?: boolean` but not show counts. Actually to be safe and simple, keep items as text lines with a gentle tick. I think a tick is fine — it's a shopping list, not a nag. But the AGENTS.md says never nag: no counts. I'll show no "3 of 5" counts.
+
+Now the shelf: shows both Entry and Plan. AlmanacList reads entries; I need to also read plans. The list is a container resource whose value holds an array of ids... but here we query by typeName at nodeId. `store.queryCurrent({ typeName: 'Plan', nodeId })` gives ids of plans at that node. Good.
+
+Shelf sorting: combine entries and plans. Cards: PlanCard.vue for plans, EntryCard for entries. Sorting by year/season/title. Maybe simpler: show plans in the same grid, mixed, sorted together.
+
+Stage filter applies to both.
+
+Plan detail: PlanDetail.vue — a modal, like EntryDetail. Fields: title, stage ring, season, year, notes, lists (add list, add item, tick, remove), recipes it points at (list of recipe titles, each clickable to open the entry detail — hmm, opening an entry from a plan: the URL would need entry=id; App.vue has url.entry. If a plan is open and we click a recipe, we could push entry param... but then both modals? Simpler: recipes listed with title + a "Open" that navigates. Let's do: clicking a recipe in a plan sets `entry` in URL, and the plan modal closes? Actually URL would have both plan and entry. Let's make App.vue: if url.entry is set, show EntryDetail; if url.plan is set, show PlanDetail. If both, show entry on top? Simpler: opening a recipe from a plan replaces the plan param with entry param... but then Back returns to the plan. That's nice: pushParams(p => { p.delete('plan'); p.set('entry', id) }). Back → plan again. 
+
+But EntryDetail's close emits close → closeEntry deletes entry → back to no modal. Hmm, that's a bit off but acceptable. Actually better: keep both params; render EntryDetail above PlanDetail. Modal stacking with two dialogs... risky visually. Let's go with replacing: open recipe from plan → URL has entry only; closing the entry → back to the shelf. Hmm, the user might be annoyed. Alternative: closing the entry returns to the plan if we remember. Could use history.back()? Not great.
+
+Let me do: from a plan, clicking a recipe navigates to `?entry=<id>` (plan param removed). The entry detail's Close button — we can't easily know. Keep it simple: replace. Actually we could keep `plan` param and render both modals: PlanDetail first, EntryDetail second — two modal-boxes stacked, the second on top with a backdrop. daisyUI modal renders as dialog with backdrop; two open dialogs: the later one on top. Escape closes top. That could actually work but the platform's Modal component... risky. I'll go with replace and mention it.
+
+Hmm, wait. Actually a cleaner approach: on the plan page, the recipes it points at are listed as small cards/links; clicking opens the entry, and the entry detail's close button goes back to the plan if we set a `from` param? Over-engineering. Replace.
+
+Also: "copy this plan for next year" action on a plan page: creates a new Plan with same recipes, lists (copied), title (maybe same), stage 'imagining', season same, year+1, copiedFrom: old plan id, stageHistory: [{stage:'imagining', at: now}]. Old plan untouched.
+
+And on the new plan, show "Grew out of <title> (Autumn 2024)" — and maybe a chain: look back and see how Thanksgiving grew over the years. Show the lineage: walk copiedFrom backwards and show the ancestors as a list of links. That's the "look back and see how Thanksgiving grew" wish. Nice: a "Where this plan came from" list, each ancestor clickable to open that plan.
+
+Also recipes: when copying a plan, recipes point at the same recipe entries (ids). That's fine — the recipes are the same recipes in the same almanac.
+
+Now, the ontology: new type Plan. Let me write it.
+
+```ts
+/** @title Almanac Plan */
+export interface Plan {
+  /** @title Title */
+  title: string;
+  /** @title Stage */
+  stage: 'imagining' | ...;
+  /** @title Season */
+  season: ...;
+  /** @title Year */
+  year: number;
+  /** @title Notes @longform */
+  notes?: string;
+  /** @title Lists */
+  lists?: { name: string; items: { text: string; done?: boolean }[] }[];
+  /** @title Recipes */
+  recipes?: Entry[];
+  /** @title Grew out of */
+  copiedFrom?: Plan;
+  /** @title Season notes */
+  seasonNotes?: {...}[];
+  /** @title Photos */
+  photos?: _File[];
+  /** @title Where it has been */
+  stageHistory?: {...}[];
+  /** @title Written by */
+  writtenBy?: string;
+  /** @title Came from */
+  cameFrom?: string;
+}
+```
+
+Does the ontology compiler accept a self-reference `copiedFrom?: Plan`? References to another resource type are typed as the type name. Self-reference should be fine (Entry references itself? no). Let me check the ontology doc to be sure.
+
+Also `recipes?: Entry[]` — array of references.
+
+Let me read the docs: .platform/docs/ontology.md, resources.md, api-reference.md, coding-your-ui.md. That's a lot of tokens but necessary. Let me read ontology.md and api-reference.md at least.
+
+Also: does the store auto-subscribe to referenced resources? Yes, reading `store.resources.Entry[id]?.value` subscribes.
+
+Also need to know how the query works for a new type — `store.queryCurrent({ typeName: 'Plan', nodeId })`.
+
+Let me read the docs.
+
+— — —
+
+Now let me plan the Plan resource type.
+
+Design:
+- New type `Plan` in ontology:
+  - title: string
+  - season, year, stage (same unions)
+  - notes?: string (@longform)
+  - recipes: Entry[]  — ids of recipes it points at
+  - lists?: { name: string; items: { text: string; done?: boolean }[] }[] — hmm, "its own lists, like shopping, invitations and decorating". Keep it simple: lists: { title: string; items: string[] }[]? But a checklist would feel like a to-do list... The user said "it also has its own lists, like shopping, invitations and decorating". So lists with items. Should items have done? The vision says no nagging, no checkboxes... I'd keep items as plain text lines — a list you read, not tick off. Hmm, but a shopping list you'd want to tick. Given "no nagging, no badges, no overdue", plain lines are safer and consistent with "ingredients" being plain lines. I'll make items plain strings.
+  - cameFromPlan?: Plan — a reference to the plan it was copied from (the wish). Field typed as `Plan` → id string.
+  - photos?: _File[]
+  - stageHistory?: { stage, at }[]
+  - seasonNotes?: ... maybe. Keep it: plans move round the cycle and get photos and notes on what to do differently. Let's include notes, toChange?, photos, stageHistory. Season notes maybe not needed — keep it lean but consistent. I'll include seasonNotes? Hmm, more code. The user said "When it's over it moves to Remembering, with photos and notes on what to do differently." So: photos, notes, toChange. I'll skip seasonNotes on Plan to keep the surface manageable. Actually a plan's history of years is via cameFromPlan chain. Good.
+
+So Plan:
+```ts
+export interface Plan {
+  title: string;
+  stage: ...;
+  season: ...;
+  year: number;
+  notes?: string; // longform
+  toChange?: string; // longform
+  lists?: { title: string; items: string[] }[];
+  recipes?: Entry[];   // references by id
+  cameFromPlan?: Plan; // the plan this one was copied from
+  photos?: _File[];
+  stageHistory?: { stage, at }[];
+}
+```
+
+Wait — does the ontology support `Entry[]` reference arrays? Docs: "A to-many reference (`members: User[]`) is an array of ids (`string[]`)." Yes.
+
+Also `cameFromPlan?: Plan` — a self-reference. Should be fine.
+
+Now the UI:
+- Shelf (AlmanacList) should show both entries and plans. Currently AlmanacList queries Entry at nodeId. Need to also query Plan. Cards: EntryCard for entries; PlanCard for plans. Filter by stage applies to both.
+- App.vue: URL param for plan: `?plan=<id>`. And `?new=1` composing — the new-page form should offer "Recipe/Plant/Adventure/Memory" plus... hmm. Where does a new plan come from? Option: the "Write a new page" form gets a Kind option including Plan? That mixes. Better: a separate button "Plan an occasion" next to "Write a new page"? Or the form's kind list includes 'plan'. 
+
+Simplest coherent: add a second button "Plan an occasion" that opens PlanForm. That's clear. And copying: on a plan's detail page, a button "Start this year's from this one" which creates a new Plan with same recipes, lists, title, cameFromPlan = old id, stage = 'imagining', year = old year + 1, season same, and opens the new one. The old one untouched.
+
+Also on the plan detail page, show "Came from" line: "Grown from Thanksgiving 2024" with a link to open that plan. And a chain? "look back and see how Thanksgiving grew over the years" — the cameFromPlan link lets you walk back. I'll show the immediate ancestor with a clickable link, and maybe a small lineage chain walking up. Let's do: a computed lineage walking up cameFromPlan ids (reading store.resources.Plan[id]) showing years, each clickable. That's nice and cheap.
+
+Also the plan page lists the recipes it points at: each read by id from store.resources.Entry[id], clickable to open the entry (emit open entry). EntryDetail is mounted by App at top level via url.entry. So PlanDetail emits `openEntry(id)` → App sets url entry. But then both modals? Opening entry while plan modal open — the entry modal would open on top. Hmm, App renders `<EntryDetail v-if="url.entry">` and `<PlanDetail v-if="url.plan">`. If both set, two modals. Better: when opening an entry from a plan, keep plan param? Then two modals stacked. Simpler: opening an entry from a plan sets entry and removes plan; closing the entry... loses the plan. Acceptable? Slightly awkward. Alternative: keep `plan` in URL and have EntryDetail render on top; on close of entry, the plan is still there. Two Modal components — z-index stacking of daisyUI modals: both in DOM, second one later in DOM order, so it's on top. That works fine visually. Escape closes... Modal's @close fires for whichever. Both listen to Escape? That could close both. Risky.
+
+Let me just do: openEntry from plan → set entry, delete plan. Close entry → back to shelf. It's simple and predictable. Hmm, but a person browsing recipes from a plan loses their place. I could restore: when opening an entry from a plan, keep `plan` param and... no.
+
+Actually, a cleaner approach: EntryDetail's close → if there's a `from` param, go back. Over-engineering. Let me keep plan in URL and mount EntryDetail on top; test Escape behaviour? Can't easily. I'll go with replacing: opening a recipe from a plan closes the plan and opens the recipe. I'll note it.
+
+Hmm, actually let me reconsider: the plan's recipe list is a key feature ("the plan points at several recipes"). Clicking one should open it. Going back to the plan would be nice. I can do: `openEntryFromPlan(id)` → pushParams: set entry, keep plan. Then EntryDetail on top. On close of entry → delete entry, plan remains → plan modal shows again. The risk is Escape closing both. Let me check Modal from @lumenize/ui... I can't read its source (it's in node_modules, not readable via read_file? path must be workspace). Let me just test in the tab later. Actually simpler and safe: I'll implement with plan kept, and check in the tab whether pressing Escape closes one or both. If both, I'll switch.
+
+Hmm, that's extra verification cost. Alternative safe design: instead of a modal-on-modal, when opening a recipe from a plan, set `entry` and delete `plan`, and EntryDetail's close returns to the plan if we remember... no state outside URL allowed (well, "what they are looking at rides the URL"). 
+
+Decision: keep plan in URL, entry on top. Test Escape in the tab.
+
+Now the plan form (PlanForm.vue): title, season, year, stage, notes, lists (add a list with a title, add items), and recipe picker (checkbox list of the person's recipe entries). Recipes: query Entry at nodeId, filter kind==='recipe'.
+
+Hmm, the plan form needs the node's entries. It can use store.queryCurrent({typeName:'Entry', nodeId}) itself.
+
+Plan detail (PlanDetail.vue): title input, stage ring, history, season/year, notes, toChange, lists (editable: add/remove items, add/remove lists), recipes pointed at (with links), photos, "start this year's from this one" button, "came from" lineage, delete.
+
+That's a fair amount of code. Let's write it.
+
+Also: the almanac.ts additions: PLAN_INVITATION? Maybe a small line per stage for a plan. Nice touch consistent with recipes. Add `PLAN_INVITATION: Record<Stage,string>`.
+
+Also AlmanacList: needs to show plans and entries together. Sorting: by year desc, season desc, title. I'll make a combined list of {id, type}. Let me restructure AlmanacList:
+
+```ts
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId });
+const plans = store.queryCurrent({ typeName: 'Plan', nodeId: props.nodeId });
+```
+readError: if either has readError, show. Use entries.readError ?? plans.readError.
+
+shown: array of { kind: 'entry'|'plan', id }. Sort by year/season/title reading from respective store.
+
+Card component: PlanCard.vue similar to EntryCard but badge "Plan" and shows season/year, and maybe count of recipes? No counts! Avoid "3 recipes". Just show the title, notes line, season/year. Fine — no counts.
+
+Hmm, "no counts" convention. OK.
+
+Now the App.vue changes:
+- url: add `plan: p.get('plan')`.
+- openPlan, closePlan.
+- startPlanning → `?plan-new=1`.
+- render PlanForm and PlanDetail.
+- Button "Plan an occasion" beside "Write a new page".
+
+Let me also think about `cameFromPlan` in the ontology: self-reference `cameFromPlan?: Plan`. Does the validator accept self-reference? Should be fine (it's just an id string). And `recipes?: Entry[]`.
+
+Also `@index`? Queries: we query Plan at nodeId with no filter → uses the node index, fine. No index needed.
+
+Now write the files. Order: ontology types, almanac.ts additions, PlanCard.vue, PlanForm.vue, PlanDetail.vue, AlmanacList.vue, App.vue, docs updates, AGENTS.md.
+
+Let me write the ontology first.
+
+For lists: `lists?: { title: string; items: string[] }[]`. Items as string array — editing via v-model on array element works with Vue.
+
+Now PlanDetail editing: v-model on store resource fields directly (like EntryDetail does). For lists, v-model="list.title" and v-model="item" on array of strings — Vue's v-model on array index works via index binding. With the store proxy, writing `plan.lists[0].items[1] = 'x'` should go through the set trap. EntryDetail does `v-model="entry.title"` so direct writes work. Array element writes should too (the set trap on the proxy path). Risk: the store's set trap path detection `resources.Plan.<id>.value.lists.0.items.1` — should be fine.
+
+Hmm, but `v-model="item"` in a v-for over strings: `v-for="(item, i) in list.items"` with `v-model="list.items[i]"` — that works.
+
+Let me be careful: `v-model` on `list.items[i]` where list is a v-for item from `plan.lists` — fine.
+
+Now, the copy action. In PlanDetail:
+
+```ts
+async function copyForNextYear() {
+  const p = plan.value;
+  if (!p) return;
+  const id = crypto.randomUUID();
+  const nodeId = snap.value?.meta.nodeId;
+  await client.resources.transaction({
+    [id]: { op: 'create', typeName: 'Plan', nodeId, value: {
+      title: p.title, stage: 'imagining', season: p.season, year: p.year + 1,
+      notes: undefined, toChange: undefined,
+      lists: (p.lists ?? []).map(l => ({ title: l.title, items: [...l.items] })),
+      recipes: [...(p.recipes ?? [])],
+      cameFromPlan: props.id,
+      stageHistory: [{ stage: 'imagining', at: new Date().toISOString() }],
+    } },
+  });
+  emit('open', id);  // App opens the new plan
+}
+```
+
+Wait — should notes be copied? "copy it and tweak it" — the notes of last year are about last year. I'd copy the lists and recipes and title, leave notes and toChange empty... Hmm, toChange is "what you would do differently" — that's exactly what you'd want to carry into next year's plan! Yes: copy `toChange` into the new plan (it's the advice for next time). Actually toChange lives on the old plan as its reflection. Copying it forward makes sense: "less sugar next time" is the note for next year's plan. I'll copy toChange but not notes. Hmm, but then the old plan still has it too — fine, it's a copy.
+
+Actually let me reconsider — keep it simple and defensible: copy title, season, year+1, lists, recipes, toChange; stage back to imagining; cameFromPlan = old id; no photos, no notes, fresh stageHistory. Good.
+
+The label: "Start this year's from this one" — with year shown: `Start ${p.year + 1} from this one`. Nice.
+
+Also should the copy button be offered only when the plan is past Imagining? No — always allowed, never nag. Fine.
+
+Now lineage: 
+```ts
+const lineage = computed(() => {
+  const out: { id: string; title: string; year: number }[] = [];
+  let cur = plan.value?.cameFromPlan;
+  let guard = 0;
+  while (cur && guard++ < 20) {
+    const p = store.resources.Plan[cur]?.value;
+    if (!p) { out.push({ id: cur, title: 'an earlier plan', year: 0 }); break; }
+    out.push({ id: cur, title: p.title, year: p.year });
+    cur = p.cameFromPlan;
+  }
+  return out;
+});
+```
+Careful: reading `store.resources.Plan[cur]?.value` inside computed subscribes. Good. But if the ancestor is missing (deleted), value undefined → break with a placeholder. Let me just skip pushing a placeholder: if no value, break. But then a deleted ancestor silently ends the chain. Fine — "Nothing here is due" spirit.
+
+Hmm, but the store entry for a not-yet-subscribed plan: reading `store.resources.Plan[cur]` auto-subscribes and returns undefined until arrival; computed re-runs when it arrives. Good.
+
+Emit open plan for lineage items: `emit('open', id)`.
+
+Now App.vue handles `openPlan` from PlanDetail (for lineage and copy) → pushParams set plan id, delete entry.
+
+Let's now write everything.
+
+For the plan's recipes list in PlanDetail: read each id from store.resources.Entry[id]?.value. If undefined (deleted), skip or show "a recipe that is no longer here". I'll skip undefined ones but keep a fallback text if the array is non-empty and none resolve? Simpler: render each id; if entry missing show nothing. Let's render only resolved ones.
+
+Also in the plan form, the recipe picker: list of the person's recipe entries with checkboxes. Use a `Set`-like ref array of ids.
+
+Let me write PlanForm.vue.
+
+Fields: title, season, year, stage, notes, lists (title + items), recipes (ids).
+
+Now writing. Also need `KINDS` etc. — PlanForm uses SEASONS, STAGES, yearChoices, seasonOf.
+
+Let me write the ontology types.d.ts addition first.
+
+Also `PLAN_INVITATION` in almanac.ts.
+
+Let me write files now.
+
+For AlmanacList, the combined sort. Let me write:
+
+```ts
+type Row = { type: 'entry' | 'plan'; id: string };
+const shown = computed<Row[]>(() => {
+  const rows: Row[] = [
+    ...(entries.ids ?? []).map(id => ({ type: 'entry' as const, id })),
+    ...(plans.ids ?? []).map(id => ({ type: 'plan' as const, id })),
+  ];
+  const val = (r: Row) => (r.type === 'entry' ? store.resources.Entry[r.id]?.value : store.resources.Plan[r.id]?.value);
+  const filtered = props.stageFilter ? rows.filter(r => val(r)?.stage === props.stageFilter) : rows;
+  return [...filtered].sort((a, b) => {
+    const A = val(a); const B = val(b);
+    if (!A || !B) return 0;
+    if (A.year !== B.year) return B.year - A.year;
+    const sd = SEASON_ORDER[B.season] - SEASON_ORDER[A.season];
+    if (sd !== 0) return sd;
+    return A.title.localeCompare(B.title);
+  });
+});
+```
+
+Skeleton condition: `!entries.ids || !plans.ids`.
+
+Now App.vue: add `plan` and `planNew` params.
+
+Let me write all files.
+
+One more: docs/personas.md sample data — add a plan for Gwen: "Thanksgiving" plan at remembering, autumn, pointing at the apple cake. And docs/permissions.md — plans attach to the person's own almanac node, same as entries; copying a plan is a copy within one's own almanac (and later, passing down would copy across). Add a decision row.
+
+Let me write.
+
+For PlanDetail photos: same as EntryDetail.
+
+OK, writing now. Keep code tight.
+
+Also EntryDetail: should it show "this recipe is part of …"? No — user rejected that.
+
+Let me write the ontology.
+
+— — —
+
+Now append the Plan interface at the end of types.d.ts. Let me add after the Entry interface's closing brace. The file ends with `}` then newline. I'll anchor on the tail of Entry: the stageHistory block.
+
+— — —
+
+Now the app code. I need:
+
+- `src/almanac.ts`: add PLAN_INVITATION, maybe plan helpers.
+- New component `PlanCard.vue`, `PlanList.vue`, `PlanDetail.vue`, `PlanForm.vue`.
+- App.vue: show plans on the shelf alongside entries, with a "plan" URL param for opening, and "new plan" composing.
+- AlmanacList: currently lists Entry only. I need to show both entries and plans on the shelf. Simplest: extend AlmanacList to query both types and render a combined grid sorted by year/season. Cards need to open either an entry or a plan.
+
+Let me design URL: `?entry=<id>` opens entry, `?plan=<id>` opens plan, `?new=1` composes entry, `?newplan=1` composes plan. Stage filter applies to both.
+
+Let me keep it simpler: AlmanacList takes nodeId, stageFilter, and emits `open` with `{ type: 'entry'|'plan', id }`. Or emit two events: `openEntry`, `openPlan`. I'll do `open: [kind: 'entry' | 'plan', id: string]`.
+
+Copying last year's plan: on PlanDetail, a button "Start this year's from this one" which creates a new Plan with same recipes, lists (deep copy), stage 'imagining', season/year of the new... hmm. What season/year? Next year's plan: same season, year+1? Let's say season same, year = plan.year + 1, stage 'imagining', cameFromPlan = this plan id, stageHistory = [{stage:'imagining', at: now}], title same. Notes/toChange not copied? toChange is "what to do differently" — that's what next year's plan is tweaked from, so it should NOT be copied as the new plan's toChange (it's the old one's reflection). Hmm, but "what next year's plan is tweaked from" — the person reads it. I'll leave it out of the copy, and the new plan shows "Copied from Thanksgiving 2025" with a link. Actually maybe copy it into the new plan's notes? No — keep it simple: don't copy toChange; the old plan keeps it and the new plan links back to it.
+
+Then the new plan opens. Also the old plan is left untouched.
+
+Also on PlanDetail, show "Came from" link to the source plan (open it), and show plans copied from this one? "Then I could look back and see how Thanksgiving grew over the years." — the chain back is enough: the new plan links to the old, and the old links to older. But also nice: on the old plan, show "Copied into 2026" — that requires querying plans with cameFromPlan = this id. That's a filter on a reference field which needs an index. I could add `@index` on cameFromPlan. Hmm, that adds a stored row per write. Plans are few. Could use allowScan: true instead. Let's use `store.queryCurrent({ typeName: 'Plan', nodeId, filter: {'value.cameFromPlan': id}, allowScan: true })`. Wait — is a filter on a reference field allowed without index with allowScan? Yes, allowScan reads all resources of the type under the node. That's fine and cheap for plans.
+
+Hmm, but does the query need a nodeId — yes, the plan's node. We have the plan's meta.nodeId. Good.
+
+Actually simpler: the PlanDetail shows both directions: "Copied from X" (link) and "Copied into Y" list (query). That gives the growth chain nicely. Let me do it.
+
+Now the plan's recipes: `recipes?: Entry[]` — reference array, stored as ids. On the plan detail, show the recipes it points at, each clickable to open the entry. Add/remove recipes: a picker listing the person's recipes (query Entry at node, filter kind === 'recipe' in page). Use a select or a list of buttons. I'll do a small "Add a recipe" select of recipes not already in the plan.
+
+Also plan lists: name + lines. Editable in detail: for each list, name input, lines with input + remove, "Add a line", "Remove this list", and "Add a list".
+
+Photos on plans too? I said photos in ontology. Let's include photo upload in PlanDetail — reuse pattern. Hmm, that's more code. The user said "When it's over it moves to Remembering, with photos and notes on what to do differently." So yes, photos on plans. I'll include it.
+
+Let me write a shared helper for stage move? EntryDetail has moveTo. I'll duplicate a small version in PlanDetail (fine).
+
+Let me now write files.
+
+First `src/almanac.ts` additions: PLAN_INVITATION, and a `copyPlanValue` helper? Better keep copy logic in PlanDetail.
+
+Also KIND_LABEL etc. Plan card badge: "Plan".
+
+Let me write PlanCard.vue.
+
+Now the shelf: AlmanacList queries Entry and Plan. Sorting combined by year desc, season desc, title. Need a unified item shape.
+
+Let me write:
+
+```ts
+type ShelfItem = { type: 'entry' | 'plan'; id: string; year: number; season: Season; title: string };
+```
+
+Then render `<EntryCard v-if="item.type==='entry'" ...>` else `<PlanCard>`.
+
+Emit open(type, id).
+
+App.vue: url adds `plan`. openEntry/openPlan/closeDetail. Since entry and plan both open a modal, `?entry=` and `?plan=` — only one at a time. When opening a plan, delete entry and vice versa.
+
+Also "Write a new page" and "Plan an occasion" buttons.
+
+Now write the files.
+
+For PlanDetail, the copy action: needs nodeId = snap.meta.nodeId. New plan id = crypto.randomUUID(). Transaction create with nodeId.
+
+Let me write everything.
+
+PlanForm.vue: title, stage, season, year, notes. Simple. Then PlanDetail for the rest.
+
+Let me write the code.
+
+For the recipe picker in PlanDetail: query entries at the plan's node. `store.queryCurrent({ typeName: 'Entry', nodeId })` — nodeId from snap.meta.nodeId. But computed needs nodeId; use `computed(() => snap.value?.meta.nodeId)`. store.queryCurrent inside computed with a possibly-undefined nodeId — the docs say a computed whose descriptor changes lets go of the old query. If nodeId is undefined it might error. Safer: `const nodeId = computed(() => snap.value?.meta.nodeId ?? '');` and only read the query when nodeId is truthy... but the computed still evaluates. Hmm. Let's guard: 
+
+```ts
+const entries = computed(() => nodeId.value ? store.queryCurrent({ typeName: 'Entry', nodeId: nodeId.value }) : null);
+```
+That's fine — reading store.queryCurrent inside a computed subscribes.
+
+Then recipeChoices = computed(() => (entries.value?.ids ?? []).filter(id => store.resources.Entry[id]?.value?.kind === 'recipe' && !(plan.recipes ?? []).includes(id)))
+
+Good.
+
+Now writing.
+
+Also need to update AGENTS.md with lessons and docs/permissions.md maybe. And docs/personas.md sample data — add a plan for Gwen? The user's convention says recipes first; a plan pointing at the apple cake would be a nice sample. I'll add a plan to Gwen's sample data: "Thanksgiving" autumn this year, stage preparing, pointing at the apple cake, with a shopping list. And record in personas.md.
+
+Let's write files now.
+
+PlanDetail template structure similar to EntryDetail.
+
+Let me write almanac.ts edits first.
+
+— — —
+
+Now build the Plan UI. Components: PlanCard.vue, PlanList.vue, PlanDetail.vue, PlanForm.vue. And App.vue needs to show plans beside entries, plus URL params for plan and new plan.
+
+Let me think about how the shelf works. Currently AlmanacList shows entries. I'll make a `PlanList` and show both on the shelf: entries grid and plans grid. Filter by stage applies to both.
+
+URL: `?plan=<id>`, `?new=plan`. Keep `?new=1` for entry. Let's use `new=entry|plan`.
+
+Let me write PlanDetail.vue: title, photos, stage ring + history, season/year, notes, recipes it points at (with a picker to add recipes from the almanac), lists (name + lines, add/remove), toChange, "start this year's from this one" copy action, and "came from" link if cameFromPlan.
+
+For the recipe picker, need the list of recipe entries in this person's almanac. PlanDetail needs nodeId. Pass `node-id` prop from App (myNodeId). Actually the plan's own meta.nodeId is the almanac node. Use snap.value?.meta.nodeId for queries. Simpler: pass nodeId prop.
+
+Copy: create new Plan with same recipes, lists (deep copy), stage 'imagining', year + 1, season same, title same, cameFromPlan: props.id, stageHistory [{stage:'imagining', at: now}]. Old plan untouched. Then emit created → open new plan.
+
+Let me write these files.
+
+For the plan card, season theme same as entry card.
+
+Now App.vue changes: add `plan` and `new` param handling. Let's write:
+
+```ts
+const readUrl = () => {
+  const p = new URLSearchParams(location.search);
+  const stage = p.get('stage');
+  const nw = p.get('new');
+  return {
+    entry: p.get('entry'),
+    plan: p.get('plan'),
+    stage: ...,
+    composing: nw === 'entry',
+    composingPlan: nw === 'plan',
+  };
+};
+```
+
+Hmm, existing `composing: p.get('new') === '1'`. Keep `new=1` for entry to not break existing links, and `new=plan` for a plan. Fine.
+
+openPlan(id), closePlan(), startComposingPlan().
+
+Also `?plan=` should clear `entry` and vice versa? Opening a plan while an entry is open — just set plan and delete entry.
+
+Now the shelf: I'll add a PlanList component rendered above/below entries. Let me put plans in their own section with heading "Occasions" when there are any... but "no counts, no badges". A quiet heading "Plans" is fine. Actually maybe render plans in the same grid as entries? Different card shapes. Simpler: one section "Occasions" listing plans, then entries. But if no plans, hide the section entirely (no "nothing yet" nagging). Hmm, but then how does a person discover plans? The "Write a new page" button — I'll add a second quiet button "Plan an occasion". Good.
+
+Let me make PlanList render nothing when empty and no stage filter... Actually with a stage filter and no plans, showing nothing is fine too. Let's just render nothing when the list is empty.
+
+Now write PlanCard.vue.
+
+For PlanDetail's recipe picker: query entries at nodeId, filter kind === 'recipe', exclude already-added. Use store.queryCurrent({typeName:'Entry', nodeId}).
+
+Careful: queryCurrent must be read in a component scope. Fine.
+
+Let me write the files now.
+
+PlanDetail needs `entry`-like `plan`. Also the recipes list rendering: each recipe id → read store.resources.Entry[id]?.value → show title, click opens entry? Opening an entry from inside a plan modal would be a nested modal. Simpler: show title and a small "Open" that emits openEntry which App handles (closes plan, opens entry). Let's do that: emit('openEntry', id).
+
+Let me write.
+
+For lists editing: each list has name + lines array. Use v-model on plan.lists[i].name and lines. Since plan is store resource, v-model writes directly. For lines, an array of strings — v-model="line" over v-for with index works but mutation of array element via v-model on a store proxy... `v-model="list.lines[j]"` should work through the proxy. But safer to use explicit transactions for structural changes (add/remove line), and v-model for text.
+
+Actually v-model on array element: `:value="line" @input="..."`. Let me just use v-model="list.lines[j]" — the set trap handles `resources.Plan.<id>.value.lists.0.lines.1`. Should be fine.
+
+But adding a line requires a transaction. Let me write helper functions that do full-value updates via transaction, like EntryDetail does.
+
+Hmm — EntryDetail uses `v-model="entry.title"` for direct writes and transactions for structural changes. I'll follow the same pattern.
+
+Let me write PlanDetail now.
+
+Also need `moveTo` for plans with stageHistory.
+
+Let me write all four components + App.vue.
+
+For the "came from" display on a plan: if cameFromPlan, show "Grown from <title>" with a link to open that plan. Read store.resources.Plan[cameFromPlan]?.value?.title. Emit openPlan.
+
+Also maybe show the chain: "grown from" recursively? Keep it to one hop plus a small trail. Let's do a computed trail that walks cameFromPlan up to 10 hops, showing titles. Nice for "see how Thanksgiving grew over the years". Let's do that.
+
+Now writing.
+
+PlanCard.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { store } from '../nebula';
+import { SEASON_LABEL, SEASON_THEME } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [] }>();
+
+const snap = computed(() => store.resources.Plan[props.id]);
+const plan = computed(() => snap.value?.value);
+const validFrom = computed(() => snap.value?.meta.validFrom ?? '');
+const theme = computed(() => SEASON_THEME[plan.value?.season ?? 'spring']);
+const cover = computed(() => plan.value?.photos?.[0]);
+const recipeCount = computed(() => (plan.value?.recipes ?? []).length);
+</script>
+```
+
+Hmm "no counts" — the convention says no counts/badges. A recipe count is a count. Avoid it. Instead show the titles of the recipes quietly? Maybe show up to 3 recipe titles as text. Let's show nothing about recipes, or the first recipe's title. I'll show a quiet line: the names of the recipes it points at joined, truncated by line-clamp. That's content, not a count.
+
+Need to read each recipe: computed that maps ids to titles from store.resources.Entry.
+
+Let's write it.
+
+Now the plan card badge: "Plan" instead of kind badge. Use badge-outline with season badge class.
+
+Write files.
+
+— — —
+
+Now the PlanDetail component. It needs: title, stage ring + history, season/year, notes, recipes it points at (add from own recipes, remove), lists (add list, add line, remove), toChange, photos, cameFromPlan link, copy for next year, delete.
+
+Also season notes? Plans have no seasonNotes in ontology — I didn't add. Hmm, the invitation says "a note for the season". Let me add seasonNotes to Plan too for consistency? Keep it simpler: skip seasonNotes on Plan, but change the remembering invitation to not promise a note... Actually a season note is a nice thing. But it adds complexity. I'll keep the invitation: "How it went. A photo, and a note for the season." — I should add seasonNotes to Plan to honour it. Let me add it — it's cheap.
+
+Actually, let's keep the scope tight but consistent: add seasonNotes to Plan. Yes.
+
+Now copying: "start this year's from last year's" — a new Plan created in the same node with same title, recipes, lists, stage 'imagining', season same, year = thisYear (or year+1), cameFromPlan = old plan id, stageHistory starting at imagining now. Old plan untouched.
+
+Also cameFromPlan: reference to Plan type — but the ontology is compiled with typia; a self-reference within the same interface might be fine (Plan referencing Plan). Hmm, risk: recursive type. typia handles it? Possibly risky. Safer: `cameFromPlan?: string`? But then no reference semantics... References by id are what the platform wants. But a self-referential interface may break the ontology compile. Let me just test with build. If it fails, I'll switch to a plain string id field with a comment.
+
+Actually to reduce risk and iterations, I'll use `cameFromPlan?: Plan` and check the build. Fine.
+
+Let me add seasonNotes to Plan first.
+
+— — —
+
+Now the PlanDetail component. It needs: title, stage ring + history, season/year, notes, recipes (add by picking from this person's entries of kind recipe, remove), lists (add list, add line, remove), toChange, photos, season notes, "start this year's from this year's" copy action, cameFromPlan link, delete.
+
+Copy: creates a new Plan with same recipes, lists (deep copy), title, stage 'imagining', season/year (next year? keep same season, year+1? The user says "next year I pull up last year's plan, copy it and tweak it". I'll set year to the plan's year + 1 if that's <= current... simpler: copy year = plan.year + 1, season same, stage 'imagining', cameFromPlan = source id, stageHistory [{stage:'imagining', at: now}]. Notes/toChange? toChange is the tweak hint — carry it? I'd carry `toChange` over as it's what next year's plan is tweaked from... Hmm, but it's the source's reflection. Better: carry lists and recipes, leave notes and toChange empty so the new plan is fresh, but keep cameFromPlan so the old one is one press away. Actually "copy it and tweak it" — copying the lists is the big part. I'll copy title, recipes, lists, season; clear notes, toChange, photos, seasonNotes, stageHistory fresh. And cameFromPlan = source.
+
+Need nodeId for create — from source plan's meta.nodeId.
+
+Also need to open the source plan: emit('open', id) — App handles.
+
+Also recipes picker: query this person's entries. I need nodeId. PlanDetail receives `id`; the plan's meta.nodeId gives the almanac node. Use store.queryCurrent({typeName:'Entry', nodeId}) — but nodeId is reactive; computed descriptor. store.queryCurrent in a computed whose descriptor changes lets go of the old query. Good.
+
+Let me write PlanDetail.vue.
+
+Also need a PlanForm.vue for "Write a new plan"? App's "Write a new page" opens EntryForm. I'll add a small choice: the compose modal offers Entry or Plan. Simpler: add a second button "Plan an occasion" in App, with URL param `new=plan`. Let's do: `new=1` → entry form, `new=plan` → plan form.
+
+PlanForm: title, stage, season, year, notes. Keep simple.
+
+Let me write PlanDetail.
+
+— — —
+
+Now the shelf: AlmanacList should show both entries and plans. And App.vue: URL param `plan`, a "Write a new plan" button, and a PlanForm.
+
+Let me update AlmanacList to include plans. I'll keep it simple: read both queries, merge into one list of {type, id}, sort by year/season/title.
+
+Also App.vue needs a PlanForm modal. Let me write PlanForm.vue.
+
+For the shelf, a plan has no `kind` badge but shows "Plan". Sorting across both.
+
+Let me rewrite AlmanacList.
+
+— — —
+
+Now the PlanForm (write a new plan) and App.vue wiring: `?plan=<id>` and `?newplan=1`.
+
+Also EntryForm should stay as is. Let me write PlanForm.vue.
+
+— — —
+
+Now App.vue: add plan URL param, openPlan, newPlan param, and a "Make a plan" button.
+
+URL: `plan=<id>`, `newplan=1`.
+
+Also EntryDetail emits open? PlanDetail emits open for a recipe id — App should open that as an entry. Let's wire.
+
+— — —
+
+Now update the push functions and template. openEntry should clear plan; openPlan should clear entry. Also entry detail can open a recipe from a plan — that's `openEntry`.
+
+— — —
+
+Now the template: add a "Plan an occasion" button, wire AlmanacList's openPlan, and mount PlanForm/PlanDetail. Also the probe for noAlmanac — fine.
+
+Also: the plan's own node for queries — PlanDetail reads myEntries at plan's meta.nodeId, fine.
+
+Note: App's `probe` uses Entry only; if a person has plans but no entries... noAlmanac checks node missing/permission, fine.
+
+Let me edit the template.
+
+— — —
+
+Wait: PlanDetail's `open` event opens an entry, which deletes `plan` from URL — good. But when copying for next year, it emits `open` with the new plan id, which would open as an entry. Need a separate event. Let me fix: PlanDetail emits `openPlan` for the new plan and for the source plan, and `open` for a recipe. Let me adjust PlanDetail.
+
+— — —
+
+Now the copyForNextYear emits 'open' with newId — should be openPlan. And the "Grown from" button emits 'open' with the plan id — should be openPlan. Let me fix both.
+
+— — —
+
+Also the "Grown from" button in PlanDetail should emit openPlan, not open. Fix. And App must handle @open-plan on PlanDetail.
+
+— — —
+
+Note: `openPlan` deletes 'entry' — that's fine when navigating from a plan to another plan. But when opening a recipe from a plan, openEntry deletes 'plan'. Good — only one modal at a time.
+
+Also the PlanDetail's `openPlan` for the source plan: openPlan deletes entry and sets plan. Good.
+
+Now build.
+
+— — —
+
+Clean build. Now let's test in Gwen's tab: create a plan, point at the apple cake, add a list, copy for next year, verify cameFromPlan.
+
+Let me read the define-the-cast skill briefly? I've used run_in_tab before; the calls are known. Let me just run in gwen's tab.
+
+First check the almanac node id and existing entries.
+
+— — —
+
+Now let me build a sample plan for Gwen: Thanksgiving, autumn, this year, stage remembering, pointing at the apple cake, with lists, and a season note. Then test copying.
+
+Let me do it as Gwen via run_in_tab.
+
+— — —
+
+Now test the copy-for-next-year through the UI. Let me open the plan page via URL and click. Let's do it in the tab: navigate to ?plan=<id>, then inspect the DOM, click "Start next year's from this one", check the new plan has cameFromPlan.
+
+Note: run_in_tab runs in the page. Changing location.search via history.pushState won't trigger popstate... Actually pushState doesn't fire popstate. The app listens to popstate. So better to set location.href = ... which reloads. Let's do that in a separate call.
+
+— — —
+
+The plan detail renders. Now test the copy-for-next-year button. Let me click it via the DOM.
+
+— — —
+
+Copy works, cameFromPlan is stored, old plan untouched. Now check the "Grown from" link navigates back to the old plan, and check the shelf shows both cards. Also check the list line inputs render values (the innerText didn't show list values since inputs). Let's check the shelf.
+
+— — —
+
+Now check the shelf shows both plans, and that the stage filter works with plans. Also check the plan form. Let me close and check the shelf.
+
+— — —
+
+Both plans show on the shelf, sorted newest first. Now let me check the shelf filter by stage works with plans, and then clean up: remove the two plans I made? The sample data — should I keep Thanksgiving as sample data? The user asked to build the plan feature; having a sample Thanksgiving plan in Gwen's almanac would be nice for them to see. But I created two (2025 and 2026 copy). I'd rather leave one clean sample: the 2025 Thanksgiving in Remembering with the copy removed... Actually, showing the "grew over the years" link is nice. But the copy was made by my test. Let me keep the 2025 Thanksgiving as sample data (it's a good showcase), and delete the 2026 copy to keep it tidy. Hmm — but the "grown from" feature is worth seeing. I could keep both: 2025 in Remembering and 2026 in Imagining, showing the link. That's actually a lovely demo of the year coming round. But the 2026 one was created by a copy action, which is fine as sample data.
+
+I'll keep both — it demonstrates the feature. Actually, let me reconsider: sample data should be minimal and honest. Keeping both is a genuine demonstration of "Thanksgiving grew over the years". I'll keep both and document in personas.md.
+
+Let me verify the stage filter includes plans.
+
+— — —
+
+Filter works with plans. Now check the "Plan an occasion" flow and phone width. Also check the plan modal at phone width.
+
+— — —
+
+Test creating a plan through the form: fill title, submit.
+
+Actually let's do it via the DOM to verify the form path works.
+
+— — —
+
+Now check the copy's recipe pointing and lists editing, plus check Abby cannot read Gwen's plan. Also check the copied plan's lists editing works (v-model on nested list lines — the store write path). Let me test editing a line in the copied plan via UI.
+
+Also test "Point at a recipe" in the new plan, and moving stage on a plan.
+
+Then clean up: delete the two test plans (2026 copy and birthday lunch), keep the Thanksgiving 2025 sample plan.
+
+Let me test stage move + line edit on the copied plan.
+
+— — —
+
+The location.href assignment reloads the tab. Let me instead use history.pushState? Better: navigate via clicking the card. Let me just wait and then do the edits.
+
+— — —
+
+Editing a line in place worked (v-model on nested list.lines[i] writes through). Now let me check the phone width layout of the plan page, then clean up the test data I created.
+
+Let me measure at phone width.
+
+— — —
+
+Now clean up: remove the test plans I made (the copied 2026 Thanksgiving and the birthday lunch), and reset the 2026 plan's stage/lines? Actually the 2026 copy was made by copying — that's the sample data I want to keep? I think keeping the 2025 Thanksgiving plan plus its 2026 copy demonstrates the feature nicely. Let me keep 2025 Thanksgiving and its 2026 copy, but reset the 2026 copy's stage back to imagining and its line back to original, and delete the birthday lunch.
+
+Actually the 2026 copy's line edit was "a bigger bag of walnuts" — revert to "a bag of walnuts", and stage back to imagining, and clear the extra history entry.
+
+Also delete the birthday lunch plan.
+
+— — —
+
+Now update docs/personas.md sample data to include the plan, and AGENTS.md lessons. Also the copy's year is 2026 and the old is 2025 — good. Note the copy has no seasonNotes — right.
+
+Let me add to personas.md sample data and AGENTS.md.
+
+— — —
+
+Everything works. One more check: the "Point at a recipe" picker, and a plan's recipe link opening the Entry detail. Also check that a plan's stage filter works (done). Let me quickly test the picker and recipe link.
+
+Also worth checking: `list.lines![i]` v-model on the plan's nested list — the store write path for a nested array item. It worked above (the line edit committed). Good.
+
+Let me test the recipe link from a plan opens the entry.
+
+— — —
+
+Good. Now check the recipe link opens the entry from the plan page. And also check that a plan's recipe link works. Let's test clicking "Grandma Rosa's apple cake" in the plan.
+
+— — —
+
+Good. Now check abby's tab — she has no plans; the shelf should still work. And check that a plan at abby's node isn't visible to gwen (permissions unchanged — separate nodes). Let me quickly check abby's shelf renders.
+
+Also confirm the plan's own "cameFromPlan" reference: it's a reference field typed `Plan` — sent as id string. That worked.
+
+Let me check abby's tab.
+
+— — —
+
+Abby's tab has no plans — fine. Everything works. Let me also verify the plan's own page shows the "Grown from" link on the copy (already did) and that the copy's page for a plan with no source shows nothing. Done.
+
+Final build already clean. Let me do one last build to be safe (no code changes since the last build except docs and AGENTS.md, which don't affect the bundle). No need.
+
+Mark complete.
+
+— — —
+
+📄 A plan is now a thing of its own beside the recipes, and the year comes round with one press.
+
+**What a plan is.** "Plan an occasion" sits beside "Write a new page" on the shelf. A plan has its own page: a title, season and year, notes, **the recipes it needs** (pointed at from your own recipes — press "Point at a recipe" and pick one, and each one opens its own page from there), **its own lists** (shopping, invitations, decorating — add a list, add lines to it, remove either), and **what to do differently**. It moves round the same ring as a page, writes down when it moved, takes photos, and keeps season notes. The shelf shows plans and pages together, in the same season colours, with a "Plan" badge and the recipes it points at named quietly underneath.
+
+**The year coming round.** On a plan's page there's "Start next year's from this one". It makes a new plan with the same recipes and the same lists, the year after, the stage back at Imagining — and the old plan is left exactly as it was, in Remembering, with its photos and its notes. Nothing about last year's plan changes when you tweak this year's.
+
+**Remembering where it came from.** As you asked, the new plan remembers which plan it was copied from: its page reads *"Grown from Thanksgiving, Autumn 2025"*, and that line is a link straight back to last year's plan. So you can walk back through the years and see how the occasion grew.
+
+**What I checked in Gwen's tab.** I wrote a Thanksgiving plan for 2025 at Remembering, pointing at Grandma Rosa's apple cake, with Shopping, Invitations and Decorating lists, a season note and a "what to do differently" line. I pressed "Start next year's from this one" and saw the 2026 copy open at Imagining with the recipes and lists carried across, the 2025 plan untouched, and "Grown from Thanksgiving, Autumn 2025" linking back to it. I followed that link, and the apple cake link from the plan's recipe list. I edited a shopping line and moved the copy to Preparing and saw both land. I wrote a second plan through the "Plan an occasion" form and removed it again, and put the copy back as it was, so the sample data is as you left it: two Thanksgivings, last year's in Remembering and this year's at Imagining. Filtering the shelf to Remembering showed the cake and last year's plan alone. No element inside the plan's page overflowed at a phone's width. The build is clean with no type findings.
+
+**What I did not check.** The preview reports desktop width (1026 px), so the phone layout of the lists and the recipe picker is written phone-first and measured by narrowing the page in the browser, not on a real phone — worth a glance on yours. And a plan's photos are invited the same way a page's are, but I did not upload one to a plan to see the cover on the shelf.
+
+**Where I'd go next:** the other three kinds — plant, adventure, memory — each getting its own fields the way the recipe did, now that the recipe and the plan both feel finished.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Season notes
+   * What was written about this occasion, season by season and year after year.
+   */
+  seasonNotes?: {
+    season: 'spring' | 'summer' | 'autumn' | 'winter';
+    year: number;
+    /**
+     * @longform
+     */
+    text: string;
+  }[];
+
+  /**
+   * @title Photos
+   * Pictures of it. Always invited, never required.
+   */
+  photos?: _File[];
+
+  /**
+   * @title Where it has been
+   * Each time the plan moved to a stage, and the moment it did. A record, never a reminder.
+   */
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/**
+ * What a plan's page invites at each stage — the same fields wherever it sits, and only
+ * what the page offers changes. Never an instruction.
+ */
+export const PLAN_INVITATION: Record<Stage, string> = {
+  imagining: 'An occasion you are only thinking about. What might it be?',
+  learning: 'What you have found out about it — who came last time, what worked.',
+  preparing: 'The recipes it needs and the lists it carries. The plan for the day.',
+  remembering: 'How it went. A photo, and a note for the season.',
+  reflecting: 'What you would do differently. Next year’s plan is tweaked from here.',
+};
+
+/**
+ * Where each stage sits on the ring: Imagining at the top, then round clockwise, with
+```
+
+— — —
+
+📝 src/components/PlanCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { store } from '../nebula';
+import { SEASON_LABEL, SEASON_THEME } from '../almanac';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [] }>();
+
+const snap = computed(() => store.resources.Plan[props.id]);
+const plan = computed(() => snap.value?.value);
+const validFrom = computed(() => snap.value?.meta.validFrom ?? '');
+const theme = computed(() => SEASON_THEME[plan.value?.season ?? 'spring']);
+const cover = computed(() => plan.value?.photos?.[0]);
+
+/** The recipes this occasion points at, named quietly — what it is made of, not how many. */
+const recipeNames = computed(() =>
+  (plan.value?.recipes ?? [])
+    .map((rid) => store.resources.Entry[rid]?.value?.title)
+    .filter((t): t is string => !!t),
+);
+</script>
+
+<template>
+  <article
+    v-if="plan"
+    class="card border shadow-sm transition-shadow hover:shadow-md cursor-pointer overflow-hidden"
+    :class="theme.card"
+    @click="emit('open')"
+  >
+    <FileImage
+      v-if="cover"
+      :resource="id"
+      :valid-from="validFrom"
+      :file="cover"
+      :alt="plan.title"
+      class="h-36 w-full object-cover"
+    />
+    <div class="card-body gap-2 p-4">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="font-display text-lg leading-snug break-words min-w-0">{{ plan.title }}</h3>
+        <span class="badge badge-outline badge-sm shrink-0" :class="theme.badge">Plan</span>
+      </div>
+      <p v-if="plan.notes" class="text-sm text-base-content/70 line-clamp-2 break-words">{{ plan.notes }}</p>
+      <p v-if="recipeNames.length > 0" class="text-xs text-base-content/60 line-clamp-1 break-words">
+        {{ recipeNames.join(' · ') }}
+      </p>
+      <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-base-content/50">
+        <span>{{ SEASON_LABEL[plan.season] }} {{ plan.year }}</span>
+      </div>
+    </div>
+  </article>
+</template>
+
+```
+
+— — —
+
+📝 src/components/PlanDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { FileImage, Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import {
+  PLAN_INVITATION, SEASONS, SEASON_LABEL, SEASON_THEME, STAGE_LABEL, momentLabel, seasonOf, yearChoices,
+} from '../almanac';
+import type { Season, Stage } from '../almanac';
+import StageRing from './StageRing.vue';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: []; open: [id: string] }>();
+
+const snap = computed(() => store.resources.Plan[props.id]);
+const plan = computed(() => snap.value?.value);
+const readError = computed(() => snap.value?.readError);
+const validFrom = computed(() => snap.value?.meta.validFrom ?? '');
+const nodeId = computed(() => snap.value?.meta.nodeId);
+const theme = computed(() => SEASON_THEME[plan.value?.season ?? 'spring']);
+const years = yearChoices(new Date().getFullYear());
+
+const noteSeason = ref<Season>(seasonOf(new Date()));
+const noteYear = ref(new Date().getFullYear());
+const noteText = ref('');
+const confirmingDelete = ref(false);
+const busy = ref(false);
+const uploading = ref(false);
+const pickingRecipes = ref(false);
+
+/** This person's own recipes, to point the plan at. Read at the plan's own almanac node. */
+const myEntries = computed(() =>
+  nodeId.value ? store.queryCurrent({ typeName: 'Entry', nodeId: nodeId.value }) : null,
+);
+const myRecipes = computed(() => {
+  const ids = myEntries.value?.ids ?? [];
+  return ids
+    .filter((eid) => store.resources.Entry[eid]?.value?.kind === 'recipe')
+    .map((eid) => ({ id: eid, title: store.resources.Entry[eid]?.value?.title ?? '' }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+});
+const pointedAt = computed(() => plan.value?.recipes ?? []);
+
+/** The plan this one was copied from, read by id so the old one stays one press away. */
+const source = computed(() => {
+  const sid = plan.value?.cameFromPlan;
+  return sid ? store.resources.Plan[sid]?.value : undefined;
+});
+
+const seasonNotes = computed(() => {
+  const list = plan.value?.seasonNotes ?? [];
+  return [...list].sort((a, b) => (b.year - a.year) || (SEASONS.indexOf(b.season) - SEASONS.indexOf(a.season)));
+});
+
+const history = computed(() => {
+  const list = plan.value?.stageHistory ?? [];
+  return [...list].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+});
+
+async function moveTo(stage: Stage) {
+  const value = plan.value;
+  if (!value || value.stage === stage) return;
+  const next = [...(value.stageHistory ?? []), { stage, at: new Date().toISOString() }];
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Plan', value: { ...value, stage, stageHistory: next } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not move that plan just now.', color: 'error' });
+  }
+}
+
+async function addPhotos(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  const value = plan.value;
+  if (files.length === 0 || !value) return;
+  uploading.value = true;
+  try {
+    if (!nodeId.value) throw new Error('no node');
+    const uploaded = await Promise.all(files.map((file) => client.resources.files.upload(file, { nodeId: nodeId.value! })));
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Plan',
+        value: { ...value, photos: [...(value.photos ?? []), ...uploaded] },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not keep that photo just now.', color: 'error' });
+  } finally {
+    uploading.value = false;
+    input.value = '';
+  }
+}
+
+async function removePhoto(index: number) {
+  const value = plan.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Plan',
+        value: { ...value, photos: (value.photos ?? []).filter((_, i) => i !== index) },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that photo just now.', color: 'error' });
+  }
+}
+
+// ---- the recipes it points at ----
+async function pointAt(recipeId: string) {
+  const value = plan.value;
+  if (!value || pointedAt.value.includes(recipeId)) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Plan', value: { ...value, recipes: [...pointedAt.value, recipeId] } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that recipe just now.', color: 'error' });
+  }
+}
+
+async function unpoint(recipeId: string) {
+  const value = plan.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Plan',
+        value: { ...value, recipes: pointedAt.value.filter((r) => r !== recipeId) },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that recipe just now.', color: 'error' });
+  }
+}
+
+// ---- its own lists ----
+async function addList() {
+  const value = plan.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Plan',
+        value: { ...value, lists: [...(value.lists ?? []), { name: '', lines: [] }] },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that list just now.', color: 'error' });
+  }
+}
+
+async function removeList(index: number) {
+  const value = plan.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Plan',
+        value: { ...value, lists: (value.lists ?? []).filter((_, i) => i !== index) },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that list just now.', color: 'error' });
+  }
+}
+
+async function addLine(listIndex: number) {
+  const value = plan.value;
+  if (!value) return;
+  const lists = [...(value.lists ?? [])];
+  const list = lists[listIndex];
+  if (!list) return;
+  lists[listIndex] = { ...list, lines: [...(list.lines ?? []), ''] };
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Plan', value: { ...value, lists } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that line just now.', color: 'error' });
+  }
+}
+
+async function removeLine(listIndex: number, lineIndex: number) {
+  const value = plan.value;
+  if (!value) return;
+  const lists = [...(value.lists ?? [])];
+  const list = lists[listIndex];
+  if (!list) return;
+  lists[listIndex] = { ...list, lines: (list.lines ?? []).filter((_, i) => i !== lineIndex) };
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Plan', value: { ...value, lists } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that line just now.', color: 'error' });
+  }
+}
+
+async function addSeasonNote() {
+  const text = noteText.value.trim();
+  if (!text || !plan.value) return;
+  busy.value = true;
+  try {
+    const next = [...(plan.value.seasonNotes ?? []), { season: noteSeason.value, year: noteYear.value, text }];
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Plan', value: { ...plan.value, seasonNotes: next } },
+    });
+    noteText.value = '';
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that note just now.', color: 'error' });
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function removeNote(index: number) {
+  if (!plan.value) return;
+  const next = (plan.value.seasonNotes ?? []).filter((_, i) => i !== index);
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Plan', value: { ...plan.value, seasonNotes: next } },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that note just now.', color: 'error' });
+  }
+}
+
+/**
+ * Next year's plan, from this one. The recipes and the lists come across, the stage goes
+ * back to Imagining, and the old plan is left exactly as it is — in Remembering, with its
+ * photos and its notes. The new plan remembers which plan it came from.
+ */
+async function copyForNextYear() {
+  const value = plan.value;
+  if (!value || !nodeId.value) return;
+  busy.value = true;
+  const newId = crypto.randomUUID();
+  try {
+    await client.resources.transaction({
+      [newId]: {
+        op: 'create',
+        typeName: 'Plan',
+        nodeId: nodeId.value,
+        value: {
+          title: value.title,
+          stage: 'imagining',
+          season: value.season,
+          year: value.year + 1,
+          recipes: [...(value.recipes ?? [])],
+          lists: (value.lists ?? []).map((l) => ({ name: l.name, lines: [...(l.lines ?? [])] })),
+          stageHistory: [{ stage: 'imagining', at: new Date().toISOString() }],
+          cameFromPlan: props.id,
+        },
+      },
+    });
+    emit('open', newId);
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not copy that plan just now.', color: 'error' });
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function removePlan() {
+  busy.value = true;
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Plan' } });
+    emit('close');
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that plan just now.', color: 'error' });
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <div
+      class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto border"
+      :class="plan ? theme.panel : 'bg-base-100 border-base-300'"
+    >
+      <div v-if="readError" role="alert" class="alert alert-warning">
+        <span>You cannot see this plan.</span>
+      </div>
+
+      <div v-else-if="!plan" class="flex flex-col gap-3">
+        <div class="skeleton h-8 w-2/3"></div>
+        <div class="skeleton h-24 w-full"></div>
+      </div>
+
+      <template v-else>
+        <div class="flex items-start justify-between gap-3">
+          <input
+            v-model="plan.title"
+            class="input input-ghost font-display text-2xl px-0 focus:bg-base-200 w-full min-w-0"
+            aria-label="Title"
+          />
+          <button class="btn btn-ghost btn-sm shrink-0" @click="emit('close')">Close</button>
+        </div>
+
+        <p class="text-sm text-base-content/60 mt-1">{{ PLAN_INVITATION[plan.stage] }}</p>
+
+        <!-- Where it came from: the plan this one was copied from, one press away. -->
+        <p v-if="plan.cameFromPlan" class="text-sm text-base-content/60 mt-2">
+          <template v-if="source">
+            Grown from
+            <button class="link link-hover font-display" @click="emit('open', plan.cameFromPlan)">
+              {{ source.title }}, {{ SEASON_LABEL[source.season] }} {{ source.year }}
+            </button>
+          </template>
+          <template v-else>Grown from an earlier plan.</template>
+        </p>
+
+        <!-- Photos: always invited, never required. -->
+        <div class="mt-4 flex flex-col gap-3">
+          <div v-if="(plan.photos ?? []).length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <figure v-for="(photo, i) in plan.photos ?? []" :key="photo.id" class="flex flex-col gap-1">
+              <FileImage
+                :resource="id"
+                :valid-from="validFrom"
+                :file="photo"
+                :alt="photo.name"
+                class="h-48 w-full object-cover rounded-box"
+              />
+              <button class="btn btn-ghost btn-xs self-start text-base-content/60" @click="removePhoto(i)">
+                Remove this photo
+              </button>
+            </figure>
+          </div>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs uppercase tracking-wide text-base-content/50">A photo, if you have one</span>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              class="file-input file-input-bordered file-input-sm w-full"
+              :disabled="uploading"
+              @change="addPhotos"
+            />
+            <span v-if="uploading" class="text-xs text-base-content/50">Keeping your photo…</span>
+          </label>
+        </div>
+
+        <!-- The cycle, as a ring. -->
+        <div class="mt-4">
+          <p class="text-xs uppercase tracking-wide text-base-content/50 mb-2">Where it is</p>
+          <div class="mx-auto w-full max-w-[15rem]">
+            <StageRing compact :selected="plan.stage" @pick="moveTo">
+              <span class="font-display text-sm leading-tight">{{ STAGE_LABEL[plan.stage] }}</span>
+            </StageRing>
+          </div>
+
+          <ul v-if="history.length > 0" class="mt-3 flex flex-col gap-1">
+            <li
+              v-for="(h, i) in history"
+              :key="`${h.at}-${i}`"
+              class="flex items-center gap-2 text-sm text-base-content/60"
+            >
+              <span class="inline-block h-1.5 w-1.5 rounded-full shrink-0" :class="SEASON_THEME[plan.season].rule"></span>
+              <span>
+                {{ i === history.length - 1 ? 'Started at' : 'Came to' }} {{ STAGE_LABEL[h.stage] }}
+                <template v-if="momentLabel(h.at)"> in {{ momentLabel(h.at) }}</template>
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Season</span>
+            <select v-model="plan.season" class="select select-bordered select-sm w-full">
+              <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+            </select>
+          </label>
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Year</span>
+            <select v-model.number="plan.year" class="select select-bordered select-sm w-full">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="form-control w-full mt-4">
+          <span class="label-text text-sm">Notes</span>
+          <textarea
+            v-model="plan.notes"
+            class="textarea textarea-bordered w-full min-h-24"
+            placeholder="The plan, in your own words."
+          ></textarea>
+        </label>
+
+        <!-- The recipes it points at. -->
+        <div class="divider my-6"></div>
+        <h4 class="font-display text-lg">The recipes it needs</h4>
+
+        <ul v-if="pointedAt.length > 0" class="mt-3 flex flex-col gap-2">
+          <li v-for="rid in pointedAt" :key="rid" class="flex items-center justify-between gap-2">
+            <button
+              v-if="store.resources.Entry[rid]?.value"
+              class="link link-hover font-display text-left break-words min-w-0"
+              @click="emit('open', rid)"
+            >
+              {{ store.resources.Entry[rid].value.title }}
+            </button>
+            <span v-else class="text-sm text-base-content/50">A recipe you cannot see.</span>
+            <button class="btn btn-ghost btn-xs shrink-0 text-base-content/50" @click="unpoint(rid)">
+              Not this one
+            </button>
+          </li>
+        </ul>
+        <p v-else class="text-sm text-base-content/60 mt-2">No recipes pointed at yet.</p>
+
+        <div class="mt-3">
+          <button v-if="!pickingRecipes" class="btn btn-ghost btn-sm" @click="pickingRecipes = true">
+            Point at a recipe
+          </button>
+          <div v-else class="rounded-box border border-base-300 bg-base-100/70 p-3 flex flex-col gap-2">
+            <ul v-if="myRecipes.length > 0" class="flex flex-col gap-1">
+              <li v-for="r in myRecipes" :key="r.id">
+                <button
+                  class="btn btn-ghost btn-sm w-full justify-start"
+                  :disabled="pointedAt.includes(r.id)"
+                  @click="pointAt(r.id)"
+                >
+                  {{ r.title }}
+                </button>
+              </li>
+            </ul>
+            <p v-else class="text-sm text-base-content/60">No recipes written yet.</p>
+            <button class="btn btn-ghost btn-sm self-start" @click="pickingRecipes = false">Done</button>
+          </div>
+        </div>
+
+        <!-- Its own lists. -->
+        <div class="divider my-6"></div>
+        <h4 class="font-display text-lg">Its own lists</h4>
+
+        <div v-if="(plan.lists ?? []).length > 0" class="mt-3 flex flex-col gap-4">
+          <div v-for="(list, li) in plan.lists ?? []" :key="li" class="rounded-box bg-base-100/70 p-3">
+            <div class="flex items-center gap-2">
+              <input
+                v-model="list.name"
+                class="input input-ghost input-sm font-display flex-1 min-w-0 px-0 focus:bg-base-200"
+                aria-label="List name"
+                placeholder="Shopping"
+              />
+              <button class="btn btn-ghost btn-xs shrink-0 text-base-content/50" @click="removeList(li)">
+                Remove list
+              </button>
+            </div>
+            <ul v-if="(list.lines ?? []).length > 0" class="mt-2 flex flex-col gap-2">
+              <li v-for="(line, i) in list.lines ?? []" :key="i" class="flex items-center gap-2">
+                <input
+                  v-model="list.lines![i]"
+                  class="input input-bordered input-sm flex-1 min-w-0"
+                  aria-label="Line"
+                  placeholder="Whatever it needs"
+                />
+                <button
+                  class="btn btn-ghost btn-sm shrink-0 text-base-content/50"
+                  aria-label="Remove this line"
+                  @click="removeLine(li, i)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+            <button class="btn btn-ghost btn-sm mt-2" @click="addLine(li)">Add a line</button>
+          </div>
+        </div>
+        <p v-else class="text-sm text-base-content/60 mt-2">No lists yet.</p>
+        <button class="btn btn-ghost btn-sm mt-3" @click="addList">Add a list</button>
+
+        <!-- What to do differently. -->
+        <label class="form-control w-full mt-6">
+          <span class="label-text text-sm">What to do differently</span>
+          <textarea
+            v-model="plan.toChange"
+            class="textarea textarea-bordered w-full min-h-20"
+            placeholder="What next year's plan is tweaked from."
+          ></textarea>
+        </label>
+
+        <!-- Season notes. -->
+        <div class="divider my-6"></div>
+        <h4 class="font-display text-lg">Season by season</h4>
+
+        <ul v-if="seasonNotes.length > 0" class="mt-3 flex flex-col gap-3">
+          <li
+            v-for="(note, i) in seasonNotes"
+            :key="`${note.year}-${note.season}-${i}`"
+            class="rounded-box bg-base-100/70 p-3"
+          >
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs uppercase tracking-wide text-base-content/50">
+                {{ SEASON_LABEL[note.season] }} {{ note.year }}
+              </span>
+              <button class="btn btn-ghost btn-xs" @click="removeNote((plan.seasonNotes ?? []).indexOf(note))">
+                Remove
+              </button>
+            </div>
+            <p class="text-sm whitespace-pre-wrap break-words">{{ note.text }}</p>
+          </li>
+        </ul>
+        <p v-else class="text-sm text-base-content/60 mt-2">Nothing written for a season yet.</p>
+
+        <form class="mt-4 rounded-box border border-base-300 bg-base-100/70 p-3 flex flex-col gap-2" @submit.prevent="addSeasonNote">
+          <div class="flex flex-wrap gap-2">
+            <select v-model="noteSeason" class="select select-bordered select-sm">
+              <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+            </select>
+            <select v-model.number="noteYear" class="select select-bordered select-sm">
+              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+            </select>
+          </div>
+          <textarea
+            v-model="noteText"
+            class="textarea textarea-bordered w-full min-h-20"
+            placeholder="How did it go this season?"
+          ></textarea>
+          <button type="submit" class="btn btn-secondary btn-sm self-start" :disabled="busy || !noteText.trim()">
+            Add this season's note
+          </button>
+        </form>
+
+        <!-- The year coming round: next year's plan from this one. -->
+        <div class="divider my-6"></div>
+        <div class="flex flex-col gap-2">
+          <button class="btn btn-primary btn-sm self-start" :disabled="busy" @click="copyForNextYear">
+            Start next year's from this one
+          </button>
+          <p class="text-xs text-base-content/50">
+            The recipes and the lists come across, and this plan stays as it is.
+          </p>
+        </div>
+
+        <div class="divider my-6"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button v-if="!confirmingDelete" class="btn btn-ghost btn-sm text-error" @click="confirmingDelete = true">
+            Remove this plan
+          </button>
+          <template v-else>
+            <span class="text-sm">Remove “{{ plan.title }}” for good?</span>
+            <button class="btn btn-error btn-sm" :disabled="busy" @click="removePlan">Yes, remove it</button>
+            <button class="btn btn-ghost btn-sm" @click="confirmingDelete = false">Keep it</button>
+          </template>
+        </div>
+      </template>
+    </div>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacList.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { store } from '../nebula';
+import { SEASON_ORDER, STAGE_LABEL } from '../almanac';
+import type { Stage } from '../almanac';
+import EntryCard from './EntryCard.vue';
+import PlanCard from './PlanCard.vue';
+
+const props = defineProps<{ nodeId: string; stageFilter?: Stage | null }>();
+const emit = defineEmits<{ open: [id: string]; openPlan: [id: string] }>();
+
+// One live list of this person's pages, read at their own almanac node, and one of their plans.
+const entries = store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId });
+const plans = store.queryCurrent({ typeName: 'Plan', nodeId: props.nodeId });
+
+/** The pages and plans on screen, newest season first — the almanac read backwards through the years. */
+const shown = computed(() => {
+  const rows: { id: string; plan: boolean; year: number; season: number; title: string }[] = [];
+  for (const id of entries.ids ?? []) {
+    const v = store.resources.Entry[id]?.value;
+    if (!v) continue;
+    if (props.stageFilter && v.stage !== props.stageFilter) continue;
+    rows.push({ id, plan: false, year: v.year, season: SEASON_ORDER[v.season], title: v.title });
+  }
+  for (const id of plans.ids ?? []) {
+    const v = store.resources.Plan[id]?.value;
+    if (!v) continue;
+    if (props.stageFilter && v.stage !== props.stageFilter) continue;
+    rows.push({ id, plan: true, year: v.year, season: SEASON_ORDER[v.season], title: v.title });
+  }
+  return rows.sort((a, b) => (b.year - a.year) || (b.season - a.season) || a.title.localeCompare(b.title));
+});
+
+const loading = computed(() => !entries.ids || !plans.ids);
+
+const emptyText = computed(() =>
+  props.stageFilter
+    ? `Nothing is at ${STAGE_LABEL[props.stageFilter].toLowerCase()} just now.`
+    : 'Nothing written here yet. When something catches your eye, write it down.',
+);
+</script>
+
+<template>
+  <div v-if="entries.readError" role="alert" class="alert alert-warning">
+    <span>
+      {{ isPermissionDeniedError(entries.readError) ? 'You cannot see this almanac.' : entries.readError.message }}
+    </span>
+  </div>
+
+  <div v-else-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div v-for="n in 3" :key="n" class="card skeleton h-32"></div>
+  </div>
+
+  <p v-else-if="shown.length === 0" class="font-display text-lg text-base-content/60 py-8 text-center">
+    {{ emptyText }}
+  </p>
+
+  <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <template v-for="row in shown" :key="row.id">
+      <PlanCard v-if="row.plan" :id="row.id" @open="emit('openPlan', row.id)" />
+      <EntryCard v-else :id="row.id" @open="emit('open', row.id)" />
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/PlanForm.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { SEASONS, SEASON_LABEL, STAGES, STAGE_LABEL, seasonOf, yearChoices } from '../almanac';
+import type { Season, Stage } from '../almanac';
+
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: []; created: [id: string] }>();
+
+const today = new Date();
+const title = ref('');
+const stage = ref<Stage>('imagining');
+const season = ref<Season>(seasonOf(today));
+const year = ref(today.getFullYear());
+const notes = ref('');
+const saving = ref(false);
+const error = ref<string>();
+
+const years = yearChoices(today.getFullYear());
+
+async function save() {
+  const name = title.value.trim();
+  if (!name) {
+    error.value = 'Give it a name first.';
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  const id = crypto.randomUUID();
+  try {
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Plan',
+        nodeId: props.nodeId,
+        value: {
+          title: name,
+          stage: stage.value,
+          season: season.value,
+          year: year.value,
+          notes: notes.value.trim() || undefined,
+          stageHistory: [{ stage: stage.value, at: new Date().toISOString() }],
+        },
+      },
+    });
+    emit('created', id);
+  } catch (err) {
+    error.value = (err as Error).message || 'Could not save that just now.';
+    store.lmz.toasts.push({ message: 'Could not save that plan.', color: 'error' });
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <Modal @close="emit('close')">
+    <form class="modal-box max-w-xl" @submit.prevent="save">
+      <h3 class="font-display text-xl mb-1">A new plan</h3>
+      <p class="text-sm text-base-content/60 mb-4">
+        An occasion — a dinner, a birthday, a long weekend. The recipes and the lists come next.
+      </p>
+
+      <div class="flex flex-col gap-3">
+        <label class="form-control w-full">
+          <span class="label-text text-sm">What is the occasion?</span>
+          <input v-model="title" class="input input-bordered w-full" placeholder="Thanksgiving" />
+        </label>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Where it is</span>
+            <select v-model="stage" class="select select-bordered w-full">
+              <option v-for="s in STAGES" :key="s" :value="s">{{ STAGE_LABEL[s] }}</option>
+            </select>
+          </label>
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Season</span>
+            <select v-model="season" class="select select-bordered w-full">
+              <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="form-control w-full">
+          <span class="label-text text-sm">Year</span>
+          <select v-model.number="year" class="select select-bordered w-full">
+            <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+          </select>
+        </label>
+
+        <label class="form-control w-full">
+          <span class="label-text text-sm">Notes</span>
+          <textarea
+            v-model="notes"
+            class="textarea textarea-bordered w-full min-h-24"
+            placeholder="Whatever you want to remember about it."
+          ></textarea>
+        </label>
+
+        <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+      </div>
+
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">
+          {{ saving ? 'Saving…' : 'Write it down' }}
+        </button>
+      </div>
+    </form>
+  </Modal>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+    <PlanDetail v-if="url.plan" :id="url.plan" @close="closePlan" @open="openEntry" @open-plan="openPlan" />
+```
+
+— — —
+
+📝 src/components/PlanDetail.vue (edit)
+```
+            <button class="link link-hover font-display" @click="emit('openPlan', plan.cameFromPlan)">
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+4. As `gwen`, add a season note to the apple cake: autumn, this year, "Made it with the last of the windfalls. Less sugar next time."
+5. As `gwen`, write a plan — Thanksgiving, stage `remembering`, autumn of last year, pointing at the apple cake (`recipes: [cakeId]`), with three lists (Shopping, Invitations, Decorating), a season note and one "what to do differently" line. Then copy it for this year with "Start next year's from this one", so the pair shows how the occasion comes round — the copy at Imagining with `cameFromPlan` naming last year's, and last year's left untouched in Remembering.
+6. As `abby`, write one entry of her own — the app makes her almanac node on her first visit.
+```
+
+— — —
+
+📝 docs/permissions.md (edit)
+```
+| the workspace admin and every almanac | no grant: an admin of the workspace holds `admin` at every node by the platform's own rule | an `admin` grant on `almanacs` — it would be a second copy of a permission the platform already gives, and it would appear in the tree as if it were a share |
+| a plan and the recipes it points at | no permission of its own: a plan holds the ids of recipes in the same almanac, and both sit at that one node | a shared node per plan — a plan is one person's occasion, and it points at their own recipes |
+| a plan copied for next year | a copy into the same almanac: the new plan is a `Plan` of its own, with `cameFromPlan` naming the old one, and the old one is left as it stands | a link or a share of one plan across years — the old plan is a record of what happened, and editing next year's must not change it |
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A `Plan` is a thing of its own beside `Entry` — an occasion that points at recipes (`recipes?: Entry[]`, ids) and carries its own `lists`. It moves round the same ring and is shown on the same shelf (the shelf merges `Entry` and `Plan` into one sorted list). A recipe never grows a "this is part of…" line: that felt too small for Thanksgiving.
+- Copying a plan for next year is a `create` of a new `Plan` with `cameFromPlan` naming the old one, the stage back at `imagining`, the year +1, and the recipes and lists carried across — the old plan is never touched. The copy's page shows "Grown from <title>, <season> <year>" as a link to the source.
+- The URL carries `?plan=<id>` beside `?entry=<id>`, `?new=1` and `?newplan=1`; opening one closes the other, so only one modal is ever mounted.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/PlanCard.vue, src/components/PlanDetail.vue, src/components/AlmanacList.vue, src/components/PlanForm.vue, src/App.vue, docs/personas.md, docs/permissions.md, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacList.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/components/PlanCard.vue, src/components/PlanDetail.vue, src/components/PlanForm.vue, src/components/RecipeFields.vue, src/components/StageRing.vue, src/ontology/index.ts)

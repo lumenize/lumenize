@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* Gigi Kaizen's look: warm paper, brown ink, terracotta and sage. The whole app follows this
+   block — no component names a colour of its own. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97.5% 0.012 85);
+  --color-base-200: oklch(94.5% 0.016 85);
+  --color-base-300: oklch(88% 0.02 80);
+  --color-base-content: oklch(30% 0.03 60);
+
+  --color-primary: oklch(52% 0.1 45);
+  --color-primary-content: oklch(97% 0.01 85);
+  --color-secondary: oklch(55% 0.06 145);
+  --color-secondary-content: oklch(97% 0.01 85);
+  --color-accent: oklch(72% 0.1 80);
+  --color-accent-content: oklch(28% 0.03 60);
+  --color-neutral: oklch(40% 0.02 70);
+  --color-neutral-content: oklch(97% 0.01 85);
+
+  --color-info: oklch(60% 0.06 230);
+  --color-info-content: oklch(97% 0.01 85);
+  --color-success: oklch(56% 0.08 150);
+  --color-success-content: oklch(97% 0.01 85);
+  --color-warning: oklch(74% 0.12 75);
+  --color-warning-content: oklch(28% 0.03 60);
+  --color-error: oklch(55% 0.14 25);
+  --color-error-content: oklch(97% 0.01 85);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+}

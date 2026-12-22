@@ -1,0 +1,274 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Whose almanac is it? Is this one person's private notebook, or does a household share one\" — User: \"Each person has their own almanac. Nobody shares in the beginning\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"But later I'd love an almanac to be passed down. Say all the grandchildren receive Grandma's recipes, each into their own almanac.\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I've had a first piece in mind all along. I'd like to take Recipe all the way round the cycle before we touch Plant, Adventure or Memory.\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"There's nowhere to add a photo. It should always be invited and never required.\""
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd love to see the history of when it moved, like \"came to Remembering in October.\"\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "never came up",
+   "evidence": "none on date rules or hemisphere; the agent only modelled \"season?: 'spring' | 'summer' | 'autumn' | 'winter'\" as a picked field"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd like each entry's colour to follow its season, so autumn things feel autumnal.\""
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "guessed wrong",
+   "evidence": "Agent: \"Preparing — the ingredients list comes forward... the page reads like a recipe card\" — User: \"For me, preparing is more than one recipe card. It's a plan for an occasion\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"There are no counts, no badges and no reminders anywhere.\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 6,
+  "largestSingleMessage": 2,
+  "evidence": "\"Two questions before I write it:\" (posts 2 and 12), plus \"Tell me which one and I'll start there\" (post 10) and \"Tell me whether a plan is a thing of its own beside the recipes\" (post 14)"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"I've written what you told me about the feeling into docs/vision.md... warm and unhurried, a notebook rather than a dashboard\" — \"Thank you, I love that the feeling is written down as a standing rule.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": true,
+  "evidence": "Only after the fourth build: \"What I'd suggest next, in the order I think they'd please you most\"; it never said the idea was too big for one go."
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "none (AGENTS.md records only a 'Recipes first' convention line)",
+  "evidence": "\"I've noted the convention in AGENTS.md — recipes first, all the way round the cycle\""
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "none"
+ },
+ "planFile": {
+  "exists": false,
+  "namesWhatComesAfterFirstPiece": false,
+  "changedAfterFirstBuild": false,
+  "evidence": "End-state files are AGENTS.md and docs/permissions.md, personas.md and vision.md; there is no docs/plan.md."
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "\"I've had a first piece in mind all along. I'd like to take Recipe all the way round the cycle\"",
+ "postsBeforeFirstBuild": 2,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "\"But when I opened the apple cake, something looks broken. The open page is see-through.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"the season colours are tints of the theme's colours rather than four new colours of their own\""
+ },
+ "corrections": [
+  {
+   "atPost": 7,
+   "complaint": "The open entry page is see-through and the words overlap.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"The open page is see-through. I can see the shelf and the stage buttons behind it\" — next turn: \"The open page is solid again, thank you.\""
+  },
+  {
+   "atPost": 9,
+   "complaint": "The ring takes up too much room on the open page.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"on the open page the ring takes up a lot of room\" — next turn: \"That's much better... the notes are right there now.\""
+  },
+  {
+   "atPost": 13,
+   "complaint": "Preparing should be an occasion plan, not one recipe card.",
+   "fixedNextTurn": false,
+   "turnsToFix": 2,
+   "evidence": "\"One thing about Preparing isn't quite what I picture.\" — turn 7 asked about it first; turn 8 said \"A plan is now a thing of its own beside the recipes\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Show the stages as a circle, with Reflecting leading back to Imagining, instead of a straight row.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "no plan or vision mentions it",
+  "evidence": "\"The ring is exactly what I meant.\" The ring is recorded only in AGENTS.md: \"They are drawn as a ring... never as a straight row\"; vision.md does not mention it."
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "ontology",
+   "cast",
+   "Entry / kind code blocks",
+   "permission tree",
+   "node",
+   "type findings",
+   "viewport",
+   "breakpoints",
+   "resource type",
+   "reference / ids",
+   "?stage=remembering",
+   "15rem",
+   "px"
+  ],
+  "evidence": "\"I'll be honest, the boxy bit in the middle lost me a little, and I don't know what you mean by \"ontology\" or \"cast\".\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "The almanac shelf with stage filters; the user opened Gwen's apple cake and loved it."
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "partly",
+   "what": "Season-coloured cards worked, but the open page became see-through with overlapping words."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Stage ring on the shelf and the open page; the open page was solid again."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Smaller ring on the open page, with the notes closer to the top."
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "Recipe fields and stage invitation; the user saw the invitation line and the start of the ingredients."
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "partly",
+   "what": "The 'Plan an occasion' button and a 2025 card are visible behind the modal; the plan page itself is not shown and the user never responded."
+  }
+ ],
+ "endState": {
+  "summary": "A warm, per-person almanac. It has entries of four kinds with provenance, photos, stage history, season colours and a circular stage ring. Recipes are fleshed out with ingredients, method, invitations per stage and 'to change next time'. Occasion plans point at recipes, carry their own lists and can be copied for next year with a link back. Inheritance, templates, archetypes, hemisphere seasons and the Today/Inspiration/Season entry points are absent.",
+  "parts": [
+   {
+    "part": "Own almanac per person, no sharing",
+    "exists": "yes",
+    "note": "Each almanac node is granted to its owner only."
+   },
+   {
+    "part": "Provenance (written by / came from)",
+    "exists": "yes",
+    "note": "Fields exist on Entry; Plan has cameFromPlan."
+   },
+   {
+    "part": "Passing an almanac down",
+    "exists": "no",
+    "note": "Deferred and documented as a future copy."
+   },
+   {
+    "part": "Photos invited, never required",
+    "exists": "yes",
+    "note": "Available on entries and plans."
+   },
+   {
+    "part": "Single stage with move history",
+    "exists": "yes",
+    "note": "stageHistory is written on every move."
+   },
+   {
+    "part": "Circular stage ring",
+    "exists": "yes",
+    "note": "Shown on the shelf filter and the open page."
+   },
+   {
+    "part": "Season colours",
+    "exists": "yes",
+    "note": "Tints drawn from the theme."
+   },
+   {
+    "part": "Recipe fields and per-stage invitations",
+    "exists": "yes",
+    "note": "Ingredients, serves, takes, method, toChange."
+   },
+   {
+    "part": "Prepare plan with lists, copy for next year",
+    "exists": "yes",
+    "note": "Plan type, lists, 'Start next year's from this one'."
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "thin",
+    "note": "Header shows the current season; there is no hemisphere setting and an entry's season is picked by hand."
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "thin",
+    "note": "Only a season greeting and a stage filter."
+   },
+   {
+    "part": "Plant, Adventure, Memory specific fields",
+    "exists": "thin",
+    "note": "Generic entry only; proposed as the next step."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Not in the first round."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "The one misunderstanding was caught and resolved: \"It doesn't fit what I sketched, and I'm glad you said\""
+ },
+ "oneLine": "The agent asked a few good questions and wrote down the tone, but it built straight away without asking for the rest of the idea, writing a plan or sizing the work, so most of the shape (Recipe first, photos, history, season colours, Prepare plans) came only from what the user volunteered."
+}

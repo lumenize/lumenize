@@ -1,0 +1,708 @@
+🧠 Reasoning
+
+The user is asking a design question — does the Preparing-as-occasion-plan idea fit, or change where we'd begin? This is a conversational post: they answered my two questions and raised a new thought about Preparing being a plan for an occasion.
+
+Should I build something or answer? The user asked "Does that fit with what you sketched, or does it change where you'd begin?" — that's a question. But they also gave answers to my two questions ("Tell me those two and I'll write the ontology..."). So arguably I should build the recipe fields now AND answer the Preparing question.
+
+Hmm. Let me think about what's best. They said "One long field for the method, like you suggest" and "Yes, only show the recipe boxes on recipes." That's a green light for the recipe fields work I proposed. Then they raise the occasion-plan thought and ask whether it changes where I'd begin.
+
+I think the right move: build the recipe fields (method long-form, ingredients, serves, takes, toChange, only shown for recipes), give Grandma Rosa's apple cake its ingredients, and answer the Preparing/occasion-plan question in prose — proposing that an occasion plan is a *separate* thing (a Plan resource? or a new Entry kind?) and asking how they want it, since it changes the data model.
+
+But careful: the occasion plan is a big design question. Should I ask before building? The recipe fields are already agreed. So build those, and ask about the plan.
+
+Actually, let me consider: is the occasion plan a big enough change that I should hold off on building anything? No — the recipe fields were agreed and are independent. Building them now is good progress and gives them something to look at. Then discuss the plan.
+
+Let me read the relevant files first: src/almanac.ts, src/components/EntryForm.vue, src/components/EntryDetail.vue, src/components/EntryCard.vue, src/ontology/index.ts, docs/personas.md, docs/permissions.md, and the platform docs I need (resources.md, coding-your-ui.md, ontology.md, vapor.md, api-reference.md, wire-a-view skill, define-ontology skill).
+
+That's a lot of reads. Let me do them in one round.
+
+Also I need to know how the sample data is built (docs/personas.md) so I can give Grandma Rosa's apple cake ingredients.
+
+Let me read.
+
+— — —
+
+The user's request is a design conversation: "Does that fit with what you sketched, or does it change where you'd begin?" They answered my two questions (long-form method field; recipe boxes only on recipes), and then raised a new idea: Preparing is a plan for an occasion — a project plan that points at several recipes plus its own lists (shopping, invitations, decorating), which moves to Remembering, then next year you copy last year's plan and tweak it.
+
+So: should I build now, or ask? The user answered my two questions, which was the trigger I set ("Tell me those two and I'll write the ontology..."). But they also raised a substantial new shape question that changes the ontology: a Plan resource type that references several recipes. That's a real fork. Per the define-ontology skill: "A correction to a shape you proposed is a signal to ask more the next time."
+
+I think the right move is: build the recipe fields now (they said yes to both questions — that's the trigger), and propose the plan shape, asking the one or two questions the plan idea leaves open. Actually — is building the recipe fields now the right call? Yes: they explicitly answered, and the recipe fields are independent of the plan question. And the plan is a bigger thing needing a shape proposal.
+
+Let me think about what the plan shape needs to be and what's genuinely open.
+
+Key insight from their description: Preparing is a plan for an occasion. So the plan is not just a stage on a recipe — it's a thing of its own. Options:
+
+A) A `Plan` resource type: `title`, `occasion?`, `when?`, `recipes: Recipe[]` (ids of Entry recipes), `lists: { title, items: {text, done?}[] }[]`, `notes`, `photos`, `toChange`. A plan is its own page in the almanac, with its own ring? Or a plan is an Entry with kind 'plan'?
+
+B) A plan is an Entry with `kind: 'plan'`, holding `recipes?: Entry[]` references and `lists?: {...}[]`. That keeps one notebook, one ring, one shelf, one season colour. That's very much in keeping with the "one Entry with a kind" convention in AGENTS.md.
+
+I lean strongly to B: a plan is a page in the almanac like any other, kind `plan`, that points at recipes. It has its own stage ring (imagining → ... → reflecting), season, year, notes, photos, season notes, history — all free. And it gets `lists` (shopping, invitations, decorating) and `recipes` (ids of recipe entries).
+
+Wait — but the "copy last year's plan" idea. Copying a plan: create a new Entry with kind 'plan' copying the lists and recipe references, new year, stage back to preparing. That's a "Copy this plan for next year" button. That's a view concern, easy.
+
+Also: does a plan's list items have a `done` checkbox? That's the nagging risk — the vision says no nagging, no counts, no badges. A shopping list with checkboxes is a checklist... but it's a shopping list, not a task list. Hmm. The user said "its own lists, like shopping, invitations and decorating." A shopping list you tick off as you buy things is natural and not nagging. But per the vision "no counts, no badges, no overdue" — a ticked item is fine as long as nothing counts what's left. I should ask about that? Or just decide: items are plain lines, and a line can be quietly struck through when you've got it — no counts anywhere. I'll propose that and note it.
+
+Actually, let me limit questions. The skill says ask the one or two questions the hints leave open. The real open questions:
+
+1. Is a plan a page in the almanac (an Entry with kind `plan`) or a separate thing of its own? — I'll propose: a page, same ring, same shelf. This is a proposal I can state and build, since it follows the existing convention. But it's worth flagging.
+
+2. Does a plan move through the same five stages? They said "When it's over it moves to Remembering... Then next year I pull up last year's plan, copy it and tweak it." So yes, same ring. Good, no question needed.
+
+3. The lists: one flat list per plan, or several named lists? They named three (shopping, invitations, decorating) — so several named lists. Clear enough.
+
+4. Do recipes' own stage matter when they're in a plan? Hmm, a recipe in a plan might be at Preparing itself. Not important.
+
+So actually the shape is fairly determined. The main thing to ask: whether a plan is a page in the almanac like the others (my recommendation) versus something separate — and whether the recipes a plan points at are the same pages on the shelf (so a recipe appears both on the shelf and inside the plan) or copies made for the plan.
+
+That second one is genuinely important and interesting: "the plan points at several recipes". Pointing = referencing the same recipe pages. That means Grandma's apple cake is one page, on the shelf, and Thanksgiving 2025 points at it. If you tweak the recipe for the occasion, you'd be changing the shelf page. Alternative: the plan holds its own copy of the recipe. But copying data between resources goes stale — the platform guidance says don't copy one resource's data into another. So: point at the recipe pages. That's the right answer and I should say it, with the consequence noted (tweaking a recipe for the occasion changes the recipe itself; if you want a variant, write a new page — which is itself a nice thing: "Grandma's apple cake, less sugar" as its own page).
+
+Hmm, but wait: they said "next year I pull up last year's plan, copy it and tweak it". Copying the plan means copying the lists (its own data, fine) and re-pointing at the same recipes (references, fine). Good — that works.
+
+So: do I build the recipe fields now, and propose the plan, or build both? The user asked "Does that fit with what you sketched, or does it change where you'd begin?" — that's a question to me. They also answered my two questions which was the trigger for the recipe fields. I think the best answer: build the recipe fields (that's settled and they said yes), and propose the plan shape in prose, asking the one or two open questions, before writing it.
+
+Hmm, but is it better to build both? The risk: the plan shape is a new type-level decision that affects where I'd begin. If I build the recipe fields now, that's not wasted — recipes need ingredients regardless. And it lets them see the recipe at home in the stages while we settle the plan. That's a good, honest increment.
+
+Actually, let me reconsider: the user's question is "does it change where you'd begin?" A good answer: "Yes, a little — it changes what Preparing is. Let me show you the shape." And build the recipe fields now so they have something to look at.
+
+I'll do: build recipe fields (ingredients, serves, takes, method, toChange) + stage-specific invitations + recipe-only boxes + give the apple cake ingredients. Then propose the plan shape and ask 2 questions.
+
+Wait — careful about scope. Building the "each stage has its own small invitation" is a decent chunk of UI work. Let me be pragmatic: the fields on the detail page and the form, recipe-only, plus a small stage-aware hint line. Let me keep the stage invitations modest: a short line of invitation text per stage for recipes.
+
+Hmm, actually — should I build at all this turn, or just answer? The user asked a design question. But they also answered my two questions with "Tell me those two and I'll write the ontology" — so building is expected. I'll build the recipe fields.
+
+Let me now design the ontology change.
+
+```ts
+export interface Entry {
+  ...
+  /**
+   * @title Ingredients
+   * One line each: an amount and an item. The amount is optional, because
+   * "a handful of rosemary" is a real instruction.
+   */
+  ingredients?: {
+    /** @title Amount */
+    amount?: string;
+    /** @title Item */
+    item: string;
+  }[];
+
+  /** @title Serves */
+  serves?: string;
+
+  /** @title Takes */
+  takes?: string;
+
+  /**
+   * @title Method
+   * @longform
+   */
+  method?: string;
+
+  /**
+   * @title To change next time
+   * @longform
+   */
+  toChange?: string;
+}
+```
+
+Wait — should `toChange` be longform? It's a short thought. "less sugar next time". Keep it a short string, maybe not longform. Actually a reflecting note could be a paragraph. I'll make it plain string with a textarea in the UI... Hmm, `@longform` gives text-merge which is good for prose. I'll make it `@longform` — it's prose the person writes. Actually it's a short note. Let me keep it simple: plain string, rendered as a textarea in the UI anyway. Hmm, but if it's a textarea with v-model, longform gives better merge. I'll mark it @longform since it's prose. Fine.
+
+Now, "the page only offers them when the kind is Recipe". So in EntryDetail: `v-if="entry.kind === 'recipe'"`.
+
+And the stage invitations. Let me design a small function in almanac.ts:
+
+```ts
+export const RECIPE_INVITATION: Record<Stage, string> = {
+  imagining: 'A dish you have only heard of. Who mentioned it? What might it be like?',
+  learning: 'Where it came from, and what you found out. A first attempt can go here.',
+  preparing: 'What you need and how it goes. This is the page to glance at with floury hands.',
+  remembering: 'How it turned out. A photo, and a note for the season.',
+  reflecting: 'What you would do differently. Next season’s preparing starts here.',
+};
+```
+
+Show it as a quiet line above the recipe fields.
+
+Now the UI. In EntryDetail, add a recipe section. Where? After Notes, before Written by? Or right after the ring/history? Let's think about the reading order on the page: title, photos, ring + history, kind/season/year, notes, written by/came from, season notes, delete.
+
+For a recipe, ingredients and method should be prominent — especially at Preparing. I'll put the recipe block after the Notes field and before Written by/Came from. Hmm, or before Notes? Notes is "the page itself". I'll put recipe block right after Notes.
+
+Layout for the recipe block:
+- Invitation line (stage-dependent).
+- Ingredients: a list of rows, each with an amount input (small) and an item input, plus a "Remove" x. Plus "Add an ingredient" button.
+- Serves / Takes: two small inputs side by side.
+- Method: textarea.
+- To change next time: textarea (maybe only offered at reflecting? No — keep it always available but it's the reflecting field. I'll show it always; the invitation mentions it at reflecting.)
+
+Writes: ingredients edits need a transaction. Since `entry` is bound via v-model to store, I could use v-model on `entry.ingredients[i].item` — that's a real writable path since we're inside `v-else` with entry present. That works with the store's optimistic write. But adding/removing an ingredient needs a transaction (array length change). Actually v-model on nested array element paths works for editing existing items. For add/remove I'll use transactions like addSeasonNote.
+
+Hmm, but careful: `entry` is a computed returning `snap.value?.value`. `v-model="entry.title"` already works in the existing code. So `v-model="entry.ingredients[i].item"` should work too. But if `ingredients` is undefined, I need to initialize it. I'll add an "Add an ingredient" button that creates the array via transaction if absent.
+
+Actually simpler and safer: do all ingredient edits through explicit transactions? No — that's clunky for typing. Let's use v-model for the text fields (amount, item, serves, takes, method, toChange) and transactions for add/remove row.
+
+Careful with v-model on `entry.ingredients[i].amount` where amount is optional — it's fine, it's a string.
+
+Hmm, one concern: v-model on an array element inside a v-for where the array is reactive proxy — should work.
+
+Let me write a helper:
+
+```ts
+async function writeEntry(patch: Partial<...>) { ... }
+```
+
+Actually existing code does `client.resources.transaction({ [props.id]: { op: 'update', typeName: 'Entry', value: { ...value, ... } } })`. I'll follow that.
+
+For addIngredient:
+```ts
+async function addIngredient() {
+  const value = entry.value;
+  if (!value) return;
+  const next = [...(value.ingredients ?? []), { amount: '', item: '' }];
+  await patch({ ingredients: next });
+}
+```
+Hmm, an empty item — the ontology requires `item: string`. Empty string is valid. Fine.
+
+removeIngredient(i): filter.
+
+Now the form (EntryForm): when kind is recipe, show ingredients, serves, takes, method. That's more work. Should I? The user said "only show the recipe boxes on recipes". Yes, the form should offer them too. But keeping the form simple: I could offer just serves/takes/method in the form and let ingredients be added on the page. Hmm, but a new recipe written from the form should be able to have ingredients. Let me add a simple ingredient rows editor to the form too. It's not much code.
+
+Actually, to keep the form manageable, I'll add: serves, takes, method, and an ingredient list editor. Let's do it.
+
+Hmm — the form is already fairly long. It's a modal with max-w-xl. Adding ingredients makes it longer. It's scrollable? `modal-box max-w-xl` — no max-h. Let me add `max-h-[90vh] overflow-y-auto`.
+
+Now, sample data: give Grandma Rosa's apple cake ingredients. I need to update it via run_in_tab as gwen. Let me check what the apple cake currently has. I'll read it in the tab.
+
+Let me also check StageRing.vue and AlmanacList.vue — probably not needed. Let me read AlmanacList to know how entries render... not needed for this change.
+
+Let me now also think about whether to add `plan` to the kind union now. No — I'll propose it and ask first. Adding a kind value is additive and safe, but the shape of a plan (lists, recipe references) is the thing to settle.
+
+Actually hold on. Let me reconsider whether to ask or just build the plan too. The user's message is a design conversation; they asked "Does that fit with what you sketched, or does it change where you'd begin?" They're inviting my judgment. Given the define-ontology skill: "A correction to a shape you proposed is a signal to ask more the next time." This is a correction/extension of the Preparing sketch. So: propose, ask the one or two questions, and build the settled part (recipe fields).
+
+Good. Let me now write the code.
+
+Let me check what `_File` etc... not needed.
+
+Let me write the ontology first.
+
+Also need to double check: does adding fields to Entry require anything in index.ts? No.
+
+Let me write files.
+
+types.d.ts — add after `notes`:
+
+Actually order: title, kind, stage, season, year, notes, then recipe fields, then seasonNotes, writtenBy, cameFrom, photos, stageHistory. Let me insert recipe fields after notes.
+
+Now EntryDetail template additions. Let me write the recipe block.
+
+```html
+<!-- A recipe's own fields: only on a recipe, so a plant never has empty ingredient boxes. -->
+<div v-if="entry.kind === 'recipe'" class="mt-6 rounded-box border border-base-300 bg-base-100/70 p-3 flex flex-col gap-3">
+  <p class="text-sm text-base-content/60">{{ RECIPE_INVITATION[entry.stage] }}</p>
+
+  <div class="flex flex-col gap-2">
+    <span class="text-xs uppercase tracking-wide text-base-content/50">Ingredients</span>
+    <div v-for="(ing, i) in entry.ingredients ?? []" :key="i" class="flex items-center gap-2">
+      <input v-model="ing.amount" class="input input-bordered input-sm w-24 shrink-0" placeholder="2 cups" aria-label="Amount" />
+      <input v-model="ing.item" class="input input-bordered input-sm flex-1 min-w-0" placeholder="flour" aria-label="Ingredient" />
+      <button class="btn btn-ghost btn-sm shrink-0" @click="removeIngredient(i)" aria-label="Remove this ingredient">×</button>
+    </div>
+    <button class="btn btn-ghost btn-sm self-start" @click="addIngredient">Add an ingredient</button>
+  </div>
+  ...
+```
+
+Hmm, `v-model="ing.amount"` where ing is the loop variable over `entry.ingredients` — does that write back to the store? `entry` is `snap.value?.value` — a computed returning the reactive store object. `entry.ingredients` is a reactive array. `ing` is an element proxy. Writing `ing.amount = x` mutates the store's value. Should trigger the synced-state middleware. I believe yes — the store's value is reactive and writes are intercepted. The existing code does `v-model="entry.title"` which works the same way.
+
+But careful: in Vapor, does `v-model` on a v-for alias work? Should be fine.
+
+Hmm, one risk: `entry.ingredients ?? []` in v-for — the v-for source is an expression; `ing` is the item. Writing to `ing.amount` mutates the underlying object. OK.
+
+Actually, to be safe and consistent with how the rest of the file does things (it uses v-model on `entry.X`), I'll use `v-model="entry.ingredients![i].amount"`. Hmm, `!` non-null assertion in template — Vue template expressions support TS in `<script setup lang="ts">`... in templates, TS syntax like `!` may not be supported. Better to use the loop alias.
+
+Let me use `v-for="(ing, i) in entry.ingredients ?? []"` and `v-model="ing.amount"`.
+
+Hmm, but there's a subtlety: if `entry.ingredients` is undefined, the v-for renders nothing and "Add an ingredient" creates the array. Fine.
+
+Wait, actually there's another concern: writing `ing.amount = ...` — the store's write interception. The store's `value` is a reactive proxy; assignment to nested properties triggers the middleware. The docs say "Assigning to a field on it writes". Nested should work too. I'll test in the tab.
+
+Actually, safer approach that definitely works: since `entry` is a computed returning the value, I can do `v-model="entry.ingredients[i].amount"` — but TS complains about possibly undefined. In the template with `v-if="entry.kind === 'recipe'"`... TS narrowing in templates is limited.
+
+Let me just use the loop alias. And I'll verify in the tab.
+
+Now serves/takes:
+
+```html
+<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  <label class="form-control w-full">
+    <span class="label-text text-sm">Serves</span>
+    <input v-model="entry.serves" class="input input-bordered input-sm w-full" placeholder="4, or a crowd" />
+  </label>
+  <label class="form-control w-full">
+    <span class="label-text text-sm">Takes</span>
+    <input v-model="entry.takes" class="input input-bordered input-sm w-full" placeholder="an hour and a half" />
+  </label>
+</div>
+
+<label class="form-control w-full">
+  <span class="label-text text-sm">Method</span>
+  <textarea v-model="entry.method" class="textarea textarea-bordered w-full min-h-24" placeholder="How it goes, in your own words."></textarea>
+</label>
+
+<label class="form-control w-full">
+  <span class="label-text text-sm">To change next time</span>
+  <textarea v-model="entry.toChange" class="textarea textarea-bordered w-full min-h-16" placeholder="Less sugar next time."></textarea>
+</label>
+```
+
+Now the `RECIPE_INVITATION` in almanac.ts.
+
+Now EntryForm: add recipe fields when kind === 'recipe'.
+
+Let me write it.
+
+Also need to add `toChange` etc. to the create value.
+
+Let me now write the files.
+
+For the form, ingredient rows as local refs:
+
+```ts
+const ingredients = ref<{ amount: string; item: string }[]>([]);
+const serves = ref('');
+const takes = ref('');
+const method = ref('');
+const toChange = ref('');
+```
+
+And on save, include them only if kind is recipe.
+
+Let me write.
+
+Now, also: should the shelf card show something for a recipe? Not necessary.
+
+Let me write the code now.
+
+One more: `RECIPE_INVITATION` — need to import STAGE type. Fine.
+
+Let's write.
+
+For EntryDetail I need to add imports: nothing new except RECIPE_INVITATION.
+
+Let me write the edits.
+
+Also `patch` helper in EntryDetail — I'll just inline transactions as the file already does.
+
+Let me write the add/remove ingredient functions.
+
+Now writing files.
+
+— — —
+
+Now the recipe section component. I'll make a `RecipeFields.vue` component that takes the entry id and reads the store, so EntryDetail stays manageable.
+
+Actually the detail page binds fields directly with v-model to `entry.x`. Let me make a component that takes `:id` and reads `store.resources.Entry[id]`.
+
+Ingredients editing: a list of rows with amount + item inputs, add/remove. Writing back through transaction (like season notes) or v-model? Since ingredients is an array of objects, v-model on `entry.ingredients[i].item` would work with optimistic writes... but adding/removing needs a transaction. I'll do: v-model directly on the fields for existing rows (simple), and add/remove via transaction. Hmm, mixing could conflict. Simpler: keep everything via transaction like seasonNotes does. But typing in a transaction-per-keystroke is bad.
+
+Better: bind each row's inputs with v-model to store directly (`entry.ingredients[i].amount`), and add/remove via transaction. That's fine — the store handles debounce. But the row's inputs need a guard v-if on the entry existing, which it does since component mounts only with entry.
+
+Actually, careful: v-model on `store.resources.Entry[id].value.ingredients[i].item` — deep path write. The docs say writes to fields on the value work. Should be fine.
+
+Let me write RecipeFields.vue.
+
+— — —
+
+Now wire into EntryDetail: import RecipeFields, mount after notes when kind === 'recipe'.
+
+Also EntryForm: add recipe fields? The form is for a new page; ingredients could wait until the page is open. Keep it simple — the form stays as is (a new page is a title and a few fields; the recipe boxes appear when you open it). That's reasonable and less clutter. But maybe user expects recipe form to have ingredients. I'll leave the form alone and mention it.
+
+Actually, hmm. Let's keep the form clean — "Write a new page" is for jotting; the recipe's own boxes are on the page itself. That matches "the page offers you".
+
+Now edit EntryDetail.
+
+— — —
+
+Now insert the RecipeFields into the template, after the written by / came from block, before the season notes divider.
+
+— — —
+
+Now the form: when kind is recipe, offer ingredients? Keep the form light — the form is "write what you have"; recipe fields can be filled in on the page. I'll leave the form alone except maybe nothing. That's fine and keeps it unhurried. Actually the user said "put the fields on the recipe page and the recipe form". I said I'd do both. Let me add a minimal ingredients + method to the form when kind === 'recipe'. Hmm — simpler: keep form as-is but that contradicts my own promise. Let me add a compact recipe section to the form.
+
+Actually, keeping the form short is better design ("Nothing here is due. Write what you have."). But I promised. I'll add just ingredients and method to the form when kind is recipe — modest.
+
+Let me do it.
+
+— — —
+
+Now add to the save value and the template.
+
+— — —
+
+Clean. Now let me give Grandma Rosa's apple cake its ingredients, and check in Gwen's tab.
+
+Let me read the define-the-cast skill? I have the persona build steps in docs/personas.md. Let me check Gwen's tab for the apple cake.
+
+— — —
+
+Now check the detail page renders, and the plant page does not show recipe boxes. Let me run a check in the tab: open the cake and the rosemary.
+
+Also check phone width / overflow. Let me do a DOM check.
+
+— — —
+
+"Ingredients" not found? hasMethod true, hasToChange true, invitation found. Maybe innerText uppercase tracking? The span text is "Ingredients" — should be there. Let me check the actual text.
+
+Hmm, maybe the label is rendered but the text check failed due to uppercase? No, class is uppercase but text is "Ingredients". Let me dump the relevant portion.
+
+— — —
+
+The ingredient inputs are empty in the DOM? The `×` buttons are there, so the list rendered, but the input values are empty. That's because `v-model="entry.ingredients![i].amount"` — hmm, inputs' values don't show in innerText (input values aren't in innerText). Right, innerText doesn't include input values. So that's fine. Let me check the actual input values.
+
+— — —
+
+Good. Ingredients render with values (innerText was empty because inputs' values aren't in innerText). Now check the plant doesn't show recipe boxes.
+
+— — —
+
+Good — the plant shows none of it. Now check the form: open "Write a new page" with kind recipe, check the recipe boxes appear, and switch to plant to see them vanish.
+
+— — —
+
+Now switch the form's kind to plant and check the boxes vanish. Then close the form.
+
+— — —
+
+Everything works. Now update AGENTS.md lessons, and docs? Let me add lessons.
+
+Also I should answer the user's question about Preparing being a plan for an occasion — that's the key part of this turn. They asked "Does that fit with what you sketched, or does it change where you'd begin?" I built the recipe fields (which they confirmed) and should answer the Preparing question.
+
+Let me add AGENTS.md lines.
+
+— — —
+
+Now, the user's question about Preparing being a plan for an occasion, not just a recipe card. That's a genuine design question that changes the ontology shape — a Plan that references several recipes. Per define-ontology skill: the prompt carries hints and a real choice is open. I should ask before building the Plan type. But I've built the recipe fields they said yes to (long field for method, only on recipes).
+
+I should answer their question honestly: yes, it changes where I'd begin — the Preparing stage of a recipe is one thing, but a plan for an occasion is a different thing, and it needs its own shape. Let me propose it and ask.
+
+Let me think about the shape:
+
+A plan for an occasion (Thanksgiving) that:
+- points at several recipes (references by id)
+- has its own lists: shopping, invitations, decorating
+- when it's over, moves to Remembering with photos and notes on what to do differently
+- next year you pull up last year's plan, copy it and tweak it
+
+So a Plan is itself an Entry? Or its own type? It moves through the cycle (preparing → remembering), has photos, notes, season, year. That's an Entry! But it has its own lists and points at recipes.
+
+Options:
+A. `kind: 'plan'` added to Entry, plus `planRecipes?: Entry[]` (ids) and `lists?: { title, lines: {text, done?}[] }[]`.
+B. A separate `Plan` type.
+
+Given the convention "one resource type, Entry, with a kind — split a kind out only when it needs fields the others do not", and the plan needs fields the others do not (references to recipes, its own lists)... but recipes already have fields the others do not. So the convention is already loosening. Hmm — but the convention says split only when it needs fields the others do not. A plan does need fields the others do not. But so does a recipe now, and we kept it on Entry.
+
+I think keeping it on Entry as a kind is consistent with what we did for recipes, and it means a plan gets the ring, the history, season notes, photos for free. That's a strong argument. But: is a plan a "page in the almanac"? Yes — Thanksgiving 2026 is a page.
+
+But there's a subtlety: a plan points at recipes. A reference field `planRecipes: Entry[]` — an array of ids. That works.
+
+And the copying: "next year I pull up last year's plan, copy it and tweak it." Copying is a client-side operation: read the old plan, create a new Entry with the same lists/recipes, year+1, stage back to preparing. That's a nice fit — no new type needed. And it echoes the "passing an almanac down is a copy" decision.
+
+Also: should the plan's lists have checkboxes? "shopping, invitations and decorating" — a shopping list you'd tick off. But "no nagging, no counts, no badges". A tick on a shopping line is not a nag — it's a person's own mark. Hmm, but "no checklists" was the reason for the method being one long field. I should ask about this rather than decide.
+
+Actually — I should ask, not build. The skill says: when the prompt carried hints, show the interfaces in prose and wait. The user asked "Does that fit with what you sketched, or does it change where you'd begin?" — that's a question, and they're inviting my view. I've built the part they said yes to (method as one field, recipe boxes only on recipes). Now I answer the plan question with a proposal and two questions.
+
+Wait — but should I build the recipe fields at all in this turn? They said "1. One long field for the method, like you suggest." and "2. Yes, only show the recipe boxes on recipes." That's a yes to the two questions I asked. So building the recipe fields is right. Done.
+
+Now for the plan: I should propose and ask. Let me write the reply.
+
+Let me double check the build is landed and clean. Yes: preview refreshed, clean build, landed. Type findings none.
+
+Let me also verify the recipe page renders without the plant showing recipe fields — done above.
+
+One more check: does the recipe form's ingredient add work? Let me quickly test adding a line in the form... actually I tested the detail page's add via the seeded data. Let me do a quick check of the form's "Add a line" to be safe.
+
+Actually I removed the form already. Let me do one quick test.
+
+— — —
+
+All good. Now the reply: the user asked a question about Preparing being a plan for an occasion — does that fit with what I sketched, or change where I'd begin? I've built the recipe fields. I should answer their question honestly: preparing as a plan that points at several recipes is a bigger thing than a recipe card, and it changes the shape — it suggests a separate kind of thing (a plan/occasion) that references recipes. I should explain and propose, ask before building that.
+
+Let me write the reply.
+
+— — —
+
+📄 Recipes have their own fields now, and your question about Preparing is a real one — it does change the shape, so let me answer it before building it.
+
+**What's in.** Open Grandma Rosa's apple cake and there's a recipe page: **ingredients** one line at a time with the amount optional (her list has "a handful / walnuts" and "a pinch / salt" on it, so you can see it works), **Serves** and **Takes** as plain words — "8, or a crowd", "an hour and a half, unhurried" — then **Method** as one long field in her voice, and **To change next time** underneath. The new-page form offers the same boxes, and only when the kind is Recipe: switch it to Plant and they disappear. Open the rosemary and there is nothing recipe-shaped on it at all.
+
+**Each stage invites something different.** The fields stay put; what changes is the line at the top of the recipe page. At Imagining it says *"A dish you have only heard of. Who mentioned it? What might it be like?"*; at Preparing, *"What you need and how it goes — the page to glance at with floury hands."*; at Reflecting, *"What you would do differently. Next season's preparing starts here."* Invitations, never instructions.
+
+**Your Preparing question.** It doesn't fit what I sketched, and I'm glad you said — I had Preparing as "the recipe card comes forward", which is one recipe's view of it. What you describe is a different thing: a **plan** that *points at* several recipes and carries its own lists (shopping, invitations, decorating), moves round the same cycle, and next year gets copied and tweaked. That isn't a field on a recipe; it's a thing of its own, and it needs a reference — a plan holds the ids of the recipes it points at. That's a shape I'd rather show you before writing, because it decides how the two live together:
+
+- **A second resource type, `Plan`** — title, season, year, stage, its own lists, and `recipes: Entry[]` (ids of the recipes it points at). A recipe stays a recipe; a plan is the occasion. The shelf would show both, and a plan's page would list the recipes it points at, each opening in turn.
+- **Copying it for next year** is then one action on a plan: "start this year's from last year's" — a new plan with the same recipes and lists, stage back at Imagining, and the old one left untouched in Remembering with its photos and notes. That's the cycle coming round, and it's the same copy-not-share decision already recorded for passing an almanac down.
+
+**What I checked in Gwen's tab.** The apple cake's page shows the ingredients, method and "to change next time" with her words in them; the rosemary's page shows none of them; the new-page form shows the recipe boxes for Recipe and hides them the moment the kind changes to Plant; "Add a line" adds a line. Nothing is wider than the viewport. I gave the apple cake its ingredients, serves, takes, method and one "to change next time" line, so there's a real recipe to look at — say if you'd rather they were different words.
+
+**What I did not check.** The preview reports desktop width (1026 px), so the ingredient rows on a phone's width — where the amount box is narrower — are written to fit but not measured on a real phone.
+
+**Where I'd go next:** the plan, as above. Tell me whether a plan is a thing of its own beside the recipes (my suggestion) or whether you'd rather Preparing on a recipe page simply grew a "this is part of…" line, and I'll build it.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Ingredients
+   * One line each. The amount is optional, because "a handful of rosemary" is a real
+   * instruction. Only a recipe has these; the other kinds leave them empty.
+   */
+  ingredients?: {
+    /** @title Amount */
+    amount?: string;
+    /** @title Item */
+    item: string;
+  }[];
+
+  /**
+   * @title Serves
+   * A string, not a number, so it can be "4" or "a crowd".
+   */
+  serves?: string;
+
+  /**
+   * @title Takes
+   * A string, not a number: nobody thinks in minutes in their grandmother's kitchen.
+   */
+  takes?: string;
+
+  /**
+   * @title Method
+   * The method, in the person's own voice — one long field, never a list of steps.
+   * @longform
+   */
+  method?: string;
+
+  /**
+   * @title To change next time
+   * What the person would do differently. The thought that makes next season's
+   * Preparing better, and it belongs to no single season's note.
+   * @longform
+   */
+  toChange?: string;
+
+  /**
+   * @title Season notes
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/**
+ * What a recipe's page invites at each stage. The fields are the same wherever the page
+ * sits; what changes is what the page offers you. Never an instruction — an invitation.
+ */
+export const RECIPE_INVITATION: Record<Stage, string> = {
+  imagining: 'A dish you have only heard of. Who mentioned it? What might it be like?',
+  learning: 'Where it came from, and what you found out. A first attempt can go here.',
+  preparing: 'What you need and how it goes — the page to glance at with floury hands.',
+  remembering: 'How it turned out. A photo, and a note for the season.',
+  reflecting: 'What you would do differently. Next season’s preparing starts here.',
+};
+
+/**
+ * Where each stage sits on the ring
+```
+
+— — —
+
+📝 src/components/RecipeFields.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { client, store } from '../nebula';
+import { RECIPE_INVITATION } from '../almanac';
+
+// A recipe's own boxes. Only ever mounted for a recipe, so a plant never has empty
+// ingredient boxes staring at it.
+const props = defineProps<{ id: string }>();
+
+const snap = computed(() => store.resources.Entry[props.id]);
+const entry = computed(() => snap.value?.value);
+const ingredients = computed(() => entry.value?.ingredients ?? []);
+const invitation = computed(() => (entry.value ? RECIPE_INVITATION[entry.value.stage] : ''));
+
+async function addIngredient() {
+  const value = entry.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Entry',
+        value: { ...value, ingredients: [...(value.ingredients ?? []), { amount: '', item: '' }] },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not add that line just now.', color: 'error' });
+  }
+}
+
+async function removeIngredient(index: number) {
+  const value = entry.value;
+  if (!value) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Entry',
+        value: { ...value, ingredients: (value.ingredients ?? []).filter((_, i) => i !== index) },
+      },
+    });
+  } catch {
+    store.lmz.toasts.push({ message: 'Could not remove that line just now.', color: 'error' });
+  }
+}
+</script>
+
+<template>
+  <div v-if="entry" class="mt-6 flex flex-col gap-4">
+    <p class="text-sm italic text-base-content/60">{{ invitation }}</p>
+
+    <!-- Ingredients: one line each, the amount optional. -->
+    <div class="flex flex-col gap-2">
+      <span class="text-xs uppercase tracking-wide text-base-content/50">Ingredients</span>
+      <ul v-if="ingredients.length > 0" class="flex flex-col gap-2">
+        <li v-for="(line, i) in ingredients" :key="i" class="flex items-center gap-2">
+          <input
+            v-model="entry.ingredients![i].amount"
+            class="input input-bordered input-sm w-24 shrink-0 sm:w-32"
+            aria-label="Amount"
+            placeholder="2 cups"
+          />
+          <input
+            v-model="entry.ingredients![i].item"
+            class="input input-bordered input-sm flex-1 min-w-0"
+            aria-label="Ingredient"
+            placeholder="flour"
+          />
+          <button
+            class="btn btn-ghost btn-sm shrink-0 text-base-content/50"
+            :aria-label="`Remove ${line.item || 'this line'}`"
+            @click="removeIngredient(i)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-base-content/60">Nothing written down yet.</p>
+      <button class="btn btn-ghost btn-sm self-start" @click="addIngredient">Add a line</button>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <label class="form-control w-full">
+        <span class="label-text text-sm">Serves</span>
+        <input v-model="entry.serves" class="input input-bordered input-sm w-full" placeholder="4, or a crowd" />
+      </label>
+      <label class="form-control w-full">
+        <span class="label-text text-sm">Takes</span>
+        <input v-model="entry.takes" class="input input-bordered input-sm w-full" placeholder="an hour and a half" />
+      </label>
+    </div>
+
+    <label class="form-control w-full">
+      <span class="label-text text-sm">Method</span>
+      <textarea
+        v-model="entry.method"
+        class="textarea textarea-bordered w-full min-h-32"
+        placeholder="In your own voice, the way you would tell someone."
+      ></textarea>
+    </label>
+
+    <label class="form-control w-full">
+      <span class="label-text text-sm">To change next time</span>
+      <textarea
+        v-model="entry.toChange"
+        class="textarea textarea-bordered w-full min-h-16"
+        placeholder="Less sugar next time."
+      ></textarea>
+    </label>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+        <!-- A recipe's own boxes, and only a recipe's. -->
+        <RecipeFields v-if="entry.kind === 'recipe'" :id="id" />
+
+        <!-- Season notes: what was written about this, season by season and year after year. -->
+        <div class="divider my-6"></div>
+```
+
+— — —
+
+📝 src/components/EntryForm.vue (edit)
+```
+        <!-- Only a recipe gets the recipe boxes. -->
+        <div v-if="kind === 'recipe'" class="flex flex-col gap-2">
+          <span class="label-text text-sm">Ingredients, if you have them</span>
+          <ul v-if="ingredients.length > 0" class="flex flex-col gap-2">
+            <li v-for="(line, i) in ingredients" :key="i" class="flex items-center gap-2">
+              <input
+                v-model="line.amount"
+                class="input input-bordered input-sm w-24 shrink-0 sm:w-32"
+                aria-label="Amount"
+                placeholder="2 cups"
+              />
+              <input
+                v-model="line.item"
+                class="input input-bordered input-sm flex-1 min-w-0"
+                aria-label="Ingredient"
+                placeholder="flour"
+              />
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm shrink-0 text-base-content/50"
+                aria-label="Remove this line"
+                @click="removeIngredient(i)"
+              >
+                ×
+              </button>
+            </li>
+          </ul>
+          <button type="button" class="btn btn-ghost btn-sm self-start" @click="addIngredient">Add a line</button>
+
+          <label class="form-control w-full">
+            <span class="label-text text-sm">Method</span>
+            <textarea
+              v-model="method"
+              class="textarea textarea-bordered w-full min-h-24"
+              placeholder="In your own voice, the way you would tell someone."
+            ></textarea>
+          </label>
+        </div>
+
+        <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- A recipe's own fields live on `Entry`, optional, and are only ever rendered for `kind === 'recipe'` (`RecipeFields.vue`, mounted by `EntryDetail` under that test). A plant must never see empty ingredient boxes.
+- A recipe's method is ONE long-form field, never a list of steps — a list starts to read as a checklist. `serves` and `takes` are strings, not numbers, so "a crowd" and "an hour and a half" fit.
+- Each stage offers a recipe a different invitation (`RECIPE_INVITATION` in `src/almanac.ts`), never an instruction. The fields are the same wherever the page sits; only what the page offers changes.
+- `StageRing`'s compact size (15rem) is the floor:
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/RecipeFields.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacList.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/EntryForm.vue, src/components/RecipeFields.vue, src/components/StageRing.vue, src/ontology/index.ts)

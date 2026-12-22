@@ -1,0 +1,128 @@
+🧠 Reasoning
+
+The user is asking a question: "How do you think we should start?" This is a conversational post. But the platform guidance says define-ontology comes first when a request names data the ontology does not yet hold. The user asks how to start — this is a conversation. But should I read the skills first to give a grounded answer?
+
+The guidance: "When the request needs no change — a question, a conversation — answer it in prose and call no tool."
+
+But I should probably read the define-ontology skill to answer well. Reading is allowed. Let me read the skill and docs/vision.md to give a good answer.
+
+Actually, reading files is a tool call but it's fine — it's not a change. Let me read the define-ontology skill and vision.md.
+
+— — —
+
+The user asks "How do you think we should start?" — a conversational question. The request names data the ontology does not hold. Per define-ontology skill: the prompt carries hints (recipes, plants, adventures, memories; a five-stage cycle: imagining, learning, preparing, remembering, reflecting; seasonal, yearly). The skill says: when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger.
+
+Hmm, but also should I write docs/vision.md? The tone is clearly stated ("warm and unhurried, like a well-loved notebook on the kitchen table", "never a productivity tool or to-do list nagging"). That's a tone statement — vision.md says write when a participant says how the app should feel. I could write that. But the question is "how do you think we should start?" — they're inviting a proposal. I think the right move: write docs/vision.md (tone settled) and propose the ontology shape in prose, ask for confirmation. That's a small, safe change.
+
+Let me read ontology.md and index.ts and types.d.ts to be accurate. Actually I have types.d.ts content from the prompt. Let me read .platform/docs/ontology.md and src/ontology/index.ts.
+
+Should I write vision.md? It's arguably a change the user asked for implicitly ("how should we start" → I say: let's settle what it's for and how it feels). Writing vision.md is low-risk and captures what they said. I'll do it.
+
+Let me read the needed files.
+
+— — —
+
+The user asks "How do you think we should start?" — a question. Per define-ontology skill: the prompt carries hints (four kinds of entries, five stages, seasons, years). The skill says when the prompt carries hints, show the shape in prose and wait. But also the user asked how we should start — this is a conversational turn. I think the right move: propose the shape in prose, ask one or two questions, and write the vision file? Vision says write when the conversation settles what the app is for. The tone was stated clearly ("warm and unhurried, well-loved notebook, never a productivity tool"). I could write docs/vision.md now — that's a change to a doc, not code. That seems useful and low risk. But should I build anything? The user asked "How do you think we should start?" — answering in prose with a proposal is the right response. Writing docs/vision.md captures the tone they stated, which is legit.
+
+Let me write docs/vision.md with purpose and tone, then reply proposing the ontology shape and asking the one open question.
+
+What's the open question? The core shape: an Entry (recipe, plant, adventure, memory) with a kind, a stage (imagining/learning/preparing/remembering/reflecting), and seasons/years. Key open choices:
+- Is one type `Entry` with a `kind` field, or four types (Recipe, Plant, Adventure, Memory)? Four types each with their own fields is more faithful to "recipes, plants, adventures and memories" — recipes have ingredients, plants have planting times. But that's a lot for a first pass. Actually the user's phrasing suggests four kinds with distinct content. Hmm.
+- Does a stage belong to the entry as a whole, or to each season's pass through it? "each one moves gently through a cycle ... season by season, year after year" — suggests a history of seasons, i.e. a log of seasons per entry. That's the real design question worth asking.
+
+I'll propose: one `Entry` type with `kind` union, `title`, `notes`, `stage`, and a `seasons: { season, year, note }[]` embedded array (nested inside one resource — fine, lives and dies with the entry). And ask: does the cycle advance per season (a log of passes) or is the stage just where it is now?
+
+Keep it to one or two questions. Also mention the cast comes next (define-the-cast) — but don't overload. Actually the platform says define-the-cast comes next on an app's first build. I can mention it briefly: after the shape, we'll decide who uses it (just you? a household?) — that's actually a good second question and it's the cast question.
+
+Let me write docs/vision.md.
+
+Should I write the ontology types now? The skill says: when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger. The prompt carries hints (four kinds, five stages). So I should not write types yet. I'll write vision.md only (tone was stated), and propose.
+
+Let me write vision.md.
+
+— — —
+
+Now reply in prose. The question: "How do you think we should start?" I should propose the shape and ask the few open questions — no build yet? The define-ontology skill says: when the prompt carries hints, show the interfaces in prose and wait. The prompt carries hints (four kinds of entry, five stages, seasons). So propose shape and ask the one or two questions.
+
+But should I build anything? I wrote docs/vision.md already. I could also write the ontology and build... The skill says when the prompt carried hints, show the interfaces and wait for yes. So I'll propose and ask. No build needed (docs/vision.md change doesn't need a build).
+
+Let me propose:
+
+- Entry (the one kind of thing? or separate types?) The four kinds — recipe, plant, adventure, memory — share the cycle. Options: one `Entry` type with a `kind` field, or four types. I lean one `Entry` with kind, plus optional fields. Actually recipes and plants have their own details. But keep it simple: one `Entry` with `kind: 'recipe' | 'plant' | 'adventure' | 'memory'`, `title`, `stage`, `season`, `year`, `notes` (longform), maybe `reflections: { season, year, text }[]`.
+
+Hmm, but the user said "each one moves gently through a cycle ... season by season, year after year." So an entry's stage changes over time; reflections accumulate per season/year. That suggests a nested array of season notes inside the entry (they only live and die with the entry) — good.
+
+Questions to ask (one or two):
+1. Is one `Entry` with a `kind` right, or should recipes/plants/adventures/memories be separate types with their own fields (a plant's watering, a recipe's ingredients)?
+2. Does the cycle belong to the entry as a whole, or does each season-year get its own note? (I'll propose: stage on the entry, plus a `seasonNotes` array.)
+
+Also who uses it: is it just one person's private notebook, or do people share an almanac (household)? That matters for the cast. That's a good second question.
+
+Keep it warm and brief. Also mention I wrote docs/vision.md capturing the feeling.
+
+Also I should mention the ontology proposal in prose. And note that the seed `Item` type would be replaced.
+
+I'll ask three short questions max — the skill says one or two. Let me do: (1) sharing — one person's notebook or a household sharing one; (2) one Entry with a kind vs four types. And state the proposed shape so a correction is one sentence away.
+
+Let me write it.
+
+— — —
+
+📄 I've written what you told me about the feeling into `docs/vision.md`, so the tone is a standing rule for everything we build rather than something I have to remember: warm and unhurried, a notebook rather than a dashboard, no nagging, cycles instead of deadlines.
+
+Here's how I'd start, and the shape I'd propose for the data.
+
+**The things the almanac holds.** One kind of thing — an **Entry** — with a `kind` saying what it is, because the cycle is the same for all four and the four are the same notebook page with different contents:
+
+```
+Entry
+  title: string
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory'
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'
+  season?: 'spring' | 'summer' | 'autumn' | 'winter'
+  year?: number
+  notes?: string            (long-form — the page itself)
+  seasonNotes: { season, year, text }[]   — what you wrote about it that season
+```
+
+The `seasonNotes` list is nested inside the entry rather than a separate thing, because a note about a plant in one spring only ever lives and dies with that plant. The stage sits on the entry itself and moves whenever you feel it move — nothing in the app will tell you it's time.
+
+**Two questions before I write it:**
+
+1. **Whose almanac is it?** Is this one person's private notebook, or does a household share one — a few people adding recipes and plants to the same pages? That decides whether I build a cast of personas and how sharing is set up, so it's worth settling before any page exists.
+2. **Is one Entry with a `kind` right, or do you picture recipes and plants having their own particular fields** — ingredients for a recipe, where a plant sits and when it was planted? One Entry is simpler and keeps the almanac feeling uniform; four types let each kind carry its own detail. I'd start with one Entry and split later if a kind starts asking for fields the others don't have.
+
+Tell me those two and I'll write the ontology, set up the cast, and put the first page on the screen.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs it.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac. A person keeps the things they love — recipes, plants, adventures, memories — in one place, and each one moves gently through a cycle: imagining it, learning about it, preparing for it, remembering it, reflecting on it. The cycle turns with the seasons, and the almanac is kept year after year, so what was learned one spring is there the next.
+
+It is a notebook, not a tracker. Nothing is overdue, nothing is scored, and nothing accumulates a streak. A page left alone for a season is simply a page waiting.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+- **Warm and unhurried** — like a well-loved notebook on the kitchen table. Paper, not dashboard.
+- **Never a productivity tool.** No nagging, no to-do counts, no red badges, no reminders that make a person feel behind.
+- **Gentle cycles over deadlines.** An entry moves through imagining → learning → preparing → remembering → reflecting because that is how a person's attention moves, not because a stage is due. Going back a stage is always allowed and never remarked on.
+- **Seasonal, and patient across years.** The almanac is read by season; what was written last year is an asset, not an archive.
+- **Quiet by default.** The app says less than it could.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn
