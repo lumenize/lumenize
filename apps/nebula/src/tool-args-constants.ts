@@ -22,7 +22,7 @@
  *  the tool's declared properties, so a stale `publish` key cannot be silently dropped. */
 export const TOOL_ARGS_TYPES = `
 interface WriteFileArgs { path: string; content: string; }
-interface ReadFileArgs { path: string; }
+interface ReadFileArgs { path: string; offset?: number; }
 interface EditFileArgs { path: string; anchor: string; replacement: string; }
 interface BuildArgs { preview?: boolean; }
 interface MarkCompleteArgs { message: string; answers?: string[]; }
@@ -32,6 +32,9 @@ interface RunInTabArgs { tab: string; code: string; }
 interface ReadAttachmentArgs { id: string; }
 interface KeepAttachmentArgs { id: string; path: string; }
 interface GitArgs { args: string[]; }
+interface ListFilesArgs { path: string; }
+interface GrepArgs { pattern: string; path: string; regex?: boolean; ignoreCase?: boolean; limit?: number; }
+interface RemoveReferenceArgs { name: string; }
 `;
 
 /**
@@ -47,5 +50,6 @@ interface GitArgs { args: string[]; }
  * `take_up`, and `mark_complete`'s `answers` (2026-11-11). v6: `invite` joined (2026-11-11).
  * v7: the loop tools lost `postId` (2026-11-12). v8: `run_in_tab` joined (2026-11-14).
  * v10: `read_attachment` and `keep_attachment` joined (2026-12-21). v11: `git` joined (2026-12-21).
+ * v12: `list_files`, `grep` and `remove_reference` joined, and `read_file` gained `offset` (2026-12-21).
  */
-export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v11';
+export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v12';

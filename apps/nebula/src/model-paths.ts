@@ -85,3 +85,12 @@ export function resolveGitFolder(...parts: string[]): string {
   if (!inReferences && rel !== '') assertModelPath(rel, { write: true });
   return abs;
 }
+
+/** A reference by its name, which is one folder under the mount: `gigikaizen`, never a path. */
+export function resolveReference(name: string): { rel: string; abs: string } {
+  const { rel, abs } = resolveModelPath(`${REFERENCES_MOUNT}/${name}`);
+  if (rel !== `${REFERENCES_MOUNT}/${name}` || name.includes('/')) {
+    throw new Error(`a reference is named by its folder under ${REFERENCES_MOUNT}/, such as "gigikaizen": ${JSON.stringify(name)}`);
+  }
+  return { rel, abs };
+}

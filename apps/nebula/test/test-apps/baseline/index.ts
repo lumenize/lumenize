@@ -892,7 +892,7 @@ export class GalaxyTest extends Galaxy {
     const entries = this.loopToolDeps();
     const under = <T>(run: () => T): T => this.actUnder(post, run);
     const tools: LoopToolDeps = {
-      read_file: (path) => under(() => entries.read_file(path)),
+      read_file: (path, offset) => under(() => entries.read_file(path, offset)),
       write_file: (path, content) => under(() => entries.write_file(path, content)),
       edit_file: (path, anchor, replacement) => under(() => entries.edit_file(path, anchor, replacement)),
       build: (opts) => under(async () => ({ report: (await entries.build(opts)).report })),
@@ -901,6 +901,9 @@ export class GalaxyTest extends Galaxy {
       read_attachment: (id) => under(() => entries.read_attachment(id)),
       keep_attachment: (id, path) => under(() => entries.keep_attachment(id, path)),
       git: (args) => under(() => entries.git(args)),
+      list_files: (path) => under(() => entries.list_files(path)),
+      grep: (pattern, path, options) => under(() => entries.grep(pattern, path, options)),
+      remove_reference: (name) => under(() => entries.remove_reference(name)),
     };
     const params: unknown[] = [];
     for (let invocations = 1; ; invocations++) {

@@ -191,6 +191,8 @@ describe('the source entries sit at the chat floor', () => {
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/after-revoke.txt', content: 'written after the revoke' }) } },
         { id: 'g1', type: 'function', function: { name: 'git', arguments: JSON.stringify({ args: ['init', 'after-revoke'] }) } },
+        ...([['read_file', { path: 'src/App.vue' }], ['list_files', { path: 'src' }], ['grep', { pattern: 'a', path: 'src' }], ['remove_reference', { name: 'a' }]] as const)
+          .map(([name, args]) => ({ id: name, type: 'function', function: { name, arguments: JSON.stringify(args) } })),
       ] } }] },
       { choices: [{ message: { content: 'Still here after the revoke.', reasoning_content: '', tool_calls: [] } }] },
     ]);
@@ -206,12 +208,13 @@ describe('the source entries sit at the chat floor', () => {
         expect((snaps[at]!.value as { content?: string }).content).toBe('Still here after the revoke.');
         // The write the turn tried after the revoke: under the member's claims, and refused with
         // the message a direct call gets, naming the `messages` node.
-        const [write, git] = await turnCallsOf(owner, scope, ids[at]!);
+        const [write, ...others] = await turnCallsOf(owner, scope, ids[at]!);
         expect([write!.name, write!.error, write!.claims?.sub]).toEqual(['write_file', `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub]);
         expect(write!.result).toBeUndefined();
-        // Mutation: hand the loop the git entry without the floor's check → the folder is made.
-        expect([git!.name, git!.error, git!.claims?.sub]).toEqual(['git', `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub]);
-        expect(git!.result).toBeUndefined();
+        // Mutation: hand the loop any of these entries without the floor's check → it answers.
+        expect(others.map((c) => [c.name, c.error, c.claims?.sub, c.result])).toEqual(
+          ['git', 'read_file', 'list_files', 'grep', 'remove_reference']
+            .map((name) => [name, `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub, undefined]));
       }, { timeout: 15000 });
     } catch (e) {
       // A red says WHY: the Galaxy's own turn entries ride the sink.

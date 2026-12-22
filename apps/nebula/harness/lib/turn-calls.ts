@@ -7,6 +7,11 @@
 import assert from 'node:assert/strict';
 import type { OrgNodes, QueryDescriptor, QueryReadResult } from '@lumenize/resources';
 import { roundsOf, turnCalls, type TurnCall } from '@lumenize/nebula/client';
+import { CODEGEN_TOOLS } from '../../src/codegen-loop';
+
+/** The tools whose calls run under the post's claims: each one a turn is offered but `mark_complete`,
+ *  which ends the turn and calls nothing. */
+export const LOOP_TOOLS: readonly string[] = CODEGEN_TOOLS.map((tool) => tool.function.name).filter((name) => name !== 'mark_complete');
 
 export async function turnCallsOf(
   client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },

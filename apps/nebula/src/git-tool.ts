@@ -7,6 +7,7 @@
 import type { Workspace } from '@cloudflare/computer';
 import { createGitClient, type GitCliResult, type GitClient, type GitIdentity } from '@cloudflare/computer/git';
 import { WS_ROOT } from './build-report';
+import { isMissing } from './file-tools';
 import { REFERENCES_DIR, resolveGitFolder } from './model-paths';
 import { clipOutput } from './tool-output';
 
@@ -157,7 +158,7 @@ async function holdsAnything(fs: Workspace['fs'], path: string): Promise<boolean
   try {
     return !(await fs.lstat(path)).isDirectory || (await fs.readdir(path, { limit: 1 })).length > 0;
   } catch (e) {
-    if ((e as { code?: string }).code === 'ENOENT') return false;
+    if (isMissing(e)) return false;
     throw e;
   }
 }

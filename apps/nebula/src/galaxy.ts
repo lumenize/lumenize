@@ -46,7 +46,11 @@ import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { readScopeFile, removeScopeFiles } from './files';
-import { assertModelPath, ONTOLOGY_TYPES_PATH } from './model-paths';
+import {
+  deleteReference, isMissing, listFolder, readReferenceText, searchFiles, type FileListing, type GrepAnswer, type GrepOptions,
+} from './file-tools';
+import { assertModelPath, ONTOLOGY_TYPES_PATH, resolveModelPath } from './model-paths';
+import { readLines } from './tool-output';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
@@ -436,7 +440,7 @@ const CHAT_MESSAGES_STORED = storedFormOf('current', messagesOf(DEFAULT_CHAT_ID)
  *  and lists the names.
  *  `mark_complete` reaches nothing and is not listed. */
 export const LOOP_TOOL_ENTRIES = {
-  read_file: ['readSource'],
+  read_file: ['readSource', 'readReference'],
   write_file: ['writeSource'],
   edit_file: ['readSource', 'writeSource'],
   build: ['buildForTurn'],
@@ -445,6 +449,9 @@ export const LOOP_TOOL_ENTRIES = {
   read_attachment: ['readAttachment'],
   keep_attachment: ['keepAttachment'],
   git: ['runGit'],
+  list_files: ['listFiles'],
+  grep: ['grepFiles'],
+  remove_reference: ['removeReference'],
 } as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
 
 /** The reserved mounts a `read_file` path may name, and what answers each: `.platform/`
@@ -458,10 +465,7 @@ const CAST_FILE = 'docs/personas.md';
 /** A Workspace read that found no file, as the model should see it: the path, not a
  *  VFS error code. Any other read failure passes through unchanged. */
 function noSuchFile(path: string, e: unknown): Error {
-  const msg = e instanceof Error ? e.message : String(e);
-  return /ENOENT|no such file|not found|does not exist|NotFound/i.test(msg)
-    ? new Error(`no such file: ${path}`)
-    : (e instanceof Error ? e : new Error(msg));
+  return isMissing(e) ? new Error(`no such file: ${path}`) : e instanceof Error ? e : new Error(String(e));
 }
 
 /** What `run_in_tab` tells the model when the person its turn works for has no Studio tab to ask. */
@@ -487,7 +491,8 @@ function runAnswerOf(answer: unknown): RunAnswer {
 }
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit';
+type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit'
+  | 'readReference' | 'listFiles' | 'grepFiles' | 'removeReference';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -873,6 +878,27 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return runGitCommand(await this.#workspace(), args, commitIdentities(this.#claimsIfAny()));
   }
 
+  /** A text file of a reference, whole ({@link readReferenceText}). No `@mesh()` here or on the
+   *  three below, as on {@link runGit}: only a turn calls them, and its round records each. */
+  async readReference(path: string): Promise<string> {
+    return readReferenceText((await this.#workspace()).fs, path);
+  }
+
+  /** One folder's entries, in the workspace or a reference ({@link listFolder}). */
+  async listFiles(path: string): Promise<FileListing> {
+    return listFolder((await this.#workspace()).fs, path);
+  }
+
+  /** The lines that hold `pattern`, in the workspace or a reference ({@link searchFiles}). */
+  async grepFiles(pattern: string, path: string, options: GrepOptions): Promise<GrepAnswer> {
+    return searchFiles((await this.#workspace()).fs, pattern, path, options);
+  }
+
+  /** Delete a reference ({@link deleteReference}). */
+  async removeReference(name: string): Promise<{ removed: string }> {
+    return deleteReference((await this.#workspace()).fs, name);
+  }
+
   /** The Workspace's newest commit, or `undefined` in a repo with none. `protected` so a test
    *  probe can read whom a commit names. */
   protected async headCommit(): Promise<{ oid: string; author: { name: string; email: string }; committer: { name: string; email: string } } | undefined> {
@@ -919,7 +945,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     } catch (e) {
       // Only a missing file is an empty cast. Studio takes an empty answer as the cast, and drops
       // the tabs it holds, so any other failure is thrown for it to log.
-      if (noSuchFile(CAST_FILE, e).message === `no such file: ${CAST_FILE}`) return [];
+      if (isMissing(e)) return [];
       throw e;
     }
     return parseCast(text);
@@ -3321,7 +3347,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // "the first write" means.
     const fire = onFirstWrite ?? ((): void => {});
     const tools: LoopToolDeps = {
-      read_file: (path) => atChatFloor(() => entries.read_file(path)),
+      read_file: (path, offset) => atChatFloor(() => entries.read_file(path, offset)),
       write_file: (path, content) => atChatFloor(() => { fire(); return entries.write_file(path, content); }),
       edit_file: (path, anchor, replacement) => atChatFloor(() => { fire(); return entries.edit_file(path, anchor, replacement); }),
       build: (buildOpts) => atChatFloor(() => entries.build(buildOpts)),
@@ -3338,6 +3364,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         if (gitWroteWorkspace(args, result)) fire();
         return result;
       }),
+      list_files: (path) => atChatFloor(() => entries.list_files(path)),
+      grep: (pattern, path, options) => atChatFloor(() => entries.grep(pattern, path, options)),
+      remove_reference: (name) => atChatFloor(() => entries.remove_reference(name)),
     };
     const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
     // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
@@ -3526,18 +3555,22 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       (this[entry] as (...a: unknown[]) => unknown).bind(this) as Galaxy[E];
     const factories: { [K in LoopToolName]: () => LoopToolDeps[K] } = {
       // Resolves in ONE order: a `.platform/` path answers from the embed (or names the
-      // missing file), `.universe/` answers the reserved error, anything else passes the
-      // entry's path rule and reads the Workspace. An absent Workspace file is a tool
-      // error naming the path, never a thrown turn.
-      read_file: () => async (path) => {
+      // missing file), `.universe/` answers the reserved error, `.references/` reads a clone, and
+      // anything else passes the entry's path rule and reads the Workspace. An absent file is a
+      // tool error naming the path, never a thrown turn. The cut is made here, on what every
+      // branch answers, and never in `readSource`, which `edit_file` reads through whole.
+      read_file: () => async (path, offset) => {
         const rel = path.replace(/^(\.\/)+/, '');
         if (rel.startsWith('.platform/')) {
           const content = PLATFORM_FILES[rel];
           if (content === undefined) throw new Error(`no such platform file: ${rel}`);
-          return content;
+          return readLines(content, path, offset);
         }
         if (rel.startsWith('.universe/')) throw new Error(UNIVERSE_RESERVED_MESSAGE);
-        try { return await via('read_file', 'readSource')(path); } catch (e) { throw noSuchFile(path, e); }
+        const entry = resolveModelPath(path).inReferences ? 'readReference' : 'readSource';
+        let content: string;
+        try { content = await via('read_file', entry)(path); } catch (e) { throw noSuchFile(path, e); }
+        return readLines(content, path, offset);
       },
       write_file: () => (path, content) => via('write_file', 'writeSource')(path, content),
       // Read, count the anchor, refuse zero or two-plus matches with nothing written,
@@ -3559,6 +3592,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       read_attachment: () => (id) => via('read_attachment', 'readAttachment')(id),
       keep_attachment: () => (id, path) => via('keep_attachment', 'keepAttachment')(id, path),
       git: () => (args) => via('git', 'runGit')(args),
+      list_files: () => (path) => via('list_files', 'listFiles')(path),
+      grep: () => (pattern, path, options) => via('grep', 'grepFiles')(pattern, path, options),
+      remove_reference: () => (name) => via('remove_reference', 'removeReference')(name),
     };
     return Object.fromEntries(
       (Object.keys(LOOP_TOOL_ENTRIES) as LoopToolName[]).map((tool) => [tool, factories[tool]()]),

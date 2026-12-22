@@ -26,6 +26,7 @@ import { CHAT_NODE_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOL
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot, TransactionResult } from '@lumenize/resources';
 import { universeAdminClient, createSubject, createInvitedClient, turnCallsOf } from '../../test-helpers';
+import { CODEGEN_TOOLS } from '../../../src/codegen-loop';
 import type { TurnCall } from '../../../src/participants';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
@@ -620,7 +621,7 @@ describe('a turn that ends after posts arrived mid-turn closes by reading them',
     // The step names the post that arrived, and is offered a message and nothing that acts.
     expect(turnLines(scope, 'closing step').map((l) => [l.postId, l.posts])).toEqual([[j1, [a1]]]);
     expect(turnLines(scope, 'request').map((l) => [l.step, l.tools])).toEqual([
-      ['turn', ['read_file', 'read_attachment', 'keep_attachment', 'write_file', 'edit_file', 'build', 'invite', 'run_in_tab', 'git', 'mark_complete']],
+      ['turn', CODEGEN_TOOLS.map((tool) => tool.function.name)],
       ['closing', ['mark_complete']],
     ]);
     // Its message replaced the draft, and answers the post the turn took up and the one it named.

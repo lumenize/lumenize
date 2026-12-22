@@ -29,6 +29,7 @@ import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
 import { attachmentLabel, type NamedFile } from './attachments';
+import { GREP_LIMIT, type FileListing, type GrepAnswer, type GrepOptions } from './file-tools';
 import { gitSubcommand, type GitResult } from './git-tool';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
@@ -74,6 +75,9 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   read_attachment: 'ReadAttachmentArgs',
   keep_attachment: 'KeepAttachmentArgs',
   git: 'GitArgs',
+  list_files: 'ListFilesArgs',
+  grep: 'GrepArgs',
+  remove_reference: 'RemoveReferenceArgs',
 };
 
 /**
@@ -92,11 +96,13 @@ export const CODEGEN_TOOLS = [
     function: {
       name: 'read_file',
       description:
-        'Read one file, whole. A Workspace path (src/App.vue, AGENTS.md, docs/vision.md, ' +
-        'src/components/X.vue) reads the app\'s own tree. A path under .platform/ reads the ' +
+        'Read one file. A Workspace path (src/App.vue, AGENTS.md, docs/vision.md, ' +
+        'src/components/X.vue) reads the app\'s own tree. A path under .references/<name>/ reads a ' +
+        'file of a reference, a repo you cloned with git. A path under .platform/ reads the ' +
         'platform\'s reference and skills: .platform/docs/resources.md, ' +
         '.platform/docs/coding-your-ui.md, and every .platform/skills/<name>/SKILL.md the ' +
         'skills catalog in the platform guidance lists. Read a file before you edit it. ' +
+        'A long file answers its first lines, and a last line that says which offset to read on from. ' +
         'An absent path is an error naming it.',
       parameters: {
         type: 'object',
@@ -104,6 +110,7 @@ export const CODEGEN_TOOLS = [
         required: ['path'],
         properties: {
           path: { type: 'string', description: 'Relative path, e.g. "src/App.vue" or ".platform/docs/resources.md".' },
+          offset: { type: 'integer', description: 'The line to start from, counted from 1, such as one grep answered. Left out, the start.' },
         },
       },
     },
@@ -311,6 +318,62 @@ export const CODEGEN_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_files',
+      description:
+        'List one folder: each file with its size, and each folder with the number of files beneath ' +
+        'it. "." is the workspace, and ".references" lists the references. .git is left out, and a ' +
+        'symbolic link shows its target.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['path'],
+        properties: {
+          path: { type: 'string', description: 'The folder, e.g. "src" or ".references/<name>/docs".' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'grep',
+      description:
+        'Search the text files under a folder, or one file. Each matching line answers as ' +
+        'path:line:text, and read_file takes the path, and the line as its offset. .git and files ' +
+        'that are not text are left out.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['pattern', 'path'],
+        properties: {
+          pattern: { type: 'string', description: 'The text to find, taken literally unless regex is true.' },
+          path: { type: 'string', description: 'A folder or a file, e.g. "src" or ".references/<name>".' },
+          regex: { type: 'boolean', description: 'Read pattern as a JavaScript regular expression.' },
+          ignoreCase: { type: 'boolean', description: 'Match upper and lower case alike.' },
+          limit: { type: 'integer', description: `The most matches to answer. Left out, ${GREP_LIMIT}.` },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remove_reference',
+      description:
+        'Delete a reference, its history included. To have it again, clone it again.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name'],
+        properties: {
+          name: { type: 'string', description: 'The reference\'s folder under .references/, by its name alone.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'mark_complete',
       description:
         'Call when the app is finished and the last build report is acceptable — ' +
@@ -501,9 +564,10 @@ export function modelText(value: unknown): string {
  *  read → edit → read would otherwise end the turn `loop-detected`. `mark_complete`
  *  ends the turn before the detector runs. `run_in_tab` because the same code is rightly
  *  run again: a persona's tab opens a few seconds after its invite, and a read of a page is
- *  worth repeating after a change. `read_attachment` for the reason `read_file` is, and `git`
- *  because a second `git status` is how a model sees what changed since the first. */
-const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab', 'git']);
+ *  worth repeating after a change. `read_attachment`, `list_files` and `grep` for the reason
+ *  `read_file` is, and `git` because a second `git status` is how a model sees what changed since
+ *  the first. */
+const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab', 'git', 'list_files', 'grep']);
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
@@ -617,10 +681,10 @@ export interface LoopResult {
  * `ResourceMovedOnError`, which means the post itself changed and ends the loop `post-moved`.
  */
 export interface LoopToolDeps {
-  /** Read one file whole — a Workspace path through `readSource`, a `.platform/` path
-   *  from the embed; throws naming the path when absent (and the reserved error for
-   *  `.universe/`). */
-  read_file(path: string): Promise<string>;
+  /** Read one file from line `offset`, as `readLines` cuts it — a Workspace path through
+   *  `readSource`, a reference's through `readReference`, a `.platform/` path from the embed;
+   *  throws naming the path when absent (and the reserved error for `.universe/`). */
+  read_file(path: string, offset?: number): Promise<string>;
   /** Persist one file (Galaxy.writeSource → Workspace + git commit). PURE — no
    *  compile, no check; the container `build` is where checking happens. A throw
    *  (the entry's path rule, say) is captured as the call's tool error. */
@@ -663,6 +727,12 @@ export interface LoopToolDeps {
    *  failure included. Throws for a folder it may not run in or write, and for an address that
    *  carries a user or a token. */
   git(args: string[]): Promise<GitResult>;
+  /** One folder's entries, in the workspace or a reference. Throws naming the path when absent. */
+  list_files(path: string): Promise<FileListing>;
+  /** The lines under `path` that hold `pattern`. Throws naming the path when absent. */
+  grep(pattern: string, path: string, options: GrepOptions): Promise<GrepAnswer>;
+  /** Delete the reference `name`. Throws for a name that is not one folder under the mount. */
+  remove_reference(name: string): Promise<{ removed: string }>;
 }
 
 /** What `read_attachment` answers: the file, and its text or the picture the model is shown. */
@@ -1563,6 +1633,15 @@ async function dispatch(
   const failed = (e: unknown): Promise<RoundWriteOutcome> => postMoved(e)
     ? record({ error: POST_MOVED_DETAIL })
     : record({ error: e instanceof Error ? e.message : String(e), ...acted() });
+  /** Record what `call` answers as it is, and show `step`. */
+  const answered = async <T>(call: () => Promise<T>, step: (result: T) => string) => {
+    try {
+      const result = await call();
+      const by = acted();
+      deps.onProgress?.(stepLine(step(result)));
+      return record({ result, ...by });
+    } catch (e) { return failed(e); }
+  };
 
   if (cut) return record({ error: INTERRUPTED_CALL_ERROR, ...acted() });
   if (tc.args === undefined) {
@@ -1629,12 +1708,7 @@ async function dispatch(
       return 'ok';
     }
     case 'invite':
-      try {
-        const result = await deps.tools.invite(args.email, args.scopeAdmin);
-        const by = acted();
-        deps.onProgress?.(stepLine(`invited ${args.email}`));
-        return record({ result, ...by });
-      } catch (e) { return failed(e); }
+      return answered(() => deps.tools.invite(args.email, args.scopeAdmin), () => `invited ${args.email}`);
     case 'run_in_tab':
       // The call leaves the host, and its answer continues the turn, so this invocation ends.
       try {
@@ -1644,7 +1718,7 @@ async function dispatch(
       return 'waiting';
     case 'read_file':
       try {
-        const content = await deps.tools.read_file(args.path);
+        const content = await deps.tools.read_file(args.path, args.offset);
         const by = acted();
         deps.onProgress?.(stepLine(`read ${args.path}`));
         // The model gets the content; the round records its size in UTF-8 bytes and the blob id
@@ -1679,13 +1753,16 @@ async function dispatch(
         return record({ result: { edited: written.path, oid: written.oid }, ...by });
       } catch (e) { return failed(e); }
     case 'git':
-      try {
-        const result = await deps.tools.git(args.args);
-        const by = acted();
-        // The subcommand alone: an argument can be anything a person typed.
-        deps.onProgress?.(stepLine(`git ${gitSubcommand(args.args)}`.trimEnd()));
-        return record({ result, ...by });
-      } catch (e) { return failed(e); }
+      // The step names the subcommand alone: an argument can be anything a person typed.
+      return answered(() => deps.tools.git(args.args), () => `git ${gitSubcommand(args.args)}`.trimEnd());
+    case 'list_files':
+      return answered(() => deps.tools.list_files(args.path), () => `listed ${args.path}`);
+    case 'grep': {
+      const { pattern, path, ...options } = args;
+      return answered(() => deps.tools.grep(pattern, path, options), () => `searched ${path}`);
+    }
+    case 'remove_reference':
+      return answered(() => deps.tools.remove_reference(args.name), ({ removed }) => `removed ${removed}`);
     case 'write_file': {
       // A PURE write. The path rule is the entry's, so a refused path arrives here as
       // a throw and is recorded as the call's error.

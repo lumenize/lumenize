@@ -334,3 +334,33 @@ Each phase's findings are here. C10's measurement goes under Phase 6.
   - In `tool-output.test.ts`: a cut that splits a character, and a length counted in characters.
   - In `ontology-landing.test.ts`: git never counted as a write, a reading command counted, a failed one counted, and one in a reference counted.
   - One each in `source-chat-floor.test.ts` (no floor for git), `turn-wake.test.ts` (no claims on a cut call), `history-bundle.test.ts` (a short commit id) and `galaxy-resource-surface.test.ts` (`@mesh()` on `runGit`).
+
+### Phase 2
+
+- **Changed from the file: `grep` searches file by file.** The file asked for `fs.grep`'s own `exclude`. `searchFiles` in `apps/nebula/src/file-tools.ts` lists the files first, with `.git/` excluded. It then checks that each one is text, and calls `fs.grep` on that file alone. `fs.grep` has no filter for a file that is not text, so one search over a folder would let a picture spend the limit.
+- **Changed from the file: `grep` says when it stopped at its limit.** It answers 1000 matches when the model names no `limit`, and a last line says that there are more.
+- **A text file is one with no NUL byte in its first 8000,** which is the test git itself makes. `read_file` refuses any other file under the mount, with an error that says so.
+- **`file-tools.ts` is a new source file** and joins the `paths:` of `.claude/rules/studio-guidance.md` in Phase 6, with the ones Phase 1 made.
+- **A bug the tests found.** The file system's error for a missing path reads `no such path`, which `noSuchFile` did not match, so the model would have read `/references/a/none.md`. `noSuchFile` and `readCast` now ask for the error's code.
+- **Edits outside the diff.**
+  - `LOOP_TOOLS` in `apps/nebula/harness/lib/turn-calls.ts` replaces a list written by hand in each of `waiting-posts-answered`, `post-edited-mid-turn` and `rounds-as-they-land`. Those lists lacked the new tools. `waiting-posts-answered` compares its count with Studio's marks, so a turn that called `git` would have failed it.
+  - `answered` in `codegen-loop.ts` records a result as the tool answered it. `invite` uses it too.
+- **`/simplify` on an untouched file** picked `apps/nebula/src/cast.ts` again, which Phase 1 had read. The next pick was `apps/nebula/src/index.ts`, a list of exports. I made no edit.
+- **Close-out candidates, not built.**
+  - Each page of a long file reads and splits the whole file. A 10 MB text file takes about 40 pages, and each reads all 10 MB.
+  - `grep` has no limit on the bytes it collects before the cut. A search that matches many minified files holds each of their lines whole. DI34 keeps a matching line whole.
+  - `list_files('.platform')` answers that there is no such folder, though `read_file` serves its files.
+- **Retro.**
+  - A mutation's test filter that matches no test passes, and `mutate.mjs` then calls the mutation a survivor. Check that the filter names a test before reading a survivor as a weak test.
+  - Mutations ran in two copies of the tree at once, each made with `cp -c`, which shares the disk blocks. Each copy is a git repo of its own, so `mutate.mjs` keeps its state apart. This left the tree free for the suite.
+- **Runs.**
+  - `npm test` in `apps/nebula`: 1909 passed, 2 skipped, and one failed. The failure is in `query-holds-its-result.test.ts`, which this phase does not touch. It waits on one of two subscriptions and then compares both. Run alone, the file passed whole, so this is a flake under load.
+  - `/live` ran by name, and each scenario passed on its first run. `waiting-posts-answered`, `post-edited-mid-turn` and `rounds-as-they-land` read `LOOP_TOOLS`. `studio-guidance-loop` and `closing-step` cover `read_file` and the longer list of tools.
+- **Mutations.** Each was caught by the assertion it aims at.
+  - In `reference-tools.test.ts`, on `read_file`: the mount read in the workspace, the error's code ignored, the offset named one line late, the offset not passed on, no check past the end, no check below 1, and no cut inside a line longer than the limit.
+  - In `reference-tools.test.ts`, on `list_files`: `.git/` counted, `.git` listed, folders counted as files, a link followed, and an absent mount refused.
+  - In `reference-tools.test.ts`, on `grep`: the file system's path answered, either filter dropped, the options dropped, a missing path answered with nothing, the answer uncut, and no line that says there are more.
+  - In `reference-tools.test.ts`, on `remove_reference`: the name unchecked, a slash let through, and a missing one answered as removed.
+  - In `reference-tools.test.ts`, on the detector: `list_files` or `grep` out of the exempt tools.
+  - In `tool-output.test.ts`: the limit off by one line, and by one byte.
+  - In `source-chat-floor.test.ts`: no floor for each new tool. In `galaxy-resource-surface.test.ts`: `@mesh()` on each new method.

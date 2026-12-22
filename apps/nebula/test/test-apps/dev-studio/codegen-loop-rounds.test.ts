@@ -94,6 +94,9 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
       read_attachment: async () => { throw new Error('no attachments here'); },
       keep_attachment: async () => { throw new Error('no attachments here'); },
       git: async () => { throw new Error('no git here'); },
+      list_files: async () => { throw new Error('no folders here'); },
+      grep: async () => { throw new Error('no search here'); },
+      remove_reference: async () => { throw new Error('no references here'); },
     },
   };
 }
