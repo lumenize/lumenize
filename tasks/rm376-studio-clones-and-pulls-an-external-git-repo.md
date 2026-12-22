@@ -499,6 +499,10 @@ Built on 2026-12-22 after the panel, on Larry's answer.
   - `npm run audit:prose` exits 1, since 20 files of the repo are over budget. None of them is a file this build changed, and that gate is judged by the diff (`.claude/rules/prose-voice.md` § *The budgets*).
   - The source-handle grep found one old handle, in the header and the title of `chat-trigger.test.ts`. Both are reworded, and the file passed again.
 - **Workers Issues on `test-nebula` since the deploy:** no new kind. Those seen again date from 2026-12-17 or before. The run of 2026-12-22 raised only `galaxy-reset`, which every lease of a kept app raises.
+- **The last deployed pass, on 2026-12-22 at `e56988a`,** which holds every source change of the build. `deploy-test.sh` printed "Test worker live and matches HEAD". `model-pulls-a-reference`, `reset-then-build` and `model-sees-a-file` each passed on the first run, and no certificate was ordered.
+  - **It ran the binding's raw response for real.** `test-nebula` has no `WORKERS_AI_TOKEN`, and its log holds 23 replies from the model.
+  - **No model call failed there,** so the two lines a person reads after a failure have been seen only on a local stack.
+  - **Workers Issues:** `galaxy-reset`, and the errors of old test apps whose tables predate the `latest` column. Each app the log names for them dates from October or November. `scripts/issues.mjs` lists those errors as standing, and now names `no such column: latest` too.
 
 ## Phase Retro
 
@@ -520,7 +524,9 @@ A draft, for Larry to go through before the archive move.
 4. **Impact on follow-on work?**
    - RM378, RM379 and RM215 say what this build found.
    - RM391, RM392 and RM393 hold the candidates named under the phases above.
+   - RM394 has local Studio call its model as deployed Studio does. Today a local sweep never runs the path users are on.
 5. **Process changes,** made on 2026-12-22.
-   - `live-scenarios.md`: a limb about one tool checks that the tool was called and answered, beside what the reply says.
-   - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It used to say the mutation survived, which happened twice in this build.
-   - `harness/lib/studio-chat.ts`: `post` refuses a text already posted. It finds a post by its text, so a repeated one returned the first one's reply in the measuring script.
+   - **One rule,** in `live-scenarios.md`: a limb about one tool checks that the tool was called and answered, beside what the reply says.
+   - **Two code changes, which need no rule,** since each fails on its own and says why:
+     - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It used to say the mutation survived, which happened twice in this build.
+     - `harness/lib/studio-chat.ts`: `post` refuses a text already posted. It finds a post by its text, so a repeated one returned the first one's reply in the measuring script.
