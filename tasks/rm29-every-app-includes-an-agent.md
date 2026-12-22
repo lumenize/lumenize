@@ -49,7 +49,7 @@ This section begins with the agent's guidance: how it is stored, how it is named
 
 ```ts
 /** One file of what an app's agent is told. */
-interface _StarStandingGuidance {
+interface _AgentsFile {
   /** @index */
   path: string;   // 'skills/add-a-recipe/SKILL.md'
   text: string;   // the whole file, as Markdown
@@ -65,6 +65,7 @@ skills/add-a-recipe/conversions.md   opened when SKILL.md says to
 ```
 
 - **`AGENTS.md` sits at the root, and skills sit under `skills/`.** In a repo, coding agents read `AGENTS.md` from the root and skills from `.agents/skills/`. That folder keeps an agent's files apart from the code. There is no code here, so it is left out, as it is in the platform layer at `apps/nebula/platform/`.
+- **These files are the app's agent's alone.** The `AGENTS.md` in an app's Workspace is a different file, which Studio's agent reads.
 - **A path is relative, with `/` between its parts and none at either end.** A skill's folder has the name its `SKILL.md` declares, as the Agent Skills format asks.
 - **A path names one file at a time.** A write looks the path up first, and updates the resource it finds. The resource's id is random, as every id is (ADR-010), so a file that is renamed keeps its history.
 - **The type's name starts with `_`, so a Star can read it.** A call to another mesh node carries no ontology version, and such a call may read only platform types (ADR-024).
@@ -86,6 +87,18 @@ Here `{base}` stands for what comes before a path in an app's uris, which is set
 
 - **The Star keeps the last answer in its own storage,** and writes it only when it has changed. The tool that opens a file reads it there. If the Galaxy does not answer, the turn uses that copy.
 - **The copy is not a resource,** so no page of the app can subscribe to it (G4).
+
+**DI4. The files sit on one orgTree node, and the tree alone decides who reads and writes them.** The node is `agents-files`, inside Studio's chat. This is the Galaxy's tree with it added, and the grants each node holds:
+
+```text
+chat                  read: each collaborator    write: Studio's agent
+├── messages          write: each collaborator
+│   └── agents-files  read: anyone
+└── rounds
+```
+
+- **Writing.** A collaborator's `write` at `messages` covers the node beneath it, so inviting one gives no grant for these files. Studio's agent changes a file under the claims of the person who asked.
+- **Reading.** A grant to `anyone` covers every caller with passage into the Galaxy, so a Star passes the tree's own check. A call a Star starts by itself carries no claims, and that check refuses it. So the Star asks as its system principal, such as `system:acme.groceries.dev`. No person chooses anything in that call, which is what `security.md` requires of one, and its list of uses gains this one.
 
 ## Beyond this task
 
@@ -138,13 +151,11 @@ Here `{base}` stands for what comes before a path in an app's uris, which is set
 | D31 | **The agent reads and writes the private notes through `@rawRpc()`-decorated methods on the Profile** (Claude, 2026-12-22) (was Q14). A page and the agent carry the same person's claims with the same Star as `aud`, so the Profile cannot tell them apart, and D17 refuses the page. Only our own code can call such a method (ADR-023). The Star names the Profile from the claims recorded on the post. | A check for the agent in `act` — ADR-016 forbids deciding access from it. |
 | D32 | **A Star asks for the guidance at the start of each turn** (Larry, 2026-12-22) (was Q1). It is one `lmz.call` to the Galaxy, with the query a subscription would use. | A subscription — each change would wake every Star of the app, and a Star uses the guidance only during a turn. It is a small addition around the same query if something needs it later. |
 | D33 | **The guidance is a filesystem of resources, one for each file, found by a `path` field** (Larry, 2026-12-22). The same field suits a `uriTemplate`, so this is a working case for his MCP work with the Filesystems working group. `AGENTS.md` is at the root, and a skill is at `skills/add-a-recipe/SKILL.md`. `path` has an index: it costs one more row on each write, and the guidance is rarely written (Claude). | One resource that holds all of the guidance (Claude) — nothing could ask for one skill, or follow it. The path as the resource's id (Claude) — a renamed file would become a different resource (ADR-010). |
+| D34 | **Anyone with passage into the Galaxy may read the agent's files, and anyone who can post in Studio's chat may write them** (Larry, 2026-12-22) (was Q5). They have an orgTree node of their own inside the chat, which grants `read` to `anyone`, and inviting a collaborator needs no grant for it (Larry). So a determined member of the app could read the files. The node is beneath `messages` (Claude): that is where a collaborator holds `write`. | A node beside `chat` (Larry) — each invite would need a grant there too. A node directly beneath `chat` (Claude) — a collaborator holds only `read` there, so writing would need that same extra grant. An entry on the Galaxy that admits only its Stars (Claude) — it hides the files, and adds an access check beside the tree's. |
+| D35 | **The type is `_AgentsFile`** (Larry, 2026-12-22), after `AGENTS.md`. | `_StarStandingGuidance` (Larry) — standing guidance also takes in vision docs and ADRs, and that it is for a Star can be assumed. `_DotAgentsFile` (Larry) — these files have no `.agents` folder (Claude). |
+| D36 | **The app's agent is `agent:acme.groceries` everywhere** (Claude, 2026-12-22) (part of Q8). That is its `sub` in each Star's orgTree and the `profileId` of its Profile, as `agent:lumenize` is both for Studio's agent. A page or a Star works it out from the app it belongs to, and a record of what the agent did says which app's agent it was. Mesh allows no dot in an agent's `sub` today, so that rule widens. Deleting an app also clears this Profile, because someone else may then claim the app's name. | One `sub` for every app, with a `profileId` that names the app — two ids where one does. The agent's own name in either — a name can change, and a key cannot (ADR-010). |
 
 ## Open questions
 
-- **Q5. Who may read and write the guidance on the Galaxy?** Recommendation: the files sit on an orgTree node of their own, `guidance`, beneath `messages`, and that node grants `read` to `anyone`.
-  - **Writing.** Everyone who may post in Studio's chat holds `write` at `messages`, and so at a node beneath it. Studio's agent changes a file under the claims of the person who asked.
-  - **Reading.** A grant to `anyone` covers every caller with passage, so a Star passes the tree's own check. A call a Star starts by itself carries no claims, and that check refuses it. So the Star asks as its system principal, such as `system:acme.groceries.dev`. No person chooses anything in that call, which is what `security.md` requires of one, and its list of uses gains this one.
-  - **What it gives up.** A determined person could call the Galaxy from a page and read the guidance. The page never does. They could also ask the agent what it has been told.
-  - **The alternative** is an entry on the Galaxy that admits only its Stars. That hides the guidance, and adds an access check beside the tree's, which ADR-025 avoids.
-- **Q8. What are the app agent's `sub` and `profileId`, and who may write its Profile?** Mesh accepts an agent principal of the form `agent:name`, and uses it for both. A grant is local to one Star, but a Profile is global, so its id has to say which app. Recommendation: one `sub` for every app, never the agent's name, because a name can change and a key cannot (ADR-010). The `profileId` then names the app, and an admin of the app may write that Profile. Only we can write Studio's.
+- **Q8. Who may change the agent's name and picture?** They are in its Profile (D11). Recommendation: anyone who can post in Studio's chat, as with its files (D34). The Profile has no orgTree to check, so the Galaxy checks `write` at `messages`, and then writes the Profile through a `@rawRpc()`-decorated method. The alternative is an admin of the app alone, which the Profile could check by itself. A collaborator who asks Studio's agent to call it "Gigi" would then be refused, though they may rewrite everything else about it.
 - **Q17. Does Studio's agent change these files with the file tools it has, or with tools of its own?** Recommendation: the tools it has. Each would take a path in a reserved folder, and read or write the resource with that path. The ones that read, such as `read_file` and `grep`, already follow a path under `.references/` to somewhere else. A change there needs no build, so the tool's answer says that. The alternative is a second set of tools, for work a model already knows how to do on files.
