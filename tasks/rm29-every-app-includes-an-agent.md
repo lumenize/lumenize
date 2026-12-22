@@ -115,6 +115,7 @@ chat                  read: each collaborator    write: Studio's agent
 - **Completing a tag as it is typed,** and turning a typed email address into a tag.
 - **A preview of the guidance in Studio,** and after it comments and edits there.
 - **An MCP client that follows an app's guidance,** once Resource Events comes to Lumenize (DI2).
+- **A change to a long text that sends only the words it changes.** Row RM339 of [roadmap-backlog.md](roadmap-backlog.md) has it.
 - **A note that names the mesh scopes it applies to** (D16).
 - **Voice,** which `docs/vision/agent-first-ui.md` § *A grocery list app* shows.
 - **An agent that wakes with nobody there,** such as when a memory's season comes round. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
