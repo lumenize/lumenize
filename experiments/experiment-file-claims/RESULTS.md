@@ -1,6 +1,6 @@
 # experiment-file-claims — RESULTS
 
-Claim C5 of `tasks/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md`: Studio's default model answers a question about a picture sent through our transport.
+Claim C5 of `tasks/archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md`: Studio's default model answers a question about a picture sent through our transport.
 
 Run 2026-12-21 against the deployed Worker `experiment-file-claims`. `src/index.ts` sends one user message whose `content` is a text part and an OpenAI-style `image_url` part holding a `data:` URL. It goes over the `env.AI` binding with `stream: true` and `STUDIO_MODEL_OPTIONS`, and `assembleStream` from `apps/nebula/src/model-stream.ts` rebuilds the reply, as a deployed Galaxy's `runModel` does.
 

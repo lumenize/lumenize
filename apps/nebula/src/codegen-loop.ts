@@ -28,6 +28,7 @@ import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
+import { attachmentLabel, type NamedFile } from './attachments';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
 // Re-exported for the loop's consumers (tests, the Galaxy record) — the shapes live in
@@ -69,6 +70,8 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   take_up: 'TakeUpArgs',
   invite: 'InviteArgs',
   run_in_tab: 'RunInTabArgs',
+  read_attachment: 'ReadAttachmentArgs',
+  keep_attachment: 'KeepAttachmentArgs',
 };
 
 /**
@@ -99,6 +102,46 @@ export const CODEGEN_TOOLS = [
         required: ['path'],
         properties: {
           path: { type: 'string', description: 'Relative path, e.g. "src/App.vue" or ".platform/docs/resources.md".' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_attachment',
+      description:
+        'Open a file a person attached to a post in this chat, by the id its line gives. ' +
+        'A text, Markdown or SVG file answers as its text. A picture is shown to you in a ' +
+        'message after this round\'s results. A file you cannot read, such as a .docx or a PDF, answers ' +
+        'an error that says so. Only a file a post in this chat holds opens. The post this ' +
+        'turn took up already carries its files, so call this for a file of an earlier post.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id'],
+        properties: {
+          id: { type: 'string', description: 'The file\'s id, from the line that names it.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'keep_attachment',
+      description:
+        'Copy a text, Markdown or SVG file a person attached to a post in this chat into the ' +
+        'workspace at path, byte for byte, so you write none of its words out. It refuses a ' +
+        'picture, a file you cannot read, and a path write_file refuses. Change the copy with ' +
+        'edit_file.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'path'],
+        properties: {
+          id: { type: 'string', description: 'The file\'s id, from the line that names it.' },
+          path: { type: 'string', description: 'Relative path, e.g. "docs/spec/requirements.md".' },
         },
       },
     },
@@ -431,19 +474,36 @@ export function modelText(value: unknown): string {
  *  read → edit → read would otherwise end the turn `loop-detected`. `mark_complete`
  *  ends the turn before the detector runs. `run_in_tab` because the same code is rightly
  *  run again: a persona's tab opens a few seconds after its invite, and a read of a page is
- *  worth repeating after a change. */
-const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'run_in_tab']);
+ *  worth repeating after a change. `read_attachment` for the reason `read_file` is. */
+const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab']);
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
+/** A picture as a turn keeps it, in its row and on its rounds: the id of a file under the Galaxy's
+ *  own prefix in R2, never its bytes. */
+export interface StoredImagePart { type: 'image'; mediaType: string; fileId: string }
+
+/** A picture as a model call sends it, its bytes in base64, read in just before the call. */
+export interface SentImagePart { type: 'image'; mediaType: string; data: string }
+
+/** The text of a user message that carries a picture. */
+export interface TextPart { type: 'text'; text: string }
+
+/** One part of a user message that carries a picture: text, or the picture. */
+export type ContentPart = TextPart | StoredImagePart | SentImagePart;
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string;
+  /** Parts only on a user message, which is where a picture rides; text on every other. */
+  content: string | ContentPart[];
   /** OpenAI tool_calls echoed on an assistant turn (opaque — for protocol continuity). */
   tool_calls?: unknown;
   /** Correlates a `role: 'tool'` result to its call. */
   tool_call_id?: string;
 }
+
+/** A message as a model call sends it: every picture's bytes read in, so neither lane meets an id. */
+export type SentMessage = Omit<ChatMessage, 'content'> & { content: string | (TextPart | SentImagePart)[] };
 
 export interface ParsedToolCall {
   id: string;
@@ -565,7 +625,16 @@ export interface LoopToolDeps {
    * loop ends its invocation `waiting`. Throws when no tab can be asked, which is the call's error.
    */
   run_in_tab(tab: string, code: string, at: CallPlace): void;
+  /** Open a file a post in this chat holds: its text, or the picture the model is shown. Throws
+   *  for a file the model cannot read, and for an id no post in the chat holds. */
+  read_attachment(id: string): Promise<AttachmentRead>;
+  /** Copy a text file a post in this chat holds into the Workspace at `path`, its bytes unchanged.
+   *  Throws for a picture, a file the model cannot read, and a path the write rule refuses. */
+  keep_attachment(id: string, path: string): Promise<{ oid: string; path: string }>;
 }
+
+/** What `read_attachment` answers: the file, and its text or the picture the model is shown. */
+export type AttachmentRead = { file: NamedFile } & ({ text: string } | { picture: StoredImagePart });
 
 /** Where a call that leaves the host is answered: its round, the version of the round it was sent
  *  from, its place in the round, and the provider's id for it. */
@@ -698,6 +767,8 @@ export function assembleCodegenPrompt(opts: {
   /** The poster's label in the history bundle (`human 2`), so the request reads as one
    *  more message from someone the history already names. */
   posterLabel?: string;
+  /** The post's attachments: a block after the request, and its pictures after the text. */
+  attached?: { text: string; pictures: StoredImagePart[] };
 }): { system: ChatMessage; user: ChatMessage } {
   const userParts: string[] = [];
   if (opts.ontologyDts) {
@@ -707,9 +778,12 @@ export function assembleCodegenPrompt(opts: {
     userParts.push(`Current src/App.vue:\n\`\`\`vue\n${opts.currentSource}\n\`\`\``);
   }
   userParts.push(`User request${opts.posterLabel ? ` (${opts.posterLabel})` : ''}: ${opts.userRequest}`);
+  if (opts.attached?.text) userParts.push(opts.attached.text);
+  const text = userParts.join('\n\n');
+  const pictures = opts.attached?.pictures ?? [];
   return {
     system: { role: 'system', content: opts.systemBundles.join('\n\n') },
-    user: { role: 'user', content: userParts.join('\n\n') },
+    user: { role: 'user', content: pictures.length > 0 ? [{ type: 'text', text }, ...pictures] : text },
   };
 }
 
@@ -728,6 +802,8 @@ export interface HistoryEntry {
   postId?: string;
   /** An agent message: the posts it answers. */
   answers?: string[];
+  /** A person's post: the files it carries, each named on a line of its own. */
+  attachments?: NamedFile[];
   /** Present on an agent message that carries a codegen record. */
   manifest?: {
     stop: string;
@@ -753,7 +829,7 @@ export function renderHistoryBundle(entries: HistoryEntry[]): string {
     const who = e.postId ? `${e.speaker} (post ${e.postId})`
       : e.answers && e.answers.length > 0 ? `${e.speaker} (answers ${e.answers.join(', ')})`
       : e.speaker;
-    return `- ${who}: ${e.content}${tail}`;
+    return [`- ${who}: ${e.content}${tail}`, ...(e.attachments ?? []).map((f) => `  - attached ${attachmentLabel(f)}`)].join('\n');
   });
   return `${HISTORY_HEADER}\n${lines.join('\n')}`;
 }
@@ -916,6 +992,11 @@ function fnv1a(s: string): string {
     h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
   }
   return h.toString(16);
+}
+
+/** A message's text, its text parts joined where it has parts. */
+export function contentText(content: ChatMessage['content']): string {
+  return typeof content === 'string' ? content : content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
 }
 
 function toolResultMessage(id: string, payload: unknown): ChatMessage {
@@ -1162,6 +1243,11 @@ export function rebuildTurn(input: {
     if (cutOff.has(index)) messages.push({ role: 'user', content: INTERRUPTED_ROUND_NOTE });
   };
 
+  // What a round adds as user messages, held until every tool result of the round is in: both
+  // lanes refuse a user message between the results answering one assistant message's calls.
+  const after: ChatMessage[] = [];
+  const flush = (): void => { messages.push(...after.splice(0)); };
+
   rounds: for (const round of loopRounds) {
     note(round.index);
     output = round.text;
@@ -1230,18 +1316,18 @@ export function rebuildTurn(input: {
         const fix = install === undefined ? undefined : installFeedback(install);
         if (fix !== undefined) {
           sawError = true;
-          messages.push({ role: 'user', content: fix });
+          after.push({ role: 'user', content: fix });
         }
         if (stepFailed(report.container)) {
           containerFailures++;
           if (containerFailures >= 2) { next = { kind: 'stop', stop: 'build-unavailable', detail: 'the container step failed twice in one turn' }; break rounds; }
           sawError = true;
-          messages.push({ role: 'user', content: buildUnavailableFeedback(report, appliedPaths) });
+          after.push({ role: 'user', content: buildUnavailableFeedback(report, appliedPaths) });
           continue;
         }
         if (!buildIsClean(report)) {
           sawError = true;
-          messages.push({ role: 'user', content: buildReportFeedback(report, appliedPaths) });
+          after.push({ role: 'user', content: buildReportFeedback(report, appliedPaths) });
         }
         continue;
       }
@@ -1252,11 +1338,27 @@ export function rebuildTurn(input: {
         messages.push(toolResultMessage(tc.id, { path, content }));
         continue;
       }
+      if (tc.name === 'read_attachment') {
+        const read = call.result as NamedFile & { oid?: string; picture?: StoredImagePart };
+        if (read.picture) {
+          // A tool's result is text, so the picture rides a user message after the round's results.
+          messages.push(toolResultMessage(tc.id, { id: read.id, name: read.name, shown: 'as the picture in a message after the results' }));
+          after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${attachmentLabel(read)}:` }, read.picture] });
+          continue;
+        }
+        const content = blobs.get(read.oid!);
+        if (content === undefined) throw new Error(`rebuilding the turn needs the blob ${read.oid}, which was not read`);
+        messages.push(toolResultMessage(tc.id, { id: read.id, name: read.name, content }));
+        continue;
+      }
+      if (tc.name === 'keep_attachment') appliedPaths.push((call.result as { kept: string }).kept);
       if (tc.name === 'write_file') appliedPaths.push((call.result as { written: string }).written);
       if (tc.name === 'edit_file') appliedPaths.push((call.result as { edited: string }).edited);
       messages.push(toolResultMessage(tc.id, call.result));
     }
+    flush();
   }
+  flush();
 
   if (!next) {
     note(loopRounds.length + 1);
@@ -1267,13 +1369,14 @@ export function rebuildTurn(input: {
   return state();
 }
 
-/** The `oid` of every `read_file` result in `rounds`, which a rebuild reads back. */
+/** The `oid` of every `read_file` and `read_attachment` result in `rounds`, which a rebuild reads back. */
+const READS_A_BLOB: ReadonlySet<string> = new Set(['read_file', 'read_attachment']);
 function readOids(rounds: StoredRound[]): string[] {
   const out: string[] = [];
   for (const round of rounds) {
     for (const call of round.calls) {
       const oid = (call.result as { oid?: unknown } | undefined)?.oid;
-      if (typeof oid === 'string' && parseToolCall(call.raw, 0).name === 'read_file') out.push(oid);
+      if (typeof oid === 'string' && READS_A_BLOB.has(parseToolCall(call.raw, 0).name)) out.push(oid);
     }
   }
   return out;
@@ -1511,6 +1614,24 @@ async function dispatch(
         const oid = await deps.blobs.write(content);
         blobs.set(oid, content);
         return record({ result: { path: args.path, bytes: new TextEncoder().encode(content).length, oid }, ...by });
+      } catch (e) { return failed(e); }
+    case 'read_attachment':
+      try {
+        const read = await deps.tools.read_attachment(args.id);
+        const by = acted();
+        deps.onProgress?.(stepLine(`opened ${read.file.name}`));
+        if ('picture' in read) return record({ result: { ...read.file, picture: read.picture }, ...by });
+        // The text is kept as `read_file` keeps a file's, under a blob id the round records.
+        const oid = await deps.blobs.write(read.text);
+        blobs.set(oid, read.text);
+        return record({ result: { ...read.file, bytes: new TextEncoder().encode(read.text).length, oid }, ...by });
+      } catch (e) { return failed(e); }
+    case 'keep_attachment':
+      try {
+        const kept = await deps.tools.keep_attachment(args.id, args.path);
+        const by = acted();
+        deps.onProgress?.(stepLine(`kept ${kept.path}`));
+        return record({ result: { kept: kept.path, oid: kept.oid }, ...by });
       } catch (e) { return failed(e); }
     case 'edit_file':
       try {

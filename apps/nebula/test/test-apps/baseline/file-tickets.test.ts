@@ -17,7 +17,7 @@ import type { Star } from '@lumenize/nebula';
 import {
   ROOT_NODE_ID, MAX_FILE_BYTES, FILE_TICKET_TTL_SECONDS, signFileTicket, verifyFileTicket,
 } from '@lumenize/resources';
-import type { FileTicketAnswer, FileTicketClaims, FileTicketsAnswer, FileTicketsRequest } from '@lumenize/resources';
+import type { FileReadRequest, FileTicketAnswer, FileTicketClaims, FileTicketsAnswer, FileTicketsRequest } from '@lumenize/resources';
 import { adminClientAt, createSubject, createInvitedClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -54,12 +54,12 @@ async function setup() {
   return { star, admin, accessToken, tickets, write };
 }
 
-const claimsOf = (answer: FileTicketAnswer) => {
-  expect(answer, JSON.stringify(answer)).toHaveProperty('ticket');
+const claimsOf = (answer: FileTicketAnswer, label = JSON.stringify(answer)) => {
+  expect(answer, label).toHaveProperty('ticket');
   return parseJwtUnsafe((answer as { ticket: string }).ticket)!.payload as unknown as FileTicketClaims;
 };
-const errorOf = (answer: FileTicketAnswer) => {
-  expect(answer).not.toHaveProperty('ticket');
+const errorOf = (answer: FileTicketAnswer, label?: string) => {
+  expect(answer, label).not.toHaveProperty('ticket');
   return (answer as { error: Error }).error;
 };
 
@@ -69,42 +69,50 @@ describe('a Star signs a read ticket', () => {
     const { star, admin, accessToken, tickets, write } = await setup();
     const entry = uuid();
     const photo = fileOf();
-    await write(entry, { text: 'pie', photos: [photo] });
+    const validFrom = await write(entry, { text: 'pie', photos: [photo] });
 
-    const answer = (await tickets(admin, { reads: [{ resourceId: entry, fileId: photo.id }] })).reads[0]!;
+    const answer = (await tickets(admin, { reads: [{ resourceId: entry, validFrom, fileId: photo.id }] })).reads[0]!;
     expect(claimsOf(answer)).toMatchObject({ typ: 'file-ticket', scope: star, id: photo.id, op: 'read' });
     expect(await verifyFileTicket((answer as { ticket: string }).ticket, env)).toMatchObject({ id: photo.id, scope: star });
 
     await createSubject(new Browser(), star, accessToken, 'reader@example.com');
     const { client: member, payload } = await createInvitedClient(NebulaClientTest, new Browser(), star, star, 'reader@example.com');
-    const denied = errorOf((await tickets(member, { reads: [{ resourceId: entry, fileId: photo.id }] })).reads[0]!);
+    const denied = errorOf((await tickets(member, { reads: [{ resourceId: entry, validFrom, fileId: photo.id }] })).reads[0]!);
     expect(denied.name).toBe('PermissionDeniedError');
 
     await admin.lmz.callAsync('STAR', star, admin.ctn<Star>().resources.orgTree('v1').setPermission(ROOT_NODE_ID, payload.sub, 'read'));
-    claimsOf((await tickets(member, { reads: [{ resourceId: entry, fileId: photo.id }] })).reads[0]!);
+    claimsOf((await tickets(member, { reads: [{ resourceId: entry, validFrom, fileId: photo.id }] })).reads[0]!);
     member[Symbol.dispose](); admin[Symbol.dispose]();
   });
 
   // Mutation: answer every id as held → the unheld id gets one.
-  // Mutation: read the latest version only → the removed file gets none.
-  it('only for a file some version of the resource holds, the removed one included', async () => {
+  // Mutation: read the latest version, not the one named → the past version's file gets none.
+  // Mutation: read every version, not the one named → the latest gets the removed file.
+  // Mutation: drop the check that `validFrom` is a string → the read naming none is not refused so.
+  it('only for a file the named version holds, a past version included', async () => {
     const { admin, tickets, write } = await setup();
     const entry = uuid();
     const kept = fileOf();
     const removed = fileOf();
     const first = await write(entry, { text: 'two', photos: [kept, removed] });
-    await write(entry, { text: 'one', photos: [kept] }, first);
+    const second = await write(entry, { text: 'one', photos: [kept] }, first);
 
     const { reads } = await tickets(admin, { reads: [
-      { resourceId: entry, fileId: uuid() },
-      { resourceId: entry, fileId: removed.id },
+      { resourceId: entry, validFrom: second, fileId: uuid() },
+      { resourceId: entry, validFrom: first, fileId: removed.id },
+      { resourceId: entry, validFrom: second, fileId: removed.id },
+      { resourceId: entry, validFrom: '2020-01-01T00:00:00.000Z', fileId: kept.id },
+      { resourceId: entry, fileId: kept.id } as unknown as FileReadRequest,
     ] });
-    expect(errorOf(reads[0]!).name).toBe('InvalidArgumentError');
-    expect(claimsOf(reads[1]!).id).toBe(removed.id);
+    expect(errorOf(reads[0]!, 'the id no version holds').message, 'the id no version holds').toMatch(/holds no file/);
+    expect(claimsOf(reads[1]!, 'the past version\'s file').id, 'the past version\'s file').toBe(removed.id);
+    expect(errorOf(reads[2]!, 'the latest, which removed it').message, 'the latest, which removed it').toMatch(/holds no file/);
+    expect(errorOf(reads[3]!, 'a moment that is no version').message, 'a moment that is no version').toMatch(/has no version at/);
+    expect(errorOf(reads[4]!, 'a read naming no version').message, 'a read naming no version').toMatch(/the validFrom of the version shown/);
     admin[Symbol.dispose]();
   });
 
-  // Mutation: collect only `id` in `fileIdsHeld` → the display id gets none.
+  // Mutation: collect only `id` in `fileIdsAt` → the display id gets none.
   // Mutation: count any field, not only those declared `_File` → the tag's id gets one. An id in a
   // string field is never found, since a scan reads an `id` only on an object.
   it('for a display copy\'s id, and never for an id another field holds', async () => {
@@ -113,12 +121,12 @@ describe('a Star signs a read ticket', () => {
     const display = uuid();
     const inTag = uuid();
     const inNote = uuid();
-    await write(entry, { text: 'shown', photos: [fileOf(uuid(), display)], tag: { id: inTag, label: 'dessert' }, note: inNote });
+    const validFrom = await write(entry, { text: 'shown', photos: [fileOf(uuid(), display)], tag: { id: inTag, label: 'dessert' }, note: inNote });
 
     const { reads } = await tickets(admin, { reads: [
-      { resourceId: entry, fileId: display },
-      { resourceId: entry, fileId: inTag },
-      { resourceId: entry, fileId: inNote },
+      { resourceId: entry, validFrom, fileId: display },
+      { resourceId: entry, validFrom, fileId: inTag },
+      { resourceId: entry, validFrom, fileId: inNote },
     ] });
     expect(claimsOf(reads[0]!).id).toBe(display);
     expect(errorOf(reads[1]!).name).toBe('InvalidArgumentError');
@@ -131,8 +139,8 @@ describe('a Star signs a read ticket', () => {
     const { admin, tickets, write } = await setup();
     const entry = uuid();
     const photo = fileOf();
-    await write(entry, { text: 'pie', photos: [photo] });
-    await expect(tickets(admin, { reads: [{ resourceId: entry, fileId: photo.id }] }, 'v-old'))
+    const validFrom = await write(entry, { text: 'pie', photos: [photo] });
+    await expect(tickets(admin, { reads: [{ resourceId: entry, validFrom, fileId: photo.id }] }, 'v-old'))
       .rejects.toMatchObject({ name: 'OntologyStaleError' });
     admin[Symbol.dispose]();
   });

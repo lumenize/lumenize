@@ -29,7 +29,8 @@
  *     naming forty reads. *Reds when `url` asks per call.*
  *  6. **A scope's files go with it.** A holds a read ticket for the picture, and stores a file in a
  *     second app's `.dev` Star. After the first app is deleted, the held ticket's `GET` answers
- *     `404`. A fresh store ticket for the second app's file is refused with `409` and the stored
+ *     `404`. Deployed, the deletion takes the app's certificate, so no request reaches its host,
+ *     and the limb reads the bucket with `wrangler r2 object get` instead, before and after. A fresh store ticket for the second app's file is refused with `409` and the stored
  *     size, so its bytes are still there. *Reds when the Star's teardown skips its files, and when
  *     it takes another app's.* The lane test `file-teardown.test.ts` holds the prefix and paging
  *     cases, which need a listing of the bucket no page can make.
@@ -40,8 +41,10 @@
  * `needsContainer = true`: the app's ontology and `App.vue` land through a build.
  */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
-import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
+import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { FileTicketsAnswer } from '@lumenize/resources';
 import { ROOT_NODE_ID, fileTicketAuthorization, type _File } from '@lumenize/resources/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
@@ -50,7 +53,7 @@ import type { BuildReport } from '../../src/build-report';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { scenarioApp, deleteAsOwner } from '../lib/kept-apps';
-import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
+import { acceptInviteInBrowser, invitedLink, openConnected, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { servedOntologyVersion } from '../lib/own-app';
 import { waitForDebugLines } from '../lib/stdio';
 import { within } from '../lib/within';
@@ -139,10 +142,7 @@ export async function run(stack: DevStack): Promise<void> {
         window.__sha256 = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
           .map((b) => b.toString(16).padStart(2, '0')).join('');
       });
-      await page.goto(`${vite.scopeUrl(dev)}/`, { waitUntil: 'domcontentloaded' });
-      await within(page.waitForFunction(() => window.__lmz?.client?.connectionState === 'connected', undefined, { timeout: 60_000 }),
-        `the .dev page's client connecting at ${page.url()}`, 65_000);
-      return page;
+      return openConnected(page, `${vite.scopeUrl(dev)}/`);
     };
     const a1 = await openDev(await owner.page.context().newPage());
 
@@ -156,6 +156,18 @@ export async function run(stack: DevStack): Promise<void> {
       return answer.ticket;
     };
     const filesUrl = (scope: string, id: string) => `${scopeUrlOf(stack, scope)}/files/${id}`;
+    /** Whether the deployed test bucket holds `files/{scope}/{id}`, read with wrangler, since a
+     *  deleted app's host has no certificate left to answer on. The bucket is the test deploy's
+     *  (`scripts/test-deploy-config.mjs`). */
+    const storedDeployed = (scope: string, id: string) => new Promise<boolean>((resolve, reject) => {
+      execFile('npx', ['wrangler', 'r2', 'object', 'get', `nebula-blobs-test/files/${scope}/${id}`, '--remote', '--pipe'],
+        { cwd: fileURLToPath(new URL('../..', import.meta.url)), maxBuffer: 64 * 1024 * 1024 }, (error, _out, err) => {
+          if (!error) resolve(true);
+          else if (/The specified key does not exist/.test(err)) resolve(false);
+          else reject(new Error(`wrangler r2 object get failed: ${err.slice(-400)}`));
+        });
+    });
+    const deployed = process.env.HARNESS_TARGET_URL !== undefined;
     const put = (scope: string, id: string, ticket: string, body: Uint8Array) =>
       fetch(filesUrl(scope, id), { method: 'PUT', body: body as BodyInit, headers: { Authorization: fileTicketAuthorization(ticket) } });
 
@@ -189,12 +201,22 @@ export async function run(stack: DevStack): Promise<void> {
     }, { entry, team }), 'A uploading the picture', 60_000);
     const { file, hash } = uploaded;
     console.log(`[file-roundtrip] uploaded ${file.size} bytes as ${file.id}, display ${JSON.stringify(file.display)}`);
+    // The store's push lands before its commit, so the version that holds the picture is read back.
+    const validFrom = await within(a1.evaluate(async ({ entry }) => {
+      for (let i = 0; i < 100; i++) {
+        const read = await window.__lmz!.client.resources.read('Entry', entry);
+        if (read?.value?.photos?.length) return read.meta.validFrom as string;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      throw new Error('the entry never held the picture');
+    }, { entry }), 'the version holding the picture');
+    const shownVersion = { id: entry, validFrom };
 
     /** The SHA-256 of what `url` answers for `f` on `page`, or the rejection it met. */
-    const urlOn = (page: Page, f: _File, original: boolean) => within(page.evaluate(async ({ entry, f, original }) => {
+    const urlOn = (page: Page, f: _File, original: boolean) => within(page.evaluate(async ({ shownVersion, f, original }) => {
       const { client } = window.__lmz!;
       try {
-        const address: string = await client.resources.files.url(entry, f, { original });
+        const address: string = await client.resources.files.url(shownVersion, f, { original });
         const blob = window.__blobs.get(address)!;
         URL.revokeObjectURL(address);
         const hash = await window.__sha256(blob);
@@ -205,7 +227,7 @@ export async function run(stack: DevStack): Promise<void> {
         const err = e as Error & { retryable?: unknown; status?: unknown };
         return { rejected: { name: err.name, message: err.message, hasRetryable: 'retryable' in err, retryable: err.retryable, status: err.status } };
       }
-    }, { entry, f, original }), `url on ${page.url()}`);
+    }, { shownVersion, f, original }), `url on ${page.url()}`);
 
     // Mutation: have `url` ask for `display.id` when `original` is set → the hash differs.
     await limb('a second page of A\'s reads the entry, and the original\'s bytes are the picture\'s', async () => {
@@ -239,24 +261,12 @@ export async function run(stack: DevStack): Promise<void> {
 
     // B, invited by A to `lobby` only, accepts in a browser of their own.
     const bEmail = uniqueTestEmail();
-    const waiter = waitForEmail({ testToken, to: bEmail, timeout: 120_000 });
-    let invite: string;
-    try {
+    const invite = await invitedLink(testToken, bEmail, async () => {
       const ack = await within(a1.evaluate(async ({ email, lobby }) =>
         window.__lmz!.client.resources.invite([{ email, grants: [{ nodeId: lobby, permission: 'read' }] }]), { email: bEmail, lobby }), 'A inviting B');
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `the invite: ${JSON.stringify(ack)}`);
-      const href = /href="([^"]+)"/.exec((await waiter.emailPromise).html ?? '')?.[1];
-      assert.ok(href, 'the invite letter carried no link');
-      invite = href.replace(/&amp;/g, '&');
-    } finally {
-      waiter.cleanup();
-    }
-    const bPage = await (await browser.newContext()).newPage();
-    await bPage.goto(invite, { waitUntil: 'domcontentloaded' });
-    await bPage.getByTestId('consent-checkbox').check();
-    await bPage.getByTestId('consent-nickname').fill('Bea');
-    await bPage.getByTestId('consent-accept').click();
-    await bPage.waitForURL((u) => u.origin === vite.scopeUrl(dev), { timeout: 60_000 });
+    });
+    const bPage = await acceptInviteInBrowser(browser, invite, 'Bea', vite.scopeUrl(dev));
     await openDev(bPage);
     const bSub = await bPage.evaluate(() => window.__lmz!.client.claims.sub as string);
 
@@ -291,11 +301,11 @@ export async function run(stack: DevStack): Promise<void> {
 
     // Mutation: send each `url`'s ticket request on its own → forty lines of one read each.
     await limb('forty url calls in one tick ask the Star for tickets once', async () => {
-      const done = await within(a1.evaluate(async ({ entry, file }) => {
-        const addresses: string[] = await Promise.all(Array.from({ length: 40 }, () => window.__lmz!.client.resources.files.url(entry, file)));
+      const done = await within(a1.evaluate(async ({ shownVersion, file }) => {
+        const addresses: string[] = await Promise.all(Array.from({ length: 40 }, () => window.__lmz!.client.resources.files.url(shownVersion, file)));
         addresses.forEach((a) => URL.revokeObjectURL(a));
         return addresses.length;
-      }, { entry, file }), 'forty url calls', 60_000);
+      }, { shownVersion, file }), 'forty url calls', 60_000);
       assert.equal(done, 40);
       await waitForDebugLines(stack, (all) => all.some((l) => l.namespace === 'nebula.Resources.files' && l.message === 'tickets'
         && l.data.instanceName === dev && l.data.reads === 40), `one tickets line naming forty reads at ${dev}`);
@@ -313,24 +323,33 @@ export async function run(stack: DevStack): Promise<void> {
       const keptBytes = new TextEncoder().encode('the second app keeps this');
       const keptStore = () => tickets(second, secondDev, undefined, { stores: [{ nodeId: ROOT_NODE_ID, fileId: kept, size: keptBytes.byteLength }] });
       assert.equal((await put(secondDev, kept, ticketIn((await keptStore()).stores[0]), keptBytes)).status, 201);
-      const held = ticketIn((await tickets(aDev, dev, version, { reads: [{ resourceId: entry, fileId: file.id }] })).reads[0]);
+      const held = ticketIn((await tickets(aDev, dev, version, { reads: [{ resourceId: entry, validFrom, fileId: file.id }] })).reads[0]);
       const before = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
       assert.equal(before.status, 200, 'the held ticket should read the picture before the deletion');
       await before.body?.cancel();
+      // The key the bucket is read at holds the picture now, so its absence later is the deletion's.
+      if (deployed) assert.equal(await storedDeployed(dev, file.id), true, 'the bucket should hold the picture before the deletion');
       // The pages on the deleted app's host would only see their host go; close them first.
       for (const page of owner.page.context().pages()) await page.close();
       await bPage.context().close();
       aDev.dispose();
-      await deleteAsOwner(stack, galaxy, session, universe);
-      // Mutation: skip `removeScopeFiles` in the Star's `beforeScopeTeardown` → the held ticket reads 200.
-      const after = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
-      assert.equal(after.status, 404, `the deleted app's picture should be gone: ${after.status}`);
-      // Mutation: remove `files/` whole in the hook → this store answers 201.
-      const again = await put(secondDev, kept, ticketIn((await keptStore()).stores[0]), keptBytes);
-      assert.equal(again.status, 409, `the second app's file should still be stored: ${again.status}`);
-      assert.deepEqual(await again.json(), { error: 'already_stored', size: keptBytes.byteLength });
-      second.dispose();
-      await deleteAsOwner(stack, `${universe}.fr2`, session, universe);
+      try {
+        await deleteAsOwner(stack, galaxy, session, universe);
+        // Mutation: skip `removeScopeFiles` in the Star's `beforeScopeTeardown` → the held ticket reads 200.
+        if (deployed) assert.equal(await storedDeployed(dev, file.id), false, 'the deleted app\'s picture should be gone from the bucket');
+        else {
+          const after = await fetch(filesUrl(dev, file.id), { headers: { Authorization: fileTicketAuthorization(held) } });
+          assert.equal(after.status, 404, `the deleted app's picture should be gone: ${after.status}`);
+        }
+        // Mutation: drop the prefix's trailing `/` in `scopeFilesPrefix` → `files/{u}.fr` takes the
+        // second app's `files/{u}.fr2.dev/`, and this store answers 201.
+        const again = await put(secondDev, kept, ticketIn((await keptStore()).stores[0]), keptBytes);
+        assert.equal(again.status, 409, `the second app's file should still be stored: ${again.status}`);
+        assert.deepEqual(await again.json(), { error: 'already_stored', size: keptBytes.byteLength });
+      } finally {
+        second.dispose();
+        await deleteAsOwner(stack, `${universe}.fr2`, session, universe);
+      }
     });
   } finally {
     for (const d of drivers) d.dispose();

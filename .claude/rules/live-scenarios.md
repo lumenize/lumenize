@@ -179,7 +179,7 @@ where a reload can come before the mark.
 
 **A limb's wait MUST sit well inside any bound the code under test has.** A backstop that fires within the limb's wait rescues the mutation it exists to catch. Bit 2026-10-12: a version gate's 30 s bound reopened a stranded gate inside a 30 s wait, so a real wedge passed; the wait is now 15 s, and the correct path answers in about half a second.
 
-**Every wait a scenario makes MUST be bounded, so a mutation that leaves it unsettled ends in the limb's `✗` line.** A subscribe, a `ready` or a read the code under test never settles otherwise holds the run until someone stops it, and the run reports nothing. `within` in `harness/lib` bounds a Promise. Bit 2026-12-17, twice in one phase: a mutated refusal path stopped the Client, and a mutated batch left a list unrejected, and both runs hung with no verdict.
+**Every wait a scenario makes MUST be bounded, so a mutation that leaves it unsettled ends in the limb's `✗` line.** A subscribe, a `ready` or a read the code under test never settles otherwise holds the run until someone stops it, and the run reports nothing. `within` in `harness/lib` bounds a Promise. Bit 2026-12-17, twice in one phase: a mutated refusal path stopped the Client, and a mutated batch left a list unrejected, and both runs hung with no verdict. A Playwright wait inside `within` SHOULD pass `{ timeout: 0 }`, so `within` ends it and names the subject. Playwright's own timeout otherwise fires first, with a message that names nothing: bit 2026-12-21 in `file-image-shows`, where two caught mutations read as runs with no verdict.
 
 ## What the harness constructs, and what each limb proves
 

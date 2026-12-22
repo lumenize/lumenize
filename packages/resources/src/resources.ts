@@ -543,7 +543,11 @@ export interface ResourcesRequests {
 }
 
 /** One file a page asks to read: the resource that holds it, and the file's id or its display copy's. */
-export interface FileReadRequest { resourceId: string; fileId: string }
+/**
+ * One file a page asks to read: the resource that holds it, the `validFrom` of the version the page
+ * shows, and the file's id. A version is named, never searched for, so the Star reads one row.
+ */
+export interface FileReadRequest { resourceId: string; validFrom: string; fileId: string }
 
 /** One file a page asks to store: the orgTree node of the resource that will hold it, a new id, and its exact size in bytes. */
 export interface FileStoreRequest { nodeId: string; fileId: string; size: number }
@@ -565,8 +569,9 @@ export interface FileRequests {
   /**
    * A ticket for each file this caller may move, one answer per request in its order. A read is
    * signed when the caller may `read` the resource and any of its versions holds the file in a
-   * field its type declares as `_File` or `_File[]`. A store is signed when the id is a v4 UUID not
-   * named before, the size is at most `MAX_FILE_BYTES`, and the caller may `write` at the node.
+   * field its type declares as `_File` or `_File[]`. A store is signed when the id is a v4 UUID, the
+   * size is at most `MAX_FILE_BYTES`, and the caller may `write` at the node. An id that already
+   * holds bytes is signed too; the Worker's conditional put refuses its `PUT` with `409`.
    * Reads are judged by the version rule against each resource's current type, and stores by none,
    * so a stale version throws `OntologyStaleError` for the whole call.
    */
@@ -1057,9 +1062,9 @@ export class Resources {
     const refusal = (judge: () => void): Error | undefined => {
       try { judge(); return undefined; } catch (error) { return error instanceof Error ? error : new Error(String(error)); }
     };
-    // A page asks for many files of one resource at once, so each resource is judged once.
-    const heldByResource = new Map<string, Set<string> | Error>();
-    const readRefusals = reads.map((r) => refusal(() => this.#mayReadFile(r, heldByResource)));
+    // A page asks for many files of one version at once, so each version is judged once.
+    const heldByVersion = new Map<string, Set<string> | Error>();
+    const readRefusals = reads.map((r) => refusal(() => this.#mayReadFile(r, heldByVersion)));
     const storeRefusals = stores.map((r) => refusal(() => this.#mayStoreFile(r)));
     const sign = async (refused: Error | undefined, ticket: { id: string; op: FileTicketOp; size?: number }): Promise<FileTicketAnswer> =>
       refused ? { error: refused } : { ticket: await signFileTicket(env, { scope, ...ticket }) };
@@ -1076,25 +1081,29 @@ export class Resources {
   }
 
   /**
-   * Throws unless the caller may read `resourceId` and one of its versions holds `fileId` in a
-   * `_File` field. `heldByResource` keeps each resource's answer for the rest of one call.
+   * Throws unless the caller may read `resourceId` and its version at `validFrom` holds `fileId` in
+   * a `_File` field. `heldByVersion` keeps each version's answer for the rest of one call.
    */
-  #mayReadFile(request: FileReadRequest, heldByResource: Map<string, Set<string> | Error>): void {
-    const { resourceId, fileId } = request ?? ({} as FileReadRequest);
-    if (typeof resourceId !== 'string' || !isFileId(fileId)) {
-      throw new InvalidArgumentError('A file read names a resource id and the file\'s id, a v4 UUID');
+  #mayReadFile(request: FileReadRequest, heldByVersion: Map<string, Set<string> | Error>): void {
+    const { resourceId, validFrom, fileId } = request ?? ({} as FileReadRequest);
+    if (typeof resourceId !== 'string' || typeof validFrom !== 'string' || !isFileId(fileId)) {
+      throw new InvalidArgumentError('A file read names a resource id, the validFrom of the version shown, and the file\'s id, a v4 UUID');
     }
-    let held = heldByResource.get(resourceId);
+    const key = JSON.stringify([resourceId, validFrom]);
+    let held = heldByVersion.get(key);
     if (!held) {
-      try { held = this.#fileIdsHeld(resourceId); } catch (error) { held = error instanceof Error ? error : new Error(String(error)); }
-      heldByResource.set(resourceId, held);
+      try { held = this.#fileIdsAt(resourceId, validFrom); } catch (error) { held = error instanceof Error ? error : new Error(String(error)); }
+      heldByVersion.set(key, held);
     }
     if (held instanceof Error) throw held;
-    if (!held.has(fileId)) throw new InvalidArgumentError(`No version of resource '${resourceId}' holds file '${fileId}'`);
+    if (!held.has(fileId)) throw new InvalidArgumentError(`The version of resource '${resourceId}' at ${validFrom} holds no file '${fileId}'`);
   }
 
-  /** The ids of every file any version of `resourceId` holds, once the caller's `read` there passes. */
-  #fileIdsHeld(resourceId: string): Set<string> {
+  /**
+   * The ids of every file the version of `resourceId` at `validFrom` holds, once the caller's `read`
+   * there passes. A past version counts, so a page showing history shows its pictures.
+   */
+  #fileIdsAt(resourceId: string, validFrom: string): Set<string> {
     // `read` at the resource's node, a deleted one's included, as a read by id asks it.
     const latest = this.#snapshots.read(resourceId);
     // A host with no ontology installed holds only platform types, and none of them holds a file.
@@ -1103,7 +1112,9 @@ export class Resources {
     const fileFields = Object.entries(fields)
       .filter(([, info]) => info.declared === FILE_TYPE || info.declared === `${FILE_TYPE}[]`)
       .map(([name]) => name);
-    return this.#snapshots.fileIdsHeld(resourceId, fileFields);
+    const held = this.#snapshots.fileIdsAt(resourceId, validFrom, fileFields);
+    if (!held) throw new InvalidArgumentError(`Resource '${resourceId}' has no version at ${validFrom}`);
+    return held;
   }
 
   /** Throws unless `request` names a new v4 id, a size the limit allows, and a node the caller may `write` at. */

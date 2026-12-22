@@ -8,7 +8,7 @@
  * spells, so only the page's own mesh node signs a ticket this page can use. That is why no
  * surface `client.at(...)` hands back carries `files`.
  */
-import { InvalidArgumentError, createNetworkError, createQuotaExceededError } from '@lumenize/mesh/client';
+import { InvalidArgumentError, createAbortError, createNetworkError, createQuotaExceededError } from '@lumenize/mesh/client';
 import type { _File } from './file-wire';
 import { MAX_FILE_BYTES, fileTicketAuthorization } from './file-wire';
 import type { FileReadRequest, FileStoreRequest, FileTicketAnswer, FileTicketsAnswer, FileTicketsRequest } from './resources';
@@ -24,6 +24,19 @@ const COPIED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
  * is `application/octet-stream`, so a link to it saves it and never opens it as a page.
  */
 const PICTURE_TYPES = new Set([...COPIED_TYPES, 'image/gif', 'image/svg+xml']);
+
+/** Whether `url` gives a file of this type a blob an `<img>` shows, so a page shows it with `FileImage` and links any other. */
+export function isPictureType(type: string): boolean {
+  return PICTURE_TYPES.has(type);
+}
+
+/** What `url` takes beside the file. */
+export interface FileUrlOptions {
+  /** The original's address, where the value names a display copy too. */
+  original?: boolean;
+  /** Aborting it rejects the call with `AbortError`, and cancels a `GET` under way. */
+  signal?: AbortSignal;
+}
 
 /** What `ClientFiles` needs from the mesh node and the page. */
 export interface ClientFilesHost {
@@ -125,21 +138,27 @@ export class ClientFiles {
   }
 
   /**
-   * A `blob:` address for `file`, which the resource `resourceId` holds: its display copy where it
-   * has one, or the original when `original` is set. A picture's blob carries the picture's type,
+   * A `blob:` address for `file`, which the version of a resource the page shows holds:
+   * `url({ id: entryId, validFrom: entry.meta.validFrom }, photo)`. It is the display copy where
+   * the value names one, or the original when `original` is set. A picture's blob carries the picture's type,
    * so an `<img>` shows it; any other file's is `application/octet-stream`, which a link saves.
    * The `url` calls a task makes share one request for tickets. The caller releases the address
    * with `URL.revokeObjectURL` once nothing shows it.
    */
-  async url(resourceId: string, file: _File, options?: { original?: boolean }): Promise<string> {
-    if (typeof resourceId !== 'string' || resourceId === '') throw new InvalidArgumentError('files.url needs the id of the resource that holds the file');
+  async url(version: { id: string; validFrom: string }, file: _File, options?: FileUrlOptions): Promise<string> {
+    if (typeof version?.id !== 'string' || version.id === '' || typeof version.validFrom !== 'string' || version.validFrom === '') {
+      throw new InvalidArgumentError('files.url needs { id, validFrom }: the resource that holds the file, and the meta.validFrom of the version shown');
+    }
     if (typeof file?.id !== 'string') throw new InvalidArgumentError('files.url takes the `_File` value the resource holds');
+    const signal = options?.signal;
     const shown = !options?.original && file.display ? file.display : file;
-    const ticket = ticketOf(await this.#readTicket({ resourceId, fileId: shown.id }));
-    const res = await this.#fetchFile('GET', shown.id, ticket);
+    const request = { resourceId: version.id, validFrom: version.validFrom, fileId: shown.id };
+    // The ticket is asked for just before the bytes, so it cannot lapse while the call waits.
+    const ticket = ticketOf(await untilAborted(this.#readTicket(request), signal));
+    const res = await this.#fetchFile('GET', shown.id, ticket, undefined, signal);
     if (!res.ok) throw await refusalOf(res, 'read');
     const bytes = await res.blob();
-    const type = PICTURE_TYPES.has(shown.type) ? shown.type : 'application/octet-stream';
+    const type = isPictureType(shown.type) ? shown.type : 'application/octet-stream';
     return URL.createObjectURL(new Blob([bytes], { type }));
   }
 
@@ -185,16 +204,34 @@ export class ClientFiles {
   }
 
   /** `GET` or `PUT` `/files/{id}` with `ticket`. A `fetch` that got no answer rejects as a `NetworkError` a page can retry. */
-  async #fetchFile(method: 'GET' | 'PUT', id: string, ticket: string, body?: Blob): Promise<Response> {
+  async #fetchFile(method: 'GET' | 'PUT', id: string, ticket: string, body?: Blob, signal?: AbortSignal): Promise<Response> {
     try {
       return await this.#host.fetch(`${this.#host.origin()}/files/${id}`, {
-        method, body, headers: { Authorization: fileTicketAuthorization(ticket) },
+        method, body, signal, headers: { Authorization: fileTicketAuthorization(ticket) },
       });
     } catch (error) {
-      if ((error as { name?: unknown } | null)?.name === 'AbortError') throw error;
+      // The Client's own `AbortError`, so an abort rejects alike whichever wait it ended.
+      if ((error as { name?: unknown } | null)?.name === 'AbortError') throw urlAborted();
       throw createNetworkError(`${method} /files/${id} got no response`, error);
     }
   }
+}
+
+const urlAborted = () => createAbortError('files.url was aborted');
+
+/** `promise`, or a rejection with `AbortError` once `signal` aborts, whichever comes first. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    // Nobody waits on `promise` now, and its own rejection must not go unhandled.
+    promise.catch(() => {});
+    return Promise.reject(urlAborted());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(urlAborted());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 /** The ticket in `answer`, or the mesh node's refusal thrown as it arrived. */

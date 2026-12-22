@@ -45,7 +45,8 @@ import { GATEWAY_PREFIX, InvalidArgumentError, ScopedMeshDO, hasDominionOver, re
 import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
-import { removeScopeFiles } from './files';
+import { readScopeFile, removeScopeFiles } from './files';
+import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
@@ -53,7 +54,7 @@ import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
 import { isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
-import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor } from '@lumenize/resources';
+import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
 import { STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
@@ -99,8 +100,10 @@ import {
   type CodegenLoopConfig,
   type CodegenLoopDeps,
   type LoopToolDeps,
+  type AttachmentRead,
   type LoopToolName,
   type ChatMessage,
+  type SentMessage,
   type ModelParams,
   type LoopResult,
   type CallClaims,
@@ -218,6 +221,11 @@ export function decideLanding(
 /** The `why` of a build held back for its type findings alone, which {@link heldBackLine} reads
  *  back, so the reply names findings only when findings are what held the build. */
 const HELD_FOR_FINDINGS = 'type findings — held back, so .dev still serves the last previewed build; build again with { "preview": true } to land it anyway';
+
+/** The files a post holds, as Studio's composer attached them. */
+function attachmentsOf(snap: Snapshot): _File[] {
+  return (snap.value as { attachments?: _File[] }).attachments ?? [];
+}
 
 /** The `why` of a build the source check refused, whatever the model's `preview` said: it names
  *  the first refusal by its first line, as `[vdom-in-bundle] dist/assets/index.js:1  …`. It states
@@ -460,6 +468,8 @@ export const LOOP_TOOL_ENTRIES = {
   build: ['buildForTurn'],
   invite: ['invite'],
   run_in_tab: ['runInTab'],
+  read_attachment: ['readAttachment'],
+  keep_attachment: ['keepAttachment'],
 } as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
 
 /** The reserved mounts a `read_file` path may name, and what answers each: `.platform/`
@@ -502,7 +512,7 @@ function runAnswerOf(answer: unknown): RunAnswer {
 }
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab';
+type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -812,13 +822,19 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
   async writeSource(path: string, content: string): Promise<{ oid: string; path: string }> {
     const rel = assertModelPath(path, { write: true });
+    return this.#commitSource(rel, content, `edit ${rel}`);
+  }
+
+  /** Write `content` at `rel`, a path the write rule already passed, and commit it as `message`,
+   *  logging the claims it ran under ({@link writeSource}). */
+  async #commitSource(rel: string, content: string | Uint8Array, message: string): Promise<{ oid: string; path: string }> {
     if (rel.includes('/')) {
       await (await this.#workspace()).fs.mkdir(wsPath(rel.slice(0, rel.lastIndexOf('/'))), { recursive: true });
     }
     await (await this.#workspace()).fs.writeFile(wsPath(rel), content);
     await (await this.#workspace()).git.add({ dir: WS_ROOT, paths: [rel] });
     const claims = this.#claimsIfAny();
-    const { oid } = await (await this.#workspace()).git.commit({ dir: WS_ROOT, message: `edit ${rel}`, ...commitIdentities(claims) });
+    const { oid } = await (await this.#workspace()).git.commit({ dir: WS_ROOT, message, ...commitIdentities(claims) });
     const origin = this.#clientOrigin();
     debug('nebula.Galaxy.writeSource').debug('commit', {
       instanceName: this.lmz.instanceName,
@@ -828,6 +844,48 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ...(claims ? { recordedClaims: toRecordedClaims(claims) } : {}),
     });
     return { oid, path: rel };
+  }
+
+  /**
+   * A file a post in this chat holds, as the model reads it: its text, or the picture it is shown,
+   * as its display copy when it has one. Refuses a file the model cannot read, and an id no post in
+   * this chat holds: the bytes are read under this Galaxy's own name, never one a post gives.
+   * Chat floor, as the loop's other file tools are. `read_attachment` is this method.
+   */
+  @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
+  async readAttachment(id: string): Promise<AttachmentRead> {
+    const opened = await openAttachment(this.#attachment(id), this.#readFile);
+    if ('unreadable' in opened) throw new InvalidArgumentError(opened.unreadable);
+    return opened;
+  }
+
+  /**
+   * Copy a text, Markdown or SVG file a post in this chat holds into the Workspace at `path`, its
+   * bytes unchanged, and commit it. The path rule runs first, as for {@link writeSource}. Refuses a
+   * picture, a file the model cannot read, and an id no post in this chat holds. Chat floor.
+   * `keep_attachment` is this method.
+   */
+  @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
+  async keepAttachment(id: string, path: string): Promise<{ oid: string; path: string }> {
+    const rel = assertModelPath(path, { write: true });
+    const file = this.#attachment(id);
+    const kind = attachmentKind(file);
+    if (kind !== 'text') {
+      throw new InvalidArgumentError(`keep_attachment copies a text, Markdown or SVG file, and ${file.name} is ${kind === 'picture' ? 'a picture' : 'a file you cannot read'}`);
+    }
+    return this.#commitSource(rel, await this.#readFile(file.id), `keep ${file.name} as ${rel}`);
+  }
+
+  /** A file's bytes, read only under this Galaxy's own name, never one a post or the model gives. */
+  #readFile = (id: string): Promise<Uint8Array> => readScopeFile(this.env.BLOBS, this.lmz.instanceName!, id);
+
+  /** The file `id` among the attachments of this chat's posts, which the history already reads. */
+  #attachment(id: string): _File {
+    for (const { snap } of this.#thread()) {
+      const found = attachmentsOf(snap).find((f) => f.id === id);
+      if (found) return found;
+    }
+    throw new InvalidArgumentError(`no post in this chat holds the file ${id}`);
   }
 
   /** The Workspace's newest commit, or `undefined` in a repo with none. `protected` so a test
@@ -2932,13 +2990,15 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       tools: tools.map((tool) => tool.function.name),
     });
     const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
+    // A turn keeps its pictures by file id, so each request reads their bytes in.
+    const sent = await withPictureBytes(messages, this.#readFile);
     const reply = altEffort
-      ? await this.#callMessagesModel(messages, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
+      ? await this.#callMessagesModel(sent, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
       : await this.runModel(STUDIO_MODEL, {
         ...STUDIO_MODEL_OPTIONS,
         // TEMP, experiment only (experiments/studio-framing-eval): a boot may name DeepSeek's effort.
         ...(this.env.STUDIO_MODEL_EFFORT ? { reasoning_effort: this.env.STUDIO_MODEL_EFFORT } : {}),
-        messages,
+        messages: chatCompletionsMessages(sent),
         tools,
         temperature: params.temperature,
         max_tokens: params.max_tokens,
@@ -3106,7 +3166,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * the provider's body, beside identifiers.
    */
   async #callMessagesModel(
-    messages: ChatMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
+    messages: SentMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
     onDelta?: (text: string) => void,
   ): Promise<unknown> {
     const token = this.env.WORKERS_AI_TOKEN;
@@ -3196,7 +3256,15 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     try { ontologyDts = await (await this.#workspace()).fs.readFile(wsPath(ONTOLOGY_TYPES_PATH), 'utf8'); } catch { /* none yet */ }
     const thread = this.#thread();
     const { bundle: history, labelFor } = this.#historyBundle(thread, opts.tookUp.id);
-    const tookUpBy = thread.find(({ id }) => id === opts.tookUp.id)?.snap.meta.recordedClaims.sub;
+    const tookUp = thread.find(({ id }) => id === opts.tookUp.id)?.snap;
+    const tookUpBy = tookUp?.meta.recordedClaims.sub;
+    const files = tookUp ? attachmentsOf(tookUp) : [];
+    let attached: Awaited<ReturnType<typeof promptAttachments>> | undefined;
+    if (files.length > 0) {
+      attached = await promptAttachments(files, this.#readFile);
+      // What the prompt says of each file, and none of what a file holds.
+      debug('nebula.Galaxy.turn').debug('attachments', { instanceName: this.lmz.instanceName, postId: opts.tookUp.id, lines: attached.lines });
+    }
 
     const initial = assembleCodegenPrompt({
       systemBundles: [...await this.#guidanceBundles(), ...(history ? [history] : [])],
@@ -3204,6 +3272,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       userRequest,
       currentSource,
       ...(tookUpBy ? { posterLabel: labelFor(tookUpBy) } : {}),
+      ...(attached ? { attached } : {}),
     });
     // The claims on the snapshot taken up, copied now so a call answered after the message moves
     // on still names them. One that has moved on already copies none, and its first call stops.
@@ -3276,6 +3345,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       // they are. It makes no chat-floor check: the code can do only what they can do from that
       // tab themself, and writes none of the app's source.
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
+      read_attachment: (id) => atChatFloor(() => entries.read_attachment(id)),
+      keep_attachment: (id, path) => atChatFloor(() => { fire(); return entries.keep_attachment(id, path); }),
     };
     const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
     // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
@@ -3494,6 +3565,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       build: () => (opts) => via('build', 'buildForTurn')(opts),
       invite: () => (email, scopeAdmin) => via('invite', 'invite')(email, scopeAdmin),
       run_in_tab: () => (tab, code, at) => via('run_in_tab', 'runInTab')(tab, code, at),
+      read_attachment: () => (id) => via('read_attachment', 'readAttachment')(id),
+      keep_attachment: () => (id, path) => via('keep_attachment', 'keepAttachment')(id, path),
     };
     return Object.fromEntries(
       (Object.keys(LOOP_TOOL_ENTRIES) as LoopToolName[]).map((tool) => [tool, factories[tool]()]),
@@ -3576,6 +3649,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           speaker: labelFor(snap.meta.recordedClaims.sub),
           content: v.content ?? '',
           ...(isAgent ? (v.answers?.length ? { answers: v.answers } : {}) : { postId: id }),
+          ...(!isAgent && attachmentsOf(snap).length ? { attachments: attachmentsOf(snap) } : {}),
           ...(isAgent && cg ? {
             manifest: {
               stop: cg.stop ?? '', rounds: cg.rounds ?? 0, appliedPaths: cg.appliedPaths ?? [],

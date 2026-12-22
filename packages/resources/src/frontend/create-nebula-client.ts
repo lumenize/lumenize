@@ -1745,6 +1745,21 @@ export function defaultOnHostDeleted(platformOrigin: string): () => void {
   };
 }
 
+/** The Client each store {@link createNebulaClient} built reads through, for {@link clientOf}. */
+const storeClients = new WeakMap<NebulaStore, NebulaClient>();
+
+/**
+ * The `NebulaClient` a store reads through, so a component handed only the store reaches the
+ * Client's own calls: `FileImage` asks `clientOf(store).resources.files.url(...)`. Throws for a store
+ * {@link createNebulaClient} did not build, which is a page wired by hand.
+ */
+export function clientOf(store: NebulaStore): NebulaClient {
+  const client = storeClients.get(store);
+  // Plain: every page's store comes from the factory, so only a page wired by hand gets here.
+  if (!client) throw new Error('clientOf: this store was not made by createNebulaClient, so it has no Client to hand back');
+  return client;
+}
+
 /**
  * Integration entry point — constructs a {@link NebulaClient} and wraps it in a
  * Vue-reactive store (via {@link createNebulaStore}) with optimistic writes,
@@ -1837,6 +1852,7 @@ export function createNebulaClient<K extends NebulaClientClass = typeof NebulaCl
 
   const storeResult = createNebulaStore(client, { unsubscribeGraceMs: clientConfig.unsubscribeGraceMs });
   writeStoppedWith = storeResult.writeStoppedWith;
+  storeClients.set(storeResult.store, client);
 
   const stopRunning = runsStudioCode
     ? answerRunRequests({ parentOrigin: resolved.parentOrigin!, client, store: storeResult.store, ready, log: pageLog })

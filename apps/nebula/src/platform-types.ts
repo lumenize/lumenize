@@ -36,6 +36,10 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  *   (`ABOUT_ID`). The one platform type a Client's `transaction` writes: its entry lists `update`
  *   alone, so the record names whoever typed the name.
  *
+ * - `_File` — a file a resource holds in a field: its id, name, type and size, and a smaller
+ *   display copy for a picture. No resource has this type; a field declared as `_File` or `_File[]`
+ *   is what lets the plane sign a ticket for the file's bytes.
+ *
  * - `_SnapshotMeta` — the meta every snapshot carries: its node, type, version and moments, and the
  *   claims it was written under. No resource has this type. It is declared so a filter on a
  *   `meta.` path reads its kinds from the ontology, and so a change to meta is a new ontology
@@ -58,8 +62,8 @@ export { PLATFORM_RESOURCE_TYPES };
 
 // Every platform type must live in the reserved `_` namespace — the prefix guard in the compile
 // protects nothing outside it, so an entry without the prefix would silently reopen the
-// app-collision hazard the guard exists to close. Each declaration exports the interface its entry
-// names, so a page's types can name it and the door's lookup by name finds the type it compiles.
+// app-collision hazard the guard exists to close. Each declaration exports the interface or type its
+// entry names, so a page's types can name it and the door's lookup by name finds the type it compiles.
 for (const { name, dts } of PLATFORM_RESOURCE_TYPES) {
   if (!name.startsWith('_')) {
     throw new Error(`PLATFORM_RESOURCE_TYPES entry is outside the reserved "_" namespace: ${name}`);

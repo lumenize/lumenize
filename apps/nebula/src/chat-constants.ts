@@ -102,6 +102,9 @@ export function chatVersionFiles(platformTypes: string, chatTypes: string, valid
  * an agent's outcome post, which belongs to no turn, has neither; `agentMessageValue` is the
  * one builder, and keeps the two consistent.
  *
+ * `attachments` are the files a person's post carries, each a `_File` held whole: whoever reads
+ * the post reads its files, a collaborator included. A post with none has no field.
+ *
  * `codegen` is the folded codegen corpus (replaces the deleted `Turns` side table),
  * ABSENT on a human message. ⚠️ It is an INLINE type literal, deliberately: the
  * ontology compiler treats ANY named interface in this text as an ontology type and
@@ -170,6 +173,7 @@ export const CHAT_MESSAGE_TYPES = [
       build?: { checked: string[]; findings: string[]; refusals?: string[] };
     };
     answers?: Message[];
+    attachments?: _File[];
   }`,
   `interface Round {
     chat: Chat;

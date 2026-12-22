@@ -152,7 +152,7 @@ describe('each host has one door, and the per-op entries are gone', () => {
     // reaper is left on either host; they answer through `resourcesResults`. `resetToClaimed` is
     // the test target's reset of a kept app, refused wherever `GALAXY_RESET` is not "on".
     expect(meshSurface(Galaxy)).toEqual([
-      'buildNow', 'getCurrentOntology', 'readCast', 'readSource', 'resetToClaimed', 'resources', 'writeSource',
+      'buildNow', 'getCurrentOntology', 'keepAttachment', 'readAttachment', 'readCast', 'readSource', 'resetToClaimed', 'resources', 'writeSource',
     ]);
     expect(meshSurface(Star)).toEqual(['resources']);
     expect(meshSurface(Universe)).toEqual(['resources']);

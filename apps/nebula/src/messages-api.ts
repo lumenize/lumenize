@@ -9,7 +9,7 @@
  * history called. So a replay sends text and tool calls only, and every round's request is a prefix
  * of the next one's, which is what the cache reads.
  */
-import { HISTORY_HEADER, type ChatMessage } from './codegen-loop';
+import { HISTORY_HEADER, contentText, type SentMessage } from './codegen-loop';
 import { DELTA_BATCH_CHARS, type StreamAccumulator } from './model-stream';
 import { pendingLine } from './turn-liveness';
 
@@ -26,7 +26,7 @@ export interface DeclaredTool { function: { name: string; description?: string; 
  * `tool` result and the feedback after it are both the user's turn there; an empty text is dropped,
  * which the API refuses.
  */
-export function toMessagesRequest(messages: ChatMessage[], tools: ReadonlyArray<DeclaredTool>): {
+export function toMessagesRequest(messages: SentMessage[], tools: ReadonlyArray<DeclaredTool>): {
   system?: Block[]; messages: Turn[]; tools?: Block[];
 } {
   const system: Block[] = [];
@@ -39,14 +39,14 @@ export function toMessagesRequest(messages: ChatMessage[], tools: ReadonlyArray<
   };
   const text = (s: string): Block[] => (s.trim() ? [{ type: 'text', text: s }] : []);
   for (const m of messages) {
-    if (m.role === 'system' && turns.length === 0) { system.push(...systemBlocks(m.content)); continue; }
-    if (m.role === 'system' || m.role === 'user') { push('user', text(m.content)); continue; }
+    if (m.role === 'system' && turns.length === 0) { system.push(...systemBlocks(contentText(m.content))); continue; }
+    if (m.role === 'system' || m.role === 'user') { push('user', userBlocks(m.content, text)); continue; }
     if (m.role === 'tool') {
-      push('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: m.content }]);
+      push('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: contentText(m.content) }]);
       continue;
     }
     const calls = Array.isArray(m.tool_calls) ? m.tool_calls as Array<{ id?: string; function?: { name?: string; arguments?: string } }> : [];
-    push('assistant', [...text(m.content), ...calls.map((c) => ({
+    push('assistant', [...text(contentText(m.content)), ...calls.map((c) => ({
       type: 'tool_use', id: c.id, name: c.function?.name, input: parseInput(c.function?.arguments),
     }))]);
   }
@@ -58,6 +58,14 @@ export function toMessagesRequest(messages: ChatMessage[], tools: ReadonlyArray<
       tools: tools.map((t) => ({ name: t.function.name, description: t.function.description, input_schema: t.function.parameters })),
     } : {}),
   };
+}
+
+/** A user message as blocks: its text, and each picture as an image block holding its bytes. */
+function userBlocks(content: SentMessage['content'], text: (s: string) => Block[]): Block[] {
+  if (typeof content === 'string') return text(content);
+  return content.flatMap((p): Block[] => p.type === 'text'
+    ? text(p.text)
+    : [{ type: 'image', source: { type: 'base64', media_type: p.mediaType, data: p.data } }]);
 }
 
 /**

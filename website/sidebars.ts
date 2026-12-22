@@ -322,6 +322,7 @@ const sidebars: SidebarsConfig = {
         'nebula/resources',
         'nebula/access-control',
         'nebula/coding-your-ui',
+        'nebula/files',
         'nebula/vapor',
         'nebula/api-reference',
         'nebula/auth-flows',

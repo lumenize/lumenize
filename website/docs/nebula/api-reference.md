@@ -49,6 +49,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.patchMyProfile(patch)` (a merge patch: `null` removes a field) | inherited from `MeshClient` | [patchMyProfile](#patchmyprofile) |
 | `client.personaAddress(slug)` (a dev workspace's page only) | new-in-v3 | [personaAddress](#clientpersonaaddress) |
 | `client.resources.resetDevData()` (a dev workspace only) | new-in-v3 | [resources.resetDevData](#resourcesresetdevdata) |
+| `client.resources.files.upload(file, { nodeId })` and `files.url({ id, validFrom }, file, options?)` (a file a version of a resource holds) | new-in-v3 | [resources.files](#resourcesfiles) |
 | `store.lmz.profiles[profileId].value.{name, nickname, picture}` | new-in-v3 | [store.lmz.profiles](#lmzprofiles) |
 | `store.lmz.toasts`, the toasts a page shows | new-in-v3 | [Coding your UI § Toasts](./coding-your-ui.md#toasts) |
 | `client.subscribeCurrentSubscribers(query)` (a current list's roster, on its handle) | new-in-v3 | [subscribeCurrentSubscribers](#subscribecurrentsubscribers) |
@@ -1037,6 +1038,37 @@ client.resources.resetDevData(): Promise<void>;
 Erase the test data of an app's `dev` workspace: every record, every node of the org tree but its root, every grant, and the installed ontology, which the next operation installs again. Memberships survive, so each persona is still a member afterwards, holding no grant. The caller must administer the workspace, as the app's owner and its collaborators do.
 
 It rejects on any workspace but `dev`, so a tenant's data cannot be erased this way. Every page open on the workspace is told, and takes its subscriptions again without reloading.
+
+## `client.resources.files` {#resourcesfiles}
+
+**Tag**: `new-in-v3`
+
+A file is a `_File` value in a field of the resource that holds it. [Files and pictures](./files.md) teaches the whole path, and `FileImage` from `@lumenize/ui` shows a picture without either call below.
+
+```typescript @check-example('packages/resources/src/client-files.ts')
+async upload(file: UploadableFile, options: { nodeId: string }): Promise<_File> {
+  // ...
+}
+```
+
+Store `file`, a `File` or a `Blob`, for a resource at the orgTree node `nodeId`, where the caller needs `write`. It resolves with the `_File` value to write into that resource. A JPEG, PNG or WebP picture wider or taller than 1600 pixels also gets a display copy, which the value's `display` names. It rejects with `QuotaExceededError` for a file over 25 MiB, before anything is sent, with `PermissionDeniedError` without `write` at `nodeId`, and with `NetworkError`, `retryable`, when the bytes got no answer.
+
+```typescript @check-example('packages/resources/src/client-files.ts')
+async url(version: { id: string; validFrom: string }, file: _File, options?: FileUrlOptions): Promise<string> {
+  // ...
+}
+```
+
+```typescript @check-example('packages/resources/src/client-files.ts')
+export interface FileUrlOptions {
+  original?: boolean;
+  signal?: AbortSignal;
+}
+```
+
+A `blob:` address of the bytes of `file`, which the version `{ id, validFrom }` of a resource holds: its display copy where it names one, or the original with `original`. A picture's address carries the picture's type, so an `<img>` shows it, and any other file's is `application/octet-stream`, which a link saves. The `url` calls a page makes in one tick share one request for their tickets. Aborting `signal` rejects the call with `AbortError`. Free the address with `URL.revokeObjectURL` once nothing shows it. It rejects with `PermissionDeniedError` when the caller may not read the resource, and with `InvalidArgumentError` when that version does not hold the file.
+
+`validFrom` is the `meta.validFrom` of the version the page shows, a past one read through `querySnapshots` included. The Star reads only that version, so a file the page shows is always one it may ask for: `url({ id: entryId, validFrom: entry.meta.validFrom }, photo)`.
 
 ## `client.subscribeCurrentSubscribers` {#subscribecurrentsubscribers}
 

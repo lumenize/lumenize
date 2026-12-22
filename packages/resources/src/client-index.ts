@@ -14,9 +14,9 @@ export { ClientResources } from './client-resources';
 export type { ClientResourcesOptions } from './client-resources';
 // A file a resource holds, how big it may be, and the picture helper Studio's profile picture shares.
 export type { _File } from './file-wire';
-export { MAX_FILE_BYTES, FILE_TICKET_SCHEME, fileTicketAuthorization } from './file-wire';
-export { DISPLAY_COPY_MAX_PIXELS, drawSmallerPicture } from './client-files';
-export type { UploadableFile } from './client-files';
+export { MAX_FILE_BYTES, FILE_TICKET_SCHEME, FILE_TICKET_TTL_SECONDS, fileTicketAuthorization } from './file-wire';
+export { DISPLAY_COPY_MAX_PIXELS, drawSmallerPicture, isPictureType } from './client-files';
+export type { UploadableFile, FileUrlOptions } from './client-files';
 // What `impersonate()` throws, for a caller that tells its refusals apart.
 export { ImpersonationChainError, ImpersonationAlreadyOpenError, ImpersonationMintError } from '@lumenize/mesh/client';
 // What a transaction the host refused rejects with, each op's fate on it (ADR-026). Detected by

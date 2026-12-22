@@ -162,6 +162,7 @@ export default defineConfig({
       "/auth": { target: WORKER, changeOrigin: false },
       "/gateway": { target: WORKER, changeOrigin: false, ws: true },
       "/pictures": { target: WORKER, changeOrigin: false },
+      "/files": { target: WORKER, changeOrigin: false },
       "/_version": { target: WORKER, changeOrigin: false },
       // A Star's or persona's host is the built app, which only the Worker serves — every method,
       // so a limb probing a Durable Object's surface reaches the Worker — and the apex is the

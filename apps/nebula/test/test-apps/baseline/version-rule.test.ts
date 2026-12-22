@@ -420,7 +420,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
     invite: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).invite(v, []))) },
     orgTree: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).orgTree(v).getState())) },
     // A read names the resource whose file it asks for, so the gate judges that resource's type.
-    files: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).files.tickets(v, { reads: [{ resourceId: messageId, fileId: crypto.randomUUID() }] }))) },
+    files: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).files.tickets(v, { reads: [{ resourceId: messageId, validFrom: '2026-01-01T00:00:00.000Z', fileId: crypto.randomUUID() }] }))) },
   };
   const UNGATED: Record<string, string> = {
     unsubscribeCurrentSubscribers: 'a stale page must still be able to drop its row',

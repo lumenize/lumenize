@@ -58,7 +58,8 @@ describe('files.upload', () => {
     expect(file).toEqual({ id: file.id, name: 'notes.txt', type: 'text/plain', size: bytes.byteLength });
     const entry = crypto.randomUUID();
     await client.resources.transaction({ [entry]: { op: 'create', typeName: 'Entry', nodeId: ROOT_NODE_ID, value: { text: 'a', photos: [file] } } });
-    const read = (await tickets({ reads: [{ resourceId: entry, fileId: file.id }] })).reads[0] as { ticket: string };
+    const validFrom = (await client.resources.read('Entry', entry))!.meta.validFrom;
+    const read = (await tickets({ reads: [{ resourceId: entry, validFrom, fileId: file.id }] })).reads[0] as { ticket: string };
     const res = await real(`${pageOf(dev)}/files/${file.id}`, { headers: { Authorization: fileTicketAuthorization(read.ticket) } });
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
     client[Symbol.dispose]();
@@ -93,6 +94,34 @@ describe('files.upload', () => {
     const refusal = await client.resources.files.upload(huge, { nodeId: ROOT_NODE_ID }).then(() => undefined, (e: Error & { retryable?: boolean }) => e);
     expect([refusal?.name, refusal?.retryable]).toEqual(['QuotaExceededError', undefined]);
     expect(sent).toBe(0);
+    client[Symbol.dispose]();
+  });
+});
+
+describe('files.url', () => {
+  // Why this lane: the limb aborts a call while its ticket is being asked for, and counts the
+  // `GET`s the page sent. `file-image-shows` drives the component that aborts, on a running stack.
+  // Mutation: drop the abort race on the ticket's ask → the call fetches, and resolves.
+  it('an abort while the ticket is asked for rejects with AbortError and fetches nothing', async () => {
+    let gets = 0;
+    const { client } = await setup((realFetch, input, init) => {
+      if (String(input).includes('/files/') && init?.method === 'GET') gets++;
+      return realFetch(input, init);
+    });
+    const file = await client.resources.files.upload(new Blob(['a picture, say'], { type: 'image/png' }), { nodeId: ROOT_NODE_ID });
+    const entry = crypto.randomUUID();
+    await client.resources.transaction({ [entry]: { op: 'create', typeName: 'Entry', nodeId: ROOT_NODE_ID, value: { text: 'a', photos: [file] } } });
+    const version = { id: entry, validFrom: (await client.resources.read('Entry', entry))!.meta.validFrom };
+    const held = new AbortController();
+    const waiting = client.resources.files.url(version, file, { signal: held.signal }).then(() => 'resolved', (e: Error) => e.name);
+    held.abort();
+    expect(await waiting, 'the aborted call').toBe('AbortError');
+    // The call fetches only after its ticket's ask, which the abort already ended.
+    expect(gets, 'the GETs sent for the aborted call').toBe(0);
+    // A call left alone fetches once. Its answer is not read: workerd may not make a `blob:` address,
+    // which only a page needs.
+    await client.resources.files.url(version, file).catch(() => undefined);
+    expect(gets, 'the GETs sent for a call left alone').toBe(1);
     client[Symbol.dispose]();
   });
 });

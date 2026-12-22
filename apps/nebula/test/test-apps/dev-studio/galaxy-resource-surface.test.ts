@@ -88,7 +88,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     for (const entry of named.filter((name) => callable.has(name))) expect(chat).toContain(entry);
     // The exact chat-floor set: the table's decorated entries, and the ones no loop tool reaches:
     // `readCast`, which Studio's tab strip reads, and `buildNow`, a person's own build.
-    expect(chat).toEqual(['buildNow', 'readCast', 'readSource', 'writeSource']);
+    expect(chat).toEqual(['buildNow', 'keepAttachment', 'readAttachment', 'readCast', 'readSource', 'writeSource']);
     // `invite` is on no wire: a loop tool calls it in-process, under the claims recorded on its turn's post, and a
     // client already has `resources.invite`, so a decorated entry would only be a second door.
     // `runInTab` and `buildForTurn` likewise: the loop reaches each under the claims recorded on
@@ -163,7 +163,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // literal list is the assertion — comparing against `Object.keys(LOOP_TOOL_ENTRIES)`
     // would compare the value with its own source.
     const keys = await callGalaxy(uniqueGalaxyScope(), 'loopToolDepKeysForTest') as string[];
-    expect(keys).toEqual(['build', 'edit_file', 'invite', 'read_file', 'run_in_tab', 'write_file']);
+    expect(keys).toEqual(['build', 'edit_file', 'invite', 'keep_attachment', 'read_attachment', 'read_file', 'run_in_tab', 'write_file']);
   });
 
   it('onInviteResult is gone from the Galaxy, and `resourcesResults`, where it now lives, has no `@mesh()`', () => {
