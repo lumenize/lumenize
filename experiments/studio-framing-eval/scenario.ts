@@ -34,7 +34,9 @@ import { debugEntries, costOf } from '../freehand-studio/tally.mjs';
 export const needsContainer = true;
 
 const TURN_TIMEOUT_MS = Number(process.env.HARNESS_TURN_TIMEOUT_MIN ?? 20) * 60_000;
-const MAX_POSTS = Number(process.env.EVAL_MAX_POSTS ?? 8);
+// A JSON array of posts to send in order in place of the simulator, which costs no Opus call.
+const SCRIPT: string[] | undefined = process.env.EVAL_SCRIPT ? JSON.parse(readFileSync(process.env.EVAL_SCRIPT, 'utf8')) : undefined;
+const MAX_POSTS = SCRIPT?.length ?? Number(process.env.EVAL_MAX_POSTS ?? 8);
 const MAX_ACTIONS = 6;
 const COMPOSER = 'Describe a change…';
 
@@ -206,7 +208,7 @@ export async function run(stack: DevStack): Promise<void> {
     for (let n = 1; n <= MAX_POSTS && !done; n++) {
       // The simulator may use the preview, as a person would, before it writes.
       const actions: string[] = [];
-      let said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
+      let said = SCRIPT ? { text: SCRIPT[n - 1]! } : await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
       for (let a = 0; a < MAX_ACTIONS; a++) {
         const act = /^\s*(CLICK|TYPE|SCROLL):\s*(.+?)\s*$/.exec(said.text.trim().split('\n')[0] ?? '');
         if (!act || said.text.trim().split('\n').length > 1) break;
