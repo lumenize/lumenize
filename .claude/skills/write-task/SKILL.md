@@ -46,22 +46,19 @@ Write the file down to and including *Open questions*, then **stop and ask for a
 **Status:** [one line: what this is, what it blocks or is blocked by, any pinned business decision + date]
 
 ## Conventions
-[What the file's IDs mean, said once, with an example: `B` a blocker in today's code, `DI` an item
- of design intent, `C` a checkable claim, `Q` an open question, `D` a decision, each numbered in the
+[What the file's IDs mean, said once, with an example: `G` a goal, `B` a blocker in today's code,
+ `DI` an item of design intent, `C` a checkable claim, `Q` an open question, `D` a decision, each numbered in the
  order raised and never reused, so "D7 is the seventh decision made, wherever its row sits"
  (`workflow.md` § *Referring to things across files*). No list below repeats it.]
 
 ## Objective
 **[The capability, in the sentence a stranger would need.]**
-[Optional: a table or example of the end state, when one sentence cannot show it.]
+[Then the goals, `G1`, `G2`, …, when one sentence is not enough. Each is one thing that is true once
+ this lands, with its example in it. See the goals rules below.]
 
 ## Context
 [Why this, and why now. One sentence when the cause is a bug; a few paragraphs when it is history.
  Each thing in today's code that stands in the way is `B1`, `B2`, ….]
-
-## Goals
-[Often: N goals — the properties that make the objective worth delivering, each with how
-today's design misses it. See the goals rules below.]
 
 ## Relationships
 [What gates this and what this gates, one line each, by file. Seeded here — completed in Pass 2.]
@@ -100,11 +97,13 @@ Missing: [numbered, specific, each a thing this task adds or changes]
 - **Say the order in which paths that change the same held state apply.** When a push, a page and a reconnect each change a list a client holds, the design says which waits for which, as a checkable claim. The query-upgrade task file said how each changed a list and not how they interleave, and its build's verifier panel found ordering bugs there that every test passed (2026-11-25).
 - **Constraints:** which ADRs bind this, which rules apply, what the milestone allows. Cite; do not restate.
 - **Beyond this task:** what this makes possible next, and what it must not foreclose. Mark forward guidance inline as `⚠️ Design consideration:` — it gates nothing and must not become a tracked open question (`tasks/README.md`). Files before 2026-11-08 call it *Future state*, a name Larry read as the state this task leaves behind, which Design intent describes.
-- **Goals, when the objective needs more than one sentence.** The objective is the *deliverable*; goals are the *properties that make it worth building*. A goal that restates the objective is not a goal; cut it.
-  - ⚠️ **If the goals and the `Missing` list come out near-parallel, MERGE them** — give each goal its own "today, this is how it goes wrong" clause and delete `Missing`. Keep both lists only where they sit on genuinely different axes (`Missing` = specific defects, goals = outcome properties, as in `nebula-passage-dominion-from-scope.md`). Two parallel lists say everything twice and then drift, which is the defect this skill exists to prevent, reproduced inside one file.
+- **Goals sit inside the Objective, and each is said once** (from Larry's note on RM29, 2026-12-22). The bold sentence is the *deliverable*. Under it, each goal is one thing that is true once the task lands, with the example that shows it: "**G3. A chat is the people in it.** Sally adds Sam. That opens the chat of Sally and Sam, and Sam sees nothing Sally said before."
+  - **Order them as a person meets them**, under a line for each place they happen, such as *In the app* and *In Studio*. The ones a person never meets come last, such as "both chats are built from the same components".
+  - ⚠️ **A walk-through and a separate list of goals say everything twice.** The outline had a section for each until 2026-12-22. `tasks/archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md` got out of it by keeping only the properties its walk-through did not show. RM29's first draft did not, and its goals repeated its steps nearly one for one.
+  - **When the goals and the `Missing` list come out near-parallel, merge them the same way:** give each goal its own "today, this is how it goes wrong" clause and delete `Missing`. Keep both only where they sit on different axes, `Missing` for specific defects and goals for outcomes, as in `nebula-passage-dominion-from-scope.md`.
 - **`Built already` states a FATE, not just an inventory.** For each part: carried over unchanged, adapted, or left behind. "What exists" alone leaves a cold implementer to guess which existing code they may keep, and the guess is usually "all of it". The verdicts are also load-bearing evidence — a part carried over unchanged is why a change is a migration rather than a rewrite, and that is a fact a reviewer wants when pricing it.
 - **Open questions** are decisions that must be MADE and that gate something. If the honest answer to *"what happens if we never decide this?"* is "nothing — we keep a seam open," it is a design consideration, not an open question.
-- **Relationships sits after Goals and above Current state, and Pass 1 seeds only the gating half.** It is orientation — a reader who knows why and what for wants the constellation before the inventory — and it is read at the Pass-1 gate, which is the whole reason it moved up: below Phases it sits under content the reviewer skips. Write only what gates this and what this gates; supersessions, invalidated backlog rows, and un-skip obligations are outputs of the design and land in Pass 2. ⚠️ **Say each gating fact once.** The Status line already carries "what this blocks or is blocked by", so a Relationships row restating it is the backward duplication `prose-voice.md` § *Duplication* rules out — keep the one-line verdict in Status and the per-file detail here.
+- **Relationships sits after Context and above Current state, and Pass 1 seeds only the gating half.** It is orientation — a reader who knows why and what for wants the constellation before the inventory — and it is read at the Pass-1 gate, which is the whole reason it moved up: below Phases it sits under content the reviewer skips. Write only what gates this and what this gates; supersessions, invalidated backlog rows, and un-skip obligations are outputs of the design and land in Pass 2. ⚠️ **Say each gating fact once.** The Status line already carries "what this blocks or is blocked by", so a Relationships row restating it is the backward duplication `prose-voice.md` § *Duplication* rules out — keep the one-line verdict in Status and the per-file detail here.
 
 **Then stop.** Present the section and ask for a read. Expect to iterate here — it is cheaper than iterating on phases.
 
