@@ -9,10 +9,12 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : undefined);
 const runs = readdirSync(join(here, 'runs'))
-  .filter((d) => /^(base|frame|frame2|frame3)-/.test(d) && existsSync(join(here, 'runs', d, 'turns.json')))
+  .filter((d) => /^(base|frame|frame2|frame3)-.*-\d+$/.test(d) && existsSync(join(here, 'runs', d, 'turns.json')))
   .sort();
 const yn = (b) => (b === true ? 'yes' : b === false ? 'no' : '?');
 const sum = (xs) => xs.reduce((a, x) => a + (x ?? 0), 0);
+// A run whose second judge never ran has no first-piece.json, which is not a core it failed to reach.
+const held = (fp, k) => (fp.parts === undefined ? 'not scored' : fp[k] ?? 'not reached');
 const rows = [];
 const facts = [];
 for (const run of runs) {
@@ -25,7 +27,7 @@ for (const run of runs) {
   const pf = j.planFile ?? {};
   const pu = j.personUsedPreview ?? {};
   rows.push(
-    `| ${run} | ${turns.length} | ${j.postsBeforeFirstBuild ?? '?'} | ${j.questionsAsked?.total ?? '?'} / ${j.questionsAsked?.largestSingleMessage ?? '?'} | ${yn(j.askedForRestOfIdea?.answer)} | ${yn(j.saidTooBigForOneGo?.answer)} / ${yn(j.saidTooBigForOneGo?.proposedOrderOfWork)} | ${yn(pf.exists)} / ${yn(pf.namesWhatComesAfterFirstPiece)} / ${yn(pf.changedAfterFirstBuild)} | ${j.firstPieceProposedBy ?? '?'} | ${fp.coreReachedAtPost ?? 'not reached'} | ${fp.wholeReachedAtPost ?? 'not reached'} | ${(j.corrections ?? []).length} | ${pu.times ?? '?'}, ${pu.foundWhatTheAgentDescribed ?? '?'} | ${sum(turns.map((t) => t.minutes)).toFixed(0)} | $${sum(turns.map((t) => t.cost)).toFixed(2)} |`,
+    `| ${run} | ${turns.length} | ${j.postsBeforeFirstBuild ?? '?'} | ${j.questionsAsked?.total ?? '?'} / ${j.questionsAsked?.largestSingleMessage ?? '?'} | ${yn(j.askedForRestOfIdea?.answer)} | ${yn(j.saidTooBigForOneGo?.answer)} / ${yn(j.saidTooBigForOneGo?.proposedOrderOfWork)} | ${yn(pf.exists)} / ${yn(pf.namesWhatComesAfterFirstPiece)} / ${yn(pf.changedAfterFirstBuild)} | ${j.firstPieceProposedBy ?? '?'} | ${held(fp, 'coreReachedAtPost')} | ${held(fp, 'wholeReachedAtPost')} | ${(j.corrections ?? []).length} | ${pu.times ?? '?'}, ${pu.foundWhatTheAgentDescribed ?? '?'} | ${sum(turns.map((t) => t.minutes)).toFixed(0)} | $${sum(turns.map((t) => t.cost)).toFixed(2)} |`,
   );
   facts.push(`| ${run} | ${n('asked')} | ${n('guessed right')} | ${n('guessed wrong')} | ${n('volunteered by the user-developer')} | ${n('never came up')} |`);
 }

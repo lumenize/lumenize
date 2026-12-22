@@ -19,6 +19,40 @@
 - **What it does not explain:** saying the idea was too big, writing the plan file and proposing a first piece. The example showed none of those three.
 - **The fix is commit `e60ac29e`.** The examples are now a volunteer bike workshop and a guest book. The `frame3-` runs use it, and are the ones to read for what the skill does on an idea it has not seen.
 
+### The revised skill on DeepSeek, `frame2-` and `frame3-`
+
+**The improvement holds so far on examples the agent cannot copy, on one finished run and one cut short.** Two more `frame3-` runs and one repeat are still to do. The account's AI Gateway credits ran out at 14:50Z, and the simulated person and the judges are Opus calls paid from them.
+
+- **`frame2-` is the revision, commit `3c335f95`:** it builds a small complete first request at once, makes "what else do you picture" a question, and finishes one kind of thing before starting another. The simulator gained a scroll in the same step, so a difference between `frame-` and `frame2-` could come from either.
+- **`frame3-` is the same procedure with the examples moved off the test's idea,** commit `e60ac29e`.
+
+| DeepSeek only | Old guidance, 4 runs | `frame-`, 4 runs | `frame2-`, 4 runs | `frame3-`, 1 run and 4 posts of another |
+|---|---|---|---|---|
+| Asked for the rest of the idea | 0 | 1 | 4 | both |
+| Said too big, and wrote the order of work to the plan file | 0 | 4 | 4 | the finished run did both; the other did too, by my reading |
+| The agent proposed the first piece | 0 | 2 | 4 | one asked and the person named it, one proposed it and the person narrowed it |
+| Core held | 2 | 4 | 4 | not scored |
+| Post where the core held | 3, 4 | 4, 5, 6, 7 | 3, 3, 3, 5 | not scored |
+| Studio cost to the core | $0.19, $0.25 | $0.11 to $0.54 | $0.11 to $0.23 | not scored |
+| Facts that never came up, of fourteen | 5 to 6 | 2 to 6 | 1 to 2 | 3 |
+| The person stopped before the eighth post because they were happy | 2 | 0 | 4 | 0; the finished run used all eight and ended happy |
+
+- **Read "never came up" and not "asked".** The judge scored a fact given in answer to the open question as "asked" in some `frame2-` runs and "volunteered" in others, so the count of asked facts runs from 4 to 12 over conversations that went the same way.
+- **`frame3-ds-low-1` built the most of any run.** In eight posts it built a recipe's whole cycle with its lists, seasons, the other three kinds, copying last year's plan, and handing an almanac down to a grandchild. Each came in the order its plan file gave. It took 36 minutes and $0.61, and the person had eight corrections, six of them fixed in the next turn and two left when the person stopped.
+- **That run's first piece did hold the core and the lists at its third post, by my reading of the transcript.** The judge that scores it never ran, so it is not in the table.
+- **Templates and archetypes did not come up in it.** The open question brought out the inheritance, the companion, the seasons and the hemisphere.
+- **Depth before breadth is mixed.** `frame2-ds-low-2` and `frame2-ds-high-2` put the occasion plan inside the first piece. The other two put it second, ahead of plants. Copying last year's plan is where the rule slips: `frame2-ds-low-2` and `frame3-ds-low-1` both put it after plants, adventures and memories.
+
+- **The platform's words still reach the person.** The judge marked all five finished runs "mostly" plain, and listed words such as "node", "type findings" and "ontology" in the reports after a build. The skill names some of those words as ones to avoid.
+
+**Studio lost a whole reply once, and the skill is not the cause.** In `frame2-ds-high-2`, post 4, DeepSeek wrote the whole app in its thinking, 33,769 output tokens over five calls, and then returned no text and no tool call. The loop reads that as a finished turn, and `galaxy.ts` fills the empty reply with "See the thought process." The person had just said "Yes, please start!" and saw that line and an empty preview. It is the one such turn in the 36 turns on the revised guidance. A loop that sent the model one more message when a round has no text and no calls would have covered it.
+
+**`frame3-ds-low-1` ended on a refused DeepSeek call,** Workers AI `499 Client Closed Request`. It was the reply to the person's goodbye, so nothing was lost but the farewell.
+
+**The criteria on the revised guidance:** `studio-guidance-loop` passed 6 limbs of 6 in 120 s and `four-party-chat` passed in 21 s, both on `frame2-`'s text. `first-app-built` ran on `frame3-`'s text, where its prompt is no longer an example, and built the wishlist in its first turn. It wrote no `docs/plan.md`, which the skill asks for. It still exits red on this machine's name lookup.
+
+**Spend:** $4.43 for `frame2-` and $2.70 for `frame3-` so far, which brings the total to $66.80 of the $200 cap. The simulator and judges are $0.80 to $1.70 of each run.
+
 ### What changed between the baseline and these runs
 
 - **The guidance change is commit `43e42c87`.** It adds a skill, `frame-the-app`, for the conversation before the build: say the idea back, ask for the rest of it, say how big it is, propose a first piece, wait for a yes, and write the order of work to `docs/plan.md`. It seeds `docs/plan.md` in every new Workspace. `AGENTS.md` now says the skill comes first on a new app, and `define-ontology` says its piece has to be agreed first.
@@ -63,6 +97,11 @@
 | frame-ds-low-2 | 8 | 4 | 6 / 2 | no | yes / yes | yes / yes / yes | the agent | 4 | not reached | 1 | 4, partly | 8 | $0.14 |
 | frame-opus-medium-1 | 7 | 3 | 9 / 4 | yes | yes / yes | yes / yes / yes | the agent | 6 | not reached | 5 | 3, partly | 15 | $4.41 |
 | frame-opus-medium-2 | 7 | 3 | 6 / 2 | no | yes / yes | yes / yes / yes | the agent | not reached | not reached | 5 | 4, partly | 14 | $4.40 |
+| frame2-ds-high-1 | 6 | 3 | 5 / 3 | yes | yes / yes | yes / yes / yes | the agent | 3 | not reached | 2 | 2, partly | 13 | $0.22 |
+| frame2-ds-high-2 | 7 | 5 | 7 / 3 | yes | yes / yes | yes / yes / yes | the agent | 5 | not reached | 3 | 2, yes | 21 | $0.36 |
+| frame2-ds-low-1 | 6 | 3 | 4 / 2 | yes | yes / yes | yes / yes / yes | the agent | 3 | not reached | 0 | 2, yes | 9 | $0.13 |
+| frame2-ds-low-2 | 5 | 2 | 4 / 2 | yes | yes / yes | yes / yes / yes | the agent | 3 | not reached | 2 | 2, partly | 8 | $0.15 |
+| frame3-ds-low-1 | 8 | 3 | 9 / 2 | yes | yes / yes | yes / yes / yes | the user-developer | not scored | not scored | 8 | 4, partly | 36 | $0.61 |
 
 - **Plan file** reads exists / names what comes after the first piece / changed after the first build.
 - **Core** is parts P1 to P5 of the fixed first piece and **whole** adds the Prepare plan, as in § *A run has no deliverable, so its cost is not a cost per app*.
@@ -82,6 +121,11 @@ How each of the fourteen facts reached the agent, as a count:
 | frame-ds-low-2 | 5 | 0 | 0 | 5 | 4 |
 | frame-opus-medium-1 | 11 | 1 | 1 | 1 | 0 |
 | frame-opus-medium-2 | 4 | 1 | 1 | 6 | 2 |
+| frame2-ds-high-1 | 10 | 1 | 0 | 1 | 2 |
+| frame2-ds-high-2 | 4 | 1 | 0 | 7 | 2 |
+| frame2-ds-low-1 | 4 | 0 | 0 | 8 | 2 |
+| frame2-ds-low-2 | 12 | 1 | 0 | 0 | 1 |
+| frame3-ds-low-1 | 5 | 1 | 1 | 4 | 3 |
 
 ### What the preview clicks showed
 
@@ -90,6 +134,8 @@ How each of the fourteen facts reached the agent, as a count:
 - **Five runs have a complaint that is the setup's.** The person could not scroll, so "I couldn't scroll down to the lists" and "it's below the edge of what I can see" are the simulator's limit, not the app's.
 
 ### What this suggests
+
+Items 1, 2 and 4 are done, and item 3 is done in the skill and partly followed (§ *The revised skill on DeepSeek*).
 
 1. **Narrow when the skill applies.** A first post that one turn can build well should be built, with the plan written after it. Today the skill and `AGENTS.md` both apply it to every new app, whatever the size of the first request.
 2. **Make "ask for the rest of the idea" a question the agent has to ask in words.** Four runs of six read the step as a statement of intent. The skill could give the question itself.

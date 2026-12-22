@@ -1,0 +1,155 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.1,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 30218,
+  "cachedTokens": 27328,
+  "cacheWriteTokens": 0,
+  "completionTokens": 753,
+  "largestPrompt": 11061,
+  "cost": 0.0019,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.25,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 32560,
+  "cachedTokens": 25792,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2031,
+  "largestPrompt": 12054,
+  "cost": 0.0046,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 0.45,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 2
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 36030,
+  "cachedTokens": 27776,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3708,
+  "largestPrompt": 14000,
+  "cost": 0.0071,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 12.51,
+  "answered": true,
+  "rounds": 60,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 20,
+   "write_file": 19,
+   "build": 3,
+   "run_in_tab": 52,
+   "edit_file": 10,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/season.ts",
+   "src/stage.ts",
+   "undefined",
+   "src/style.css",
+   "index.html",
+   "src/settings.ts",
+   "src/App.vue",
+   "src/components/SeasonView.vue",
+   "src/components/RecipeCard.vue",
+   "src/components/RecipeForm.vue",
+   "src/components/RecipeView.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 4,
+  "modelCalls": 60,
+  "promptTokens": 7139742,
+  "cachedTokens": 7011840,
+  "cacheWriteTokens": 0,
+  "completionTokens": 112103,
+  "largestPrompt": 132537,
+  "cost": 0.215,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": [
+   "Blocked autofocusing on a <input> element in a cross-origin subframe.",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at dt (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:37:4000)\n    at ce (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:36:8251)\n    at Object.set (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:36:10309)\n    at p (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:37:23442)\n    at xa (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:1:26847)\n    at Ta (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:1:27021)\n    at HTMLButtonElement.n (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:1:53045)\n    at eval (eval at <anonymous> (http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:37:10428), <anonymous>:4:98)\n    at http://gina--dev.gigi-kaizen.test-1222-gigi90bck8.lumenize.localhost:5174/assets/index-D3_dFL2K.js:37:10459",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned."
+  ]
+ }
+]
