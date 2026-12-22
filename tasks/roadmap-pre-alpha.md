@@ -109,7 +109,7 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 
 **What pre-alpha asks of it:**
 
-- **It answers when a person asks.** An agent that speaks first, such as one that brings a memory back at the right season, needs a wake of its own and comes later.
+- **It answers when a person asks, and may speak first when they come back to the page.** One that brings a memory back at the right season needs a wake of its own and comes later, as RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **It is checked in a `.dev` Star, as a persona.** A tenant Star serves nothing until fast-follow's RM5. The design below still holds for a tenant Star, so nothing is redone then.
 - **The rest of that file stays where it is:** the branded persona, the reply UI, compaction and the wake check keep their own triggers.
 

@@ -207,19 +207,19 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Not this item:** refusing the edit below Studio. § *Rows moved from the backlog* has that row, *Only a message's author, or nobody, can change it*.
 
-## RM396: An app's agent speaks with no post to answer
+## RM396: An app's agent wakes with nobody there
 
-**Goal:** an app's agent starts a conversation when it has a reason to, such as when a person comes back to the page, or when a memory's season comes round (Larry, 2026-12-22).
+**Goal:** an app's agent starts a conversation at a time it chose, such as when a memory's season comes round (Larry, 2026-12-22). The person finds the post when they next open the page.
 
-**What RM29 does first.** Its agent adds a suggestion to some of the replies it is already writing, from a list the user-developer gives it ([rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), D20). Its Q16 asks whether it also speaks first when a person comes back to the page.
+**What RM29 does first.** Its agent speaks first when a person comes back to the page, where the user-developer asked for that ([rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), D23).
 
 **What is open:**
 
-- **What it can see.** The agent can read a chat and post in it as itself, as Studio's agent does ([auth.md](../docs/vision/auth.md) § *When the agent acts*). It holds no grant on the person's data, and with no post there are no claims to read it under. So it can say that spring is here, and cannot bring back last spring's memory until the person answers.
+- **What it can see.** The agent can read a chat and post in it as itself. It holds no grant on the person's data, and with no post there are no claims to read it under. So it can say that spring is here, and cannot bring back last spring's memory until the person answers.
 - **What wakes it.** A season needs an alarm.
-- **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as they do for the suggestions.
+- **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as in RM29.
 
-**Trigger:** RM29's suggestions are in use, and a user-developer asks for the agent to go first.
+**Trigger:** an app that includes the agent has a reason to speak at a time and not on a visit. Gigi Kaizen's seasons are the likely first.
 
 ## RM26: A long chat is compacted
 
