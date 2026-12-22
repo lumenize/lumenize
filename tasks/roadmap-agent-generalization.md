@@ -207,6 +207,20 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Not this item:** refusing the edit below Studio. § *Rows moved from the backlog* has that row, *Only a message's author, or nobody, can change it*.
 
+## RM396: An app's agent speaks with no post to answer
+
+**Goal:** an app's agent starts a conversation when it has a reason to, such as when a person comes back to the page, or when a memory's season comes round (Larry, 2026-12-22).
+
+**What RM29 does first.** Its agent adds a suggestion to some of the replies it is already writing, from a list the user-developer gives it ([rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), D20). It answers posts and never opens with one of its own, except to carry a request into a new chat.
+
+**What is open:**
+
+- **Whose claims the turn acts under.** A turn runs under the claims recorded on the post it takes up, and here there is none. The person's own latest post in that chat holds claims of theirs, which may be old.
+- **What wakes it.** A person's page subscribing to the chat tells the Star they are there. A season needs an alarm.
+- **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as they do for the suggestions.
+
+**Trigger:** RM29's suggestions are in use, and a user-developer asks for the agent to go first.
+
 ## RM26: A long chat is compacted
 
 **Goal:** older posts of a chat become a summary the model reads in their place, so a chat of any length fits the model's context and the Galaxy's memory. Split out of [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-24, whose D8 and D10 wait on it.
