@@ -112,7 +112,7 @@ root
 - **A turn's rounds sit on `agent-chats`, where no person holds a grant.** A round records each tool call and what it returned. Say Sally, in her chat with Sam, asks what is left on her private list. Sam sees the answer she asked for, and nothing else the agent read to write it.
 - **The Star hands the plane this node, and the plane writes it wherever it builds the tree,** as it writes `about`. So the node is there after a wipe of `.dev`, and no app's code creates it. A Galaxy and a Universe hand over none. Before the Star opens a chat or starts a turn, it writes back the node or the agent's grant if an admin removed either.
 - **An admin of the Star can read every chat,** as they can read the rest of it (ADR-015).
-- **A grant at the root covers every chat too, as the tree is drawn here.** Q19 asks whether the node should sit there.
+- **A grant at the root covers every chat too** (D55). So the guidance we ship keeps an app's own grants off the root (DI20).
 
 **DI8. A post and a round are platform types, so every Star has them and no app declares them.**
 
@@ -422,6 +422,8 @@ interface _AgentSettings {
 - **Asked to remove it, Studio's agent first offers to make it less visible,** such as under the app's avatar menu or behind a button. If the user-developer still wants it gone, it removes it. The chat is a component, so either is an edit to `App.vue`.
 - **The guidance also tells Studio's agent to set the app's agent up.** It asks about suggestions and about speaking first, and describes the app in the agent's `AGENTS.md`.
 - **What we ship about being refused changes with it.** `api-reference.md` § *Show the refusal, and offer to ask* leaves how the ask travels to the app, and `apps/nebula/platform/AGENTS.md` says to offer one. Both now say to open a chat with `client.chats.open`.
+- **The guidance keeps an app's own grants off the root,** since one there opens every chat (DI7). What a household shares goes on a node of its own beneath the root, such as `household`, and people are granted that node. `access-control.md` § *Drawing the tree: a node for each audience* gains this case. A few passages lead an app to the root today, and each changes: step 2 of the `wire-a-view` skill, what `coding-your-ui.md` says of an app-wide admin, and the small-app pattern in `ontology.md`. `coding-your-ui.md` also says that a Star's admin is granted the root on arrival, which no code does.
+- **Studio's agent checks it through the personas' tabs.** The `define-the-cast` skill already has it compare what each persona sees with what was decided. It now asks `permissionAt` for `agent-chats` there too. Anyone who does not administer the workspace should get `null`.
 
 ## Constraints
 
@@ -453,6 +455,7 @@ interface _AgentSettings {
 - **A preview of the guidance in Studio,** and after it comments and edits there.
 - **An MCP client that follows an app's guidance,** once Resource Events comes to Lumenize (DI2).
 - **A change to a long text that sends only the words it changes.** Row RM339 of [roadmap-backlog.md](roadmap-backlog.md) has it.
+- **A stronger model that checks the permission design.** DeepSeek proposes the tree and its grants, and Opus 5.6 looks for who can see too much (Larry, 2026-12-22). It is one idea for when a wrong grant gets past the guidance in a real app.
 - **A note that names the mesh scopes it applies to** (D16).
 - **Voice,** which `docs/vision/agent-first-ui.md` § *A grocery list app* shows.
 - **An agent that wakes with nobody there,** such as when a memory's season comes round. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
@@ -461,11 +464,6 @@ interface _AgentSettings {
 ## Open questions
 
 Each is Larry's to answer, and they are in the order they matter to the design.
-
-**Q19. Does `agent-chats` sit beneath the root, or beside it?** (DI7) A grant at the root covers everything beneath it. What we ship leads to one. `coding-your-ui.md` says that an app-wide admin holds `admin` on the root node, and the `wire-a-view` skill puts a single-tenant app's data there. A person granted the root so they can use the app could then read every chat in it.
-
-- **Beside it, as a node with no parent** (recommended). No grant in the app's own tree covers it, whatever a model writes. An admin of the Star still reads every chat, by dominion. `access-control.md` then describes a second top, and the tree view in our docs leaves the node out, where today it would list it under "Orphaned". A true orphan still names its deleted parent, so the view can tell the two apart.
-- **Beneath the root, with guidance never to grant there.** It is one line that a model can miss, and then every chat in that app is open.
 
 **Q20. Does Studio's chat move onto a shared turn lifecycle in this task?** (B1, D3) That is the code that starts a turn and stores its rounds. It also continues a turn after a restart, and ends one at its deadline with a post that says so. A Star needs all of it, for each chat. D3 keeps the chats apart because their permissions differ, and this code reads none.
 
@@ -543,3 +541,4 @@ Each is Larry's to answer, and they are in the order they matter to the design.
 | D52 | **The agent's Profile is written when the app is created** (Claude, 2026-12-22). | A Profile that answers "Agent" until someone names it — it keeps no list of who subscribed before its first write, so an open page would miss the new name. |
 | D53 | **`client.chats` is a door of the Star's own** (Claude, 2026-12-22). | The plane's `resources` door — a Galaxy and a Universe have that one too, and neither holds an app's chats. |
 | D54 | **A person's yes in the chat is enough for the agent to tell the others there what that person's data holds** (Larry, 2026-12-22) (was Q18). `docs/vision/auth.md` wanted a yes given through a control before the first call that discloses tenant data, and no longer does. | A button on the agent's question (Claude) — it would stop Sally's "when Sam next posts, say what is on his list". It would also put a button on many ordinary answers in a shared chat. |
+| D55 | **`agent-chats` sits beneath the root, and the guidance we ship keeps grants off the root** (Larry, 2026-12-22) (was Q19). Designing who may see what is hard. Larry expects Studio's agent to get it wrong at times and the user-developer to miss it, so this is ours to watch and improve. | Beside the root, as a node with no parent (Claude) — no grant at the root could open a chat, but a tree would have two tops, and a query at the root would leave the chats out. |
