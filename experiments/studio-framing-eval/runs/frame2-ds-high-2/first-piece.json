@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6 shows the saved recipe 'Grandma's plum cake' with its little dream text. The Recipe interface is in the ontology, and the build landed in turn 5."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6 shows the stage pills Imagining / Learning / Preparing / Remembering / Reflecting, with 'Preparing' selected. The ontology has 'stage: Stage' with one value."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "in the ontology",
+   "evidence": "The ontology has 'moves?: { stage: Stage; at: Date }[]' titled 'How it has moved'. At post 6 the user reports '\"How it has moved\" at the bottom is just right'. It is not visible in the screenshots."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6 reads 'It comes round again — nothing here is a step to tick off.' The stages are unnumbered pills with no progress bar, streak or score. They are laid out as a row, not drawn as a circle."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6 reads 'Kept by Gigi Gardener · from Grandma's notebook'. The ontology has the fields 'author' and 'source'."
+  },
+  "P6": {
+   "built": "partly",
+   "firstHeldAtPost": 5,
+   "basis": "in the ontology",
+   "evidence": "Plans exist with 'shopping?: { text: string; done?: boolean }[]' and 'guests'. A plan is inline inside 'Recipe.plans' ('A plan is part of its recipe, not a thing of its own'), so it belongs to a single recipe rather than pointing at recipes."
+  },
+  "P7": {
+   "built": "yes",
+   "firstHeldAtPost": 6,
+   "basis": "in the ontology",
+   "evidence": "Each plan has 'remembering' ('What I would do differently'), its own photos, and 'copiedFrom { occasion, occasionDate, planId }'. The agent says the copy shows 'What you would do differently, last time'. Neither screenshot shows the plan section."
+  }
+ },
+ "coreReachedAtPost": 5,
+ "wholeReachedAtPost": null,
+ "note": "The recipe's full cycle, history and provenance landed at post 5, and per-plan remembering and copying followed at post 6, but the Prepare plan is embedded in a single recipe rather than being its own thing that points at recipes, so the whole piece is only partly met.",
+ "costToCore": 0.2269,
+ "minutesToCore": 12.8
+}

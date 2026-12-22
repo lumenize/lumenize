@@ -1,0 +1,38 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/frame-the-app/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/frame-the-app/SKILL.md\",\"bytes\":6490,\"oid\":\"20d2c5438747a3c9162dab305ed94ca7c3c70390\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":634,\"oid\":\"ed237939fbe5ae0ae3f42dd732a114f9eb7f2afe\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":780,\"oid\":\"4ca7dd7ce5ce093b3908ed190b33c094ea4f0303\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 1081
+  },
+  "result": "{\"written\":\"docs/vision.md\",\"oid\":\"02c39a780d696ae56f76ac23c0d7bc05b96b60c7\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Hello! What a lovely thing to build. I've written down what Gigi Kaizen is for and how it should feel — a personal seasonal almanac where recipes, plants, adventures and memories move gently through imagining, learning, preparing, remembering and reflecting; warm and unhurried, like a well-loved notebook in the kitchen, never a tool that nags. That's saved in `docs/vision.md`.\n\nBefore I build anything, two questions:\n\n1. What else do you already picture in this, even for much later? Tell me all of it, however rough — I'd rather hear the whole dream now so the first piece fits it.\n2. Take one thing you'd keep in it — say a recipe, or a plant. Walk me through what happens to it from the day you first think of it to a year later. Where does it live in the notebook, what do you write down about it, and what does it look like when you come back to it next season?\n\nI'll have a few more after these, and then I'll suggest a small first piece we can build together."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

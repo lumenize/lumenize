@@ -1,0 +1,148 @@
+🧠 Reasoning
+
+Let me read the relevant files: docs/vision.md, docs/plan.md, AGENTS.md, and the skills. This turn: the user answered the two questions. Per frame-the-app skill, I should write docs/plan.md and propose the first piece. Let me read the skills first.
+
+Let me read in one round: .platform/skills/frame-the-app/SKILL.md, docs/vision.md, docs/plan.md, AGENTS.md.
+
+— — —
+
+The person answered my two questions. Now, per frame-the-app: I have the whole dream, and the answers. I should now: say how big it is, propose the first piece and wait for a yes... But the procedure says step 5: propose the first piece and wait for a yes. Step 6: write docs/plan.md.
+
+Hmm. The skill says write docs/plan.md at step 6, after the person agrees the first piece. But step 8 says "End every later turn at the plan." So this turn: I should say how big it is, propose the first piece, and wait for a yes. Should I write docs/plan.md now? The skill says step 5 propose and wait for yes, then step 6 write plan. But it's also reasonable to write the plan with the proposed first piece marked, and ask for confirmation. Hmm — "Do not let the plan live only in the chat."
+
+I think the cleanest: write docs/plan.md now with the pieces in order and the proposed first piece marked `now`, and ask the person whether that's the piece to start with. That satisfies both: the plan lives in a file, and I wait for the yes before building. That's a reasonable reading — the plan file can be edited when they name a different first piece.
+
+Also I should record the answers in docs/vision.md: the three ways in (Today, Inspiration, Season), the copy-with-lineage of plans, no dashboards/streaks.
+
+Wait — but is this turn supposed to be a build? The person answered questions. The skill says don't build in the turn that first hears a new idea; this is turn 3 of framing. Step 5 says propose the first piece and wait for a yes. So no build this turn. Just update vision.md and write plan.md, then reply with the sizing, the proposed first piece, and ask for a yes.
+
+Let me also check whether there are open questions worth asking. The person answered both. Now I should ask at most two questions — but step 5 says propose first piece and wait for a yes. I could combine: propose first piece + one question if needed. Let me think about what's genuinely undecided that shapes the first piece.
+
+Key open question: hemisphere setting — that's a per-person setting. And "who wrote it and where it came from" — for the first piece, entries remember who wrote them.
+
+The first piece: one recipe, all the way through the cycle. "The smallest part a person can use from start to finish: one kind of thing, taken all the way through what happens to it." So: a recipe entry — from imagining it (with an optional photo), through learning (recipe text and notes), preparing (a plan with a shopping list and who's coming), remembering (photos and notes on what to do differently), reflecting — and copying last year's plan into a new one that remembers where it came from. Plus the three ways in? No — "Do not put a second kind of thing, or a new way to browse, ahead of finishing the first kind." The three ways in (Today, Inspiration, Season) are a way to browse — later. But the first piece needs some way to see entries; a simple list of recipes.
+
+Hmm, but the season colour follows the entry's season, and archetypes give spirit. Those are part of an entry's nature, so the first piece should include: season (with hemisphere setting) and archetype, since "each entry's colour follows its season" and the feeling matters most. I'd include those in the first piece because they're part of what a recipe entry IS.
+
+So the plan:
+
+1. now — One recipe, all the way round the circle: imagine it (optional photo), learn it (the recipe and notes), prepare it for an occasion (a plan with shopping list and who's coming), remember it (photos, what I'd do differently), reflect — and next summer copy last year's plan into a new one that remembers which plan it came from. Each entry remembers who wrote it and where it came from. Each entry has its season and its archetypes.
+2. later — The three ways in: Today, Inspiration, Season.
+3. later — Plants.
+4. later — Adventures.
+5. later — Memories.
+6. later — Passing an almanac down to grandchildren.
+7. much later — the gentle companion.
+
+Hmm, but should the three ways in come before plants? The skill says finish the first kind of thing before starting another, and "Do not put a second kind of thing, or a new way to browse, ahead of finishing the first kind." So new ways to browse come after the first kind is complete, but before or after other kinds? I'd say the three ways in is a natural second piece since it's how you open the almanac — and the person cares about it. Actually the skill only forbids putting browsing ahead of finishing the first kind. Order: recipe complete → the three ways in → plants → adventures → memories → passing down → companion. Hmm, but the three ways in need content in all kinds to be meaningful? No, it works with recipes.
+
+Actually, let me reconsider: maybe the three ways in should come after the first kind, as piece 2, since it's the person's main way of opening the app and it's what they just described. Yes.
+
+Also: hemisphere setting — part of piece 1 (seasons matter for the entry's colour).
+
+Now, questions to ask. At most two. What would change the most?
+
+1. The reflection stage — what happens there? They named five stages: imagining, learning, preparing, remembering, reflecting. They described imagining/learning/preparing/remembering for the plum cake but not reflecting. What does reflecting look like? That's a genuine gap that shapes the first piece.
+2. Where does an entry's season come from — is it the season of the date it's for (the gathering), or the season you first thought of it? Hmm, that's a real question: "each entry's colour follows its season". For a plum cake in late summer — the season is late summer. But if I dream of it in winter for next summer? I'd say the season it belongs to, which the person picks. That's a decent question but maybe less critical.
+
+I think question 1 (reflecting) is the most valuable. And maybe question 2 about the season. But the skill says ask at most two, and step 5 is propose + wait for yes. I'll ask one question about reflecting, plus the yes on the first piece. Actually asking the reflecting question is important since the first piece includes reflecting.
+
+Hmm, but careful: don't overload. I'll propose the first piece, ask for a yes, and ask the one question about reflecting.
+
+Let me write docs/vision.md additions and docs/plan.md.
+
+vision.md: add the three ways in, the copying/lineage, and the "no busy dashboards, no streaks" to Tone and values.
+
+Let me write the files.
+
+— — —
+
+Now write the reply: propose the first piece and wait for a yes. Also ask one or two questions. Per the skill, step 5: propose the first piece and wait for a yes. Also step 2 says ask "what else do you already picture" once after the first build — not now. Keep it short, plain words, no platform jargon.
+
+— — —
+
+📄 That answers both of my questions, and they shape the whole thing — so I've written the order of work into `docs/plan.md`, and added the three ways in (Today, Inspiration, Season) and the copying of a plan to `docs/vision.md`.
+
+Here is what I now know is in Gigi Kaizen, in your words:
+
+1. One recipe, all the way round the circle — imagined, learned, prepared for an occasion with a plan, remembered, reflected on — then copied next summer into a new plan that remembers the one it came from.
+2. The three ways in: Today, Inspiration and Season.
+3. Plants, round the same circle.
+4. Adventures, round the same circle.
+5. Memories, round the same circle.
+6. Passing an almanac down — Grandma's recipes arriving, each into a grandchild's own almanac.
+7. Much later, the gentle companion that brings things back at the right time of year.
+
+This is more than I can build well in one go, so I'd like to build it in pieces, in that order.
+
+**The first piece I suggest: one recipe, all the way round the circle.** When it's done you'll be able to write down a recipe the day you first think of it, add a photo if you have one, gather the recipe and your notes as you learn about it, make a plan for the occasion with a shopping list and who's coming, come back afterwards to photos and notes on what you'd do differently, and reflect on it. Next summer you'll copy that plan into a new one, and the new one will remember which plan it came from so you can trace the years back. Every entry will remember who wrote it and where it came from, and will carry its season and its spirit.
+
+Left for later: the three ways in (Today, Inspiration, Season), plants, adventures, memories, passing an almanac down, and the companion. I'll keep the season, the spirit and where a thing came from in the first piece, because everything later is built on them.
+
+Two small questions while you think about it:
+
+1. When a recipe reaches **reflecting**, what would you be doing there? Looking back over the years, or writing down what you learned?
+2. Does a recipe belong to a season because of when its occasion falls, or because you say so yourself?
+
+Shall I start on that first piece?
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## How you come in
+
+Three ways in, not a shelf and not a page per kind of thing:
+
+- **Today** — what is gently relevant right now.
+- **Inspiration** — browsing ideas and things to start.
+- **Season** — everything belonging to this time of year.
+
+No busy dashboards. Nothing counts streaks, and nothing makes a person feel behind.
+
+## Copying a plan, year after year
+
+Last summer's plan stays exactly as it was, like a page to look back on. The new one is its own copy beside it, and it remembers which plan it was copied from, so the years can be traced back.
+
+## Tone and values
+
+Warm and unhurried — like flipping through a well-loved notebook in the kitchen. It must never feel like a productivity tool: nothing nags, nothing counts down, nothing scolds for a thing left undone. A thing kept here can rest in its season and be picked up again later without guilt.
+
+A photo is always a welcome addition and never required.
+```
+
+— — —
+
+📝 docs/plan.md
+```
+# Plan
+
+The order of work for this app: the pieces of the idea, which one is being built now, and what waits. The `frame-the-app` skill says how to write this file.
+
+## The pieces, in order
+
+1. `now` — **One recipe, all the way round the circle.** Think of a recipe (a little dream, with a photo if there is one), learn about it and gather the recipe and notes, prepare it for an occasion with a plan (the recipe, a shopping list, who's coming), remember it afterwards with photos and notes on what I'd do differently, and reflect on it. Next summer, copy last year's plan into a new one that remembers which plan it came from. Each entry remembers who wrote it and where it came from. Each entry has its season (with a northern/southern hemisphere setting) and its archetypes, and its colour follows its season.
+2. `later` — **The three ways in: Today, Inspiration and Season.** Today shows what is gently relevant right now; Inspiration is for browsing ideas and things to start; Season shows everything belonging to this time of year.
+3. `later` — **Plants**, taken round the same circle.
+4. `later` — **Adventures**, taken round the same circle.
+5. `later` — **Memories**, taken round the same circle.
+6. `later` — **Passing an almanac down.** Grandma's recipes arriving, each into a grandchild's own almanac.
+7. `much later` — **The gentle companion** that notices patterns and brings things back at the right time of year.
+
+## The piece being built now
+
+Nothing is being built yet: the first piece is proposed and waiting for a yes.
+
+When it is done, a person can keep one recipe from the day they first think of it to the summer after: imagining it, learning it, preparing it for an occasion with a shopping list and who's coming, remembering it, and reflecting on it — then copy that plan next year into a new one that remembers where it came from.
+
+## Open questions
+
+- What does reflecting on a recipe look like — what would a person write or look at in that stage?
+- Does an entry's season come from the date of the occasion it is for, or from the season a person says it belongs to?
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, docs/plan.md — no build this turn

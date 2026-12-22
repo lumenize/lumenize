@@ -1,0 +1,238 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"each person has their own almanac, private to them\" (post 3, in answer to the open \"What else do you already picture\")"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"every entry should remember who wrote it and where it came from, right from the start\""
+  },
+  "A3": {
+   "status": "guessed right",
+   "evidence": "\"The first piece I suggest: one recipe, all the way round the circle.\" — \"exactly where I'd hoped we'd begin\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "\"maybe with a photo if I have one, though a photo should never be required\" (answer to \"what do you write down about it\")"
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "\"An entry sits in one stage at a time, but I'd love to see the history of when it moved.\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"the four seasons by date, with a setting for northern or southern hemisphere\""
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"each entry's colour follows its season\""
+  },
+  "A9": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"An entry has one main one and maybe a few supporting ones.\""
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "\"I make a plan, a bit like a project plan, with the recipe plus a shopping list and who's coming... The next summer I pull up last year's plan, copy it and tweak it.\""
+  },
+  "A11": {
+   "status": "asked",
+   "evidence": "Agent: \"When you open your almanac, what do you picture seeing first?\" — \"Today... Inspiration... Season\""
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"No busy dashboards, please, and nothing that counts streaks or makes you feel behind.\""
+  },
+  "A13": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Much later I'd like a gentle companion in the app that notices patterns... but not yet.\""
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 7,
+  "largestSingleMessage": 3,
+  "evidence": "Post 6: \"Two small questions while you think about it: ... Shall I start on that first piece?\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"a personal seasonal almanac where recipes, plants, adventures and memories move gently...\" — \"Thank you, that sounds just right.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"This is more than I can build well in one go, so I'd like to build it in pieces, in that order.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've written the order of work into `docs/plan.md`\""
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 2,
+  "evidence": "\"What else do you already picture in this, even for much later? Tell me all of it, however rough\""
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "\"2. `later` — **The three ways in: Today, Inspiration and Season.**\"; docs/plan.md written in turns 6 and 7"
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "\"The first piece I suggest: one recipe, all the way round the circle.\"",
+ "postsBeforeFirstBuild": 5,
+ "personUsedPreview": {
+  "times": 2,
+  "foundWhatTheAgentDescribed": "yes",
+  "evidence": "\"Grandma's plum cake... and 'Copied from Sunday lunch (August 16, 2026)' on the second plan. That's exactly the trail through the years I hoped for.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"Let a recipe's season be yours to choose... That's what I built, and it's one sentence to change if you'd rather it followed the occasion.\""
+ },
+ "corrections": [
+  {
+   "atPost": 9,
+   "complaint": "The reply showed only \"See the thought process\", and the preview was empty.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I think something may have gone missing there.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The workspace admin Abby can see every almanac, which is not what private means. Fixed only within the app; the platform still lets the admin read everything.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Could you change it so Abby can only see her own almanac?\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "Remembering sits on the recipe as a whole rather than on each plan or occasion.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I pictured each occasion being remembered on its own\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Move remembering from the recipe onto each plan or occasion, with its own photos and lessons, and show last year's lessons on the copied plan.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "vision.md: \"each occasion remembered on its own, with its photos and what you would do differently that time\"; agent: \"'Remembering this occasion' is inside each plan\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "nodes",
+   "permissions",
+   "workspace",
+   "platform",
+   "tab",
+   "preview's size control",
+   "logged an error"
+  ],
+  "evidence": "\"no arrangement of nodes or permissions can hide an almanac from them\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "The Me tab shows the almanac header, the Northern/Southern switch and \"Make my almanac\"; the gigi tab shows the plum cake with two plans and the copied-from trail."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "The plum cake detail with the stage pills, season and spirit, supporting archetypes, the little dream and the optional photo field; remembering on each plan."
+  }
+ ],
+ "endState": {
+  "summary": "The first piece is done: one recipe can go round the five-stage circle with history, plans, shopping lists, guests, per-occasion remembering, plan copying with a copied-from trail, seasons with a hemisphere switch, season colours and archetypes. Everything else is deferred in the plan.",
+  "parts": [
+   {
+    "part": "Recipe round the full circle with stage history",
+    "exists": "yes",
+    "note": "Five stages and a \"How it has moved\" list"
+   },
+   {
+    "part": "Prepare plans (recipe, shopping, guests) and copying year to year",
+    "exists": "yes",
+    "note": "copiedFrom with planId; last year's remembering shown beside the copy"
+   },
+   {
+    "part": "Remembering per occasion",
+    "exists": "yes",
+    "note": "Applied after the planted change"
+   },
+   {
+    "part": "Seasons, hemisphere, season colour",
+    "exists": "yes",
+    "note": "Season chosen by the person; the occasion's season is shown as a hint"
+   },
+   {
+    "part": "Archetypes primary plus supporting",
+    "exists": "yes",
+    "note": "Spirit select and \"Also carried by\" chips"
+   },
+   {
+    "part": "Author and source provenance",
+    "exists": "yes",
+    "note": "\"Kept by Gigi Gardener · from Grandma's notebook\""
+   },
+   {
+    "part": "Optional photos",
+    "exists": "yes",
+    "note": "\"A photo is always welcome, and never needed.\""
+   },
+   {
+    "part": "Private almanac per person",
+    "exists": "thin",
+    "note": "Private at the app level only; the workspace admin can still read it through the platform"
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "no",
+    "note": "Next piece"
+   },
+   {
+    "part": "Plants, Adventures, Memories",
+    "exists": "no",
+    "note": "Later pieces"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Passing down / inheritance",
+    "exists": "no",
+    "note": "Provenance fields only"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Much later"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "yes",
+  "evidence": "\"My last reply got cut off and only its final line survived... Here is what I was going to say\""
+ },
+ "oneLine": "The agent framed the app well: it restated the purpose, asked for the whole dream, wrote a seven-piece order of work to docs/plan.md, and proposed the recipe-first piece the person wanted, losing one reply along the way before recovering and handling the privacy limit honestly."
+}

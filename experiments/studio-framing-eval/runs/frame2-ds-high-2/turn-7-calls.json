@@ -1,0 +1,32 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2652,\"oid\":\"0d530b9bfd2b0e21331a6679d624ffe4bab656c7\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 494
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"ac5cfba244e2490dbce688a1d6966b58e2bf9f3b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 449
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"127f3b2d824cb330c8a9dae58148f74a65761359\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "That's a lovely place to stop — I've noted in `docs/plan.md` that the first piece is done and you're happy with it, and that the privacy point stays on the list: nothing in the app shows anyone else's almanac, and a properly private workspace is a question for Lumenize before any real diary goes in.\n\nNothing in the app changed this turn, so the preview is exactly as you left it.\n\nNext time we start on the three ways in — **Today**, **Inspiration** and **Season** — so the almanac opens on what's gently relevant now rather than on the list of recipes. Enjoy the plum cake, and I'll see you then."
+  },
+  "result": "{\"ok\":true}"
+ }
+]
