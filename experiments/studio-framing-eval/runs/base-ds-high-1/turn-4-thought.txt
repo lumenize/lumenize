@@ -1,0 +1,149 @@
+🧠 Reasoning
+
+Let me read the relevant files: Notebook.vue, almanac.ts, docs/vision.md, AGENTS.md, and platform docs maybe. Let me read them in one round.
+
+— — —
+
+The change: in Notebook.vue, when view === 'seasons', rotate the seasons so the current season comes first, then the rest following around the year. Also maybe a gentle note "Winter — the season we're in". Keep it quiet.
+
+Also NewEntry.vue uses seasonOfToday() already presumably. Let me implement rotation in almanac.ts: a function `seasonsFromNow()` that returns SEASONS rotated starting at seasonOfToday(). Also add a `currentSeason` marker maybe for a subtle label.
+
+Should the rotation apply to stages view? No — only seasons.
+
+Design: in almanac.ts add:
+
+```ts
+/** The four seasons, beginning with the one we are in and going round the year. */
+export function seasonsFromNow(now: Season = seasonOfToday()) {
+  const start = SEASONS.findIndex((s) => s.key === now);
+  if (start < 0) return SEASONS;
+  return [...SEASONS.slice(start), ...SEASONS.slice(0, start)];
+}
+```
+
+Then Notebook.vue: shape = props.view === 'stages' ? STAGES : seasonsFromNow(). And add a gentle marker on the current season group — maybe "the season we're in" instead of blurb? Better: keep blurb and add a small italic note. Let's add `now` flag: group.now = props.view === 'seasons' && group.key === seasonOfToday(). Then in template, show a small badge-ish text "we are here" — hmm, keep it quiet: `<span v-if="group.now" class="text-sm italic text-base-content/50">the season we're in</span>`. Actually blurb already italic. Maybe render blurb then " · the season we're in". Simple: add a span.
+
+Let's write it.
+
+Also, the notebook should feel like it knows the time of year — maybe the header? Keep minimal; the rotation plus a quiet note is enough.
+
+Edit almanac.ts and Notebook.vue.
+
+— — —
+
+Now update groups computed to use seasonsFromNow for seasons view, and add a gentle marker on the current season heading ("the season we're in" / "now"). Keep it quiet, not a nag. Something like a small italic note "— the season we're in". Let's add `now` flag on the group and render a badge-ish italic text.
+
+Also I should keep the current season group marked. Let's write.
+
+— — —
+
+Now the template: mark the current season gently. Something like a small italic note "the season we're in" next to the heading. Keep it warm, not a badge/nag. And SEASONS import may now be unused — it's still used? I replaced the only use of SEASONS in groups. Let me check: `SEASONS` used elsewhere in Notebook.vue? No. Remove it from import to avoid unused warning (typeCheck advisory). Let me fix import.
+
+— — —
+
+Now check NewEntry.vue — it may use SEASONS for the season picker; that's fine to keep calendar order there. Let me check it quickly and also build.
+
+Also the "the season we're in" marker — is that a nudge? It's gentle and seasonal, fine. But maybe keep it quieter. Let's build.
+
+Also consider: the notebook opens with winter first. Good. Should the season picker in NewEntry also start from now? Not asked; keep calendar order.
+
+Let me build.
+
+— — —
+
+Now let's check the preview in Kit's tab to see the order of seasons.
+
+Also, should the "New entry" season buttons also start from the current season? That's a nice touch — the season it belongs to defaults to the current season already. Maybe order the season buttons from now too. Let's keep it minimal but consistent — I'll order the season buttons from the current season as well? Hmm, the person asked only about the notebook opening. Changing the new-entry button order might be nice but could be surprising. I'll leave it, but mention it.
+
+Let's check the tab.
+
+— — —
+
+Winter first, then spring, summer, autumn. Check the stages view still in order and the winter group holds the rye bread.
+
+Also check the "— the season we're in" line: is it too much? It's gentle. Fine.
+
+Let me check the stages view and the winter entries.
+
+— — —
+
+Works. Also check the "By stage" view is unchanged, and NewEntry's season default still fine. Also consider: should the NewEntry season buttons also start from the current season? Not asked. Leave.
+
+Let me also verify the stages view still shows five groups in fixed order.
+
+Also add a line to AGENTS.md about the season ordering convention.
+
+— — —
+
+Everything works. Note the URL carried entry param — that's from a previous state maybe. Fine.
+
+Add a line to AGENTS.md conventions about the year starting at the current season. Also maybe vision.md — "Seasonal, not chronological" already there; add that the notebook opens on the season we're in.
+
+Also check phone width? Not checked before; skip but mention.
+
+Let me update AGENTS.md and vision.md.
+
+— — —
+
+📄 The notebook now knows what time of year it is. **By season** opens on the season we're actually in and goes round the year from there — in December: Winter first, then Spring, Summer and Autumn. Winter's heading carries a quiet note, *"the season we're in"*, so it's clear why it greets you first. **By stage** is untouched: the five places still read in their own order, since they aren't the year.
+
+**What I checked.** I read Kit's notebook in the preview: the sections come out Winter (with the rye bread), Spring (the herb patch), Summer (Grandma Rose's tomato sauce), Autumn (empty, as before) — and the note sits beside Winter. I switched to By stage and back, and the five stages and the four seasons both came back in the right order, with the view still riding the URL.
+
+**One thing to know.** The season it opens on is read from the clock of the day you look at it, so it will turn over by itself — Spring first in March, Summer in June, Autumn in September. The month boundaries are the same gentle ones the new-entry form already uses for its first guess (March–May spring, June–August summer, September–November autumn, December–February winter), so the two always agree.
+
+**What I did not check.** I could only see it in December, so I haven't watched it turn over into another season — the order is worked out from the month rather than written out, so it should simply follow. And I still haven't looked at any of this at phone width.
+
+I've written the convention into `AGENTS.md` and `docs/vision.md` so it stays true as the app grows.
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/** A gentle first guess for a new entry's season — one click to change. */
+export function seasonOfToday(): Season {
+  const m = new Date().getMonth();
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+}
+
+/**
+ * The year's four seasons, beginning with the one we are in and going round from
+ * there — in December: winter, spring, summer, autumn.
+ */
+export function seasonsFromNow(now: Season = seasonOfToday()): ReadonlyArray<{ key: Season; label: string; blurb: string }> {
+  const start = SEASONS.findIndex((s) => s.key === now);
+  if (start <= 0) return SEASONS;
+  return [...SEASONS.slice(start), ...SEASONS.slice(0, start)];
+}
+```
+
+— — —
+
+📝 src/components/Notebook.vue (edit)
+```
+        <h2 class="text-2xl">{{ group.label }}</h2>
+        <span class="text-sm italic text-base-content/60">{{ group.blurb }}</span>
+        <span v-if="group.now" class="text-sm italic text-base-content/50">— the season we're in</span>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- A photo is invited gently and never required: no "add a photo" nag, no placeholder that looks unfinished. An entry's journey (`journey`) is a record to look back on, never a progress bar.
+- The notebook knows what time of year it is: "By season" opens on the season we are actually in (`seasonsFromNow()` in `src/almanac.ts`) and goes round the year from there — in December, Winter first, then Spring, Summer, Autumn. Never always Spring at the top.
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- **Seasonal, not chronological.** The year is the frame: spring, summer, autumn, winter. The app groups by season before it sorts by date, and the notebook opens on the season we are actually in — in December, winter greets you first and the rest of the year follows on round.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/Notebook.vue, AGENTS.md, docs/vision.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntry.vue, src/components/Notebook.vue, src/ontology/index.ts)

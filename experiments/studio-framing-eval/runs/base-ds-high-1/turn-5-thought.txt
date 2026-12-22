@@ -1,0 +1,1359 @@
+🧠 Reasoning
+
+The user wants a simple setting: northern or southern hemisphere, so seasons follow the right months. This is a per-device setting — belongs in localStorage per platform guidance ("What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device").
+
+Let me read the relevant files: src/almanac.ts, src/components/Notebook.vue, src/components/NewEntry.vue, docs/vision.md, AGENTS.md, and the coding-your-ui docs maybe.
+
+Let me read them in one round.
+
+— — —
+
+Now I need a hemisphere setting. It's a per-device setting → localStorage is appropriate (a setting for this device). Platform says: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device". Hemisphere is a setting for this device — good. Though arguably it could be per-person resource... but it's a simple setting; localStorage is allowed. Hmm, but a person on two devices? The platform explicitly allows a device setting in localStorage. Simpler and no ontology change. Let's do that.
+
+Design:
+- `src/almanac.ts`: add `Hemisphere = 'north' | 'south'`, a reactive ref backed by localStorage: `hemisphere` ref, `setHemisphere()`. `seasonOfToday(hemisphere)` shifts by 6 months for south. `seasonsFromNow(now)` unchanged (it just rotates from the given season — works for both hemispheres since the order spring→summer→autumn→winter is the same in both, just the current one differs). Right: in southern hemisphere December is summer, so seasonsFromNow('summer') gives summer, autumn, winter, spring. Good.
+
+So only `seasonOfToday` needs hemisphere. Make it reactive: a module-level ref read from localStorage. Since it's a device setting, module-level ref is fine (not expected to survive reload — localStorage does).
+
+Implementation in almanac.ts:
+
+```ts
+export type Hemisphere = 'north' | 'south';
+
+const HEMISPHERE_KEY = 'gigi-kaizen.hemisphere';
+
+function readHemisphere(): Hemisphere {
+  try {
+    return localStorage.getItem(HEMISPHERE_KEY) === 'south' ? 'south' : 'north';
+  } catch {
+    return 'north';
+  }
+}
+
+export const hemisphere = ref<Hemisphere>(readHemisphere());
+
+export function setHemisphere(next: Hemisphere) {
+  hemisphere.value = next;
+  try { localStorage.setItem(HEMISPHERE_KEY, next); } catch { /* this device keeps no setting */ }
+}
+```
+
+But almanac.ts importing `ref` from 'vue' — is that allowed? The rules say a component may import vue; almanac.ts is a plain ts module in src/. Importing vue there should be fine (main.ts imports vue). Let's check whether sourceCheck allows it. Probably fine. Alternative: keep almanac.ts pure and put the ref in a separate `src/settings.ts`. Safer? Both fine; but keeping almanac pure with functions taking hemisphere param, and a settings module with the ref, is cleaner. Let's do `src/settings.ts`:
+
+```ts
+import { ref } from 'vue';
+export type Hemisphere = 'north' | 'south';
+...
+```
+
+Hmm, but then almanac.ts needs Hemisphere type. Put type in almanac.ts and import into settings.ts. Circular? settings imports type from almanac (type-only), almanac doesn't import settings. Fine.
+
+Actually simpler: put hemisphere ref in almanac.ts itself. almanac.ts already imports type from ontology. Importing `ref` from vue in a non-component .ts — sourceCheck might complain? Vapor rules... I think vue imports are allowed anywhere. But to be safe, use `src/settings.ts` with vue ref, and almanac.ts stays pure. Actually, does the store need to react? Components reading `hemisphere.value` in computed will be reactive if ref. Notebook uses `thisSeason = seasonOfToday()` at setup time — not reactive. I'll make it a computed reading hemisphere.
+
+Let me write:
+
+almanac.ts:
+```ts
+export type Hemisphere = 'north' | 'south';
+
+/** A gentle first guess for a new entry's season — one click to change. */
+export function seasonOfToday(hemisphere: Hemisphere = 'north'): Season {
+  const m = new Date().getMonth();
+  const base = m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? 'summer' : m >= 8 && m <= 10 ? 'autumn' : 'winter';
+  if (hemisphere === 'north') return base;
+  // South of the equator the same months are the opposite season.
+  const i = SEASONS.findIndex((s) => s.key === base);
+  return SEASONS[(i + 2) % 4].key;
+}
+```
+
+Wait: opposite of spring is autumn (+2), summer→winter (+2). Yes.
+
+settings.ts:
+```ts
+import { ref } from 'vue';
+import type { Hemisphere } from './almanac';
+
+const KEY = 'gigi-kaizen.hemisphere';
+
+function read(): Hemisphere {
+  try { return localStorage.getItem(KEY) === 'south' ? 'south' : 'north'; } catch { return 'north'; }
+}
+
+export const hemisphere = ref<Hemisphere>(read());
+
+export function setHemisphere(next: Hemisphere) {
+  hemisphere.value = next;
+  try { localStorage.setItem(KEY, next); } catch { /* nothing kept on this device */ }
+}
+```
+
+Now UI: where to put the setting? A small control in the header — a join of two buttons "Northern" / "Southern"? Or a select. Keep gentle: a small segmented control labelled "Where you are" with "North" / "South"? Hmm. Language: "Northern hemisphere" / "Southern hemisphere". A quiet select in the header, maybe under the view toggle. On a phone, header stacks.
+
+Let me put it in the header as a small labelled select:
+
+```html
+<label class="flex items-center gap-2 text-xs text-base-content/60">
+  <span>Seasons follow</span>
+  <select class="select select-bordered select-xs" :value="hemisphere" @change="...">
+    <option value="north">Northern hemisphere</option>
+    <option value="south">Southern hemisphere</option>
+  </select>
+</label>
+```
+
+Hmm "Seasons follow" — maybe "Where you are" with options "North of the equator" / "South of the equator". That's warm and plain. Let's do: label "Where you are", options "North of the equator" and "South of the equator". Good and clear.
+
+Should the setting be visible only when myNodeId exists? It affects the notebook view and new entry default. Put it in the header near the view toggle, shown always (even before opening an almanac? It affects nothing then). Show it when myNodeId exists, alongside the toggle. Actually showing always is harmless but cluttered. Put inside the `v-if="myNodeId"` group.
+
+Also, when southern, the "the season we're in" note follows. Notebook: make thisSeason a computed using hemisphere.
+
+Also NewEntry: season default uses hemisphere.
+
+Also maybe the notebook's blurb for the current season... fine.
+
+Now, does the season we're in need to be reflected anywhere else? EntryDetail? Let's check EntryDetail quickly for seasonOfToday usage. Let me read EntryCard and EntryDetail to be safe. Also check whether anything else uses seasonOfToday.
+
+Let me grep mentally — I should read EntryDetail.vue and EntryCard.vue.
+
+— — —
+
+Now, the request: a simple setting, northern or southern hemisphere, so seasons follow the right months for each person.
+
+Where does the setting live? It's a per-person preference. Platform guidance: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device". Hmm — but a hemisphere is a personal preference that should follow the person across devices? It's arguably a per-person setting. Options: localStorage (device setting) or a resource. The guidance says localStorage is for "a setting for this device, the view to come back to, a draft not yet saved. Never keep a copy of resource data there."
+
+Hemisphere is a setting for the person, not for the device. But it's not resource data either. Could add a resource type... that's an ontology change. Hmm. The user said "a simple setting, northern or southern, so the seasons follow the right months for each person." "for each person" — so it should follow the person, not the device. That argues for a resource.
+
+But adding a resource type is a bigger change. Let me think about what's proportionate and correct. The platform guidance: "Resources are the only place user data lives: anything a person creates, edits or shares, and anything a second device or a second person should see." A person's hemisphere preference: should a second device see it? Ideally yes — it's about where they live, not about the browser. I think a small resource type is the right call.
+
+Let me check the ontology skill for guidance on adding a type. Let me read define-ontology SKILL.md and resources.md briefly.
+
+Actually, let me consider: could this live on the almanac node? No, node values aren't writable freely... Actually `client.orgTree.ensureNode` sets a name. Hmm, there might be a way to update a node. Let's not.
+
+Simplest resource: `Keeper` type? Or `Setting`? Let's read the ontology skill to follow the process.
+
+Also: the hemisphere affects `seasonOfToday()` which is used in Notebook (which season opens first) and NewEntry (first guess for a new entry's season). Both need the setting.
+
+Let me read the skills.
+
+— — —
+
+The user wants a simple setting: northern or southern hemisphere, so seasons follow the right months for each person. Custom seasons later.
+
+Where should this setting live? It's a per-person setting — "for each person". Options: localStorage (a setting for this device) or a resource. Platform guidance: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device, the view to come back to, a draft not yet saved. Never keep a copy of resource data there."
+
+Hmm — hemisphere is a personal preference that should follow the person across devices ideally. But the ontology change would require a new type (e.g. `Keeper` settings) — that's a new ontology version. Is that warranted? The user said "a simple setting, northern or southern, so the seasons follow the right months for each person". "each person" — since each person has their own almanac, and a household... Actually each person has their own browser tab in preview; a device setting would be per-browser.
+
+Consideration: the app already has one resource type Entry. Adding a `Keeper`/`Preferences` resource type would be an ontology change. Alternatively store it in localStorage. The guidance says a setting for this device may go in localStorage. Hemisphere is arguably a property of the person, not the device — but a person in Australia using a laptop and a phone would want both. Hmm.
+
+But also: could it be stored on the almanac node itself? Org nodes have values (name, grants). Not appropriate to store preferences there — org tree nodes are managed by client.orgTree. Let me check what orgTree offers... Actually the node has a value with name; there may be no free-form data.
+
+Simplest, honest approach: a per-person preference resource. But adding a whole resource type for one enum... Actually, we could think about future: "custom seasons can wait for another day" — custom seasons would also be a per-person setting, so a small `Almanac` preferences resource could grow. But the guidance says "Do not invent fields the request did not ask for."
+
+Alternatively localStorage: it's a device setting. The user is not a programmer; they said "a simple setting, northern or southern". The platform rule: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device". Hemisphere is genuinely about where the person is — could change if they travel. Hmm, but it's a preference, not device-specific.
+
+Let me weigh: risk of localStorage = a person on two devices sees different ordering; also if the almanac is passed down, the hemisphere is about the reader, not the almanac. Actually that's a good argument: the hemisphere is about where the *reader* is, not about the notebook's content. So it's a reader preference, and honestly a per-device/per-browser setting is defensible. But the platform says resources are the only place user data lives: "anything a person creates, edits or shares, and anything a second device or a second person should see." A setting the person chooses and expects to persist across devices... "should a second device see it?" Arguably yes.
+
+I think the safer, more platform-aligned route: a small resource type holding the keeper's own preferences, attached at their almanac node. E.g.
+
+```ts
+/**
+ * @title Preferences
+ * @description A keeper's own settings for how the notebook reads the year.
+ */
+export interface Preferences {
+  /** @title Hemisphere */
+  hemisphere: 'northern' | 'southern';
+}
+```
+
+Hmm, but a resource needs to be created and found. Where? Attached at the keeper's almanac node (their own node). Finding it: query at the almanac node for type Preferences — but queryCurrent by nodeId... the almanac node is theirs, so a query at it returns their preferences. That works: `store.queryCurrent({ typeName: 'Preferences', nodeId: myNodeId })` and take the first id. If none, default northern (or better: guess from the browser's timezone? No — keep it simple, default northern... hmm, defaulting to northern for an Australian would be wrong but they can flip the switch).
+
+Actually, could we guess from `Intl.DateTimeFormat().resolvedOptions().timeZone`? That's clever but adds complexity and could be wrong. The user asked for a simple setting. Default northern, with the setting visible and easy to flip. Actually maybe a gentle default: use the browser's timezone to guess? Let's keep it simple: default northern, and the setting is right there in the header.
+
+Hmm, but wait — is a whole new resource type justified vs localStorage? Let me re-read the platform line: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device, the view to come back to, a draft not yet saved. Never keep a copy of resource data there."
+
+A hemisphere setting is a preference of the person, which should follow them. I'll go with a resource. It's also the future home for custom seasons.
+
+Actually, let me reconsider once more: minimal ontology change. Could we put `hemisphere` on... there's no per-person resource other than the almanac node (org tree). So a new type is the way.
+
+Design:
+- `src/ontology/types.d.ts`: add `Preferences` interface with `hemisphere: 'northern' | 'southern'`.
+- `src/ontology/index.ts`: no new node needed? The Preferences resource attaches to the keeper's almanac node (which is created per person). So no app node constant needed. Let me read index.ts to be sure.
+- `src/almanac.ts`: `seasonOfToday(hemisphere)` and `seasonsFromNow(now)` — need hemisphere-aware month mapping. In southern hemisphere, seasons flip: Dec-Feb = summer, Mar-May = autumn, Jun-Aug = winter, Sep-Nov = spring. So `seasonOfToday(hemisphere = 'northern')`: compute northern season then flip (spring↔autumn, summer↔winter).
+
+Where is `seasonOfToday` used? NewEntry.vue (default season guess) and Notebook.vue (thisSeason). Both need the hemisphere.
+
+How to plumb hemisphere? A shared reactive state. Options: a small module `src/hemisphere.ts` exporting a ref, loaded from the store... Hmm. Simpler: App.vue computes hemisphere from the Preferences resource at myNodeId and passes it as a prop to Notebook and NewEntry.
+
+Let's think about the flow:
+- App.vue: `const prefs = computed(() => store.queryCurrent({ typeName: 'Preferences', nodeId: myNodeId.value }))` — but queryCurrent requires a nodeId; when myNodeId is null we shouldn't query. Could do a computed that returns null when no nodeId. Hmm, `store.queryCurrent` inside a computed with changing nodeId — is that OK? Notebook already does that pattern with props.nodeId. Fine, but guard: only call when myNodeId is set.
+
+Actually, simpler: since a person's preferences resource is created at their almanac node, and there's at most one, we could find it via queryCurrent and take the first id. Let's write:
+
+```ts
+const prefsList = computed(() => (myNodeId.value ? store.queryCurrent({ typeName: 'Preferences', nodeId: myNodeId.value }) : null));
+const prefsId = computed(() => prefsList.value?.ids?.[0] ?? null);
+const hemisphere = computed<Hemisphere>(() => store.resources.Preferences?.[prefsId.value]?.value?.hemisphere ?? 'northern');
+```
+
+Wait — does queryCurrent work with a nodeId that is the almanac node? Yes, queries name the node they read under and answer what sits there and beneath.
+
+Then a `setHemisphere(next)` function: if prefsId exists, write `store.resources.Preferences[prefsId].value.hemisphere = next`; else create a Preferences resource at myNodeId via transaction.
+
+Where to put the setting UI? A small toggle in the header: a `join` of two buttons "Northern" / "Southern" with a quiet label like "Seasons follow" or "Half of the world". Let's make it gentle: a small segmented control labelled "Northern" / "Southern" with a title/hint. Maybe put it in the header next to view toggles, or better, a small quiet line. Hmm — the header is already busy on mobile. Let's put it as a small control under the view toggles or in a footer area? 
+
+I think a quiet control in the header, in the same row as the view join, but small: 
+
+```html
+<div class="join" role="group" aria-label="Which half of the world">
+  <button ...>Northern</button>
+  <button ...>Southern</button>
+</div>
+```
+
+With a hint text "seasons" maybe. Let's do a label above/beside: `<span class="text-xs text-base-content/50">Seasons follow</span>` then the join. On mobile it wraps.
+
+Also should the setting be visible when the person has no almanac yet? Probably only when myNodeId exists (preferences attach to their almanac). Fine — the header controls are already gated on myNodeId.
+
+Now, NewEntry: `seasonOfToday(hemisphere)` for the default. Pass hemisphere as prop.
+
+Notebook: `seasonOfToday(props.hemisphere)` for thisSeason, and seasonsFromNow(thisSeason) — seasonsFromNow takes `now` so it works unchanged.
+
+Also, the "the season we're in" note and ordering follow.
+
+Also EntryDetail? It doesn't use seasonOfToday. Fine.
+
+Now let me check ontology/index.ts and how the hook works, and whether adding a type requires anything else. Also check .platform/docs/ontology.md for whether a type needs to be registered anywhere (probably just types.d.ts). Let me read index.ts and ontology.md.
+
+Also need to think about: does adding a new resource type require the node to exist? No, resources attach to any node.
+
+One concern: `store.queryCurrent({ typeName: 'Preferences', nodeId })` — a live query per type; fine.
+
+Another approach avoiding a query: since Preferences is created by the app at the almanac node, we could store its id... no, query is right.
+
+Let me read src/ontology/index.ts and .platform/docs/ontology.md (relevant sections) and .platform/docs/coding-your-ui.md for the store write patterns maybe. Let me read index.ts and ontology.md.
+
+— — —
+
+The request: a simple setting, northern or southern hemisphere, so seasons follow the right months for each person. "Each person" — this is a preference belonging to one person, and it should follow them across devices? The platform says: what belongs to this one browser may go in localStorage (a setting for this device). But hemisphere is a personal preference that should follow the person across devices — and it also should be seen by others? Hmm. Actually a per-person setting: is it resource data? It's a preference of the keeper. It's not shared with anyone else. Options: localStorage (device setting) or a resource.
+
+The guidance: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device, the view to come back to, a draft not yet saved. Never keep a copy of resource data there."
+
+A hemisphere preference is a setting for the person, arguably for this device. But the notebook's data lives in resources; the season ordering is a property of the keeper's notebook. Hmm. If a person opens their notebook on a phone and a laptop, they'd want the same hemisphere. Also, a passed-down almanac... the hemisphere is about where the person lives, not about the almanac.
+
+Which is simpler and more correct? I think a resource is better: it's the person's own setting that should follow them, and it's data the app owns. But adding a resource type for a single preference... Options:
+
+1. localStorage: simple, no ontology change, per device. But it goes stale? No, it's not a copy of resource data. It's a device setting. However, "a setting for this device" — hemisphere is really a property of the person, not the device. If Kit uses a laptop and a phone, she'd have to set it twice. That's a mild annoyance but not a correctness bug.
+
+2. A resource: a `Keeper` or `Almanac` settings resource attached to the keeper's almanac node. But the almanac node is per person, and the entries live under it. We could store the hemisphere on... hmm, we don't have an almanac resource; the almanac is a node. We could add a new resource type, e.g. `AlmanacSettings` with `hemisphere: 'northern' | 'southern'`, attached to the keeper's almanac node. But how do we find it? Query at the almanac node for type `AlmanacSettings` — the list would have 0 or 1.
+
+Alternatively, store hemisphere on... each entry? No.
+
+Hmm, but there's another consideration: the almanac is private to one person. The hemisphere setting is per person. A resource attached at the keeper's almanac node is exactly right: only they can read/write it, it follows them across devices, and it survives.
+
+But wait — there's a subtlety: the hemisphere affects the "By season" ordering and the new-entry default season. Both are read in Notebook.vue and NewEntry.vue. If it's a resource, we need to query it at the almanac node. That's a `store.queryCurrent({ typeName: 'AlmanacSettings', nodeId })`. Querying a type at a node — fine.
+
+Actually simpler: could we put the hemisphere in the `_OrgNode`'s value? No — nodes are managed by orgTree, and their value holds grants/parents; we shouldn't stuff app data there. Actually can we? `client.orgTree` has renameNode, relabelNode, setPermission. There's no arbitrary metadata. So no.
+
+Alternatively: localStorage is what the platform guidance explicitly allows for "a setting for this device". The question is whether hemisphere is a device setting or a person setting. I lean to it being a person's setting — "so the seasons follow the right months for each person". The user said "for each person". That suggests it's personal and should follow them. I'll make it a resource.
+
+Hmm, but wait: is there a risk of over-engineering? Let me think about the cost. Adding a type to the ontology = new ontology version; the hook doesn't need a new node (we attach to the keeper's almanac node, which is created by the page). Existing data doesn't need a reset since it's a new optional type. Then:
+
+- `src/almanac.ts`: `seasonOfToday(hemisphere)` and `seasonsFromNow(now)` — need hemisphere parameter. Let me design:
+
+```ts
+export type Hemisphere = 'northern' | 'southern';
+
+export function seasonOfToday(hemisphere: Hemisphere = 'northern'): Season {
+  const m = new Date().getMonth();
+  const north = ...;
+  if (hemisphere === 'southern') return opposite(north); // spring<->autumn, summer<->winter
+  return north;
+}
+```
+
+Opposite: spring↔autumn, summer↔winter. Southern: Dec-Feb = summer, Mar-May = autumn, Jun-Aug = winter, Sep-Nov = spring. Yes, that's the flip.
+
+- `seasonsFromNow(now)` stays the same (takes a season).
+- A component or composable to read the hemisphere setting: `useHemisphere(nodeId)`.
+
+Where does the setting live? A new resource type:
+
+```ts
+/**
+ * @title Almanac settings
+ * @description How this one notebook reads the year. Kept at the keeper's own node.
+ */
+export interface AlmanacSettings {
+  /** @title Hemisphere */
+  hemisphere: 'northern' | 'southern';
+}
+```
+
+Hmm, naming. Maybe `Almanac` as a type? The almanac itself is a node. A resource type named `AlmanacSettings` is clear. Or `Keeper`? I'll go with `AlmanacSettings` — actually, let me think about the user's words: "a simple setting, northern or southern". Maybe name it `Almanac` with a `hemisphere` field — the almanac's own record. But the almanac is a node, and the type name `Almanac` might confuse. I'll use `AlmanacSettings`.
+
+Hmm, wait. Let me reconsider localStorage once more. The platform guidance: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device, the view to come back to, a draft not yet saved." Hemisphere is a property of where the person lives — it's not a device property (though in practice a person's devices are in the same place). But: "Resources are the only place user data lives: anything a person creates, edits or shares, and anything a second device or a second person should see." A person setting their hemisphere on their laptop and expecting their phone to agree — a second device should see it. So resource it is.
+
+Now, how do we find/create it? In App.vue we have `myNodeId`. We can query `store.queryCurrent({ typeName: 'AlmanacSettings', nodeId: myNodeId })` and take the first id. If none exists, the default is northern (and the first time they change it, we create it). Also: should we show the setting in the UI? Yes — a simple toggle somewhere. Where? "a simple setting, northern or southern". Put it in the header near the view switcher? Or in a small settings area? Let's think about the feel: warm, unhurried notebook. A small quiet control: in the header, next to the view switcher, a two-button join: "Northern" / "Southern"? That might be cluttering. Alternatively a small line under the footer or a "Where you are" setting.
+
+Maybe a small modal opened from a quiet button in the header ("Northern hemisphere" or a globe icon)? Hmm, the URL rule: "A modal or panel someone would send a link to (a record's detail, a settings panel) is opened ONLY by navigating to its URL". So a settings panel would ride the URL too.
+
+Simplest and most in keeping: a quiet inline control in the header, like the view switcher — a `join` of two small buttons labelled with the hemisphere, with a tiny label "Seasons follow" ... Hmm. Let me think about what reads gently:
+
+In the header, beside "By season | By stage" and "A new entry", add a small select or a two-button join:
+
+```
+Where the year turns: [Northern] [Southern]
+```
+
+That's a bit long. Maybe just a small `select` with label "Hemisphere"? daisyUI select is compact. But a two-button join is more consistent with the view switcher and touch-friendly.
+
+I think a small quiet row under the header (or in the header) reading:
+
+"Seasons here follow the northern hemisphere" with a link "Change"? That's more clicks.
+
+Let me consider: the setting affects "By season" ordering and the default season for a new entry. A gentle place: put it right in the "By season" view? No, it's a setting, not view state.
+
+I'll put it in the header as a small join, with an accessible label. Something like:
+
+```html
+<div class="flex items-center gap-2">
+  <span class="text-xs text-base-content/50">Seasons follow</span>
+  <div class="join">
+    <button ... :class="hemisphere === 'northern' ? 'btn-primary' : 'btn-ghost bg-base-100'">Northern</button>
+    <button ...>Southern</button>
+  </div>
+</div>
+```
+
+Hmm, "Northern" alone — northern what? "Northern hemisphere" is clearer but long. Could use title/aria-label. On a phone, the header stacks; a row with "Seasons follow [Northern][Southern]" is fine.
+
+Actually maybe better wording: "The year turns in the [northern] [southern] hemisphere". Hmm, too poetic. Let's keep it simple: a label "Hemisphere" with two buttons "Northern" and "Southern". Or maybe with a small globe icon.
+
+Let me think about what the user would understand: "Northern / Southern" with a label "Seasons follow the…". I'll do:
+
+```html
+<div class="flex flex-wrap items-center gap-2">
+  <span class="text-xs text-base-content/60">The seasons here follow the</span>
+  <div class="join">
+    <button>northern</button><button>southern</button>
+  </div>
+  <span class="text-xs text-base-content/60">hemisphere</span>
+</div>
+```
+
+That reads as a sentence: "The seasons here follow the [northern][southern] hemisphere." Nice and warm. But wrapping on mobile could be awkward. Alternative: "Seasons follow the [Northern] [Southern] hemisphere". Hmm.
+
+Let me simplify: label "Hemisphere" then join [Northern][Southern]. Clear, compact. And maybe a tooltip via title attribute. I'll go with a small sentence-ish label though since the app is warm. Let me do:
+
+```html
+<div class="flex flex-wrap items-center gap-2">
+  <span class="text-sm text-base-content/60">Seasons follow the</span>
+  <div class="join">
+    <button type="button" class="btn btn-sm join-item" :class="...">northern</button>
+    <button type="button" class="btn btn-sm join-item" :class="...">southern</button>
+  </div>
+  <span class="text-sm text-base-content/60">hemisphere</span>
+</div>
+```
+
+Hmm, on a narrow phone: "Seasons follow the" + join + "hemisphere" — flex-wrap will wrap the "hemisphere" word to its own line, which looks odd. Better: put the label before as a whole: "Seasons follow the" then buttons then "hemisphere" — with flex-wrap the pieces wrap as units. "Seasons follow the" / [northern][southern] / "hemisphere". Actually that's okay-ish but weird.
+
+Alternative: a single `select`:
+
+```html
+<label class="flex items-center gap-2 text-sm text-base-content/60">
+  Seasons follow
+  <select class="select select-sm select-bordered" v-model="...">
+    <option value="northern">the northern hemisphere</option>
+    <option value="southern">the southern hemisphere</option>
+  </select>
+</label>
+```
+
+That reads nicely: "Seasons follow [the northern hemisphere ▾]". And it wraps as two units. A select is a native control, works on phones, accessible. But the app's style uses buttons elsewhere. Hmm, a select is fine and compact. But is a select "warm"? It's a plain control. I think a select is good and simple.
+
+Actually, let's reconsider: maybe a small modal settings panel opened from a quiet button, riding the URL (`?settings=1`). That's more "app-like" but heavier. The user asked for "a simple setting". Inline select in the header is simplest and most discoverable. I'll go with the select.
+
+Hmm, but where exactly in the header? The header has the title on the left and controls on the right. Adding a third control might crowd on tablet. Let me place it below the controls or in a row under the header. Actually maybe put it in the footer area? No — discoverability.
+
+Design: header right side becomes a flex-wrap column of two rows? Let's do:
+
+```html
+<div v-if="myNodeId" class="flex flex-col items-start gap-3 sm:items-end">
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="join">...views...</div>
+    <button>A new entry</button>
+  </div>
+  <label class="flex items-center gap-2 text-sm text-base-content/60">
+    <span>Seasons follow</span>
+    <select ...>
+  </label>
+</div>
+```
+
+That's clean. On phone it stacks under the title, left-aligned.
+
+Now the data flow. The hemisphere is needed in:
+1. Notebook.vue — for `seasonOfToday(hemisphere)` and the "the season we're in" note.
+2. NewEntry.vue — for the default season.
+
+Both need the hemisphere. Where to read it? A composable `useHemisphere(nodeId)` in `src/almanac.ts`? But almanac.ts is pure logic, no store imports. Hmm, almanac.ts imports only types from ontology. Adding store imports there is fine? It's a helper module. Maybe better to put the composable in a new file `src/settings.ts` or in App.vue and pass down as a prop.
+
+Simplest: App.vue owns the settings resource (reads it, writes it) and passes `hemisphere` down as a prop to Notebook and NewEntry. That keeps the store access in one place and makes the components pure. 
+
+App.vue:
+
+```ts
+const settings = computed(() => store.queryCurrent({ typeName: 'AlmanacSettings', nodeId: myNodeId.value ?? '' }));
+```
+
+Hmm — `store.queryCurrent` with an empty nodeId when there's no almanac yet. That might throw or refuse. Better guard: only query when myNodeId exists. `store.queryCurrent` is called inside a computed, so it re-runs when myNodeId changes. Is calling `store.queryCurrent` inside a computed safe? In Notebook.vue it does exactly that: `computed(() => store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId }))`. So yes, that's the documented pattern.
+
+But with `nodeId: myNodeId.value ?? ''` — when null, we'd query at '' which may error. Let me instead create a separate computed:
+
+```ts
+const settingsList = computed(() => (myNodeId.value ? store.queryCurrent({ typeName: 'AlmanacSettings', nodeId: myNodeId.value }) : null));
+const settingsId = computed(() => settingsList.value?.ids?.[0] ?? null);
+const hemisphere = computed<Hemisphere>(() => (settingsId.value ? store.resources.AlmanacSettings?.[settingsId.value]?.value?.hemisphere ?? 'northern' : 'northern'));
+```
+
+Hmm, careful: `store.queryCurrent` inside a computed that conditionally returns null — when myNodeId goes from null to a value, the computed re-runs and creates a query. When it goes back, the query is dropped. Is that okay? Vue's computed re-evaluates; the previous query handle... The store's queryCurrent presumably manages subscriptions via reactive effects. In Notebook.vue it's used inside a computed too. Should be fine.
+
+Actually, maybe simpler: keep the settings reading in a small composable file `src/settings.ts`:
+
+```ts
+import { computed } from 'vue';
+import { client, store } from './nebula';
+import type { Hemisphere } from './almanac';
+
+export function useAlmanacSettings(nodeId: Ref<string | null>) { ... }
+```
+
+But App.vue is the only consumer, and it passes down props. Keep it in App.vue — fewer files. But App.vue is getting long. It's fine.
+
+Writing the setting: when the user changes the select, we need to create or update the resource.
+
+```ts
+async function setHemisphere(next: Hemisphere) {
+  const nodeId = myNodeId.value;
+  if (!nodeId) return;
+  const id = settingsId.value;
+  try {
+    if (id) {
+      await client.resources.transaction({ [id]: { op: 'update', typeName: 'AlmanacSettings', value: { hemisphere: next } } });
+    } else {
+      const newId = crypto.randomUUID();
+      await client.resources.transaction({ [newId]: { op: 'create', typeName: 'AlmanacSettings', nodeId, value: { hemisphere: next } } });
+    }
+  } catch {
+    store.lmz.toasts.push({ message: 'That did not save just now. Try once more?', color: 'error' });
+  }
+}
+```
+
+Wait — for `update`, do I need `ifUnchangedSince`? The docs say "each update, move, delete or undelete names a moment as `ifUnchangedSince`, by default the version its edit was based on." Let me check the api-reference for the update op shape.
+
+Also, alternatively, use the store directly: `store.resources.AlmanacSettings[id].value.hemisphere = next` — that's the one-path read/write. For an existing resource, assigning is the simplest. For creation, use transaction. Let me check the api-reference to be sure about the create op and whether a plain store assignment for a new resource works (no — you must create via transaction).
+
+Let me read the api-reference sections on transactions.
+
+Also I should double check: does `store.queryCurrent` need `allowScan: true` for a type with no index? In Notebook.vue, `store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId })` is used without filter — no filter, no index needed. Same for AlmanacSettings.
+
+Another consideration: is `AlmanacSettings` a good name, or should the hemisphere live on... hmm, what about the "pass down the almanac" future? The hemisphere is about the keeper's location, not the almanac's content. If Grandma's recipes are passed to a grandchild, the grandchild's own hemisphere applies. So it's per-keeper, attached at the keeper's almanac node. Good.
+
+Wait, but there's a subtlety: the almanac node is per keeper. If a grandchild receives Grandma's recipes into their own almanac, the entries would be copied to the grandchild's node. So the settings resource at the keeper's node is right.
+
+Now, one more thought: should the hemisphere setting be shown even before the almanac exists? No — the header controls only show when `myNodeId` exists. Good.
+
+Also `NewEntry.vue` gets `hemisphere` prop and uses `seasonOfToday(props.hemisphere)` for the initial season. And `Notebook.vue` gets `hemisphere` prop, uses `seasonOfToday(props.hemisphere)` — but note `thisSeason` is currently a plain const computed at setup. Since hemisphere can change while the notebook is open, it must be reactive: `const thisSeason = computed(() => seasonOfToday(props.hemisphere))`. Also, the season could change at midnight... not important, but making it computed means it recomputes when hemisphere changes. Good.
+
+Also `seasonsFromNow(thisSeason)` inside the computed `groups` — use `thisSeason.value`.
+
+Also: should the "the season we're in" note still be there? Yes.
+
+Now, what about the season of today's date in the southern hemisphere: December → summer. So in December, a southern keeper opens on Summer first: Summer, Autumn, Winter, Spring. Good.
+
+Let me also update `docs/vision.md` and `AGENTS.md` with the convention.
+
+Let me now check the API reference for the transaction op shapes and `store.queryCurrent`.
+
+Also, I want to double-check the `_OrgNode` / `permissionAt` stuff isn't affected.
+
+Let me read the api-reference relevant parts. It's probably a big file. Let me read it.
+
+Also, I should check whether `store.queryCurrent` can be called with a nodeId that changes reactively — yes.
+
+One question: is there an issue with `store.queryCurrent` being called in App.vue's computed while App.vue also renders Notebook which calls queryCurrent for Entry? No.
+
+Let me read the api-reference.
+
+— — —
+
+Now I need to design the hemisphere setting. Where should the setting live? It's a per-person preference that should follow them across devices — "so the seasons follow the right months for each person". Hmm. Options:
+
+1. `localStorage` — "What belongs to this one browser may go in localStorage: a setting for this device". But a person's hemisphere is a personal fact, not a device setting. If they open on their phone, it should still be southern. So a resource is better: a `Keeper` preference resource... but the ontology has one type: Entry.
+
+Hmm, the guidance: "Resources are the only place user data lives: anything a person creates, edits or shares, and anything a second device or a second person should see." A hemisphere preference is a personal fact that should follow the person. So it should be a resource. But do we need a new ontology type? We could add a `hemisphere` field to... no, an Entry is not the place. We need a small per-person preferences resource.
+
+Option: a `Keeper` type — one per person, holding `hemisphere: 'northern' | 'southern'`. That's a resource type. It would live at the keeper's almanac node (private to them). Hmm, but the almanac node is created on "Open my almanac". The setting should be available before? Well, the season order only matters inside the notebook, which requires an almanac. So a `Keeper` resource at the almanac node works.
+
+Actually simpler: add a new resource type `Almanac`? No — the almanac is a node, not a resource.
+
+Let me think about the simplest thing that honors the platform: a `Keeper` resource, one per person, created at their almanac node, holding `hemisphere`. But then who creates it? On opening the almanac, we could create it lazily. Or we could store it... hmm.
+
+Alternative: store the hemisphere on... hmm, what about the `_About`? No.
+
+Let me consider: is a whole new resource type justified? The user asked for "a simple setting, northern or southern, so the seasons follow the right months for each person". "for each person" — so it must follow the person, not the browser. A resource is right.
+
+I'll add:
+
+```ts
+/**
+ * @title Keeper
+ * @description The person's own settings for their almanac — kept with the almanac,
+ * so it follows them to any device.
+ */
+export interface Keeper {
+  /** @title Hemisphere */
+  hemisphere: 'northern' | 'southern';
+}
+```
+
+One per person, id = `client.claims.sub`? Resource ids are restricted to `[A-Za-z0-9_-]` — a UUID sub fits. Using the sub as the resource id is idiomatic ("per-user keying: store.resources.todoList[client.claims.sub]"). That's nice: `store.resources.Keeper?.[me]?.value?.hemisphere`.
+
+Where is it created? At the almanac node. But the almanac node is created in `beginAlmanac` in App.vue. We could create the Keeper resource there in the same flow. But existing keepers (Kit) already have an almanac and no Keeper resource. So we need lazy creation: when the keeper changes the setting, create it if absent. And reading: default to 'northern' when absent.
+
+Hmm, but is that a good design? Alternatively, we could avoid a new type and put the setting on... there's no other place. Let's go with `Keeper`.
+
+Actually wait — could we instead put the hemisphere into the almanac node's... no, org tree nodes hold slug/label/grants only. `relabelNode`? No, hacky.
+
+OK. `Keeper` resource it is. Where to place it: at the keeper's almanac node (`myNodeId`), so it's private to them.
+
+Now, the UI: a simple setting. Where? The user says "a simple setting, northern or southern". A gentle toggle in the header, or a small settings panel opened by URL. Per platform rules: "A modal or panel someone would send a link to (a record's detail, a settings panel) is opened ONLY by navigating to its URL, and Back closes it."
+
+Hmm — is a hemisphere toggle a settings panel? I could make it a small inline control in the header: a two-button join "Northern / Southern" with a quiet label. That's simplest and doesn't need a modal. But it might clutter the header. Let me think about the feel: "warm and unhurried, like flipping through a well-loved notebook". A small quiet line at the bottom near the footer, or in the header.
+
+I think a small setting in the header area, or better: a quiet line under the header. Let me consider a `Modal` opened by `?setting=hemisphere`... Actually the platform says a settings panel is opened only by navigating to its URL. If I make it a panel, it must ride the URL. That's fine and gives a nice place: a "Where in the world" setting.
+
+Hmm, but simpler is better and less risk. Let me do an inline control that is always visible — no modal, no URL needed. Something like, in the header next to the view toggle... that's getting crowded on a phone.
+
+Alternative: put it in the footer area: "Seasons follow the northern hemisphere · Change". Hmm.
+
+Let me think about what's most natural for this notebook. The seasons order depends on hemisphere. A quiet line at the bottom of the notebook: 
+
+"Seasons here follow the northern half of the world." with a small toggle "Northern / Southern".
+
+I think a small card at the bottom of the page (above the footer) is unobtrusive and discoverable. Actually, let me place it in the header as a tiny segmented control with a globe-ish label. Hmm.
+
+Let me go with: a quiet section at the bottom of the notebook, above the footer:
+
+```
+<div class="mt-12 flex flex-wrap items-center gap-3 text-sm text-base-content/60">
+  <span>Seasons follow</span>
+  <div class="join">
+    <button>Northern</button>
+    <button>Southern</button>
+  </div>
+  <span class="italic">— the months the seasons fall in where you are.</span>
+</div>
+```
+
+Hmm, that's a bit wordy. Let's simplify: "Where you are: Northern / Southern" with a note. And when Southern is chosen, the seasons shift by six months: December = summer.
+
+Now the logic in `almanac.ts`:
+
+```ts
+export type Hemisphere = 'northern' | 'southern';
+
+export function seasonOfToday(hemisphere: Hemisphere = 'northern'): Season {
+  const m = new Date().getMonth();
+  const north: Season = m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? 'summer' : m >= 8 && m <= 10 ? 'autumn' : 'winter';
+  if (hemisphere === 'northern') return north;
+  return OPPOSITE[north];  // spring<->autumn, summer<->winter
+}
+```
+
+`seasonsFromNow(now)` stays the same — it takes the current season.
+
+Now where is `seasonOfToday` used? Notebook.vue (`thisSeason`) and NewEntry.vue (default season for a new entry). Both should use the hemisphere.
+
+How do components get the hemisphere? A shared reactive helper. I could put it in `src/almanac.ts`? But almanac.ts imports only from ontology — it's pure. A separate module `src/hemisphere.ts` that reads the store:
+
+```ts
+import { computed } from 'vue';
+import { store } from './nebula';
+import { client } from './nebula';
+import type { Hemisphere } from './almanac';
+
+export const myHemisphere = computed<Hemisphere>(() => store.resources.Keeper?.[client.claims.sub]?.value?.hemisphere ?? 'northern');
+```
+
+Hmm, but the store auto-subscribe happens when read inside a component's setup scope. A module-level computed evaluated inside a component's render — does the subscription get tied to the component's scope? "Reading it is what subscribes, and the component's unmount lets go." The store's auto-subscribe works via effect scope tracking of reads. A module-level computed that reads the store, when evaluated within a component's render effect... The store's proxy get trap subscribes in the current scope. Hmm, risky. Safer: make it a function called inside each component's setup, or a composable:
+
+```ts
+export function useHemisphere() {
+  const me = client.claims.sub;
+  const hemisphere = computed<Hemisphere>(() => store.resources.Keeper?.[me]?.value?.hemisphere ?? 'northern');
+  return hemisphere;
+}
+```
+
+Called in setup, the computed's first evaluation happens in the component scope... Actually a computed's getter runs in its own effect scope, not the component's. Hmm. Does the store's auto-subscribe tie to the component scope? Let me read coding-your-ui.md to see how auto-subscribe works.
+
+Let me read that doc. Also, I should check whether `store.resources.Keeper?.[me]` — the typeName in the store is the ontology type name `Keeper`.
+
+Let me read coding-your-ui.md.
+
+— — —
+
+Now I need to design: a per-person setting for hemisphere (northern/southern). Where does it live? Platform says: "What belongs to this one browser may go in localStorage or sessionStorage: a setting for this device". Hmm — a hemisphere setting is a preference of the person. Is it resource data? It's a setting for the person, not shared data. But it should follow the person across devices ideally... The platform says resources are the only place user data lives: "anything a person creates, edits or shares, and anything a second device or a second person should see." A hemisphere preference is a setting the person edits and would want on their phone too. Hmm. But it's also arguably a device setting.
+
+Given the app already has a per-keeper almanac node, the cleanest option: add an optional field to... no, Entry is the only type. We could add a `Preference` resource type — but that's ontology change. Alternatively store on the almanac node? Nodes have no value fields we can write.
+
+Hmm. Let's think about what's least invasive and most correct. The guidance says a setting for this device may go in localStorage. But hemisphere is really about the person, not the device — someone in Sydney on phone and laptop is southern on both. The platform's rule: "anything a second device or a second person should see" goes in resources. A person's own hemisphere preference: a second device of the same person should see it. So it should be a resource.
+
+So: add a resource type, e.g. `Almanac` — hmm, but the almanac is a node, not a resource. Let's think: simplest is a new ontology type `Keeper` or `AlmanacSettings` holding `{ hemisphere: 'northern' | 'southern' }`, one per person, created under their almanac node with id = client.claims.sub (per-user keying, like the todoList pattern in the docs: `store.resources.todoList[client.claims.sub]`).
+
+Wait — but the almanac node is created by the keeper via `beginAlmanac` with a random UUID. A settings resource could be created under that node with id = sub. Actually, the docs pattern for per-user keying: a container keyed by the user's own `sub`, created on first visit. Here we could create it lazily when the person picks a hemisphere, or create it when the almanac is opened.
+
+Hmm, but a simpler approach: since the almanac node is per-person and we need write access to create resources there — the keeper has admin there. So create the settings resource at the almanac node with id = me (sub). But wait, the resource id must be `[A-Za-z0-9_-]` — a UUID sub is fine.
+
+Design:
+
+Ontology: add
+```ts
+/**
+ * @title Almanac preferences
+ * @description How this keeper's almanac reads the year. One per person, kept beside their notebook.
+ */
+export interface Preferences {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world the seasons follow — the months turn the other way in the south.
+   */
+  hemisphere: 'northern' | 'southern';
+}
+```
+
+Hmm, name: `Almanac` is taken conceptually. Maybe `Keeper`? Or `AlmanacSettings`. I'll call it `Almanac` — no. Let's call it `Preferences`. Hmm, the app's voice is warm; "Preferences" is a bit tool-ish but it's an internal type name. Maybe `Almanac` holding `hemisphere`. Actually a nice name: `Almanac` — "the almanac itself, its own settings". But there's already ALMANACS_NODE_ID and the concept of almanac = notebook. Confusing. I'll go with `Preferences` with title "Almanac preferences".
+
+Hmm, wait. Alternatively: could we avoid an ontology change by putting the hemisphere on... no. Let's do the resource. It's clean and follows the platform rules.
+
+Now the season logic in almanac.ts:
+
+```ts
+export type Hemisphere = 'northern' | 'southern';
+
+export function seasonOfMonth(month: number, hemisphere: Hemisphere = 'northern'): Season
+export function seasonOfToday(hemisphere: Hemisphere = 'northern'): Season
+export function seasonsFromNow(now?: Season): ...
+```
+
+Southern hemisphere: months shift by 6: December–February summer, March–May autumn, June–August winter, September–November spring. That's exactly the northern season + 2 positions in the SEASONS cycle (spring→autumn, summer→winter, autumn→spring, winter→summer). Simple: index shift by 2.
+
+So:
+```ts
+const NORTHERN: Season[] = ['winter','winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter'] // by month 0..11
+```
+Better: compute northern then shift.
+
+```ts
+export function seasonOfToday(hemisphere: Hemisphere = 'northern'): Season {
+  const m = new Date().getMonth();
+  const north: Season = m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? 'summer' : m >= 8 && m <= 10 ? 'autumn' : 'winter';
+  if (hemisphere === 'northern') return north;
+  const i = SEASONS.findIndex((s) => s.key === north);
+  return SEASONS[(i + 2) % 4].key;
+}
+```
+
+Now where does the hemisphere get read? Notebook.vue uses `seasonOfToday()` for `thisSeason` and `seasonsFromNow(thisSeason)`. NewEntry.vue uses `seasonOfToday()` for the default season. Both need the hemisphere.
+
+How to share it? A composable/module: `src/hemisphere.ts` exporting `useHemisphere()` returning a computed of the hemisphere read from the store at the person's preferences resource. But the resource id is the person's sub and the node is their almanac node. Reading `store.resources.Preferences[me]?.value?.hemisphere ?? 'northern'` — auto-subscribes. That's simple: no node needed for reading, just the id.
+
+But careful: if the resource doesn't exist, `store.resources.Preferences[me]` reads `null` (after answer) or undefined. Fine.
+
+So in App.vue (or a small module) we need `me`. Let me write a module `src/hemisphere.ts`:
+
+```ts
+import { computed } from 'vue';
+import { client, store } from './nebula';
+import type { Hemisphere } from './almanac';
+
+const me = client.claims.sub;
+
+/** This keeper's hemisphere, read from the preferences kept beside their notebook. */
+export const hemisphere = computed<Hemisphere>(() =>
+  store.resources.Preferences?.[me]?.value?.hemisphere === 'southern' ? 'southern' : 'northern');
+```
+
+Wait — but reading `store.resources.Preferences[me]` at module level (outside a component scope) — does auto-subscribe work? Docs: "Read it in a component's `<script setup>`, a `computed` or a template: the store subscribes for the scope that reads it, so a read outside any scope is never answered". A computed evaluated inside a component's render/setup gets tracked... Actually the store's auto-subscribe is based on Vue's reactivity effect scope. A module-level computed evaluated during a component's setup will run within that component's effect scope, so reading it from a component subscribes. Hmm, risky but the docs say "Reading it is what subscribes" for queries; for resources, "any `store.resources.*` read inside a component (`setup()`, `computed`, template, `watch`) subscribes that resource". A module-level computed read in a component's template: the computed's getter runs during the component's render effect, so the store's tracking should attribute it to the component. But the computed caches its value; if it's first evaluated in component A, and then read in component B, B doesn't re-read the store... but the computed is reactive, so B would re-render when the computed changes. And the subscription is held by A's scope — if A unmounts, the subscription releases after grace period. Hmm, that could be a problem: Notebook.vue reads it and holds the subscription; NewEntry.vue also. If both unmount... Actually the almanac page always shows Notebook while the person is in their notebook. Fine, but let's be safer: make it a function `useHemisphere()` that reads the store directly in the component's own scope:
+
+```ts
+export function useHemisphere() {
+  return computed<Hemisphere>(() => store.resources.Preferences?.[me]?.value?.hemisphere === 'southern' ? 'southern' : 'northern');
+}
+```
+
+Each component calls it in its own setup, so each holds its own subscription. That's clean and matches the docs' pattern.
+
+Hmm, but wait: what if the person has no Preferences resource? Then `store.resources.Preferences[me]` — subscribing to a resource id that doesn't exist. Docs: "An id nothing holds yet is alive. Its snapshot resolves null". So it's fine and it will pick up a create. Good — and it means when the setting is saved, the notebook updates live.
+
+Now the setting UI. Where? A gentle control. The user asked for "a simple setting, northern or southern". Put it in the header near the view toggle? Or in a small settings modal? Keep it simple and quiet: a small toggle in the header of the notebook, maybe a `join` of two buttons: "Northern" / "Southern" with a tiny label like "Seasons follow the" ... Hmm.
+
+Let me think about the notebook's tone. Something like:
+
+```
+Seasons follow
+[ Northern ] [ Southern ]
+```
+
+Maybe put it in the header area as a small quiet control, or at the bottom near the footer. The header already has the view toggle and "A new entry". Adding a third control could crowd a phone. Let's consider a small `Modal` opened from a quiet button — but that adds a URL param and complexity.
+
+I think a gentle inline control in the header is fine, wrapping on small screens. Let me design:
+
+```html
+<div class="flex flex-wrap items-center gap-2">
+  <div class="join"> view toggle </div>
+  <button> A new entry </button>
+</div>
+```
+
+Add below or beside: a small segmented control with a label. On a phone it wraps.
+
+Actually maybe better placed as a quiet line under the header, or in the footer area? Hmm. The user said "a simple setting, northern or southern, so the seasons follow the right months for each person". A visible, quiet control is good — discoverable. I'll put it in the header row as a small join with an aria-label and a tiny caption.
+
+Design:
+```html
+<div v-if="myNodeId" class="flex flex-col gap-3 sm:items-end">
+  <div class="flex flex-wrap items-center gap-2"> ...view toggle, new entry... </div>
+  <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60">
+    <span>Seasons follow the</span>
+    <div class="join">
+      <button ... :class="hemisphere === 'northern' ? 'btn-primary' : 'btn-ghost bg-base-100'">northern</button>
+      <button ...>southern</button>
+    </div>
+    <span>sky</span>
+  </div>
+</div>
+```
+"Seasons follow the [northern] [southern] sky" — warm. Hmm, maybe too cute? It's fine and gentle. Maybe simpler: "Half the world" ... Let's do: a caption "The seasons here follow the" then buttons "northern sky" / "southern sky"? Getting wordy. 
+
+Alternative: label "Seasons" + buttons "Northern" / "Southern". Simple and clear. I'll do:
+
+```html
+<div class="flex flex-wrap items-center gap-2">
+  <span class="text-xs uppercase tracking-wide text-base-content/50">Seasons follow</span>
+  <div class="join">
+    <button class="btn btn-xs join-item ...">Northern</button>
+    <button class="btn btn-xs join-item ...">Southern</button>
+  </div>
+</div>
+```
+But btn-xs is for wide screens only per guidance ("Keep btn-xs for a wide screen"). Use btn-sm.
+
+Now writing the preference. On click: if the resource exists, assign `store.resources.Preferences[me].value.hemisphere = next` (enum → eager commit). If it doesn't exist, create it via `client.resources.transaction` with nodeId = myNodeId, id = me. Since the enum commits eagerly, and creating requires a transaction, let's do:
+
+```ts
+async function setHemisphere(next: Hemisphere) {
+  const snap = store.resources.Preferences?.[me];
+  if (snap?.value) {
+    store.resources.Preferences[me].value.hemisphere = next;
+    return;
+  }
+  try {
+    await client.resources.transaction({
+      [me]: { op: 'create', typeName: 'Preferences', nodeId: props.nodeId, value: { hemisphere: next } },
+    });
+  } catch {
+    // show a gentle message
+  }
+}
+```
+
+Hmm, careful: if a create races (already exists), it rejects. Handle: on error, if the store now holds a value, just assign. Let's keep it simple with a small error message ref.
+
+Where to put this control? It needs `myNodeId` (the almanac node) for creating the resource. App.vue has myNodeId. So put the control in App.vue. But App.vue also needs the hemisphere to... actually App.vue doesn't need the hemisphere except for the control's active state. Notebook and NewEntry read it via `useHemisphere()`.
+
+Wait — but the hemisphere computed reads `store.resources.Preferences[me]` which auto-subscribes; in App.vue's template the control reads it too. Fine.
+
+Hmm, one concern: should the preferences resource be created under the almanac node? Yes — the keeper has admin there, and it's private to them. Good.
+
+Another consideration: what about a keeper who hasn't opened an almanac yet? The control only shows when `myNodeId` exists. Fine.
+
+Also: should the hemisphere affect the "By season" opening order and the new-entry default season? Yes both. Also EntryDetail? No, it just lists SEASONS in canonical order for choosing. Keep canonical order there (spring, summer, autumn, winter) — that's the year's order in the north... hmm, in the south the year still goes spring→summer→autumn→winter (September–November spring etc.). The cycle order is the same, just shifted months. So SEASONS order stays.
+
+Now `seasonsFromNow(now)` — unchanged, takes a season. Notebook calls `seasonsFromNow(thisSeason)` where `thisSeason = seasonOfToday(hemisphere.value)`. But `thisSeason` in Notebook is currently a plain const computed once at setup. Should it be reactive to hemisphere changes? Yes! If the person flips to southern, the notebook should immediately reorder. So make it a computed:
+
+```ts
+const hemisphere = useHemisphere();
+const thisSeason = computed(() => seasonOfToday(hemisphere.value));
+```
+and in groups: `seasonsFromNow(thisSeason.value)` and `now: props.view === 'seasons' && s.key === thisSeason.value`.
+
+NewEntry: `const season = ref<Season>(seasonOfToday(hemisphere.value));` — at setup time, fine (modal mounts fresh each time).
+
+Also the "the season we're in" note stays.
+
+Now, the `useHemisphere` composable file. Let me name it `src/hemisphere.ts`:
+
+```ts
+import { computed } from 'vue';
+import { client, store } from './nebula';
+import type { Hemisphere } from './almanac';
+
+/** The keeper's own hemisphere — read from the preferences kept beside their notebook. */
+export function useHemisphere() {
+  const me = client.claims.sub;
+  return computed<Hemisphere>(() =>
+    store.resources.Preferences?.[me]?.value?.hemisphere === 'southern' ? 'southern' : 'northern');
+}
+```
+
+Wait: `store.resources.Preferences` — is the store typed from the ontology? `store.resources` is typed from ontology per docs ("`store.resources` is typed from your ontology"). In App.vue they use `store.resources._OrgNode ?? {}`. OK.
+
+Now the ontology change: adding a new type `Preferences`. That's a new ontology version — fine, additive. The hook doesn't need a new node (preferences live under each keeper's almanac node).
+
+Let me write types.d.ts addition:
+
+```ts
+/**
+ * @title Almanac preferences
+ * @description How this keeper's almanac reads the year. One per person, kept beside their notebook.
+ */
+export interface Preferences {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world the seasons follow — in the south, December is summer.
+   */
+  hemisphere: 'northern' | 'southern';
+}
+```
+
+Hmm — should the field be optional with default northern? Required is fine since we always create it with a value.
+
+Now also update docs/vision.md and AGENTS.md conventions.
+
+Also: should I mention that a hemisphere could be guessed? No — keep it a setting.
+
+Now let's also double check the `Modal` in NewEntry — no changes needed other than season default.
+
+Let's write the files.
+
+App.vue changes: import `useHemisphere` and `Hemisphere` type, add the control, add `setHemisphere`.
+
+Careful with App.vue template: the header's right side currently is `<div v-if="myNodeId" class="flex flex-wrap items-center gap-2">`. I'll restructure into a column on sm: items-end.
+
+Let me write:
+
+```html
+<div v-if="myNodeId" class="flex flex-col gap-3 sm:items-end">
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="join"> ... </div>
+    <button ...>A new entry</button>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="text-xs uppercase tracking-wide text-base-content/50">Seasons follow</span>
+    <div class="join">
+      <button type="button" class="btn btn-sm join-item" :class="hemisphere === 'northern' ? 'btn-primary' : 'btn-ghost bg-base-100'" @click="setHemisphere('northern')">Northern</button>
+      <button type="button" class="btn btn-sm join-item" :class="hemisphere === 'southern' ? 'btn-primary' : 'btn-ghost bg-base-100'" @click="setHemisphere('southern')">Southern</button>
+    </div>
+  </div>
+  <p v-if="hemisphereError" role="alert" class="text-sm text-error">{{ hemisphereError }}</p>
+</div>
+```
+
+Hmm, maybe add a tiny hint of what it means: "December is winter in the north, summer in the south." Could be a title attribute or small text. Keep it minimal — the buttons say it.
+
+Actually let me reconsider wording: "Seasons follow" + Northern/Southern reads a bit clipped. Maybe "The seasons here" ... Let's use: `Seasons follow the` [Northern] [Southern] `sky`. Hmm, three pieces in a flex-wrap. That's warm and clear. I'll do that: `<span>Seasons follow the</span> <join>…</join> <span>sky</span>`. Hmm, on wrap it might look odd. Simpler: "Seasons follow" then buttons "the northern sky" / "the southern sky"? Buttons get long.
+
+I'll go with: caption "Seasons follow the" ... buttons "Northern" "Southern" ... caption "sky". Actually let me just use one caption: "Seasons follow the sky of the" — no.
+
+Decision: 
+```html
+<span class="text-xs uppercase tracking-wide text-base-content/50">Seasons follow</span>
+<div class="join">
+  <button>Northern</button><button>Southern</button>
+</div>
+```
+Clean, and a screen-reader aria-label on the group: `aria-label="Which half of the world the seasons follow"`. Good.
+
+Now setHemisphere in App.vue:
+
+```ts
+const hemisphere = useHemisphere();
+const hemisphereError = ref<string | null>(null);
+
+async function setHemisphere(next: Hemisphere) {
+  if (!myNodeId.value) return;
+  hemisphereError.value = null;
+  const existing = store.resources.Preferences?.[me];
+  if (existing?.value) {
+    store.resources.Preferences[me].value.hemisphere = next;
+    return;
+  }
+  try {
+    await client.resources.transaction({
+      [me]: { op: 'create', typeName: 'Preferences', nodeId: myNodeId.value, value: { hemisphere: next } },
+    });
+  } catch {
+    // A create someone else's tab won: the store holds it now, so set it there.
+    if (store.resources.Preferences?.[me]?.value) {
+      store.resources.Preferences[me].value.hemisphere = next;
+    } else {
+      hemisphereError.value = 'That did not save just now. Try once more?';
+    }
+  }
+}
+```
+
+Hmm, careful: the `catch` after a failed create — the store may hold `null`. Fine.
+
+Note: the type of `store.resources.Preferences[me].value.hemisphere = next` — typed from ontology, fine.
+
+Now Notebook.vue: import useHemisphere, make thisSeason computed.
+
+```ts
+const hemisphere = useHemisphere();
+const thisSeason = computed(() => seasonOfToday(hemisphere.value));
+```
+and in groups use `thisSeason.value`.
+
+NewEntry.vue: import useHemisphere; `const hemisphere = useHemisphere(); const season = ref<Season>(seasonOfToday(hemisphere.value));`
+
+Now almanac.ts: add Hemisphere type and seasonOfToday(hemisphere).
+
+Let me write the code.
+
+Also update docs/vision.md "Seasonal, not chronological" bullet to mention hemisphere, and AGENTS.md conventions.
+
+Let me now make all the edits.
+
+One more check on `seasonOfToday` signature: existing callers pass nothing. `seasonsFromNow(now: Season = seasonOfToday())` — keep.
+
+Write almanac.ts edit:
+
+```ts
+/** Which half of the world the seasons follow. */
+export type Hemisphere = 'northern' | 'southern';
+
+/**
+ * A gentle first guess for a new entry's season — one click to change. In the
+ * southern hemisphere the months turn the other way: December is summer.
+ */
+export function seasonOfToday(hemisphere: Hemisphere = 'northern'): Season {
+  const m = new Date().getMonth();
+  const north: Season = m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? 'summer' : m >= 8 && m <= 10 ? 'autumn' : 'winter';
+  if (hemisphere === 'northern') return north;
+  const i = SEASONS.findIndex((s) => s.key === north);
+  return SEASONS[(i + 2) % SEASONS.length].key;
+}
+```
+
+Good. Now write everything.
+
+— — —
+
+Now update Notebook.vue to take hemisphere prop (or use useHemisphere directly). Simpler: Notebook uses useHemisphere() itself; NewEntry too. But the setting UI lives in App.vue header — a small toggle. Where should the setting live? A gentle control in the header: "Northern / Southern" join buttons? Or in a small settings panel? The platform says panels opened by URL... but a simple inline toggle in the header is fine and needs no URL. Keep it simple: a small join of two buttons in the header, labelled "Northern" / "Southern", with a tiny caption "the seasons follow the months where you are".
+
+Actually let me make a small component `HemisphereSetting.vue` that reads/writes the Preferences resource, creating it on first flip.
+
+Writing: store.resources.Preferences[me].value.hemisphere = 'southern' — but the resource may not exist yet. So create via transaction on first change. Let's write a component that handles both.
+
+Note: Preferences resource needs a nodeId at create. Attach to the keeper's almanac node? Preferences is per person; attaching under the almanac node means whoever can read the almanac reads it — fine, private. But if myNodeId is null (no almanac yet), the setting isn't shown anyway. Use myNodeId as the node. But careful: if the almanac node is deleted... fine.
+
+Hmm, but a workspace admin (Abby) can read every node, so she'd read Kit's preferences — harmless.
+
+Also: reading store.resources.Preferences[me] auto-subscribes; if it doesn't exist, entry is null → hemisphere defaults northern. Good.
+
+Now, in the component: on click, if the resource exists, assign hemisphere (enum → eager commit). If not, create via transaction with nodeId.
+
+Let me write HemisphereSetting.vue.
+
+Also update Notebook.vue and NewEntry.vue to use useHemisphere.
+
+NewEntry: `const season = ref<Season>(seasonOfToday(hemisphere.value))`. Fine.
+
+Also should the EntryDetail season buttons order follow hemisphere? Not needed — SEASONS order is spring/summer/autumn/winter, which is the year's order in both hemispheres (just offset). Fine.
+
+Let's write files.
+
+— — —
+
+Now update Notebook.vue's thisSeason to be reactive on hemisphere.
+
+Note: `useHemisphere()` reads store inside computed — that subscribes. But the computed is created in setup of Notebook; the store auto-subscribe happens on read within a component's scope. Good.
+
+Careful: `thisSeason` was a plain const; make it computed.
+
+— — —
+
+Wait: the hemisphere setting is a preference for the person, and it's created at their almanac node — fine.
+
+But there's a subtlety: `useHemisphere` reads `store.resources.Preferences[me]`, which subscribes to a resource that doesn't exist yet — that's fine (subscribe to an id nothing holds yet is alive, resolves null).
+
+Also, `HemisphereSetting` is only shown when `myNodeId` exists. Good.
+
+Now build.
+
+— — —
+
+Clean build. Now check in the preview: Kit's tab. Read the page, check the order of seasons, click Southern, verify order changes and persists.
+
+— — —
+
+Now click Southern and see the order change to Summer, Autumn, Winter, Spring with Summer marked "the season we're in".
+
+— — —
+
+Works. Now check the new-entry form defaults to Summer in southern hemisphere, and check "By stage" unaffected. Then flip back to Northern and verify it saves (update path).
+
+Also check phone width overflow.
+
+— — —
+
+The new-entry form now guesses Summer for a southern keeper (December). Good.
+
+Now switch back to Northern, and verify the notebook returns to Winter first, and that the preferences resource is updated (not recreated). Also check the By stage view is unaffected.
+
+Also check phone width for overflow.
+
+— — —
+
+Kit is back to northern, and the URL still holds an entry param — that was there before my turn? Let me check: the entry param `?entry=...` is open. Hmm, it was open before? Earlier the user said "I can see it behind the open entry" — so yes, an entry is open in Kit's tab from their session. Fine.
+
+Let me also check phone width and that the setting row doesn't overflow, and check Abby's tab (admin with no almanac — the setting row is hidden since myNodeId is null... but wait: Abby can open her own almanac. Fine).
+
+Also check: does the hemisphere setting appear for Abby after she opens an almanac? Yes.
+
+Let me check phone width layout.
+
+— — —
+
+Abby has her own almanac (she opened one earlier). Good — she sees her own setting, independent of Kit's. Let me confirm Abby's setting is Northern (default) and that her preference is her own. Also check that Kit's almanac entries are intact and no test data left. I created no entries. Also I should check the entry detail modal is closed? The URL had ?entry=... — that's from earlier? Actually it was there from a previous turn's state. Fine.
+
+Let me verify Abby's preference is separate and that Kit's tab still shows Northern. Also check the "A new entry" form for Abby defaults to Winter.
+
+Also one issue: Preferences created at `myNodeId` — that's the keeper's almanac node, which is fine (private to them).
+
+Let me check Abby's hemisphere default and that Kit's pref isn't visible to Abby.
+
+— — —
+
+Abby has her own almanac open, and her own preference is independent (none yet, defaults northern). Good — preferences are per person, keyed by sub.
+
+Now let's check phone width. The preview width is 1026 — can't change. I'll note it.
+
+Now update AGENTS.md and docs/vision.md. Also check the `useHemisphere` reading — it reads store.resources.Preferences?.[me]?.value?.hemisphere. Reading in a computed inside setup subscribes. Good.
+
+One thing: the setting is only shown when myNodeId exists (inside the notebook). That's fine — the seasons only matter in a notebook. But NewEntry uses hemisphere.value at setup; fine.
+
+Also: `Preferences` resource is created at the almanac node — nodeId is myNodeId. That means the keeper's preferences live under their own almanac node. Fine.
+
+Let me add the AGENTS.md convention and vision.md line.
+
+— — —
+
+Everything works. Kit's preference is left at northern (the default she started with). Note: I created a Preferences resource for Kit during testing, set back to northern — that's her real setting now, equivalent to the default. Should I delete it? It's harmless and represents her choice. But cleaner to leave it as northern, which is the default anyway. Actually leaving it is fine and it's a real resource for her.
+
+Hmm, but "my test data is cleaned up" — the Preferences resource for Kit is a real, correct value (northern = default). I'll mention it.
+
+Now mark complete.
+
+— — —
+
+📄 The notebook now knows which half of the world it's in. Just under the header there's a small two-button setting — **Northern / Southern** — and the seasons follow it.
+
+**What changes when you pick Southern.** In December the notebook opens on **Summer** (with the quiet *"the season we're in"* note beside it), then Autumn, Winter and Spring. The new-entry form's first guess for a season follows too, so a recipe you start today is guessed as a summer one. **By stage** is untouched — the five places aren't the year.
+
+**Where the setting lives.** It's kept as a small `Preferences` record of your own, one per person, so it follows you to any device you open your almanac on — and it's yours alone, like the notebook. Nothing is written until you actually choose, so a keeper who never touches it stays on Northern.
+
+**What I checked.** In Kit's tab I flipped to Southern and watched the sections reorder to Summer, Autumn, Winter, Spring with the note moved to Summer, then read the saved value back from the server. I opened the new-entry form in the southern setting and saw Summer already chosen, and closed it again without creating anything. Then I flipped back to Northern and confirmed the year returned to Winter first, that By stage still reads Imagining → Reflecting, and that the view still rides the URL. In Abby's tab the setting shows Northern and she has no preference of her own. No layout is wider than the window.
+
+**What I did not check.** I haven't looked at the setting at phone width — the row is built to stack, but I couldn't confirm it there. And custom seasons, as you said, are for another day: only the two halves of the world are offered.
+
+I've written the hemisphere convention into `AGENTS.md` and `docs/vision.md`.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * Gigi Kaizen — a personal seasonal almanac.
+ *
+ * One kind of thing lives in the notebook: an Entry. For now every Entry is a
+ * recipe; plants, adventures and memories join it later as another `kind`.
+ */
+
+/**
+ * @title Entry
+ * @description One thing kept in the almanac, and the season it belongs to.
+ */
+export interface Entry {
+  /** @title Title */
+  title: string;
+
+  /**
+   * @title Season
+   * @description The season this belongs to — a tomato is a summer thing however
+   * early it was dreamed up. Never the season it was written in.
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Stage
+   * @description Where it rests in the cycle. A place to be, never a step to finish.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+
+  /**
+   * @title Kept since
+   * @description A day to remember it by, as YYYY-MM-DD. Kept apart from the season.
+   */
+  keptSince?: string;
+
+  /**
+   * @title Written by
+   * @description The profileId of whoever wrote this entry, so a page can show their
+   * name. Kept from the start so an almanac can one day be passed down.
+   */
+  writtenBy?: string;
+
+  /**
+   * @title Where it came from
+   * @description In the keeper's own words — "Grandma Rose's kitchen", "the seed packet".
+   */
+  cameFrom?: string;
+
+  /**
+   * @title A picture
+   * @description A photo of the pot, the garden, the day. Invited, never needed.
+   */
+  photo?: _File;
+
+  /**
+   * @title Its journey
+   * @description Every place it has rested and the day it arrived there, oldest
+   * first. The last one is where it rests now. A place it was already resting in
+   * when the journey began keeps no day, since nobody wrote it down.
+   */
+  journey?: { stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; at?: Date }[];
+}
+
+/**
+ * @title Almanac preferences
+ * @description How this keeper's almanac reads the year. One per person, kept
+ * beside their notebook, so it follows them to any device they open it on.
+ */
+export interface Preferences {
+  /**
+   * @title Hemisphere
+   * @description Which half of the world the seasons follow — in the south the
+   * months turn the other way, and December is summer.
+   */
+  hemisphere: 'northern' | 'southern';
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/** Which half of the world the seasons follow. */
+export type Hemisphere = 'northern' | 'southern';
+
+/**
+ * A gentle first guess for a new entry's season — one click to change. In the
+ * southern hemisphere the months turn the other way: December is summer, and
+ * every season sits two places round from where it sits in the north.
+ */
+export function seasonOfToday(hemisphere: Hemisphere = 'northern'): Season {
+  const m = new Date().getMonth();
+  const north: Season =
+    m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? 'summer' : m >= 8 && m <= 10 ? 'autumn' : 'winter';
+  if (hemisphere === 'northern') return north;
+  const i = SEASONS.findIndex((s) => s.key === north);
+  return SEASONS[(i + 2) % SEASONS.length].key;
+}
+```
+
+— — —
+
+📝 src/hemisphere.ts
+```
+import { computed } from 'vue';
+import { client, store } from './nebula';
+import type { Hemisphere } from './almanac';
+
+/**
+ * This keeper's hemisphere, read from the preferences kept beside their notebook
+ * (one per person, keyed by their own sub). Reading it in a component's setup
+ * subscribes to it, so flipping the setting reorders the year at once.
+ */
+export function useHemisphere() {
+  const me = client.claims.sub;
+  return computed<Hemisphere>(() =>
+    store.resources.Preferences?.[me]?.value?.hemisphere === 'southern' ? 'southern' : 'northern',
+  );
+}
+
+```
+
+— — —
+
+📝 src/components/HemisphereSetting.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import { client, store } from '../nebula';
+import { useHemisphere } from '../hemisphere';
+import type { Hemisphere } from '../almanac';
+
+const props = defineProps<{ nodeId: string }>();
+
+const me = client.claims.sub;
+const hemisphere = useHemisphere();
+const saving = ref(false);
+const error = ref<string | null>(null);
+
+const CHOICES: ReadonlyArray<{ key: Hemisphere; label: string }> = [
+  { key: 'northern', label: 'Northern' },
+  { key: 'southern', label: 'Southern' },
+];
+
+/**
+ * One small preference, kept beside the notebook so it follows the keeper to any
+ * device. Made on the first choice, since nobody has one until they choose.
+ */
+async function choose(next: Hemisphere) {
+  if (next === hemisphere.value || saving.value) return;
+  error.value = null;
+  const existing = store.resources.Preferences?.[me]?.value;
+  if (existing) {
+    store.resources.Preferences[me].value.hemisphere = next;
+    return;
+  }
+  saving.value = true;
+  try {
+    await client.resources.transaction({
+      [me]: {
+        op: 'create',
+        typeName: 'Preferences',
+        nodeId: props.nodeId,
+        value: { hemisphere: next },
+      },
+    });
+  } catch {
+    error.value = 'That did not save just now. Try once more?';
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col items-start gap-1">
+    <div class="join" role="group" aria-label="Which half of the world the seasons follow">
+      <button
+        v-for="c in CHOICES"
+        :key="c.key"
+        type="button"
+        class="btn btn-sm join-item"
+        :class="hemisphere === c.key ? 'btn-primary' : 'btn-ghost bg-base-100'"
+        :aria-pressed="hemisphere === c.key"
+        :disabled="saving"
+        @click="choose(c.key)"
+      >
+        {{ c.label }}
+      </button>
+    </div>
+    <p v-if="error" role="alert" class="text-xs text-error">{{ error }}</p>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/Notebook.vue (edit)
+```
+// The season we are actually in — read with this keeper's hemisphere, so the year
+// opens where they are standing, and turns over when they change it.
+const hemisphere = useHemisphere();
+const thisSeason = computed(() => seasonOfToday(hemisphere.value));
+
+/** The year's four seasons, or the cycle's five places — each with what rests there. */
+const groups = computed(() => {
+  const ids = entries.value.ids;
+  if (!ids) return null;
+
+  const now = thisSeason.value;
+  const shape = props.view === 'stages' ? STAGES : seasonsFromNow(now);
+  const out = shape.map((s) => ({
+    key: s.key as string,
+    label: s.label,
+    blurb: s.blurb,
+    now: props.view === 'seasons' && s.key === now,
+```
+
+— — —
+
+📝 src/components/NewEntry.vue (edit)
+```
+import { SEASONS, STAGES, seasonOfToday, type Season, type Stage } from '../almanac';
+import { useHemisphere } from '../hemisphere';
+
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: []; created: [id: string] }>();
+
+const hemisphere = useHemisphere();
+const title = ref('');
+const season = ref<Season>(seasonOfToday(hemisphere.value));
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+          <button type="button" class="btn btn-sm btn-primary" @click="newParam.set('1')">
+            A new entry
+          </button>
+        </div>
+      </header>
+
+      <div v-if="myNodeId" class="mb-8 flex flex-col gap-2 sm:mb-10 sm:flex-row sm:items-center sm:gap-3">
+        <span class="text-xs uppercase tracking-wide text-base-content/50">The seasons follow</span>
+        <HemisphereSetting :node-id="myNodeId" />
+      </div>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- The seasons follow the keeper's hemisphere: `Preferences` (one per person, keyed by `client.claims.sub`, created at their own almanac node) holds `hemisphere: 'northern' | 'southern'`, read through `useHemisphere()` in `src/hemisphere.ts`. In the south the months turn the other way — December is summer. Custom seasons are not built.
+
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- **Seasonal, not chronological.** The year is the frame: spring, summer, autumn, winter. The app groups by season before it sorts by date, and the notebook opens on the season we are actually in — in December, winter greets you first and the rest of the year follows on round. Which months are which season follows the keeper's hemisphere: in the south, December is summer.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/hemisphere.ts, src/components/HemisphereSetting.vue, src/components/Notebook.vue, src/components/NewEntry.vue, src/App.vue, AGENTS.md, docs/vision.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/HemisphereSetting.vue, src/components/NewEntry.vue, src/components/Notebook.vue, src/ontology/index.ts)

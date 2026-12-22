@@ -1,0 +1,518 @@
+🧠 Reasoning
+
+The user wants season-colored cards. This is a styling change. Let me read the relevant files: src/style.css, src/components/EntryCard.vue, src/components/Notebook.vue, src/almanac.ts, and platform docs about theming (coding-your-ui.md).
+
+The user asks "what do you suggest?" — they want a proposal, but they also clearly want it done. Given the pattern of this conversation, I should propose shades and build it. Let me read files first.
+
+Key question: how to implement season colors while staying within the theme rules. The platform says: never use raw Tailwind palette colors; style with daisyUI semantic classes; when the user wants a particular look, change the THEME. Here we need per-season colors — four accent colors. The right approach: define CSS custom properties in src/style.css (theme variables) for the four seasons, e.g. `--color-season-spring` etc., and use them via classes defined in style.css (e.g. `.season-spring { background-color: ...; border-color: ... }`). That keeps colors in the theme layer, not the markup.
+
+Let me read the files.
+
+— — —
+
+I need to add seasonal card colors. The theme is caramellatte. I should add daisyUI theme custom colors? The guidance: change the THEME, not the markup, when the user wants a particular look. But here we want per-season colors — four seasons, each a gentle tint. Options: define custom CSS variables in `@theme` for season tints (e.g. `--color-spring`, `--color-summer`, `--color-autumn`, `--color-winter`), and use them as classes like `bg-spring/10`? Tailwind v4 `@theme` with `--color-*` generates utilities like `bg-spring`. That's theme-level, not raw palette colors. Good approach.
+
+But careful: opacity modifiers work on theme colors (`bg-spring/10`). Let's define soft tints directly, e.g.:
+
+```css
+@theme {
+  --color-spring: oklch(88% 0.06 140);   /* fresh green */
+  ...
+}
+```
+
+Actually better: define both a soft surface tint and a slightly deeper accent for the border/badge. Let's define:
+- `--color-spring`: soft fresh green surface
+- `--color-spring-deep`: deeper green for text/border accent
+
+Hmm, but simpler: define `--color-spring`, `--color-summer`, `--color-autumn`, `--color-winter` as gentle tints, and use them as `bg-spring/40` etc. Actually since base-100 is cream, tinting with a semi-transparent color over cream gives a gentle wash. Let's design:
+
+- spring: fresh greens — `oklch(90% 0.055 145)` (soft sage/green)
+- summer: warm golds — `oklch(92% 0.075 90)` (soft butter gold)
+- autumn: rusts and ambers — `oklch(88% 0.07 55)` (soft rust/amber)
+- winter: soft blues and greys — `oklch(90% 0.03 240)` (soft blue-grey)
+
+And deeper accents for the badge/border:
+- spring-deep: `oklch(45% 0.09 145)`
+- summer-deep: `oklch(50% 0.11 80)`
+- autumn-deep: `oklch(48% 0.12 45)`
+- winter-deep: `oklch(45% 0.05 240)`
+
+Text on the tinted card: base-content (dark warm brown) should still read fine on these light tints. Yes, tints at ~88-92% lightness are light.
+
+Now, in EntryCard, use `:class` to pick the season classes. But careful with Tailwind: classes must be statically present in source so Tailwind generates them. Using a lookup map with full class strings in the script is fine — Tailwind scans the file text, so the literal strings appear.
+
+Better: put the season tint classes in `almanac.ts`? Tailwind scans all source files in the tree, so a map in `src/almanac.ts` with full literal class strings works. But maybe cleaner to keep in EntryCard.vue as a computed.
+
+Also: in "By stage" view, cards are grouped by stage but each entry still has a season — the color follows its season regardless of view. That's what she asked: "each entry's colour to follow its season". Good.
+
+Should the card in season view also get a subtle border color? Let's do: `border-<season>/30` and `bg-<season>/50`? Hmm, opacity modifier on a custom theme color works in Tailwind v4. But maybe simpler to define the tints already light and use them directly at full opacity. However the tint over base-200 background... The card is bg-base-100 cream; replacing with a light tint is fine.
+
+Let me define the tints light enough to be used directly:
+- spring: `oklch(93% 0.045 145)` — very pale green
+- summer: `oklch(94% 0.055 90)` — pale gold
+- autumn: `oklch(92% 0.05 55)` — pale rust
+- winter: `oklch(93% 0.025 240)` — pale blue-grey
+
+And border accents slightly deeper: use `border-spring-deep/25`? Let's just define four "edge" colors too... Simpler: use a single map with `bg` and `border` class strings, with border colors defined as theme colors too.
+
+Let me define 8 theme colors: `--color-spring`, `--color-summer`, `--color-autumn`, `--color-winter` (surfaces), and `--color-spring-ink`, ... (accents). Hmm, "ink" for badge text. Actually the badge is `badge-outline` which uses currentColor-ish border and text color from base-content. We could tint the badge with the season accent.
+
+Keep it gentle and simple: card gets `bg-<season>` and `border-<season>-edge/40`? Let me just do:
+
+```
+--color-spring: oklch(93% 0.045 145);
+--color-spring-edge: oklch(78% 0.06 145);
+```
+
+Card: `class="... border bg-spring border-spring-edge/60 ..."`. Hmm, opacity modifier with a custom theme color: Tailwind v4 supports `/60` on any color utility including theme colors. Yes.
+
+Also hover: `hover:border-spring-edge hover:shadow-md`.
+
+Also the badge could use `border-spring-edge` too. Let's keep badge as is but maybe give it the edge color: `badge badge-outline badge-sm border-spring-edge/70`. Eh — keep it simple, just tint the card and its border.
+
+Also should the empty-season placeholder and section headings get a hint of color? She said "every card is the same cream colour". Focus on cards. Maybe also a small seasonal dot or the section heading? Keep it to the cards, plus maybe the photo frame? No — keep to cards.
+
+Let me also consider the EntryDetail modal — should it be tinted? She asked about cards. Maybe give the entry detail a subtle season tint too? It might be nice but she didn't ask. Keep to cards; mention in reply.
+
+Now implement:
+
+style.css: add to `@theme` block the 8 colors. Note: the `@theme` block currently holds fonts. Add colors there.
+
+Wait — daisyUI theme block: `@plugin "daisyui" { themes: caramellatte --default; }`. Adding `--color-*` in `@theme` adds Tailwind color utilities, fine.
+
+Let's write the season color map in `src/almanac.ts`:
+
+```ts
+/** Each season's own gentle tint — a wash over the cream, never loud. */
+export const SEASON_TINT: Record<Season, { surface: string; edge: string }> = {
+  spring: { surface: 'bg-spring', edge: 'border-spring-edge/60 hover:border-spring-edge' },
+  ...
+};
+```
+
+Hmm, hover classes in a map is fine. But careful: `hover:border-spring-edge` — need the class literal present. Fine.
+
+Actually, is putting Tailwind classes in almanac.ts okay? Tailwind scans the source tree (the app's src), so yes. But the platform says style with daisyUI first; this is fine.
+
+Alternatively put the map in EntryCard.vue directly. I'll put it in EntryCard.vue since only it uses it... but EntryDetail might later. Put it in almanac.ts for reuse — it's the season module. Hmm, almanac.ts is a pure logic module; adding Tailwind class strings there is a bit odd but acceptable and reusable. I'll put it in EntryCard.vue to keep concerns local. Actually let me put it in almanac.ts as `seasonTint` — no, decision: keep in EntryCard.vue.
+
+Also the fallback when entry season is unknown: default to base-100 cream.
+
+Let me write the code.
+
+EntryCard template:
+
+```vue
+<button
+  type="button"
+  class="block w-full min-w-0 rounded-2xl border p-4 text-left shadow-sm transition hover:shadow-md"
+  :class="tint"
+  @click="emit('open')"
+>
+```
+
+with
+
+```ts
+const tint = computed(() => {
+  const s = entry.value?.season;
+  const t = s ? SEASON_TINT[s] : null;
+  return t ? `${t.surface} ${t.edge}` : 'bg-base-100 border-base-300 hover:border-primary/40';
+});
+```
+
+Wait — Tailwind needs to see these literal strings; they're in the script as literals. Good.
+
+Now also the badge: give it the season edge color? Let's tint the badge too:
+`<span class="badge badge-outline badge-sm" :class="badgeTint">` where badgeTint = `border-spring-edge/70 text-spring-ink`? Hmm, text color on badge. Let's define ink colors for text: spring-ink oklch(42% 0.08 145). That might be nice for the badge text and the "from ..." line? Keep it subtle: badge gets ink text color.
+
+Let me define 3 per season: surface, edge, ink. 12 colors. That's fine.
+
+Values (caramellatte is a warm cream theme; base-100 ~ oklch(97% 0.02 85) roughly). Let's pick:
+
+spring:
+- surface: oklch(93% 0.045 148)  pale fresh green
+- edge: oklch(80% 0.07 148)
+- ink: oklch(42% 0.08 150)
+
+summer:
+- surface: oklch(94% 0.06 92)  pale warm gold
+- edge: oklch(82% 0.09 88)
+- ink: oklch(45% 0.09 80)
+
+autumn:
+- surface: oklch(92% 0.05 55)  pale rust/amber
+- edge: oklch(76% 0.09 50)
+- ink: oklch(44% 0.10 45)
+
+winter:
+- surface: oklch(93% 0.025 245)  pale blue-grey
+- edge: oklch(80% 0.035 245)
+- ink: oklch(44% 0.045 245)
+
+Good. Now write the files: edit style.css, edit EntryCard.vue. Also update AGENTS.md with the convention (season colours live in the theme as `--color-<season>*`, not raw palette). And docs/vision.md? Maybe add a line about seasonal colours. Let's read docs/vision.md first... I could add a line. Let's read it to be safe.
+
+Let me do the edits and then build.
+
+— — —
+
+Now design the seasonal colouring. The theme is `caramellatte` (cream). I need per-season gentle colours. Approach: add CSS custom properties per season in `src/style.css` — a set of `@plugin "daisyui/theme"` blocks? No, better: define plain CSS custom properties on classes, e.g.
+
+```css
+@layer components {
+  .season-spring { --season-bg: oklch(...); --season-border: ...; }
+}
+```
+
+But the platform says: "When the user wants a particular look ... change the THEME, not the markup: add an @plugin "daisyui/theme" block". But here we need four seasonal accents alongside the base theme. daisyUI themes are global; we can't have four themes active at once. However, daisyUI does allow multiple themes and `data-theme` per element? Actually daisyUI 5 supports `data-theme` on any element to scope a theme. But defining four full themes would be heavy and would change base-100 etc. Simpler and cleaner: define CSS variables in style.css for the four seasons, applied via a class on the card. That's a theme-level change in `src/style.css` (not hard-coded colors in markup), which follows the spirit: the palette lives in style.css, markup just names the season.
+
+Let me define in style.css:
+
+```css
+/* Each season's own gentle colours: a card's tint, its border, and the ink of its badge. */
+@layer components {
+  .season-spring { --season-tint: oklch(...); ... }
+}
+```
+
+Actually with Tailwind v4, custom properties can be defined in a plain CSS block. Then in markup use arbitrary values like `bg-[var(--season-tint)]`? Tailwind supports `bg-(--season-tint)` in v4.1 shorthand or `bg-[var(--season-tint)]`. That's safe. Let me use `bg-[var(--season-tint)]` and `border-[var(--season-line)]` and `text-[var(--season-ink)]`.
+
+Hmm, but Tailwind scans source; arbitrary values with var() work fine.
+
+Let me pick OKLCH colours that are gentle and warm, sitting on a cream base (caramellatte base-100 is roughly oklch(0.95 0.03 85)-ish cream). Let's pick light, desaturated tints:
+
+- Spring: fresh green — tint `oklch(0.955 0.035 140)` (very pale green), line `oklch(0.86 0.055 140)`, ink `oklch(0.42 0.06 145)`
+- Summer: warm gold — tint `oklch(0.965 0.045 88)`, line `oklch(0.87 0.075 85)`, ink `oklch(0.45 0.08 75)`
+- Autumn: rust/amber — tint `oklch(0.945 0.04 55)`, line `oklch(0.83 0.07 50)`, ink `oklch(0.44 0.09 45)`
+- Winter: soft blue-grey — tint `oklch(0.955 0.02 240)`, line `oklch(0.86 0.03 240)`, ink `oklch(0.42 0.04 245)`
+
+Also maybe a soft top accent bar? Keep gentle: card background tint, border in the season's line colour, badge with season ink. Also maybe the section heading gets a small dot in the season colour. Keep it simple: cards get tinted, and the badge outline uses the season's ink.
+
+Also in the entry detail modal — should the entry's own colour show there? The user said "every card is the same cream colour". Focus on cards, but a gentle touch in the detail too could be nice. Let's keep to cards plus maybe the season badge in EntryDetail. Let me check EntryDetail to see how season is shown.
+
+Also should the season colour apply in "By stage" view? Yes — an entry's colour follows its season regardless of view. Good: the card gets class from `entry.season`.
+
+Let me read EntryDetail.vue and NewEntry.vue quickly to decide, and check hemisphere.ts.
+
+— — —
+
+Now design the seasonal card colours. The theme is caramellatte (cream). I need gentle season-tinted cards. Approach: define season colour tokens in `src/style.css` as CSS variables via `@theme` (e.g. `--color-spring`, etc.) — but daisyUI theme vars are for semantic colors. Simpler: add custom CSS classes in style.css like `.season-spring { background-color: ...; border-color: ... }` using OKLCH values. But guidance says prefer daisyUI + Tailwind utilities; hard-coded colors should go through the theme. Adding `@theme` custom color tokens gives Tailwind utilities: `@theme { --color-spring: oklch(...); }` then `bg-spring`, `border-spring`, `text-spring`. That's the cleanest — theme-level tokens, so restyling later is one place.
+
+Let me pick gentle warm shades that work on a cream base (caramellatte base-100 is cream ~ oklch(0.97 0.02 90)). Cards should be slightly tinted but still readable with base-content text (dark brown).
+
+Spring: fresh greens — soft sage: `oklch(0.955 0.030 140)` background, border `oklch(0.88 0.045 140)`.
+Summer: warm golds — `oklch(0.965 0.045 90)` bg, border `oklch(0.89 0.06 90)`.
+Autumn: rusts/ambers — `oklch(0.955 0.035 55)` bg, border `oklch(0.87 0.055 55)`.
+Winter: soft blues/greys — `oklch(0.955 0.020 240)` bg, border `oklch(0.88 0.030 240)`.
+
+Keep lightness high so text contrast stays good. Also maybe a subtle accent for the badge.
+
+Implementation: add to `@theme` in style.css:
+```
+--color-spring: oklch(...);
+--color-spring-line: oklch(...);
+```
+Then in EntryCard, compute a class from entry.season. Also the card in EntryDetail? The user asked about cards. Maybe also tint the season buttons? Keep it focused: cards in the notebook. But also maybe the entry detail modal could get a subtle tint... Keep it to cards plus the "season it belongs to" chosen button? No — keep scope: cards. Hmm, but a gentle touch: the section headings could carry a small season dot. Let's keep simple and lovely: cards tinted by season, with a thin left accent border maybe. Let's do: card background tinted, border tinted, and a small season-coloured dot or the badge tinted.
+
+Careful: hover:border-primary/40 exists. With tinted border, hover could use the season line colour darker. Simpler: keep hover:shadow-md and hover:border-base-300? Let's define a per-season class with border colour and hover border stronger.
+
+Since Tailwind v4 with @theme, classes like `bg-spring` are generated. Dynamic class names in template via computed returning a full class string literal — Tailwind scans source text, so literal class strings in the .vue file are found. Good.
+
+Let me write a helper in almanac.ts: `seasonTint(season)` returning class string? Tailwind scans source; strings in almanac.ts are in the src tree so they get scanned. Fine. But maybe keep in EntryCard as a computed map.
+
+Also the empty-state dashed box in Notebook could be tinted lightly by season — nice touch for the "By season" view. In stages view, group key is a stage, not a season, so no tint. Let's do: in seasons view, the empty placeholder gets the season tint too. Hmm, and the heading? Maybe a small colored dot beside the season heading. Let's do a subtle dot.
+
+Let me implement:
+
+style.css @theme additions:
+```css
+  /* The four seasons' gentle tints — each entry's card follows the season it belongs to. */
+  --color-spring: oklch(0.96 0.028 145);
+  --color-spring-line: oklch(0.87 0.045 145);
+  --color-summer: oklch(0.965 0.042 88);
+  --color-summer-line: oklch(0.88 0.06 88);
+  --color-autumn: oklch(0.955 0.035 55);
+  --color-autumn-line: oklch(0.86 0.055 55);
+  --color-winter: oklch(0.955 0.018 240);
+  --color-winter-line: oklch(0.87 0.028 240);
+```
+Wait: `--color-spring-line` generates `bg-spring-line`? Tailwind v4 color namespace: `--color-*` → utilities `bg-<name>`. Name with hyphen fine: `border-spring-line`.
+
+Hmm, but is `--color-spring-line` also generating `text-spring-line`? Yes, fine.
+
+Now EntryCard: add computed `tint`:
+```ts
+const SEASON_TINT: Record<string, { card: string; badge: string }> = {
+  spring: { card: 'bg-spring border-spring-line hover:border-spring-line', ... }
+```
+Hover: maybe `hover:brightness-[0.99]`? Keep `hover:shadow-md`. Let's just do card classes: `bg-spring border-spring-line`. And the badge: `border-spring-line bg-spring/60`? Badge outline uses currentColor. Let's keep badge as `badge badge-outline badge-sm` but with text color from season? Text contrast: use base-content/70. Simpler: badge with `bg-base-100/60` background and border-season-line.
+
+Let me write it cleanly:
+
+```ts
+const SEASON_TINT: Record<Season, string> = {
+  spring: 'bg-spring border-spring-line',
+  summer: 'bg-summer border-summer-line',
+  autumn: 'bg-autumn border-autumn-line',
+  winter: 'bg-winter border-winter-line',
+};
+const tint = computed(() => SEASON_TINT[(entry.value?.season ?? 'spring') as Season] ?? 'bg-base-100 border-base-300');
+```
+
+Careful: `entry.value?.season` typed as union; indexing fine.
+
+Template: `class="block w-full min-w-0 rounded-2xl border p-4 text-left shadow-sm transition hover:shadow-md" :class="tint"`.
+
+Also the photo: keep.
+
+Should the stage-view cards also be tinted? Yes — the card's colour follows the entry's season regardless of view, since the season is intrinsic. Good, and it makes the "By stage" view show seasons too. Nice.
+
+Also in EntryDetail, maybe tint the season buttons? Let's add a subtle touch: the "The season it belongs to" chosen button uses btn-primary. Could tint the season buttons with their season colour when chosen. Hmm — that would make the chosen season button coloured by season, which is nice and reinforces. But btn-primary is the theme's accent; changing may reduce clarity. Let's do it: chosen season button gets season tint class with `border` and text-base-content, unchosen stays btn-ghost. Actually risk: contrast. Keep simple — I'll add the tint to the chosen season button using the same tokens: `:class="entry.season === s.key ? tintClass(s.key) : 'btn-ghost'"`. Hmm, buttons need border. Let me instead keep the detail modal as is, and only add the season tint to the card and to the empty-state placeholder + a small dot beside season headings in Notebook. Actually a small dot next to headings helps the palette read as "the year".
+
+Wait — careful with the heading dot: in "By stage" view, headings are stages, no dot. In seasons view, dot with season colour. Use `bg-spring` etc. as a small rounded-full span.
+
+Let's also check the "now" note. Fine.
+
+Let me now write files: style.css edit, almanac.ts maybe add `seasonTint` map exported so both EntryCard and Notebook use it. Put in almanac.ts:
+
+```ts
+/** Each season's gentle tint, as classes from the theme's own colour tokens. */
+export const SEASON_TINT: Record<Season, { card: string; dot: string }> = {
+  spring: { card: 'bg-spring border-spring-line', dot: 'bg-spring-line' },
+  ...
+};
+```
+
+Hmm, dot colour should be a bit stronger than the card tint. `--color-spring-line` is the border shade — good for a dot.
+
+Now Notebook: for empty placeholder in seasons view, add tint class. And dot beside heading.
+
+Then build and check in tabs, plus check phone width? The change is colour only; but I can run the tooWide check quickly.
+
+Let me write.
+
+Also update docs/vision.md with a line about seasonal colour, and AGENTS.md convention? A convention: "Each entry's card follows the season it belongs to, using the theme's season colour tokens (`--color-spring` etc. in src/style.css); never hard-code a season colour in a component." That's worth adding to AGENTS.md conventions.
+
+Now the reply should also answer the question "what do you suggest?" — propose the shades and say what I built.
+
+Let's write files.
+
+— — —
+
+Now the EntryCard: use SEASON_TINT based on entry.season. Also the badge outline. Let's write it.
+
+Also consider the season heading in Notebook getting a small dot of its colour? That would be nice but keep it gentle. The user asked about cards. I'll add the tint to cards, and maybe a small dot beside the season heading in By season view — that helps the colour read as the season's. Keep it subtle.
+
+Let me edit EntryCard.
+
+— — —
+
+Now update the button class in EntryCard to use tint. Also maybe the badge outline should follow. Keep it simple.
+
+— — —
+
+Also, in the By stage view, cards are grouped by stage, so the season tint helps there. And in the By season view, each group heading could carry a small dot of the season's colour. Let's add that to Notebook.vue heading — a small dot beside the season heading. That's a nice touch and reinforces the season. Let's do it.
+
+Also, the badge inside the card could be tinted... keep simple.
+
+Notebook.vue: group has key; for seasons view, add dot. Let me add `tint` to group computed.
+
+— — —
+
+Now the heading mark in Notebook.vue. Also the empty-state dashed box could take the season tint... keep it simple. Add dot span before h2.
+
+Also EntryDetail: the season buttons — maybe tint the selected season button? The btn-primary is fine. But a nice touch: the modal's season buttons could show the tint. Let's keep scope: cards + heading dot. Maybe also tint the season buttons in EntryDetail lightly so the person sees the season's colour when choosing. That's a nice touch: unselected season buttons get their season's tint. Let's do that.
+
+— — —
+
+Now in EntryDetail, add a tint to the modal-box? The modal-box is bg-base-100. Maybe give the season buttons the season's own tint when selected? That would be nice: the season buttons currently use btn-primary when selected. Let's tint the modal box top? Simpler: give the season buttons a subtle tint when selected using the season's own color, so the entry's colour is visible inside too. Let's do: season buttons selected get `tint` card classes plus a ring; unselected ghost.
+
+Actually keep it gentle: selected season button uses the season's own wash with its line border, rather than btn-primary. Let me implement that.
+
+Also the modal-box could carry a thin tinted top border. Let's just do the season buttons.
+
+— — —
+
+Wait — the selected season button previously used btn-primary (dark). Now using the season tint on a btn: daisyUI btn sets its own background via `--btn-bg`; `bg-spring` class would set background-color, which may conflict. daisyUI 5 btn uses `background-color: var(--btn-bg)`. A utility `bg-spring` sets `background-color: var(--color-spring)` — both apply, specificity depends on order in the stylesheet. Tailwind utilities usually come after components, so bg-spring should win. But the text color would be btn's content color (btn-primary's content). Actually with btn-ghost, text is base-content. Let me simplify: keep the selected state as a filled tint with a ring, safer:
+
+Use `:class="entry.season === s.key ? ['border', SEASON_TINT[s.key].card, 'text-base-content'] : 'btn-ghost'"`. Hmm, btn-ghost has hover backgrounds. Risk of unclear selected state. Simpler and safer: keep btn-primary for selected (existing behavior, clear), and add a small dot in the season colour on each button. That's gentle and clear.
+
+Let me do that instead.
+
+— — —
+
+Also the EntryDetail modal-box could carry the season tint lightly? Maybe keep it simple — the modal box stays base-100 for readability. Actually a subtle touch: the season buttons get dots. Good.
+
+Now build.
+
+— — —
+
+Now check in the preview: read the cards' computed background colors in Kit's tab.
+
+— — —
+
+The tints work. Now check the "By stage" view — cards still tinted by season (good, since the colour follows the season regardless of grouping). Also check the EntryDetail season buttons show dots. Let me open an entry and check contrast/readability, plus the stage view.
+
+Also check the empty-season placeholder text? Fine.
+
+Let me check the detail modal dots.
+
+— — —
+
+Now let's test changing season: switch the tomato sauce to Autumn, verify the card behind changes colour, then switch back to Summer. Let me click Autumn then close and check card colour.
+
+Also check contrast readability — the text is base-content on a pale wash, fine.
+
+Let's do the season flip test.
+
+— — —
+
+The card followed the season change. Now put it back to summer.
+
+Also check "By stage" view — cards still follow season (they should, since tint reads entry.season). Let me restore and check stages view.
+
+— — —
+
+Everything works. In By stage view, cards still follow their season colour (good — the colour is the entry's season, not the grouping), and the heading dots are hidden there (since headings are stages, not seasons).
+
+Let me switch back to By season view to leave the URL tidy, and check phone width by asking? I can't change the viewport. Let me at least check the layout at a narrow width... I can't resize the preview. I'll note it.
+
+Let me reset the view to seasons.
+
+Also update AGENTS.md with the convention about season tints living in the theme.
+
+— — —
+
+Wait — Summer first? Kit's hemisphere is northern presumably, but December → winter. Hmm, headings say Summer, Autumn, Winter, Spring. That means hemisphere is southern now? Earlier the user clicked Southern to try it. So Kit's preference is southern. That's fine — the user said "I clicked Southern and the whole year turned around". So it's still southern. Good, consistent.
+
+Now let me check the dots render in the seasons view.
+
+— — —
+
+Everything works. Now update AGENTS.md with the convention, and docs/vision.md.
+
+Also check Abby's tab briefly? Not necessary but quick — she has no almanac, so nothing to check. Let's skip, or do a quick check that nothing broke. I'll skip.
+
+Write AGENTS.md convention line.
+
+— — —
+
+📄 Colour now follows the season, and it stays gentle.
+
+**The four shades I chose** — each is a pale wash rather than a coloured card, so the notebook still reads as cream paper with a tint on it:
+
+- **Spring** — fresh sage green (`oklch(0.962 0.028 145)`), with a slightly deeper sage border
+- **Summer** — warm wheat gold (`oklch(0.965 0.042 88)`)
+- **Autumn** — soft rust-amber (`oklch(0.955 0.035 55)`)
+- **Winter** — quiet blue-grey (`oklch(0.955 0.018 240)`)
+
+They're all very light (around 96% lightness), so the dark ink stays easy to read and nothing shouts. If any of them feels too cool or too yellow to you, say which and I'll nudge it — the shades live in one place in the theme (`src/style.css`), so a change restyles every card at once.
+
+**Where the colour shows.** Each entry's card is tinted by the season it *belongs to* — Grandma Rose's tomato sauce is gold in Summer, the rye bread is blue-grey in Winter, the herb patch is sage in Spring — whichever view you're in, so **By stage** keeps the seasonal colour too. Beside each season's heading in **By season** there's now a small dot in that same shade, so the year reads down the page at a glance. And in the open entry, the four season buttons each carry their own little dot, so you can see what you're choosing before you click.
+
+**What I checked.** I read Kit's notebook in the preview and confirmed each card's computed background and border are the right season's shade, that the four heading dots match, and that the dots disappear in **By stage** (where the headings aren't seasons) while the cards keep their colour. I opened the tomato sauce, moved it to Autumn, closed it, and saw its card turn rust — then moved it back to Summer and read the saved value back from the server to confirm it's a summer entry again. Nothing on the page is wider than the window.
+
+**What I did not check.** I looked at desktop width only — the cards and dots are built to stack on a phone, but I couldn't confirm it there. And I haven't seen the tints against a photo on a card; the photo sits on top of the wash, so it should be fine, but that's untested.
+
+I've written the seasonal-colour convention into `AGENTS.md` and `docs/vision.md`.
+
+— — —
+
+📝 src/style.css (edit)
+```
+/* A typeface is part of the theme: loaded once in index.html, named once here. */
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* The four seasons' gentle tints, so an entry's card can follow the season it
+     belongs to. Each is a pale wash of the season's own colour, kept light enough
+     that the notebook's dark ink stays easy to read on it. Change them here and
+     every card in the app follows. */
+  --color-spring: oklch(0.962 0.028 145);       /* fresh sage green */
+  --color-spring-line: oklch(0.87 0.045 145);
+  --color-summer: oklch(0.965 0.042 88);        /* warm wheat gold */
+  --color-summer-line: oklch(0.88 0.06 88);
+  --color-autumn: oklch(0.955 0.035 55);        /* soft rust and amber */
+  --color-autumn-line: oklch(0.86 0.055 55);
+  --color-winter: oklch(0.955 0.018 240);       /* quiet blue-grey */
+  --color-winter-line: oklch(0.87 0.028 240);
+}
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+/**
+ * Each season's gentle tint, as classes built from the theme's own season tokens
+ * (`--color-spring` and friends in `src/style.css`). `card` washes a whole card,
+ * `dot` is the stronger shade for a small mark beside a heading.
+ */
+export const SEASON_TINT: Readonly<Record<Season, { card: string; dot: string }>> = {
+  spring: { card: 'bg-spring border-spring-line', dot: 'bg-spring-line' },
+  summer: { card: 'bg-summer border-summer-line', dot: 'bg-summer-line' },
+  autumn: { card: 'bg-autumn border-autumn-line', dot: 'bg-autumn-line' },
+  winter: { card: 'bg-winter border-winter-line', dot: 'bg-winter-line' },
+};
+
+export function seasonLabel(key: string | undefined): string {
+```
+
+— — —
+
+📝 src/components/EntryCard.vue (edit)
+```
+    class="block w-full min-w-0 rounded-2xl border p-4 text-left shadow-sm transition hover:shadow-md"
+    :class="[tint, 'hover:border-primary/40']"
+    @click="emit('open')"
+```
+
+— — —
+
+📝 src/components/Notebook.vue (edit)
+```
+      <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="flex items-baseline gap-2 text-2xl">
+          <span v-if="group.dot" class="inline-block h-3 w-3 shrink-0 self-center rounded-full" :class="group.dot"></span>
+          {{ group.label }}
+        </h2>
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+            :class="entry.season === s.key ? 'btn-primary' : 'btn-ghost'"
+            @click="store.resources.Entry[id].value.season = s.key"
+          >
+            <span
+              class="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+              :class="SEASON_TINT[s.key].dot"
+            ></span>
+            {{ s.label }}
+          </button>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Each entry's card is tinted by the season it **belongs to** (not the season it was written in): the four pale washes live as theme tokens in `src/style.css` (`--color-spring`, `--color-summer`, `--color-autumn`, `--color-winter`, each with a `-line` border shade) and are reached through `SEASON_TINT` in `src/almanac.ts`. Change the shades there, never in a component. Keep them pale enough for the notebook's dark ink to stay readable, and gentle — nothing loud.
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+- **Seasonal, not chronological.** The year is the frame: spring, summer, autumn, winter. The app groups by season before it sorts by date, and the notebook opens on the season we are actually in — in December, winter greets you first and the rest of the year follows on round. Which months are which season follows the keeper's hemisphere: in the south, December is summer.
+- **Colour follows the season, gently.** Each entry's card carries a pale wash of the season it belongs to — fresh sage green for spring, warm wheat gold for summer, soft rust and amber for autumn, quiet blue-grey for winter — with a small mark in the same shade beside each season's heading. Tints, never saturated blocks: the notebook stays cream at heart and the ink stays easy to read.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/style.css, src/almanac.ts, src/components/EntryCard.vue, src/components/Notebook.vue, src/components/EntryDetail.vue, AGENTS.md, docs/vision.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/HemisphereSetting.vue, src/components/NewEntry.vue, src/components/Notebook.vue, src/ontology/index.ts)

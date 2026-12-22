@@ -1,0 +1,337 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.5,
+  "answered": true,
+  "rounds": 4,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 6,
+   "write_file": 1,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 4,
+  "promptTokens": 75756,
+  "cachedTokens": 50816,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3747,
+  "largestPrompt": 27082,
+  "cost": 0.0123,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 9.93,
+  "answered": true,
+  "rounds": 52,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 21,
+   "run_in_tab": 43,
+   "write_file": 14,
+   "build": 3,
+   "edit_file": 6,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/almanac.ts",
+   "src/style.css",
+   "index.html",
+   "src/url.ts",
+   "src/components/EntryCard.vue",
+   "src/components/Notebook.vue",
+   "src/components/NewEntry.vue",
+   "src/components/EntryDetail.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 52,
+  "promptTokens": 5543931,
+  "cachedTokens": 5430336,
+  "cacheWriteTokens": 0,
+  "completionTokens": 81300,
+  "largestPrompt": 117140,
+  "cost": 0.1642,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-2-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 4.14,
+  "answered": true,
+  "rounds": 37,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 15,
+   "write_file": 3,
+   "edit_file": 10,
+   "build": 4,
+   "run_in_tab": 26,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/almanac.ts",
+   "src/components/EntryDetail.vue",
+   "src/components/EntryCard.vue",
+   "src/components/NewEntry.vue",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 37,
+  "promptTokens": 2346589,
+  "cachedTokens": 2279040,
+  "cacheWriteTokens": 0,
+  "completionTokens": 29153,
+  "largestPrompt": 71620,
+  "cost": 0.0689,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "[lumenize] uncaught DataCloneError: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.\n    at ft (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:37:4000)\n    at le (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:36:8256)\n    at Object.set (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:36:10314)\n    at http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:37:28477\n    at http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:37:28481\n    at Sa (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:1:26849)\n    at Ea (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:1:27023)\n    at HTMLButtonElement.n (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:1:53004)\n    at eval (eval at <anonymous> (http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:37:10429), <anonymous>:5:5)\n    at http://kit--dev.gigi-kaizen.test-1222-gigipglo79.lumenize.localhost:5174/assets/index-CtBXimJl.js:37:10460",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.",
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned."
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 0.56,
+  "answered": true,
+  "rounds": 10,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 5,
+   "edit_file": 7,
+   "build": 1,
+   "run_in_tab": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/almanac.ts",
+   "src/components/Notebook.vue",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 10,
+  "promptTokens": 171877,
+  "cachedTokens": 157312,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3578,
+  "largestPrompt": 19558,
+  "cost": 0.0096,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 3.04,
+  "answered": true,
+  "rounds": 21,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 14,
+   "write_file": 3,
+   "edit_file": 8,
+   "build": 2,
+   "run_in_tab": 8,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/almanac.ts",
+   "src/hemisphere.ts",
+   "src/components/HemisphereSetting.vue",
+   "src/components/Notebook.vue",
+   "src/components/NewEntry.vue",
+   "src/App.vue",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 21,
+  "promptTokens": 1626207,
+  "cachedTokens": 1532864,
+  "cacheWriteTokens": 0,
+  "completionTokens": 23481,
+  "largestPrompt": 97879,
+  "cost": 0.0654,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 0.61,
+  "answered": true,
+  "rounds": 10,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 2,
+   "run_in_tab": 5,
+   "edit_file": 2,
+   "build": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/EntryDetail.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 10,
+  "promptTokens": 345800,
+  "cachedTokens": 312768,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3332,
+  "largestPrompt": 37896,
+  "cost": 0.0158,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 1.83,
+  "answered": true,
+  "rounds": 20,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "edit_file": 13,
+   "build": 2,
+   "run_in_tab": 6,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/style.css",
+   "src/almanac.ts",
+   "src/components/EntryCard.vue",
+   "src/components/Notebook.vue",
+   "src/components/EntryDetail.vue",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 20,
+  "promptTokens": 825014,
+  "cachedTokens": 783552,
+  "cacheWriteTokens": 0,
+  "completionTokens": 12041,
+  "largestPrompt": 46448,
+  "cost": 0.0316,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-7-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 8,
+  "minutes": 0.92,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "edit_file": 5,
+   "build": 2,
+   "run_in_tab": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/style.css",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 12,
+  "promptTokens": 230838,
+  "cachedTokens": 214400,
+  "cacheWriteTokens": 0,
+  "completionTokens": 5313,
+  "largestPrompt": 21213,
+  "cost": 0.0126,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-8-preview.png",
+  "consoleErrors": []
+ }
+]

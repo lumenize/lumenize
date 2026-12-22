@@ -1,0 +1,120 @@
+🧠 Reasoning
+
+The user says the entry detail modal's Close button slips below the bottom of the window when an entry is long. Let me read EntryDetail.vue and the docs on Modal / coding-your-ui.
+
+— — —
+
+The issue: the modal-box content is long; daisyUI's `modal-box` has `max-height: calc(100vh - 5em)` and `overflow-y: auto` by default in daisyUI 4... Actually in daisyUI 4, `.modal-box` has `max-height: calc(100vh - 5em); overflow-y: auto;`. Hmm, but maybe the theme/version differs. Let me check what's happening in the actual page. Let's inspect via run_in_tab in kit's tab: check the modal-box computed styles, scrollHeight vs clientHeight, and where the Close button is.
+
+Also there's `modal-action` at the end — it scrolls with the content. Better: make the Close button sticky at the top (or bottom) of the modal box, always visible. Design: a sticky header row with Close button at the top, plus the modal-box scrolls. Or a sticky footer.
+
+Let me check the actual layout first.
+
+— — —
+
+The modal-box scrolls (overflow-y auto), so Close is at y=943, below the 864 viewport, but scrollable. The user says they can't find it — it slipped below the bottom. The box is scrollable so scrolling would reach it, but they didn't realize. Better: make the Close button always reachable — a sticky footer inside the modal-box, or a close button pinned at the top-right of the modal box.
+
+Best design: sticky footer with Close pinned at the bottom of the modal-box (position: sticky; bottom: 0) with a background, so it's always visible. Also maybe a sticky header. Simpler: put Close in a sticky bar at the bottom of the modal-box.
+
+Note the modal-box has padding; sticky bottom element inside it works if it's a direct child. Let's restructure: keep the modal-action but add classes `sticky bottom-0 bg-base-100 ... `. daisyUI modal-box has padding 1.5rem; a sticky child at bottom:0 will stick to the bottom of the scroll container's padding box... Actually sticky bottom:0 sticks relative to the scrollport, which includes padding. It'll stick at the bottom edge of the box. With bg-base-100 and a negative margin trick to cover padding? Let's do:
+
+```html
+<div class="modal-action sticky bottom-0 z-10 -mx-6 -mb-6 mt-8 border-t border-base-300 bg-base-100 px-6 py-4">
+```
+Hmm, modal-box padding is 1.5rem (p-6). Negative margins -mx-6 -mb-6 makes it flush with the box edges. That should work.
+
+But wait — the modal-box itself is `overflow-y: auto` and the dialog is a flex centering container. Sticky inside a scrolling flex/block container works.
+
+Also consider: the "Take this out of the notebook" section is above. Fine.
+
+Also maybe make the Close button more prominent — `btn btn-primary`? Keep `btn`. Maybe also a close X at top? The user said "I can't find the Close button. It seems to have slipped below the bottom of the window". A sticky footer solves it.
+
+Also should the modal-box be shorter? It's already max-height 864 = full viewport. Fine.
+
+Let me also consider adding a sticky header with the title? Not needed.
+
+Also: should I make the modal-box's max-height smaller so the dialog has breathing room? daisyUI modal-box already max-height: 100vh... Actually it's `max-height: calc(100vh - 5em)` in some versions; here it computed 864px = full viewport. Fine.
+
+Let me implement the sticky footer. Also add `scroll-pb` maybe. Let's edit.
+
+Also, one thing: the modal-action in daisyUI has `justify-content: flex-end`. Keep it.
+
+Let me write the edit.
+
+— — —
+
+The modal-box has padding (p-6 = 1.5rem) presumably from daisyUI. Negative margins -mx-6 -mb-6 to bleed to the edges. Let me check the box's padding to be sure.
+
+Also the sticky element needs the scroll container to be the modal-box (overflow-y: auto) — yes it is. But sticky bottom-0 works if the element is inside the scrolling container. Good.
+
+Let me build and check.
+
+— — —
+
+Now it's visible at the bottom. But note the sticky element is inside `.modal-box` which has `overflow-y: auto` — sticky works. But when scrolled, does it stay? Test scrolling the box to bottom and check button position, and also test a long notes entry. Also check phone width? Let's scroll.
+
+Also concern: the sticky bar sits at the bottom but the modal-box has padding; with `-mb-6` it reaches the bottom edge. Good.
+
+Test scroll to bottom and check button still visible. Also check the "Take this out" button isn't hidden behind the sticky bar — it scrolls behind it, which is fine since scrolling reveals it.
+
+Let me scroll to bottom and check.
+
+— — —
+
+Now check phone width? The preview's tab is at 1011px. I can't change the preview width from the tab. But I can check the sticky bar layout doesn't overflow: check tooWide.
+
+Also check the "Take this out" confirm area isn't hidden behind the sticky bar — it's above it, fine.
+
+Let me check tooWide and also that the modal-box's negative margins don't cause horizontal overflow.
+
+— — —
+
+Also test that Close still works (clicking it closes the modal and clears the URL param). Let's click it and check.
+
+— — —
+
+Close works and closes. Now let me also check phone width — I can't change the preview width, but I can at least verify the layout at a narrow viewport by... the preview's width control is the user's. I could check via resizing? Not possible. I can note it.
+
+Let me reopen the entry to leave the tab as it was (the user had it open). Actually the URL is now empty — the user was looking at the tomato sauce. Better to restore the entry open? Hmm, the user's tab state: they had the entry open. I closed it. It's a URL param, so reopening restores. Let me reopen it so their view is as they left it.
+
+Actually, it might be nicer to leave it closed so they can try the Northern/Southern buttons. But they said "the entry is still open on top of everything and I can't find the Close button... Then I'll try the Northern and Southern buttons myself." Leaving it closed is helpful. I'll leave it closed.
+
+Let me also add a lesson to AGENTS.md? This is a non-obvious fix: sticky footer inside modal-box. Worth a line in Lessons.
+
+— — —
+
+📄 Close is now always in reach. The entry's Close bar is pinned to the foot of the open entry, with a quiet top border and the notebook's own background, so however long the notes, the photo and the journey get, the button sits at the bottom of the window and the rest scrolls behind it.
+
+**What I checked.** In Kit's tab I opened Grandma Rose's tomato sauce — the entry that was hiding Close — and measured it: the button had been sitting 80px below the bottom of the window. After the change it stays at the same spot at the top, middle and bottom of the scroll, and a click at its centre lands on the button rather than on anything behind it. I then clicked Close and the entry closed and the URL cleared. Nothing on the page is wider than the window.
+
+**What I did not check.** I only looked at desktop width — the bar is built to sit at the bottom on a phone too, but I couldn't confirm it there. And the Northern / Southern buttons are yours to try; the setting itself is unchanged.
+
+I've written the lesson into `AGENTS.md` so a long panel doesn't lose its Close button again.
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+        <!-- Closes itself rather than relying on the dialog's `close` event, which the
+             preview's headless browser never fires. Escape still reaches Modal's @close.
+             Pinned to the foot of the box: a long entry scrolls behind it, so Close is
+             always in reach however much is written. -->
+        <div
+          class="modal-action sticky bottom-0 z-10 -mx-6 -mb-6 mt-8 border-t border-base-300 bg-base-100 px-6 py-4"
+        >
+          <button type="button" class="btn" @click="emit('close')">Close</button>
+        </div>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- A `modal-box` scrolls its own content, so anything at the end of a long entry (the Close button) can fall below the fold. Keep the action bar `sticky bottom-0` with `bg-base-100` and a top border, so it stays in reach however much is written.
+- An entry's `stage` is an enum, so it commits eagerly
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/EntryDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/HemisphereSetting.vue, src/components/NewEntry.vue, src/components/Notebook.vue, src/ontology/index.ts)

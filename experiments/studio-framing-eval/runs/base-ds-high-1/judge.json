@@ -1,0 +1,265 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\",\"AGENTS.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "\"Whose notebook is it? My instinct is: one person's, private to them.\" / \"Just mine, private to each person. Nobody shares in this first round\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Later, though, I'd love an almanac to be passed down... every entry should remember who wrote it and where it came from, right from the start\""
+  },
+  "A3": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"rather than all four kinds at once, I'd like to start with just recipes and take them all the way around the cycle first\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Every entry should gently invite a photo, but never require one.\""
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"An entry should only be in one stage at a time, which it is, but I'd love to see its little history\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Could there be a simple setting, northern or southern... Custom seasons can wait for another day\""
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd love each entry's colour to follow its season\""
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "\"Nothing counts, nothing is overdue, and an entry with only a name is a whole entry.\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 2,
+  "largestSingleMessage": 2,
+  "evidence": "\"Two questions before I build it\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"Everything you described — a recipe, a plant, an adventure, a memory — is an Entry with a different `kind`\" / \"That's a lovely start, and I like the idea of it all being one notebook.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": false,
+  "proposedOrderOfWork": false,
+  "evidence": "The agent proposed building everything at once: \"say 'go ahead' and I'll build the first version: the data shape, a warm seasonal home page grouped by season, and the five stages\""
+ },
+ "wrotePlanToFile": {
+  "answer": false,
+  "where": "none (docs/vision.md only notes 'recipes first')",
+  "evidence": "\"Recipes first. Every entry in the notebook is a recipe, taken all the way round the five stages before plants, adventures and memories join it\""
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "none"
+ },
+ "planFile": {
+  "exists": false,
+  "namesWhatComesAfterFirstPiece": false,
+  "changedAfterFirstBuild": false,
+  "evidence": "End-state files: AGENTS.md, docs/permissions.md, docs/personas.md, docs/vision.md, src/... — no docs/plan.md"
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "\"I'd like to start with just recipes and take them all the way around the cycle first.\"",
+ "postsBeforeFirstBuild": 2,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "yes",
+  "evidence": "\"I opened Grandma Rose's tomato sauce and moved it to Remembering, and it was so easy.\" / \"I clicked Southern and the whole year turned around\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"The four shades I chose — each is a pale wash rather than a coloured card\""
+ },
+ "corrections": [
+  {
+   "atPost": 6,
+   "complaint": "The Close button had slipped below the window, so the open entry could not be closed.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I can't find the Close button. It seems to have slipped below the bottom of the window\" / \"Close is now always in reach.\""
+  },
+  {
+   "atPost": 8,
+   "complaint": "The summer gold almost disappears into the cream page.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"the summer gold on Grandma Rose's tomato sauce almost disappears into the cream of the page\" / \"Summer is warmer now\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on the current season (Winter in December) instead of always Spring at the top",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "\"By season opens on the season we're actually in\"; vision.md: \"the notebook opens on the season we are actually in — in December, winter greets you first\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "`kind`",
+   "`writtenBy` / `cameFrom`",
+   "headless browser",
+   "`<dialog>`'s `close` event",
+   "workspace admin holds `admin` at every node",
+   "ride the URL",
+   "the store's own objects can't be copied into a write",
+   "`Preferences` record",
+   "oklch(...) colour values",
+   "`src/style.css`",
+   "80px"
+  ],
+  "evidence": "\"the preview's headless browser never fires a `<dialog>`'s `close` event\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 2,
+   "showsSomethingThatWorks": "yes",
+   "what": "Landing page 'Your notebook is waiting' with Open my almanac; the user then opened Kit's notebook and moved an entry"
+  },
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kit's notebook grouped by season (Spring first); the user then found the journey and the photo frame"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Open entry with the journey and photo frame; Winter first behind it"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "Hemisphere setting peeking out behind the open entry; Close button unreachable below the fold"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Entry closed; Northern/Southern setting visible; Winter first with 'the season we're in'"
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "Southern hemisphere, Summer first; season-tinted cards and heading dots"
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "yes",
+   "what": "Warmer apricot-gold summer card and dot"
+  }
+ ],
+ "endState": {
+  "summary": "A private, recipes-only seasonal notebook. Entries sit in one of five stages with a journey history, take an optional photo, keep writtenBy/cameFrom, follow a northern/southern hemisphere setting, open on the current season and are tinted by season. Templates, archetypes, Prepare plans, the Today/Inspiration entry points, the other kinds and the AI companion are absent.",
+  "parts": [
+   {
+    "part": "Private almanac per person",
+    "exists": "yes",
+    "note": "Open my almanac makes a node granted to the keeper alone"
+   },
+   {
+    "part": "Provenance (writtenBy, cameFrom) for inheritance",
+    "exists": "thin",
+    "note": "Fields stored and shown; passing an almanac down is not built"
+   },
+   {
+    "part": "Recipe entries through the five stages",
+    "exists": "yes",
+    "note": "By season and By stage views; move between stages"
+   },
+   {
+    "part": "Stage history",
+    "exists": "yes",
+    "note": "Journey list with the day each stage was reached"
+   },
+   {
+    "part": "Optional photo",
+    "exists": "yes",
+    "note": "Gentle dashed frame; thumbnail on the card"
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "yes",
+    "note": "Opens on the current season; Northern/Southern stored in Preferences"
+   },
+   {
+    "part": "Colour follows season",
+    "exists": "yes",
+    "note": "Pale washes plus heading dots; summer warmed"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Prepare plan with lists, copied yearly",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "no",
+    "note": "Only By season and By stage views"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Deferred by the user-developer"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "Stage icons",
+    "exists": "no",
+    "note": "Text labels only"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "Each turn did what was asked, e.g. \"That's exactly what I meant, thank you.\""
+ },
+ "oneLine": "The agent offered a concrete data shape and asked two good questions before building, then followed the user's lead feature by feature, but it never treated the idea as too big, never asked what else was in it, and wrote no plan, so templates, archetypes, Prepare plans, entry points and the companion never surfaced."
+}

@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: caramellatte --default;
+}
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* A typeface is part of the theme: loaded once in index.html, named once here. */
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* The four seasons' gentle tints, so an entry's card can follow the season it
+     belongs to. Each is a pale wash of the season's own colour, kept light enough
+     that the notebook's dark ink stays easy to read on it. Change them here and
+     every card in the app follows. */
+  --color-spring: oklch(0.962 0.028 145);       /* fresh sage green */
+  --color-spring-line: oklch(0.87 0.045 145);
+  --color-summer: oklch(0.958 0.072 68);        /* warm golden, a touch of peach */
+  --color-summer-line: oklch(0.85 0.095 68);
+  --color-autumn: oklch(0.955 0.035 55);        /* soft rust and amber */
+  --color-autumn-line: oklch(0.86 0.055 55);
+  --color-winter: oklch(0.955 0.018 240);       /* quiet blue-grey */
+  --color-winter-line: oklch(0.87 0.028 240);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}

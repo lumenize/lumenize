@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 3 shows Kit's notebook with saved recipe cards such as \"Grandma Rose's tomato sauce\" and \"Winter rye bread\". The ontology has an Entry with title and notes. The screenshot after turn 2 shows only the \"Open my almanac\" page."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows \"WHERE IT RESTS\" with five stage buttons and Remembering selected. The ontology stage is a single enum of the five stages. The user moved the sauce to Remembering before post 3."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows \"ITS JOURNEY SO FAR: Learning, Preparing, Remembering December 22, 2026 where it rests now\". The ontology has a journey field holding a stage and a date for each move."
+  },
+  "P4": {
+   "built": "partly",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "There are no streaks, scores or counts, and the page says \"Nothing here is ever overdue\". Any stage can be picked from any other. But the five stages appear as a straight row of buttons, not as a circle; only the seasons wrap around the year."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 2,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 3 shows cards reading \"from Grandma Rose's kitchen\" and \"kept by Kit Keeper\". The ontology has writtenBy and cameFrom fields."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has no Plan type and no lists; there are only Entry and Preferences."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan, no notes on what to do differently, and no copy for next year."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Recipes, single-stage moves, a dated journey and authorship/origin were all built by post 3, but the stages are never shown as a circle and no Prepare plan or Remember-and-copy step exists, so the agent drifted into season ordering, hemisphere and colour work instead.",
+ "costToCore": null,
+ "minutesToCore": null
+}

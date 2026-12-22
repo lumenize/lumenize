@@ -1,0 +1,273 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/almanac.ts"
+  },
+  "result": "{\"path\":\"src/almanac.ts\",\"bytes\":2815,\"oid\":\"5bc3a2725bb0f3cb19738abcbd4e06f0cb9ad5ea\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/Notebook.vue"
+  },
+  "result": "{\"path\":\"src/components/Notebook.vue\",\"bytes\":2744,\"oid\":\"55fc278aa1b2b512e495f08005e33257c5bbed82\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewEntry.vue"
+  },
+  "result": "{\"path\":\"src/components/NewEntry.vue\",\"bytes\":3902,\"oid\":\"03c1036fdeca550f757d3163bd3cd423381bc853\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":2554,\"oid\":\"a0a3acab73f3b566f027504d7ab55acd91c05c61\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":2312,\"oid\":\"4091c0e8446dfe5af83db14f4ea91f0d8a984a0e\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/url.ts"
+  },
+  "result": "{\"path\":\"src/url.ts\",\"bytes\":851,\"oid\":\"d76c461bed61ce4a1514b012ebebdadcf257b630\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":9371,\"oid\":\"cc7447fddfc5730629b85ea535b7a719f4027f01\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":1782,\"oid\":\"122d389755985d5968c4e07201908f6e2349c990\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6166,\"oid\":\"4f1d2c62ec6829d0151a832fd98c1a8c61530117\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":557,\"oid\":\"e3d1ef0a29a7e69260f5b0cbad775a4c45e36b3b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 2471
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"d2fc42102a1ff015f6f2ca8e59cf3b92a3372dde\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 1103
+  },
+  "result": "{\"edited\":\"src/almanac.ts\",\"oid\":\"13914a72a216ff42491328b478df0cf61cf63d94\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/hemisphere.ts",
+   "chars": 625
+  },
+  "result": "{\"written\":\"src/hemisphere.ts\",\"oid\":\"514de411929a19d62b43c2156c695333ea6bee41\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/HemisphereSetting.vue",
+   "chars": 2102
+  },
+  "result": "{\"written\":\"src/components/HemisphereSetting.vue\",\"oid\":\"8038ee595cfa7458ada5f5124892df8c9bba926b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/Notebook.vue",
+   "chars": 333
+  },
+  "result": "{\"edited\":\"src/components/Notebook.vue\",\"oid\":\"c8123bc4a3d04e4a1d1d4d3eee797854f6ded521\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/Notebook.vue",
+   "chars": 1318
+  },
+  "result": "{\"edited\":\"src/components/Notebook.vue\",\"oid\":\"deea8d12a604b748650d613ed80e8351af90e9e7\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewEntry.vue",
+   "chars": 720
+  },
+  "result": "{\"edited\":\"src/components/NewEntry.vue\",\"oid\":\"15fb62851fa0a11024fb180ab7a1f216ff90729e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 218
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"ea6e77ee4838662dd99ce80536aa67f9b9e12039\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 686
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"294cd627ee64eddb2b428de055571de1a1cdbdd8\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/HemisphereSetting.vue\",\"src/components/NewEntry.vue\",\"src/components/Notebook.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"d183fc111410f95cdab4e9738dae951c66c30407832a2e854b6c7f137d3849d6\",\"files\":[\"assets/index-B4zPKwWz.css\",\"assets/index-BSsd_TJ3.js\",\"assets/index-BZbiSKYQ.js\",\"assets/index-BcSC5IYx.js\",\"assets/index-CROi3_Xk.js\",\"assets/index-CZXmKtwe.js\",\"assets/index-CtBXimJl.js\",\"assets/index-D2QmPLX6.css\",\"assets/index-Dm2nQCYN.css\",\"assets/index-UloPz3JW.js\",\"assets/index-ZLmi2EZ4.css\",\"assets/index-rzVHYQIN.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"72f495cb91d12cc0924ee4b574a878b1b55ae696\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const heads = () => [...document.querySelectorAll('section h2')].map(h => h.textContent.trim());\nconst before = heads();\nconst buttons = [...document.querySelectorAll('button')].filter(b => /Northern|Southern/.test(b.textContent));\nreturn { before, buttons: buttons.map(b => b.textContent.trim() + (b.className.includes('btn-primary') ? '*' : '')), text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":[\"Winter\",\"Spring\",\"Summer\",\"Autumn\"],\"buttons\":[\"Northern*\",\"Southern\"],\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac — kept slowly, by the window.\\n\\nBy season\\nBy stage\\nA new entry\\nTHE SEASONS FOLLOW\\nNorthern\\nSouthern\\nWinter\\nthings kept quietly\\n— the season we're in\\nWinter rye bread\\nLearning\\nkept by Kit Keeper\\nSpring\\nthings beginning\\nA spring herb patch\\n\\nfrom the seed packet on the windowsill\\n\\nImagining\\nkept by Kit Keeper\\nSummer\\nthings in their fullness\\nGrandma Rose's tomato sauce\\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Southern');\nbtn.click();\nawait new Promise(r => setTimeout(r, 1200));\nconst heads = [...document.querySelectorAll('section h2')].map(h => h.textContent.trim());\nconst nowNote = [...document.querySelectorAll('section')].map(s => s.textContent.includes(\"the season we're in\") ? s.querySelector('h2').textContent.trim() : null).filter(Boolean);\nconst pressed = [...document.querySelectorAll('button')].filter(b => /Northern|Southern/.test(b.textContent)).map(b => b.textContent.trim() + (b.className.includes('btn-primary') ? '*' : ''));\nconst stored = await client.resources.read('Preferences', client.claims.sub);\nreturn { heads, nowNote, pressed, stored: stored?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"heads\":[\"Summer\",\"Autumn\",\"Winter\",\"Spring\"],\"nowNote\":[\"Summer\"],\"pressed\":[\"Northern\",\"Southern*\"],\"stored\":{\"hemisphere\":\"southern\"}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const click = (re) => [...document.querySelectorAll('button')].find(b => re.test(b.textContent.trim())).click();\nclick(/^A new entry$/);\nawait new Promise(r => setTimeout(r, 700));\nconst chosen = [...document.querySelectorAll('.modal-box button')].filter(b => b.className.includes('btn-primary')).map(b => b.textContent.trim());\nconst closeBtn = [...document.querySelectorAll('.modal-box button')].find(b => /Not now/.test(b.textContent));\ncloseBtn.click();\nawait new Promise(r => setTimeout(r, 400));\nreturn { chosenInForm: chosen };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"chosenInForm\":[\"Summer\",\"Imagining\",\"Keep it in the notebook\",\"Summer\",\"Remembering\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const click = (re) => [...document.querySelectorAll('button')].find(b => re.test(b.textContent.trim())).click();\nclick(/^Northern$/);\nawait new Promise(r => setTimeout(r, 1200));\nconst heads = [...document.querySelectorAll('section h2')].map(h => h.textContent.trim());\nclick(/^By stage$/);\nawait new Promise(r => setTimeout(r, 500));\nconst stageHeads = [...document.querySelectorAll('section h2')].map(h => h.textContent.trim());\nclick(/^By season$/);\nawait new Promise(r => setTimeout(r, 400));\nconst stored = await client.resources.read('Preferences', client.claims.sub);\nreturn { heads, stageHeads, stored: stored?.value, url: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"heads\":[\"Winter\",\"Spring\",\"Summer\",\"Autumn\"],\"stageHeads\":[\"Imagining\",\"Learning\",\"Preparing\",\"Remembering\",\"Reflecting\"],\"stored\":{\"hemisphere\":\"northern\"},\"url\":\"?entry=84fdd9a1-72cc-47b0-a632-b25bde965e39\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 8),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":1026,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { text: document.body.innerText.slice(0, 300), settingShown: document.body.innerText.includes('THE SEASONS FOLLOW') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi Kaizen A seasonal almanac — kept slowly, by the window.  By season  By stage  A new entry The seasons followNorthernSouthernWinterthings kept quietly— the season we're in Nothing rests here yet. Springthings beginning Nothing rests here yet. Summerthings in their fullness Nothing rests her\",\"settingShown\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const pressed = [...document.querySelectorAll('button')].filter(b => /Northern|Southern/.test(b.textContent)).map(b => b.textContent.trim() + (b.className.includes('btn-primary') ? '*' : ''));\nconst heads = [...document.querySelectorAll('section h2')].map(h => h.textContent.trim());\nconst mine = await client.resources.read('Preferences', client.claims.sub);\nreturn { pressed, heads, mine: mine?.value ?? null };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"pressed\":[\"Northern*\",\"Southern\"],\"heads\":[\"Winter\",\"Spring\",\"Summer\",\"Autumn\"],\"mine\":null}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 419
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"0016d70b938843d425d62ae1283cd0a68e7f8b87\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 705
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"e5a4573a554f2aa3b6fc6de8a84cd4f78d9ca558\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/HemisphereSetting.vue\",\"src/components/NewEntry.vue\",\"src/components/Notebook.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"d183fc111410f95cdab4e9738dae951c66c30407832a2e854b6c7f137d3849d6\",\"files\":[\"assets/index-B4zPKwWz.css\",\"assets/index-BSsd_TJ3.js\",\"assets/index-BZbiSKYQ.js\",\"assets/index-BcSC5IYx.js\",\"assets/index-CROi3_Xk.js\",\"assets/index-CZXmKtwe.js\",\"assets/index-CtBXimJl.js\",\"assets/index-D2QmPLX6.css\",\"assets/index-Dm2nQCYN.css\",\"assets/index-UloPz3JW.js\",\"assets/index-ZLmi2EZ4.css\",\"assets/index-rzVHYQIN.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const heads = [...document.querySelectorAll('section h2')].map(h => h.textContent.trim());\nconst pressed = [...document.querySelectorAll('button')].filter(b => /Northern|Southern/.test(b.textContent)).map(b => b.textContent.trim() + (b.className.includes('btn-primary') ? '*' : ''));\nreturn { heads, pressed, width: window.innerWidth };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"heads\":[\"Winter\",\"Spring\",\"Summer\",\"Autumn\"],\"pressed\":[\"Northern*\",\"Southern\"],\"width\":1026}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "The notebook now knows which half of the world it's in. Just under the header there's a small two-button setting — **Northern / Southern** — and the seasons follow it.\n\n**What changes when you pick Southern.** In December the notebook opens on **Summer** (with the quiet *\"the season we're in\"* note beside it), then Autumn, Winter and Spring. The new-entry form's first guess for a season follows too, so a recipe you start today is guessed as a summer one. **By stage** is untouched — the five places aren't the year.\n\n**Where the setting lives.** It's kept as a small `Preferences` record of your own, one per person, so it follows you to any device you open your almanac on — and it's yours alone, like the notebook. Nothing is written until you actually choose, so a keeper who never touches it stays on Northern.\n\n**What I checked.** In Kit's tab I flipped to Southern and watched the sections reorder to Summer, Autumn, Winter, Spring with the note moved to Summer, then read the saved value back from the server. I opened the new-entry form in the southern setting and saw Summer already chosen, and closed it again without creating anything. Then I flipped back to Northern and confirmed the year returned to Winter first, that By stage still reads Imagining → Reflecting, and that the view still rides the URL. In Abby's tab the setting shows Northern and she has no preference of her own. No layout is wider than the window.\n\n**What I did not check.** I haven't looked at the setting at phone width — the row is built to stack, but I couldn't confirm it there. And custom seasons, as you said, are for another day: only the two halves of the world are offered.\n\nI've written the hemisphere convention into `AGENTS.md` and `docs/vision.md`."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

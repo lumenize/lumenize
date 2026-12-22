@@ -1,0 +1,168 @@
+🧠 Reasoning
+
+The user is asking a question: "How do you think we should start?" This is a conversation. But per the platform guidance, when a request names data the ontology does not yet hold, `define-ontology` comes first. Let me read the skills to decide whether to propose a shape and build, or to ask first.
+
+Let me read the define-ontology skill and other relevant docs.
+
+The user is asking how to start — a question. But it's also the first build of an app. The define-ontology skill decides whether to propose a shape and build or ask first. Let me read it.
+
+Let me read: .platform/skills/define-ontology/SKILL.md, .platform/skills/define-the-cast/SKILL.md, docs/vision.md, AGENTS.md (already given), src/ontology/index.ts, .platform/docs/ontology.md.
+
+Let me do a batch read.
+
+— — —
+
+The user asks "How do you think we should start?" — a conversational question, but also the first build. The define-ontology skill says: when the prompt carries no hints, propose a reasonable shape, build it, and state the shape in the reply. Here the prompt carries hints: it names four kinds of things (recipes, plants, adventures, memories) and a cycle of five stages (imagining, learning, preparing, remembering, reflecting), season by season. It says "How do you think we should start?" — asking for a proposal. The skill says: when it carried hints, or the user-developer prefers to be asked, show the interfaces in prose and wait — their yes is the write's trigger.
+
+Hmm. But the user explicitly asks how we should start. I think the right move: read the docs needed, then answer in prose with a proposed shape and ask for confirmation. That's a legitimate outcome: "When the request needs no change — a question, a conversation — answer it in prose and call no tool."
+
+But should I build anything? The user asked "How do you think we should start?" — they want a plan. The skill is explicit: hints → show interfaces in prose and wait. So answer in prose, no build.
+
+Let me read a couple more docs to be accurate about the shape: .platform/docs/ontology.md (references, app nodes), and access-control maybe. But since I'm not writing yet, I mainly need enough to propose well. Let me read ontology.md and coding-your-ui.md briefly? Reading is cheap-ish but tokens. I'll read ontology.md and access-control.md to propose the cast question accurately.
+
+Actually, for a good answer I should propose: the data model, the cast question (single-user notebook vs shared?), and how the first build will feel. Let me read ontology.md and access-control.md.
+
+Also should I write docs/vision.md? The conversation has settled what the app is for and how it should feel — the user said warm and unhurried, notebook by the window, never a productivity tool. That's a tone statement. The platform guidance says write vision.md when the conversation settles something about purpose or tone. So I could write docs/vision.md now — that's a change but a reasonable, low-risk one. Yes, I'll do that: it records their words.
+
+Let me read ontology.md and access-control.md first.
+
+— — —
+
+The user is asking "How do you think we should start?" — a first turn. They want a proposal. Per define-ontology skill: the prompt carries hints (recipes, plants, adventures, memories; a cycle of five stages: imagining, learning, preparing, remembering, reflecting; seasonal). It says when the prompt carried hints, show the interfaces in prose and wait — their yes is the write's trigger. But also they asked "How do you think we should start?" — they want guidance. I think the best answer: propose the shape in prose and ask a couple of key questions, without building yet. Also the cast: this is a personal almanac — one kind of user, plus admin. That's a cast of one persona (abby) — but should I build now? The skill says define-ontology comes first, and it says when the prompt carried hints, show the interfaces in prose and wait.
+
+Hmm, but should I do something tangible? The user is a non-programmer asking how to start. A good reply: propose the data model in plain words, ask 1–2 questions (e.g., whether one almanac per person and private, or shared with a partner/family; and whether entries have a season/year), and say what I'll build next. Given "the number of questions scales with the hints — never a questionnaire", I'll ask two questions.
+
+Actually, let me consider: should I build a first version now? The skill is explicit: "When it carried hints, or the user-developer prefers to be asked, show the interfaces in prose and wait — their yes is the write's trigger." The prompt names things (recipes, plants, adventures, memories) and a cycle of five stages. So it carries hints. So I should propose and wait. Also the request is literally "How do you think we should start?" — a question. So answering in prose with no tool calls is right.
+
+But wait — the guidance says "When the request needs no change — a question, a conversation — answer it in prose and call no tool." This is that. However, I could also write docs/vision.md since the conversation settled what the app is for and how it should feel. That's a legitimate write. The vision file says "Write this when: the conversation settles what the app is for and who it serves — usually the first turn or two" and "Tone and values — Write this when: a participant says how the app should feel". The user did state purpose and tone clearly. Writing docs/vision.md is a small, safe, useful act that doesn't commit to an ontology shape. I think that's good — it captures the tone so later turns honor it.
+
+Should I also build? I lean toward: write docs/vision.md, then reply with the proposed shape in plain words and two questions. That respects "wait for their yes" on the ontology.
+
+Hmm, but there's a risk: a non-programmer user might prefer to see something. But the skill is explicit and the user asked "how do you think we should start?" — a conversational question. I'll answer with a concrete proposal, and note that a first build is one "yes" away.
+
+Let me write docs/vision.md now, then mark_complete with the message.
+
+Let me draft vision.md content: purpose, people, tone and values.
+
+Also should I record the tone in AGENTS.md conventions? The platform says: "When a participant states a convention ... add the line". The user stated tone: warm and unhurried, never a productivity tool or nagging to-do list. That's a convention worth recording in AGENTS.md. Yes — add to Conventions.
+
+Let me do both writes in one round, then mark_complete.
+
+Now the proposal itself. Types in plain words:
+
+- **Entry** (or keep it warm: "Keepsake"? user's words: recipes, plants, adventures, memories). The user says "keeps their recipes, plants, adventures and memories, and gently moves each one through a cycle". So one kind of thing with a `kind` field: recipe | plant | adventure | memory. Plus a `stage`: imagining | learning | preparing | remembering | reflecting. Plus a season.
+
+Should I propose one `Entry` type with `kind` and `stage`, or four separate types? One type with a `kind` union keeps the cycle uniform across all four — that matches "moves each one through a cycle". I'd propose:
+
+- `Entry` — the one thing kept: title, kind (recipe/plant/adventure/memory), stage (imagining/learning/preparing/remembering/reflecting), season, notes, and a list of `notes`/`moments`? Keep it minimal per "Do not invent fields the request did not ask for". Fields: title, kind, stage, season, notes (longform). Maybe `year`? Season could be "Spring 2025" — I'd propose `season` as one of spring/summer/autumn/winter plus a `year` number. Or simpler: a `season` string the person writes freely ("Spring 2026"). Hmm. A fixed union of four seasons + a year number is cleaner for filtering. I'll propose: `season: 'spring' | 'summer' | 'autumn' | 'winter'` and `year: number`.
+
+Actually maybe simpler and warmer: one field `season` as a free text? No — filtering by season is the core of a seasonal almanac. Propose the union + year.
+
+- `Moment`? The user said "memories" is a kind of entry, so a memory is an Entry with kind 'memory'. Do we need a separate type for the reflections/notes along the way? A `Reflection` — a dated note added as the entry moves through stages. That could be nested inside the Entry (`reflections: { text, date }[]`) since it only ever lives and dies with its entry. Per platform guidance, nesting is fine for things that live and die with the parent. I'd propose nesting them, and mention it.
+
+So the proposed shape is small: one `Entry` type with nested `reflections`. That's honest and minimal, and I can say it grows later.
+
+Questions to ask (two):
+1. Is this one person's private notebook, or do you want to share parts of it (a recipe with a friend, a garden with a partner)? — this decides the cast/permissions.
+2. Does each entry belong to one season and year, or does it wander across seasons as it moves through the cycle?
+
+Hmm, question 2 might be too fiddly. Maybe better second question: does the cycle move in order (imagining → learning → preparing → remembering → reflecting) or can you move freely back and forth? Actually the platform: "A field with a fixed list of values... the order they are written in is their order." The stage union's order matters for queries. But whether it's a strict progression is a UX question.
+
+I think the two most valuable questions:
+1. Who else, if anyone, sees this notebook? (private / shared with a partner or family / shared with the world)
+2. What does a season mean for an entry — is each entry tied to one season (Spring 2026) or does it drift?
+
+Let me keep it to two, plainly worded, and offer a default so they can just say "yes, go ahead".
+
+Also mention: I'll build a warm notebook page first — a shelf of entries grouped by season, each opening to its own page where the cycle is a gentle row of five words you can move along, no checkboxes, no streaks, no due dates.
+
+Also I should note that the app starts with one persona (the notebook's owner) and I'll set up a test workspace.
+
+Let me write the files.
+
+For AGENTS.md conventions, add:
+- Tone: warm and unhurried, like a well-loved notebook; never a productivity tool — no checkboxes, streaks, due dates, counts of what's undone, or nagging.
+
+I'll phrase it as a convention line.
+
+Now write docs/vision.md.
+
+Careful: edit_file anchor for AGENTS.md must be exact and unique: "## Conventions" occurs once. Good.
+
+Then mark_complete with message.
+
+Note: mark_complete says "Call when the app is finished and the last build report is acceptable". For an answer that changed nothing, the message is the answer. Here I changed docs only (no src change), so no build needed. Fine — but should I build? No source change, so no. Actually docs/vision.md and AGENTS.md are not built. No build needed.
+
+Let me write.
+
+— — —
+
+Now reply with the proposal and questions.
+
+— — —
+
+📄 I've written down what Gigi Kaizen is for and how it should feel (`docs/vision.md`), so that tone is settled before any screen exists.
+
+Here's how I'd start — and I'd rather show you a shape than ask you a questionnaire.
+
+**The notebook's shape (my proposal)**
+
+One kind of thing, which I'd call an **Entry** — your own word for "each one" — with:
+
+- `kind`: recipe, plant, adventure, or memory
+- `title`
+- `season`: spring, summer, autumn, winter
+- `stage`: imagining → learning → preparing → remembering → reflecting
+- `notes`: the long, unhurried writing
+- `keptSince`: a date, optional
+
+Everything you described — a recipe, a plant, an adventure, a memory — is an Entry with a different `kind`, and each moves through the same five stages. That keeps the notebook feeling like *one* notebook rather than four separate apps.
+
+**Two questions before I build it**
+
+1. **Whose notebook is it?** My instinct is: one person's, private to them. If you'd like a household notebook that two people keep together (a shared garden, shared recipes), say so — that changes how it's shared, not just how it looks.
+2. **Is an Entry's season the season it belongs to, or the season it was written in?** E.g. a tomato plant is a *summer* thing even if you plan it in February. I'd default to "the season it belongs to", with the date kept separately.
+
+If those two answers are "just mine" and "the season it belongs to", say "go ahead" and I'll build the first version: the data shape, a warm seasonal home page grouped by season, and the five stages as gentle places to move an entry between. You'll be able to flip through it in the preview and tell me what feels wrong.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac: a notebook where one person keeps their recipes, plants, adventures and memories, and gently moves each one through a cycle — imagining it, learning about it, preparing for it, remembering it, reflecting on it — season by season.
+
+It is a place to keep and to revisit, not a place to get through. Nothing in it is ever "overdue". An entry may sit in *imagining* for two years and that is simply what it did.
+
+## People
+
+The cast is one person and their notebook: the keeper. See `personas.md` for the cast as built, and `permissions.md` for how the notebook is shared (if at all).
+
+## Tone and values
+
+- **Warm and unhurried** — like flipping through a well-loved notebook by the window.
+- **Never a productivity tool.** No checkboxes, no streaks, no due dates, no counters of what is unfinished, no badges, no "you haven't touched this in a while". The five stages are places a thing can be, not a progress bar to fill.
+- **Seasonal, not chronological.** The year is the frame: spring, summer, autumn, winter. The app groups by season before it sorts by date.
+- **Quiet language.** Plain, gentle words in the app's own voice — "kept", "moved along", "a note from this season" — never "task", "item", "complete", "pending".
+- **Room to be unfinished.** An entry with only a title is a complete entry.
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Gigi Kaizen must feel like a well-loved notebook, never a productivity tool: no checkboxes, streaks, due dates, progress bars, "unfinished" counts, or nudges. The five stages (imagining, learning, preparing, remembering, reflecting) are places an entry can rest, not steps to complete. See `docs/vision.md`.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md, AGENTS.md — no build this turn
