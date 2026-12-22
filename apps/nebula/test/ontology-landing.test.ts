@@ -151,6 +151,7 @@ describe('stepLimitFallback', () => {
     { name: 'a git command in a folder of the workspace', calls: [git(['-C', 'src', 'commit', '-m', 'x'])], r: undefined, state: 'My changes are saved and not yet built, so the preview is unchanged.' },
     // Mutation: count every git command → each of these claims a change.
     { name: 'a git command that only reads', calls: [git(['log', '-n', '1'])], r: undefined, state: 'I changed no files.' },
+    { name: 'git commands that list, and leave every file as it was', calls: [git(['branch']), git(['remote', '-v']), git(['config', 'user.name'])], r: undefined, state: 'I changed no files.' },
     { name: 'a git command that failed', calls: [git(['reset', '--hard', 'nosuch'], 128)], r: undefined, state: 'I changed no files.' },
     { name: 'a clone into a reference', calls: [git(['clone', 'https://host.invalid/a', '.references/a'])], r: undefined, state: 'I changed no files.' },
     { name: 'a pull in a reference', calls: [git(['-C', '.references/a', 'pull'])], r: undefined, state: 'I changed no files.' },

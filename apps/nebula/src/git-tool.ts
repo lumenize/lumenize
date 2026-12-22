@@ -25,21 +25,29 @@ interface GitPlan {
   cloneInto?: string;
 }
 
-/** The options of `clone` and `init` that take the argument after them, as the client reads them. */
-const VALUE_OPTIONS: Record<string, ReadonlySet<string>> = {
-  clone: new Set(['depth', 'branch', 'b']),
-  init: new Set(['initial-branch', 'b']),
+/** The options of `clone` and `init`, as the client reads them: those that take the argument after
+ *  them, and those that stand alone. */
+const FOLDER_COMMANDS: Record<string, { value: ReadonlySet<string>; alone: ReadonlySet<string> }> = {
+  clone: { value: new Set(['depth', 'branch', 'b']), alone: new Set(['single-branch', 'no-single-branch', 'no-tags', 'tags']) },
+  init: { value: new Set(['initial-branch', 'b']), alone: new Set(['bare']) },
 };
 
-/** Where in `args` the arguments that are no option sit, read as the client reads them. */
-function positionalsOf(args: readonly string[], valueOptions: ReadonlySet<string>): number[] {
+/**
+ * Where in `args` the arguments that are no option sit, read as the client reads them. Given
+ * `alone`, an option in neither list is refused: the client looks an option up on a plain object, so
+ * it finds `--constructor` there and takes the next argument as its value, and the folder it then
+ * uses is not the one read here.
+ */
+function positionalsOf(args: readonly string[], valueOptions: ReadonlySet<string> = new Set(), alone?: ReadonlySet<string>): number[] {
   const out: number[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === '--') {
       for (i++; i < args.length; i++) out.push(i);
     } else if (arg.startsWith('-') && arg.length > 1) {
-      if (valueOptions.has(arg.replace(/^--?/, ''))) i++;
+      const name = arg.replace(/^--?/, '');
+      if (valueOptions.has(name)) i++;
+      else if (alone && !alone.has(name) && !valueOptions.has(name.split('=', 1)[0]!)) throw new Error(`unknown option '${arg}'`);
     } else {
       out.push(i);
     }
@@ -70,7 +78,8 @@ function planGit(args: readonly string[]): GitPlan {
   const cwd = resolveGitFolder(...at);
   if (command !== 'clone' && command !== 'init') return { cwd, argv: rest, target: cwd };
 
-  const positionals = positionalsOf(rawArgs, VALUE_OPTIONS[command]!);
+  const { value, alone } = FOLDER_COMMANDS[command]!;
+  const positionals = positionalsOf(rawArgs, value, alone);
   const address = command === 'clone' ? positionals.shift() : undefined;
   const place = positionals[0];
   const named = (place === undefined ? '' : rawArgs[place]!) || (address === undefined ? undefined : folderFromAddress(rawArgs[address]!));
@@ -93,10 +102,10 @@ export const CREDENTIAL_REFUSED =
   'repos so far; a private one waits for a later release (RM377). A token never goes in the chat. Tell ' +
   'the person to revoke this one now, since the chat keeps it, and to make the repo public if they want it read here.';
 
-/** The commands that only read, so one in the workspace changed nothing there. */
-const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
-  'cat-file', 'diff', 'help', '--help', '-h', 'log', 'ls-files', 'ls-tree', 'rev-parse', 'show', 'status', 'symbolic-ref',
-  'version', '--version',
+/** The commands that leave every file as it was, so one in the workspace gives a build nothing new. */
+const COMMANDS_THAT_LEAVE_FILES: ReadonlySet<string> = new Set([
+  'branch', 'cat-file', 'config', 'diff', 'fetch', 'help', '--help', '-h', 'log', 'ls-files', 'ls-tree', 'remote',
+  'rev-parse', 'show', 'status', 'symbolic-ref', 'tag', 'version', '--version',
 ]);
 
 /** Whether a git command that answered `result` may have changed the workspace, as a file tool's
@@ -104,7 +113,7 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
 export function gitWroteWorkspace(args: readonly string[], result: GitResult): boolean {
   if (result.exitCode !== 0) return false;
   const { argv, target } = planGit(args);
-  return argv[0] !== undefined && !READ_ONLY_COMMANDS.has(argv[0]) && (target === WS_ROOT || target.startsWith(`${WS_ROOT}/`));
+  return argv[0] !== undefined && !COMMANDS_THAT_LEAVE_FILES.has(argv[0]) && (target === WS_ROOT || target.startsWith(`${WS_ROOT}/`));
 }
 
 /** The subcommand's name for a step line, never an argument, which may hold an address. */
@@ -123,15 +132,24 @@ const failed = (stderr: string): GitResult => ({ stdout: '', stderr: `${stderr}\
  *    resolved first, and handed on as its full id.
  *  - **`reset`** with a commit and no `--hard` leaves the head where it was. With a path after `--`
  *    it unstages, as in any git.
+ *  - **`rm`** takes a file out of the index and leaves it on disk, where a build still reads it. The
+ *    file is deleted after the command ({@link deleteRemoved}). A path that is no tracked file, a
+ *    folder included, is an error here.
  *
  * Returns the arguments to run, or the answer in place of running them.
  */
 async function correctSilentFailures(git: GitClient, { argv, cwd }: GitPlan): Promise<string[] | GitResult> {
   const [command, ...args] = argv;
+  if (command === 'rm') {
+    // No repo here is the client's own error.
+    const tracked = await git.lsFiles({ dir: cwd }).catch(() => undefined);
+    const stray = tracked && positionalsOf(args).map((at) => args[at]!).find((path) => !tracked.includes(path));
+    return stray === undefined ? argv : failed(`fatal: pathspec '${stray}' did not match any files\nName each file, not a folder. Nothing was removed.`);
+  }
   if (command !== 'diff' && command !== 'reset') return argv;
   const separator = args.indexOf('--');
   const before = separator === -1 ? args : args.slice(0, separator);
-  const names = positionalsOf(before, new Set());
+  const names = positionalsOf(before);
   const resolve = (name: string): Promise<string | undefined> =>
     git.revParse({ dir: cwd, ref: name }).catch(() => undefined);
   if (command === 'diff') {
@@ -150,6 +168,13 @@ async function correctSilentFailures(git: GitClient, { argv, cwd }: GitPlan): Pr
   if (name === undefined || name === 'HEAD' || args.length > before.length + 1 || args.includes('--hard')) return argv;
   if (await resolve(name) === undefined) return argv;
   return failed(`fatal: this git moves the head only with --hard: git reset --hard ${name}\nNothing was changed.`);
+}
+
+/** Delete the files a `git rm` took out of the index, each one a tracked path that
+ *  {@link correctSilentFailures} checked. With `--cached` they stay, as in any git. */
+async function deleteRemoved(fs: Workspace['fs'], { argv: [command, ...args], cwd }: GitPlan): Promise<void> {
+  if (command !== 'rm' || args.includes('--cached')) return;
+  for (const at of positionalsOf(args)) await fs.rm(`${cwd}/${args[at]}`, { force: true });
 }
 
 /** Whether anything is at `path`: a folder with an entry, a file or a link. */
@@ -186,6 +211,7 @@ export async function runGitCommand(ws: Workspace, args: readonly string[], who:
       GIT_COMMITTER_NAME: who.committer.name, GIT_COMMITTER_EMAIL: who.committer.email,
     },
   });
+  if (exitCode === 0) await deleteRemoved(ws.fs, plan);
   const advice = 'Ask for less, such as with -n or a narrower path.';
   return { stdout: clipOutput(stdout, advice), stderr: clipOutput(stderr, advice), exitCode };
 }

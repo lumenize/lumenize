@@ -394,3 +394,39 @@ Each phase's findings are here. C10's measurement goes under Phase 6.
 - **Runs.**
   - `npm test` in `apps/nebula`: 1915 passed, 2 skipped. It ran in a copy of the tree, while `/live` ran in the tree itself.
   - `/live` ran by name, and each scenario passed on its first run. `studio-guidance-loop`, `four-party-chat` and `first-app-built` are the ones `.claude/rules/studio-guidance.md` names for a change of guidance. `model-sees-a-file` covers the section on attached files.
+
+### Phase 5
+
+- **`model-pulls-a-reference` has not run against GitHub yet.** `GITHUB_FIXTURE_TOKEN` is absent from `.dev.vars`, and only Larry can make it. The scenario ran against a git server on this machine instead, in a scratch copy where a stand-in took the place of `reference-fixture.ts`. All its limbs passed on the first run. What is unproved is the helper that makes the branch through GitHub's API, and a clone from `github.com`.
+- **`reset-then-build` uses no browser.** It posts through a Client, since no limb looks at a page.
+- **Shared by several scenarios now.**
+  - `harness/lib/studio-chat.ts` opens an app's Studio and posts from it. `model-sees-a-file` moved onto it.
+  - `harness/lib/limbs.ts` runs each limb and fails at the end with every one that failed.
+  - `servedScript` in `harness/lib/own-app.ts` was a copy inside `dev-star-follows-the-build`.
+- **The generated `worker-configuration.d.ts` files changed,** since `npm run types` reads its keys from `.dev.vars.example`. One of them also gained `BLOBS`, which an earlier task had left out.
+- **The untouched file was `harness/scenarios/anyone-reads.ts`.** It held a copy of the loop in `limbs.ts`, and now uses that one.
+- **Close-out candidates, not built.** About twenty scenarios write out the loop that `limbs.ts` holds. `chat-takes-files` opens Studio as `studio-chat.ts` does. A run stopped by a signal leaves its branch in the fixture repo.
+- **Mutations,** each run live in the copy, and each caught by the limb it aims at.
+  - In `model-pulls-a-reference`: every clone refused, a picture answered as an error, a pull run at the workspace's root, a removal that deletes nothing, and a git call recorded with no claims. I stopped the first of these once its limb had failed, since the model went on trying to clone.
+  - In `reset-then-build`: a reset that answers 0 and moves nothing, and a `sourceCommit` kept from an earlier turn.
+
+### The verifier panel's findings
+
+The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 1 to 4 with small findings, and failed Phase 5 on its first limb.
+
+- **Fixed.**
+  - **Phase 5's first limb could pass with the mount broken,** since the model can print a file through git itself. The post now asks for `read_file`, and the limb needs a read of the chapter under `.references/` that answered. The pull's limb needs the same.
+  - **An option such as `--constructor` hid the folder from the check.** The client finds that name on its option table's prototype and takes the next argument as its value. So `git init --constructor foo .platform/x` made the folder, and a failed clone written that way deleted the workspace's `.git/`. The tool now refuses any option of `clone` or `init` that the client does not document.
+  - **`git rm` answered exit code 0 and left the file on disk,** so the next build still read it. The tool now deletes the file, and answers an error for a path git does not track. This belongs in RM378's list too.
+  - **A turn that only ran `git branch`, `remote`, `tag`, `config` or `fetch` said its changes were saved.** They leave every file as it was, and now count as reading.
+  - **`grep` took a limit of 0 or -1** and answered that it had stopped with more to find. It is an error now.
+  - **The platform guidance called the app's `AGENTS.md` "your only memory",** which works against DI10. It now says the file is the one given on every turn. A test covers both bullets of the section on references.
+  - Comments that described a picture's record or its size limit wrongly, the count in a mutation comment, and the list of what `/live` needs in `.dev.vars`.
+- **A test step had done nothing.** The test of whom a commit names ran `git rm` on the platform's types, which git does not track there before the first build. The client answered 0. The step now lists the tracked files instead.
+- **Recorded, not changed.**
+  - The criterion on a git call cut off by an eviction is met with a cut `build` call. The loop handles a cut call before it looks at the tool's name.
+  - A commit message that starts with an address and holds a later `@` is refused as a credential. The client reads such an argument as an address with a user in it.
+  - A `grep` fails when a build deletes a `dist/` file between the listing and the read. A repeat succeeds.
+- **For the close-out: a picture's size in pixels, and the pictures of one turn together, have no limit.** The verifier's recollection is that the Messages API refuses a picture over 8000 pixels on a side. Nobody has run it here.
+- **Run after the fixes.** Both scenarios passed in the copy, `model-pulls-a-reference` against the git server on this machine. Two mutations ran live there. With a reference's text file made to answer an error, the first limb and the pull's limb failed on the missing read. With a git call recorded without claims, only the claims limb failed.
+- **Mutations,** each caught: the option check dropped, the file left on disk, `--cached` ignored, an untracked path let through, the limit's two halves, and `branch` counted as a write. `gen-platform.mjs --check` went red on an embed edited by hand, and so did the new guidance test.

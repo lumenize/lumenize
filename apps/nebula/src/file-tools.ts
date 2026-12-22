@@ -67,6 +67,7 @@ export interface GrepOptions { regex?: boolean; ignoreCase?: boolean; limit?: nu
 export async function searchFiles(fs: Fs, pattern: string, path: string, options: GrepOptions = {}): Promise<GrepAnswer> {
   const { rel, abs } = resolveModelPath(path);
   const { limit = GREP_LIMIT, regex, ignoreCase } = options;
+  if (!Number.isInteger(limit) || limit < 1) throw new Error(`limit is a number of matches, 1 or more: ${limit}`);
   const stat = await statIfAny(fs, abs);
   if (!stat) throw new Error(`no such file or folder: ${path}`);
   const files = stat.isDirectory

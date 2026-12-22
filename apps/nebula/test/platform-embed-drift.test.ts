@@ -49,6 +49,13 @@ describe('platform-embed invariants', () => {
     expect(line, 'the line naming docs/spec/ and .references/').toContain('the reference wins');
   });
 
+  it('the section on references says what the mount holds, and what a later turn knows of it', () => {
+    const section = /\n## References: repos from outside Lumenize\n([\s\S]*?)\n## /.exec(PLATFORM_AGENTS_MD)?.[1] ?? '';
+    // Mutation: delete the section and regenerate → both red.
+    expect(section).toContain('`.references/` holds clones of repos from outside Lumenize');
+    expect(section).toContain('A later turn knows of a reference only what the workspace says');
+  });
+
   it('the catalog in AGENTS.md lists every skill, and each line equals that skill\'s frontmatter', () => {
     const lines = PLATFORM_AGENTS_MD.split('\n').filter((l) => CATALOG_LINE.test(l));
     // Mutation: hand-edit one catalog line's description in the embed → its frontmatter no

@@ -26,8 +26,9 @@ export const ATTACHMENT_TEXT_LIMIT = 64 * 1024;
 /**
  * The most bytes of a picture the model is shown. 3.75 MiB is 5 MB once base64-encoded, the
  * smallest per-image limit Claude's platforms document (Amazon Bedrock's), so a request carrying
- * one is not refused for it. A picture with a display copy is shown that copy, which `upload` draws
- * at most 1600 pixels on a side, so this bounds a GIF and a picture too small to get one.
+ * one is not refused for it. A posted picture with a display copy is shown that copy, which `upload`
+ * draws at most 1600 pixels on a side, so of those this bounds a GIF and a picture too small to get
+ * one. A picture in a reference has no copy, so this is its only bound.
  */
 export const ATTACHMENT_PICTURE_LIMIT = 3.75 * 1024 * 1024;
 
@@ -71,7 +72,7 @@ export function attachmentText(bytes: Uint8Array): string {
 
 /**
  * A picture's bytes as an image part the model reads. It is the one place a picture becomes
- * something the model sees, whether it came from a post or from the workspace.
+ * something the model sees, whether it came from a post or from a reference.
  */
 export function picturePart(bytes: Uint8Array, mediaType: string): SentImagePart {
   let binary = '';

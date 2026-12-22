@@ -40,9 +40,9 @@ export { stepFailed } from './build-report';
 export type { BuildReport, Finding, StepResult } from './build-report';
 
 /** One model tool call as the loop's result lists it, worked out from the turn's rounds: the
- *  call, and its result or error. A `read_file` records `{ path, bytes, oid }`, never the
- *  content, which is kept in the Workspace's git store under `oid`: the record reaches every
- *  subscribed client. */
+ *  call, and its result or error. A `read_file` records `{ path, bytes, oid }`, or for a picture
+ *  `{ path, bytes, picture: { type, mediaType, oid } }`, never the content, which is kept in the
+ *  Workspace's git store under `oid`: the record reaches every subscribed client. */
 export interface ToolCall {
   name: string;
   args: unknown;
@@ -1301,8 +1301,9 @@ const detected = (tc: ParsedToolCall): boolean =>
 
 /**
  * Work out from the opening prompt and a turn's rounds what the loop's locals held, and what is
- * next. Pure: a call's result becomes the model's text through {@link modelText}, a `read_file`'s
- * content comes from `blobs` by its `oid`, and build feedback is computed from the report and the
+ * next. Pure: a call's result becomes the model's text through {@link modelText}, a text file's
+ * content comes from `blobs` by its `oid`, a picture stays a reference to its blob until a request
+ * is sent, and build feedback is computed from the report and the
  * files written before it, so the same rounds always give the same `messages`.
  *
  * What is next, in this order: a stop recorded in a round ends the turn (a `mark_complete`, the

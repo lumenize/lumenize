@@ -125,7 +125,7 @@ describe('read_file of a long file', { timeout: 120_000 }, () => {
 });
 
 describe('list_files', { timeout: 60_000 }, () => {
-  // Mutation: count `.git/` → `a/ (24 files)`. Mutation: follow the link → it lists a size.
+  // Mutation: count `.git/` → `a/ (7 files)`. Mutation: follow the link → it lists a size.
   it('lists files with sizes, folders with their counts and a link with its target, and no .git', async () => {
     const empty = await scriptedApp();
     expect(resultOf(((await empty.turn([list('.references')])))[0])).toEqual({ path: '.references', entries: '' });
@@ -171,6 +171,14 @@ describe('grep', { timeout: 60_000 }, () => {
     const calls = await a.turn(again, again, again);
     expect(calls.map((c) => c.error)).toEqual(calls.map(() => undefined));
     expect(calls).toHaveLength(6);
+    a.dispose();
+  });
+
+  // Mutation: pass the limit on unchecked → 0 answers that it stopped, with more to find.
+  it.each([0, -1, 1.5])('refuses a limit of %s', async (limit) => {
+    const a = await withReference();
+    const [call] = await a.turn([['grep', { pattern: WORD, path: '.references/a', limit }]]);
+    expect(call!.error).toBe(`limit is a number of matches, 1 or more: ${limit}`);
     a.dispose();
   });
 

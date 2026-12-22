@@ -94,6 +94,23 @@ describe('where git may not run or write', { timeout: 60_000 }, () => {
     a.dispose();
   });
 
+  // The client finds these names on its option table's prototype, and takes `foo` as their value.
+  // Mutation: drop the check of the options → the folder is made, and the clone answers git's own error.
+  it('an option the client does not document is refused, so it cannot hide the folder', async () => {
+    const a = await app();
+    const calls = await a.turn([
+      git('init', '--constructor', 'foo', '.platform/x'), git('init', '-toString', 'foo', '/dist-dev/x'),
+      git('clone', 'https://host.invalid/a', '--constructor', 'foo', '.'),
+    ]);
+    expect(calls.map((c) => c.error)).toEqual([
+      "unknown option '--constructor'", "unknown option '-toString'", "unknown option '--constructor'",
+    ]);
+    expect(await a.exists('/workspace/.platform/x')).toBe(false);
+    expect(await a.exists('/dist-dev/x')).toBe(false);
+    expect((await a.raw('/workspace', 'log', '-n', '1')).exitCode).toBe(0);
+    a.dispose();
+  });
+
   // Mutation: check the folder without joining it onto -C → /references/b is made.
   it('a folder after -C is inside the folder -C names, and a second -C is refused', async () => {
     const a = await app();
@@ -207,11 +224,14 @@ describe('whom a commit names', { timeout: 60_000 }, () => {
     // A build writes and commits the platform's types where the workspace's copy differs.
     const calls = await a.turn(
       [git('config', 'user.name', 'Mallory'), git('config', 'user.email', 'mallory@example.com'), write('src/App.vue', '<template><p>hi</p></template>\n')],
-      [git('rm', 'src/ontology/_platform.d.ts'), git('commit', '-m', 'drop the platform types')],
+      [git('ls-files')],
       [['build', {}]],
       [git('log', '-n', '1')],
     );
-    for (const i of [0, 1, 3, 4]) expect(answer(calls[i]).exitCode).toBe(0);
+    for (const i of [0, 1]) expect(answer(calls[i]).exitCode).toBe(0);
+    // So the build's commit is the one that adds the file.
+    expect(answer(calls[3]).stdout).toContain('src/ontology/types.d.ts');
+    expect(answer(calls[3]).stdout).not.toContain('_platform.d.ts');
     const log = answer(calls.at(-1)).stdout;
     expect(log).toContain('update src/ontology/_platform.d.ts');
     expect(log).toContain('Lumenize <noreply@lumenize.io>');
@@ -236,6 +256,19 @@ describe('the commands this git answers with nothing', { timeout: 60_000 }, () =
     expect(answer(calls[2]).stderr).toContain('ambiguous argument \'nosuch\'');
     expect(answer(calls[3]).stdout).toBe('M\tdocs/note.md\n');
     expect(answer(calls[4]).stdout).toBe('');
+    a.dispose();
+  });
+
+  // Mutation: leave the file on disk → it is still there. Mutation: skip the check of the path →
+  //   `nosuch` answers exit code 0.
+  it('rm deletes the file, keeps it with --cached, and answers an error for a path it does not track', async () => {
+    const a = await app();
+    await a.turn([write('docs/a.md', 'a'), write('docs/b.md', 'b')]);
+    const calls = await a.turn([git('rm', 'docs/a.md'), git('rm', '--cached', 'docs/b.md'), git('rm', 'nosuch'), git('rm', 'docs'), git('rm', '../dist-dev/x')]);
+    expect(calls.map((c) => answer(c).exitCode)).toEqual([0, 0, 128, 128, 128]);
+    expect(answer(calls[2]).stderr).toContain("pathspec 'nosuch' did not match any files");
+    expect(await a.exists('/workspace/docs/a.md')).toBe(false);
+    expect(await a.exists('/workspace/docs/b.md')).toBe(true);
     a.dispose();
   });
 
