@@ -12,16 +12,12 @@ name: UI smoke (container + AI + login)
 # runs ISOLATED — never concurrently with the CPU-bound vitest-plugin lanes in the packages
 # job. The runner is 4 vCPUs; running ui-smoke's WS/Playwright-timing-sensitive flow
 # alongside those starves it (the hosted lane serializes `fileParallelism` for the same
-# reason), so isolation is the point. Runs on every push/PR (NOT path-filtered) so it's
-# part of the regular CI flow, plus `workflow_dispatch` for manual / post-deploy runs. Not
-# a required check unless added to branch protection.
+# reason), so isolation is the point.
+#
+# OFF since 2026-12-22 (Larry): it runs only when someone starts it by hand. `ci.yml` says why, and
+# what to fix first.
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-  # Non-main branches don't run on push (policy 2026-06-29); CI runs on PRs to main.
-  push:
-    branches: [main]
 
 # Cancel a superseded run when a newer commit is pushed (per-workflow, per-ref).
 concurrency:

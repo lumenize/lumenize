@@ -134,7 +134,7 @@ You MUST score each candidate on this, and MUST say so when you recommend:
 - `npm test` — `test:code`, then `test:doc`
 - `npm run test:code` — every workspace's own `test` script (`scripts/test-code.sh`)
 - `npm run test:doc` — the `@check-example` checker (`documentation.md` § *Documentation workflow*), which fails the run on a stale doc block
-- **CI does not run the checker**, decided 2026-09-18: CI never deploys the website, so it skips the website's doc check too. A stale block surfaces at a local `npm test` or at the website build.
+- **CI is off** (Larry, 2026-12-22): both GitHub workflows run only when someone starts them by hand, so a push is checked by nothing. `npm test`, `npm run type-check` and `drive.ts all` (`live.md`), run on Larry's machine or in a cloud session, are the whole net. `.github/workflows/ci.yml`'s header says why, and what to fix before it goes back on.
 
 ## Dependencies
 - **You MUST ask before installing any npm package.** Copy-paste-with-attribution SHOULD be favored over a dependency for <1000 SLOC (add an entry to `ATTRIBUTIONS.md` *and* a comment above the copied code).
