@@ -1,0 +1,44 @@
+🧠 Reasoning
+
+I'm starting with the frame-the-app skill since this is a new app, so I'll read it along with vision.md and maybe plan.md, all in one round.
+
+
+
+— — —
+
+📄 Hello! Gigi Kaizen sounds lovely. Here's what I heard: a personal seasonal almanac where you keep your recipes, plants, adventures and memories. Each one moves gently through imagining, learning, preparing, remembering and reflecting, season after season. It should feel like a well-loved notebook on the kitchen table, warm and unhurried, and never like a productivity tool.
+
+I've written that down as the app's purpose and feeling, so it guides everything we build. I haven't built anything yet. I'd like to hear the whole idea first, and then suggest a small first piece we can get right together.
+
+Two questions to start:
+
+1. **Whose almanac is it?** Is it just yours, or would anyone else ever see it or add to it, like a partner, family or friends?
+2. **Could you walk me through one real example?** Take a recipe, or a plant, and tell me what happens from the day you first think of it, through each stage, to a year later. What would you want to write down or look back on at each point? And when the season comes round again, does it start a fresh cycle, or carry on the old one?
+
+I'll have a few more questions after these, such as what else you picture in it down the line. Then I'll suggest where to begin.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Warm and unhurried: more like a well-loved notebook on the kitchen table than a to-do list. It must never feel like a productivity tool (so no streaks, deadlines, scores or nagging).
+
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+Write this when: something the plan depends on is not decided. One line each, and remove a line when it is answered.
+
+- Is an almanac one person's own, or is it shared with anyone (a partner, family, friends)?
+- What does one real thing (say, a recipe) look like as it moves from imagining to reflecting, and then into the next season?
+- What else is in the idea, even for much later?
+- What would make the first version feel useful?
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, docs/plan.md — no build this turn

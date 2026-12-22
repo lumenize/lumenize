@@ -1,0 +1,247 @@
+🧠 Reasoning
+
+I need to check how RoundPage.vue and RecipePage.vue handle capitalization in their "from ..." text, and maybe look at docs/plan.md too. I'll start by reading those files.
+
+
+
+— — —
+
+I'm sketching a StageCircle component: an SVG ring with five absolutely positioned stage buttons, each with a placeholder icon. Only the current stage gets highlighted, since "visited" shading doesn't mean much in a cycle, and dates will show instead. It should be clickable when interactive and emit a select event, with a smaller variant for the recipe page. I'm also wondering whether moving from reflecting back to imagining should be allowed.
+
+I'm deciding the reflecting stage's button should start a new round copied from this one, since the cycle comes back around as a fresh round that remembers the last. RoundPage would need its own copy logic, similar to startRound in almanac.ts. I'm also considering whether the "On to learning" button should get a curved arrow icon instead of the plain arrow.
+
+I'm settling on icons for each stage: sparkles, book-open, clipboard-list, heart, and moon. I'm also looking at how to handle the capitalization of the "from" phrase, since lowercasing the first letter would mangle names like "Aunt Rosa."
+
+I'm working out the circle layout: a relative square container with the SVG ring, sized larger for the main page and smaller on the recipe page. For the "from" line, I'm weighing a small word list to decide when to lowercase the first letter, and I'm considering a separate phrasing that avoids the grammar issue entirely.
+
+Now I'm working out the ring's geometry: five nodes spaced 72 degrees apart around a 38-unit radius, with arcs drawn between them using arrowheads, and labels placed under each icon so they still fit on a narrow phone.
+
+Now I'm laying out the ring's label spacing so the outer nodes stay inside a phone-width container. I'm also planning a smaller version for the recipe page with just icons and the current stage name beside it. Next I'm thinking through the component's props and how it reports a selection, and how to give the SVG arrowheads ids that won't collide.
+
+I'm finishing the arc-drawing math for the ring, then moving on to RoundPage: swapping its step list for the new StageCircle and making the reflecting stage start a fresh round copied from the last one.
+
+
+
+— — —
+
+Reflecting feeds back into imagining, so the open question is what happens when I move on from it. One option is that within a round the button reads "Back round to imagining" and starts a fresh round copied from this one, as "Make it again". That's a real behaviour choice. The alternative is going back to imagining in the same round, which would overwrite things, but the notes are kept per stage, so that may not be necessary.
+
+I'm settling the open question about leaving reflecting: the button will start a new round copied from this one, and I need to add a startRound helper in almanac.ts so RoundPage can do that.
+
+
+
+— — —
+
+I'm checking in on Kara's tab, but first I need to read the define-the-cast skill, since the rule says to read it before the first run_in_tab. I'll read it and do the check after.
+
+
+
+— — —
+
+The tab is already on the round page, so I can skip navigating. Next I'll check the autumn round under "Made again from" for the "Round again" button and its dates, then look at the recipe page too. The autumn round is the one to verify first.
+
+
+
+— — —
+
+The recipe page's circle is meant to be a small fixed-width element inside a flex row, yet the query reports width 0, which doesn't fit. I'm wondering whether the first `[role=group]` match is a different element or whether the component hasn't finished rendering yet, so I'll check that next.
+
+
+
+— — —
+
+I'm wondering if the width is coming back as 0 because the tab is hidden and nothing has laid out yet. I'll check document.body's width to see whether that's the cause.
+
+
+
+— — —
+
+The preview tab has no width since it's in a hidden iframe, so I can't check the layout visually. On the small circle, the `w-28` with `mx-auto` in the flex row should be fine. The large circle's labels sit close to the edges at 320px, though the `px-6` padding should help. The side nodes are the concern: "Remembering" at the 84% position with `whitespace-nowrap` might overflow the 320px container.
+
+The text I'm adding on the new side of the start of the next block finishes the 320px check: "Remembering" ends around 314px, which still fits. On a 360px phone the circle works out to about 280px, and the side label still ends right at the edge, so it's borderline but fine. Next I'll add the AGENTS.md convention line, and I don't think the plan needs updating.
+
+
+
+— — —
+
+Since the tab has no width, I can't judge the layout by looking at it, so I'll mark this step as complete.
+
+
+
+— — —
+
+📄 The stages now go round in a circle, and the capital S is gone.
+
+**The stages as a circle.** On a round's page, the five stages sit around a ring in order: Imagining, Learning, Preparing, Remembering, Reflecting. Small arrows run between them, and one leads from Reflecting back to Imagining. The numbers are gone. Nothing is shaded as "done" either: only the stage the round is in now is filled in. Each stage still shows the date it was reached. In the middle of the ring it says *"and round again"*. You can tap any stage to read its notes. Each stage has a simple stand-in icon for now (a sparkle, an open book, a clipboard, a heart and a moon), and they're easy to swap when your drawings are ready.
+
+The button now reads **"Move round to learning"** instead of "On to learning →". At Reflecting it becomes **"Round again to imagining"**. That starts a fresh round that remembers this one and keeps its learning, plans and lists, so the memories and reflections of the round you just finished stay as they were. On the recipe page, the latest round now shows a small version of the same ring beside it, instead of the straight line.
+
+**The capital letter.** "Where it came from" now shows mid-sentence as "…, from scribbled inside her old cookbook". It only lowers an ordinary first word. A name like "Aunt Rosa's tin" keeps its capital. What you typed is saved unchanged; only how it's shown changed.
+
+**What I checked:** the build had no errors or warnings. In Kara's tab I read the plum cake page, this winter's round (at Imagining, dated December 22, 2026) and last autumn's round. Last autumn shows a date under every stage and the new "Round again to imagining" button. The page reported no errors.
+
+**What I couldn't check:** the preview tab gave me no screen size, so I haven't seen the circle with my own eyes, on a phone or on a computer. Please have a look and tell me whether it feels right, especially whether the stage names fit around the ring on a narrow screen.
+
+I made these changes on your authority. I've also added two notes to the app's standing guidance, so later changes stick to them: stages are always a cycle and never numbered steps, and "where it came from" is shown mid-sentence.
+
+— — —
+
+📝 src/components/StageCircle.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, STAGE_INFO, STAGE_ICONS, type Stage } from '../seasons';
+
+/**
+ * The five stages drawn as a circle that comes back round: reflecting leads to imagining.
+ * No numbers, no "done" shading — only where the round sits now.
+ */
+const props = withDefaults(defineProps<{
+  stage: Stage;
+  shown?: Stage;
+  dates?: Partial<Record<Stage, string | null>>;
+  size?: 'lg' | 'sm';
+  interactive?: boolean;
+}>(), { size: 'lg', interactive: false });
+const emit = defineEmits<{ select: [stage: Stage] }>();
+
+const markerId = `stage-arrow-${Math.random().toString(36).slice(2, 9)}`;
+const R = 36;
+const angleOf = (i: number) => -90 + i * (360 / STAGES.length);
+const point = (deg: number) => {
+  const rad = (deg * Math.PI) / 180;
+  return { x: 50 + R * Math.cos(rad), y: 50 + R * Math.sin(rad) };
+};
+
+const nodes = computed(() => STAGES.map((s, i) => {
+  const p = point(angleOf(i));
+  return { stage: s, left: `${p.x}%`, top: `${p.y}%` };
+}));
+
+/** One gentle arc from each stage to the next, the last one back to the first. */
+const arcs = computed(() => {
+  const gap = props.size === 'lg' ? 17 : 20;
+  return STAGES.map((_, i) => {
+    const a = point(angleOf(i) + gap);
+    const b = point(angleOf(i + 1) - gap);
+    return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} A ${R} ${R} 0 0 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+  });
+});
+</script>
+
+<template>
+  <div
+    class="relative mx-auto aspect-square shrink-0"
+    :class="size === 'lg' ? 'w-full max-w-80' : 'w-28'"
+    role="group"
+    :aria-label="`Stages, now ${STAGE_INFO[stage].label.toLowerCase()}`"
+  >
+    <svg viewBox="0 0 100 100" class="absolute inset-0 size-full text-base-content/30" aria-hidden="true">
+      <defs>
+        <marker :id="markerId" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M 1 1 L 8 5 L 1 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+      <path
+        v-for="(d, i) in arcs"
+        :key="i"
+        :d="d"
+        fill="none"
+        stroke="currentColor"
+        :stroke-width="size === 'lg' ? 0.8 : 1.4"
+        stroke-linecap="round"
+        :marker-end="`url(#${markerId})`"
+      />
+    </svg>
+
+    <p v-if="size === 'lg'" class="absolute inset-0 flex items-center justify-center text-center font-display text-sm italic text-base-content/50">
+      and round<br />again
+    </p>
+
+    <component
+      :is="interactive ? 'button' : 'div'"
+      v-for="n in nodes"
+      :key="n.stage"
+      :type="interactive ? 'button' : undefined"
+      class="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+      :style="{ left: n.left, top: n.top }"
+      :title="STAGE_INFO[n.stage].label"
+      @click="interactive && emit('select', n.stage)"
+    >
+      <span
+        class="flex items-center justify-center rounded-full border-2 transition-colors"
+        :class="[
+          size === 'lg' ? 'size-11' : 'size-7',
+          n.stage === stage ? 'border-primary bg-primary text-primary-content' : 'border-base-300 bg-base-100 text-base-content/70',
+          interactive && n.stage === shown && n.stage !== stage ? 'border-primary' : '',
+          interactive ? 'hover:border-primary' : '',
+        ]"
+      >
+        <component :is="STAGE_ICONS[n.stage]" :class="size === 'lg' ? 'size-5' : 'size-3.5'" />
+      </span>
+      <span
+        v-if="size === 'lg'"
+        class="mt-1 whitespace-nowrap text-xs sm:text-sm"
+        :class="n.stage === shown ? 'font-bold' : ''"
+      >{{ STAGE_INFO[n.stage].label }}</span>
+      <span v-if="size === 'lg' && dates?.[n.stage]" class="whitespace-nowrap text-[0.65rem] text-base-content/60 sm:text-xs">
+        {{ dates[n.stage] }}
+      </span>
+    </component>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/seasons.ts (edit)
+```
+// Seasons, stages, and the small helpers every page shares.
+import Sparkles from '~icons/lucide/sparkles';
+import BookOpen from '~icons/lucide/book-open';
+import ClipboardList from '~icons/lucide/clipboard-list';
+import Heart from '~icons/lucide/heart';
+import Moon from '~icons/lucide/moon';
+
+```
+
+— — —
+
+📝 src/components/RoundPage.vue (edit)
+```
+import RotateCw from '~icons/lucide/rotate-cw';
+import Plus from '~icons/lucide/plus';
+import X from '~icons/lucide/x';
+import History from '~icons/lucide/history';
+import { client, store } from '../nebula';
+import { go } from '../nav';
+import { hemisphere, startRound } from '../almanac';
+import { SEASON_CLASSES, STAGES, STAGE_INFO, formatDay, nextStage, roundDate, seasonName, seasonOf, type Stage } from '../seasons';
+import PhotoField from './PhotoField.vue';
+import StageCircle from './StageCircle.vue';
+```
+
+— — —
+
+📝 src/components/RecipePage.vue (edit)
+```
+import { SEASON_CLASSES, STAGE_INFO, formatDay, midSentence, roundDate, seasonName, seasonOf, type Season } from '../seasons';
+import PhotoField from './PhotoField.vue';
+import StageCircle from './StageCircle.vue';
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Stages are a cycle, never steps: no numbers, no "done" shading, no straight line. They are drawn as a circle (`StageCircle.vue`) where reflecting leads back to imagining; from reflecting, "Round again to imagining" starts a fresh round that remembers this one. Stage icons are stand-ins (`STAGE_ICONS` in `src/seasons.ts`) until the drawn ones arrive.
+- "Where it came from" is shown mid-sentence through `midSentence()`, which lowers a leading ordinary word but keeps a name ("Aunt Rosa's tin").
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/StageCircle.vue, src/seasons.ts, src/components/RoundPage.vue, src/components/RecipePage.vue, AGENTS.md — checked clean (src/App.vue, src/components/PhotoField.vue, src/components/RecipeList.vue, src/components/RecipePage.vue, src/components/RoundPage.vue, src/components/StageCircle.vue, src/ontology/index.ts)

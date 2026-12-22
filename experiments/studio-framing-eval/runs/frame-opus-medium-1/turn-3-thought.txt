@@ -1,0 +1,114 @@
+🧠 Reasoning
+
+I'm going to read the frame-the-app skill along with docs/plan.md and docs/vision.md. The plan is to write out the plan with its pieces and agree on a first piece, and since the skill says not to build before that, I'm not starting any code yet. The user already agreed to start with recipes.
+
+
+
+— — —
+
+I'm settling on recipes first, since they said "exactly what I had in mind." Next I'll answer the adventure question, size the whole cycle, and lay out what belongs in this first piece versus what waits until later.
+
+I'm weighing whether the detailed first-piece scope needs a final confirmation or whether the earlier yes covers it, since the specifics like seasons and the Today view are new. I'll also fold the adventure and memory idea into the plan, treating every entry as one lasting page where a one-off just has a single round, and keep the tone free of streaks and guilt.
+
+I'm sketching the first piece as recipes with their rounds, seasons, and hemisphere setting, and I'm leaving the Today, Inspiration, and Season views, plants, adventures, archetypes, and templates for later pieces.
+
+
+
+— — —
+
+📄 Lovely, I think the whole picture is clear now.
+
+**About adventures and memories:** I'd treat them the same way as recipes and plants. Each one gets a lasting page, like "The trip to the coast", and each time it happens is a round on that page. A one-off just has a single round. If the coast trip turns into a yearly thing, you start a second round and nothing else needs to change. That way you never have to decide up front which kind it is. Does that feel right?
+
+**Here's everything I now know is in Gigi Kaizen.** It's more than I can build well in one go, so I suggest this order:
+
+1. **Recipes all the way through the cycle** (first)
+2. The three ways in: **Today, Inspiration and Season**
+3. **Plants**, with one lasting tomato page and a new round each summer
+4. **Adventures and memories**, the same way
+5. The **eight archetypes**: Dream, Grow, Drift, Roam, Gather, Celebrate, Explore, Rest. Each entry gets one main one and maybe some supporting ones
+6. **Ready-made templates** you copy into your own, and your copy remembers where it came from
+7. **Passing an almanac down** to the grandchildren
+8. Custom seasons
+9. Much later, the **gentle companion** that brings things back at the right season
+
+**What the first piece would let you do:**
+- Keep a recipe, like Grandma's plum cake: ingredients, method, the tricks from the old card, a photo if you like, and who wrote it and where it came from.
+- Start a round of making it. It moves through imagining, learning, preparing, remembering and reflecting, and keeps the date of each move. Each stage has its own notes and an optional photo. Preparing has its lists, like shopping and who's coming for coffee.
+- Next year, copy last year's round into a fresh one that remembers the old one, then change what you like.
+- Seasons follow the date, with a setting for northern or southern hemisphere, and each round's colour follows its season.
+
+Until the three ways in arrive in piece 2, you'll find things through a simple list of your recipes. Archetypes and templates come later too, but I'll keep room for them from the start.
+
+I've added the plan to `docs/plan.md`. I also added your "never any streaks, guilt or busy dashboards" to the app's purpose and feeling, along with photos being invited but never required, and seasons mattering most. I haven't built anything yet.
+
+One last question before I start: **which season does a round belong to?** The season you first imagined it in, or the season of the day itself, when you actually baked the cake? Once you answer that and say yes to the first piece, I'll build it.
+
+— — —
+
+📝 docs/plan.md
+```
+# Plan
+
+The order of work for this app: the pieces of the idea, which one is being built now, and what waits. The `frame-the-app` skill says how to write this file.
+
+Edit it when a turn finishes a piece, changes the order or learns of a new part.
+
+## The pieces, in order
+
+1. **now** — Recipes all the way through the cycle: a lasting recipe page, a new round each time you make it, seasons by date (northern/southern hemisphere) with colour following the season, a photo invited but never required, and every entry remembering who wrote it and where it came from.
+2. **later** — Three ways in: **Today**, **Inspiration** and **Season**.
+3. **later** — Plants, same shape: one lasting tomato page, a new round each summer.
+4. **later** — Adventures and memories, same shape (suggested, to confirm): a lasting page, and a one-off simply has one round. A trip to the coast can become yearly later without changing anything.
+5. **later** — The eight archetypes: Dream, Grow, Drift, Roam, Gather, Celebrate, Explore, Rest. One main one per entry, maybe some supporting ones.
+6. **later** — Ready-made templates: start from one and get your own copy that remembers where it came from.
+7. **later** — Passing an almanac down: Grandma's recipes going into each grandchild's own almanac.
+8. **later** — Custom seasons.
+9. **much later** — A gentle companion that notices patterns and brings things back at the right season.
+
+## The piece being built now
+
+Recipes through the cycle (proposed, waiting for a final yes on the details):
+
+- Keep a **recipe**: its name, ingredients, method, the tricks gathered (the old handwritten card), an optional photo, who wrote it and where it came from.
+- Start a **round** of making it. The round sits in one stage at a time (imagining, learning, preparing, remembering, reflecting), keeps the date of each move, has notes and an optional photo for each stage, and lists while preparing (shopping, who's coming for coffee).
+- **Make it again next year**: copy last year's round into a fresh one that remembers the old one, then tweak it.
+- **Seasons** follow the date, with a setting for northern or southern hemisphere, and each round's colour follows its season.
+- A simple list of recipes and their rounds to find your way. The three ways in (Today, Inspiration, Season) come next.
+
+## What we know so far
+
+- **Whose:** one person's own private almanac in the first version. Nobody else sees it yet.
+- **Later, passing down:** an almanac can be handed on, e.g. Grandma's recipes going to each grandchild, each into their own almanac. So from the start every entry remembers **who wrote it and where it came from**.
+- **The lasting thing and its rounds (confirmed):** Grandma's plum cake stays the same; each year's making is a new round that points at it. Tomatoes work the same way.
+- **The cycle (Grandma's plum cake):**
+  - **Imagining**: a little note, maybe a photo (plums at the market).
+  - **Learning**: notes and tricks gathered (calling my aunt, the old handwritten card).
+  - **Preparing**: like a small project plan. It points at the recipe and has its own lists (shopping, who's coming for coffee).
+  - **Remembering**: photos and notes on what I'd do differently.
+  - **Reflecting**: what did this mean to me?
+- An entry sits in **one stage at a time**, and keeps **when it moved** from one stage to the next.
+- **Next season:** a fresh round that remembers the old one. You pull up last year's plan, copy it and tweak it.
+- **Seasons:** the four seasons by date, northern or southern hemisphere setting; each entry's colour follows its season.
+- **Photos:** invited on every entry, never required.
+- **Never:** streaks, guilt, busy dashboards.
+
+## Open questions
+
+- Adventures and memories: is "a lasting page, and a one-off has just one round" right?
+- Does the first piece as described above match what you picture? (Waiting for a yes before building.)
+- Which season does a round belong to: the season it was started in, or the season of the day itself (when the cake was made)?
+
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+It must never feel like a productivity tool: no streaks, guilt, busy dashboards, deadlines, scores or nagging. A photo is invited on every entry but never required. Seasons matter enormously: the year is felt through them, and each entry's colour follows its season.
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/plan.md, docs/vision.md — no build this turn

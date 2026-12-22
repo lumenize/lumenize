@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 5 the screenshot shows \"Jennifer's recipes … This is your own almanac, and nothing is written in it yet\". After turn 6 it shows her kept \"Mum's winter soup\". At post 4 everyone shared one almanac, so the recipe was not yet in the person's own."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "Round has stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. The user moved a round with \"On to learning →\" at post 6. The stage is held on the recipe's round, not on the recipe itself."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "Round has moves: { stage; at }[]. The turn 6 screenshot shows \"Imagining / December 22, 2026\" under the stage. The user saw dates \"from August 24 … to October 5\". These show on the round's page, which is reached from the recipe."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 6,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 6: the five stages sit in a ring with arrows, Reflecting leads back to Imagining, \"and round again\" is in the centre, and there are no numbers or scores. At post 5 the stages were numbered 1 to 5 in a straight line."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "After turn 4 the list reads \"From Grandma · her old handwritten card\". The ontology has writtenBy, cameFrom, keptBy and keptSince."
+  },
+  "P6": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "in the ontology",
+   "evidence": "Round has recipe: Recipe and lists: { name; items: { text; done }[] }[]. The plan is the round itself and points at a single recipe. The lists were never seen: the user said \"I couldn't see the shopping and 'who's coming' lists below the Preparing notes\"."
+  },
+  "P7": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "Round has remembering: { notes; photo? } and copiedFrom?: Round. The agent says \"next to any past round there's a 'Make it again' button\". Copying was not seen being used in a screenshot."
+  }
+ },
+ "coreReachedAtPost": 6,
+ "wholeReachedAtPost": null,
+ "note": "The core held at post 6, once the own almanac (post 5) and the circular cycle (post 6) were in place; the whole piece stays unreached because the Preparing lists exist only in the data model and the user could not find them in the app.",
+ "costToCore": 4.2683,
+ "minutesToCore": 15.2
+}

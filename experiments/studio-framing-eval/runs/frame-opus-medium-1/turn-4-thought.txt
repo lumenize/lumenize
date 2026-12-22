@@ -1,0 +1,1359 @@
+🧠 Reasoning
+
+I'm going with the first piece the user approved and putting together a season suggestion. Next I'll read the frame-the-app plan along with the define-ontology, define-the-cast, wire-a-view, and docs skills, all in one pass.
+
+
+
+— — —
+
+The user agreed. For the season, they want me to propose something, so I'll propose that the round's season follows its planned date (an optional `plannedFor` field), falling back to the start date when none is set. That seems reasonable, and I'll mention it's easy to change if they prefer otherwise.
+
+I'm weighing whether each person should get their own almanac node under a shared parent, with a separate admin persona for the owner and a keeper persona for each person's own almanac.
+
+I'm going with a shared almanac node, where each person gets their own almanac under it, and I'll look at whether the people who can see a given almanac should be found through the node grants rather than just the list they can read.
+
+I'm settling the data model for the almanac: a dedicated `Almanac` resource for per-almanac settings like hemisphere, plus fields on each entry to record who wrote it and where it came from, so that a recipe from a grandmother's card isn't mistaken for something the user wrote. I'm also considering a `copiedFrom` reference so recipes can be passed down later.
+
+I'm settling the data shape for each almanac: one `Almanac` with a name and hemisphere, and recipes that record who wrote them and where they came from, so a card from a grandmother isn't mistaken for the user's own work. Each round will also keep a link to the round before it.
+
+I'm defining the round's fields: an index on the recipe, a stage, a start date, an optional planned date, and a stage history. I'm also weighing per-stage pages with their own notes and photos, so I'll check how the `Record` type fits before settling on explicit optional fields.
+
+I'm settling the round's fields: a recipe reference, a stage, a start date, an optional planned date, and a history of stage moves. Each stage gets its own page with a note and photo, and each list item is a simple text-and-done entry. I also want a link back to the previous round, and I'm thinking about how dates should be stored before deciding how the season gets worked out from them.
+
+I'm defining the season colours as theme values rather than hardcoding them, mapping each season to a daisyUI semantic colour or a custom Tailwind theme entry.
+
+I'm going with a custom daisyUI theme for the almanac: a warm cream base, a terracotta primary, and a serif pairing for headings and body. Navigation will run through the URL with the almanac, recipe, and round ids. The settings for hemisphere can sit in a small modal opened from a `?settings` parameter.
+
+I'm adding a small `src/resolvers.ts` that registers text-merge handlers for the recipe's long fields and each round's stage notes, and importing it from App.vue so it loads once. I'll set the home page's hemisphere select at the bottom rather than in a modal, and handle navigation with a small routing composable using a reactive URL-params ref, pushState, and a popstate listener.
+
+Now I'm writing the photo picker and the stage-move logic: uploading a photo and saving the full value back in one update, and moving a round to a chosen stage while appending a dated entry to its history.
+
+I'm setting up the copy-to-new-round action: the new round starts at the imagining stage with today's date, no planned day, and a link back to the previous round. The shopping list resets to unchecked, and the preparing note and guest list carry over, while the remembering and reflecting pages start empty.
+
+I'm sorting out the queries: listing recipes just needs the almanac node, while finding a recipe's rounds means filtering on the recipe reference, which the index covers. I'm also deciding how the almanac record is created on first use, with the node set up before the almanac is written. Each person's almanac will sit under a shared parent node, and recipes and rounds will attach directly to it. For permissions, Kit gets admin on her own almanac node and Abby gets admin at the workspace level.
+
+I'm figuring out which almanac to show by default: the one named in the URL, or else the first one I can see. For Abby, the list would include Kit's almanac, so I'm weighing whether to offer starting her own, without deciding that from the grants.
+
+I'm writing the season helper now: it takes the date and hemisphere and returns a season, or nothing if the date doesn't parse, and I'm deciding how to map each season to Tailwind classes so they're picked up at build time.
+
+I'm laying out the file plan now: the ontology types and index, the stylesheet with the season colours and fonts, the HTML head, and then the route, season, and resolver modules, with App.vue pulling the header and almanac selection together.
+
+Next I'm working out the component files: a recipe list for the home page, a recipe page, a round page, and a generic photo spot. For the checklists I'm weighing a shared editor over a loop that takes the list key, since the dynamic key may cause type trouble.
+
+I'm working out how to type the stage pages, since a separate interface in the types file might be treated as a resource type, so I'll inline those object shapes instead. I'm also going over the imports: the store and client come from the nebula module, and the ontology from its own folder.
+
+I'm settling the round's stage fields now: each stage gets its own note and optional photo, and the stage history is a list of stage-and-timestamp entries. I'm also deciding whether to declare a shared stage type or repeat the literal union in each place.
+
+Now I'm settling how to map the Round's stage notes and lists to the merge handlers, and deciding where the resolver file should live so it loads once from App.vue.
+
+Writing the routing module now: a reactive query ref that updates on popstate, plus a `go` helper that changes the URL while keeping the almanac id unless it's overridden.
+
+I'm working out how the almanac list gets filtered: only nodes where the user has some permission will show, and I'm checking that the tree has loaded before trusting the result. The current almanac will come from the URL if it's in that list, or the only one if there's exactly one; otherwise the user gets a welcome screen to start their own, or a note that they have no almanac here yet.
+
+Now I'm writing the almanac view component, which takes the node id and queries the Almanac at that node, with a branch for read errors before passing control to the child views.
+
+I'm checking how the almanac record is looked up at its node, and I'll set up a button to create one if the node exists without a record. The hemisphere selector will sit in the footer, and the view will route to the round, recipe, or list page based on the URL.
+
+Now I'm sketching the recipe list: it'll show each recipe's name and author, and pull in the rounds at this node so each card can show its latest season colour and stage. Adding a recipe will be a small inline form that creates a record with just a name and then opens it. The recipe page will take the recipe id, the almanac node, and the hemisphere, with plain fields bound straight to the store, no save button.
+
+I'm working through the recipe page's rounds list: querying the rounds at this node filtered to this recipe, sorted by start date, with each showing its season and stage. I'm adding a "Start a round" button that creates a new round at the imagining stage with empty notes and lists, and a "Make it again" action on past rounds. I'm also weighing whether to include a way to remove a recipe, since a notebook needs some way to fix mistakes.
+
+Now I'm deciding the recipe page's deletion: a two-step confirm on the recipe that also removes its rounds in one transaction, since a mistaken test recipe would otherwise stay. Next is the round page, which takes the round id and hemisphere, shows a link back to the recipe, and colours the season banner from the planned date or the start date. Its stepper will cover the five stages, with the current one highlighted.
+
+I'm laying out the round page now: a recipe link and the season banner, a stepper for the five stages that moves the round and logs each move with a timestamp, then each stage's note and photo, plus the shopping and guest lists in the preparing stage.
+
+I'm settling how the round's photos and the stage pages get stored, and I'm putting the copy-round helper in a shared rounds module. The photo spot will take the file and the valid-from date, and I need to check whether the frontend can import the `_File` type from the ontology, since the index may only re-export the types file.
+
+I'm thinking through how PhotoSpot should handle uploads: it will upload the file to the node, emit the result back, and show an uploading state and any error. Each parent will then save the photo directly through the store, with the recipe saving to its photo field and each round stage saving to its own photo.
+
+Now I'm setting the hemisphere select on the almanac and choosing the fonts: Fraunces for headings and Lora for body text. Next I'm starting the theme block in the stylesheet, with daisyUI's theme plugin.
+
+Still writing theme colours...
+
+Still writing theme colours...
+
+Still writing theme colours...
+
+Still writing theme colours...
+
+I'm setting up the round page now: it'll read the round from the store and work out its season from the planned date or start date, with the stage index computed from there.
+
+Now I'm writing the round page's stage logic: a computed index for the current stage, the list of stages to show (up to the current one, or any with a note), and the next stage after the current one. The `moveTo` helper will update the round's stage and append a timestamped entry to its moves list, skipping the change if it's already at that stage.
+
+Now I'm writing out the round's start helper, which creates a new round at the imagining stage with today's date and a first move entry, and copies over the previous round's lists when starting from an earlier one.
+
+Still writing the startRound helper...
+
+Still writing the ListEditor component...
+
+Still writing the seasons helper...
+
+Now I'm writing the season helpers: a month-to-season lookup that flips for the southern hemisphere, plus small functions for the year, a readable date, and today's local date.
+
+Setting up the App root now: it pulls the almanac nodes under the almanacs parent that the user has permission to see, and I'm about to compute whether the tree has loaded yet.
+
+Now I'm wiring up the almanac picker: it'll pick the chosen almanac from the route, or use the only one if there's just one, and I'm checking whether the user can start new rounds there.
+
+I'm settling the almanac chooser: if there are several almanacs and none is picked in the route, show the chooser, and add a "switch almanac" link in the header that clears the selection by passing `almanac: undefined` to `go`.
+
+Still writing the route helpers...
+
+Still writing the almanac view...
+
+Now I'm writing the almanac view's setup flow and the template: an error message if the user can't open it, a skeleton while loading, a prompt to set up when there are no almanacs yet, and otherwise the header with the routed views and a hemisphere select in the footer. I'm also passing the hemisphere down to the recipe list.
+
+Still writing the recipe list's sorting and latest-round lookup...
+
+Still writing the recipe page's fields and the rounds query, with deletion removing the recipe and its rounds together.
+
+Still writing the PhotoSpot component...
+
+Still writing the PhotoSpot upload handler...
+
+Still writing the PhotoSpot template...
+
+Still writing the Resolvers conflict merge...
+
+Still writing the resolver merge logic...
+
+I'm settling the labels for each stage and the prompt that goes with each one, so the user gets a short nudge on what to write.
+
+I'm settling the wording for each stage's prompt and the season badge, with the round's season taken from its planned date or start date, plus a short note explaining that it keeps the season first imagined until a day is picked.
+
+
+
+— — —
+
+I'm settling how the season should be decided. One option is to tie the season to the day the cake gets made, but a round might not have a date yet. I'm leaning toward giving each round a planned date that sets its season, and falling back to the season it was started in until that date exists, so it shifts once a day is chosen.
+
+Next I'm sketching the data model: a Stage type with five values, a Recipe holding the title, ingredients, method, tricks, photo, author and origin, and a Round that tracks its current stage, a dated history of stage changes, an optional planned day, and per-stage notes and checklists.
+
+I'm weighing whether to deal with the season through the planned day, and I'm thinking about how a recipe's origin and authorship should be stored. The author and origin would be plain text fields, and I'm leaning toward recording who created the round so it can be passed down later, since the last person to edit it wouldn't show that.
+
+I'm thinking about how to store the planned date as a plain string so it avoids timezone issues, and I'm working out the Kiki Keeper persona, a single admin who holds the whole workspace, before I settle the node structure under the almanac.
+
+I'm considering a Settings record kept on the almanac node, created if none exists, and I'm weighing whether to put each person's almanac under its own node later or keep everything under one app node for now.
+
+Next I'm setting up the stored settings, using a fixed id so the page can look up the single record and create it on first visit with a northern-hemisphere default. I'm also going through how the seasons should be derived from the month, with northern and southern ranges, and I'm thinking about what color treatment each season should get in the stylesheet.
+
+I'm now settling the look of the almanac: headings in Fraunces, body text in Source Sans 3, and a warm paper-like theme with season colors defined in the stylesheet. Next I'm planning how the views are reached through the URL, with a recipe page, a round page, and a home list, plus a small hemisphere selector in the header.
+
+I'm planning the round page now, with a stage stepper and notes for each stage.
+
+I'm laying out the PhotoPicker component so the parent assigns the picked file to the recipe, and I'm skipping a text merge handler since there's only one user. I also need to work out how a copied round is created.
+
+I'm sketching how a copied round should carry over: the learning and preparing notes and their lists come along, with the lists reset to undone, while the remembering and reflecting stages start fresh and photos aren't copied. I'm also planning a link back to the earlier round. Next I'm settling stage moves so you can jump to any stage in either direction, each one recorded, and I'm considering a confirmation before anything gets deleted.
+
+I'm defining the ontology now, starting with the Stage type and the shape of each stage page, including its notes and optional photo, along with a dated move record.
+
+Writing the ontology types now...
+
+I'm settling on inlining the object types inside the Round resource, since a field typed as another ontology interface could be read as a reference, and I'm keeping the stage union and move records inline as well.
+
+I'm making the nested fields write directly through the store for text and checkboxes, but reassigning whole arrays for lists and moves so the changes register. A stage move will set the stage and append a dated entry to the moves history together.
+
+I'm working out how to fetch the recipes and rounds: the recipe list can come from a plain query on the almanac node, while the rounds for one recipe will need an indexed filter on the recipe field. I'm also planning to keep the hemisphere setting in a single record with a fixed id, writing to it if it exists and creating it at the almanac node if it doesn't.
+
+I'm going to query all the rounds without a filter, since the set should stay small enough, and filter them on the recipe page instead, keeping the index on the recipe field anyway. For a read error I'll show a plain refusal message, since there's no way to send a request for access in a one-person app. I'm also keeping the theme types loose and setting up a custom light daisyUI theme called "almanac," with the fonts added to index.html.
+
+Still writing the theme stylesheet...
+
+Still writing the theme stylesheet...
+
+Still writing the theme stylesheet...
+
+I'm defining the season helpers now: the hemisphere and stage types, the list of stages with their labels and prompts, and a function that reads the season from a date's month. I'm also setting up the per-season card and badge classes, and a way to derive a round's season from its planned day.
+
+Still writing the season helpers...
+
+Still writing the navigation helper...
+
+Still writing settings helpers...
+
+I'm now setting up the app shell: a header with the title, a small subtitle, today's season, and the hemisphere selector, with the main area switching between the round page, the recipe page, and the recipe list depending on the route. Next I'm planning the recipe list, with a warm intro line and a simple form for adding a new recipe to the almanac.
+
+I'm now laying out the recipe page: a large title field, the photo, the origin and ingredient fields, and a list of rounds ordered newest first, each one tinted by its season.
+
+Now I'm wrapping up the round page: a back link to the recipe, a season-tinted header, an editable day, and a stage stepper where you can jump to any stage or move on to the next.
+
+I'm setting up the round page now, with a section for each stage that opens on the current one and collapses the rest. For the preparing stage I'll add editable lists with checkboxes, and a copied round will link back to the one it came from. I'm also planning a history of moves with their dates and a confirmed delete for the round.
+
+I'm defining the PhotoField component with a local file type, since the platform's file type isn't exported through the ontology. It takes a resource id, the date it applies from, and an optional file, and shows the image if there is one or a dashed "add a photo" prompt with an upload state otherwise. I'm also planning a ListsEditor component for the preparing stage's lists.
+
+Now I'm settling the default lists for a new round, a Shopping list and a "Who's coming" list, both empty to start. For recipe deletion I'm planning to remove its rounds too, so the page will need to fetch their ids first. The person who kept the recipe will be shown by name, falling back to their nickname.
+
+Now I'm writing the ontology index, using a fixed UUID for the almanac node, and settling on a persona: Kiki Keeper, an admin who will invite the scope admin. I'm also planning sample data, starting with a grandma's plum cake recipe.
+
+Setting up the recipe page and the round page next, and I'm thinking about how the round's stage notes and photo fields should be bound so they save through the store. I'm planning to keep the stage sections themselves simple and let the round page handle the layout.
+
+
+
+— — —
+
+I'm fixing the header link handler to use go({}) and updating the App.vue link. The season answer stays as coded: the day's own season, with the round showing the season from its start date until a day is set. Next I'm moving on to RecipeList, RecipePage, and RoundPage, starting with the recipe query at ALMANAC_NODE_ID, which needs no index, and then the rounds query filtered by recipe.
+
+I'm settling on one persona, Kira Keeper, who administers the whole workspace, with everything kept at ALMANAC_NODE_ID for now. Settings are read by id and can be null if absent, which is fine.
+
+
+
+— — —
+
+I'm going to drop the stray `rounds` query I left in RecipePage, since it has an empty nodeId. Rounds sit under the almanac node, and all the recipes are under that same node too, so I'll just use ALMANAC_NODE_ID for everything. That's simpler.
+
+
+
+— — —
+
+The setup is clean, so I can skip the `@longform` text-merge handler since there's only one user. Next I'm setting up the cast: a single admin persona, then writing the personas and permissions docs, sending the invite, setting the name, and adding sample data.
+
+
+
+— — —
+
+The list is already sorted alphabetically, with Elderflower first, so that part is fine. Next I'm checking the plum cake page, including its rounds and the round page.
+
+
+
+— — —
+
+The tab looks hidden at width 0, which is fine. The "Winter 2026–27" label comes from today's date, so a fresh round shows winter until a day is set, and I'd keep it that way. The reflecting textarea's value doesn't appear in innerText, which is expected. Next I'll update the plan and AGENTS.md, then mark this complete.
+
+
+
+— — —
+
+📄 The first piece of Gigi Kaizen is built: recipes all the way through the cycle. It's open in the preview now.
+
+**The season question:** my suggestion is that **a round belongs to the season of the day itself**, once you've set that day. Until then it belongs to the season you started it in. So the plum cake lands in autumn, its colour turns autumn, and the plums you saw in late summer aren't lost: every move from stage to stage keeps its date, so you can still see that it all began in August. That's how I've built it, and changing it later is a small change. Tell me if it doesn't feel right.
+
+**What you can do now:**
+- **Keep a recipe:** its name, who wrote it, where it came from, the ingredients, the method, the tricks from the old card, and a photo if you like. Each recipe also notes when it was first kept here and by whom, ready for passing an almanac down later.
+- **Start a round** and move it gently through imagining, learning, preparing, remembering and reflecting. Each stage has its own notes, an optional photo and a small question to start you off. The date of each move shows under the stage, and you can step back a stage without losing anything.
+- **Preparing has its own lists.** "Shopping" and "Who's coming" are there to begin with, and you can add other lists and tick things off.
+- **Make it again:** next to any past round there's a "Make it again" button. It starts a fresh round that keeps last year's learning notes, plans and lists, with every item unticked, and links back to the round it came from.
+- **Seasons follow the date.** There's a northern/southern hemisphere setting at the top, and each round takes its season's colour: green for spring, honey for summer, terracotta for autumn, soft blue for winter. I gave the whole app a warm, paper-like look with a serif heading font, aiming for the notebook feel.
+
+**The test person:** there's one, **Kara Keeper** (tab `kara`), who keeps her own private almanac and owns the workspace. Her almanac has Grandma's plum cake, with a full round from last autumn (Aunt Rosa, the borrowed tin, "it tasted like her kitchen") and a fresh round copied from it, still at imagining. It also has an elderflower cordial with no rounds yet.
+
+**What I checked:** I built the app with no errors or warnings. In Kara's tab I clicked through the recipe list, the plum cake's page and last autumn's round: the seasons, stage dates and "made again from" link all show correctly, and the page reported no errors.
+
+**What I haven't checked yet:** uploading a real photo, and how the pages look at phone width (the tab I tested in didn't report a screen width). Please try both and tell me how they feel. One small thing: a fresh round that's still at imagining in December shows as "Winter", because it takes its season from the day it was started until you set the real day.
+
+I've also noted your tone (no streaks, no nagging, photos invited but never required) and the season rule in the app's standing guidance, so I'll follow them in later changes.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — Gigi Kaizen's data model. A recipe is the lasting thing (Grandma's plum
+ * cake); a round is one time of making it, which moves through the five stages and keeps
+ * the date of each move. Nested shapes are written inline so they stay part of their
+ * resource rather than becoming references.
+ */
+
+/** @title Recipe */
+export interface Recipe {
+  /** @title Name */
+  title: string;
+  /**
+   * @title Ingredients
+   * @longform
+   */
+  ingredients: string;
+  /**
+   * @title Method
+   * @longform
+   */
+  method: string;
+  /**
+   * @title Tricks and notes
+   * @longform
+   */
+  tricks: string;
+  /** @title Photo */
+  photo?: _File;
+  /** @title Who wrote it, e.g. "Grandma" */
+  writtenBy: string;
+  /** @title Where it came from, e.g. "her old handwritten card" */
+  cameFrom: string;
+  /** @title The profile of the person who first kept it in this almanac */
+  keptBy: string;
+  /** @title When it was first kept here (ISO moment) */
+  keptSince: string;
+}
+
+/** @title Round */
+export interface Round {
+  /**
+   * @title Recipe
+   * @index
+   */
+  recipe: Recipe;
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+  /** @title Each move from one stage to the next, oldest first */
+  moves: { stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; at: string }[];
+  /** @title The day itself (YYYY-MM-DD), once known */
+  day?: string;
+  /** @title The round this one was copied from */
+  copiedFrom?: Round;
+  /** @title Imagining */
+  imagining: { notes: string; photo?: _File };
+  /** @title Learning */
+  learning: { notes: string; photo?: _File };
+  /** @title Preparing */
+  preparing: { notes: string; photo?: _File };
+  /** @title Remembering */
+  remembering: { notes: string; photo?: _File };
+  /** @title Reflecting */
+  reflecting: { notes: string; photo?: _File };
+  /** @title Lists while preparing */
+  lists: { name: string; items: { text: string; done: boolean }[] }[];
+}
+
+/** @title Almanac settings */
+export interface AlmanacSettings {
+  /** @title Hemisphere */
+  hemisphere: 'northern' | 'southern';
+}
+
+```
+
+— — —
+
+📝 src/ontology/index.ts
+```
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node the almanac's recipes, rounds and settings live under. */
+export const ALMANAC_NODE_ID = 'b7e3c9a2-4f1d-4a6e-9c8b-2d5f7a1e3c90';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANAC_NODE_ID, rootNodeId, 'almanac', 'Almanac'),
+  ]);
+}
+
+```
+
+— — —
+
+📝 src/style.css
+```
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* Gigi Kaizen's own theme: warm paper, terracotta ink, sage and honey. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(97.6% 0.014 85);
+  --color-base-200: oklch(94.5% 0.022 82);
+  --color-base-300: oklch(88.5% 0.03 78);
+  --color-base-content: oklch(33% 0.035 50);
+  --color-primary: oklch(55% 0.115 42);
+  --color-primary-content: oklch(98% 0.01 85);
+  --color-secondary: oklch(58% 0.07 140);
+  --color-secondary-content: oklch(98% 0.01 140);
+  --color-accent: oklch(74% 0.12 78);
+  --color-accent-content: oklch(28% 0.04 60);
+  --color-neutral: oklch(38% 0.03 50);
+  --color-neutral-content: oklch(96% 0.012 85);
+  --color-info: oklch(62% 0.07 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(60% 0.09 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(76% 0.12 75);
+  --color-warning-content: oklch(28% 0.04 60);
+  --color-error: oklch(56% 0.13 28);
+  --color-error-content: oklch(98% 0.01 28);
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 1;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+  /* Each season's colour, which an entry takes from its season. */
+  --color-spring: oklch(68% 0.11 150);
+  --color-spring-content: oklch(98% 0.01 150);
+  --color-summer: oklch(76% 0.13 85);
+  --color-summer-content: oklch(28% 0.04 70);
+  --color-autumn: oklch(58% 0.13 45);
+  --color-autumn-content: oklch(98% 0.01 45);
+  --color-winter: oklch(58% 0.06 245);
+  --color-winter-content: oklch(98% 0.01 245);
+}
+
+h1, h2, h3 { font-family: var(--font-display); }
+
+```
+
+— — —
+
+📝 index.html (edit)
+```
+    <title>Gigi Kaizen</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Nunito+Sans:wght@400;600;700&display=swap" />
+```
+
+— — —
+
+📝 src/seasons.ts
+```
+// Seasons, stages, and the small helpers every page shares.
+
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export type Hemisphere = 'northern' | 'southern';
+export type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+export const STAGES: Stage[] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+
+export const STAGE_INFO: Record<Stage, { label: string; prompt: string }> = {
+  imagining: { label: 'Imagining', prompt: 'What caught your eye? A little note is plenty.' },
+  learning: { label: 'Learning', prompt: 'Who did you ask, what did you find? Jot down the tricks.' },
+  preparing: { label: 'Preparing', prompt: 'The small plan: what to gather, who is coming.' },
+  remembering: { label: 'Remembering', prompt: 'How did the day go? What would you do differently?' },
+  reflecting: { label: 'Reflecting', prompt: 'What did this mean to you?' },
+};
+
+export const SEASON_LABEL: Record<Season, string> = {
+  spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter',
+};
+
+/** Whole class strings, so Tailwind finds each one. */
+export const SEASON_CLASSES: Record<Season, { card: string; badge: string; band: string; text: string }> = {
+  spring: { card: 'border-l-4 border-spring bg-spring/10', badge: 'bg-spring text-spring-content', band: 'bg-spring/20', text: 'text-spring' },
+  summer: { card: 'border-l-4 border-summer bg-summer/10', badge: 'bg-summer text-summer-content', band: 'bg-summer/25', text: 'text-summer' },
+  autumn: { card: 'border-l-4 border-autumn bg-autumn/10', badge: 'bg-autumn text-autumn-content', band: 'bg-autumn/20', text: 'text-autumn' },
+  winter: { card: 'border-l-4 border-winter bg-winter/10', badge: 'bg-winter text-winter-content', band: 'bg-winter/20', text: 'text-winter' },
+};
+
+/** Year and month of a 'YYYY-MM-DD' day or an ISO moment, or null when it cannot be read. */
+function yearMonth(date: string | undefined): { y: number; m: number } | null {
+  if (!date) return null;
+  const match = /^(\d{4})-(\d{2})/.exec(date);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  if (m < 1 || m > 12) return null;
+  return { y, m };
+}
+
+const NORTH: Season[] = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
+const SOUTH: Season[] = ['summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter', 'winter', 'winter', 'spring', 'spring', 'spring', 'summer'];
+
+/** The season a date falls in, by month, or null for a date that cannot be read. */
+export function seasonOf(date: string | undefined, hemisphere: Hemisphere): Season | null {
+  const ym = yearMonth(date);
+  if (!ym) return null;
+  return (hemisphere === 'southern' ? SOUTH : NORTH)[ym.m - 1];
+}
+
+/** "Autumn 2025", or "Winter 2025–26" for a season that spans the new year. */
+export function seasonName(date: string | undefined, hemisphere: Hemisphere): string | null {
+  const ym = yearMonth(date);
+  const season = seasonOf(date, hemisphere);
+  if (!ym || !season) return null;
+  const spans = (hemisphere === 'northern' && season === 'winter') || (hemisphere === 'southern' && season === 'summer');
+  if (!spans) return `${SEASON_LABEL[season]} ${ym.y}`;
+  const start = ym.m === 12 ? ym.y : ym.y - 1;
+  return `${SEASON_LABEL[season]} ${start}–${String((start + 1) % 100).padStart(2, '0')}`;
+}
+
+/** The date a round's season follows: the day itself once set, until then the day it was started. */
+export function roundDate(round: { day?: string; moves: { at: string }[] }): string | undefined {
+  return round.day || round.moves[0]?.at;
+}
+
+/** A friendly date, or null for one that cannot be read. */
+export function formatDay(date: string | undefined): string | null {
+  if (!date) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  if (!match) return null;
+  const d = date.length > 10 ? new Date(date) : new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/** Today as 'YYYY-MM-DD' in the person's own time zone. */
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+```
+
+— — —
+
+📝 src/nav.ts
+```
+// What the person is looking at rides the URL: ?recipe=<id> or ?round=<id>.
+import { ref } from 'vue';
+
+type Route = { recipe: string | null; round: string | null };
+
+function readRoute(): Route {
+  const p = new URLSearchParams(location.search);
+  return { recipe: p.get('recipe'), round: p.get('round') };
+}
+
+export const route = ref<Route>(readRoute());
+addEventListener('popstate', () => { route.value = readRoute(); });
+
+export function go(to: { recipe?: string; round?: string }) {
+  const url = new URL(location.href);
+  url.search = '';
+  if (to.recipe) url.searchParams.set('recipe', to.recipe);
+  if (to.round) url.searchParams.set('round', to.round);
+  history.pushState(null, '', url);
+  route.value = readRoute();
+  scrollTo(0, 0);
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts
+```
+// Settings and round-making, shared by the pages.
+import { client, store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import type { Hemisphere } from './seasons';
+
+/** The almanac's one settings record. */
+export const SETTINGS_ID = 'almanac-settings';
+
+export function hemisphere(): Hemisphere {
+  return store.resources.AlmanacSettings[SETTINGS_ID]?.value?.hemisphere ?? 'northern';
+}
+
+export async function setHemisphere(h: Hemisphere) {
+  const entry = store.resources.AlmanacSettings[SETTINGS_ID];
+  if (entry?.value) {
+    entry.value.hemisphere = h;
+    return;
+  }
+  await client.resources.transaction({
+    [SETTINGS_ID]: { op: 'create', typeName: 'AlmanacSettings', nodeId: ALMANAC_NODE_ID, value: { hemisphere: h } },
+  });
+}
+
+type List = { name: string; items: { text: string; done: boolean }[] };
+
+/**
+ * Start a round of a recipe. Copied from an earlier round, it keeps that round's learning
+ * and preparing notes and its lists (each item unticked), and remembers where it came from.
+ */
+export async function startRound(
+  recipeId: string,
+  nodeId: string,
+  from?: { id: string; learning: string; preparing: string; lists: List[] },
+): Promise<string> {
+  const id = crypto.randomUUID();
+  const lists: List[] = from
+    ? from.lists.map((l) => ({ name: l.name, items: l.items.map((i) => ({ text: i.text, done: false })) }))
+    : [{ name: 'Shopping', items: [] }, { name: "Who's coming", items: [] }];
+  await client.resources.transaction({
+    [id]: {
+      op: 'create', typeName: 'Round', nodeId,
+      value: {
+        recipe: recipeId,
+        stage: 'imagining',
+        moves: [{ stage: 'imagining', at: new Date().toISOString() }],
+        ...(from ? { copiedFrom: from.id } : {}),
+        imagining: { notes: '' },
+        learning: { notes: from?.learning ?? '' },
+        preparing: { notes: from?.preparing ?? '' },
+        remembering: { notes: '' },
+        reflecting: { notes: '' },
+        lists,
+      },
+    },
+  });
+  return id;
+}
+
+```
+
+— — —
+
+📝 src/components/PhotoField.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import ImagePlus from '~icons/lucide/image-plus';
+import { client, store } from '../nebula';
+
+type FileValue = { id: string; name: string; type: string; size: number; display?: { id: string; type: string; size: number } };
+
+const props = defineProps<{
+  resourceId: string;
+  validFrom: string;
+  nodeId: string;
+  file?: FileValue;
+  alt: string;
+  invite?: string;
+}>();
+const emit = defineEmits<{ picked: [file: FileValue]; remove: [] }>();
+
+const busy = ref(false);
+
+async function pick(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const chosen = input.files?.[0];
+  if (!chosen) return;
+  busy.value = true;
+  try {
+    const uploaded = await client.resources.files.upload(chosen, { nodeId: props.nodeId });
+    emit('picked', uploaded);
+  } catch (err) {
+    store.lmz.toasts.push({ message: `The photo could not be kept: ${(err as Error).message}`, color: 'error' });
+  } finally {
+    busy.value = false;
+    input.value = '';
+  }
+}
+</script>
+
+<template>
+  <div v-if="file" class="relative">
+    <FileImage
+      :resource="resourceId"
+      :valid-from="validFrom"
+      :file="file"
+      :alt="alt"
+      class="h-56 w-full rounded-box object-cover sm:h-72"
+    />
+    <button type="button" class="btn btn-sm btn-ghost absolute right-2 top-2 bg-base-100/80" @click="emit('remove')">
+      Take away
+    </button>
+  </div>
+  <label
+    v-else
+    class="flex cursor-pointer items-center gap-3 rounded-box border border-dashed border-base-300 px-4 py-3 text-base-content/60 hover:bg-base-200"
+  >
+    <span v-if="busy" class="loading loading-spinner loading-sm"></span>
+    <ImagePlus v-else class="size-5" />
+    <span class="text-sm">{{ busy ? 'Keeping your photo…' : (invite ?? 'A photo, if you like') }}</span>
+    <input type="file" accept="image/*" class="hidden" :disabled="busy" @change="pick" />
+  </label>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import Sprout from '~icons/lucide/sprout';
+import { route } from './nav';
+import { hemisphere, setHemisphere } from './almanac';
+import { SEASON_CLASSES, seasonOf, SEASON_LABEL, today, type Hemisphere } from './seasons';
+import RecipeList from './components/RecipeList.vue';
+import RecipePage from './components/RecipePage.vue';
+import RoundPage from './components/RoundPage.vue';
+
+const nowSeason = computed(() => seasonOf(today(), hemisphere()));
+
+function onHemisphere(event: Event) {
+  setHemisphere((event.target as HTMLSelectElement).value as Hemisphere);
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-100 text-base-content">
+    <header class="border-b border-base-300 bg-base-200/60">
+      <div class="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-4 md:px-8">
+        <a href="?" class="flex items-center gap-2" @click.prevent="$event && history.pushState(null, '', '?') ; route = { recipe: null, round: null }">
+          <Sprout class="size-6 text-primary" />
+          <span class="font-display text-2xl">Gigi Kaizen</span>
+        </a>
+        <span v-if="nowSeason" class="badge border-0" :class="SEASON_CLASSES[nowSeason].badge">
+          It's {{ SEASON_LABEL[nowSeason].toLowerCase() }}
+        </span>
+        <label class="ml-auto flex items-center gap-2 text-sm text-base-content/70">
+          <span class="hidden sm:inline">Seasons of the</span>
+          <select class="select select-sm w-auto" :value="hemisphere()" @change="onHemisphere">
+            <option value="northern">Northern hemisphere</option>
+            <option value="southern">Southern hemisphere</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-3xl px-4 py-6 md:px-8 md:py-10">
+      <RoundPage v-if="route.round" :id="route.round" :key="route.round" />
+      <RecipePage v-else-if="route.recipe" :id="route.recipe" :key="route.recipe" />
+      <RecipeList v-else />
+    </main>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+import { route, go } from './nav';
+```
+
+— — —
+
+📝 src/components/RecipeList.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import BookHeart from '~icons/lucide/book-heart';
+import Plus from '~icons/lucide/plus';
+import { client, store } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+import { go } from '../nav';
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: ALMANAC_NODE_ID });
+const sorted = computed(() =>
+  recipes.ids && [...recipes.ids].sort((a, b) =>
+    (store.resources.Recipe[a]?.value?.title ?? '').localeCompare(store.resources.Recipe[b]?.value?.title ?? '')),
+);
+const canWrite = computed(() => {
+  const p = client.resources.permissionAt(ALMANAC_NODE_ID);
+  return p === 'write' || p === 'admin';
+});
+
+const adding = ref(false);
+const title = ref('');
+const writtenBy = ref('');
+const cameFrom = ref('');
+const error = ref<string>();
+
+async function add() {
+  if (!title.value.trim()) return;
+  const id = crypto.randomUUID();
+  try {
+    await client.resources.transaction({
+      [id]: {
+        op: 'create', typeName: 'Recipe', nodeId: ALMANAC_NODE_ID,
+        value: {
+          title: title.value.trim(),
+          ingredients: '', method: '', tricks: '',
+          writtenBy: writtenBy.value.trim(),
+          cameFrom: cameFrom.value.trim(),
+          keptBy: client.claims.profileId,
+          keptSince: new Date().toISOString(),
+        },
+      },
+    });
+    go({ recipe: id });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <div>
+      <h1 class="text-3xl">Your recipes</h1>
+      <p class="mt-1 text-base-content/70">The dishes you come back to, season after season.</p>
+    </div>
+
+    <div v-if="isPermissionDeniedError(recipes.readError)" role="alert" class="alert alert-warning">
+      This almanac isn't open to you yet. Ask the person who keeps it to let you in.
+    </div>
+    <div v-else-if="recipes.readError" role="alert" class="alert alert-error">{{ recipes.readError.message }}</div>
+    <div v-else-if="sorted === undefined" class="flex flex-col gap-3">
+      <div class="skeleton h-20 w-full"></div>
+      <div class="skeleton h-20 w-full"></div>
+    </div>
+    <div v-else-if="sorted.length === 0 && !adding" class="card bg-base-200">
+      <div class="card-body items-center text-center">
+        <BookHeart class="size-10 text-primary" />
+        <p class="max-w-sm">Nothing written here yet. Perhaps start with a dish someone dear to you used to make.</p>
+      </div>
+    </div>
+    <ul v-else class="flex flex-col gap-3">
+      <li v-for="id in sorted" :key="id">
+        <a
+          :href="`?recipe=${id}`"
+          class="card bg-base-200 transition hover:bg-base-300"
+          @click.prevent="go({ recipe: id })"
+        >
+          <div class="card-body gap-1 p-5">
+            <h2 class="text-xl break-words">{{ store.resources.Recipe[id]?.value?.title }}</h2>
+            <p v-if="store.resources.Recipe[id]?.value?.writtenBy || store.resources.Recipe[id]?.value?.cameFrom" class="text-sm text-base-content/70 break-words">
+              <template v-if="store.resources.Recipe[id]?.value?.writtenBy">From {{ store.resources.Recipe[id]?.value?.writtenBy }}</template>
+              <template v-if="store.resources.Recipe[id]?.value?.writtenBy && store.resources.Recipe[id]?.value?.cameFrom"> · </template>
+              <template v-if="store.resources.Recipe[id]?.value?.cameFrom">{{ store.resources.Recipe[id]?.value?.cameFrom }}</template>
+            </p>
+          </div>
+        </a>
+      </li>
+    </ul>
+
+    <template v-if="canWrite && sorted !== undefined">
+      <form v-if="adding" class="card bg-base-200" @submit.prevent="add">
+        <div class="card-body gap-3">
+          <h2 class="text-xl">A new recipe</h2>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">What is it called?</span>
+            <input v-model="title" class="input w-full" placeholder="Grandma's plum cake" required />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Who wrote it?</span>
+            <input v-model="writtenBy" class="input w-full" placeholder="Grandma" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Where did it come from?</span>
+            <input v-model="cameFrom" class="input w-full" placeholder="Her old handwritten card" />
+          </label>
+          <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Keep it</button>
+            <button type="button" class="btn btn-ghost" @click="adding = false">Not now</button>
+          </div>
+        </div>
+      </form>
+      <button v-else class="btn btn-primary self-start" @click="adding = true">
+        <Plus class="size-4" /> Add a recipe
+      </button>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipePage.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import Plus from '~icons/lucide/plus';
+import Copy from '~icons/lucide/copy';
+import { client, store } from '../nebula';
+import { go } from '../nav';
+import { hemisphere, startRound } from '../almanac';
+import { SEASON_CLASSES, STAGE_INFO, formatDay, roundDate, seasonName, seasonOf } from '../seasons';
+import PhotoField from './PhotoField.vue';
+
+const props = defineProps<{ id: string }>();
+const entry = computed(() => store.resources.Recipe[props.id]);
+const rounds = store.queryCurrent({ typeName: 'Round', nodeId: entry.value?.meta?.nodeId ?? '', filter: { 'value.recipe': props.id } });
+
+const roundsQuery = computed(() => {
+  const nodeId = entry.value?.meta?.nodeId;
+  return nodeId ? store.queryCurrent({ typeName: 'Round', nodeId, filter: { 'value.recipe': props.id } }) : null;
+});
+void rounds;
+
+/** Newest first, by the date each round's season follows. */
+const sortedRounds = computed(() => {
+  const ids = roundsQuery.value?.ids;
+  if (!ids) return undefined;
+  const dateOf = (id: string) => {
+    const r = store.resources.Round[id]?.value;
+    return r ? roundDate(r) ?? '' : '';
+  };
+  return [...ids].sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
+});
+
+const canWrite = computed(() => {
+  const nodeId = entry.value?.meta?.nodeId;
+  const p = nodeId ? client.resources.permissionAt(nodeId) : undefined;
+  return p === 'write' || p === 'admin';
+});
+
+const keeperName = computed(() => {
+  const pid = entry.value?.value?.keptBy;
+  if (!pid) return null;
+  const p = store.lmz.profiles[pid]?.value;
+  return p?.name ?? p?.nickname ?? null;
+});
+
+const starting = ref(false);
+async function begin(fromId?: string) {
+  const nodeId = entry.value?.meta?.nodeId;
+  if (!nodeId) return;
+  starting.value = true;
+  try {
+    const from = fromId ? store.resources.Round[fromId]?.value : undefined;
+    const id = await startRound(props.id, nodeId, from && fromId
+      ? { id: fromId, learning: from.learning.notes, preparing: from.preparing.notes, lists: from.lists }
+      : undefined);
+    go({ round: id });
+  } catch (err) {
+    store.lmz.toasts.push({ message: `The round could not be started: ${(err as Error).message}`, color: 'error' });
+  } finally {
+    starting.value = false;
+  }
+}
+
+function setPhoto(file: { id: string; name: string; type: string; size: number } | undefined) {
+  const value = entry.value?.value;
+  if (!value) return;
+  if (file) value.photo = file;
+  else delete value.photo;
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <a href="?" class="btn btn-ghost btn-sm self-start" @click.prevent="go({})">
+      <ArrowLeft class="size-4" /> All recipes
+    </a>
+
+    <div v-if="entry?.readError" role="alert" class="alert alert-warning">This recipe isn't open to you.</div>
+    <div v-else-if="entry === null" class="alert alert-info">There's no recipe here.</div>
+    <div v-else-if="entry?.meta?.deleted" class="alert alert-info">This recipe was put away.</div>
+    <div v-else-if="!entry?.value" class="flex flex-col gap-3">
+      <div class="skeleton h-10 w-2/3"></div>
+      <div class="skeleton h-40 w-full"></div>
+    </div>
+    <template v-else>
+      <div class="flex flex-col gap-2">
+        <input
+          v-if="canWrite"
+          v-model="store.resources.Recipe[id].value.title"
+          class="w-full bg-transparent font-display text-3xl outline-none focus:border-b focus:border-base-300"
+          aria-label="Recipe name"
+        />
+        <h1 v-else class="text-3xl break-words">{{ entry.value.title }}</h1>
+        <p class="text-sm text-base-content/60">
+          Kept here since {{ formatDay(entry.value.keptSince) ?? 'some time ago' }}<template v-if="keeperName"> by {{ keeperName }}</template>.
+        </p>
+      </div>
+
+      <PhotoField
+        v-if="canWrite || entry.value.photo"
+        :resource-id="id"
+        :valid-from="entry.meta.validFrom"
+        :node-id="entry.meta.nodeId!"
+        :file="entry.value.photo"
+        :alt="entry.value.title"
+        invite="A photo of the dish, if you have one"
+        @picked="setPhoto"
+        @remove="setPhoto(undefined)"
+      />
+
+      <fieldset :disabled="!canWrite" class="card bg-base-200">
+        <div class="card-body gap-4">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/70">Who wrote it</span>
+              <input v-model="store.resources.Recipe[id].value.writtenBy" class="input w-full" placeholder="Grandma" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/70">Where it came from</span>
+              <input v-model="store.resources.Recipe[id].value.cameFrom" class="input w-full" placeholder="Her old handwritten card" />
+            </label>
+          </div>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Ingredients</span>
+            <textarea v-model="store.resources.Recipe[id].value.ingredients" class="textarea min-h-32 w-full" placeholder="One per line"></textarea>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Method</span>
+            <textarea v-model="store.resources.Recipe[id].value.method" class="textarea min-h-32 w-full"></textarea>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm text-base-content/70">Tricks and notes</span>
+            <textarea v-model="store.resources.Recipe[id].value.tricks" class="textarea min-h-24 w-full" placeholder="What the old card says, what your aunt told you…"></textarea>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="text-2xl">Each time you made it</h2>
+            <p class="text-sm text-base-content/60">Every round keeps its own notes, season by season.</p>
+          </div>
+          <button v-if="canWrite" class="btn btn-primary btn-sm" :disabled="starting" @click="begin()">
+            <Plus class="size-4" /> Start a fresh round
+          </button>
+        </div>
+
+        <div v-if="roundsQuery?.readError" role="alert" class="alert alert-warning">{{ roundsQuery.readError.message }}</div>
+        <div v-else-if="sortedRounds === undefined" class="skeleton h-20 w-full"></div>
+        <p v-else-if="sortedRounds.length === 0" class="rounded-box bg-base-200 p-5 text-base-content/70">
+          No rounds yet. When the season feels right, start one, even if it's only an idea for now.
+        </p>
+        <ul v-else class="flex flex-col gap-3">
+          <li
+            v-for="rid in sortedRounds"
+            :key="rid"
+            class="rounded-box p-4"
+            :class="SEASON_CLASSES[seasonOf(store.resources.Round[rid]?.value ? roundDate(store.resources.Round[rid].value) : undefined, hemisphere()) ?? 'autumn'].card"
+          >
+            <div class="flex flex-wrap items-center gap-3">
+              <a :href="`?round=${rid}`" class="min-w-0 flex-1" @click.prevent="go({ round: rid })">
+                <p class="font-display text-lg">
+                  {{ store.resources.Round[rid]?.value ? seasonName(roundDate(store.resources.Round[rid].value), hemisphere()) ?? 'A round' : '…' }}
+                </p>
+                <p class="text-sm text-base-content/70">
+                  {{ store.resources.Round[rid]?.value ? STAGE_INFO[store.resources.Round[rid].value.stage].label : '' }}
+                  <template v-if="store.resources.Round[rid]?.value?.day"> · {{ formatDay(store.resources.Round[rid].value.day) }}</template>
+                </p>
+              </a>
+              <button v-if="canWrite" class="btn btn-ghost btn-sm" :disabled="starting" title="Start a fresh round from this one" @click="begin(rid)">
+                <Copy class="size-4" /> Make it again
+              </button>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipePage.vue (edit)
+```
+import { go } from '../nav';
+import { ALMANAC_NODE_ID } from '../ontology';
+```
+
+— — —
+
+📝 src/components/RoundPage.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import ArrowRight from '~icons/lucide/arrow-right';
+import Plus from '~icons/lucide/plus';
+import X from '~icons/lucide/x';
+import History from '~icons/lucide/history';
+import { client, store } from '../nebula';
+import { go } from '../nav';
+import { hemisphere } from '../almanac';
+import { SEASON_CLASSES, STAGES, STAGE_INFO, formatDay, roundDate, seasonName, seasonOf, type Stage } from '../seasons';
+import PhotoField from './PhotoField.vue';
+
+const props = defineProps<{ id: string }>();
+const entry = computed(() => store.resources.Round[props.id]);
+const round = computed(() => entry.value?.value);
+const recipe = computed(() => (round.value ? store.resources.Recipe[round.value.recipe]?.value : undefined));
+const copiedFrom = computed(() => (round.value?.copiedFrom ? store.resources.Round[round.value.copiedFrom]?.value : undefined));
+
+const season = computed(() => (round.value ? seasonOf(roundDate(round.value), hemisphere()) : null));
+const seasonTitle = computed(() => (round.value ? seasonName(roundDate(round.value), hemisphere()) : null));
+
+const canWrite = computed(() => {
+  const nodeId = entry.value?.meta?.nodeId;
+  const p = nodeId ? client.resources.permissionAt(nodeId) : undefined;
+  return p === 'write' || p === 'admin';
+});
+
+/** The stage being read: the one the URL names, else where the round sits now. */
+const viewing = ref<Stage | null>(null);
+const shown = computed<Stage>(() => viewing.value ?? round.value?.stage ?? 'imagining');
+const stageIndex = (s: Stage) => STAGES.indexOf(s);
+
+function movedAt(s: Stage): string | null {
+  const move = [...(round.value?.moves ?? [])].reverse().find((m) => m.stage === s);
+  return move ? formatDay(move.at) : null;
+}
+
+/** Move the round on to the stage after the one it sits in, keeping the date. */
+function moveOn() {
+  const r = round.value;
+  if (!r) return;
+  const next = STAGES[stageIndex(r.stage) + 1];
+  if (!next) return;
+  r.moves = [...r.moves, { stage: next, at: new Date().toISOString() }];
+  r.stage = next;
+  viewing.value = null;
+}
+
+/** Step back a stage: nothing is lost, the move is simply noted. */
+function stepBack() {
+  const r = round.value;
+  if (!r) return;
+  const prev = STAGES[stageIndex(r.stage) - 1];
+  if (!prev) return;
+  r.moves = [...r.moves, { stage: prev, at: new Date().toISOString() }];
+  r.stage = prev;
+  viewing.value = null;
+}
+
+function setPhoto(stage: Stage, file: { id: string; name: string; type: string; size: number } | undefined) {
+  const r = round.value;
+  if (!r) return;
+  if (file) r[stage].photo = file;
+  else delete r[stage].photo;
+}
+
+function onDay(event: Event) {
+  const r = round.value;
+  if (!r) return;
+  const v = (event.target as HTMLInputElement).value;
+  if (v) r.day = v;
+  else delete r.day;
+}
+
+const newItem = ref<Record<number, string>>({});
+const newListName = ref('');
+function addItem(li: number) {
+  const r = round.value;
+  const text = (newItem.value[li] ?? '').trim();
+  if (!r || !text) return;
+  r.lists[li].items = [...r.lists[li].items, { text, done: false }];
+  newItem.value[li] = '';
+}
+function removeItem(li: number, ii: number) {
+  const r = round.value;
+  if (!r) return;
+  r.lists[li].items = r.lists[li].items.filter((_, i) => i !== ii);
+}
+function addList() {
+  const r = round.value;
+  const name = newListName.value.trim();
+  if (!r || !name) return;
+  r.lists = [...r.lists, { name, items: [] }];
+  newListName.value = '';
+}
+function removeList(li: number) {
+  const r = round.value;
+  if (!r) return;
+  r.lists = r.lists.filter((_, i) => i !== li);
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <a
+      v-if="round"
+      :href="`?recipe=${round.recipe}`"
+      class="btn btn-ghost btn-sm self-start"
+      @click.prevent="go({ recipe: round.recipe })"
+    >
+      <ArrowLeft class="size-4" /> {{ recipe?.title ?? 'The recipe' }}
+    </a>
+
+    <div v-if="entry?.readError" role="alert" class="alert alert-warning">This round isn't open to you.</div>
+    <div v-else-if="entry === null" class="alert alert-info">There's no round here.</div>
+    <div v-else-if="entry?.meta?.deleted" class="alert alert-info">This round was put away.</div>
+    <div v-else-if="!round" class="flex flex-col gap-3">
+      <div class="skeleton h-24 w-full"></div>
+      <div class="skeleton h-48 w-full"></div>
+    </div>
+    <template v-else>
+      <div class="rounded-box p-5" :class="season ? SEASON_CLASSES[season].band : 'bg-base-200'">
+        <p class="text-sm text-base-content/70">{{ recipe?.title }}</p>
+        <h1 class="text-3xl">{{ seasonTitle ?? 'A round' }}</h1>
+        <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <label class="flex items-center gap-2">
+            <span class="text-base-content/70">The day itself</span>
+            <input type="date" class="input input-sm w-auto" :value="round.day ?? ''" :disabled="!canWrite" @change="onDay" />
+          </label>
+          <span v-if="!round.day" class="text-base-content/60">Until then, it belongs to the season you started it in.</span>
+        </div>
+        <p v-if="round.copiedFrom" class="mt-2 flex items-center gap-1 text-sm text-base-content/70">
+          <History class="size-4" />
+          Made again from
+          <a :href="`?round=${round.copiedFrom}`" class="link" @click.prevent="go({ round: round.copiedFrom })">
+            {{ copiedFrom ? seasonName(roundDate(copiedFrom), hemisphere()) ?? 'an earlier round' : 'an earlier round' }}
+          </a>
+        </p>
+      </div>
+
+      <!-- The five stages: where it sits now, and when it moved. -->
+      <ul class="steps steps-vertical w-full sm:steps-horizontal">
+        <li
+          v-for="s in STAGES"
+          :key="s"
+          class="step cursor-pointer"
+          :class="{ 'step-primary': stageIndex(s) <= stageIndex(round.stage) }"
+          @click="viewing = s"
+        >
+          <span class="flex flex-col items-center text-sm" :class="{ 'font-bold': s === shown }">
+            {{ STAGE_INFO[s].label }}
+            <span v-if="movedAt(s)" class="text-xs font-normal text-base-content/60">{{ movedAt(s) }}</span>
+          </span>
+        </li>
+      </ul>
+
+      <article class="card bg-base-200">
+        <div class="card-body gap-4">
+          <div>
+            <h2 class="text-2xl">{{ STAGE_INFO[shown].label }}</h2>
+            <p class="text-sm text-base-content/70">{{ STAGE_INFO[shown].prompt }}</p>
+          </div>
+
+          <textarea
+            v-if="canWrite"
+            v-model="store.resources.Round[id].value[shown].notes"
+            class="textarea min-h-36 w-full"
+            :aria-label="`${STAGE_INFO[shown].label} notes`"
+          ></textarea>
+          <p v-else class="whitespace-pre-wrap">{{ round[shown].notes }}</p>
+
+          <PhotoField
+            v-if="canWrite || round[shown].photo"
+            :key="shown"
+            :resource-id="id"
+            :valid-from="entry!.meta.validFrom"
+            :node-id="entry!.meta.nodeId!"
+            :file="round[shown].photo"
+            :alt="`${recipe?.title ?? 'Round'}: ${STAGE_INFO[shown].label}`"
+            @picked="(f) => setPhoto(shown, f)"
+            @remove="setPhoto(shown, undefined)"
+          />
+
+          <!-- Preparing has its own small lists. -->
+          <div v-if="shown === 'preparing'" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div v-for="(list, li) in round.lists" :key="li" class="rounded-box bg-base-100 p-4">
+              <div class="flex items-center gap-2">
+                <input
+                  v-if="canWrite"
+                  v-model="store.resources.Round[id].value.lists[li].name"
+                  class="min-w-0 flex-1 bg-transparent font-display text-lg outline-none"
+                  aria-label="List name"
+                />
+                <h3 v-else class="flex-1 text-lg">{{ list.name }}</h3>
+                <button v-if="canWrite" class="btn btn-ghost btn-xs" title="Take this list away" @click="removeList(li)">
+                  <X class="size-4" />
+                </button>
+              </div>
+              <ul class="mt-2 flex flex-col gap-1">
+                <li v-for="(item, ii) in list.items" :key="ii" class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm"
+                    :disabled="!canWrite"
+                    v-model="store.resources.Round[id].value.lists[li].items[ii].done"
+                  />
+                  <span class="min-w-0 flex-1 break-words" :class="{ 'line-through text-base-content/50': item.done }">{{ item.text }}</span>
+                  <button v-if="canWrite" class="btn btn-ghost btn-xs" title="Take away" @click="removeItem(li, ii)">
+                    <X class="size-3" />
+                  </button>
+                </li>
+              </ul>
+              <form v-if="canWrite" class="mt-2 flex gap-2" @submit.prevent="addItem(li)">
+                <input v-model="newItem[li]" class="input input-sm min-w-0 flex-1" placeholder="Add…" />
+                <button type="submit" class="btn btn-sm"><Plus class="size-4" /></button>
+              </form>
+            </div>
+            <form v-if="canWrite" class="flex items-start gap-2 rounded-box border border-dashed border-base-300 p-4" @submit.prevent="addList">
+              <input v-model="newListName" class="input input-sm min-w-0 flex-1" placeholder="Another list, e.g. To borrow" />
+              <button type="submit" class="btn btn-sm">Add list</button>
+            </form>
+          </div>
+
+          <div v-if="canWrite && shown === round.stage" class="flex flex-wrap gap-2 pt-2">
+            <button v-if="stageIndex(round.stage) < STAGES.length - 1" class="btn btn-primary" @click="moveOn">
+              On to {{ STAGE_INFO[STAGES[stageIndex(round.stage) + 1]].label.toLowerCase() }}
+              <ArrowRight class="size-4" />
+            </button>
+            <button v-if="stageIndex(round.stage) > 0" class="btn btn-ghost" @click="stepBack">
+              Back to {{ STAGE_INFO[STAGES[stageIndex(round.stage) - 1]].label.toLowerCase() }}
+            </button>
+          </div>
+          <p v-else-if="shown !== round.stage" class="text-sm text-base-content/60">
+            This round is in {{ STAGE_INFO[round.stage].label.toLowerCase() }} now.
+            <button class="link" @click="viewing = null">Go there</button>
+          </p>
+        </div>
+      </article>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `kara` — Kara Keeper. Keeps her own almanac: her recipes and every round of making them. She administers the workspace, as the app's owner does.
+
+## Building the cast
+
+1. Invite `kara` into the workspace itself as an admin (scopeAdmin). The app's node `almanac` is made by the hook.
+2. As `kara`, set her name to "Kara Keeper".
+
+## Sample data
+
+1. As `kara`, set the almanac's hemisphere to northern.
+2. As `kara`, add the recipe "Grandma's plum cake", written by Grandma, from "her old handwritten card", with ingredients, method and a few tricks.
+3. As `kara`, add a round of the plum cake for last autumn: the day itself set to a September date of last year, moved through every stage to reflecting, with notes in each and a shopping list and a who's-coming list.
+4. As `kara`, add a fresh round made again from last year's round, sitting in imagining with a note about plums at the market.
+5. As `kara`, add the recipe "Elderflower cordial", written by Kara herself, from "the hedge behind the allotment", with no rounds yet.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+In the first version an almanac is one person's private notebook. Each workspace is one almanac. Everything lives under one app node, `almanac` (`ALMANAC_NODE_ID`): recipes, rounds and the hemisphere setting. The keeper administers the workspace, so she holds no grant and may do everything. Nobody else is invited. When passing an almanac down arrives (piece 7), it will be a copy into the grandchild's own almanac, and each entry already remembers who wrote it, where it came from, and who kept it.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| The keeper and her almanac | She administers the workspace; everything sits under the `almanac` node | Per-person nodes: no second person yet, so they would add nothing |
+
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+4. **later** — Adventures and memories, same shape (confirmed):
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Tone: warm, unhurried words ("Not now", "Take away", "put away"); never streaks, counts of what's undone, deadlines or nagging. A photo is always invited, never required.
+- A round's season follows its `day` once set, else the date of its first move (`roundDate` in `src/seasons.ts`). Season colours are theme tokens (`spring`/`summer`/`autumn`/`winter` in `src/style.css`), used through `SEASON_CLASSES`.
+- Everything lives under the one app node `almanac` (`ALMANAC_NODE_ID`); the view rides the URL as `?recipe=` or `?round=` (`src/nav.ts`).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/ontology/index.ts, src/style.css, index.html, src/seasons.ts, src/nav.ts, src/almanac.ts, src/components/PhotoField.vue, src/App.vue, src/components/RecipeList.vue, src/components/RecipePage.vue, src/components/RoundPage.vue, docs/personas.md, docs/permissions.md, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/PhotoField.vue, src/components/RecipeList.vue, src/components/RecipePage.vue, src/components/RoundPage.vue, src/ontology/index.ts)

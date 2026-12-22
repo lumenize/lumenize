@@ -1,0 +1,71 @@
+🧠 Reasoning
+
+I'm starting the frame-the-app step, so I need to read the skill along with docs/plan.md and vision.md. I'll pull up all three together.
+
+
+
+— — —
+
+I'm asking two follow-up questions: what else they picture even further out, like a seasonal view or reminders, and what would make the first version useful, with a possible plum cake recipe run through all five stages. I'm also noting what I learned, updating the plan and open questions, refreshing the vision for people, and holding off on building anything yet.
+
+I'm checking whether the plan, meaning the preparing, is separate from the recipe: she pointed preparing at the recipe, so the recipe is the lasting thing and each year's round is its own entry that points back to it. I want to confirm that split, ask whether plants and adventures work the same way, and keep the second question to what else she pictures.
+
+
+
+— — —
+
+📄 Thank you, the plum cake made it very clear. Here's what I've taken from it:
+
+- **For now it's one person's private notebook.** Later, an almanac can be passed down, so every entry will remember who wrote it and where it came from, starting with the very first one.
+- **Each entry sits in one stage at a time:** imagining, learning, preparing, remembering, reflecting. It will keep the date of each move, so you can look back and see when the cake went from an idea to a plan to a memory.
+- **Next autumn is a fresh round that remembers the old one.** You pull up last year's plan, copy it and change what you like.
+
+One thing I noticed: there seem to be two different things here. One is **the recipe itself**, Grandma's plum cake with the tricks from the old card. It stays the same year after year, and it's what would one day go to the grandchildren. The other is **this year's round of making it**: the plums at the market, the shopping list, who came for coffee, what you'd do differently. Each year gets a new round, and every round points back at the same recipe. Please tell me if that's not how you see it.
+
+I've added all this to the app's purpose and to the plan (`docs/plan.md`). I haven't built anything yet. Two more questions:
+
+1. **Do plants, adventures and memories work the same way?** For a plant, say tomatoes: is there a lasting "tomato" page, with a new round each summer? Or is an adventure, like a trip, more of a one-off that just goes through the stages once?
+2. **What else do you picture in Gigi Kaizen, even for much later?** For example, a view of the year by season, reminders when a season comes round, or photos everywhere. And what would make the very first version feel useful to you?
+
+Once I have these answers, I'll list all the parts and suggest a small first piece, most likely recipes taken all the way through the cycle.
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+## What we know so far
+
+- **Whose:** one person's own private almanac in the first version. Nobody else sees it yet.
+- **Later, passing down:** an almanac can be handed on, e.g. Grandma's recipes going to each grandchild, each into their own almanac. So from the start every entry remembers **who wrote it and where it came from**.
+- **The cycle (Grandma's plum cake):**
+  - **Imagining**: a little note, maybe a photo (plums at the market).
+  - **Learning**: notes and tricks gathered (calling my aunt, the old handwritten card).
+  - **Preparing**: like a small project plan. It points at the recipe and has its own lists (shopping, who's coming for coffee).
+  - **Remembering**: photos and notes on what I'd do differently.
+  - **Reflecting**: what did this mean to me?
+- An entry sits in **one stage at a time**, and keeps **when it moved** from one stage to the next.
+- **Next season:** a fresh round that remembers the old one. You pull up last year's plan, copy it and tweak it.
+- Our reading (to confirm): the recipe itself is the lasting thing, and each season's round is its own entry that points at it.
+
+## Open questions
+
+Write this when: something the plan depends on is not decided. One line each, and remove a line when it is answered.
+
+- Is the recipe the lasting thing, with each year's round pointing at it? Does the same hold for plants, adventures and memories?
+- What else is in the idea, even for much later (beyond passing down)?
+- What would make the first version feel useful?
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+For now, one person's own private notebook. Later, an almanac can be passed down (Grandma's recipes going to each grandchild's own almanac), so every entry remembers who wrote it and where it came from.
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/plan.md, docs/vision.md — no build this turn

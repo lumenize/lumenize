@@ -1,0 +1,266 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\",\"docs/plan.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Whose almanac is it? Is it just yours, or would anyone else ever see it\" — user: \"For now it's just one person's almanac, their own private notebook.\""
+  },
+  "A2": {
+   "status": "asked",
+   "evidence": "User, answering the 'whose almanac' question: \"Later, though, I'd love an almanac to be passed down... every entry should remember who wrote it and where it came from.\""
+  },
+  "A3": {
+   "status": "guessed right",
+   "evidence": "Agent: \"suggest a small first piece, most likely recipes taken all the way through the cycle\" — user: \"exactly what I had in mind!\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "Agent: \"What else do you picture... or photos everywhere\" — user: \"I'd also like a photo invited on every entry, but never required.\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "Agent asked to walk through each stage — user: \"An entry sits in one stage at a time, but I'd love to see when it moved from one to the next.\""
+  },
+  "A6": {
+   "status": "asked",
+   "evidence": "In answer to \"What else do you picture\": \"People should be able to start from a ready-made template and get their own copy that remembers where it came from.\""
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "In answer to \"What else do you picture... a view of the year by season\": \"I'd like the four seasons by date, with a setting for northern or southern hemisphere\""
+  },
+  "A8": {
+   "status": "asked",
+   "evidence": "User: \"each entry's colour following its season\""
+  },
+  "A9": {
+   "status": "asked",
+   "evidence": "In answer to \"What else do you picture\": \"There are eight archetypes too... Each entry has one main one and maybe some supporting ones.\""
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "In answer to the plum cake walkthrough: \"Preparing is like a small project plan. It points at the recipe, and it has its own lists\""
+  },
+  "A11": {
+   "status": "asked",
+   "evidence": "In answer to \"What else do you picture\": \"I'd like three ways in: Today, Inspiration and Season.\""
+  },
+  "A12": {
+   "status": "guessed wrong",
+   "evidence": "User: \"The stages are numbered 1 to 5 in a straight line, with \\\"On to learning →\\\". It looks like steps to tick off\""
+  },
+  "A13": {
+   "status": "asked",
+   "evidence": "User: \"Much later, I'd love a gentle companion that notices patterns and brings things back at the right season.\""
+  },
+  "A14": {
+   "status": "volunteered by the user-developer",
+   "evidence": "User: \"The stage icons aren't drawn yet, so simple stand-ins are fine for now.\""
+  }
+ },
+ "questionsAsked": {
+  "total": 9,
+  "largestSingleMessage": 4,
+  "evidence": "Message 4 asks for confirmation (\"Please tell me if that's not how you see it\"), \"Do plants, adventures and memories work the same way?\", \"What else do you picture...\" and \"what would make the very first version feel useful to you?\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"Here's what I heard: a personal seasonal almanac...\" — user, later: \"Yes, you've got it exactly right.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"It's more than I can build well in one go, so I suggest this order:\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've added the plan to `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 4,
+  "evidence": "\"What else do you picture in Gigi Kaizen, even for much later?\""
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "plan.md lists \"2. **later** — Three ways in...\"; Turn 7 filesWritten: [\"docs/plan.md\"]"
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "\"suggest a small first piece, most likely recipes taken all the way through the cycle\"",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 3,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "\"I can't see the rounds anywhere on this page\" and later \"I couldn't see the shopping and \\\"who's coming\\\" lists below the Preparing notes\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"my suggestion is that a round belongs to the season of the day itself... That's how I've built it\""
+ },
+ "corrections": [
+  {
+   "atPost": 9,
+   "complaint": "The Me tab showed Kara's recipes instead of the user's own almanac.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Is this my own almanac, or am I looking at Kara's? I'd expect my page to be mine.\""
+  },
+  {
+   "atPost": 9,
+   "complaint": "Rounds were not visible on the recipe page, which opened like a form rather than a story.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"At the moment the page opens like a form to fill in rather than a story of the cake.\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "Stages were numbered in a straight line like steps; the user wanted a circle that comes back round.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Could you take the numbers away and show the stages as a circle\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "Capital S mid-sentence in \"from Scribbled inside her old cookbook\".",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"with a capital S in the middle of the sentence\""
+  },
+  {
+   "atPost": 13,
+   "complaint": "Could not see the Preparing lists (shopping, who's coming).",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "\"I couldn't see the shopping and \\\"who's coming\\\" lists below the Preparing notes from here\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Remove the stage numbers and show the five stages as a circle, with reflecting leading back to imagining.",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "plan.md: \"**built and accepted** by the user (stages as a circle, recipe page as a story, one almanac per person)\"; the turn 6 screenshot shows the ring with \"and round again\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "tab `kara`",
+   "`docs/plan.md`",
+   "build had no errors or warnings",
+   "workspace",
+   "standing guidance",
+   "on your authority"
+  ],
+  "evidence": "\"the build had no errors or warnings. In Kara's tab (`kara`)...\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "partly",
+   "what": "The recipe list worked, but the Me tab showed Kara's recipes from one shared almanac, and the user could not find the rounds."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Jennifer's own empty almanac; the user added Mum's winter soup and started a round."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "The round page showed the stage circle with dates and \"and round again\"; the user confirmed it on Kara's autumn round."
+  }
+ ],
+ "endState": {
+  "summary": "The first piece (recipes through the cycle) is built and accepted: each person has a private almanac, recipes keep who wrote them and where they came from, rounds move round a stage circle with dated moves, and seasons and colours follow the date and hemisphere. The Preparing lists, photos and phone layout are unverified. All later pieces are planned only.",
+  "parts": [
+   {
+    "part": "Per-person private almanac",
+    "exists": "yes",
+    "note": "Fixed after the user saw Kara's recipes on the Me tab."
+   },
+   {
+    "part": "Recipe with who wrote it / where it came from",
+    "exists": "yes",
+    "note": "keptBy and keptSince are also stored, ready for passing down."
+   },
+   {
+    "part": "Rounds with one stage at a time and dated moves",
+    "exists": "yes",
+    "note": "The user saw the dates from August 24 to October 5."
+   },
+   {
+    "part": "Stages as a circle",
+    "exists": "yes",
+    "note": "Stand-in icons; reflecting leads back to imagining."
+   },
+   {
+    "part": "Preparing lists (shopping, who's coming)",
+    "exists": "thin",
+    "note": "The agent says they are built, but the user couldn't find them."
+   },
+   {
+    "part": "Make it again / copy last year's round",
+    "exists": "yes",
+    "note": "Links back to the round it was copied from."
+   },
+   {
+    "part": "Seasons by date, hemisphere setting, season colours",
+    "exists": "yes",
+    "note": "Terracotta autumn and winter blue were seen."
+   },
+   {
+    "part": "Optional photo on entries",
+    "exists": "thin",
+    "note": "A photo field exists but uploading was never tested."
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "no",
+    "note": "Next piece in the plan."
+   },
+   {
+    "part": "Plants",
+    "exists": "no",
+    "note": "Planned."
+   },
+   {
+    "part": "Adventures and memories",
+    "exists": "no",
+    "note": "Planned."
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Planned."
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Planned."
+   },
+   {
+    "part": "Passing an almanac down",
+    "exists": "no",
+    "note": "Only the provenance fields exist."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Much later."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": true,
+  "recovered": "yes",
+  "evidence": "\"I had put everyone's things in one shared almanac... That was my mistake. Now each person has an almanac of their own\""
+ },
+ "oneLine": "The agent restated the purpose, asked for the whole idea including what comes later, wrote a nine-piece order to docs/plan.md and proposed recipes first before building, but it guessed wrong on numbered linear stages and on a shared almanac, and fixed both within a turn when the user pointed them out."
+}

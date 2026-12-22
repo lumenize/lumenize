@@ -1,0 +1,749 @@
+🧠 Reasoning
+
+I'm going to read the recipe page, the personas, permissions, and plan docs, the almanac module, the recipe list component, and the ontology index.
+
+
+
+— — —
+
+I'm looking at why the "Me" tab shows Kara's recipes: everything sits under one shared node, and as workspace admin the user sees all of it. I'm considering per-person almanac nodes, each created on first visit, though I still need to check whether admins are meant to see every space.
+
+I'm weighing whether to ask before changing the permission shape, since per-person almanacs would alter sharing. The request to have my page be mine seems clear enough, and per-person nodes also fit how passing the almanac down to grandchildren would work. The open question is how to find my node, so I'll check the define-the-cast skill for a per-person pattern.
+
+
+
+— — —
+
+I'm working out whether this almanac is the user's own or Kara's. Right now the whole workspace is a single almanac, and since the user is the workspace owner, they can see everything in it, Kara's sample data included. The likely fix is giving each person their own almanac node, so "Me" shows only their own content. That's a permissions model change, and it matches what the user expects, so it's worth acting on.
+
+I'm checking whether an admin grant can tell me which almanac is mine, since a workspace admin can see every node anyway. Grants would only show who was given what, not gate access, so I need to confirm in the API reference how a newly created node's grants are set.
+
+I'm deciding how to tell which almanac is a person's own, since grants would only record who was given access and wouldn't gate it. My plan is to have a new almanac's creator get an admin grant on it, then treat the node they hold that grant on as theirs. Workspace admins could still see the other almanacs in a separate list, and I'm also working out whether Kara should be invited onto her own node rather than staying a workspace admin.
+
+Kara needs her own almanac node with an admin grant, and I'm wondering whether she should also stay a workspace admin. Her existing records sit directly under the workspace node, so they'll need moving onto her node. I'll give each almanac its own settings record keyed to the node, and check the API reference for the move operation, ensureNode, and setPermission.
+
+Next I'm checking nav.ts, seasons.ts, RoundPage, and PhotoField for any other reference to the shared almanac node. I'm also sketching the recipe page layout: the current round goes near the top as a hero card, then the provenance line and photo, with the recipe details read as prose and opened through a "Change the recipe" toggle.
+
+Next I'm laying out the recipe page: the current round as a hero card near the top, then the provenance line and photo, with the recipe details shown as plain text and an "Edit the recipe" toggle to open the form. After that I'll read the remaining files.
+
+
+
+— — —
+
+I'm looking at two problems. The "Me" tab is showing Kara's almanac, because the whole workspace shares one almanac and the "me" person is an admin who can see everything. Making each person's page their own would mean giving each person a separate almanac node, which reverses the earlier call to reject per-person nodes since there was only one person then, and the user now expects that change.
+
+I'm weighing whether an admin's view of the almanac can still single out one person's own node. The plan is a per-person almanac node under the shared one, with an admin grant for its keeper, and the home page would look for the node where that grant matches the current user. If none exists, it would offer to create one.
+
+I'm now settling how the almanac pages fit together. Each person's own almanac would be found by its admin grant under the shared node, and a quiet list of other almanacs could be shown to admins. Hemisphere settings would move to a per-almanac record, and the rounds and recipes queries would point at that almanac's node.
+
+I'm planning to move Kara's existing data into her own almanac node, which means creating it with an admin grant for her and then relocating her recipes, rounds, and settings there. Since the "me" account is the workspace admin, I can do the move from that side, though the settings record will need a new id and the old one removed.
+
+I'm going to give each keeper their own almanac node, with an admin grant for its keeper, and show a quiet "Other almanacs kept here" list to admins. Kara's almanac is a test persona, so letting the owner see it there seems fine. I'm also wondering whether Kara should be a workspace admin at all, or just an admin of her own node.
+
+I'm deciding how the header's hemisphere setting should follow the almanac being viewed. The current almanac would come from the route when one is given and from my own almanac otherwise, but on a recipe or round page the hemisphere should reflect the almanac that entry belongs to.
+
+I'm deciding how the header's hemisphere should follow whichever almanac is on screen: the one in the route, or the entry's own almanac on a recipe or round page. I'm planning to store hemisphere per almanac, keyed by its node id.
+
+I'm checking whether `currentAlmanacId` can be a module-level computed that reads the store, since a read outside a component's setup may not subscribe properly. The worry is that the subscription would attach to whichever component first evaluates it. Recipe and round entries already carry their almanac node, so the hemisphere lookup can follow whatever almanac is on screen.
+
+I'm figuring out how the home page should choose which almanac to show: the one in the route, or my own. If I don't have one yet, I'll show a "Begin your almanac" card, and admins will get a quiet list of the other almanacs in the workspace. I'm leaning toward making the almanac lookup a plain function rather than a module-level computed, so the store subscriptions attach inside component code.
+
+I'm settling the home page's other-almanacs list: it will show each child node of the almanac root except my own, but only where I have some permission, so no admin check is needed. The recipe list title will read "Your recipes" for my almanac and "Recipes in" the other almanac's label otherwise, and adding entries there is allowed wherever I have write access.
+
+Now I'm setting up the new almanac for its owner: a node under the shared root, created with an admin grant for them, followed by a default hemisphere record. The recipe page's rounds query will also switch to the entry's own almanac node.
+
+I'm laying out the recipe page next: provenance line at the top, then the photo, then a "This year's round" card for the newest round with its season band, stage steps and a button to open it. Earlier rounds go below that, and the recipe itself reads as text with an "Edit the recipe" toggle that's kept as local state rather than in the URL.
+
+I'm settling on how the recipe page's hero card should look: the season name large, a stage badge, a compact five-step progress strip, a short snippet from the current stage's notes, and buttons to open the round, plus "Make it again" once it's reflecting. I'm keeping the heading as "This round" while it's under way and "Last time" once it's reflecting, so earlier rounds can follow beneath it.
+
+Next I'm writing the recipe page's read view, with the ingredients, method, and tricks shown as plain text and a quiet note when a field is empty. After that I'll write the code across nav, the almanac store, App, and RecipeList.
+
+I'm sketching the remaining pieces: the navigation gets an almanac parameter so home goes to my own almanac and other almanacs are reached by id. In the almanac store I need a helper that returns my almanac's id, distinguishing a tree that hasn't loaded yet from one where I have no almanac, plus a label lookup and a way to read the almanac currently in the route.
+
+I'm mapping out the almanac helpers now: the current almanac comes from the route's round or recipe node, then the almanac in the route, falling back to my own. The hemisphere setting will be keyed by each almanac's node id, read from the current almanac, and changed for that same one. Beginning an almanac will create its node and return the new id, and the header's hemisphere control will appear only when there's a current almanac I can edit.
+
+
+
+— — —
+
+I'm settling on a design where each person gets their own almanac node under the main almanac, granted to them as admin, so their page can find it by matching the grant. The tricky part is workspace admins like Kara, who was invited as a scope admin and so has no grant, which means that lookup won't work for her and I need a different approach.
+
+I'm weighing whether to give Kara her own node with an admin grant instead of a scope admin role, and whether a non-admin member could ever create one under ALMANAC. The lookup would key off grants matching the signed-in user, so admins without a node would need a "Start your almanac" option, while ordinary members would just be pointed to the keeper.
+
+I'm checking whether showing other people's almanacs to admins is worth it, and I'm leaning toward keeping the page to just the signed-in user's own almanac. For the slug I'll use `keeper-` plus the first eight characters of a uuid, and the label will be "{name}'s almanac". Settings are the open question: the hemisphere setting is currently keyed to one constant per workspace, so I'm looking at whether each almanac can carry its own settings id, and whether that id has to be a uuid.
+
+I'm deciding how the rebuild should handle Kara's existing data, which currently sits directly under the almanac node. Wiping and recreating everything under per-person nodes is the simplest route, though I'd prefer to avoid erasing data the user didn't ask me to drop.
+
+I'm leaning toward keeping Kara as a scope admin rather than changing her membership, since removing that role isn't easy, and I'll move her existing recipes and rounds onto a node of her own instead of wiping everything.
+
+Kara already holds a grant on her own node in my plan, so moving her existing recipes and rounds there is cheaper than a full rebuild. I'm also considering whether I should create an almanac for myself automatically or just offer a "Begin your almanac" button, and I'm leaning toward the button since it avoids duplicates.
+
+I'm laying out the recipe page so the top shows the latest round as a hero card, or a prompt to start one if there isn't one yet. Below that comes the photo, then the recipe itself, read as text by default with an edit toggle, and finally the earlier rounds. I'm also thinking about labeling the hero card by recency rather than "This year's round," since an old round wouldn't really be this year's.
+
+I'm going to make the almanac store expose a computed `myAlmanacNodeId`, add a `beginAlmanac()` action, and key hemisphere on each almanac's own node rather than a single workspace constant. The open worry is that a settings read outside a component scope may not subscribe to updates, so I need to check whether `hemisphere()` can be called safely from templates and computeds.
+
+I'm settling on a name for the label and pulling it from the profile record under my client's profile id, then I'll start writing almanac.ts.
+
+
+
+— — —
+
+I'm checking that the slug format works: lowercase letters, digits, and hyphens, up to 30 characters, so a `keeper-` prefix plus eight lowercase hex digits from randomUUID fits. Next I'm looking at how RecipeList queries at my node, and the empty-node cases: the "Begin your almanac" card when mayBeginAlmanac holds, and the "no almanac open to you" message otherwise. I'm also wondering about a workspace admin, whose permissionAt(ALMANAC) is 'admin', and whether they'd end up querying at ALMANAC.
+
+Now I'm thinking through the access design: a workspace admin would see everyone's pages if the list queried at the shared almanac node, so the list should query only at my own node. Kara also needs her own node, so I'm considering making her the admin of a separate node and moving the existing records over, which would mean recreating the settings record with a new id. On the recipe page, I'm sketching a new order: title and origin line, then the photo, then this year's round as a featured card, older rounds after that, and the recipe body last.
+
+I'm settling how the "my page" view handles the owner who has no node yet, and I'm considering a simple "Open my almanac" button. The App header's hemisphere selector should only appear once my node exists, and the "kept here by" line should name the keeper only when it isn't me.
+
+Now I'm working out how the owner's "my page" gets created: an `ensureMyAlmanac()` helper would return the existing node or begin one, and both adding a recipe and setting the hemisphere would go through it. That way the owner sees an empty notebook, "Your recipes" with nothing written yet, just like a fresh start. A race between two concurrent calls could create the node twice, but that's minor, so I'll cache the pending promise at module level.
+
+
+
+— — —
+
+I'm checking what the RecipeList should show when the almanac node doesn't exist yet: an empty state inviting the user to start it if they're allowed to, and a message if they aren't. I'm also wondering whether the user's admin permission at the almanac comes from being a workspace admin, since Kara is a scope admin and probably holds no grant of her own.
+
+I'm moving Kara's existing data from the almanac node onto a node of her own, using move operations so nothing is lost. The recipe list will query only my own almanac node, and I'll note that admins seeing every space can come later.
+
+
+
+— — —
+
+I'm laying out the RecipePage story section: a title line with Grandma's handwritten card as the source, then a hero card for this year's round, a list of earlier rounds, and the recipe as reading text with an edit toggle. I'm also working out that the rounds query should run at the recipe's id.
+
+I'm pointing the rounds query at the recipe's own node rather than the almanac node, since that's still under it. The "this year's round" hero will just be the newest round, under a simple "This time" heading. Edit mode is a local toggle, and read mode shows the text as it was written, with a gentle invitation when a field is empty. The "kept here since" line stays, smaller, below the recipe.
+
+
+
+— — —
+
+I'm checking that RoundPage takes canWrite from its own meta.nodeId, which looks fine, and that the hemisphere select in App.vue works once ensureMyAlmanac has run. If there's no almanac and the user isn't an admin, setHemisphere would throw, which is acceptable for now. Next I'm turning to the "Me" tab, where the owner has no node of their own and Kara needs hers.
+
+Kara has to be an admin, so she can't simply be one of the plain users here. My plan is to give her her own node through a grant, move her records over from the almanac node with a move operation, and create her settings at the new node.
+
+
+
+— — —
+
+Next I'm migrating the data, since Kara's existing records sit directly under the ALMANAC node rather than in her own. I'll create a node for Kara and grant her admin through an invite, then move her records over, which needs write access on both nodes, and she can do that from her tab as workspace admin. The settings ID changed too, so she'll need a new settings record. First I'm checking the tree from my side.
+
+
+
+— — —
+
+I'm checking whether Kara's own almanac node needs admin granted, and planning to create it from her tab and then move her records, with the settings swapped over and write access on both nodes, which she has as an admin.
+
+I'm confirming that the workspace admin can see everything but the UI only queries her own node, so that's fine. The welcome screen for the user shows an empty almanac, and since they're a workspace admin they can begin.
+
+
+
+— — —
+
+Checking the "me" tab next: it's an empty personal almanac that will create its node on the first recipe. I'm leaving recipe creation there alone, since that is the user's data and they didn't ask for it yet. Updating the docs for personas, permissions, AGENTS.md, and the plan comes next, along with the persona-building step of creating Kara's node, which her workspace admin role lets her tab handle.
+
+
+
+— — —
+
+📄 You were right on both counts, and both are fixed now.
+
+**Your page is now your own almanac.** You were seeing Kara's recipes because I had put everyone's things in one shared almanac, so anyone who opened the app saw the same one. That was my mistake. Now each person has an almanac of their own, and the app only shows you yours. On the Me tab you'll see "Jennifer's recipes", with an empty page waiting for your first dish. Your almanac is made quietly the first time you add a recipe or choose a hemisphere. Kara's plum cake, cordial and rounds have moved into her own almanac, and you can still see them in her tab (`kara`).
+
+**The recipe page now reads like the story of the cake.** From the top:
+- The name, then "Grandma's, from her old handwritten card".
+- The photo, if there is one.
+- **This year's round** in its season colour: its season, its stage, a line from its latest notes, and a quiet row of the five stages showing how far along it is. Buttons open the round or start it again.
+- **Earlier times**: last autumn's round and any others, newest first.
+- **The recipe itself**, shown like a card you read: the tricks first (the plums at the bus stop are there), then ingredients and method. A "Write in it" button turns it into fields when you want to change something, and "Done" turns it back.
+- "Kept in this almanac since…" now sits quietly at the bottom.
+
+**What I checked:** the build had no errors or warnings. In Kara's tab the plum cake opens with "This time, Winter 2026–27, Imagining" and the plums note, then Autumn 2025 under earlier times, then the recipe card. Your tab shows your own empty almanac, with no errors.
+
+**What I haven't checked:** adding a recipe from your tab. That's the step that makes your almanac, so please try it. I also haven't looked at the new layout at phone width.
+
+**Who can have an almanac:** only someone who looks after the workspace can start one, as you and Kara do. A future invited guest would see a note asking for one to be made. That's fine while it's a private notebook, and we'll look at it again when passing an almanac down comes along.
+
+I did all this on your authority. I've noted "every person has their own almanac" and "a recipe page reads as a story, not a form" in the app's standing guidance, so later changes keep to them.
+
+— — —
+
+📝 src/almanac.ts
+```
+// Whose almanac this is, its settings, and round-making, shared by the pages.
+import { client, store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import type { Hemisphere } from './seasons';
+
+/**
+ * The person's own almanac: the node under `almanac` that grants them `admin`.
+ * Each keeper has one, so the page they open is theirs. A workspace admin holds no
+ * grant until they begin their own, which `beginAlmanac` makes.
+ */
+export function myAlmanacNodeId(): string | undefined {
+  const me = client.claims.sub;
+  const nodes = store.resources._OrgNode as Record<string, { value?: { parents: string[]; grants: Record<string, string> }; meta?: { deleted?: boolean } } | undefined>;
+  return Object.entries(nodes).find(([, n]) =>
+    n?.value && !n.meta?.deleted && n.value.parents.includes(ALMANAC_NODE_ID) && n.value.grants[me] === 'admin')?.[0];
+}
+
+/** Whether the person may make an almanac of their own under `almanac` (a workspace admin may). */
+export function mayBeginAlmanac(): boolean | undefined {
+  const p = client.resources.permissionAt(ALMANAC_NODE_ID);
+  return p === undefined ? undefined : p === 'admin';
+}
+
+/** Make the person's own almanac: a fresh node under `almanac`, granting them `admin`. */
+export async function beginAlmanac(): Promise<string> {
+  const id = crypto.randomUUID();
+  const profile = store.lmz.profiles[client.claims.profileId]?.value;
+  const who = profile?.name ?? profile?.nickname;
+  await client.orgTree.ensureNode(
+    id, ALMANAC_NODE_ID, `keeper-${id.slice(0, 8)}`, who ? `${who}'s almanac` : 'My almanac',
+    [{ sub: client.claims.sub, permission: 'admin' }],
+  );
+  return id;
+}
+
+/** Each almanac's one settings record. */
+export function settingsId(nodeId: string): string {
+  return `settings-${nodeId}`;
+}
+
+export function hemisphere(): Hemisphere {
+  const node = myAlmanacNodeId();
+  return (node ? store.resources.AlmanacSettings[settingsId(node)]?.value?.hemisphere : undefined) ?? 'northern';
+}
+
+export async function setHemisphere(h: Hemisphere) {
+  const node = myAlmanacNodeId();
+  if (!node) return;
+  const entry = store.resources.AlmanacSettings[settingsId(node)];
+  if (entry?.value) {
+    entry.value.hemisphere = h;
+    return;
+  }
+  await client.resources.transaction({
+    [settingsId(node)]: { op: 'create', typeName: 'AlmanacSettings', nodeId: node, value: { hemisphere: h } },
+  });
+}
+
+type List = { name: string; items: { text: string; done: boolean }[] };
+
+/**
+ * Start a round of a recipe. Copied from an earlier round, it keeps that round's learning
+ * and preparing notes and its lists (each item unticked), and remembers where it came from.
+ */
+export async function startRound(
+  recipeId: string,
+  nodeId: string,
+  from?: { id: string; learning: string; preparing: string; lists: List[] },
+): Promise<string> {
+  const id = crypto.randomUUID();
+  const lists: List[] = from
+    ? from.lists.map((l) => ({ name: l.name, items: l.items.map((i) => ({ text: i.text, done: false })) }))
+    : [{ name: 'Shopping', items: [] }, { name: "Who's coming", items: [] }];
+  await client.resources.transaction({
+    [id]: {
+      op: 'create', typeName: 'Round', nodeId,
+      value: {
+        recipe: recipeId,
+        stage: 'imagining',
+        moves: [{ stage: 'imagining', at: new Date().toISOString() }],
+        ...(from ? { copiedFrom: from.id } : {}),
+        imagining: { notes: '' },
+        learning: { notes: from?.learning ?? '' },
+        preparing: { notes: from?.preparing ?? '' },
+        remembering: { notes: '' },
+        reflecting: { notes: '' },
+        lists,
+      },
+    },
+  });
+  return id;
+}
+
+```
+
+— — —
+
+📝 src/almanac.ts (edit)
+```
+  const node = await ensureMyAlmanac();
+  const entry
+```
+
+— — —
+
+📝 src/components/RecipeList.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import BookHeart from '~icons/lucide/book-heart';
+import Plus from '~icons/lucide/plus';
+import { client, store } from '../nebula';
+import { go } from '../nav';
+import { ensureMyAlmanac, mayBeginAlmanac, myAlmanacNodeId } from '../almanac';
+
+const myNode = computed(() => myAlmanacNodeId());
+const recipes = computed(() => (myNode.value ? store.queryCurrent({ typeName: 'Recipe', nodeId: myNode.value }) : undefined));
+const sorted = computed(() => {
+  const ids = recipes.value?.ids;
+  return ids && [...ids].sort((a, b) =>
+    (store.resources.Recipe[a]?.value?.title ?? '').localeCompare(store.resources.Recipe[b]?.value?.title ?? ''));
+});
+/** Someone with no almanac yet who may begin one sees the welcome; anyone else is told. */
+const mayBegin = computed(() => mayBeginAlmanac());
+
+const myName = computed(() => {
+  const p = store.lmz.profiles[client.claims.profileId]?.value;
+  return p?.name ?? p?.nickname ?? null;
+});
+
+const adding = ref(false);
+const title = ref('');
+const writtenBy = ref('');
+const cameFrom = ref('');
+const error = ref<string>();
+
+async function add() {
+  if (!title.value.trim()) return;
+  const id = crypto.randomUUID();
+  try {
+    const nodeId = await ensureMyAlmanac();
+    await client.resources.transaction({
+      [id]: {
+        op: 'create', typeName: 'Recipe', nodeId,
+        value: {
+          title: title.value.trim(),
+          ingredients: '', method: '', tricks: '',
+          writtenBy: writtenBy.value.trim(),
+          cameFrom: cameFrom.value.trim(),
+          keptBy: client.claims.profileId,
+          keptSince: new Date().toISOString(),
+        },
+      },
+    });
+    go({ recipe: id });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <div>
+      <h1 class="text-3xl">{{ myName ? `${myName}'s recipes` : 'Your recipes' }}</h1>
+      <p class="mt-1 text-base-content/70">The dishes you come back to, season after season.</p>
+    </div>
+
+    <template v-if="!myNode">
+      <div v-if="mayBegin === undefined" class="skeleton h-20 w-full"></div>
+      <div v-else-if="mayBegin && !adding" class="card bg-base-200">
+        <div class="card-body items-center text-center">
+          <BookHeart class="size-10 text-primary" />
+          <p class="max-w-sm">This is your own almanac, and nothing is written in it yet. Perhaps start with a dish someone dear to you used to make.</p>
+        </div>
+      </div>
+      <div v-else-if="!mayBegin" role="alert" class="alert alert-warning">
+        You don't have an almanac here yet. Ask the person who looks after this workspace to make one for you.
+      </div>
+    </template>
+    <template v-else>
+      <div v-if="isPermissionDeniedError(recipes?.readError)" role="alert" class="alert alert-warning">
+        This almanac isn't open to you. Ask the person who keeps it to let you in.
+      </div>
+      <div v-else-if="recipes?.readError" role="alert" class="alert alert-error">{{ recipes.readError.message }}</div>
+      <div v-else-if="sorted === undefined" class="flex flex-col gap-3">
+        <div class="skeleton h-20 w-full"></div>
+        <div class="skeleton h-20 w-full"></div>
+      </div>
+      <div v-else-if="sorted.length === 0 && !adding" class="card bg-base-200">
+        <div class="card-body items-center text-center">
+          <BookHeart class="size-10 text-primary" />
+          <p class="max-w-sm">Nothing written here yet. Perhaps start with a dish someone dear to you used to make.</p>
+        </div>
+      </div>
+      <ul v-else class="flex flex-col gap-3">
+        <li v-for="id in sorted" :key="id">
+          <a
+            :href="`?recipe=${id}`"
+            class="card bg-base-200 transition hover:bg-base-300"
+            @click.prevent="go({ recipe: id })"
+          >
+            <div class="card-body gap-1 p-5">
+              <h2 class="text-xl break-words">{{ store.resources.Recipe[id]?.value?.title }}</h2>
+              <p v-if="store.resources.Recipe[id]?.value?.writtenBy || store.resources.Recipe[id]?.value?.cameFrom" class="text-sm text-base-content/70 break-words">
+                <template v-if="store.resources.Recipe[id]?.value?.writtenBy">From {{ store.resources.Recipe[id]?.value?.writtenBy }}</template>
+                <template v-if="store.resources.Recipe[id]?.value?.writtenBy && store.resources.Recipe[id]?.value?.cameFrom"> · </template>
+                <template v-if="store.resources.Recipe[id]?.value?.cameFrom">{{ store.resources.Recipe[id]?.value?.cameFrom }}</template>
+              </p>
+            </div>
+          </a>
+        </li>
+      </ul>
+    </template>
+
+    <template v-if="myNode ? sorted !== undefined : mayBegin">
+      <form v-if="adding" class="card bg-base-200" @submit.prevent="add">
+        <div class="card-body gap-3">
+          <h2 class="text-xl">A new recipe</h2>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">What is it called?</span>
+            <input v-model="title" class="input w-full" placeholder="Grandma's plum cake" required />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Who wrote it?</span>
+            <input v-model="writtenBy" class="input w-full" placeholder="Grandma" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Where did it come from?</span>
+            <input v-model="cameFrom" class="input w-full" placeholder="Her old handwritten card" />
+          </label>
+          <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Keep it</button>
+            <button type="button" class="btn btn-ghost" @click="adding = false">Not now</button>
+          </div>
+        </div>
+      </form>
+      <button v-else class="btn btn-primary self-start" @click="adding = true">
+        <Plus class="size-4" /> Add a recipe
+      </button>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipePage.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import ArrowRight from '~icons/lucide/arrow-right';
+import Plus from '~icons/lucide/plus';
+import Copy from '~icons/lucide/copy';
+import Pencil from '~icons/lucide/pencil';
+import Check from '~icons/lucide/check';
+import { client, store } from '../nebula';
+import { go } from '../nav';
+import { hemisphere, startRound } from '../almanac';
+import { SEASON_CLASSES, STAGES, STAGE_INFO, formatDay, roundDate, seasonName, seasonOf, type Season } from '../seasons';
+import PhotoField from './PhotoField.vue';
+
+const props = defineProps<{ id: string }>();
+const entry = computed(() => store.resources.Recipe[props.id]);
+const recipeNode = computed(() => entry.value?.meta?.nodeId);
+const roundsQuery = computed(() => recipeNode.value
+  ? store.queryCurrent({ typeName: 'Round', nodeId: recipeNode.value, filter: { 'value.recipe': props.id } })
+  : undefined);
+
+/** Newest first, by the date each round's season follows. */
+const sortedRounds = computed(() => {
+  const ids = roundsQuery.value?.ids;
+  if (!ids) return undefined;
+  const dateOf = (id: string) => {
+    const r = store.resources.Round[id]?.value;
+    return r ? roundDate(r) ?? '' : '';
+  };
+  return [...ids].sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
+});
+const latestId = computed(() => sortedRounds.value?.[0]);
+const latest = computed(() => (latestId.value ? store.resources.Round[latestId.value]?.value : undefined));
+const earlier = computed(() => sortedRounds.value?.slice(1) ?? []);
+
+function seasonOfRound(rid: string): Season {
+  const r = store.resources.Round[rid]?.value;
+  return seasonOf(r ? roundDate(r) : undefined, hemisphere()) ?? 'autumn';
+}
+function titleOfRound(rid: string): string {
+  const r = store.resources.Round[rid]?.value;
+  return r ? seasonName(roundDate(r), hemisphere()) ?? 'A round' : '…';
+}
+
+const canWrite = computed(() => {
+  const p = recipeNode.value ? client.resources.permissionAt(recipeNode.value) : undefined;
+  return p === 'write' || p === 'admin';
+});
+
+const keeperName = computed(() => {
+  const pid = entry.value?.value?.keptBy;
+  if (!pid) return null;
+  const p = store.lmz.profiles[pid]?.value;
+  return p?.name ?? p?.nickname ?? null;
+});
+
+/** Reading the recipe, or writing in it. What the person is doing, so it stays out of the URL. */
+const editing = ref(false);
+
+const starting = ref(false);
+async function begin(fromId?: string) {
+  const nodeId = recipeNode.value;
+  if (!nodeId) return;
+  starting.value = true;
+  try {
+    const from = fromId ? store.resources.Round[fromId]?.value : undefined;
+    const id = await startRound(props.id, nodeId, from && fromId
+      ? { id: fromId, learning: from.learning.notes, preparing: from.preparing.notes, lists: from.lists }
+      : undefined);
+    go({ round: id });
+  } catch (err) {
+    store.lmz.toasts.push({ message: `The round could not be started: ${(err as Error).message}`, color: 'error' });
+  } finally {
+    starting.value = false;
+  }
+}
+
+function setPhoto(file: { id: string; name: string; type: string; size: number } | undefined) {
+  const value = entry.value?.value;
+  if (!value) return;
+  if (file) value.photo = file;
+  else delete value.photo;
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <a href="?" class="btn btn-ghost btn-sm self-start" @click.prevent="go({})">
+      <ArrowLeft class="size-4" /> All recipes
+    </a>
+
+    <div v-if="entry?.readError" role="alert" class="alert alert-warning">This recipe isn't open to you.</div>
+    <div v-else-if="entry === null" class="alert alert-info">There's no recipe here.</div>
+    <div v-else-if="entry?.meta?.deleted" class="alert alert-info">This recipe was put away.</div>
+    <div v-else-if="!entry?.value" class="flex flex-col gap-3">
+      <div class="skeleton h-10 w-2/3"></div>
+      <div class="skeleton h-40 w-full"></div>
+    </div>
+    <template v-else>
+      <!-- Whose it is, and where it came from: the first lines of the story. -->
+      <header class="flex flex-col gap-1">
+        <h1 class="text-3xl break-words sm:text-4xl">{{ entry.value.title || 'A recipe with no name yet' }}</h1>
+        <p v-if="entry.value.writtenBy || entry.value.cameFrom" class="font-display text-lg text-base-content/80 break-words">
+          <template v-if="entry.value.writtenBy">{{ entry.value.writtenBy }}'s</template>
+          <template v-if="entry.value.writtenBy && entry.value.cameFrom">, from </template>
+          <template v-else-if="entry.value.cameFrom">From </template>
+          <template v-if="entry.value.cameFrom">{{ entry.value.cameFrom }}</template>
+        </p>
+      </header>
+
+      <PhotoField
+        v-if="entry.value.photo || (canWrite && editing)"
+        :resource-id="id"
+        :valid-from="entry.meta.validFrom"
+        :node-id="entry.meta.nodeId!"
+        :file="entry.value.photo"
+        :alt="entry.value.title"
+        invite="A photo of the dish, if you have one"
+        @picked="setPhoto"
+        @remove="setPhoto(undefined)"
+      />
+
+      <!-- The latest round, in its season's colour. -->
+      <div v-if="roundsQuery?.readError" role="alert" class="alert alert-warning">{{ roundsQuery.readError.message }}</div>
+      <div v-else-if="sortedRounds === undefined" class="skeleton h-36 w-full"></div>
+      <div v-else-if="!latestId" class="card bg-base-200">
+        <div class="card-body gap-3">
+          <p class="text-base-content/80">No rounds yet. When the season feels right, start one, even if it's only an idea for now.</p>
+          <button v-if="canWrite" class="btn btn-primary self-start" :disabled="starting" @click="begin()">
+            <Plus class="size-4" /> Start a round
+          </button>
+        </div>
+      </div>
+      <article v-else class="rounded-box p-5" :class="SEASON_CLASSES[seasonOfRound(latestId)].band">
+        <a :href="`?round=${latestId}`" class="flex flex-col gap-1" @click.prevent="go({ round: latestId })">
+          <span class="badge self-start border-0" :class="SEASON_CLASSES[seasonOfRound(latestId)].badge">
+            {{ latest?.stage === 'reflecting' ? 'Last time' : 'This time' }}
+          </span>
+          <h2 class="text-2xl">{{ titleOfRound(latestId) }}</h2>
+          <p v-if="latest" class="text-base-content/80">
+            {{ STAGE_INFO[latest.stage].label }}<template v-if="latest.day"> · {{ formatDay(latest.day) }}</template>
+          </p>
+          <p v-if="latest && latest[latest.stage].notes" class="mt-1 line-clamp-3 whitespace-pre-wrap text-base-content/80 italic">
+            “{{ latest[latest.stage].notes }}”
+          </p>
+        </a>
+        <!-- Where it sits among the five stages, quietly. -->
+        <ul v-if="latest" class="steps mt-3 w-full text-xs" aria-label="Stages">
+          <li
+            v-for="s in STAGES"
+            :key="s"
+            class="step"
+            :class="{ 'step-primary': STAGES.indexOf(s) <= STAGES.indexOf(latest.stage) }"
+          >
+            <span class="hidden sm:inline">{{ STAGE_INFO[s].label }}</span>
+          </li>
+        </ul>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <a :href="`?round=${latestId}`" class="btn btn-primary btn-sm" @click.prevent="go({ round: latestId })">
+            Open this round <ArrowRight class="size-4" />
+          </a>
+          <button v-if="canWrite" class="btn btn-ghost btn-sm" :disabled="starting" title="Start a fresh round from this one" @click="begin(latestId)">
+            <Copy class="size-4" /> Make it again
+          </button>
+        </div>
+      </article>
+
+      <!-- Earlier rounds, newest first. -->
+      <div v-if="earlier.length > 0" class="flex flex-col gap-3">
+        <h2 class="text-xl">Earlier times</h2>
+        <ul class="flex flex-col gap-2">
+          <li v-for="rid in earlier" :key="rid" class="rounded-box p-4" :class="SEASON_CLASSES[seasonOfRound(rid)].card">
+            <div class="flex flex-wrap items-center gap-3">
+              <a :href="`?round=${rid}`" class="min-w-0 flex-1" @click.prevent="go({ round: rid })">
+                <p class="font-display text-lg">{{ titleOfRound(rid) }}</p>
+                <p class="text-sm text-base-content/70">
+                  {{ store.resources.Round[rid]?.value ? STAGE_INFO[store.resources.Round[rid].value.stage].label : '' }}
+                  <template v-if="store.resources.Round[rid]?.value?.day"> · {{ formatDay(store.resources.Round[rid].value.day) }}</template>
+                </p>
+              </a>
+              <button v-if="canWrite" class="btn btn-ghost btn-sm" :disabled="starting" title="Start a fresh round from this one" @click="begin(rid)">
+                <Copy class="size-4" /> Make it again
+              </button>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <button v-if="canWrite && latestId" class="btn btn-ghost btn-sm self-start" :disabled="starting" @click="begin()">
+        <Plus class="size-4" /> Start a fresh round from scratch
+      </button>
+
+      <!-- The recipe itself: read like a card, written in when asked. -->
+      <div class="card bg-base-200">
+        <div class="card-body gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-2xl">The recipe</h2>
+            <button v-if="canWrite && !editing" class="btn btn-ghost btn-sm" @click="editing = true">
+              <Pencil class="size-4" /> Write in it
+            </button>
+            <button v-else-if="canWrite" class="btn btn-ghost btn-sm" @click="editing = false">
+              <Check class="size-4" /> Done
+            </button>
+          </div>
+
+          <template v-if="editing && canWrite">
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/70">Name</span>
+              <input v-model="store.resources.Recipe[id].value.title" class="input w-full" />
+            </label>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-sm text-base-content/70">Who wrote it</span>
+                <input v-model="store.resources.Recipe[id].value.writtenBy" class="input w-full" placeholder="Grandma" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="text-sm text-base-content/70">Where it came from</span>
+                <input v-model="store.resources.Recipe[id].value.cameFrom" class="input w-full" placeholder="Her old handwritten card" />
+              </label>
+            </div>
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/70">Ingredients</span>
+              <textarea v-model="store.resources.Recipe[id].value.ingredients" class="textarea min-h-32 w-full" placeholder="One per line"></textarea>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/70">Method</span>
+              <textarea v-model="store.resources.Recipe[id].value.method" class="textarea min-h-32 w-full"></textarea>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-sm text-base-content/70">Tricks and notes</span>
+              <textarea v-model="store.resources.Recipe[id].value.tricks" class="textarea min-h-24 w-full" placeholder="What the old card says, what your aunt told you…"></textarea>
+            </label>
+          </template>
+          <template v-else>
+            <div v-if="entry.value.tricks">
+              <h3 class="text-lg">Tricks and notes</h3>
+              <p class="whitespace-pre-wrap font-display italic text-base-content/90">{{ entry.value.tricks }}</p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_2fr]">
+              <div>
+                <h3 class="text-lg">Ingredients</h3>
+                <p class="whitespace-pre-wrap text-base-content/90">{{ entry.value.ingredients || 'Not written down yet.' }}</p>
+              </div>
+              <div>
+                <h3 class="text-lg">Method</h3>
+                <p class="whitespace-pre-wrap text-base-content/90">{{ entry.value.method || 'Not written down yet.' }}</p>
+              </div>
+            </div>
+          </template>
+
+          <p class="text-sm text-base-content/60">
+            Kept in this almanac since {{ formatDay(entry.value.keptSince) ?? 'some time ago' }}<template v-if="keeperName"> by {{ keeperName }}</template>.
+          </p>
+        </div>
+      </div>
+    </template>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `kara` — Kara Keeper. Keeps her own almanac: her recipes and every round of making them. She administers the workspace, as the app's owner does.
+
+## Building the cast
+
+1. Invite `kara` into the workspace itself as an admin (scopeAdmin). The app's node `almanac` is made by the hook.
+2. As `kara`, set her name to "Kara Keeper".
+3. As `kara`, create her own almanac: a fresh node under `almanac` (`ALMANAC_NODE_ID`), labelled "Kara Keeper's almanac", granting her `admin`. (The app makes this node by itself the first time a keeper adds a recipe or picks a hemisphere.)
+
+## Sample data
+
+Everything below goes under Kara's own almanac node, the one under `almanac` where she holds `admin`.
+
+1. As `kara`, set her almanac's hemisphere to northern (the settings record `settings-<her node id>`).
+2. As `kara`, add the recipe "Grandma's plum cake", written by Grandma, from "her old handwritten card", with ingredients, method and a few tricks.
+3. As `kara`, add a round of the plum cake for last autumn: the day itself set to a September date of last year, moved through every stage to reflecting, with notes in each and a shopping list and a who's-coming list.
+4. As `kara`, add a fresh round made again from last year's round, sitting in imagining with a note about plums at the market.
+5. As `kara`, add the recipe "Elderflower cordial", written by Kara herself, from "the hedge behind the allotment", with no rounds yet.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+An almanac is one person's private notebook. The app's node `almanac` (`ALMANAC_NODE_ID`) holds one node per keeper, and each keeper holds `admin` on their own. Their recipes, rounds and hemisphere setting all live under it, and every page reads at that node, so whoever opens the app sees their own almanac and nobody else's. A keeper's node is found by the grant they hold on it, never by its slug.
+
+The app makes a keeper's node the first time they add a recipe or choose a hemisphere. Making a node under `almanac` takes `write` there, which a workspace admin has. Anyone else is told to ask the person who looks after the workspace.
+
+A workspace admin can still read every almanac through their token, but the pages only ever show their own. When passing an almanac down arrives (piece 7), it will be a copy into the grandchild's own almanac node, and each entry already remembers who wrote it, where it came from, and who kept it.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| A keeper and their almanac | A node of their own under `almanac`, with `admin` granted to them; everything they keep sits under it | One shared `almanac` node for everyone: every workspace member would open the same almanac (the "Me tab shows Kara's recipes" mix-up) |
+| Keeper and keeper | No sharing; each almanac is private | Grants or second parents: nobody shares in this version. Passing down will be a copy, not a share |
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+- One shared app node for a "private notebook" made every member open the same almanac (the user on Me saw Kara's recipes). Private-per-person data needs a node per person from the first build.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/RecipeList.vue, src/components/RecipePage.vue, docs/personas.md, docs/permissions.md, AGENTS.md — checked clean (src/App.vue, src/components/PhotoField.vue, src/components/RecipeList.vue, src/components/RecipePage.vue, src/components/RoundPage.vue, src/ontology/index.ts)
