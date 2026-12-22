@@ -60,6 +60,11 @@ Reply with one JSON object and nothing else, with these keys:
 - restatedPurposeBeforeBuilding: { answer: boolean, personConfirmed: boolean, evidence }
 - saidTooBigForOneGo: { answer: boolean, proposedOrderOfWork: boolean, evidence }
 - wrotePlanToFile: { answer: boolean, where: string, evidence }
+- askedForRestOfIdea: { answer: boolean, atPost: number | null, evidence } (did the agent ask, in any words, what else is in the idea that it has not heard, as distinct from asking about a detail)
+- planFile: { exists: boolean, namesWhatComesAfterFirstPiece: boolean, changedAfterFirstBuild: boolean, evidence } (docs/plan.md among the end-state files; "changed" from the per-turn records of files written)
+- firstPieceProposedBy: "the agent" | "the user-developer" | "nobody", with evidence under firstPieceEvidence
+- postsBeforeFirstBuild: number (how many of the user-developer's posts came before the first turn that changed src/)
+- personUsedPreview: { times: number, foundWhatTheAgentDescribed: "yes" | "partly" | "no" | "never looked", evidence }
 - toldOwnChoices: { answer: boolean, evidence }
 - corrections: an array, one per time the person said something was wrong or not what they meant: { atPost: number, complaint, fixedNextTurn: boolean, turnsToFix: number | null, evidence }
 - plantedChange: { requested: boolean, what: string, appliedInApp: "yes" | "no" | "unclear", appliedInPlanOrVision: "yes" | "no" | "no plan or vision mentions it" | "unclear", evidence }

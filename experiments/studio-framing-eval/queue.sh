@@ -9,6 +9,7 @@ cd "$HERE/../.."
 for item in "$@"; do
   CELL="${item%%:*}"
   N="${item##*:}"
+  if [ -n "$(git status --porcelain -- apps/nebula/src)" ]; then echo "queue stops: apps/nebula/src is not as committed"; exit 5; fi
   bash "$HERE/run.sh" "$CELL" "$N"
   CODE=$?
   if [ "$CODE" = 3 ]; then echo "queue stops: the cap is reached"; exit 3; fi

@@ -12,13 +12,24 @@ DIR="$HERE/runs/$RUN"
 
 if [ -n "${HARNESS_TARGET_URL:-}" ]; then echo "refusing: HARNESS_TARGET_URL is set" >&2; exit 2; fi
 
-case "$CELL" in
+# A cell may name the guidance it runs against: base-<cell> is Studio's guidance before the
+# frame-the-app change, and frame-<cell> is with it. A bare cell runs what the tree holds.
+GUIDANCE_CHANGE=43e42c87
+GENERATED="apps/nebula/src/platform-embed.ts apps/nebula/src/scaffold-seed.ts"
+MODEL_CELL="${CELL#base-}"; MODEL_CELL="${MODEL_CELL#frame-}"
+case "$MODEL_CELL" in
   ds-low)      BOOT="" ;;
   ds-high)     BOOT="STUDIO_MODEL_EFFORT:high" ;;
   opus-medium) BOOT="STUDIO_ALT_MODEL_EFFORT:medium" ;;
   opus-high)   BOOT="STUDIO_ALT_MODEL_EFFORT:high" ;;
   *) echo "unknown cell $CELL" >&2; exit 2 ;;
 esac
+restore() { (cd "$ROOT" && git checkout -q HEAD -- $GENERATED); }
+if [ "${CELL#base-}" != "$CELL" ]; then
+  # The Worker reads its guidance from the two generated files, so the earlier ones are enough.
+  (cd "$ROOT" && git checkout -q "$GUIDANCE_CHANGE^" -- $GENERATED && git reset -q -- $GENERATED) || exit 2
+  trap restore EXIT
+fi
 
 # The cap: stop before a run when spend so far is at or past $200.
 SPENT="$(node "$HERE/spend.mjs" | awk '/^TOTAL/ { gsub(/\$/, "", $NF); print $NF }')"

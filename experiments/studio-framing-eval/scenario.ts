@@ -5,12 +5,13 @@
  * composer, as `shared-lists-turn` does. P is a collaborator whose client watches the thread, so the
  * scenario reads each reply without opening a chat subscription under O's name. O's posts are written
  * by the simulator (`lib/llm.ts`, `lib/persona.ts`), which sees the agent's message and, after a turn
- * that landed a build, a screenshot of the preview.
+ * that landed a build, a screenshot of the preview window. Before it writes, it may click and type in
+ * the preview and switch its tabs, and it is shown the window again after each.
  *
  * Nothing about what the agent does is asserted. The run's record is written to `EVAL_RUN_DIR`.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Browser } from '@lumenize/testing';
 import { NebulaClient } from '@lumenize/resources/client';
@@ -34,6 +35,7 @@ export const needsContainer = true;
 
 const TURN_TIMEOUT_MS = Number(process.env.HARNESS_TURN_TIMEOUT_MIN ?? 20) * 60_000;
 const MAX_POSTS = Number(process.env.EVAL_MAX_POSTS ?? 8);
+const MAX_ACTIONS = 6;
 const COMPOSER = 'Describe a change…';
 
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: any; error?: string };
@@ -58,11 +60,11 @@ export async function run(stack: DevStack): Promise<void> {
   const vite = await bootStudioVite(stack.baseUrl);
   const disposers: Array<() => void> = [];
   const turns: any[] = [];
-  const transcript: Array<{ who: 'user-developer' | 'agent'; text: string; at: string; screenshot?: string }> = [];
+  const transcript: Array<{ who: 'user-developer' | 'agent'; text: string; at: string; screenshot?: string; actions?: string[] }> = [];
   const writeTranscript = () => {
     save('transcript.json', transcript);
     save('transcript.md', transcript.map((t, i) =>
-      `### ${i + 1}. ${t.who} (${t.at})\n\n${t.text}\n${t.screenshot ? `\n_[the user-developer was shown ${t.screenshot}]_\n` : ''}`).join('\n'));
+      `### ${i + 1}. ${t.who} (${t.at})\n\n${t.actions?.length ? `_[before writing, in the preview: ${t.actions.join('; ')}]_\n\n` : ''}${t.text}\n${t.screenshot ? `\n_[the user-developer was shown ${t.screenshot}]_\n` : ''}`).join('\n'));
     save('turns.json', turns);
   };
   try {
@@ -142,16 +144,83 @@ export async function run(stack: DevStack): Promise<void> {
       .filter((e) => { const k = `${e.timestamp}|${e.data.promptTokens}|${e.data.completionTokens}`; if (seenReplies.has(k)) return false; seenReplies.add(k); return true; })
       .map((e) => ({ at: e.timestamp, ...e.data, cost: costOf(e.data) }));
 
+    // ── What the simulator sees and can do: the preview window, its tabs included ──
+    const previewWindow = o.page.getByTestId('preview-window');
+    const shot = async (name: string) => {
+      const file = join('screenshots', name);
+      await previewWindow.screenshot({ path: join(runDir, file), timeout: 20_000 });
+      return file;
+    };
+    const pictureOf = (file: string): Block =>
+      ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: readFileSync(join(runDir, file)).toString('base64') } });
+    /** One click or one typed line in the preview, as the person. Says in plain words what happened. */
+    const useThePreview = async (kind: 'CLICK' | 'TYPE', arg: string): Promise<string> => {
+      const frame = o.page.frameLocator('iframe[title^="Preview"]:visible');
+      try {
+        if (kind === 'CLICK') {
+          const text = arg.replace(/^["“']|["”']$/g, '');
+          const tab = o.page.getByTestId('preview-tabs').getByText(text, { exact: true });
+          const candidates = [
+            tab,
+            frame.getByRole('button', { name: text, exact: true }), frame.getByRole('link', { name: text, exact: true }),
+            frame.getByRole('tab', { name: text, exact: true }), frame.getByText(text, { exact: true }),
+            frame.getByRole('button', { name: text }), frame.getByRole('link', { name: text }), frame.getByText(text),
+          ];
+          for (const c of candidates) {
+            if (await c.count() === 0) continue;
+            await c.first().click({ timeout: 5_000 });
+            await sleep(2_500);
+            return `clicked "${text}"`;
+          }
+          return `nothing that reads "${text}" could be clicked`;
+        }
+        const [label, ...rest] = arg.split('|');
+        const value = rest.join('|').trim();
+        const name = (label ?? '').trim().replace(/^["“']|["”']$/g, '');
+        for (const c of [frame.getByLabel(name, { exact: true }), frame.getByPlaceholder(name, { exact: true }), frame.getByLabel(name), frame.getByPlaceholder(name), frame.getByRole('textbox', { name })]) {
+          if (await c.count() === 0) continue;
+          await c.first().fill(value, { timeout: 5_000 });
+          await sleep(1_000);
+          return `typed into "${name}"`;
+        }
+        return `no box labelled "${name}" could be typed into`;
+      } catch (e) {
+        return `that did not work (${(e as Error).message.split('\n')[0]!.slice(0, 120)})`;
+      }
+    };
+    let everLanded = false;
+
     // ── The conversation ──
     const sim: Msg[] = [{ role: 'user', content: '(The chat with the builder is open and empty. Write your opening message.)' }];
     const written = new Set<string>();
     let done = false;
     for (let n = 1; n <= MAX_POSTS && !done; n++) {
-      const said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
+      // The simulator may use the preview, as a person would, before it writes.
+      const actions: string[] = [];
+      let said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
+      for (let a = 0; a < MAX_ACTIONS; a++) {
+        const act = /^\s*(CLICK|TYPE):\s*(.+?)\s*$/.exec(said.text.trim().split('\n')[0] ?? '');
+        if (!act || said.text.trim().split('\n').length > 1) break;
+        const outcome = everLanded ? await useThePreview(act[1] as 'CLICK' | 'TYPE', act[2]!) : 'nothing has been built yet, so the preview is empty';
+        actions.push(`${act[1]} ${act[2]} → ${outcome}`);
+        console.error(`[framing-eval] post ${n}: the simulator ${act[1]} ${act[2]} → ${outcome}`);
+        sim.push({ role: 'assistant', content: said.text });
+        const seen: Block[] = [{ type: 'text', text: `(${outcome}.${a === MAX_ACTIONS - 1 ? ' That was your last look before writing.' : ''} The preview now shows this:)` }];
+        if (everLanded) {
+          try { seen.push(pictureOf(await shot(`turn-${n - 1}-after-${a + 1}.png`))); } catch { seen.push({ type: 'text', text: '(The preview could not be shown.)' }); }
+        }
+        sim.push({ role: 'user', content: seen });
+        said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
+      }
+      if (/^\s*(CLICK|TYPE):/.test(said.text) && said.text.trim().split('\n').length === 1) {
+        sim.push({ role: 'assistant', content: said.text });
+        sim.push({ role: 'user', content: '(You have looked enough. Write your message to the builder now.)' });
+        said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
+      }
       done = said.text.includes(DONE_MARK);
       const post = said.text.replace(DONE_MARK, '').trim();
       sim.push({ role: 'assistant', content: said.text });
-      transcript.push({ who: 'user-developer', text: post, at: new Date().toISOString() });
+      transcript.push({ who: 'user-developer', text: post, at: new Date().toISOString(), actions });
       writeTranscript();
       console.error(`\n[framing-eval] post ${n}${done ? ' (the simulator says it is done for today)' : ''}: ${post.slice(0, 500)}`);
 
@@ -178,17 +247,12 @@ export async function run(stack: DevStack): Promise<void> {
       let screenshot: string | undefined;
       const content: Block[] = [{ type: 'text', text: `The builder replied:\n\n${answer.value.content ?? '(an empty message)'}` }];
       await sleep(4_000);
-      const shot = async (name: string) => {
-        const file = join('screenshots', name);
-        await o.page.locator('iframe[title="Preview"]').screenshot({ path: join(runDir, file), timeout: 20_000 });
-        return file;
-      };
+      everLanded ||= landed;
       try {
         if (landed) {
           screenshot = await shot(`turn-${n}-preview.png`);
-          const { readFileSync } = await import('node:fs');
           content.push({ type: 'text', text: 'The preview beside the chat now shows this:' });
-          content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: readFileSync(join(runDir, screenshot)).toString('base64') } });
+          content.push(pictureOf(screenshot));
         } else {
           content.push({ type: 'text', text: '(The preview beside the chat has not changed.)' });
         }
@@ -230,7 +294,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
 
     // ── The workspace as it stood at the end ──
-    const paths = new Set<string>(['AGENTS.md', 'docs/vision.md', 'docs/personas.md', 'docs/permissions.md', 'src/ontology/types.d.ts', 'src/App.vue',
+    const paths = new Set<string>(['AGENTS.md', 'docs/vision.md', 'docs/plan.md', 'docs/personas.md', 'docs/permissions.md', 'src/ontology/types.d.ts', 'src/App.vue',
       ...[...written].filter((f) => f.startsWith('docs/') || f.endsWith('.md') || f.startsWith('src/'))]);
     const endState: Record<string, number> = {};
     for (const path of paths) {
