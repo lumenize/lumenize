@@ -36,7 +36,7 @@ Three defensible approaches; a deck usually shows two that triangulate:
 Pre-revenue, the demo **is** the traction: the loop is live end-to-end on deployed prod (`lumenize.dev` — magic-link login → claim a Universe → agentic chat → a working generated app renders). To do:
 
 - A tight (≤90s) recorded demo of that loop; investors forward videos, not repos.
-- Roadmap position honestly stated: pre-alpha, friends-and-family invites next — and the first alpha user-developer already exists with a self-written spec (Jennifer; see item 4): [Luminize Almanac — product vision + functional requirements + data model](https://docs.google.com/document/d/1P_YF2qVwQSAFYvg43qCvj3Nc170zBkpBboG8kcjdBGc/edit) and its companion [UX brief](https://docs.google.com/document/d/10UZ5KaZJXG2MdaHTwA2UPGrFKM_daGDdJaSbg6wGeFo/edit) (also Jennifer's, written for the intended designer).
+- Roadmap position honestly stated: pre-alpha, friends-and-family invites next — and the first alpha user-developer already exists with a self-written spec (Jennifer; see item 4). Her app is Gigi Kaizen, and her private repo, `jmaccherone/gigikaizen`, holds its product book and first-release specification.
 - **Start capturing metrics now** so the next conversation has a curve, not a point: builders invited/activated, apps created, time-to-first-shipped-app, coach interventions per shipped app. **Add collaborators-invited-per-builder** — see the signal below, which is the thing it would confirm.
 - **A real (small) demand signal worth stating out loud (2026-07-31).** Three of the four builders we can observe brought in a second person: Jennifer wants Austen on Gigi's Almanac, Sydney wants Cass on the Secret Santa idea, Timothy invited his brother Matthew. Morgan is the fourth and plans to work alone. That is **3 of 4** against a retired prior of roughly 1 in 10 (`strategy.md` § *The positioning*).
   - ⚠️ **Present it as n=4 with the composition disclosed.** Two of the four (Jennifer, Morgan) are on the team, so this is not an arm's-length sample. An investor who has seen a thousand decks prices a disclosed small-n better than a dressed-up one — and the named counterexample is what makes it read as observation rather than selection.
@@ -58,8 +58,8 @@ The architecture is designed and external launch is gated on it (per `strategy.m
 - Current roles (strategy review panel = these three):
   - **Larry** — founder, product/tech.
   - **Morgan** — CEO; owns the pitch process, deal structuring, and the legal/diligence pass (item 6).
-  - **Jennifer** — chief sanity checker on strategy; test-automation background (second most technical on the team); currently acting-CPO-ish — she wrote her own spec for her alpha-testing app ([Luminize Almanac](https://docs.google.com/document/d/1P_YF2qVwQSAFYvg43qCvj3Nc170zBkpBboG8kcjdBGc/edit)), which also makes her the **first user-developer** (see item 2: that spec-in-hand alpha builder is a traction artifact, not just a team fact).
-- **Austen** (UX degree) is Jennifer's intended UX designer for the Almanac — the [UX brief](https://docs.google.com/document/d/10UZ5KaZJXG2MdaHTwA2UPGrFKM_daGDdJaSbg6wGeFo/edit) is Jennifer's doc written *for* her, and Austen hasn't engaged yet. **Not** a strategy reviewer; involvement tentative (full plate) — don't count her on the team slide or in plans.
+  - **Jennifer** — chief sanity checker on strategy; test-automation background (second most technical on the team); currently acting-CPO-ish — she wrote her own spec for her alpha-testing app, Gigi Kaizen, which also makes her the **first user-developer** (see item 2: that spec-in-hand alpha builder is a traction artifact, not just a team fact).
+- **Austen** (UX degree) is Jennifer's intended UX designer for the Almanac — Jennifer wrote a UX brief *for* her, and Austen hasn't engaged yet. **Not** a strategy reviewer; involvement tentative (full plate) — don't count her on the team slide or in plans.
 
 ## 5. The ask
 
