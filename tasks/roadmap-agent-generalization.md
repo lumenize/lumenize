@@ -211,12 +211,12 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Goal:** an app's agent starts a conversation when it has a reason to, such as when a person comes back to the page, or when a memory's season comes round (Larry, 2026-12-22).
 
-**What RM29 does first.** Its agent adds a suggestion to some of the replies it is already writing, from a list the user-developer gives it ([rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), D20). It answers posts and never opens with one of its own, except to carry a request into a new chat.
+**What RM29 does first.** Its agent adds a suggestion to some of the replies it is already writing, from a list the user-developer gives it ([rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), D20). Its Q16 asks whether it also speaks first when a person comes back to the page.
 
 **What is open:**
 
-- **Whose claims the turn acts under.** A turn runs under the claims recorded on the post it takes up, and here there is none. The person's own latest post in that chat holds claims of theirs, which may be old.
-- **What wakes it.** A person's page subscribing to the chat tells the Star they are there. A season needs an alarm.
+- **What it can see.** The agent can read a chat and post in it as itself, as Studio's agent does ([auth.md](../docs/vision/auth.md) § *When the agent acts*). It holds no grant on the person's data, and with no post there are no claims to read it under. So it can say that spring is here, and cannot bring back last spring's memory until the person answers.
+- **What wakes it.** A season needs an alarm.
 - **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as they do for the suggestions.
 
 **Trigger:** RM29's suggestions are in use, and a user-developer asks for the agent to go first.
