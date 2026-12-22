@@ -4,6 +4,34 @@
 
 **Status as written**: Design + phased build plan — **reactive on demand** (no longer "do not build"): Larry expects first pre-alpha users to ask for outside-world capabilities (one wants `fetch`, another email). Pick up per user demand, but **gated on a `/review-task` pass** (the Open forks below must close first) + the in-flight Studio/branch work settling (several phases touch `star.ts`). Spikes proven + mutation-checked (2026-06-17); not yet `/review-task`'d or built. Parent index: [`roadmap-pre-alpha-fast-follow.md`](roadmap-pre-alpha-fast-follow.md).
 
+## What has changed since June (2026-12-22)
+
+The core design holds: an app's server code runs in a facet of its Star, and one broker carries every request it sends out. Nothing the design asks for has shipped but the part of Phase 2 named below, and the spikes still pass. The sections after this one stand as they were written. Where one of them disagrees with this list, this list is right.
+
+**What changes the design:**
+
+- **A page cannot call another host, so the decision rule in § *Why client-side isn't enough* is wrong.** It leaves a public call that needs no key in the page. Since 2026-12-20 an app's `Content-Security-Policy` refuses that call, and a picture at an outside address too (`packages/mesh/src/auth/page-policy.ts`). Even a keyless `fetch` now needs RM3 and RM367's broker. It needs no vault, so Claude recommends building it first and the vault second.
+- **Nothing says whose permissions server code runs under.** A webhook or a schedule has no person behind it. The Star's system principal holds dominion over the whole Star ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)), and the shipped hook below runs as it. Whether an app's server code should too is the main open question for RM3.
+- **The vault has a second user, RM377, a private repo's token.** That token may be sent only to the repo's own host, so the vault has to store which host a secret belongs to. D1 hands a secret to app code, which could send it to any host on the allow-list. § *Phase 3* has the broker add it unseen, for some connectors only. RM367 has to decide whether app code ever sees a secret.
+- **Studio's agent already sends requests without the broker.** Its `git` tool runs in the Galaxy and takes any public address. RM367 has to decide whether those requests move behind the broker.
+
+**What is already built or answered:**
+
+- **The origin split shipped on 2026-10-04, so the tripwire in § *The simplification* is met.** Cloned repos and attached files came after it, in December.
+- **Part of § *Phase 2* is built.** The `onNewOntologyVersion` hook loads an app's code in a facet with no network and a CPU limit, and hands it an object to call back on (`#runHook` in `packages/resources/src/resources.ts`).
+- **The reentrancy question in § *Sharp edges* is mostly answered.** Other requests run between a facet's calls back when the run is handed to `ctx.waitUntil`. A facet stuck in a loop holds its Star until the CPU limit ends it. [experiments/facet-callback/RESULTS.md](../experiments/facet-callback/RESULTS.md) has both. Nobody has measured a facet that waits on an outside `fetch`.
+- **RM3 may not need to wait for RM30.** RM30 is in a later roadmap, and the hook already loads an app's code and gives it calls to make. Check what RM30's sandbox would add before waiting for it.
+
+**What is out of date:**
+
+- **Pages and URLs.** The Galaxy serves an app's pages now, so `Star.onRequest` is gone. A host names its scope ([ADR-021](../docs/adr/021-every-scope-has-its-own-host.md)), so a webhook's URL is a path on the Star's own host, such as `https://tenant1.crm.acme.lumenize.dev/_hooks/stripe`. It is not § *Phase 4*'s `/{u}.{g}/_hooks/{name}`.
+- **AI Search.** It has been billed since 2026-12-01. An account holds [100 namespaces, and 5,000 instances by default](https://developers.cloudflare.com/ai-search/platform/limits-pricing/), so a namespace per Star does not fit. Cloudflare [recommends one instance per tenant](https://developers.cloudflare.com/ai-search/how-to/per-tenant-search/).
+- **Web search.** Cloudflare's [Web Search API](https://developers.cloudflare.com/web-search/), in beta since 2026-10-02, runs on the `AI` binding and bills our AI Gateway credits. So a search needs no provider key in the vault and no allow-listed host.
+- **A held stream.** A pending outbound `fetch` now [keeps a Durable Object alive for up to 15 minutes](https://developers.cloudflare.com/changelog/post/2026-10-01-pending-io-keep-alive/), where § *Notes* says one to two.
+- **Small leftovers.** The domain is `lumenize.dev`, not `nebula.app`. A write names the moment it worked from, not an eTag (ADR-005). The spikes no longer fail the type-check.
+
+**Not checked:** Wallets and x402, Browser Run, and whether federated credentials now cover a facet.
+
 ## The simplification (why this project is small)
 
 **Don't build a catalog of integration *primitives*** (an email service, an egress broker, a webhook framework). Build a thin secure **substrate** — a server-side execution surface plus a few choke points — and let the **Studio agent write the integrations as ordinary app code.**
