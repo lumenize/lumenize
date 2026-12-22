@@ -499,6 +499,7 @@ Built on 2026-12-22 after the panel, on Larry's answer.
   - `npm run audit:prose` exits 1, since 20 files of the repo are over budget. None of them is a file this build changed, and that gate is judged by the diff (`.claude/rules/prose-voice.md` § *The budgets*).
   - The source-handle grep found one old handle, in the header and the title of `chat-trigger.test.ts`. Both are reworded, and the file passed again.
 - **Workers Issues on `test-nebula` since the deploy:** no new kind. Those seen again date from 2026-12-17 or before. The run of 2026-12-22 raised only `galaxy-reset`, which every lease of a kept app raises.
+- **The last closing sweep, on 2026-12-22 at `e56988a`.** `drive.ts all` passed 108 of 108 in one run of 69 minutes, with no rerun. The two scenarios that redeploy the test Worker were parked, as always. No file the sweep covers has changed since.
 - **The last deployed pass, on 2026-12-22 at `e56988a`,** which holds every source change of the build. `deploy-test.sh` printed "Test worker live and matches HEAD". `model-pulls-a-reference`, `reset-then-build` and `model-sees-a-file` each passed on the first run, and no certificate was ordered.
   - **It ran the binding's raw response for real.** `test-nebula` has no `WORKERS_AI_TOKEN`, and its log holds 23 replies from the model.
   - **No model call failed there,** so the two lines a person reads after a failure have been seen only on a local stack.
