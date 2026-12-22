@@ -1,0 +1,652 @@
+🧠 Reasoning
+
+I'm going to read the key files: AlmanacHome.vue, url.ts, plan.md, templates.ts, and season.ts.
+
+
+
+— — —
+
+I'm wondering why the select won't open, and suspecting the `<select>` sitting inside a `<label>` might be causing the click to close it right away in some browsers. I'm also considering whether v-model plus @change on the select in Vapor could be conflicting.
+
+I'm considering whether the dropdown opens but shows no options, so I'll check the select's option count in the tab. I'm also thinking about swapping the select for tappable template cards, which would be clearer for a non-technical user and sidestep the native select problems altogether.
+
+
+
+— — —
+
+I'm considering whether the select fails to open, possibly because the `<label>` wrapping it interferes with clicks. I recall a browser quirk in Firefox and Safari where a select inside a label can close as soon as it's clicked.
+
+I'm wondering whether Vapor's v-model and an added @change on the select race each other, so pickTemplate might run before the model updates and find no template. The options come from a static list, so they should render fine, and I'd rather check the DOM in the kit's tab than keep guessing.
+
+
+
+— — —
+
+I'm considering why the select wouldn't open when it sits inside a label. A native select nested in a label might close right away in some browsers, since the label forwards clicks to its control, though clicking the select directly should skip that forwarding.
+
+I'm weighing a cleaner fix than debugging the select: swapping it for a row of visible choice cards, which also gets the control out of the label. I'll also check whether the RecipeDetail Learn template has the same problem.
+
+
+
+— — —
+
+I'm looking at the select, which sits inside a label. I suspect clicking the label might activate the select and toggle the dropdown open and closed again, since that seems to happen in some browsers. I also wonder whether combining v-model with @change on the select is triggering a Vapor-specific bug.
+
+I'm going to drop the native select and use clickable template buttons instead, which sidesteps whatever the label is doing to the dropdown. I'll also move the season picker out of its label and probably make it buttons too, and do the same for the Learn template select on RecipeDetail for consistency. Now I'm working out how the Today page should handle its three entry points.
+
+I'm weighing whether to show the templates as browsing ideas for the current season, with "start from this" creating a recipe, and I'll ask what more she pictures for Inspiration since she hasn't defined it. For the Today page I'm sketching a date greeting, a seasonal line, and the season's recipes with their stage, plus a link to all seasons, and the almanac shell will use tabs at the top on phones.
+
+I'm splitting the work into pieces now: a composable in src/almanac.ts that takes the node id as a getter, a NewRecipeForm component with template buttons, and an AlmanacHome shell that switches between Today, Season, and Inspiration views.
+
+Next I'm planning the RecipeCard component so Today and Season can share it, with the year count passed in as a plain number instead of computed inside.
+
+Writing the template buttons and the season choice as buttons, which avoids the select issues altogether...
+
+I'm settling the Today page copy now: a time-of-day greeting, the date, and a short line for each season, such as "Long days and full tables" for summer. Below that, it lists the current season's latest recipes, or a gentle empty note if there are none. For older entries from this season, I'll surface one memory or reflection from a past year as a "A year ago" quote. The page ends with buttons to see every season or find inspiration.
+
+I'm keeping the hemisphere setting on the Season view, and then I'll write the files.
+
+
+
+— — —
+
+I'm wondering whether `<component :is>` might cause a problem in Vapor, even though the build went through. I'll check the tabs next.
+
+
+
+— — —
+
+I'm checking that the recipe creation works from the Kit's tab, but I'd rather not submit a real record just to test it. I'll open the Season menu, pick the new recipe option, and confirm the template button fills in the title.
+
+
+
+— — —
+
+Everything works, so the question is whether to save a test recipe. Saving one would clutter Kit's data, but running creation end-to-end would be a useful check, so I'll skip saving and click "Not now." Next I'll take a quick look at the Inspiration view.
+
+
+
+— — —
+
+The work looks good, so next I'll update the plan and AGENTS file before wrapping up.
+
+
+
+— — —
+
+📄 I'm glad the ring and the season colours feel right. I've fixed the template choice and added the Today page, and both are in the preview now.
+
+**Choosing a template.** I couldn't find out why the drop-down wouldn't open for you. When I tried it in Kit's tab, all four templates were listed in it. Rather than leave you with a menu that might stick, I took the drop-down out. When you add a new recipe, every choice is now a button you can see straight away: *A blank page*, *A simple plum cake*, *Elderflower cordial*, *Roast pumpkin soup* and *Spiced winter biscuits*. The one you pick is highlighted. Picking a template fills in the title and season for you if they're still empty. The choice of season works the same way now, and so does the template choice inside a recipe's Learn section.
+
+**Three ways in: Today, Inspiration and Season.** A row of three tabs now sits at the top of the almanac, and it opens on **Today**:
+- **Today** is a soft welcome for the day: the date, a "Good morning" (or afternoon, or evening), and a line about the season. In Kit's almanac it says *"It's summer. Long days, ripe fruit and full tables."* Below that is a page from this season in an earlier year, where there's one to look back on. For Kit that's her line about last year's plum cake: *"It tasted like being small again…"*. After that come this season's recipes, and buttons to the other two tabs.
+- **Inspiration** shows the four templates as cards, with this season's first. Each card has a few tips and a "Start from this" button, which opens the new recipe form with that template already chosen.
+- **Season** is the season-by-season list you had before, with the hemisphere setting and "A new recipe".
+
+Each tab has its own web address, so Back works and a link opens the same tab. Tapping "Gigi Kaizen" at the top always brings you back to Today.
+
+**What I checked, in Kit's tab:** the almanac opens on Today, showing the plum cake and last year's memory. On the Season tab, tapping "A new recipe" and then "Roast pumpkin soup" highlights the template and fills in the title and Autumn. On Inspiration, "Start from this" opens the form with the template chosen. Abby's tab still shows her welcome page and the menu to switch to Kit's almanac. The build found no problems.
+
+**What I haven't checked:** I didn't save a new recipe all the way through, so Kit's almanac stays as it was. I haven't seen the three tabs at phone width either. If that drop-down misbehaves anywhere else in the app, tell me where and I'll swap it out too.
+
+I've added two notes to the app's guidance file: the almanac opens on Today, and short lists of choices are offered as buttons rather than drop-downs. I made all of this at your request and under your permissions.
+
+— — —
+
+📝 src/almanac.ts
+```
+import { computed } from 'vue';
+import { client, store } from './nebula';
+import { seasonOf } from './season';
+
+/** What every view of one almanac reads: its settings, its recipes, and who may write. */
+export function useAlmanac(nodeId: () => string) {
+  const almanacs = computed(() => store.queryCurrent({ typeName: 'Almanac', nodeId: nodeId() }));
+  const recipes = computed(() => store.queryCurrent({ typeName: 'Recipe', nodeId: nodeId() }));
+  const almanacId = computed(() => almanacs.value.ids?.[0]);
+  const almanac = computed(() => (almanacId.value ? store.resources.Almanac[almanacId.value]?.value : undefined));
+  const hemisphere = computed(() => almanac.value?.hemisphere ?? 'northern');
+  const nowSeason = computed(() => seasonOf(new Date(), hemisphere.value));
+  const canWrite = computed(() => {
+    const p = client.resources.permissionAt(nodeId());
+    return p === 'write' || p === 'admin';
+  });
+
+  /** The newest entry of each row of years: one that no later entry points back to. */
+  const latest = computed(() => {
+    const ids = recipes.value.ids ?? [];
+    const pointedTo = new Set(ids.map((id) => store.resources.Recipe[id]?.value?.previousYear).filter(Boolean));
+    return ids.filter((id) => !pointedTo.has(id) && store.resources.Recipe[id]?.value);
+  });
+  /** Entries from earlier years: ones a later entry points back to. */
+  const pastYears = computed(() => {
+    const ids = recipes.value.ids ?? [];
+    const latestSet = new Set(latest.value);
+    return ids.filter((id) => !latestSet.has(id) && store.resources.Recipe[id]?.value);
+  });
+
+  function yearsInRow(id: string): number {
+    let n = 0;
+    let cur: string | undefined = id;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur) && store.resources.Recipe[cur]?.value) {
+      seen.add(cur);
+      n++;
+      cur = store.resources.Recipe[cur]?.value?.previousYear;
+    }
+    return n;
+  }
+
+  return { almanacs, recipes, almanacId, almanac, hemisphere, nowSeason, canWrite, latest, pastYears, yearsInRow };
+}
+
+export const byTitle = (a: string, b: string) =>
+  (store.resources.Recipe[a]?.value?.title ?? '').localeCompare(store.resources.Recipe[b]?.value?.title ?? '');
+
+```
+
+— — —
+
+📝 src/components/RecipeCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_CARD, SEASON_TEXT, STAGE_LABEL } from '../season';
+import { go } from '../url';
+
+const props = defineProps<{ id: string; years: number }>();
+const rec = computed(() => store.resources.Recipe[props.id]?.value);
+</script>
+
+<template>
+  <button
+    v-if="rec"
+    class="card border-l-4 text-left shadow-sm transition hover:shadow-md min-w-0"
+    :class="SEASON_CARD[rec.season]"
+    @click="go({ recipe: id })"
+  >
+    <div class="card-body gap-1 p-5">
+      <h3 class="font-display text-lg break-words">{{ rec.title }}</h3>
+      <p class="text-sm text-base-content/70">
+        {{ rec.year }}
+        <span v-if="years > 1"> · {{ years }} years in the row</span>
+      </p>
+      <span class="badge badge-outline mt-1 bg-base-100" :class="SEASON_TEXT[rec.season]">
+        {{ STAGE_LABEL[rec.stage] }}
+      </span>
+    </div>
+  </button>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewRecipeForm.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { client, store } from '../nebula';
+import type { Season } from '../ontology';
+import { SEASON_LABEL, SEASONS } from '../season';
+import { TEMPLATES, fieldsFromTemplate, templateBySlug } from '../templates';
+import { go } from '../url';
+
+const props = defineProps<{ nodeId: string; nowSeason: Season; template?: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const newTitle = ref('');
+const newSeason = ref<Season | ''>('');
+const newCameFrom = ref('');
+const newTemplate = ref('');
+
+// Choosing a template fills in only the title and season still left empty.
+function chooseTemplate(slug: string) {
+  newTemplate.value = slug;
+  const t = templateBySlug(slug);
+  if (!t) return;
+  if (!newTitle.value.trim()) newTitle.value = t.name;
+  if (!newSeason.value) newSeason.value = t.season;
+}
+if (props.template) chooseTemplate(props.template);
+
+const myName = computed(() => {
+  const p = store.lmz.profiles[client.claims.profileId]?.value;
+  return p?.name ?? p?.nickname ?? 'Me';
+});
+const addError = ref<string>();
+const saving = ref(false);
+async function addRecipe() {
+  const title = newTitle.value.trim();
+  if (!title) return;
+  addError.value = undefined;
+  saving.value = true;
+  const id = crypto.randomUUID();
+  const template = newTemplate.value ? templateBySlug(newTemplate.value) : undefined;
+  try {
+    await client.resources.transaction({
+      [id]: {
+        op: 'create', typeName: 'Recipe', nodeId: props.nodeId,
+        value: {
+          title,
+          season: newSeason.value || props.nowSeason,
+          year: new Date().getFullYear(),
+          stage: 'imagine',
+          stageLog: [{ stage: 'imagine', at: new Date().toISOString() }],
+          writtenBy: myName.value,
+          ...(newCameFrom.value.trim() ? { cameFrom: newCameFrom.value.trim() } : {}),
+          shoppingList: [],
+          guests: [],
+          photos: [],
+          ...(template ? fieldsFromTemplate(template) : {}),
+        },
+      },
+    });
+    emit('close');
+    go({ recipe: id });
+  } catch (err) {
+    addError.value = (err as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="card bg-base-100 shadow-sm" @submit.prevent="addRecipe">
+    <div class="card-body gap-4">
+      <h2 class="font-display text-xl">A new recipe</h2>
+      <input v-model="newTitle" class="input w-full" placeholder="Grandma's plum cake" aria-label="Title" required />
+      <input v-model="newCameFrom" class="input w-full" placeholder="Where it came from (optional)" aria-label="Where it came from" />
+
+      <div class="flex flex-col gap-2" role="group" aria-label="Start from a template?">
+        <span class="text-sm">Start from a template?</span>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="newTemplate === '' ? 'btn-primary' : 'btn-outline'"
+            :aria-pressed="newTemplate === ''"
+            @click="newTemplate = ''"
+          >A blank page</button>
+          <button
+            v-for="t in TEMPLATES"
+            :key="t.slug"
+            type="button"
+            class="btn btn-sm"
+            :class="newTemplate === t.slug ? 'btn-primary' : 'btn-outline'"
+            :aria-pressed="newTemplate === t.slug"
+            @click="chooseTemplate(t.slug)"
+          >{{ t.name }}</button>
+        </div>
+        <p v-if="newTemplate" class="text-xs text-base-content/60">It becomes your own copy to change however you like.</p>
+      </div>
+
+      <div class="flex flex-col gap-2" role="group" aria-label="For which season?">
+        <span class="text-sm">For which season?</span>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="newSeason === '' ? 'btn-primary' : 'btn-outline'"
+            @click="newSeason = ''"
+          >This one ({{ SEASON_LABEL[nowSeason] }})</button>
+          <button
+            v-for="s in SEASONS"
+            :key="s"
+            type="button"
+            class="btn btn-sm"
+            :class="newSeason === s ? 'btn-primary' : 'btn-outline'"
+            @click="newSeason = s"
+          >{{ SEASON_LABEL[s] }}</button>
+        </div>
+      </div>
+
+      <p v-if="addError" role="alert" class="text-error text-sm">{{ addError }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary" :disabled="saving">Begin imagining</button>
+        <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+      </div>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 src/components/AlmanacHome.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import Sun from '~icons/lucide/sun';
+import Lightbulb from '~icons/lucide/lightbulb';
+import Leaf from '~icons/lucide/leaf';
+import { useAlmanac } from '../almanac';
+import { params, go } from '../url';
+import TodayView from './TodayView.vue';
+import InspirationView from './InspirationView.vue';
+import SeasonView from './SeasonView.vue';
+
+const props = defineProps<{ nodeId: string }>();
+const { almanacs, recipes } = useAlmanac(() => props.nodeId);
+
+/** Three ways in; Today is where the almanac opens. */
+const view = computed(() => {
+  const v = params.value.get('view');
+  return v === 'inspiration' || v === 'season' ? v : 'today';
+});
+const ways = [
+  { key: 'today', label: 'Today', icon: Sun },
+  { key: 'inspiration', label: 'Inspiration', icon: Lightbulb },
+  { key: 'season', label: 'Season', icon: Leaf },
+] as const;
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <nav role="tablist" aria-label="Ways into the almanac" class="tabs tabs-box self-center sm:self-start">
+      <button
+        v-for="w in ways"
+        :key="w.key"
+        role="tab"
+        class="tab gap-2"
+        :class="{ 'tab-active': view === w.key }"
+        :aria-selected="view === w.key"
+        @click="go({ view: w.key === 'today' ? null : w.key })"
+      >
+        <component :is="w.icon" class="size-4" /> {{ w.label }}
+      </button>
+    </nav>
+
+    <div v-if="isPermissionDeniedError(recipes.readError) || isPermissionDeniedError(almanacs.readError)" role="alert" class="alert alert-warning">
+      This almanac is private, and you have not been given a key to it.
+    </div>
+    <div v-else-if="recipes.readError" role="alert" class="alert alert-error">{{ recipes.readError.message }}</div>
+    <div v-else-if="almanacs.ids === undefined || recipes.ids === undefined" class="flex flex-col gap-4">
+      <div class="skeleton h-24 w-full"></div>
+      <div class="skeleton h-40 w-full"></div>
+    </div>
+    <template v-else>
+      <TodayView v-if="view === 'today'" :node-id="nodeId" />
+      <InspirationView v-else-if="view === 'inspiration'" :node-id="nodeId" />
+      <SeasonView v-else :node-id="nodeId" />
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/SeasonView.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import Leaf from '~icons/lucide/leaf';
+import Plus from '~icons/lucide/plus';
+import { client, store } from '../nebula';
+import { byTitle, useAlmanac } from '../almanac';
+import { SEASON_BG, SEASON_LABEL, seasonsFrom } from '../season';
+import RecipeCard from './RecipeCard.vue';
+import NewRecipeForm from './NewRecipeForm.vue';
+
+const props = defineProps<{ nodeId: string }>();
+const { almanacId, hemisphere, nowSeason, canWrite, latest, yearsInRow } = useAlmanac(() => props.nodeId);
+
+const bySeason = computed(() =>
+  seasonsFrom(nowSeason.value).map((season) => ({
+    season,
+    ids: latest.value.filter((id) => store.resources.Recipe[id]?.value?.season === season).sort(byTitle),
+  })),
+);
+
+// Opening a missing almanac record (a node made without one)
+async function openAlmanac() {
+  await client.resources.transaction({
+    [crypto.randomUUID()]: { op: 'create', typeName: 'Almanac', nodeId: props.nodeId, value: { title: 'My almanac', hemisphere: 'northern' } },
+  });
+}
+
+const adding = ref(false);
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <section class="flex flex-col gap-3">
+      <p class="text-sm uppercase tracking-widest text-base-content/60">This season</p>
+      <h1 class="font-display text-4xl">{{ SEASON_LABEL[nowSeason] }}</h1>
+      <div v-if="almanacId && store.resources.Almanac[almanacId]?.value && canWrite" class="flex flex-wrap items-center gap-2 text-sm text-base-content/70">
+        <span>Seasons follow the</span>
+        <select v-model="store.resources.Almanac[almanacId].value.hemisphere" class="select select-sm w-auto" aria-label="Hemisphere">
+          <option value="northern">northern hemisphere</option>
+          <option value="southern">southern hemisphere</option>
+        </select>
+      </div>
+      <p v-else-if="almanacId" class="text-sm text-base-content/70">Seasons follow the {{ hemisphere }} hemisphere.</p>
+      <div v-else-if="canWrite" class="flex flex-wrap items-center gap-2">
+        <button class="btn btn-sm" @click="openAlmanac">Set up this almanac's seasons</button>
+      </div>
+    </section>
+
+    <section v-if="canWrite">
+      <button v-if="!adding" class="btn btn-primary" @click="adding = true">
+        <Plus class="size-4" /> A new recipe
+      </button>
+      <NewRecipeForm v-else :node-id="nodeId" :now-season="nowSeason" @close="adding = false" />
+    </section>
+
+    <section v-if="latest.length === 0" class="card bg-base-100">
+      <div class="card-body items-center text-center text-base-content/70">
+        <Leaf class="size-8 text-secondary" />
+        <p>The pages are empty for now. Whenever a recipe comes to mind, write it down here.</p>
+      </div>
+    </section>
+
+    <template v-for="group in bySeason" :key="group.season">
+      <section v-if="group.ids.length > 0" class="flex flex-col gap-3">
+        <h2 class="flex items-center gap-2 font-display text-2xl">
+          <span class="size-3 rounded-full" :class="SEASON_BG[group.season]" aria-hidden="true"></span>
+          {{ SEASON_LABEL[group.season] }}
+          <span v-if="group.season === nowSeason" class="badge badge-accent align-middle">now</span>
+        </h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <RecipeCard v-for="id in group.ids" :key="id" :id="id" :years="yearsInRow(id)" />
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/TodayView.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import Leaf from '~icons/lucide/leaf';
+import Lightbulb from '~icons/lucide/lightbulb';
+import { store } from '../nebula';
+import { byTitle, useAlmanac } from '../almanac';
+import type { Season } from '../ontology';
+import { SEASON_BG, SEASON_BORDER, SEASON_LABEL } from '../season';
+import { go } from '../url';
+import RecipeCard from './RecipeCard.vue';
+
+const props = defineProps<{ nodeId: string }>();
+const { nowSeason, latest, pastYears, yearsInRow } = useAlmanac(() => props.nodeId);
+
+const now = new Date();
+const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+const today = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+const SEASON_LINE: Record<Season, string> = {
+  spring: 'Light returning, and everything beginning again.',
+  summer: 'Long days, ripe fruit and full tables.',
+  autumn: 'Gathering in, and the kitchen warm again.',
+  winter: 'Short days, slow cooking, and time to look back.',
+};
+
+/** What sits in the almanac for this season, newest of each row. */
+const thisSeason = computed(() =>
+  latest.value.filter((id) => store.resources.Recipe[id]?.value?.season === nowSeason.value).sort(byTitle));
+
+/** A page from an earlier year of this season, with something written to look back on. */
+const fromBefore = computed(() => {
+  const ids = pastYears.value.filter((id) => {
+    const r = store.resources.Recipe[id]?.value;
+    return r?.season === nowSeason.value && (r.reflection?.trim() || r.memories?.trim());
+  });
+  ids.sort((a, b) => (store.resources.Recipe[b]?.value?.year ?? 0) - (store.resources.Recipe[a]?.value?.year ?? 0));
+  return ids[0];
+});
+const fromBeforeRec = computed(() => (fromBefore.value ? store.resources.Recipe[fromBefore.value]?.value : undefined));
+</script>
+
+<template>
+  <div class="flex flex-col gap-8">
+    <section class="flex flex-col gap-2">
+      <p class="text-sm uppercase tracking-widest text-base-content/60">{{ today }}</p>
+      <h1 class="font-display text-4xl">{{ greeting }}</h1>
+      <p class="flex items-center gap-2 text-base-content/80">
+        <span class="size-3 rounded-full" :class="SEASON_BG[nowSeason]" aria-hidden="true"></span>
+        <span>It's {{ SEASON_LABEL[nowSeason].toLowerCase() }}. {{ SEASON_LINE[nowSeason] }}</span>
+      </p>
+    </section>
+
+    <section v-if="fromBefore && fromBeforeRec" class="card border-l-4 bg-base-100 shadow-sm" :class="SEASON_BORDER[fromBeforeRec.season]">
+      <div class="card-body gap-2">
+        <p class="text-sm uppercase tracking-widest text-base-content/60">From {{ SEASON_LABEL[fromBeforeRec.season].toLowerCase() }} {{ fromBeforeRec.year }}</p>
+        <h2 class="font-display text-xl break-words">{{ fromBeforeRec.title }}</h2>
+        <p class="whitespace-pre-wrap italic text-base-content/80 line-clamp-4">“{{ (fromBeforeRec.reflection?.trim() || fromBeforeRec.memories?.trim()) }}”</p>
+        <button class="btn btn-ghost btn-sm self-start" @click="go({ recipe: fromBefore })">Turn to that page</button>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="font-display text-2xl">In your almanac this {{ SEASON_LABEL[nowSeason].toLowerCase() }}</h2>
+      <div v-if="thisSeason.length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <RecipeCard v-for="id in thisSeason" :key="id" :id="id" :years="yearsInRow(id)" />
+      </div>
+      <p v-else class="text-base-content/70">Nothing written for this season yet. The page is here whenever something comes to mind.</p>
+    </section>
+
+    <section class="flex flex-wrap gap-2">
+      <button class="btn btn-outline" @click="go({ view: 'season' })"><Leaf class="size-4" /> Every season</button>
+      <button class="btn btn-outline" @click="go({ view: 'inspiration' })"><Lightbulb class="size-4" /> A little inspiration</button>
+    </section>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/InspirationView.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useAlmanac } from '../almanac';
+import { SEASON_CARD, SEASON_LABEL, SEASON_TEXT, SEASONS } from '../season';
+import { TEMPLATES } from '../templates';
+import NewRecipeForm from './NewRecipeForm.vue';
+
+const props = defineProps<{ nodeId: string }>();
+const { nowSeason, canWrite } = useAlmanac(() => props.nodeId);
+
+/** The almanac's templates, this season's first. */
+const ordered = computed(() => {
+  const rank = (s: string) => (SEASONS.indexOf(s as never) - SEASONS.indexOf(nowSeason.value) + 4) % 4;
+  return [...TEMPLATES].sort((a, b) => rank(a.season) - rank(b.season));
+});
+const starting = ref<string>();
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <section class="flex flex-col gap-2">
+      <p class="text-sm uppercase tracking-widest text-base-content/60">Inspiration</p>
+      <h1 class="font-display text-4xl">Something to try</h1>
+      <p class="text-base-content/70">A few recipes the almanac keeps to start from. Take one and make it your own.</p>
+    </section>
+
+    <NewRecipeForm
+      v-if="starting"
+      :key="starting"
+      :node-id="nodeId"
+      :now-season="nowSeason"
+      :template="starting"
+      @close="starting = undefined"
+    />
+
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <article v-for="t in ordered" :key="t.slug" class="card border-l-4 shadow-sm min-w-0" :class="SEASON_CARD[t.season]">
+        <div class="card-body gap-2 p-5">
+          <span class="text-xs uppercase tracking-widest" :class="SEASON_TEXT[t.season]">
+            {{ SEASON_LABEL[t.season] }}<span v-if="t.season === nowSeason"> · now</span>
+          </span>
+          <h2 class="font-display text-lg break-words">{{ t.name }}</h2>
+          <p class="whitespace-pre-wrap text-sm text-base-content/70 line-clamp-3">{{ t.tips }}</p>
+          <button v-if="canWrite" class="btn btn-sm btn-primary self-start mt-1" @click="starting = t.slug">Start from this</button>
+        </div>
+      </article>
+    </div>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+  go({ almanac: value === myNode.value ? null : value, recipe: null, view: null });
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+          <div v-if="canWrite && !store.resources.Recipe[id].value.fromTemplate" class="flex flex-col gap-2 text-sm">
+            <span class="text-base-content/70">Or start from one of the almanac's templates (it only fills what's still empty):</span>
+            <div class="flex flex-wrap gap-2">
+              <button v-for="t in TEMPLATES" :key="t.slug" type="button" class="btn btn-sm btn-outline" @click="useTemplate(t.slug)">{{ t.name }}</button>
+            </div>
+          </div>
+```
+
+— — —
+
+📝 src/url.ts (edit)
+```
+?almanac=<node>&view=inspiration|season&recipe=<id> (no view = Today).
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+Third round: three ways in (`?view=`): Today (where it opens: a soft welcome for the day, a page from an earlier year of this season, this season's recipes), Inspiration (the curated templates, this season's first, each with "Start from this"), and Season (the season-by-season list, hemisphere setting, new recipe). Template and season choices are buttons now, not drop-downs, since the drop-down would not open for the person.
+
+## Open questions
+
+- What else belongs on Today and in Inspiration as plants, adventures and memories arrive.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- An almanac opens on Today; Inspiration and Season are the other two ways in, held in `?view=` (none = Today).
+- Offer a few choices (templates, seasons) as a row of buttons, not a `<select>`: the drop-down would not open for the person in the preview.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/almanac.ts, src/components/RecipeCard.vue, src/components/NewRecipeForm.vue, src/components/AlmanacHome.vue, src/components/SeasonView.vue, src/components/TodayView.vue, src/components/InspirationView.vue, src/App.vue, src/components/RecipeDetail.vue, src/url.ts, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacHome.vue, src/components/InspirationView.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/SeasonView.vue, src/components/StageWheel.vue, src/components/TodayView.vue, src/ontology/index.ts)

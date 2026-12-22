@@ -1,0 +1,198 @@
+🧠 Reasoning
+
+I'm going to read NewRecipeForm.vue, RecipeDetail.vue, and the plan docs. My guess is the "written by Me" label comes from myName falling back to 'Me' when the profile hasn't loaded or has no name, and the user may be previewing as Kit's persona.
+
+
+
+
+
+— — —
+
+I'm wondering if the "Me" label comes from the profile not being loaded yet, since the lookup on the profiles store returns undefined and falls back to "Me". The better fix might be to wait for the profile to load before rendering the name. I want to check how profiles are read in the docs and what the store actually returns for this profile in the tab.
+
+The "Me" might be a label that appears when the profile is not loaded yet, but this one may be a different case: the person could be the admin viewing Kit's almanac, so their own profile has no name and falls back to "Me". Writing "written by" would then credit the admin rather than Kit Keeper, and I need to check which tab I was in when I wrote it, so I'll look at Kit's tab next.
+
+
+
+— — —
+
+I'm wondering whether the "written by Me" entry came from the owner, human 1, adding it while working in Kit's almanac, perhaps through Kit's tab or by switching their own page over. If I'm in Kit's tab, the profile name should resolve to Kit Keeper, unless that profile isn't loaded in the store yet. I'll check what myName resolves to in Kit's tab.
+
+I'll look at the recipe in Kit's tab next. I'm also wondering who writtenBy should be: if the owner wrote in Kit's almanac, the author is technically the owner, but the user wants Kit Keeper, so the profile probably just isn't loaded yet.
+
+
+
+— — —
+
+The profile store comes back empty, so I'm wondering whether profiles only load once something subscribes to them, or whether reading store.lmz.profiles[id] reactively triggers a fetch. I'll check the api-reference for how profiles are loaded.
+
+
+
+— — —
+
+I'm noting that the profiles aren't loaded yet, so I need to figure out how to read one. The coding-your-ui page in the API reference should cover that, so I'll check there.
+
+
+
+— — —
+
+I'm checking why the profile store looks empty in Kit's tab. Reading it inside run may be outside component scope, or the profile may not have arrived yet. The `myName` computed in setup should subscribe, so I'm wondering whether the persona's name was ever set.
+
+I'm checking whether the human was actually in Kit's tab when the record was written, since the recorded claims carry Kit's subject with an act claim, which points to impersonation by the person. That would mean the profile name lookup came back undefined, so I'll subscribe to the profile explicitly with client.subscribeProfile to see what's there.
+
+
+
+— — —
+
+I'm checking why the profile wasn't loaded when the form saved; it seems to load lazily. My guess is that the computed is only read synchronously inside the click handler, so auto-subscribing probably doesn't work there. I'm considering reading the profile in setup or the template so it subscribes, and waiting for it at save time.
+
+I'm going to write a small async helper that waits for the profile snapshot, picks the name with a fallback, and disposes the subscription afterward. It also needs to go into `startAlmanac` in App.vue, which has the same bug, and I'm considering correcting the soup record to "Kit Keeper" as well.
+
+I'm checking whether an upload works from the Kit tab with a generated test image, then deciding whether to keep the test photo or remove it afterward. The existing photo assignment after the upload looks fine, so the upload step is the main thing I still need to confirm.
+
+
+
+— — —
+
+I'm going through RecipeDetail and starting from the myName handling. I also want the photo area to gently invite the user to add a picture, with an empty-state tile saying "Add a photo of the day (if you like)." There's a question about the soup's writtenBy saying "Me" and whether that data should be corrected or the field made editable.
+
+I'm still deciding about the soup's writtenBy, which says "Me." The convention keeps writtenBy as written, so it shouldn't be editable, but correcting the soup's data from Kit's tab is fine since the user asked. I'm also weighing whether a photo invite belongs only in the Remember section, which is always shown, rather than on RecipeCard.
+
+
+
+— — —
+
+I've confirmed the photo upload path already writes through the store, which is fine. Photos are optional by default, since the entry starts with an empty list. The "invite a photo but never require one" behavior is handled by the Remember flow, so I'm ready to build.
+
+
+
+— — —
+
+I need to correct the soup's writtenBy since the convention keeps it as written but this value is wrong, and Kit's tab holds that data, so I'll fix it there. I also want to test photo upload by making a small PNG on canvas and attaching it to the soup, though I'm wary that leaves a photo on her real entry, so I'll need to account for that.
+
+I'll test the photo upload by attaching a small test PNG to the soup, check that it works, then take it back off the value.
+
+
+
+— — —
+
+I'm going to correct the existing soup's writtenBy so Kit's own entry is attributed to Kit, since the user wants it right from the start and it's their test data in Kit's tab. I'll also test creating a recipe and uploading a photo through a script, starting with a generated PNG blob sent directly through the client on the soup.
+
+
+
+— — —
+
+The upload went through, so next I'll test the UI path: open the soup page and attach the file through the input with a DataTransfer, which should trigger addPhotos. After that I'll confirm the photo shows up, then delete it so the test data stays clean.
+
+
+
+— — —
+
+The upload went through. Next I'm deciding whether to delete the test photo so Kit's data stays clean, since it's attached to the soup recipe, which is the person's own cooking. I'll remove it so they can try the feature, then check the Remember text.
+
+
+
+— — —
+
+The test photo is gone now. Next I'll update the AGENTS.md lesson and the plan.
+
+
+
+— — —
+
+📄 I'm glad Today feels right. Both changes are in the preview now.
+
+**"Written by" now shows the right name.** The app was asking for Kit's name before her details had loaded, so it filled in "Me" instead. Now it waits for her name before it saves anything. This covers three places: a new recipe, "begin again" for next year, and starting a new almanac. Your Roast pumpkin soup in Kit's almanac had already been saved as "written by Me", so I changed that one entry to "Kit Keeper". Kit's other entries already had her name.
+
+**Photos in Remember.** The plain file picker is gone. In its place, a soft dashed frame with a little camera says *"A photo of the day, if you have one"*, with a line underneath: *"The table, the faces, the last slice. Only if you'd like to: words are plenty."* Tap it to choose one or more photos (a phone also offers its camera). Once a photo is in, the frame says "Add another photo". No entry needs a photo, nothing reminds you if there isn't one, and "How it went" and "What I'd do differently" work just as well without.
+
+**What I checked, in Kit's tab:** The soup now reads "written by Kit Keeper". I added a small test picture to the soup through the photo frame, and it was saved and shown in Remember. I then removed it with its × button, so the soup is back to having no photos. The build found no problems and the page logged no errors.
+
+**What I haven't checked:** I used a tiny made-up picture, not a real phone photo. A big photo should still be fine, because the app automatically keeps a smaller copy for showing on the page, but please try one of your own. I also haven't looked at the photo frame at phone width.
+
+I noted in the app's guidance file how "written by" gets its name, so this mistake doesn't come back. I made these changes at your request and under your permissions.
+
+— — —
+
+📝 src/me.ts
+```
+import { client } from './nebula';
+
+/**
+ * The signed-in person's name, as their profile holds it, for "written by".
+ * Waits for the profile to arrive: a read of store.lmz.profiles from a click handler
+ * is not subscribed yet, so it would answer nothing and the entry would say "Me".
+ */
+export async function myDisplayName(): Promise<string> {
+  const sub = client.subscribeProfile(client.claims.profileId);
+  try {
+    const snap = await sub.snapshot;
+    const p = snap?.value as { name?: string; nickname?: string } | undefined;
+    return p?.name?.trim() || p?.nickname?.trim() || 'Me';
+  } catch {
+    return 'Me';
+  } finally {
+    sub[Symbol.dispose]();
+  }
+}
+
+```
+
+— — —
+
+📝 src/components/NewRecipeForm.vue (edit)
+```
+import { ref } from 'vue';
+import { client } from '../nebula';
+import { myDisplayName } from '../me';
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+import { params, go } from './url';
+import { myDisplayName } from './me';
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+          <label
+            v-if="canWrite"
+            class="flex cursor-pointer flex-col items-center gap-2 rounded-box border-2 border-dashed border-base-300 p-5 text-center hover:border-primary/50"
+            :class="{ 'opacity-60 pointer-events-none': uploading }"
+          >
+            <Camera class="size-7 text-primary/70" />
+            <span class="font-display text-lg">
+              {{ uploading ? 'Tucking your photos in…' : store.resources.Recipe[id].value.photos.length ? 'Add another photo' : 'A photo of the day, if you have one' }}
+            </span>
+            <span v-if="!uploading" class="text-xs text-base-content/60">
+              The table, the faces, the last slice. Only if you'd like to: words are plenty.
+            </span>
+            <input type="file" accept="image/*" multiple class="sr-only" :disabled="uploading" @change="addPhotos" />
+          </label>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+- For `writtenBy`, take the name from `myDisplayName()` in `src/me.ts` (awaits `client.subscribeProfile`). Reading `store.lmz.profiles` inside a click handler finds nothing yet, which is how a recipe came out "written by Me".
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+Fourth round: "written by" now always takes the person's real name (it had said "Me"). Remember invites a photo with a gentle, optional prompt; one or more photos, never required.
+
+## Open questions
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/me.ts, src/components/NewRecipeForm.vue, src/App.vue, src/components/RecipeDetail.vue, AGENTS.md, docs/plan.md — checked clean (src/App.vue, src/components/AlmanacHome.vue, src/components/InspirationView.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/SeasonView.vue, src/components/StageWheel.vue, src/components/TodayView.vue, src/ontology/index.ts)

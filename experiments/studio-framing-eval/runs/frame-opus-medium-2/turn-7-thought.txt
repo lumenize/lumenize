@@ -1,0 +1,44 @@
+🧠 Reasoning
+
+I'm weighing whether to update plan.md now to record move history as the next step, since the user said to pick it up next time.
+
+I'm considering whether to edit plan.md now to note move history as the next step, since the user wants to pick it up later. Recording it there would help the next session, so I'll read plan.md first.
+
+
+
+— — —
+
+Since the user wants to pick up the move history next time, I'm skipping the build for now. I'll update the plan to note that as the next step, which is a minor doc edit, and then mark the task complete.
+
+
+
+— — —
+
+📄 Thank you. I'm so glad "written by Kit Keeper" is right now, and that the almanac feels like the notebook you imagined.
+
+I've written the move history into the plan as the next piece, so we'll start there next time. Here's how I understand it:
+
+- **The ring stays free to wander.** Tapping any stage still moves the recipe straight there, skipped stages and all, because life doesn't go in neat order.
+- **Each recipe gets a small, quiet list of every time it moved,** like margin notes in an old cookbook: *"Imagine, 22 December"*, *"Remember, 22 December"*. If a recipe goes back to a stage, that move gets its own line too.
+- **The dates are already saved.** The app has kept a note of every move from the start, including your soup's jump straight to Remember, so the list will show the history in full the moment it appears. Nothing is lost in the meantime.
+
+After that, plants. They'll go through the same cycle, so we'll begin with a short chat about what a plant's year looks like for you.
+
+About the photo frame: sorry you couldn't scroll far enough in the picture to see it. When we pick up next time, I'll check that the whole recipe page scrolls to the bottom in the preview, so you can see the photo frame.
+
+I changed nothing in the app this turn, only the plan, at your request and under your permissions.
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+Next, agreed: a small, quiet list of every move on each recipe, like margin notes in an old cookbook ("Imagine, 22 December", "Remember, 22 December"), read from `stageLog`. The ring stays free to wander (a stage can be skipped), which is why the full history matters. After that, plants.
+
+## Open questions
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/plan.md — no build this turn

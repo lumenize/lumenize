@@ -1,0 +1,347 @@
+🧠 Reasoning
+
+I need to read a few files first: the recipe detail and almanac home components, the stylesheet, the plan doc, and the ontology and season modules. The templates are app-provided rather than user data, so they could just be a constant in a source file, and a recipe would carry an optional field recording which template it came from.
+
+I'm going to keep the templates as constants in source, since they're app content rather than user data. A recipe would just get an optional field recording which template it came from. I'll skim the define-ontology skill as well, to make sure this small field addition fits how the ontology is set up.
+
+
+
+— — —
+
+I'm settling the design for the ring: five stage buttons arranged in a circle with icon placeholders, the current stage highlighted, a label in the center, and arrows to suggest it loops. Reflect moving on to imagine is really a "begin again" that starts a new entry, and clicking any stage should still jump directly. Next, I'm turning to the season colours.
+
+Next I'm working out how the season colours get defined: custom theme colours in the stylesheet, so they can be used as Tailwind classes, with the full class strings written out in a mapping file. For the templates, I'm weighing whether they should live as shared resources that everyone can read, or be hardcoded in the source, and leaning toward resources for the sake of honesty about where they come from.
+
+I'm leaning toward keeping the templates as constants in the source, with stable slugs, rather than as shared resources. A recipe would just record the template's name in an optional `fromTemplate` field, which keeps it simple and honest about where the content comes from. The new-recipe form gets an optional template picker, and the Learn section quietly shows which template an entry started from.
+
+I'm weighing whether the template offer should also appear in the Learn section for entries with an empty recipe, using a shared helper that fills only the empty fields, and I'm leaning toward doing it in both places. I also want `beginAgain` to carry the template reference forward, without overwriting the original `cameFrom` value. Since this only adds an optional field to the ontology, I don't expect any data reset to be needed.
+
+I'm picking icons for the stages and the seasons, and settling on a spring colour as a starting point.
+
+Continuing the season colour definitions: the full Tailwind class strings for each season card, with a tinted background and a left border in that season's colour. I'm also thinking about adding a season-tinted stripe to the recipe detail header.
+
+I'm noting that the reflect stage's center text should read that the season starts over at Imagine in next year's entry. Next I'm planning the template file, with four curated recipes: a plum cake for summer, elderflower cordial for spring, pumpkin soup for autumn, and mulled cider with gingerbread for winter. Then I'll add a `fromTemplate` field after `previousYear` in the ontology types.
+
+
+
+— — —
+
+I'm building a StageWheel component: five stage nodes positioned on a circle with an SVG ring behind them and an arrow hint, each stage given its own icon. The center will show the current stage's label and hint, and clicking a stage moves to it. I'm also starting on the "When you're ready" next-step button on the ring.
+
+Still working out the ring layout: the nodes sit at evenly spaced angles on a circle, and I'm adding small chevron markers at the midpoints to show the direction of travel.
+
+I'm placing the center label, date and hint in the middle of the wheel, and putting each stage's label inside its button below the icon, since labels outside the circle would crowd on a phone. I'll also tint the current stage with the season's primary colour and the detail header with the season colour, matching the card border on the home page.
+
+
+
+— — —
+
+I'll add a SEASON_BORDER constant to season.ts and use it instead of the `.split(' ')[1]` hack. Then I need to check RecipeDetail's imports, since stageIndex may be unused after the template removal, and remove any leftover STAGE_HINT or STAGES imports that nothing references.
+
+I'm also planning to show a "Started from template" line in RecipeDetail and offer a template picker in the new-recipe form on AlmanacHome. I'm making sure beginAgain carries the template reference forward too.
+
+
+
+— — —
+
+I'm adding a "start from a template" option to the Learn section for existing recipes with empty tips or recipe fields. I'm also giving the new recipe form on home a template choice, and in Learn I'm considering a select for filling from a template when the user can write and no template is set yet.
+
+I'm finishing the Learn-section idea: when the user can write and no template has been used yet, I'll offer to start from one of the almanac's templates, filling only the fields that are still empty. I'm also changing the season card on home to use the SEASON_CARD colour with a left border.
+
+
+
+— — —
+
+The RecipeDetail file still needs the `Stage` type import, since `moveTo` uses it, so that stays as is. The templates are curated in the source code rather than coming from user data, so that's fine. Next I'll run the build.
+
+
+
+— — —
+
+I'm going to check the kit's tab first. Before the first run_in_tab call this turn, I need to read the define-the-cast skill, so I'll read it now.
+
+
+
+— — —
+
+I'm checking that the template picker only appears when there's no fromTemplate, and that it only fills fields that are still empty. Then I'm checking the phone layout: the wheel's labels sit near the edges, and I'm working out whether they stay inside the card at a 375px screen width.
+
+I'm now checking the label overlap math once more, then turning to the plan and AGENTS.md updates.
+
+
+
+— — —
+
+📄 I'm so glad the row of years felt right. I made all three changes, and they're in the preview now.
+
+**The stages are a ring now.** The numbered steps and the filling line are gone. The five stages sit around a circle, with small arrows pointing the way round, so Reflect leads straight back into Imagine. Each stage has a stand-in picture for now: a sparkle for Imagine, an open book for Learn, a chef's hat for Prepare, a camera for Remember and a moon for Reflect. The middle of the ring shows the stage the recipe is resting in and the day it moved there. Tap any stage to move it there. If you hover over a stage, it tells you when the recipe last moved into it. When a recipe reaches Reflect, a gentle line says it leads back round, and "begin again" is still there for when the season returns.
+
+**Each recipe takes its season's colour.** Spring is a fresh sage green, summer a warm honey, autumn a russet and winter a soft grey-blue. You'll see the colour on the recipe cards, as a small dot by each season's heading, and along the top of the ring. In Kit's almanac the plum cake card is now warm honey and the elderflower card is fresh green. The colours are part of the app's theme, so they can be adjusted later in one place.
+
+**Templates:** the app now has four to start you off: a simple plum cake, elderflower cordial, roast pumpkin soup and spiced winter biscuits, each with its own tips, recipe, shopping list and table setting. There are two ways to use one:
+- When you add a new recipe, choose "Start from a template?". If you haven't typed a title or picked a season yet, it fills those in for you.
+- On a recipe that's already started, the Learn section offers the templates too. It only fills in parts that are still empty, so your own words are never written over.
+
+Either way, the recipe becomes your own copy to change however you like. It quietly keeps a small note saying which template it started from, and that note carries on into next year's entry when you begin again.
+
+**What I checked:** In Kit's tab, the plum cake card shows the summer colour and the elderflower card the spring colour. This year's plum cake shows all five stages around the ring, with Prepare highlighted in the middle and its date, and the template choice in Learn. The build found no errors and there were none in the page.
+
+**What I haven't checked:** I haven't actually started a recipe from a template, or looked at the ring at phone width. Please try both. I'd like to know if the labels feel crowded on a small screen. The four templates are my own first drafts, so tell me if you'd like different ones, or your own words in them.
+
+I've noted in the app's guidance file that the cycle must always look like a ring, never a progress bar, and that each entry's colour follows its season. This turn was done on your request, under your permissions.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /** @title Last year's entry */
+  previousYear?: Recipe;
+  /**
+   * @title Started from template
+   * @description The name of the app's curated template this recipe was first copied from,
+   * kept as it was then. The recipe itself is the person's own copy to change freely.
+   */
+  fromTemplate?: string;
+```
+
+— — —
+
+📝 src/templates.ts
+```
+import type { Season } from './ontology';
+
+/**
+ * A few curated recipe templates the app offers. Starting from one copies its words into
+ * the person's own recipe; the recipe then only remembers the template's name.
+ */
+export interface RecipeTemplate {
+  slug: string;
+  name: string;
+  season: Season;
+  tips: string;
+  recipe: string;
+  shoppingList: string[];
+  tableSetting: string;
+}
+
+export const TEMPLATES: RecipeTemplate[] = [
+  {
+    slug: 'plum-cake',
+    name: 'A simple plum cake',
+    season: 'summer',
+    tips: 'Use plums that are ripe but still firm, so they hold their shape.\nA little cinnamon in the sugar on top is lovely.\nIt keeps well for a day, so it can be baked the evening before.',
+    recipe: '125 g soft butter\n150 g sugar\n2 eggs\n200 g flour\n1 tsp baking powder\nA pinch of salt\n100 ml milk\n600 g plums, halved and stoned\n\nCream the butter and sugar, beat in the eggs, then fold in the flour, baking powder, salt and milk. Spread in a buttered tin, press the plums in close together, skin side down, and sprinkle with sugar. Bake at 180°C for about 45 minutes.',
+    shoppingList: ['Plums', 'Butter', 'Eggs', 'Flour', 'Sugar', 'Milk', 'Cinnamon'],
+    tableSetting: 'A plain cloth, a jug of cream, and the cake still warm on a wooden board.',
+  },
+  {
+    slug: 'elderflower-cordial',
+    name: 'Elderflower cordial',
+    season: 'spring',
+    tips: 'Pick the flower heads on a dry, sunny morning, when they smell sweetest.\nShake them gently to send the insects home, but do not wash them.',
+    recipe: '20 elderflower heads\n1 kg sugar\n1.5 litres water\n2 unwaxed lemons\n50 g citric acid\n\nDissolve the sugar in the water over a gentle heat, then let it cool. Add the flowers, sliced lemons and citric acid. Cover and leave for a day or two, stirring now and then. Strain through muslin into clean bottles.',
+    shoppingList: ['Sugar', 'Unwaxed lemons', 'Citric acid', 'Muslin', 'Bottles'],
+    tableSetting: 'Tall glasses with ice and a sprig of mint, out in the garden if the weather is kind.',
+  },
+  {
+    slug: 'pumpkin-soup',
+    name: 'Roast pumpkin soup',
+    season: 'autumn',
+    tips: 'Roasting the pumpkin first gives the soup its deep, sweet taste.\nKeep the seeds, toast them and scatter them on top.',
+    recipe: '1 kg pumpkin, in chunks\n1 onion\n2 cloves garlic\n1 litre stock\nA little cream\nOlive oil, salt and pepper\n\nRoast the pumpkin with oil, salt and pepper at 200°C until soft and golden. Soften the onion and garlic in a pot, add the pumpkin and stock and simmer for 15 minutes. Blend until smooth and finish with a swirl of cream.',
+    shoppingList: ['Pumpkin', 'Onion', 'Garlic', 'Stock', 'Cream', 'Crusty bread'],
+    tableSetting: 'Deep bowls, a loaf to tear and share, and candles as the evenings draw in.',
+  },
+  {
+    slug: 'spiced-biscuits',
+    name: 'Spiced winter biscuits',
+    season: 'winter',
+    tips: 'The dough is easier to roll once it has rested in the cold for an hour.\nLittle hands love cutting the shapes.',
+    recipe: '350 g flour\n1 tsp bicarbonate of soda\n2 tsp ground ginger\n1 tsp cinnamon\n125 g butter\n175 g brown sugar\n1 egg\n4 tbsp golden syrup\n\nRub the butter into the flour, soda and spices, stir in the sugar, then the egg and syrup to make a dough. Rest it, roll it out, cut shapes and bake at 180°C for 10 to 12 minutes.',
+    shoppingList: ['Flour', 'Ground ginger', 'Cinnamon', 'Butter', 'Brown sugar', 'Eggs', 'Golden syrup'],
+    tableSetting: 'A tin of biscuits by the fire, a pot of tea, and a ribbon for the ones given away.',
+  },
+];
+
+export const templateBySlug = (slug: string) => TEMPLATES.find((t) => t.slug === slug);
+
+/** The fields a recipe takes from a template: the person's own copy from here on. */
+export function fieldsFromTemplate(t: RecipeTemplate) {
+  return {
+    fromTemplate: t.name,
+    tips: t.tips,
+    recipe: t.recipe,
+    tableSetting: t.tableSetting,
+    shoppingList: t.shoppingList.map((text) => ({ text, done: false })),
+  };
+}
+
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  /* Each season's own colour, part of the theme: fresh, warm, russet, cool. */
+  --color-spring: oklch(70% 0.11 140);
+  --color-summer: oklch(74% 0.13 65);
+  --color-autumn: oklch(56% 0.12 38);
+  --color-winter: oklch(62% 0.05 240);
+```
+
+— — —
+
+📝 src/season.ts (edit)
+```
+export const SEASON_BORDER: Record<Season, string> = {
+  spring: 'border-spring', summer: 'border-summer', autumn: 'border-autumn', winter: 'border-winter',
+};
+export const SEASON_TEXT
+```
+
+— — —
+
+📝 src/components/StageWheel.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import Sparkles from '~icons/lucide/sparkles';
+import BookOpen from '~icons/lucide/book-open';
+import ChefHat from '~icons/lucide/chef-hat';
+import Camera from '~icons/lucide/camera';
+import Moon from '~icons/lucide/moon';
+import ChevronRight from '~icons/lucide/chevron-right';
+import type { Stage } from '../ontology';
+import { STAGES, STAGE_HINT, STAGE_LABEL, formatDay } from '../season';
+
+/** The cycle as a ring: no numbers, no finish line. Reflect sits next to Imagine. */
+const props = defineProps<{
+  stage: Stage;
+  stageLog: { stage: Stage; at: string }[];
+  canWrite: boolean;
+}>();
+const emit = defineEmits<{ move: [stage: Stage] }>();
+
+// Stand-in pictures until the proper icons are drawn
+const ICON = { imagine: Sparkles, learn: BookOpen, prepare: ChefHat, remember: Camera, reflect: Moon };
+
+const RADIUS = 38; // percent of the wheel
+const angleOf = (i: number) => -90 + i * (360 / STAGES.length);
+const at = (deg: number, r = RADIUS) => {
+  const rad = (deg * Math.PI) / 180;
+  return { left: `${50 + r * Math.cos(rad)}%`, top: `${50 + r * Math.sin(rad)}%` };
+};
+const nodes = computed(() => STAGES.map((stage, i) => ({ stage, pos: at(angleOf(i)), icon: ICON[stage] })));
+// Little arrows between the stages, pointing the way round (clockwise)
+const arrows = computed(() =>
+  STAGES.map((_, i) => {
+    const deg = angleOf(i) + 180 / STAGES.length;
+    return { key: i, pos: at(deg), rotate: `translate(-50%, -50%) rotate(${deg + 90}deg)` };
+  }));
+
+const lastMoved = (stage: Stage) => [...props.stageLog].reverse().find((e) => e.stage === stage)?.at;
+const currentIcon = computed(() => ICON[props.stage]);
+const next = computed<Stage | undefined>(() => {
+  const i = STAGES.indexOf(props.stage);
+  return i >= 0 && i < STAGES.length - 1 ? STAGES[i + 1] : undefined;
+});
+</script>
+
+<template>
+  <div class="flex flex-col items-center gap-3">
+    <div class="relative aspect-square w-full max-w-[22rem]">
+      <svg viewBox="0 0 100 100" class="absolute inset-0 size-full text-base-300" aria-hidden="true">
+        <circle cx="50" cy="50" :r="RADIUS" fill="none" stroke="currentColor" stroke-width="1.2" />
+      </svg>
+      <ChevronRight
+        v-for="a in arrows"
+        :key="a.key"
+        class="absolute size-4 text-base-content/30"
+        :style="{ left: a.pos.left, top: a.pos.top, transform: a.rotate }"
+        aria-hidden="true"
+      />
+
+      <!-- The middle: where it rests now -->
+      <div class="absolute inset-[24%] flex flex-col items-center justify-center gap-1 text-center">
+        <component :is="currentIcon" class="size-6 text-primary" />
+        <span class="font-display text-lg leading-tight">{{ STAGE_LABEL[stage] }}</span>
+        <span v-if="lastMoved(stage)" class="text-[0.7rem] leading-tight text-base-content/60">since {{ formatDay(lastMoved(stage) ?? '') }}</span>
+      </div>
+
+      <button
+        v-for="n in nodes"
+        :key="n.stage"
+        class="absolute flex w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
+        :style="{ left: n.pos.left, top: n.pos.top }"
+        :disabled="!canWrite"
+        :aria-current="n.stage === stage ? 'step' : undefined"
+        :title="lastMoved(n.stage) ? `${STAGE_LABEL[n.stage]}: last moved here ${formatDay(lastMoved(n.stage) ?? '')}` : STAGE_LABEL[n.stage]"
+        @click="emit('move', n.stage)"
+      >
+        <span
+          class="flex size-11 items-center justify-center rounded-full border transition"
+          :class="n.stage === stage
+            ? 'border-primary bg-primary text-primary-content shadow-md scale-110'
+            : 'border-base-300 bg-base-100 text-base-content/60 hover:border-primary/60'"
+        >
+          <component :is="n.icon" class="size-5" />
+        </span>
+        <span class="rounded-full bg-base-100/80 px-1 text-xs" :class="n.stage === stage ? 'font-semibold text-base-content' : 'text-base-content/70'">
+          {{ STAGE_LABEL[n.stage] }}
+        </span>
+      </button>
+    </div>
+
+    <p class="max-w-sm text-center text-sm text-base-content/70">{{ STAGE_HINT[stage] }}</p>
+    <button v-if="canWrite && next" class="btn btn-sm btn-ghost" @click="emit('move', next)">
+      When you're ready: on to {{ STAGE_LABEL[next] }}
+    </button>
+    <p v-else-if="canWrite" class="text-center text-xs text-base-content/60">
+      Reflect leads back round to Imagine: when the season returns, begin again below.
+    </p>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+import StageWheel from './StageWheel.vue';
+import { TEMPLATES, fieldsFromTemplate, templateBySlug } from '../templates';
+```
+
+— — —
+
+📝 src/components/AlmanacHome.vue (edit)
+```
+              <span class="badge badge-outline mt-1 bg-base-100" :class="SEASON_TEXT[group.season]">
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+Second round: the stages show as a ring (Reflect leads back to Imagine, no numbers), with stand-in icons until the proper ones are drawn. Each card takes its season's colour. Templates are a few curated ones the app offers (`src/templates.ts`); starting from one makes the person's own copy, which remembers the template's name in `fromTemplate`.
+
+## Open questions
+
+- The proper stage icons, once drawn (stand-ins from Lucide for now).
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+- The cycle is circular, never a progress bar: show stages as a ring (`StageWheel.vue`), no numbers, no fill-from-left; Reflect leads back to Imagine.
+- An entry's colour follows its season: theme colours `--color-spring/summer/autumn/winter` in style.css, class maps in `src/season.ts`.
+- Templates are curated in `src/templates.ts`; starting from one copies its text into the person's own recipe, which keeps only the template's name in `fromTemplate`.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/templates.ts, src/style.css, src/season.ts, src/components/StageWheel.vue, src/components/RecipeDetail.vue, src/components/AlmanacHome.vue, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/AlmanacHome.vue, src/components/RecipeDetail.vue, src/components/StageWheel.vue, src/ontology/index.ts)

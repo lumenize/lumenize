@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* A warm kitchen-table notebook: parchment, terracotta, sage and honey. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(98% 0.015 85);
+  --color-base-200: oklch(94.5% 0.025 82);
+  --color-base-300: oklch(89% 0.035 78);
+  --color-base-content: oklch(32% 0.035 50);
+  --color-primary: oklch(56% 0.11 42);
+  --color-primary-content: oklch(98% 0.015 85);
+  --color-secondary: oklch(58% 0.07 145);
+  --color-secondary-content: oklch(98% 0.015 85);
+  --color-accent: oklch(78% 0.12 80);
+  --color-accent-content: oklch(30% 0.04 55);
+  --color-neutral: oklch(38% 0.03 50);
+  --color-neutral-content: oklch(96% 0.02 85);
+  --color-info: oklch(62% 0.07 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(60% 0.09 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(75% 0.12 75);
+  --color-warning-content: oklch(30% 0.05 60);
+  --color-error: oklch(55% 0.15 28);
+  --color-error-content: oklch(98% 0.01 28);
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: "Lora", ui-serif, Georgia, serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  /* Each season's own colour, part of the theme: fresh, warm, russet, cool. */
+  --color-spring: oklch(70% 0.11 140);
+  --color-summer: oklch(74% 0.13 65);
+  --color-autumn: oklch(56% 0.12 38);
+  --color-winter: oklch(62% 0.05 240);
+}

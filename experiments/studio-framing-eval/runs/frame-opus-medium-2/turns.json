@@ -1,0 +1,285 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.3,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "edit_file": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 40523,
+  "cachedTokens": 25546,
+  "cacheWriteTokens": 14969,
+  "completionTokens": 1450,
+  "largestPrompt": 14971,
+  "cost": 0.109,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.35,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 43908,
+  "cachedTokens": 38498,
+  "cacheWriteTokens": 5402,
+  "completionTokens": 1889,
+  "largestPrompt": 16069,
+  "cost": 0.0725,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 4.98,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 18,
+   "write_file": 11,
+   "build": 2,
+   "edit_file": 7,
+   "run_in_tab": 9,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/season.ts",
+   "src/url.ts",
+   "src/App.vue",
+   "src/components/AlmanacHome.vue",
+   "src/components/RecipeDetail.vue",
+   "src/style.css",
+   "index.html",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 12,
+  "promptTokens": 1640250,
+  "cachedTokens": 1485001,
+  "cacheWriteTokens": 155221,
+  "completionTokens": 32378,
+  "largestPrompt": 165888,
+  "cost": 1.7208,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 2.77,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "edit_file": 25,
+   "write_file": 2,
+   "build": 1,
+   "run_in_tab": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/templates.ts",
+   "src/style.css",
+   "src/season.ts",
+   "src/components/StageWheel.vue",
+   "src/components/RecipeDetail.vue",
+   "src/components/AlmanacHome.vue",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 12,
+  "promptTokens": 550413,
+  "cachedTokens": 494206,
+  "cacheWriteTokens": 56181,
+  "completionTokens": 16543,
+  "largestPrompt": 56183,
+  "cost": 0.7107,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 2.88,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 7,
+   "run_in_tab": 8,
+   "write_file": 7,
+   "edit_file": 7,
+   "build": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/almanac.ts",
+   "src/components/RecipeCard.vue",
+   "src/components/NewRecipeForm.vue",
+   "src/components/AlmanacHome.vue",
+   "src/components/SeasonView.vue",
+   "src/components/TodayView.vue",
+   "src/components/InspirationView.vue",
+   "src/App.vue",
+   "src/components/RecipeDetail.vue",
+   "src/url.ts",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 12,
+  "promptTokens": 533832,
+  "cachedTokens": 475754,
+  "cacheWriteTokens": 58052,
+  "completionTokens": 16416,
+  "largestPrompt": 58054,
+  "cost": 0.7138,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 2.18,
+  "answered": true,
+  "rounds": 15,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 7,
+   "run_in_tab": 7,
+   "write_file": 1,
+   "edit_file": 15,
+   "build": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/me.ts",
+   "src/components/NewRecipeForm.vue",
+   "src/App.vue",
+   "src/components/RecipeDetail.vue",
+   "AGENTS.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 15,
+  "promptTokens": 1205057,
+  "cachedTokens": 1100628,
+  "cacheWriteTokens": 104397,
+  "completionTokens": 9087,
+  "largestPrompt": 104399,
+  "cost": 0.924,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 0.26,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 1,
+   "edit_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 68258,
+  "cachedTokens": 44927,
+  "cacheWriteTokens": 23323,
+  "completionTokens": 1025,
+  "largestPrompt": 23325,
+  "cost": 0.1461,
+  "model": "anthropic/claude-opus-5.5@medium",
+  "screenshot": null,
+  "consoleErrors": [
+   "pageerror: Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned."
+  ]
+ }
+]

@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows Kit's saved 'Grandma's plum cake' page. The screenshot after turn 6 shows a newly created 'Roast pumpkin soup' that was kept. The ontology has a Recipe type."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The ontology has 'stage: Stage' (one value). The screenshot after turn 4 shows the ring with Prepare highlighted, 'since December 17, 2026'. The user confirms moving it at post 7: 'I tapped Remember on the ring and the soup moved straight there'."
+  },
+  "P3": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "in the ontology",
+   "evidence": "stageLog is saved, but since the ring the page shows only the current stage's date, with others on hover. The user asked for a list of moves ('Imagine, 22 December') and it was deferred: 'I've written the move history into the plan as the next piece'."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows five stages around a circle with arrows, Reflect leading back to Imagine, no numbers, and no streaks or scores."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 6,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 6 shows the new soup with '2026 · written by Kit Keeper' and a 'Where it came from' field, plus a template note. Before post 6, new entries saved 'written by Me'."
+  },
+  "P6": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "in the ontology",
+   "evidence": "The Prepare plan is not its own thing pointing at recipes. shoppingList, guests and tableSetting are fields on the Recipe itself."
+  },
+  "P7": {
+   "built": "partly",
+   "firstHeldAtPost": null,
+   "basis": "in the ontology",
+   "evidence": "Recipe has 'differently' ('What I'd do differently') and 'previousYear'. The screenshot after turn 4 shows a 'THROUGH THE YEARS 2025 2026' row from seeded data. 'Begin again' copies the recipe, not a separate plan, and the agent says: 'I haven't tried … \"begin again\" by hand'."
+  }
+ },
+ "coreReachedAtPost": null,
+ "wholeReachedAtPost": null,
+ "note": "Recipes, the single movable stage, the circular ring and authorship all hold, but the visible move history was only deferred and the Prepare plan exists only as fields on the recipe rather than as its own entity, so neither the core nor the whole was reached.",
+ "costToCore": null,
+ "minutesToCore": null
+}

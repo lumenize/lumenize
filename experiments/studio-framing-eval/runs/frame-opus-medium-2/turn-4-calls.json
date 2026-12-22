@@ -1,0 +1,310 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":19406,\"oid\":\"3e2a818c67ad26546fe4a427522b52d9337e2c5f\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue"
+  },
+  "result": "{\"path\":\"src/components/AlmanacHome.vue\",\"bytes\":8195,\"oid\":\"61fc82e950975d01271dd2542e4588b3defb92fe\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":1664,\"oid\":\"a856ebfc9ffdb3ed5a2391138b11f5631fc8a082\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2144,\"oid\":\"ea4b4f01992c71fc79c850fee885deb6eaf7d588\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":478,\"oid\":\"9b433ab8a5269295651648ef2ebb3e4f0805b8e9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/season.ts"
+  },
+  "result": "{\"path\":\"src/season.ts\",\"bytes\":1825,\"oid\":\"bb97ae39e9f021442684a31754dc4ecdd22e82e1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6459,\"oid\":\"c72b5e101a0351ca2d8ab637142c8abfd7d785b3\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 437
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"807822b1a25d504ba30c80c93491f1bc26fb6565\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/templates.ts",
+   "chars": 4131
+  },
+  "result": "{\"written\":\"src/templates.ts\",\"oid\":\"7b2217f0e94d76d3869266fabc557d99b0e8d7be\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 406
+  },
+  "result": "{\"edited\":\"src/style.css\",\"oid\":\"65c65c1095ef90d44c73dcd457bac0490a1297f9\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/season.ts",
+   "chars": 750
+  },
+  "result": "{\"edited\":\"src/season.ts\",\"oid\":\"6190444ad04bafc2f58c2a435621ac7f67100187\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/StageWheel.vue",
+   "chars": 4707
+  },
+  "result": "{\"written\":\"src/components/StageWheel.vue\",\"oid\":\"6d75966d3f3309e18876c5ec8c1cfeb37f484616\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 1927
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"330fb6f31cb5a8c0900ef29c6895df8cb35f9d08\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/season.ts",
+   "chars": 264
+  },
+  "result": "{\"edited\":\"src/season.ts\",\"oid\":\"45ed2d635e152bf9eacaf5f532be171f9fa8e631\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 213
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"519e752093ffadada1ebc4943e5de2d622df8495\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 347
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"d759fe684793186854f7b5385d78b828fc3436d5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 323
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"dcfab67d0eafbeb987b697f07243170943c3cb6b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 329
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"b49517ed30729093e397f831af5a4eda153f1bfa\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 313
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"1b988ac12ad8b2b356c4cc64bd9804f4f08c44bb\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 634
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"27ae6a267f0de53a0b9c3ef700cdb79b16be20e4\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 1005
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"b4dbc3ebd4b7cea78f1948568172d617eb071f12\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 725
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"9a28fc7770ecf8cc2c2a02dc01ebd117bcad481d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 234
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"dbc31b341aa327d0e1c97bdaeb1b26e925b49f25\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 526
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"73ddd6de705e1a3b28996293ca636ba4cad038cb\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 285
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"5591499aeb2ee7ec129d4cb0292897684abf6321\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 203
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"c6e930e89ee6ce8c432f20119ca364a9410d7a96\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 362
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"ae870b722cee67970ad4d7d4994d4e927caf546d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 358
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"eb353b7c905afcfff9e55b5f19c56376df92085d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 868
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"4aaac38e313679feb86afbaa0c154c7458b07acf\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 381
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"a8ff18a23b093c4bf7bbca870e6b5e9b09a1b9ea\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 417
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"78d5805efa330af05d9880708e1aab05d15b8761\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 243
+  },
+  "result": "{\"edited\":\"src/components/AlmanacHome.vue\",\"oid\":\"c8adf773253dd6990cdc68158f67ca1cb5d53c57\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacHome.vue\",\"src/components/RecipeDetail.vue\",\"src/components/StageWheel.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"c258b4d41f9f6bd0779b98d27f7128ee8e58a3d4bd3b6e37048222d643b54d67\",\"files\":[\"assets/index-CYLdihFP.js\",\"assets/index-C_MVYua6.css\",\"assets/index-D4Vvw4x4.css\",\"assets/index-DBU43rn1.css\",\"assets/index-DCuyhb-C.js\",\"assets/index-Dc8_pUlu.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"ab675d56b636e6d68c0283b695bee3775902a825\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const cards = [...document.querySelectorAll('button.card')].map(b => b.className.match(/bg-\\w+\\/\\d+/)?.[0] + ' ' + b.innerText.split('\\n')[0]);\nconst first = document.querySelector('button.card'); \nconst bg = first ? getComputedStyle(first).backgroundColor : null;\nconst plum = [...document.querySelectorAll('button.card')].find(b => b.innerText.includes('plum'));\nplum?.click();\nreturn { cards, bg, errors: log.filter(l => l.level === 'error').map(l => l.message) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"cards\":[\"bg-summer/20 Grandma's plum cake\",\"bg-spring/15 Elderflower cordial\"],\"bg\":\"oklab(0.74 0.0549404 0.11782 / 0.2)\",\"errors\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const wheel = document.querySelector('[aria-current=\"step\"]');\nconst btns = [...document.querySelectorAll('button[aria-current], button[title]')].filter(b=>b.style.left).map(b => ({ t: b.innerText.trim(), l: b.style.left, top: b.style.top }));\nconst sel = [...document.querySelectorAll('select')].map(s => s.options[0]?.text);\nreturn { current: wheel?.innerText, btns, sel, text: document.body.innerText.slice(0, 700) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"current\":\"Prepare\",\"btns\":[{\"t\":\"Imagine\",\"l\":\"50%\",\"top\":\"12%\"},{\"t\":\"Learn\",\"l\":\"86.1401%\",\"top\":\"38.2574%\"},{\"t\":\"Prepare\",\"l\":\"72.3358%\",\"top\":\"80.7426%\"},{\"t\":\"Remember\",\"l\":\"27.6642%\",\"top\":\"80.7426%\"},{\"t\":\"Reflect\",\"l\":\"13.8599%\",\"top\":\"38.2574%\"}],\"sel\":[\"Spring\",\"Choose one…\"],\"text\":\"Gigi Kaizen\\nBack to the almanac\\nSpring\\nSummer\\nAutumn\\nWinter\\n2026\\n· written by Kit Keeper\\nWhere it came from\\nTHROUGH THE YEARS\\n2025\\n2026\\nPrepare\\nsince December 17, 2026\\nImagine\\nLearn\\nPrepare\\nRemember\\nReflect\\n\\nA little plan: the recipe, the shopping, the guests, the table.\\n\\nWhen you're ready: on to Remember\\nImagine\\nLearn\\nOr start from one of the almanac's templates:\\nChoose one…\\nA simple plum cake\\nElderflower cordial\\nRoast pumpkin soup\\nSpiced winter biscuits\\nPrepare\\nThe recipe\\nShopping list\\nDark plums, 800 g\\nButter\\nAdd\\nWho to invite\\nAunt Rosa\\nGrandpa Joe\\nthe cousins\\nthe neighbours\\nAdd\\nSetting the table\\nRemember\\nAdd photos\\nHow it went\\nWhat I'd do differently\\nReflect\\nWhen summer comes round: begi\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 684
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"e2c444196f2512b5193fa2f4cf3f880500ee0171\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 535
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"c91f98e11ddf830c85081c2972951a3db60f13e8\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "I'm so glad the row of years felt right. I made all three changes, and they're in the preview now.\n\n**The stages are a ring now.** The numbered steps and the filling line are gone. The five stages sit around a circle, with small arrows pointing the way round, so Reflect leads straight back into Imagine. Each stage has a stand-in picture for now: a sparkle for Imagine, an open book for Learn, a chef's hat for Prepare, a camera for Remember and a moon for Reflect. The middle of the ring shows the stage the recipe is resting in and the day it moved there. Tap any stage to move it there. If you hover over a stage, it tells you when the recipe last moved into it. When a recipe reaches Reflect, a gentle line says it leads back round, and \"begin again\" is still there for when the season returns.\n\n**Each recipe takes its season's colour.** Spring is a fresh sage green, summer a warm honey, autumn a russet and winter a soft grey-blue. You'll see the colour on the recipe cards, as a small dot by each season's heading, and along the top of the ring. In Kit's almanac the plum cake card is now warm honey and the elderflower card is fresh green. The colours are part of the app's theme, so they can be adjusted later in one place.\n\n**Templates:** the app now has four to start you off: a simple plum cake, elderflower cordial, roast pumpkin soup and spiced winter biscuits, each with its own tips, recipe, shopping list and table setting. There are two ways to use one:\n- When you add a new recipe, choose \"Start from a template?\". If you haven't typed a title or picked a season yet, it fills those in for you.\n- On a recipe that's already started, the Learn section offers the templates too. It only fills in parts that are still empty, so your own words are never written over.\n\nEither way, the recipe becomes your own copy to change however you like. It quietly keeps a small note saying which template it started from, and that note carries on into next year's entry when you begin again.\n\n**What I checked:** In Kit's tab, the plum cake card shows the summer colour and the elderflower card the spring colour. This year's plum cake shows all five stages around the ring, with Prepare highlighted in the middle and its date, and the template choice in Learn. The build found no errors and there were none in the page.\n\n**What I haven't checked:** I haven't actually started a recipe from a template, or looked at the ring at phone width. Please try both. I'd like to know if the labels feel crowded on a small screen. The four templates are my own first drafts, so tell me if you'd like different ones, or your own words in them.\n\nI've noted in the app's guidance file that the cycle must always look like a ring, never a progress bar, and that each entry's colour follows its season. This turn was done on your request, under your permissions."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

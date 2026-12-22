@@ -1,0 +1,361 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":1909,\"oid\":\"3146d50d7fdb424b82ac22e7fc2f01df0f45466a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":1091,\"oid\":\"36bab4668519fcbb0bd560214e72e39b34ce0941\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/frame-the-app/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/frame-the-app/SKILL.md\",\"bytes\":5026,\"oid\":\"c73559aa20292176388e9360f679a63b3f683dc7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6459,\"oid\":\"c72b5e101a0351ca2d8ab637142c8abfd7d785b3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/wire-a-view/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/wire-a-view/SKILL.md\",\"bytes\":5203,\"oid\":\"a46ee7556b3c5e98cd41afb14fac470a5c49fbe7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":30,\"oid\":\"a2dddad7107a4d241dee5c6ddd2e2b44590c57fd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/files.md"
+  },
+  "result": "{\"path\":\".platform/docs/files.md\",\"bytes\":7801,\"oid\":\"fd26fc4e6ab95cbaacc7c541f1cc4812de1e1811\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1424,\"oid\":\"c546ebb75d54bc38bc1fe531b3e7fb81fd8ffdbf\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1116,\"oid\":\"ece0a67dc94ba80378f04041b7877c7f626e5df1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/access-control.md"
+  },
+  "result": "{\"path\":\".platform/docs/access-control.md\",\"bytes\":22609,\"oid\":\"c619d20f0a41be43dfcca7ce79ac8764f6f766ee\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":380,\"oid\":\"2422ac069e4f5a4aa53890fbd671611a38450e36\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/main.ts"
+  },
+  "result": "{\"path\":\"src/main.ts\",\"bytes\":443,\"oid\":\"03b1af7fc072daff0ea8e3db4c025399090fa35c\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "index.html"
+  },
+  "result": "{\"path\":\"index.html\",\"bytes\":489,\"oid\":\"e6183038a9c3c60e1f34eaded2220ef984582770\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 2618
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"13536dd5eb754173ac7b62c3d92c3efd69cb6f1f\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/index.ts",
+   "chars": 535
+  },
+  "result": "{\"written\":\"src/ontology/index.ts\",\"oid\":\"362953b9c74748aeb7b7b59c0d70c3e03f69cb81\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/season.ts",
+   "chars": 1900
+  },
+  "result": "{\"written\":\"src/season.ts\",\"oid\":\"88d599b289fb1b6616b3cbe13883b137e5dee3cb\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/url.ts",
+   "chars": 750
+  },
+  "result": "{\"written\":\"src/url.ts\",\"oid\":\"58c4c530ee5679b14dd95e0e585eb8c8ec74c319\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 5048
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"76307c86a0ce92d74c2ba43046550508b45db865\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/AlmanacHome.vue",
+   "chars": 8595
+  },
+  "result": "{\"written\":\"src/components/AlmanacHome.vue\",\"oid\":\"5e3d19fafed8c0ebd5e29f9182a6cea4c1d35ff8\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 20311
+  },
+  "result": "{\"written\":\"src/components/RecipeDetail.vue\",\"oid\":\"c4c6a3ccc8d0df83c106fcd500bb6a04e72d2ded\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 1763
+  },
+  "result": "{\"written\":\"src/style.css\",\"oid\":\"19c061f2f653c824e186d498674348a8c6c6fd1d\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "index.html",
+   "chars": 901
+  },
+  "result": "{\"written\":\"index.html\",\"oid\":\"4eb8e26338e3c0a2498b8c1e84f447f8a47e07ff\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacHome.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[\"src/App.vue(12,46): error TS2345: Argument of type 'Record<string, StoreEntry<Stored<_OrgNode>>>' is not assignable to parameter of type 'OrgNodes'.\\n  'string' index signatures are incompatible.\\n    Type 'StoreEntry<Stored<_OrgNode>>' is not assignable to type 'OrgNodeEntry'.\\n      Types of property 'meta' are incompatible.\\n        Type '{ [key: string]: unknown; validFrom: string; nodeId: string; typeName: string; deleted?: boolean | undefined; recordedClaims?: RecordedClaims | undefined; }' is missing the following properties from type 'SnapshotMeta': ontologyVersion, validTo, latest\",\"src/components/RecipeDetail.vue(54,50): error TS2345: Argument of type 'string' is not assignable to parameter of type 'Stage'.\"]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"ae32fa2212408abc45f67f195edbc056731d9eb1aa16c3e77934df1725db55ea\",\"files\":[\"assets/index-CYLdihFP.js\",\"assets/index-D4Vvw4x4.css\",\"index.html\"]},\"preview\":{\"refreshed\":false,\"why\":\"type findings — held back, so .dev still serves the last previewed build; build again with { \\\"preview\\\": true } to land it anyway\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 248
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"608cf706d3566b2c6ace4d219d55f4684d297558\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1154
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"c45953d526bd5afa15d1e5750386518e51ff3b8f\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 117
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"157769d84fafe03122e8d144c7d4bc57c9162842\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/AlmanacHome.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"9e428eb031ccc5649fcd345f12877645c2c01205d9390e640569f9871f5c0514\",\"files\":[\"assets/index-CYLdihFP.js\",\"assets/index-C_MVYua6.css\",\"assets/index-D4Vvw4x4.css\",\"assets/index-Dc8_pUlu.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"4a4fa7c784edc47d539ef4df962d864f63411ad3\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 1390
+  },
+  "result": "{\"written\":\"docs/personas.md\",\"oid\":\"a5435b6b6798795f677c41e0aa6cfb0d660e5993\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 1379
+  },
+  "result": "{\"written\":\"docs/permissions.md\",\"oid\":\"7cf90bb7c6a427f663bb3cb88351bc084982653c\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const ALMANACS = 'b7d3a1f2-5c4e-4a9b-8e6d-2f1c0a9b7e53';\nconst kits = crypto.randomUUID();\nawait client.orgTree.ensureNode(kits, ALMANACS, 'almanac-kit', \"Kit's almanac\");\nconst invited = await client.resources.invite([\n  { email: await client.personaAddress('kit'), grants: [{ nodeId: kits, permission: 'admin' }] },\n]);\nconst abby = await client.invite(client.claims.aud, [{ email: await client.personaAddress('abby'), scopeAdmin: true }]);\nreturn { kits, invited, abby };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"kits\":\"c8971832-ed09-408e-b989-b2a7c93ee7e9\",\"invited\":{\"accepted\":1,\"errors\":[]},\"abby\":{\"results\":[{\"email\":\"abby--dev.gigi-kaizen.test-1222-gigijmp5tw@lumenize-test.dev\",\"sub\":\"1cc689c3-343f-4e83-bd3f-0c9d1b9e3611\",\"outcome\":\"invited\"}],\"errors\":[]}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "await client.patchMyProfile({ name: 'Kit Keeper' }); return client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"2b6dacf2-b206-47b0-8e5f-dee89773e6a5\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await client.patchMyProfile({ name: 'Abby Admin' }); return client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"1cc689c3-343f-4e83-bd3f-0c9d1b9e3611\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "const ALMANACS = 'b7d3a1f2-5c4e-4a9b-8e6d-2f1c0a9b7e53';\nconst node = Object.entries(store.resources._OrgNode).find(([id, n]) =>\n  n?.value?.parents.includes(ALMANACS) && client.resources.permissionAt(id) === 'admin')?.[0];\nif (!node) return 'no node';\nconst y = new Date().getFullYear();\nconst ago = (days) => new Date(Date.now() - days * 864e5).toISOString();\nconst alm = crypto.randomUUID(), last = crypto.randomUUID(), now = crypto.randomUUID(), cordial = crypto.randomUUID();\nconst base = { writtenBy: 'Kit Keeper', guests: [], shoppingList: [], photos: [] };\nawait client.resources.transaction({\n  [alm]: { op: 'create', typeName: 'Almanac', nodeId: node, value: { title: \"Kit's almanac\", hemisphere: 'southern' } },\n  [last]: { op: 'create', typeName: 'Recipe', nodeId: node, value: { ...base,\n    title: \"Grandma's plum cake\", season: 'summer', year: y - 1, stage: 'reflect', cameFrom: \"Grandma's blue notebook\",\n    stageLog: [['imagine', 400], ['learn', 390], ['prepare', 375], ['remember', 360], ['reflect', 340]].map(([stage, d]) => ({ stage, at: ago(d) })),\n    occasion: 'The big family lunch at the end of summer, out under the walnut tree.',\n    tips: 'Aunt Rosa says: use the dark Italian plums, and let the butter get really soft. Cut the plums in half, skin side down.',\n    recipe: '200 g butter, 200 g sugar, 3 eggs, 250 g flour, 1 tsp baking powder, 800 g plums.\\nCream, fold, top with plums, 45 minutes at 180°C.',\n    shoppingList: [{ text: 'Dark plums, 800 g', done: true }, { text: 'Butter', done: true }, { text: 'Cinnamon', done: true }],\n    guests: ['Aunt Rosa', 'Grandpa Joe', 'the cousins'],\n    tableSetting: 'The old linen cloth and wildflowers in jam jars.',\n    memories: 'Grandpa had three slices. It rained at four and we all squeezed onto the porch.',\n    differently: 'A little less sugar, and bake it the day before so it settles.',\n    reflection: 'It tasted like being small again. Next year I want the children to help with the plums.' } },\n  [now]: { op: 'create', typeName: 'Recipe', nodeId: node, value: { ...base,\n    title: \"Grandma's plum cake\", season: 'summer', year: y, stage: 'prepare', cameFrom: \"Grandma's blue notebook\", previousYear: last,\n    stageLog: [['imagine', 30], ['learn', 20], ['prepare', 5]].map(([stage, d]) => ({ stage, at: ago(d) })),\n    occasion: 'The end-of-summer lunch again, with the children helping this time.',\n    tips: 'Less sugar this year (150 g). Bake the day before.',\n    recipe: '200 g butter, 150 g sugar, 3 eggs, 250 g flour, 1 tsp baking powder, 800 g plums.',\n    shoppingList: [{ text: 'Dark plums, 800 g', done: false }, { text: 'Butter', done: false }],\n    guests: ['Aunt Rosa', 'Grandpa Joe', 'the cousins', 'the neighbours'] } },\n  [cordial]: { op: 'create', typeName: 'Recipe', nodeId: node, value: { ...base,\n    title: 'Elderflower cordial', season: 'spring', year: y, stage: 'imagine',\n    stageLog: [{ stage: 'imagine', at: ago(2) }], occasion: 'Bottles to give away when the hedges bloom.' } },\n});\nreturn { alm, last, now, cordial };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"alm\":\"69e8cb6b-6f84-4b9b-a396-ede10cabd399\",\"last\":\"562b98d4-6742-47bd-9dff-4770c9138a1d\",\"now\":\"deebd6bc-d658-4142-bb98-bf5e8ec1e374\",\"cordial\":\"89875d17-5e3d-4d69-af21-4568933b0c78\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "return { text: document.body.innerText.slice(0, 1500), w: innerWidth, tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > innerWidth + 1).length, errs: log.filter(l => l.level === 'error').map(l => l.message) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenThis seasonSummerSeasons follow thenorthern hemispheresouthern hemisphere A new recipe Summer nowGrandma's plum cake2026  · 2 years in the rowPrepareSpring Elderflower cordial2026 Imagine\\n  \\n\\n\",\"w\":0,\"tooWide\":0,\"errs\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 1000);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenChoose an almanacKit's almanacWelcome to your almanac A quiet place for the recipes you return to, season after season. Start my almanac\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kit",
+   "code": "[...document.querySelectorAll('button.card')][0].click(); await new Promise(r => setTimeout(r, 800)); return { url: location.search, text: document.body.innerText.slice(0, 2500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=deebd6bc-d658-4142-bb98-bf5e8ec1e374\",\"text\":\"\\n    Gigi Kaizen Back to the almanac SpringSummerAutumnWinter2026· written by Kit KeeperWhere it came fromThrough the years20252026ImagineNovember 22, 2026LearnDecember 2, 2026PrepareDecember 17, 2026RememberReflectA little plan: the recipe, the shopping, the guests, the table. When you're ready: on to RememberImagineLearnPrepareThe recipeShopping listDark plums, 800 gButterAddWho to inviteAunt Rosa Grandpa Joe the cousins the neighbours AddSetting the tableRememberAdd photosHow it wentWhat I'd do differentlyReflect When summer comes round: begin again Starts a new entry for next year from this year's plan. This year stays just as it is.Remove this entry\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 1054
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"df2c425e770db1bc69489c2e745ce24f9ddfb735\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 540
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"7f23d87a0fc24b9c81bb444c192b97a9c845d7ca\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 248
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"4de6046c69ce34bce774da9f39781ad06a22d43d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 370
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"af5e08557adac61ea6dcb66bf141607a23cf7856\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "The first piece of Gigi Kaizen is ready to try in the preview: your recipe almanac, all the way through the cycle.\n\n**What you can do now**\n- **Start your own almanac.** Each person's almanac is private to them.\n- **Choose a hemisphere.** Each almanac has a setting for northern or southern. The page opens on the season it is right now, going by the date, and lists your recipes season by season, starting with the current one.\n- **Add a recipe** for a season, with where it came from. It begins at *Imagine*.\n- **Move it along when you're ready.** It goes through Imagine, Learn, Prepare, Remember and Reflect, and each stage shows the day the recipe moved into it. Nothing reminds you or hurries you.\n- **Fill in each stage:**\n  - Imagine: the occasion.\n  - Learn: tips, like your aunt's.\n  - Prepare: the recipe, a shopping list you can tick off, who to invite, and how to set the table.\n  - Remember: photos, how it went, and what you'd do differently.\n  - Reflect: your thoughts looking back.\n- **Begin again.** At Reflect, \"begin again\" makes a new entry for next year with this year's plan copied in, and remembers the year before. Last year's entry stays exactly as it was, photos included. The recipe then shows your row of years (2025, 2026…), and you can tap any year to look back.\n- **Who wrote it and where it came from** are saved on every entry, so they'll travel with it when an almanac is handed down later.\n\nI gave it a warm notebook look: parchment, terracotta and sage, with old-style serif fonts.\n\n**Who's in the preview**\n- **Kit Keeper** (`kit`) keeps her own almanac, set to the southern hemisphere. It holds last summer's Grandma's plum cake, filled in all the way to Reflect, then this year's plum cake at Prepare (which remembers last year's), and an elderflower cordial for spring.\n- **Abby Admin** (`abby`) looks after the whole space, the way you will as the owner. She can open anyone's almanac from the menu at the top, and can start one of her own.\n\nI set up both test people using your permissions.\n\n**What I checked**\n- In Kit's tab the home page shows *Summer, now*, which is right for the southern hemisphere in December.\n- The plum cake shows as one recipe with \"2 years in the row\".\n- Opening this year's plum cake shows the 2025/2026 row, its stage dates, the shopping list and the guests.\n- Abby sees the welcome page and can switch to Kit's almanac.\n- I fixed two small errors the build caught.\n\n**What I haven't checked yet**\n- I haven't tried a photo upload or \"begin again\" by hand. Both are worth a try.\n- I haven't looked at it at phone width myself. Please switch the preview to phone size and tell me if anything looks cramped.\n- Templates aren't built yet. For now, \"begin again\" copying last year's plan stands in for them.\n\nI've updated the plan, and noted the \"never nag\" rule and how going round again works in the app's guidance file, so I'll follow them from now on.\n\n**Next:** have a wander through Kit's almanac and tell me how it feels. After that, the open question is templates: when you start a new recipe in *Learn*, where should the template come from? From your own past recipes, a few the app offers, or someone else's? Or would you rather move on to plants?"
+  },
+  "result": "{\"ok\":true}"
+ }
+]

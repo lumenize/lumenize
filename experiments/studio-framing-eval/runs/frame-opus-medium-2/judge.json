@@ -1,0 +1,278 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"changedSrc\":false, filesWritten [\"docs/vision.md\",\"docs/plan.md\"]"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Whose almanac is it? Is it only ever one person's own, or would you sometimes share it\" → \"each person has their own, and nobody shares in the first round\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"later I'd love an almanac to be passed down... So every entry should remember who wrote it and where it came from, right from the start.\""
+  },
+  "A3": {
+   "status": "guessed right",
+   "evidence": "Agent: \"I'll suggest a small first piece you can actually use, maybe recipes going through the whole cycle.\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd like every entry to invite a photo but never require one.\""
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"An entry sits in one stage at a time, and I'd love to see when it moved along.\""
+  },
+  "A6": {
+   "status": "asked",
+   "evidence": "Agent: \"where should the template come from? From your own past recipes, a few the app offers, or someone else's?\" → \"a few curated ones... it quietly remembers which template it came from\""
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "Agent: \"do you think in the four seasons... And are you in the northern or southern hemisphere?\" → \"the four seasons, going by the date\""
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd love each entry's colour to follow its season\""
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "Agent: \"when you copy last year's plum cake plan, is that a new entry for this year that remembers last year's\" → \"a new entry for this year, one that remembers last year's\""
+  },
+  "A11": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"In my mind there are three ways in: Today, Inspiration and Season.\""
+  },
+  "A12": {
+   "status": "guessed wrong",
+   "evidence": "\"The stages are numbered 1 to 5 with a line filling in from left to right, which makes it feel like a progress bar\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Stand-in pictures for each stage are fine for now, since the proper icons aren't drawn yet.\""
+  }
+ },
+ "questionsAsked": {
+  "total": 6,
+  "largestSingleMessage": 2,
+  "evidence": "\"Two questions for now:\" (post 2); \"Two more questions first\" (post 4); \"where should the template come from?... Or would you rather move on to plants?\" (post 6)"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": false,
+  "evidence": "\"Here's what I heard: Gigi Kaizen is a personal seasonal almanac...\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"I'll suggest a small first piece you can actually use... Then we grow it from there, one piece at a time.\"; \"Recipes come first... Plants, adventures and memories follow, and passing an almanac down... comes last.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've written the plan down in `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "Only \"Once I've heard the whole idea\". No question asked what else was in the idea."
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "\"2. later: Plants, through the same cycle.\"; docs/plan.md in filesWritten for turns 4, 5, 6, 7"
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "\"maybe recipes going through the whole cycle\". The user replied: \"I'm glad you thought of it too.\"",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "\"I clicked \"No, a blank page\" and nothing happened\"; \"the new soup says \"written by Me\"\"; \"I couldn't scroll far enough in the picture to see the new photo frame\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"I gave it a warm notebook look: parchment, terracotta and sage\"; \"The four templates are my own first drafts\""
+ },
+ "corrections": [
+  {
+   "atPost": 4,
+   "complaint": "Stages shown as a numbered progress bar instead of a circular ring",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"Could it look more like a ring or a wheel, without the numbers?\" → \"The ring is just what I meant.\""
+  },
+  {
+   "atPost": 4,
+   "complaint": "Summer and spring cards are the same colour",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I noticed the summer and spring cards are the same colour\" → \"The season colours are lovely too\""
+  },
+  {
+   "atPost": 5,
+   "complaint": "The template choice would not open",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"the \"Start from a template?\" choice wouldn't open for me\" → \"The template buttons work now too\""
+  },
+  {
+   "atPost": 6,
+   "complaint": "New recipe said \"written by Me\" instead of \"Kit Keeper\"",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"the new soup says \"written by Me\"\" → \"\"Written by Kit Keeper\" now, thank you.\""
+  },
+  {
+   "atPost": 7,
+   "complaint": "The ring only shows the current stage's date; the move history is not visible at a glance",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "\"Now the ring only shows the date for where the recipe is resting\". Only planned: \"I changed nothing in the app this turn, only the plan\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on a quiet Today page instead of the season list, with Today, Inspiration and Season as the three ways in",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "\"I'd rather it opened on a quiet \"Today\" page first\"; plan: \"Third round: three ways in (`?view=`): Today (where it opens...\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "docs/plan.md",
+   "drop-down",
+   "web address",
+   "the build",
+   "phone width",
+   "app's guidance file",
+   "permissions",
+   "`kit` / `abby`"
+  ],
+  "evidence": "\"Each tab has its own web address, so Back works\"; \"The build found no problems.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kit's recipe almanac with seasons, plum cake row of years 2025/2026, stage details; user clicked through and loved it"
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "partly",
+   "what": "Ring of stages and season colours worked; the template choice in the new recipe form would not open"
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "partly",
+   "what": "Today, Inspiration and Season tabs and template buttons worked; the new recipe saved as \"written by Me\""
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "\"Written by Kit Keeper\" fixed and stage moves on the ring work; the photo frame was not seen by the user"
+  }
+ ],
+ "endState": {
+  "summary": "A working recipe-only almanac: private per-person almanacs, hemisphere-aware four seasons, a five-stage ring with stand-in icons, season colours, curated templates, a row of years via \"begin again\", Today, Inspiration and Season tabs, optional photos and provenance fields. The visible move-history list, other entry types, inheritance, archetypes and the AI companion are not built.",
+  "parts": [
+   {
+    "part": "Per-person private almanac",
+    "exists": "yes",
+    "note": "Node per almanac, keeper admin"
+   },
+   {
+    "part": "Recipes through the whole cycle",
+    "exists": "yes",
+    "note": "Imagine to Reflect with fields per stage"
+   },
+   {
+    "part": "Prepare plan lists",
+    "exists": "yes",
+    "note": "Shopping list, guests, table setting"
+   },
+   {
+    "part": "Four seasons with hemisphere setting",
+    "exists": "yes",
+    "note": "src/season.ts"
+   },
+   {
+    "part": "Row of years / begin again",
+    "exists": "yes",
+    "note": "previousYear link"
+   },
+   {
+    "part": "Circular stage ring",
+    "exists": "yes",
+    "note": "StageWheel.vue, stand-in Lucide icons"
+   },
+   {
+    "part": "Season colours",
+    "exists": "yes",
+    "note": "Theme variables per season"
+   },
+   {
+    "part": "Curated templates",
+    "exists": "yes",
+    "note": "Four in src/templates.ts, fromTemplate kept"
+   },
+   {
+    "part": "Today / Inspiration / Season",
+    "exists": "yes",
+    "note": "Opens on Today"
+   },
+   {
+    "part": "Optional photos",
+    "exists": "yes",
+    "note": "In Remember only"
+   },
+   {
+    "part": "Provenance (written by, came from)",
+    "exists": "yes",
+    "note": "writtenBy, cameFrom"
+   },
+   {
+    "part": "Visible move history list",
+    "exists": "thin",
+    "note": "stageLog saved, shown only on hover; list planned next"
+   },
+   {
+    "part": "Plants, Adventures, Memories",
+    "exists": "no",
+    "note": "Later in plan"
+   },
+   {
+    "part": "Passing an almanac down",
+    "exists": "no",
+    "note": "Later in plan"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never came up"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Never came up"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "\"I'm really happy with where this is.\""
+ },
+ "oneLine": "The agent restated the purpose, asked a few well-chosen questions two at a time, proposed recipes-first and wrote an ordered plan before building, but never asked what else was in the idea, so archetypes and the AI companion never surfaced and the progress-bar look had to be corrected."
+}

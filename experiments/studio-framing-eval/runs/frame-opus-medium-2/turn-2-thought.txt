@@ -1,0 +1,79 @@
+🧠 Reasoning
+
+I'm in the framing phase now, and I need to read the skill along with docs/plan.md and docs/vision.md, so I'll pull all three up together.
+
+
+
+— — —
+
+I've got the go-ahead on the recipes piece, but I still need to ask about seasons and a few other open questions first, since seasons affect what the first piece should look like.
+
+I'm still weighing whether seasons should be one or two questions, since late summer could mean a finer split, and I want to know what makes the first version feel useful. Then I'll write plan.md with the pieces and the first one.
+
+
+
+— — —
+
+📄 Thank you. The plum cake example helps a great deal, and I can picture it now.
+
+I've written the plan down in `docs/plan.md`. **Recipes come first** and go all the way round the cycle. Plants, adventures and memories follow, and **passing an almanac down to the grandchildren** comes last. For the first version that means:
+
+- Each person has their own almanac, and nobody shares yet.
+- A recipe sits in one stage at a time, and you can see when it moved along.
+- **Imagine:** the occasion and the season it belongs to.
+- **Learn:** tips, like your aunt's, and maybe a template to start from.
+- **Prepare:** a little plan with the recipe, a shopping list, who to invite and how to set the table.
+- **Remember:** photos and notes on what you'd do differently.
+- **Reflect:** next late summer, you pull up last year's plan, copy it and tweak it.
+- From day one, every entry remembers who wrote it and where it came from, so it's ready to be handed down later.
+
+I haven't built anything yet. Two more questions first, because they shape how a recipe is kept:
+
+1. **Seasons:** do you think in the four seasons, or in finer ones like "late summer" (early, mid and late for each, say)? And are you in the northern or southern hemisphere?
+2. **Going round again:** next late summer, when you copy last year's plum cake plan, is that a *new* entry for this year that remembers last year's, so you keep a row of plum cakes year after year? Or is it the *same* entry starting the cycle over?
+
+I'll also ask later where templates come from. Once you've answered these two, I'll start building the recipe almanac.
+
+— — —
+
+📝 docs/plan.md
+```
+# Plan
+
+The order of work for this app: the pieces of the idea, which one is being built now, and what waits. The `frame-the-app` skill says how to write this file.
+
+Write this when: the app is new, or a request is more than one turn can build well. Edit it when a turn finishes a piece, changes the order or learns of a new part.
+
+## The pieces, in order
+
+1. now: Recipes, all the way through the cycle (imagine, learn, prepare, remember, reflect), in each person's own almanac.
+2. later: Plants, through the same cycle.
+3. later: Adventures, through the same cycle.
+4. later: Memories, through the same cycle.
+5. later: Passing an almanac down: Grandma's recipes go to each grandchild, each into their own almanac.
+
+## The piece being built now
+
+Recipes through the whole cycle, one person's own almanac, nothing shared yet. A person can:
+
+- Start a recipe entry (e.g. Grandma's plum cake) and tie it to a season (e.g. late summer), with the occasion they imagine it for.
+- Learn: jot down tips (e.g. from an aunt), and maybe start from a template.
+- Prepare: a little plan with the recipe itself, a shopping list, who to invite and how to set the table.
+- Remember: photos and notes on what they'd do differently.
+- Reflect, and when that season comes round again, pull up last year's plan, copy it and tweak it.
+- An entry sits in one stage at a time, and the person can see when it moved from one stage to the next.
+
+Must hold from the start, for passing down later: every entry remembers who wrote it and where it came from.
+
+## Open questions
+
+- How do seasons work: four seasons, finer ones like "late summer", or the person's own? Northern or southern hemisphere?
+- Where do templates come from: other entries in their almanac, ones the app offers, or someone else's?
+- When last year's plan is copied, is it a new entry for this year that remembers the old one, or the same entry going round again?
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/plan.md — no build this turn

@@ -1,0 +1,46 @@
+🧠 Reasoning
+
+I need the frame-the-app skill for this new app, so I'll read that first, then the vision and plan docs in docs/.
+
+
+
+— — —
+
+📄 What a lovely idea, and there's nothing to apologise for. You don't need to know anything technical. My job is to ask about your almanac, not about software.
+
+Here's what I heard: **Gigi Kaizen is a personal seasonal almanac. It's where someone keeps their recipes, plants, adventures and memories, and each one moves gently through imagining, learning, preparing, remembering and reflecting, season by season.** It should feel warm and unhurried, like a well-loved notebook on the kitchen table, and never like a productivity tool. I've written that down as the app's purpose and feel, and I added a note that it must never nag: no deadlines, streaks or "you haven't…" reminders.
+
+**How I suggest we start:** we talk first, and I build nothing until we've done that. Once I've heard the whole idea, I'll suggest a small first piece you can actually use, maybe recipes going through the whole cycle. Then we grow it from there, one piece at a time.
+
+Two questions for now:
+
+1. **Whose almanac is it?** Is it only ever one person's own, or would you sometimes share it, or parts of it, with family or friends?
+2. **Walk me through one real example.** Pick a recipe, or a plant. What happens to it from the day you first think of it, through imagining, learning, preparing, remembering and reflecting, to a year later when that season comes round again?
+
+I'll have a few more questions after these, about how you think of the seasons, for example.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Write this when: a participant says how the app should feel ("warm and brief", "no gamification"), or corrects a tone you chose.
+
+- Warm and unhurried: a well-loved notebook on the kitchen table.
+- Definitely not a productivity tool. It never nags anyone to get things done: no deadlines, streaks, overdue warnings or "you haven't…" reminders.
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+One line each, and remove a line when it is answered.
+
+- Is an almanac one person's own, or is it ever shared with family or friends?
+- What happens to one real thing (say a recipe) as it moves through imagining, learning, preparing, remembering and reflecting?
+- How do seasons work: the four seasons, the person's own seasons, or something else? Northern or southern hemisphere?
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, docs/plan.md — no build this turn
