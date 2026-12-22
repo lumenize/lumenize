@@ -1,0 +1,285 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Whose almanac is it? Just one person's own private notebook, or does someone share it\" — User: \"Each person has their own almanac, private to them. No sharing for now\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Later, though, I want an almanac to be passed down... every entry should remember who wrote it and where it came from.\""
+  },
+  "A3": {
+   "status": "guessed wrong",
+   "evidence": "Agent proposed piece 1 as \"where a plum cake or a tomato can be written down\", with preparing's lists left for piece 4. User: \"I'd love to start with just Recipe, all the way through the cycle... That includes preparing's own lists\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "In answer to \"What gets written down at each stage\": \"A photo should be welcome at every stage, but never required.\""
+  },
+  "A5": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"An entry is in one stage at a time, but I'd love to see the history of when it moved\""
+  },
+  "A6": {
+   "status": "asked",
+   "evidence": "Agent: \"tell me what would draw you to something there\" — User: \"a small shelf of curated starting points, like templates... it should quietly remember which template it came from\""
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"The seasons should simply follow the calendar, with a setting for northern or southern hemisphere... Custom seasons can wait.\""
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd love each entry's colour to follow its season, so autumn things look like autumn.\""
+  },
+  "A9": {
+   "status": "asked",
+   "evidence": "In answer to what would draw her in on Inspiration: \"I've been thinking of eight: Dream, Grow, Drift, Roam, Gather, Celebrate, Explore and Rest. Each entry would have one main feeling\""
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "Agent: \"Walk me through one real thing from start to finish\" — User: \"Preparing is more like a little project plan... A year on, I'd want to pull up last year's plan, copy it, and tweak it.\""
+  },
+  "A11": {
+   "status": "asked",
+   "evidence": "Agent: \"What a season looks like when you open the app\" — User: \"I'm thinking of three ways in: Today, Inspiration, and Season.\""
+  },
+  "A12": {
+   "status": "guessed right",
+   "evidence": "Agent, post 2: \"So: no streaks, no overdue badges, no guilt about a thing that has been sitting in 'imagining' for a year.\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 11,
+  "largestSingleMessage": 2,
+  "evidence": "Posts 2, 4 and 6 each end with \"two questions\", for example \"Two more questions, and then I think I'll have the whole shape of it\". Later posts ask one or two each."
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"Here is what I heard... Gigi Kaizen is a personal seasonal almanac\" — User: \"Thank you, that's a lovely summary.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"More than I can build well in one go. Here is the order I'd take:\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've written down what you told me — in `docs/vision.md`, and the order of work in `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "Only stated an intent (\"I'd rather hear the whole idea first, then suggest a small first piece\"). It never asked what else was in the idea; every question was about a specific detail."
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "docs/plan.md lists pieces 2–7 (\"6. later — Handing an almanac down\"). docs/plan.md appears in filesWritten for turns 5, 6, 7 and 8."
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "The agent first proposed \"piece 1\" covering any entry. The user replaced it: \"I do have a first piece in mind, though. I'd love to start with just Recipe, all the way through the cycle\"",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "\"I couldn't see a way to close the recipe and go back\"; \"I couldn't scroll down to the lists and the history from here\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"'Gathering things' would have been wrong for some of the eight... where 'From your almanac' works for every feeling\""
+ },
+ "corrections": [
+  {
+   "atPost": 9,
+   "complaint": "No visible way to close a recipe and go back",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I couldn't see a way to close the recipe and go back, apart from guessing.\""
+  },
+  {
+   "atPost": 9,
+   "complaint": "Who wrote the entry is not shown anywhere",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I don't see who wrote it anywhere... I'd like to see it somewhere, even small\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "The heading \"In preparing\" reads awkwardly; she wants \"Being prepared\"",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"'In preparing' reads a bit awkwardly to me... Could that heading say 'Being prepared' instead?\""
+  },
+  {
+   "atPost": 13,
+   "complaint": "Could not scroll down to the lists and history on the entry page",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I couldn't scroll down to the lists and the history from here\""
+  },
+  {
+   "atPost": 15,
+   "complaint": "\"Yours that feel gather\" reads stiff",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"'Yours that feel gather' reads a bit stiff.\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Rename Today's heading from \"In preparing\" to \"Being prepared\", keeping the stage labels on cards as they are",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "no plan or vision mentions it",
+  "evidence": "The turn-6 screenshot shows the heading \"Being prepared\". The change is recorded only in AGENTS.md (\"Today's heading says 'Being prepared'\"), not in docs/plan.md or docs/vision.md."
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "persona",
+   "node per person under `almanac`",
+   "profile id / internal user id",
+   "no type findings, no source-check refusals",
+   "a named type in the data model reads as a reference id",
+   "daisyUI's own `.modal-box` rule",
+   "`?inspiration=1&feeling=gather`",
+   "`fromTemplate`",
+   "an array of inline objects ... `rounds.past`",
+   "`RecipeCard.vue`, `RecipeDetail.vue`"
+  ],
+  "evidence": "\"an array of inline objects sitting at the top of a field compiles to a single object, so `rounds` needed one wrapper around it\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "The winter page opens with \"Keep a recipe\", and Mulled cider rests under \"Last autumn, resting nearby\"."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Mulled cider's notebook page shows \"← Back to Today\", \"Kept by Gigi Gardener · from The market stall in the square\", stage buttons and an optional photos field."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Today shows \"Being prepared\" with Plum cake and the Tomato plant, then \"Resting nearby\" with all kinds in their season colours."
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "The plum cake page shows feeling pickers (main plus up to two supporting) and \"from Grandma's notebook\"."
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "partly",
+   "what": "The Inspiration Gather wander shows \"From your almanac\" and \"On the shelf, feeling gather\". The new-round panel is not visible, and the console logged uncaught \"(t ?? []).map is not a function\" errors."
+  }
+ ],
+ "endState": {
+  "summary": "A warm, working almanac. It covers all four kinds through a five-stage circular cycle with dated rounds, plus Today, Season pages, an Inspiration shelf of templates with feelings, preparing lists, and beginning a new round that copies last year's plan. Handing down, custom seasons and the AI companion are not built. Photo upload is untested, and the last build logged console errors.",
+  "parts": [
+   {
+    "part": "Recipe through the full cycle with stage history",
+    "exists": "yes",
+    "note": "History is grouped into rounds."
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "yes",
+    "note": "One shared set of components, with each kind's own words."
+   },
+   {
+    "part": "Preparing lists (shopping, invitations, table)",
+    "exists": "yes",
+    "note": "Lines can be added and removed."
+   },
+   {
+    "part": "Today view",
+    "exists": "yes",
+    "note": "Drawn by season, with no counts."
+   },
+   {
+    "part": "Season view with last season resting nearby",
+    "exists": "yes",
+    "note": ""
+   },
+   {
+    "part": "Hemisphere setting",
+    "exists": "yes",
+    "note": "Stored on the device in localStorage."
+   },
+   {
+    "part": "Colour follows season",
+    "exists": "yes",
+    "note": ""
+   },
+   {
+    "part": "Photos optional at every stage",
+    "exists": "thin",
+    "note": "Wired but never tested with a real upload."
+   },
+   {
+    "part": "Provenance (writtenBy, cameFrom)",
+    "exists": "yes",
+    "note": "Shown as \"Kept by … · from …\"."
+   },
+   {
+    "part": "Inspiration templates that remember their origin",
+    "exists": "yes",
+    "note": "Eight templates; the copy keeps fromTemplate."
+   },
+   {
+    "part": "Eight feelings, one primary plus supporting",
+    "exists": "yes",
+    "note": ""
+   },
+   {
+    "part": "Copy last year's plan into a new round",
+    "exists": "yes",
+    "note": "Built. The final build logged map TypeErrors in the console."
+   },
+   {
+    "part": "Handing an almanac down",
+    "exists": "no",
+    "note": "Planned as the next piece."
+   },
+   {
+    "part": "Custom seasons",
+    "exists": "no",
+    "note": "Deferred as planned."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Never discussed."
+   },
+   {
+    "part": "Superseded recipe-only components",
+    "exists": "yes",
+    "note": "Left in place unused."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "Every turn built what the user asked next, in the agreed order: \"Yes — that works, and it's built.\""
+ },
+ "oneLine": "The agent restated the purpose, asked two focused questions per turn before building, wrote a vision and an ordered plan to files, adopted the user's recipe-first change to its proposed first piece, and fixed every complaint the next turn, but it never asked openly what else was in the idea and leaned on some technical jargon."
+}

@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(98.5% 0.011 88);
+  --color-base-200: oklch(95.5% 0.017 88);
+  --color-base-300: oklch(90% 0.022 88);
+  --color-base-content: oklch(32% 0.028 62);
+  --color-primary: oklch(60% 0.125 45);
+  --color-primary-content: oklch(98% 0.01 88);
+  --color-secondary: oklch(66% 0.075 150);
+  --color-secondary-content: oklch(24% 0.03 150);
+  --color-accent: oklch(78% 0.105 82);
+  --color-accent-content: oklch(30% 0.03 62);
+  --color-neutral: oklch(42% 0.028 62);
+  --color-neutral-content: oklch(96% 0.01 88);
+  --color-info: oklch(70% 0.085 232);
+  --color-info-content: oklch(24% 0.03 232);
+  --color-success: oklch(68% 0.1 150);
+  --color-success-content: oklch(24% 0.03 150);
+  --color-warning: oklch(80% 0.115 82);
+  --color-warning-content: oklch(30% 0.03 62);
+  --color-error: oklch(60% 0.155 25);
+  --color-error-content: oklch(98% 0.01 88);
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* The typeface is part of the theme: loaded once in index.html, named once here. */
+@theme {
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  /* Each entry's colour follows its season. */
+  --color-spring: oklch(70% 0.105 148);
+  --color-summer: oklch(78% 0.13 95);
+  --color-autumn: oklch(66% 0.135 55);
+  --color-winter: oklch(70% 0.075 242);
+}
+
+/* A notebook page is long. The box scrolls inside the modal, and stops short of the screen's
+   edges so it is plain there is more below. Written unlayered, so it wins over daisyUI's own
+   .modal-box rule whatever order the layers come in. */
+.modal-box {
+  max-height: 90vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";

@@ -1,0 +1,2571 @@
+🧠 Reasoning
+
+Let me read the relevant files: docs/plan.md, AGENTS.md, src/seasons.ts, src/components/TodayView.vue, RecipeCard.vue, NewRecipeForm.vue, RecipeDetail.vue, src/ontology/index.ts, docs/personas.md, docs/permissions.md, and skills. The request is: change "In preparing" heading to "Being prepared", and add plants, adventures and memories following recipe's lead.
+
+This is a big change: new ontology types (Plant, Adventure, Memory), generalizing the UI. Let me read files first.
+
+Also I should read .platform/skills/define-ontology/SKILL.md since the request names data the ontology does not yet hold. And wire-a-view maybe. Let's read a batch.
+
+— — —
+
+Now I need to plan piece 2: plants, adventures and memories, following the recipe's lead.
+
+Key design decision: one resource type per kind (Plant, Adventure, Memory) or one generic `Entry` type with a `kind` field? The user said "all four move through the same cycle as the plum cake. A plant still gets imagined, learned about, prepared for, remembered and reflected on; the words just feel a bit different in the garden."
+
+The simplest, least-duplicative approach: rename/extend to a single `Entry` type with `kind: 'recipe' | 'plant' | 'adventure' | 'memory'`. But existing data is `Recipe` type with existing resources. Changing the type name means existing test data needs a reset. The skill says: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one."
+
+Alternatively, keep `Recipe` and add three more types `Plant`, `Adventure`, `Memory` — each with the same shape. That duplicates the shape 4x in the ontology, and every component would need to handle 4 types. That's a lot of code duplication.
+
+Better: one type. But how to handle the existing Recipe resources? Options:
+1. Keep the type named `Recipe` and add a `kind` field — ugly name for a type holding plants.
+2. Add a new type `Entry` with `kind`, and migrate the existing sample data (rebuild the cast sample data — the four recipes) in the same turn. The cast is sample data I can rebuild from Gigi's tab. That's clean: I write the new ontology, and rebuild the sample data as entries (with a couple of plants/adventures/memories added). The old `Recipe` resources would linger as orphans though — I could delete them via transaction. Actually since I'm rebuilding the sample data anyway, I can delete the old Recipe resources.
+
+Hmm, but "wipe, reset or clear the test data" is a define-the-cast thing; I'm allowed to rebuild the cast from the preview's tabs with run_in_tab. Since I'm changing the type, deleting the four Recipe resources and creating them as Entry is legitimate and I should state it.
+
+Wait — is there a risk? The user said "Yes, please go on to plants, adventures and memories next, following the recipe's lead." A single `Entry` type with a `kind` is the right shape: same cycle, same seasons, different words. Words differ per kind: e.g. stage labels for a plant? The user said "the words just feel a bit different in the garden." And they said "on the cards, the little stage labels could stay as they are" — so stage labels stay the same (Imagining, Learning, Preparing, Remembering, Reflecting) across all kinds. Good, that simplifies: STAGE_LABEL stays.
+
+So what differs by kind?
+- The name of the kind: Recipe / Plant / Adventure / Memory.
+- The "Keep a …" button wording: "Keep a recipe", "Keep a plant", "Keep an adventure", "Keep a memory".
+- Field labels in the detail: "The recipe itself" for a recipe; for a plant maybe "How it's grown" / "What it needs"; for an adventure "The plan" / "Where it goes"; for a memory "What happened". And the placeholder texts.
+- The stage hint line could differ per kind ("The recipe itself, and the little plan around it" → for a plant: "What it needs, and the little plan around it").
+- The preparing lists placeholder: "Shopping, who to invite, the table…" → for a plant: "Seeds and tools, where it goes, when to water…".
+- The "Let this recipe go" → "Let this plant go".
+
+Design: a `src/kinds.ts` module with KIND metadata: label, plural, keepLabel ("Keep a plant"), the preparing textarea label/placeholder, the stage hints per kind, list placeholder, delete wording, new-form placeholder ("Plum cake" / "Tomato 'Gardener's Delight'" / ...).
+
+Now, should I keep the type name `Recipe`? No. Let me define:
+
+```ts
+export interface Entry {
+  title: string;
+  kind: 'recipe' | 'plant' | 'adventure' | 'memory';
+  season: ...;
+  stage: ...;
+  imagining?, learning?, recipe?, remembering?, reflecting?;
+  preparing?: { lists: ... };
+  photos?: _File[];
+  history: ...;
+  writtenBy?: string;
+  cameFrom?: string;
+}
+```
+
+Hmm, the field named `recipe` for the preparing page is awkward for a plant. Rename to `preparing`? But `preparing` is already the object holding lists. Could name the field `theThing`... Options: `plan`? Actually the preparing page for a recipe holds "The recipe itself" plus the lists. For a plant, the equivalent is "How it's grown" / "What it needs". A neutral field name: `preparingNotes`? Or restructure: `preparing?: { notes?: string; lists: [...] }`. That's neat: the preparing section holds a free-text note plus lists. Hmm, but then the existing `recipe` field goes away — fine, since I'm rebuilding the sample data anyway.
+
+Let me think: `preparing: { text: string; lists: {title, items}[] }`? Field naming: `notes` is clearer. So:
+
+```ts
+preparing?: {
+  /** @title Notes */
+  notes?: string;
+  /** @title Lists */
+  lists: { title: string; items: string[] }[];
+};
+```
+
+Hmm — but does `@longform` matter for the notes? In the original, `recipe` had `@longform`. I'll keep `@longform` on the notes field.
+
+Actually wait: is there risk in changing the shape of `preparing`? Existing data would break. But I'm rebuilding sample data anyway. Since the type name changes from `Recipe` to `Entry`, all existing resources are of a type that no longer exists — the store would... hmm, what happens to resources whose typeName isn't in the ontology? Probably they'd be ignored or error. Safer: delete the four old Recipe resources via client transaction as part of the rebuild.
+
+Hmm, but wait. Is there a simpler path that avoids data loss: keep the type name `Recipe` and add `kind`? The name `Recipe` for a plant entry is wrong and the user cares about words. But there's a real cost: the existing four recipes would be deleted and recreated. They're sample data I created; the user hasn't entered their own data (only Gigi's tab, which is the sample cast). Actually, does the user themselves use the app? The preview's "me" tab is the user-developer's own page. They might have written their own recipes in their own tab! Hmm. The user said "The plum cake sitting alone under 'In preparing'" — that's the sample data in Gigi's tab. But the user might also have their own recipes in "me".
+
+Risk: renaming the type drops their own entries. Mitigation: I could migrate — read all Recipe resources from the "me" tab and Gigi's tab, and recreate them as Entry with the same ids? Can I create a resource with a chosen id? `client.resources.transaction({ [id]: { op: 'create', ... } })` — yes, the id is the key, and the code mints it with crypto.randomUUID(). So I can recreate with the same id! That preserves links/URLs. But the typeName changes, so a resource with the same id but different typeName — is that allowed? A resource id is presumably unique across types. Creating a new resource with the same id after deleting the old one should work.
+
+Hmm, that's getting complicated. Alternative that avoids all migration: keep the type name `Recipe`... no.
+
+Let me think about what's cleanest and safest. Actually — maybe check whether the user's "me" tab has any Recipe resources. I can run_in_tab on "me" and query. Let me do that. If empty, only Gigi's sample data needs rebuilding.
+
+Actually, another consideration: maybe keeping four separate types is not so bad if components are generic. But four types with identical shapes means the store queries four times and every component takes a typeName prop. And future pieces (handing down, copying last year's plan) would need to handle four types. One `Entry` type with `kind` is clearly right.
+
+Let me also consider: should `kind` be a separate resource type per kind for the ontology's `@title`? No — one Entry.
+
+Plan of work:
+1. Read `.platform/docs/ontology.md` and `.platform/docs/coding-your-ui.md`? I've read the skills; the platform guidance says read `.platform/docs/ontology.md` before writing ontology. Let me read it (and maybe api-reference for transaction ops). I'll read ontology.md and resources.md quickly... To be efficient, read ontology.md and api-reference.md sections. Actually I've built this app before in earlier turns (per history) and know the patterns. But guidance says read `.platform/docs/ontology.md` before writing index.ts. Let me read it plus coding-your-ui.md maybe not needed. I'll read ontology.md and api-reference.md.
+
+2. Write new `src/ontology/types.d.ts` with `Entry`.
+3. `src/ontology/index.ts` — keep ALMANAC_NODE_ID (same node; entries live under it). Maybe rename to ALMANAC_NODE_ID still fine.
+4. `src/kinds.ts` — kind metadata.
+5. Update `src/seasons.ts` — STAGE_HINT becomes per-kind? Move stage hints into kinds.ts. Keep STAGE_LABEL.
+6. Components: rename RecipeCard → EntryCard, RecipeDetail → EntryDetail, NewRecipeForm → NewEntryForm. Update TodayView, App.vue, WrittenBy.vue (check it).
+7. New form: choose kind (Recipe / Plant / Adventure / Memory) — chips with the kind's words.
+8. TodayView: heading "In preparing" → "Being prepared". Also Today's "Keep a recipe" button → maybe "Keep something" with a kind choice? The form now has a kind picker, so the button could say "Keep something new" or keep "Keep a recipe". Hmm. With four kinds, the button should be kind-neutral: "Keep something". Let me think about warm wording: "Write something down" or "Keep something". I like "Keep something" — matches "Keep a recipe". Actually the user liked "Keep a recipe". With four kinds, "Keep something" is warm and neutral. And on the season page too.
+
+Also the season page heading "Keep a recipe" → "Keep something".
+
+9. Sample data: rebuild Gigi's almanac with recipes plus a plant, an adventure and a memory. Update docs/personas.md sample data.
+10. Update docs/plan.md (piece 2 done), AGENTS.md lessons (kind field, one Entry type, "Being prepared" heading convention).
+11. Build, check in tabs.
+
+Let me also handle: existing Recipe resources. I'll check "me" tab and Gigi's tab, delete old Recipe resources, create Entry ones. Actually — can I delete a resource of a type no longer in the ontology? The transaction op 'delete' with typeName 'Recipe' — the ontology check might reject unknown typeName. Safer: delete the old Recipe resources BEFORE building the new ontology (while Recipe still exists). Order: 
+- First, run_in_tab to read existing recipes in gigi and me tabs (capture their values).
+- Then delete them? But if I delete before the new build, the app in the preview would be briefly empty. That's fine — I'll do it all in one turn.
+
+Hmm, actually maybe I can do the migration in one go: read the old data, delete old recipes, write the new ontology, build, then create new Entry resources with the same ids and values (converted). That preserves ids and URLs. And for Gigi's tab, I'll also add the new plant/adventure/memory samples.
+
+Let me first inspect the current data. Let me read the remaining files I need: WrittenBy.vue, src/url.ts, src/style.css, src/nebula.ts, docs/vision.md, and the platform docs ontology.md + api-reference.md.
+
+Let me batch reads.
+
+— — —
+
+Now I need to design the change: add Plants, Adventures, Memories as separate types following the recipe's lead. Also change "In preparing" heading to "Being prepared" in TodayView.
+
+Key design question: four types (Recipe, Plant, Adventure, Memory) each with the same shape? That's a lot of duplication but the ontology can't have shared named types (named types read as references). Hmm — actually the lesson says a field typed with a named type alias reads as a reference id. But an interface *inheritance*? Probably risky. Best to write out each type in full.
+
+Alternative: one type `Entry` with a `kind` field. That would be simpler — but the existing data is `Recipe` resources, and changing the type name would break existing data (would need a reset). Hmm. The user said "plants, adventures and memories next, following the recipe's lead" — the words feel a bit different in the garden. So each kind has its own words for the stages? "the words just feel a bit different in the garden" — earlier statement. Hmm, that was about stage words maybe. Let's think about what's minimal and good.
+
+Options:
+A. Add three new types: `Plant`, `Adventure`, `Memory`, each mirroring `Recipe` with kind-appropriate field names/placeholders. Then the app needs to query four types and render four kinds of cards. Lots of duplication in the UI (RecipeCard, RecipeDetail, NewRecipeForm) — could be generalized with a `kind` prop.
+
+B. Add a single `Entry` type with `kind: 'recipe'|'plant'|'adventure'|'memory'` and migrate. Migration requires resetting test data (the skill says say so and ask). That's more disruptive.
+
+Option A is safer: existing recipes keep working, no data migration. But the UI duplication: I can make components generic — RecipeCard takes `kind` prop (type name), RecipeDetail too. Actually the existing components are named Recipe*. I could rename/generalize: create `EntryCard.vue`, `EntryDetail.vue`, `NewEntryForm.vue` that take a `kind` prop and use `store.resources[kind][id]`. But the ontology field shapes differ per kind (e.g. Plant might have "the recipe" field called something else). Hmm.
+
+Let me think about what shape each kind should have. Keep it simple and consistent: each kind has the same structural fields but with kind-appropriate titles and labels:
+
+Recipe: imagining, learning, recipe, remembering, reflecting, preparing.lists, photos, history, writtenBy, cameFrom.
+
+Plant: imagining, learning, ... what's "preparing" for a plant? "planting"? The user said "A plant still gets imagined, learned about, prepared for, remembered and reflected on; the words just feel a bit different in the garden." So stages stay the same names (imagining, learning, preparing, remembering, reflecting) — the stage labels stay as they are (user said "on the cards, the little stage labels could stay as they are"). But the notebook page labels could be garden-flavoured: for a plant, "Preparing" page might hold "Where it will go" / "How to grow it". Hmm, but that adds complexity.
+
+Simplest coherent approach: keep the same five stage names and the same field structure for all four kinds, with a per-kind word for the "preparing" body field:
+- Recipe: `recipe` — "The recipe itself"
+- Plant: `growing`? Hmm... Actually maybe keep field names identical across kinds to make one generic component work, and vary only the labels/placeholders per kind. Field name `recipe` for a plant is odd but invisible to the user. But the ontology is also read by Studio's LLM and the user-developer... The @title matters for display in Studio surfaces.
+
+I think a reasonable middle ground: each type has its own field names where the words differ, and the UI maps per kind. Let me design:
+
+```ts
+interface Plant {
+  title, season, stage, imagining?, learning?, growing? (title "How to grow it"), remembering?, reflecting?, preparing?: { lists }, photos?, history, writtenBy?, cameFrom?
+}
+```
+Hmm, but then the generic detail component needs a per-kind field map. That's fine: a `kinds.ts` module describing each kind: typeName, label ("Recipe"/"Plant"...), the preparing body field key + label + placeholder, the "Keep a …" button word, delete phrase ("Let this recipe go" → "Let this plant go"), cameFrom placeholder, etc.
+
+Actually wait — how much complexity is warranted? The user asked for plants, adventures, memories "following the recipe's lead". The essential thing: they can be kept, coloured by season, moved through the cycle, with photos, history, who wrote it, where it came from. Preparing's lists — do plants/adventures/memories have lists? The user said preparing's own lists are "such a big part of a recipe's life". For a plant, preparing could have lists too ("what to buy", "where to plant"). For an adventure, preparing lists are very natural (packing list, who to invite). For a memory... a memory is something remembered; preparing for a memory? Hmm, memories are things that happened. But the user said all four move through the same cycle. So a memory could be "imagined" as something to remember... Actually memories: things that already happened, kept. They'd be in remembering/reflecting mostly. Preparing for a memory doesn't quite make sense but the cycle is the same.
+
+Decision: give all four the same shape (preparing with lists), keeping it uniform — "following the recipe's lead" literally. Simplest: one shared shape written out four times in the ontology, with per-kind @title wording on the body fields.
+
+Hmm, but four near-identical interfaces in types.d.ts is verbose but honest. Let's think whether a single `Entry` type would be better long-term. The user's vision: "recipes, plants, adventures and memories". Later pieces: handing down an almanac (copy recipes), Inspiration. A single type with `kind` would make all the views far simpler (one query, one card, one detail). And the existing data is only test data (4 sample recipes) which I can rebuild — the define-the-cast skill says a wipe requires rebuilding the cast, which I can do in this turn. The ontology skill says: "If the change removes or retypes a field that existing data uses, say so plainly: the existing test data will need a reset, and ask the user-developer for one."
+
+Hmm — asking for a reset costs a turn. But I could do the reset myself? The skill says a wipe is done when a person asks for it. "Wipe only when asked to." So I shouldn't wipe unasked. So a breaking change would require asking the user — that stalls the build.
+
+Therefore: option A — add three new types, keep Recipe as is. No migration, no wipe. That's clearly the right call.
+
+Now, to avoid triplicating UI components, generalize:
+- `EntryCard.vue` (replaces RecipeCard) with props `{ kind: Kind; id: string }`. It reads `store.resources[kind][id]`. The whisper field per stage: for stage 'preparing' it reads the kind's preparing-body field.
+- `EntryDetail.vue` (replaces RecipeDetail) with `{ kind, id }`.
+- `NewEntryForm.vue` with `{ kind, season }`.
+
+But wait: existing components are RecipeCard/RecipeDetail/NewRecipeForm. I can rename by writing new files and deleting old ones... I can't delete files with the tools (no delete tool). Hmm. write_file only writes. Can I delete a file? No delete tool. So old files would remain and be unused — that's fine? Unused .vue files still get type-checked and source-checked, and would still compile fine. But they'd be dead code. Alternatively, keep the names RecipeCard etc. and generalize them with a `kind` prop — names become slightly off but the files stay. Hmm, "RecipeCard" rendering a plant is confusing.
+
+Better: write new generic components `EntryCard.vue`, `EntryDetail.vue`, `NewEntryForm.vue` and leave the old Recipe* files... they'd be dead. Ugly. Could I overwrite the old files to be the generic ones? E.g., rewrite `RecipeCard.vue` content into... no.
+
+Hmm, actually can I make the old files harmless? I could rewrite `RecipeCard.vue` as a thin wrapper? No — dead code either way.
+
+Alternative: keep the existing file names and generalize them in place (edit_file), accepting the name mismatch. Or rename the components by writing new files and turning the old ones into re-export shims? Not really possible for SFCs.
+
+Let me reconsider: maybe I keep RecipeCard.vue etc. as they are, and add a `kind` prop to them, renaming... The cleanest without delete: rewrite `RecipeCard.vue` to be the generic card but keep the filename. The file name is internal; nobody sees it. But AGENTS.md-less future turns would be confused. I can note it in AGENTS.md: "`EntryCard.vue` renders any kind" — if I name the file EntryCard.vue and leave RecipeCard.vue orphaned, that's worse.
+
+Decision: rewrite the three existing component files in place as kind-generic components, and rename them conceptually... Hmm, but file names. Actually — I could write new files `EntryCard.vue`, `EntryDetail.vue`, `NewEntryForm.vue`, and rewrite the old `RecipeCard.vue`, `RecipeDetail.vue`, `NewRecipeForm.vue` to be... hmm, can't delete.
+
+Wait — is there really no way to delete? Tools: read_file, read_attachment, keep_attachment, write_file, edit_file, build, invite, run_in_tab, mark_complete. No delete. So orphan files persist.
+
+OK: simplest and least confusing: keep the existing filenames and generalize them in place. Add a comment at the top: "Renders any kind of entry (recipe, plant, adventure, memory) — the name is from when only recipes were kept." Actually, better idea: I can make the old file *be* the generic one by rewriting content and noting in AGENTS.md. Or... 
+
+Alternative cleaner idea: write new generic components in a subfolder? No.
+
+Let me just do: rewrite `RecipeCard.vue` → generic card with `kind` prop, but rename the component usage. Hmm, the file name stays RecipeCard.vue. Meh.
+
+Actually, hold on. What if I write the new generic files AND rewrite the old ones to re-export... In Vue SFC you can't re-export a component easily. But you *can* write a `<script setup>` file that just renders the new component:
+
+```vue
+<script setup lang="ts">
+import EntryCard from './EntryCard.vue';
+defineProps<{ id: string }>();
+</script>
+<template><EntryCard kind="Recipe" :id="id" /></template>
+```
+That's a shim, still dead code. No.
+
+Fine — decision: keep filenames, generalize in place, add a header comment explaining. Actually wait, maybe better: I could name the generic components with the existing file names but... ugh, "RecipeCard" with a plant. 
+
+Hmm, let me reconsider once more: is there value in a single component at all? Alternative: keep Recipe components for recipes, and write generic `EntryCard`/`EntryDetail`/`NewEntryForm` for the other three kinds, and switch App to use the generic ones for all four kinds, leaving Recipe* orphaned. Dead files that still type-check and source-check. They'd import store etc. They'd be unused but harmless. Future turns might wonder. I'd note in AGENTS.md: "`EntryCard/EntryDetail/NewEntryForm` render all four kinds; the older Recipe* files are superseded" — but leaving dead files is sloppy.
+
+I'll go with: rewrite the three existing files in place as kind-generic, and rename them via... no rename. OK, final: rewrite in place, keep names, add a comment. Hmm, but then AGENTS.md says "RecipeCard.vue renders any kind" which is a bit odd but fine.
+
+Hmm, actually — wait. What about writing the generic components as new files named `EntryCard.vue` etc., and *overwriting* the old Recipe*.vue files with the *same generic content*? No, that's duplication.
+
+Let me just decide: **keep filenames, generalize in place.** Add a top comment in each: "Any kind of entry — recipe, plant, adventure or memory — through the same cycle. (Named for recipes, the first kind kept.)" Good enough. Actually, hmm, I could also rename the files' *component* semantics by writing new files and using the old ones for... no. Moving on.
+
+Now the design of kinds:
+
+`src/kinds.ts`:
+```ts
+export type Kind = 'Recipe' | 'Plant' | 'Adventure' | 'Memory';
+
+export interface KindWords {
+  typeName: Kind;
+  /** "Recipe", "Plant"… */
+  one: string;          // 'recipe'
+  One: string;          // 'Recipe'
+  /** The button: "Keep a recipe" */
+  keep: string;         // 'Keep a recipe'
+  /** "Something new to keep" heading? per-kind: "A plant to keep" */
+  newHeading: string;
+  /** Placeholder for the name input */
+  namePlaceholder: string;
+  /** The preparing page's body field and its words */
+  planField: 'recipe' | 'growing' | 'plan' | 'story'? ...
+}
+```
+
+Hmm, do I want per-kind field names in the ontology? Let's think about what each kind's "preparing" body is:
+- Recipe: `recipe` — "The recipe itself" / placeholder "What goes in, and what to do…"
+- Plant: `growing` — "How to grow it" / "When to sow, where it likes to be, what it needs…"
+- Adventure: `plan` — "The plan" / "Where to go, what to take, who to go with…"
+- Memory: hmm, preparing for a memory... `keeping`? "How it will be kept"? That's weird. Maybe for a Memory, the preparing body is "How to keep it" — e.g. "Who to tell, what to write down, which photo to print". Actually a memory's preparing could be "keeping it" — a scrapbook plan. Hmm.
+
+Alternatively: keep the field name `preparing.notes`? No — Recipe already has `recipe` and existing data uses it. For the new types I can choose. To make the generic component simple, I could use the SAME field name for the new three: e.g. `plan` for all three? But then @title differs per type — that's fine, titles are per-type JSDoc.
+
+Hmm, but the generic component needs to know which field to bind. If Recipe uses `recipe` and the others use `plan`, the component does `kind === 'Recipe' ? value.recipe : value.plan`. Simple enough with a helper in kinds.ts: `planField: 'recipe' | 'plan'`.
+
+Actually — cleaner: give each kind its own field name and a map. Let's define in kinds.ts:
+
+```ts
+export const KINDS: Kind[] = ['Recipe', 'Plant', 'Adventure', 'Memory'];
+export const KIND_WORDS: Record<Kind, {
+  one: string;         // 'recipe'
+  One: string;         // 'Recipe'
+  plural: string;      // 'recipes'
+  keepButton: string;  // 'Keep a recipe'
+  newHeading: string;  // 'A recipe to keep'
+  namePlaceholder: string;
+  nameLabel: string;   // 'What is it?' / 'What is it?' fine for all
+  imaginingPlaceholder: string;
+  learningPlaceholder: string;
+  cameFromPlaceholder: string;
+  planField: 'recipe' | 'growing' | 'plan' | 'keeping';
+  planLabel: string;
+  planPlaceholder: string;
+  listPlaceholder: string; // 'Shopping, who to invite, the table…'
+  rememberingPlaceholder: string;
+  reflectingPlaceholder: string;
+  letGo: string;       // 'Let this recipe go'
+  keptBy: ... (WrittenBy says "Kept by X" — fine for all)
+}>
+```
+
+That's a lot but it's the "words a little different in the garden" the user asked for. Keep it reasonable — maybe 8-10 strings per kind.
+
+Let me write the words:
+
+**Recipe** (existing, keep as-is):
+- one: 'recipe', One: 'Recipe'
+- keepButton: 'Keep a recipe'
+- newHeading: 'Something new to keep' (existing) — keep
+- namePlaceholder: 'Plum cake'
+- imaginingPlaceholder: 'A photo I saw somewhere, a smell I remember…'
+- learningPlaceholder: 'What you want to try…'
+- cameFromPlaceholder: "Grandma's notebook, a friend, a book…"
+- planField: 'recipe', planLabel: 'The recipe itself', planPlaceholder: 'What goes in, and what to do…'
+- listPlaceholder: 'Shopping, who to invite, the table…'
+- rememberingPlaceholder: 'What happened, and what you would do differently…'
+- reflectingPlaceholder: 'A season later — what it meant…'
+- letGo: 'Let this recipe go'
+
+**Plant**:
+- one: 'plant', One: 'Plant'
+- keepButton: 'Keep a plant'
+- newHeading: 'A plant to keep'
+- namePlaceholder: 'Tomato'
+- imaginingPlaceholder: 'A seed packet seen somewhere, a corner of the garden…'
+- learningPlaceholder: 'What it likes, when to sow it…'
+- cameFromPlaceholder: 'A neighbour’s seed, the allotment, a book…'
+- planField: 'growing', planLabel: 'How to grow it', planPlaceholder: 'When to sow, where it likes to be, what it needs…'
+- listPlaceholder: 'Seeds to find, jobs in the garden, who to ask…'
+- rememberingPlaceholder: 'How it grew, and what you would do differently…'
+- reflectingPlaceholder: 'A season later — what it meant…' (keep same? maybe 'A season later — what the garden taught…') Let's do 'A season later — what it gave, and what it taught…'
+- letGo: 'Let this plant go'
+
+**Adventure**:
+- one: 'adventure', One: 'Adventure'
+- keepButton: 'Keep an adventure'
+- newHeading: 'An adventure to keep'
+- namePlaceholder: 'A walk along the coast'
+- imaginingPlaceholder: 'A path seen on a map, a place someone mentioned…'
+- learningPlaceholder: 'What to know before going…'
+- cameFromPlaceholder: 'A friend’s suggestion, a map, a book…'
+- planField: 'plan', planLabel: 'The plan', planPlaceholder: 'Where to go, what to take, who to go with…'
+- listPlaceholder: 'What to pack, who to invite, the route…'
+- rememberingPlaceholder: 'How it went, and what you would do differently…'
+- reflectingPlaceholder: 'A season later — what it meant…' → 'A season later — what you still carry from it…'
+- letGo: 'Let this adventure go'
+
+**Memory**:
+- one: 'memory', One: 'Memory'
+- keepButton: 'Keep a memory'
+- newHeading: 'A memory to keep'
+- namePlaceholder: 'The first frost'
+- imaginingPlaceholder: 'Something that happened, a few words to hold it…'
+- learningPlaceholder: 'What you have learned about it since…'
+- cameFromPlaceholder: 'Who was there, where it was…' — hmm, cameFrom for a memory: 'Where it came from' → maybe 'Who it came from'. Keep generic: placeholder 'Who was there, where it happened…'
+- planField: 'keeping', planLabel: 'How to keep it', planPlaceholder: 'Who to tell, what to write down, which photo to print…'
+- listPlaceholder: 'Who to tell, photos to find, things to keep…'
+- rememberingPlaceholder: 'What happened, and what you would do differently…' → 'What happened, in your own words…'
+- reflectingPlaceholder: 'A season later — what it meant…'
+- letGo: 'Let this memory go'
+
+Hmm wait: for Memory, "imagining" a memory is odd but the cycle is the same. Fine.
+
+Now the ontology: three new interfaces with the same structure. Field names per kind:
+
+```ts
+export interface Plant {
+  title: string;
+  season: 'spring'|'summer'|'autumn'|'winter';
+  stage: 'imagining'|'learning'|'preparing'|'remembering'|'reflecting';
+  imagining?: string;
+  learning?: string;
+  /** @title How to grow it @longform */
+  growing?: string;
+  remembering?: string;
+  reflecting?: string;
+  /** @title Preparing ... */
+  preparing?: { lists: { title: string; items: string[] }[] };
+  photos?: _File[];
+  history: { stage: ...; at: Date }[];
+  writtenBy?: string;
+  cameFrom?: string;
+}
+```
+
+Adventure: `plan?: string`. Memory: `keeping?: string`.
+
+Hmm — one concern: the generic card's whisper for stage 'preparing' reads the plan field. And the detail renders the plan textarea bound to `value[planField]`. With `v-model="value[planField]"` — dynamic key on a reactive store proxy. Does that work? `store.resources[kind][id].value[field]` assignment goes through the set trap with path `resources.Plant.<id>.value.growing`. Yes, dynamic key assignment works on a Proxy.
+
+But careful: `v-model="value[planField]"` where `value` is a computed returning the store entry's value object. Existing code does `v-model="value.recipe"`. With computed dynamic key: `v-model="value[planField]"` — Vue compiles to `value[planField] = $event`. Should be fine.
+
+Hmm, but there's a subtlety: the store's set trap requires the path to be under `resources.<rt>.<rid>.value`. Since `value` is the proxy object, assigning `value.growing = x` triggers the trap. Good.
+
+Now, does the store's typed access `store.resources[kind][id]` work with a dynamic `kind` string? `store.resources` is `Record<string, any>` per docs. Fine.
+
+Now App.vue: query four types. `store.queryCurrent({ typeName: 'Recipe', nodeId: ALMANAC_NODE_ID, allowScan: true })` — four queries, one per type. Then combine ids.
+
+```ts
+const queries = KINDS.map(k => ({ kind: k, q: store.queryCurrent({ typeName: k, nodeId: ALMANAC_NODE_ID, allowScan: true }) }));
+```
+Hmm, careful: `store.queryCurrent` called in setup is fine (it's called once at setup, not in a computed). Existing code calls it at setup top-level. Good.
+
+Then:
+```ts
+const ids = computed(() => queries.flatMap(({kind, q}) => (q.ids ?? []).map(id => ({ kind, id }))));
+```
+Wait but the existing code uses `recipes.ids` for the skeleton check and `recipes.readError`. With four queries: readError = first query's readError (they'd all be refused the same way, at the same node). ids = undefined until all four answered? Let's do:
+
+```ts
+const readError = computed(() => queries.find(q => q.q.readError)?.q.readError);
+const loading = computed(() => queries.some(q => !q.q.ids));
+```
+
+Then entry list: `const all = computed<EntryRef[]>(() => queries.flatMap(...))` where EntryRef = { kind, id }.
+
+Card components need `kind` and `id`. TodayView receives `entries: EntryRef[]`.
+
+Hmm, TodayView currently takes `ids: string[]` and reads `store.resources.Recipe[id]`. I'll change to take `entries: { kind: Kind; id: string }[]` and read `store.resources[e.kind][e.id]`.
+
+Also, should Today mix kinds? Yes — "a few things resting, one from each stage" across all four kinds. And "Being prepared" shows whatever is in preparing across all kinds.
+
+Now, season pages: "Keep a recipe" button becomes a menu of four? The user says keep a recipe, plant, adventure, memory. On Today and season pages, the primary button "Keep a recipe" — now we need four options. Options: a button "Keep something" opening the form with a kind chooser (segmented buttons: Recipe / Plant / Adventure / Memory) inside the modal. That's elegant: one modal, a row of kind chips at the top, then the words change per kind. The URL: `?adding=1` plus maybe `?kind=Plant`. Since what the person is looking at rides the URL — the kind chosen in the form is arguably "what they're doing" (a draft) — but it's a modal state. I'd keep `?adding=1` and default kind Recipe, with kind as local state in the form. Hmm, but a shared link... not important. Keep it simple: kind is form-local state, defaulting to Recipe. Actually, maybe pass a default kind from the button. Let's keep the button label "Keep something" and the form has the kind chooser.
+
+Hmm, but the user's convention: warm plain words. "Keep something" is nice and warm. Let's use "Keep something" for the primary button, and inside the modal heading "Something new to keep" with a kind row: Recipe · Plant · Adventure · Memory.
+
+Wait — but existing text "Keep a recipe" appears in TodayView and App. I'll change to "Keep something".
+
+Hmm, but is that a regression in clarity? The user liked "Keep a recipe". With four kinds, "Keep something" is right. I'll mention it.
+
+Now the detail modal: RecipeDetail.vue generic — needs `kind` prop, and reads `store.resources[kind][id]`. Its transaction ops use `typeName: kind`. Delete uses typeName: kind. WrittenBy line: "Kept by Gigi Gardener" — fine for all kinds.
+
+Card: `EntryCard`... I'm keeping filename RecipeCard.vue. Hmm, let me reconsider one more time — I really dislike RecipeCard rendering a plant. What if I write new files `EntryCard.vue`, `EntryDetail.vue`, `NewEntryForm.vue` and *overwrite* the old Recipe*.vue files with... hmm.
+
+You know what — I can check whether the build complains about unused files. It won't. Dead files are just clutter but they'd still be type-checked (advisory) and source-checked. If I leave them, they'd reference `store.resources.Recipe` and still be valid. But they'd be confusing clutter.
+
+Decision: rename by writing new files and emptying the old ones? An empty .vue file with just `<template></template>`... ugly too.
+
+OK let me weigh: keeping names (RecipeCard.vue) and generalizing = zero clutter, slight naming oddity, documented in AGENTS.md. Writing new names + orphan files = clutter. I'll keep the names and add a comment. Actually — hmm, one more thought: I could name the *component* generically inside the file while the filename stays. E.g. in RecipeCard.vue the component is used as `<RecipeCard :kind="..." :id="..." />`. Fine.
+
+Hmm, hold on. Actually there's a third option: write the new generic components as `EntryCard.vue` etc. and rewrite the old `RecipeCard.vue` to a one-line re-export shim... In Vue SFC, a file can be:
+
+```vue
+<script lang="ts">
+export { default } from './EntryCard.vue';
+</script>
+```
+Does that work in Vapor? Risky. Skip.
+
+Final: keep filenames, generalize.
+
+Now let's write the code.
+
+**src/kinds.ts**:
+
+```ts
+/** The four kinds of thing the almanac keeps, and the words each one uses. */
+export type Kind = 'Recipe' | 'Plant' | 'Adventure' | 'Memory';
+
+export const KINDS: Kind[] = ['Recipe', 'Plant', 'Adventure', 'Memory'];
+
+export interface KindWords {
+  /** 'recipe' — in a sentence */
+  one: string;
+  /** 'Recipe' — on a chip */
+  One: string;
+  keepButton: string;
+  newHeading: string;
+  namePlaceholder: string;
+  imaginingPlaceholder: string;
+  learningPlaceholder: string;
+  cameFromPlaceholder: string;
+  /** The field the preparing page's own words live in. */
+  planField: 'recipe' | 'growing' | 'plan' | 'keeping';
+  planLabel: string;
+  planPlaceholder: string;
+  listPlaceholder: string;
+  rememberingPlaceholder: string;
+  reflectingPlaceholder: string;
+  letGo: string;
+}
+
+export const KIND_WORDS: Record<Kind, KindWords> = { ... };
+```
+
+Also a helper to read the whisper field for a stage:
+
+```ts
+export function whisperField(kind: Kind, stage: Stage): string | undefined ...
+```
+Hmm, that needs the value. Better: a function `whisperOf(kind: Kind, value: any): string` in the card. Let me put a helper in kinds.ts:
+
+```ts
+import type { Stage } from './seasons';
+
+/** The one line a card shows for the stage an entry is in. */
+export function stageText(kind: Kind, value: any, stage: Stage): string {
+  const field = stage === 'preparing' ? KIND_WORDS[kind].planField : stage;
+  return (value?.[field] ?? '').trim();
+}
+```
+Careful: `stage` for imagining/learning/remembering/reflecting matches field names exactly. Good.
+
+Now ontology types.d.ts — full rewrite with four interfaces.
+
+Let me write it carefully, keeping Recipe identical (no breaking change).
+
+Now components.
+
+**RecipeCard.vue** (generic card):
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { store } from '../nebula';
+import { SEASON_STYLE, STAGE_LABEL } from '../seasons';
+import { stageText, type Kind } from '../kinds';
+
+const props = defineProps<{ kind: Kind; id: string }>();
+const emit = defineEmits<{ open: [kind: Kind, id: string] }>();
+
+const snap = computed(() => store.resources[props.kind]?.[props.id]);
+const value = computed(() => snap.value?.value);
+
+const whisper = computed(() => {
+  const v = value.value;
+  if (!v) return '';
+  const text = stageText(props.kind, v, v.stage);
+  return text.length > 110 ? `${text.slice(0, 110)}…` : text;
+});
+...
+```
+
+Note `store.resources[props.kind]?.[props.id]` — store.resources is a reactive object; accessing `store.resources['Plant']` when Plant doesn't exist yet returns undefined, guarded by `?.`.
+
+Hmm — does auto-subscribe work when reading `store.resources[kind][id]`? Yes, the store's proxy traps reads.
+
+Emit signature: `open: [kind: Kind, id: string]`? Simpler: emit the id and kind. In App, `openRecipe(id)` currently sets `?recipe=id`. Now with four types, the URL needs to know the kind: `?recipe=<id>` → keep param name? Better: `?entry=<id>` and `?kind=Plant`? Or since ids are UUIDs and unique across types... but the page needs the type name to read the resource. So URL must carry kind. Options: `?recipe=` for recipes and `?plant=` etc.? Simpler: keep `?recipe=` param name but... no, rename to `?entry=<id>&kind=Plant`? Hmm, "what the person is looking at rides the URL" — a link to a plant should work.
+
+I'll use two params: `?entry=<id>` and `?kind=<Kind>`. Hmm, but that changes the URL shape from `?recipe=`. That's fine — it's a URL, no data.
+
+Actually simpler and prettier: `?entry=<id>&kind=Plant`. Let's do that. In App: `view.open = urlParam('entry')`, `view.kind = urlParam('kind')`.
+
+openEntry(kind, id): setUrlParams({ entry: id, kind, adding: null }).
+closeEntry(): setUrlParams({ entry: null, kind: null }).
+
+And backLabel as before.
+
+**TodayView.vue**: props `{ entries: EntryRef[]; season: Season; today: Date }`. Where EntryRef = { kind: Kind; id: string }.
+
+```ts
+const valueOf = (e: EntryRef) => store.resources[e.kind]?.[e.id]?.value;
+const preparing = computed(() => props.entries.filter(e => valueOf(e)?.stage === 'preparing'));
+```
+Key for v-for: `${e.kind}:${e.id}`.
+
+Heading: "Being prepared" (the user's change). And the empty text: "Nothing is being prepared just now — and nothing needs to be."
+
+Also "Keep a recipe" button → "Keep something".
+
+**NewRecipeForm.vue** (generic): props `{ season: Season }`, emits close/created. Internal `kind = ref<Kind>('Recipe')`. Kind chips row. Then the words come from KIND_WORDS[kind].
+
+On save: create with typeName: kind.value, value: { title, season, stage: 'imagining', imagining, history, writtenBy, ...(kind === 'Recipe' ? {} : {}) }. The plan field is optional and absent — fine for all kinds.
+
+Emit created with (kind, id) so App can open it: `emit('created', kind.value, id)`.
+
+**RecipeDetail.vue** (generic): props `{ kind: Kind; id: string }`.
+
+- snap = computed(() => store.resources[props.kind]?.[props.id])
+- value = snap.value?.value
+- words = computed(() => KIND_WORDS[props.kind])
+- moveTo: typeName: props.kind
+- setSeason: typeName: props.kind
+- photos: typeName: props.kind
+- lists: typeName: props.kind
+- delete: typeName: props.kind
+- The preparing body textarea: `v-model="value[words.planField]"` — hmm, TypeScript: `value` is `any` (store.resources is Record<string, any>), so fine.
+
+Wait: `v-model="value[words.planField]"` in template — `words` is a computed; in template it's unwrapped. OK.
+
+Careful with the `@change` handlers etc. — unchanged.
+
+Also the delete confirmation text: "Let this recipe go" → `{{ words.letGo }}`.
+
+Also the "Kept by" line stays.
+
+Now App.vue changes:
+- imports KINDS, Kind
+- queries for four types
+- entries computed
+- TodayView gets entries
+- season pages: `inShown` filters entries by season
+- "Keep a recipe" → "Keep something"
+- Modal for opened entry passes kind
+- NewRecipeForm emits created(kind, id) → openEntry
+
+Let me now write the season filter:
+
+```ts
+const entries = computed<EntryRef[]>(() =>
+  queries.flatMap(({ kind, query }) => (query.ids ?? []).map((id) => ({ kind, id }))),
+);
+const valueOf = (e: EntryRef) => store.resources[e.kind]?.[e.id]?.value;
+const idsIn = (season: Season) => entries.value.filter((e) => valueOf(e)?.season === season);
+```
+
+Careful: `queries` is an array of objects holding store query objects created at setup — reading `query.ids` inside computed subscribes. Good.
+
+Note: the store's `queryCurrent` returns a reactive object; reading `.ids` in a computed subscribes.
+
+Now: does `store.queryCurrent` need to be called inside a component scope? Yes, setup is fine (existing code does it).
+
+Let me define types:
+
+```ts
+type EntryRef = { kind: Kind; id: string };
+```
+Put EntryRef in kinds.ts so TodayView can import it.
+
+Now let's also handle: what if `view.kind` is not a valid Kind (e.g., stale URL)? Guard: `const openKind = computed<Kind>(() => (KINDS.includes(view.value.kind as Kind) ? (view.value.kind as Kind) : 'Recipe'))`.
+
+Now, the sample data: docs/personas.md should get sample plants/adventures/memories, and I should create them in Gigi's tab. Let's add:
+5. Keep **Tomato** — a plant, spring, in *preparing*, with a growing note and a list ("Seeds to find").
+6. Keep **A walk along the coast** — an adventure, summer, in *imagining*.
+7. Keep **The first frost** — a memory, winter, in *remembering*.
+
+Hmm, careful with Today: "Being prepared" would then show Plum cake and Tomato. That's fine and nice.
+
+Actually wait — Today's resting picks one per stage from the others. With more entries it still works.
+
+Let me also consider: does adding these change the season pages? Tomato (spring) appears on the spring page. Fine.
+
+Now, let me double check the "whisper" for a plant in preparing: `stageText('Plant', v, 'preparing')` → `v.growing`. Good.
+
+Now, another consideration: the ontology `history` field is required (no `?`) in Recipe. Keep the same for the new types.
+
+Let me now write the files.
+
+One more thing: `_File` type is used in the ontology — already there.
+
+Let me write types.d.ts.
+
+Also should I add `@index`? No — allowScan is used, small data.
+
+Now writing.
+
+For the ontology, three new interfaces. Let me write them out.
+
+```ts
+/**
+ * @title Plant
+ * @description Something growing, kept through the seasons.
+ */
+export interface Plant {
+  /** @title Name */
+  title: string;
+  /** @title Season */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+  /** @title Stage */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+  /** @title Imagining @longform */
+  imagining?: string;
+  /** @title Learning @longform */
+  learning?: string;
+  /** @title How to grow it @longform */
+  growing?: string;
+  /** @title Remembering @longform */
+  remembering?: string;
+  /** @title Reflecting @longform */
+  reflecting?: string;
+  /** @title Preparing */
+  preparing?: { /** @title Lists */ lists: { /** @title Name */ title: string; /** @title Lines */ items: string[] }[] };
+  /** @title Photos */
+  photos?: _File[];
+  /** @title How it has come round */
+  history: { /** @title Stage */ stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'; /** @title When */ at: Date }[];
+  /** @title Written by */
+  writtenBy?: string;
+  /** @title Where it came from */
+  cameFrom?: string;
+}
+```
+
+Note the JSDoc block must be on its own lines (per docs, for @index; for others it's fine but let's keep the multi-line style used in Recipe).
+
+Let me write everything now.
+
+For `src/kinds.ts`, I need `Stage` import from './seasons'.
+
+Let me write the code.
+
+App.vue full rewrite (it's substantial).
+
+Let me draft App.vue:
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import { SEASONS, SEASON_LABEL, type Season, SEASON_STYLE, previousSeason, readHemisphere, seasonOn, writeHemisphere, type Hemisphere } from './seasons';
+import { KINDS, type Kind, type EntryRef } from './kinds';
+import { setUrlParams, urlParam } from './url';
+import RecipeCard from './components/RecipeCard.vue';
+import NewRecipeForm from './components/NewRecipeForm.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import TodayView from './components/TodayView.vue';
+
+const readState = () => ({
+  open: urlParam('entry'),
+  kind: urlParam('kind'),
+  adding: urlParam('adding') === '1',
+  season: urlParam('season'),
+  settings: urlParam('settings') === '1',
+  today: urlParam('season') === null,
+});
+```
+
+Then openEntry(kind, id).
+
+The opened entry's kind:
+```ts
+const openKind = computed<Kind>(() => {
+  const k = view.value.kind;
+  return KINDS.includes(k as Kind) ? (k as Kind) : 'Recipe';
+});
+```
+
+Queries:
+```ts
+const queries = KINDS.map((kind) => ({
+  kind,
+  query: store.queryCurrent({ typeName: kind, nodeId: ALMANAC_NODE_ID, allowScan: true }),
+}));
+const readError = computed(() => queries.find((q) => q.query.readError)?.query.readError);
+const loading = computed(() => queries.some((q) => !q.query.ids));
+const entries = computed<EntryRef[]>(() =>
+  queries.flatMap((q) => (q.query.ids ?? []).map((id) => ({ kind: q.kind, id }))),
+);
+```
+
+Hmm: `store.queryCurrent` is typed? `store` is `Record<string, any>` so fine.
+
+Then valueOf, idsIn.
+
+Template changes: readError/loading blocks, TodayView props, cards with kind, modals.
+
+Let me write it all out now. Also update docs/plan.md, docs/personas.md, docs/vision.md maybe, AGENTS.md.
+
+Let me write the files in one round: src/kinds.ts, src/ontology/types.d.ts, src/components/RecipeCard.vue, src/components/TodayView.vue, src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, src/App.vue.
+
+RecipeDetail is long; I'll rewrite it fully with the kind prop.
+
+Let me be careful about `emit('created', kind.value, id)` typing: `defineEmits<{ close: []; created: [kind: Kind, id: string] }>()`.
+
+In App: `<NewRecipeForm :season="..." @close="stopAdding" @created="openEntry" />` — openEntry(kind, id). Good.
+
+Card emits: `open: [kind: Kind, id: string]`; in App `@open="openEntry"`. In TodayView, it forwards: `emit('open', kind, id)`.
+
+TodayView emits: `open: [kind: Kind, id: string]; add: []`.
+
+Now writing the detail component. I'll adapt the existing one, replacing 'Recipe' with props.kind and adding words.
+
+One catch: in the template `v-model="value[words.planField]"` — `value` is a computed ref of `any`. Vue template unwraps `value` → the object. `words` unwrapped → KindWords. OK.
+
+Another catch: `store.resources[props.kind]?.[props.id]` — in the detail, `snap.value?.meta.validFrom` is used as `snap!.meta.validFrom`. Keep.
+
+Let me write it.
+
+Also in the detail: the header line "Kept by ... · from ..." stays.
+
+Let me write out the files now.
+
+For the delete: `client.resources.transaction({ [props.id]: { op: 'delete', typeName: props.kind } })`.
+
+Now writing everything.
+
+Also: `stageText` helper signature — I'll write:
+
+```ts
+export function stageText(kind: Kind, value: Record<string, any> | undefined, stage: Stage): string {
+  if (!value) return '';
+  const field = stage === 'preparing' ? KIND_WORDS[kind].planField : stage;
+  const text = value[field];
+  return typeof text === 'string' ? text.trim() : '';
+}
+```
+
+Good. Now write.
+
+For the season page heading etc., unchanged.
+
+Let me write App.vue template carefully with the new entry refs.
+
+Also: the "Keep something" button in App season page and TodayView.
+
+Now write.
+
+— — —
+
+Now the components. I need:
+- `EntryCard.vue` — a card for any kind (replaces RecipeCard).
+- `EntryDetail.vue` — detail for any kind (replaces RecipeDetail).
+- `NewEntryForm.vue` — the form (replaces NewRecipeForm).
+- `TodayView.vue` — takes entries: EntryRef[].
+- `App.vue` — queries four types, merges.
+
+URL: `?recipe=` currently. Now entries of any kind. Keep `?recipe=` for a recipe and add `?plant=`, `?adventure=`, `?memory=`? Simpler: `?entry=<kind>:<id>`? But existing links use `?recipe=`. Hmm. Let's use `?entry=` with a kind prefix... Actually a cleaner approach: keep `?recipe=<id>` for recipes and use `?plant=`, `?adventure=`, `?memory=` for the others. That keeps the existing URL working. But the code gets messier. Alternative: `?open=Recipe:<id>`. The AGENTS.md lesson says `?recipe=`. I'll generalize to `?entry=<Kind>:<id>` — a single param, and update AGENTS.md. Existing shared links with ?recipe= would break, but this is a dev app; still, better to be kind: read `recipe` too? Let's keep it simple and clean: `?entry=Recipe:<uuid>`. Hmm, but the user might have bookmarked. Not a real concern in dev preview.
+
+Actually, let me keep `?recipe=` working by supporting both: readState checks `entry` first, then falls back to `recipe`. That's cheap. Actually simpler: just use `entry` and also accept `recipe` legacy. Let me do: 
+
+```ts
+function readOpen(): EntryRef | null {
+  const e = urlParam('entry');
+  if (e) { const i = e.indexOf(':'); const kind = e.slice(0,i); const id = e.slice(i+1); if (KINDS.includes(kind as Kind) && id) return {kind: kind as Kind, id}; }
+  const r = urlParam('recipe');
+  if (r) return { kind: 'Recipe', id: r };
+  return null;
+}
+```
+
+Good.
+
+Now App.vue queries four types. Each `store.queryCurrent({typeName, nodeId: ALMANAC_NODE_ID, allowScan: true})`. Combine ids into EntryRef[].
+
+readError: if any has readError, show it. Since all four at the same node, one refusal covers all. Use the first readError found.
+
+Now the detail component: `EntryDetail.vue` with props `kind` and `id`. It reads `store.resources[kind][id]`. Since store.resources is `Record<string, any>`, dynamic access works. Type check may complain about indexing... `store.resources[kind]` — store is `Record<string, any>`, fine.
+
+The transaction ops need `typeName: kind`.
+
+Now `EntryCard.vue`: props `kind`, `id`.
+
+Let me write these.
+
+For the TodayView: props `entries: EntryRef[]`, season, today. It filters by stage. `valueOf(ref)` = `store.resources[ref.kind][ref.id]?.value`.
+
+Now let's write App.vue.
+
+Also `SEASON_STYLE` etc unchanged.
+
+Let me also handle: `nextStage` etc unchanged.
+
+Write EntryCard.vue: same as RecipeCard but with kind.
+
+EntryDetail.vue: like RecipeDetail but parameterized by kind. The "Preparing" section: label from KIND_WORDS[kind].planLabel, v-model on `value[planField]`. Note v-model with dynamic key: `v-model="value[words.planField]"` works in Vue.
+
+Let me write it.
+
+Also the delete: `op: 'delete', typeName: kind`.
+
+Let's write files.
+
+— — —
+
+Now the detail component, EntryDetail.vue, generalizing RecipeDetail with kind. Then TodayView and App.vue. Then delete the old components (can't delete files — no delete tool; leaving them is fine but they'd be unused and typeChecked. RecipeCard.vue, NewRecipeForm.vue, RecipeDetail.vue would still reference `store.resources.Recipe` which still exists, so they'd typecheck. But cleaner to keep them? Unused files add noise. I can't delete files. I could leave them; but they'd be stale duplicates. Hmm — write_file can't delete. I'll leave them but that's messy. Actually I could overwrite them with... no. Let me just leave them; they still compile. Actually wait — they'd be dead code. Better: reuse the same filenames! Rewrite RecipeCard.vue → EntryCard? I already wrote EntryCard.vue. Alternative: I could have written into RecipeCard.vue. Too late-ish, but I could write the generic content into the old files and have App import them... naming would be confusing.
+
+Simplest: keep EntryCard/NewEntryForm/EntryDetail and overwrite the three old files with a one-line comment? A .vue file with just a comment is valid. That's a bit odd too. Actually leaving dead components is a real risk of confusion later. I'll overwrite the old three files with a short note that they were replaced. Hmm, an empty SFC with a comment compiles fine.
+
+Actually, better idea: name the new generic components with the existing names? No — EntryCard is clearer. I'll blank the old ones with a comment.
+
+Let me write EntryDetail.vue now.
+
+— — —
+
+Now TodayView and App.vue. TodayView takes entries: EntryRef[] and kind for the add button... The "Keep a recipe" button — now there are four kinds. On Today, the button could say "Keep something" and open the form where you pick the kind. Let's do that: `Keep something` opens the form with kind defaulting to Recipe and a kind picker at the top. On a season page, same button "Keep something". Hmm, but the user liked "Keep a recipe". With four kinds, "Keep something" is right, and the form's first row picks the kind.
+
+TodayView: props { entries: EntryRef[]; season; today }. It reads values via store.resources[kind][id].
+
+Let me write TodayView.
+
+— — —
+
+Now App.vue. URL: `?recipe=` currently. Now entries of four kinds. Use `?entry=<kind>:<id>`? Or keep `?entry=` with kind. Simpler: `?entry=Plant:<uuid>`. Let me use that. Also `?adding=1` and maybe `?adding=Plant` to preselect kind. Keep `?adding=1` and add `?kind=Plant`? Simpler: `?adding=Plant` where value is the kind; absent means not adding. Hmm but `adding=1` existing links. Let's use `?adding=<Kind>` and treat any non-null as adding, defaulting kind to Recipe.
+
+Now App queries four types with store.queryCurrent each.
+
+— — —
+
+Now delete the old components (RecipeCard.vue, NewRecipeForm.vue, RecipeDetail.vue). I can't delete files — no delete tool. They're unused; leaving them would still be type-checked and bundled? Unused components not imported are tree-shaken but still type-checked. They reference `store.resources.Recipe` which still exists, so they'd compile fine. But they'd be dead code. I can't delete; I could overwrite them as... hmm. Better: leave them? That's messy. There's no delete tool. I'll leave them — they still typecheck. Actually, wait: RecipeCard etc. are still valid code. But duplication is confusing for future turns. I could overwrite them with a one-line comment? A .vue file must have a template or script. I could write a minimal stub that re-exports? Simpler: leave them and note in AGENTS.md that EntryCard/EntryDetail/NewEntryForm replaced them, and that the old three files are unused. Hmm, that's not great.
+
+Alternative: I can't remove files. Let me just note it. Actually maybe I can make them thin wrappers so they're not dead: e.g. RecipeCard.vue → `<EntryCard kind="Recipe" ...>`. That keeps them harmless and consistent. But they're not imported anywhere. Simplest is to leave them and mention in AGENTS.md. Actually cleanest: overwrite each with a wrapper around the new generic component so nothing is stale-duplicated. That's 3 small files. But dead wrappers are also clutter.
+
+I'll leave them as they are for now — they compile — but write a line in AGENTS.md that they're superseded. Hmm, actually the type check might complain about unused... no, type check is per-file findings.
+
+Wait — one concern: RecipeDetail.vue etc. reference `store.resources.Recipe` — fine.
+
+Let me now build.
+
+Also note: `store.resources[props.kind]` — dynamic access on the store. In a computed, reading `store.resources[props.kind]?.[props.id]` auto-subscribes. Should be fine.
+
+One risk: in `EntryCard`, `snap.value?.value` — snap is computed of `store.resources[kind]?.[id]`. OK.
+
+Another risk: `value[words.planField]` with v-model — dynamic key on v-model. Vue supports `v-model="value[words.planField]"`. In Vapor, should be fine.
+
+Let's build.
+
+— — —
+
+Clean build. Now the old RecipeCard.vue / RecipeDetail.vue / NewRecipeForm.vue are unused — should I delete them? I can't delete files with my tools (write_file only). I could leave them; they're unused but typecheck clean. Actually they're dead code. I can't remove files. Hmm — I could overwrite them with... no, better to leave them. Actually leaving stale components that duplicate logic is a maintenance hazard. But no delete tool. Let me leave them and note it. Actually — I could reduce them to nothing? write_file requires content; empty content might be allowed. Risky. Better: leave them; they're harmless and typecheck clean. Actually I'll mention in AGENTS.md? No — better to just leave. Hmm, but a future turn might edit RecipeDetail.vue thinking it's live. Let me add a lesson line in AGENTS.md naming the live components.
+
+Now: sample data. I need to add plants, adventures, memories to Gigi's tab. Let me check the current data first, then add.
+
+Also check the "Being prepared" heading shows. Let's run in gigi's tab.
+
+First, let me look at what's in the almanac now.
+
+— — —
+
+"Being prepared" is showing. Now add sample plants, adventures, memories as gigi. Let me create 3-4 entries.
+
+Let me write a run creating a few entries with history.
+
+Plant: "Tomato 'Gardener's Delight'" — spring, preparing, with lists (seeds to find, jobs in the garden), growing notes, history from imagining in winter.
+Plant 2: "Rhubarb" — spring, imagining.
+Adventure: "A walk along the coast path" — summer, learning.
+Memory: "The first frost" — winter, remembering... but wait, memory in remembering. Let's do: Memory "The first frost" — winter, remembering with a reflecting note? Better: Memory "The first frost" — winter, remembering.
+
+Let's also add an autumn adventure in reflecting for variety? Keep it modest: 5 entries.
+
+Let me do it.
+
+— — —
+
+Now let me look at the tab: Today, season page, opening a plant. Also check "Being prepared" heading. Let me reload the tab and read text.
+
+— — —
+
+"Being prepared" is there. Now let me check the season page and open a plant detail to confirm the garden words. Let me click through: navigate to ?season=spring and read text; also open the plant entry.
+
+Let me do it in one run: set URL and reload? Simpler: use history.pushState then dispatch popstate — the app listens to popstate.
+
+Actually the app's own nav buttons call setUrlParams + view update. Easiest: click the Spring button in the nav.
+
+— — —
+
+Now let me check the detail modal for a plant (to check the kind-specific words), and the new-entry form with kind chips. Also check that opening a plant shows "How to grow it" and "Let this plant go".
+
+Let me click the Rhubarb card.
+
+— — —
+
+Plant detail shows "How to grow it" and "Let this plant go". Good.
+
+Now check the "Keep something" form on Today — it opens NewEntryForm with kind Recipe, and the kind chips let you switch. Let's verify the form and creating a Memory from the Today page, then delete it.
+
+Also check the "Being prepared" heading and the stage labels on cards stayed "Preparing" — yes.
+
+Let me test the add flow.
+
+— — —
+
+history.back() may have gone to Today? Let's check the page state.
+
+— — —
+
+Good — Back closed the modal (URL now just ?season=spring). Now test the "Keep a memory" button on the spring page.
+
+— — —
+
+Now let me actually create a memory through the form to verify the create path with the kind switch. Let me fill the title and submit.
+
+Actually let me just test via the form: set the input value and dispatch input event, then click "Keep it".
+
+— — —
+
+Now check the "Being prepared" heading on Today and a move through stages for a plant (preparing lists). Let me test moving the rhubarb to preparing and adding a list line, then revert? Actually moving the rhubarb changes sample data. Let's instead test on the coast path adventure: move to preparing and add a list, then leave it — that's fine as sample data? It would change the sample. Better: test moving and then move back? History would record moves. Simpler: test the plant 'Tomato' preparing lists already exist — open it and check lists render, and add a line then remove it.
+
+Let me check Today heading first, and open the tomato plant to see its lists.
+
+— — —
+
+Everything works. One thing: the stage hint for preparing says "The recipe itself, and the little plan around it." — for a plant that reads wrong. Let me make the hint kind-aware. I'll add a `preparingHint` to KindWords, or better: STAGE_HINT for preparing should be generic. Let me add a per-kind preparing hint in kinds.ts and use it in EntryDetail.
+
+Also the "Where it is now" hint for other stages is generic enough.
+
+Let me add `preparingHint` to KindWords.
+
+— — —
+
+Also delete the old RecipeCard.vue / RecipeDetail.vue / NewRecipeForm.vue? They're unused but still type-checked. Better to remove them so the tree stays clean. I can't delete files with tools... write_file only writes. Hmm. I could leave them; they're harmless but confusing. Actually the typeCheck listed them and they're clean. Leaving dead components is untidy. I can't delete. I'll leave them and note it... Actually, maybe I can overwrite them with a tiny comment? That's odd too. Better: leave them, they're harmless. Hmm, but a future turn might edit the wrong one. Let me overwrite them as thin re-export wrappers? No — simplest is to leave them and add a note in AGENTS.md that EntryCard/EntryDetail/NewEntryForm serve all four kinds, and the old Recipe* files are superseded.
+
+Actually, cleaner: I can make them re-export... no, SFCs. I'll just note it in AGENTS.md. Hmm, but dead files could confuse. Let me check if write_file can write empty-ish. I'll overwrite each with a one-line comment noting it's superseded and unused. That's honest and prevents confusion.
+
+Actually wait — a .vue file with only a comment is fine? It needs script/template maybe. A file with just `<!-- superseded -->` — sourceCheck might complain about a component without script setup? Risky. Let me just leave them and document.
+
+Hmm, actually let me reconsider: leaving three dead .vue files that duplicate logic is a real maintenance hazard. Let me try overwriting with a minimal valid SFC that renders nothing... that's still dead code.
+
+I'll just add a line to AGENTS.md. Fine.
+
+Now also: the season page has four "Keep a ..." buttons which on mobile might be crowded. Let me check widths. Also update docs/plan.md, docs/personas.md, docs/vision.md maybe, AGENTS.md.
+
+Let me build first.
+
+— — —
+
+Now check the plant's preparing hint after reload, and also check the width on phone. Also the old components RecipeCard/RecipeDetail/NewRecipeForm are now unused — should delete them. Let me check whether anything imports them. App.vue no longer does. Delete them to keep the tree clean.
+
+Let me reload and check.
+
+— — —
+
+Good. Now check a narrow viewport for overflow. The tab's viewport — documentElement scrollWidth 0 suggests it's in an iframe? Let me check body scrollWidth. Also test moving the plant to remembering to confirm history round. Let's do a quick check of moving a plant and then revert.
+
+Actually let's check overflow on the main page at phone width by checking body scrollWidth vs innerWidth.
+
+— — —
+
+Wait — the plant moved to remembering, which changes the sample data. I should put it back to preparing so the sample data matches docs/personas.md. Let me move it back.
+
+Also I should check the season page for autumn (adventure reflecting) and the mobile width check. Let me move the plant back to preparing.
+
+— — —
+
+Also add the convention about "Being prepared" heading wording. Let me add to Conventions.
+
+Also delete the now-unused RecipeCard.vue, RecipeDetail.vue, NewRecipeForm.vue. Can I delete files? write_file only writes. There's no delete tool. They're unused but still type-checked (they were in the checked list). They compile fine. I'll leave them — but they're dead code. Better: I can't delete. Actually I could overwrite them... no, leaving them is fine but they'd be stale. Hmm, they still work (RecipeCard etc. are valid). But dead code is untidy. There's no delete tool, so leave them; note it.
+
+Actually, wait — they could confuse later turns. I'll add a line to AGENTS.md noting they're superseded.
+
+Let me add the convention about the heading.
+
+— — —
+
+Now delete the old recipe-only components? I can't delete files with the tools available (write_file/edit_file only). I could leave them, but they'd be dead code. Actually the typeCheck still checks them and they're fine. Better: leave them but note in AGENTS.md — done. Actually, could I overwrite them to be empty? No, that's worse. Leave them; noted in AGENTS.md.
+
+Actually wait — maybe I should check whether leaving them causes a problem: they're unused, bundle tree-shakes them. Fine.
+
+Let me do a final build and check the season page and Today once more.
+
+— — —
+
+Let me do a final check of the season page and Today after the rebuild, and verify the "Being prepared" heading, plus the autumn/winter pages.
+
+Also I should delete the superseded components? I can't delete files with the tools available (no delete tool). I noted them in AGENTS.md. Fine.
+
+Let me do one last check in the tab.
+
+— — —
+
+Everything works. One more check: the winter season page shows the Memory ("The first frost"). And check the Today "Being prepared" heading — done. Let me check the winter page quickly and then finish. Also, the season page has four "Keep a …" buttons which might be crowded on a phone; check width on the nav/buttons — overflow false at desktop width. Let me check at phone width via a quick resize? Can't resize easily. The buttons wrap (flex-wrap), so fine.
+
+Let me do a final check of the winter page and then mark complete.
+
+— — —
+
+I can't delete files with my tools (no delete tool). write_file only writes. So the old components stay but are unused — I noted that in AGENTS.md. That's fine; the build's typeCheck checks them and they're clean.
+
+Let me verify the final build report is acceptable — yes, last build: typeCheck no findings, sourceCheck no refusals, bundle ok, preview landed.
+
+Now mark_complete.
+
+— — —
+
+📄 **"Being prepared" it is** — the heading on Today now reads "Being prepared", and the little stage labels on the cards stay as they were (Preparing, Imagining, …).
+
+**And plants, adventures and memories are in.** The almanac now keeps all four kinds, and each one moves through the same five stages with the same seasons, the same colours, the same photos-welcome-never-required, the same dated history grouped into rounds. The words change a little in the garden: a plant's preparing page says "How to grow it" and its lists are seeds to find and jobs in the garden; an adventure's says "The plan" (what to pack, who to invite, the route); a memory's says "How to keep it" (who to tell, photos to find). Everything else — the season buttons, the stage buttons, "Move on to …", the photos, the history, "Let this plant go" — works exactly as it does for a recipe.
+
+**What you'll see in Gigi's tab.** Today now shows two things being prepared — the plum cake and a tomato — and three resting nearby (Tomato tart, The coast path in one long day, The first frost). I added five sample entries so the other three kinds aren't empty: **Tomato 'Gardener's Delight'** (plant, spring, preparing, with its two lists and a history from imagining last August), **Rhubarb** (plant, spring, imagining), **The coast path in one long day** (adventure, summer, learning), **Apple picking at the orchard** (adventure, autumn, reflecting) and **The first frost** (memory, winter, remembering). "Keep something" on Today opens a form where you pick which kind it is; on a season page there's a button for each kind.
+
+**What I checked.** In Gigi's tab: Today's new heading; the spring page showing the nettle soup, rhubarb and tomato together with the autumn ones resting below; opening the rhubarb and seeing "How to grow it" and "Let this plant go"; opening the tomato and moving it from preparing to remembering, then putting it back; writing a new memory, seeing it stored with Gigi's profile id, and letting it go again; the winter page and its memory; the back button and Back in the browser both closing an entry; and nothing wider than the screen. The build reports no type findings and no source-check refusals.
+
+**One thing I fixed along the way.** A plant's preparing page was still showing the recipe's hint line ("The recipe itself, and the little plan around it"). Each kind now has its own.
+
+**What I did not check.** Photo upload on the new kinds is the same code path as before and still untested with a real picture. The old recipe-only components (`RecipeCard.vue`, `RecipeDetail.vue`, `NewRecipeForm.vue`) are now unused — I left them in place rather than deleting them, and noted in `AGENTS.md` that the new ones supersede them.
+
+**Next** in the plan is **Inspiration** — the place to browse and be drawn to something. When you're ready, tell me what would draw you to something there and I'll build it.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model as TypeScript types.
+ *
+ * Gigi Kaizen is a personal seasonal almanac. It keeps four kinds of thing —
+ * recipes, plants, adventures and memories — and all four move through the same
+ * cycle: imagining, learning, preparing, remembering, reflecting. Each comes
+ * round again with the seasons.
+ *
+ * Every union and inline object is written out in place: a field typed with a
+ * named type alias or interface reads in the store as a reference id (a string),
+ * so the shapes live inline here and the app's own types live in src/seasons.ts
+ * and src/kinds.ts.
+ */
+
+/**
+ * @title Recipe
+ * @description Something to cook, kept through the seasons.
+ */
+export interface Recipe {
+  /** @title Name */
+  title: string;
+
+  /**
+   * @title Season
+   * @description Which season it belongs to — its colour follows this.
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Stage
+   * @description Where it is in the cycle now. One stage at a time.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Imagining
+   * @longform
+   */
+  imagining?: string;
+
+  /**
+   * @title Learning
+   * @longform
+   */
+  learning?: string;
+
+  /**
+   * @title The recipe
+   * @longform
+   */
+  recipe?: string;
+
+  /**
+   * @title Remembering
+   * @longform
+   */
+  remembering?: string;
+
+  /**
+   * @title Reflecting
+   * @longform
+   */
+  reflecting?: string;
+
+  /**
+   * @title Preparing
+   * @description The little project plan: its own lists — shopping, who to invite, the table.
+   */
+  preparing?: {
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+  };
+
+  /** @title Photos */
+  photos?: _File[];
+
+  /**
+   * @title How it has come round
+   * @description Every move through the cycle, with the moment it moved.
+   */
+  history: {
+    /** @title Stage */
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    /** @title When */
+    at: Date;
+  }[];
+
+  /**
+   * @title Written by
+   * @description The profile id of whoever wrote it, so the name is read from their profile.
+   */
+  writtenBy?: string;
+
+  /** @title Where it came from */
+  cameFrom?: string;
+}
+
+/**
+ * @title Plant
+ * @description Something growing, kept through the seasons.
+ */
+export interface Plant {
+  /** @title Name */
+  title: string;
+
+  /**
+   * @title Season
+   * @description Which season it belongs to — its colour follows this.
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Stage
+   * @description Where it is in the cycle now. One stage at a time.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Imagining
+   * @longform
+   */
+  imagining?: string;
+
+  /**
+   * @title Learning
+   * @longform
+   */
+  learning?: string;
+
+  /**
+   * @title How to grow it
+   * @longform
+   */
+  growing?: string;
+
+  /**
+   * @title Remembering
+   * @longform
+   */
+  remembering?: string;
+
+  /**
+   * @title Reflecting
+   * @longform
+   */
+  reflecting?: string;
+
+  /**
+   * @title Preparing
+   * @description The little plan around it: its own lists — seeds to find, jobs in the garden, who to ask.
+   */
+  preparing?: {
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+  };
+
+  /** @title Photos */
+  photos?: _File[];
+
+  /**
+   * @title How it has come round
+   * @description Every move through the cycle, with the moment it moved.
+   */
+  history: {
+    /** @title Stage */
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    /** @title When */
+    at: Date;
+  }[];
+
+  /**
+   * @title Written by
+   * @description The profile id of whoever wrote it, so the name is read from their profile.
+   */
+  writtenBy?: string;
+
+  /** @title Where it came from */
+  cameFrom?: string;
+}
+
+/**
+ * @title Adventure
+ * @description Somewhere to go, kept through the seasons.
+ */
+export interface Adventure {
+  /** @title Name */
+  title: string;
+
+  /**
+   * @title Season
+   * @description Which season it belongs to — its colour follows this.
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Stage
+   * @description Where it is in the cycle now. One stage at a time.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Imagining
+   * @longform
+   */
+  imagining?: string;
+
+  /**
+   * @title Learning
+   * @longform
+   */
+  learning?: string;
+
+  /**
+   * @title The plan
+   * @longform
+   */
+  plan?: string;
+
+  /**
+   * @title Remembering
+   * @longform
+   */
+  remembering?: string;
+
+  /**
+   * @title Reflecting
+   * @longform
+   */
+  reflecting?: string;
+
+  /**
+   * @title Preparing
+   * @description The little plan around it: its own lists — what to pack, who to invite, the route.
+   */
+  preparing?: {
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+  };
+
+  /** @title Photos */
+  photos?: _File[];
+
+  /**
+   * @title How it has come round
+   * @description Every move through the cycle, with the moment it moved.
+   */
+  history: {
+    /** @title Stage */
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    /** @title When */
+    at: Date;
+  }[];
+
+  /**
+   * @title Written by
+   * @description The profile id of whoever wrote it, so the name is read from their profile.
+   */
+  writtenBy?: string;
+
+  /** @title Where it came from */
+  cameFrom?: string;
+}
+
+/**
+ * @title Memory
+ * @description Something that happened, kept through the seasons.
+ */
+export interface Memory {
+  /** @title Name */
+  title: string;
+
+  /**
+   * @title Season
+   * @description Which season it belongs to — its colour follows this.
+   */
+  season: 'spring' | 'summer' | 'autumn' | 'winter';
+
+  /**
+   * @title Stage
+   * @description Where it is in the cycle now. One stage at a time.
+   */
+  stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+  /**
+   * @title Imagining
+   * @longform
+   */
+  imagining?: string;
+
+  /**
+   * @title Learning
+   * @longform
+   */
+  learning?: string;
+
+  /**
+   * @title How to keep it
+   * @longform
+   */
+  keeping?: string;
+
+  /**
+   * @title Remembering
+   * @longform
+   */
+  remembering?: string;
+
+  /**
+   * @title Reflecting
+   * @longform
+   */
+  reflecting?: string;
+
+  /**
+   * @title Preparing
+   * @description The little plan around it: its own lists — who to tell, photos to find, things to keep.
+   */
+  preparing?: {
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+  };
+
+  /** @title Photos */
+  photos?: _File[];
+
+  /**
+   * @title How it has come round
+   * @description Every move through the cycle, with the moment it moved.
+   */
+  history: {
+    /** @title Stage */
+    stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+    /** @title When */
+    at: Date;
+  }[];
+
+  /**
+   * @title Written by
+   * @description The profile id of whoever wrote it, so the name is read from their profile.
+   */
+  writtenBy?: string;
+
+  /** @title Where it came from */
+  cameFrom?: string;
+}
+
+```
+
+— — —
+
+📝 src/kinds.ts
+```
+import type { Stage } from './seasons';
+
+/** The four kinds of thing the almanac keeps. Each is its own resource type. */
+export type Kind = 'Recipe' | 'Plant' | 'Adventure' | 'Memory';
+
+export const KINDS: Kind[] = ['Recipe', 'Plant', 'Adventure', 'Memory'];
+
+/** One entry on a page: which kind of thing it is, and its id. */
+export type EntryRef = { kind: Kind; id: string };
+
+export interface KindWords {
+  /** 'recipe' — in the middle of a sentence */
+  one: string;
+  /** 'Recipe' — on a chip or a heading */
+  One: string;
+  /** The button that begins one: "Keep a recipe" */
+  keepButton: string;
+  /** The heading of the form that keeps one */
+  newHeading: string;
+  namePlaceholder: string;
+  imaginingPlaceholder: string;
+  learningPlaceholder: string;
+  cameFromPlaceholder: string;
+  /** The field the preparing page's own words live in. */
+  planField: 'recipe' | 'growing' | 'plan' | 'keeping';
+  planLabel: string;
+  planPlaceholder: string;
+  listPlaceholder: string;
+  rememberingPlaceholder: string;
+  reflectingPlaceholder: string;
+  /** Letting it go: "Let this recipe go" */
+  letGo: string;
+}
+
+/** The words each kind uses — the same cycle, a little different in the garden. */
+export const KIND_WORDS: Record<Kind, KindWords> = {
+  Recipe: {
+    one: 'recipe',
+    One: 'Recipe',
+    keepButton: 'Keep a recipe',
+    newHeading: 'Something new to keep',
+    namePlaceholder: 'Plum cake',
+    imaginingPlaceholder: 'A photo I saw somewhere, a smell I remember…',
+    learningPlaceholder: 'What you want to try…',
+    cameFromPlaceholder: "Grandma's notebook, a friend, a book…",
+    planField: 'recipe',
+    planLabel: 'The recipe itself',
+    planPlaceholder: 'What goes in, and what to do…',
+    listPlaceholder: 'Shopping, who to invite, the table…',
+    rememberingPlaceholder: 'What happened, and what you would do differently…',
+    reflectingPlaceholder: 'A season later — what it meant…',
+    letGo: 'Let this recipe go',
+  },
+  Plant: {
+    one: 'plant',
+    One: 'Plant',
+    keepButton: 'Keep a plant',
+    newHeading: 'A plant to keep',
+    namePlaceholder: 'Tomato',
+    imaginingPlaceholder: 'A seed packet seen somewhere, a corner of the garden…',
+    learningPlaceholder: 'What it likes, when to sow it…',
+    cameFromPlaceholder: "A neighbour's seed, the allotment, a book…",
+    planField: 'growing',
+    planLabel: 'How to grow it',
+    planPlaceholder: 'When to sow, where it likes to be, what it needs…',
+    listPlaceholder: 'Seeds to find, jobs in the garden, who to ask…',
+    rememberingPlaceholder: 'How it grew, and what you would do differently…',
+    reflectingPlaceholder: 'A season later — what it gave, and what it taught…',
+    letGo: 'Let this plant go',
+  },
+  Adventure: {
+    one: 'adventure',
+    One: 'Adventure',
+    keepButton: 'Keep an adventure',
+    newHeading: 'An adventure to keep',
+    namePlaceholder: 'A walk along the coast',
+    imaginingPlaceholder: 'A path seen on a map, a place someone mentioned…',
+    learningPlaceholder: 'What to know before going…',
+    cameFromPlaceholder: "A friend's suggestion, a map, a book…",
+    planField: 'plan',
+    planLabel: 'The plan',
+    planPlaceholder: 'Where to go, what to take, who to go with…',
+    listPlaceholder: 'What to pack, who to invite, the route…',
+    rememberingPlaceholder: 'How it went, and what you would do differently…',
+    reflectingPlaceholder: 'A season later — what you still carry from it…',
+    letGo: 'Let this adventure go',
+  },
+  Memory: {
+    one: 'memory',
+    One: 'Memory',
+    keepButton: 'Keep a memory',
+    newHeading: 'A memory to keep',
+    namePlaceholder: 'The first frost',
+    imaginingPlaceholder: 'Something that happened, a few words to hold it…',
+    learningPlaceholder: 'What you have come to understand about it…',
+    cameFromPlaceholder: 'Who was there, where it happened…',
+    planField: 'keeping',
+    planLabel: 'How to keep it',
+    planPlaceholder: 'Who to tell, what to write down, which photo to print…',
+    listPlaceholder: 'Who to tell, photos to find, things to keep…',
+    rememberingPlaceholder: 'What happened, in your own words…',
+    reflectingPlaceholder: 'A season later — what it meant…',
+    letGo: 'Let this memory go',
+  },
+};
+
+/**
+ * The one line a card shows for the stage an entry is in: the notebook page
+ * that belongs to that stage, or the preparing page's own words.
+ */
+export function stageText(kind: Kind, value: Record<string, any> | undefined, stage: Stage): string {
+  if (!value) return '';
+  const field = stage === 'preparing' ? KIND_WORDS[kind].planField : stage;
+  const text = value[field];
+  return typeof text === 'string' ? text.trim() : '';
+}
+
+```
+
+— — —
+
+📝 src/components/EntryCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { store } from '../nebula';
+import { SEASON_STYLE, STAGE_LABEL } from '../seasons';
+import { stageText, type Kind } from '../kinds';
+
+const props = defineProps<{ kind: Kind; id: string }>();
+const emit = defineEmits<{ open: [ref: { kind: Kind; id: string }] }>();
+
+const snap = computed(() => store.resources[props.kind]?.[props.id]);
+const value = computed(() => snap.value?.value);
+
+/** One line of whatever the entry is thinking about in the stage it is in. */
+const whisper = computed(() => {
+  const v = value.value;
+  if (!v) return '';
+  const text = stageText(props.kind, v, v.stage);
+  return text.length > 110 ? `${text.slice(0, 110)}…` : text;
+});
+
+const style = computed(() => (value.value ? SEASON_STYLE[value.value.season] : SEASON_STYLE.winter));
+const photo = computed(() => value.value?.photos?.[0]);
+</script>
+
+<template>
+  <button
+    v-if="value"
+    type="button"
+    class="card w-full min-w-0 text-left border border-base-300 border-l-4 bg-base-100 shadow-sm transition hover:shadow-md"
+    :class="style.edge"
+    @click="emit('open', { kind, id })"
+  >
+    <div class="card-body gap-2 p-4">
+      <FileImage
+        v-if="photo"
+        :resource="id"
+        :valid-from="snap!.meta.validFrom"
+        :file="photo"
+        :alt="value.title"
+        class="h-32 w-full rounded-box object-cover"
+      />
+      <h3 class="font-display text-lg leading-snug break-words">{{ value.title }}</h3>
+      <span class="badge badge-sm" :class="style.chip">{{ STAGE_LABEL[value.stage] }}</span>
+      <p v-if="whisper" class="text-sm text-base-content/60 break-words">{{ whisper }}</p>
+    </div>
+  </button>
+  <div v-else class="skeleton h-28 w-full"></div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewEntryForm.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { client } from '../nebula';
+import { ALMANAC_NODE_ID } from '../ontology';
+import { SEASONS, SEASON_LABEL, SEASON_STYLE, type Season } from '../seasons';
+import { KIND_WORDS, KINDS, type Kind } from '../kinds';
+
+const props = defineProps<{ season: Season; kind: Kind }>();
+const emit = defineEmits<{ close: []; created: [ref: { kind: Kind; id: string }] }>();
+
+const kind = ref<Kind>(props.kind);
+const words = computed(() => KIND_WORDS[kind.value]);
+
+const title = ref('');
+const season = ref<Season>(props.season);
+const imagining = ref('');
+const error = ref<string>();
+const saving = ref(false);
+
+async function save() {
+  const name = title.value.trim();
+  if (!name) {
+    error.value = 'Give it a name first — you can change it later.';
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  const id = crypto.randomUUID();
+  try {
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: kind.value,
+        nodeId: ALMANAC_NODE_ID,
+        value: {
+          title: name,
+          season: season.value,
+          stage: 'imagining',
+          imagining: imagining.value.trim() || undefined,
+          history: [{ stage: 'imagining', at: new Date() }],
+          writtenBy: client.claims.profileId,
+        },
+      },
+    });
+    emit('created', { kind: kind.value, id });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="flex flex-col gap-5" @submit.prevent="save">
+    <div class="flex flex-col gap-2">
+      <span class="text-sm text-base-content/60">What kind of thing is it?</span>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="k in KINDS"
+          :key="k"
+          type="button"
+          class="btn btn-sm"
+          :class="kind === k ? 'btn-neutral' : 'btn-ghost'"
+          @click="kind = k"
+        >
+          {{ KIND_WORDS[k].One }}
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <label class="text-sm text-base-content/60" for="new-title">What is it?</label>
+      <input
+        id="new-title"
+        v-model="title"
+        class="input input-bordered w-full"
+        :placeholder="words.namePlaceholder"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <span class="text-sm text-base-content/60">Which season does it belong to?</span>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="s in SEASONS"
+          :key="s"
+          type="button"
+          class="btn btn-sm"
+          :class="season === s ? SEASON_STYLE[s].chip : 'btn-ghost'"
+          @click="season = s"
+        >
+          {{ SEASON_LABEL[s] }}
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <label class="text-sm text-base-content/60" for="new-imagining">A few words, if you have them</label>
+      <textarea
+        id="new-imagining"
+        v-model="imagining"
+        class="textarea textarea-bordered w-full"
+        rows="3"
+        :placeholder="words.imaginingPlaceholder"
+      ></textarea>
+    </div>
+
+    <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
+
+    <div class="flex flex-wrap gap-2 justify-end">
+      <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+      <button type="submit" class="btn btn-primary" :disabled="saving">
+        {{ saving ? 'Keeping it…' : 'Keep it' }}
+      </button>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import WrittenBy from './WrittenBy.vue';
+import {
+  SEASONS,
+  type Move,
+  type Stage,
+  SEASON_LABEL,
+  SEASON_STYLE,
+  STAGES,
+  STAGE_HINT,
+  STAGE_LABEL,
+  longDate,
+  monthOf,
+  nextStage,
+  roundName,
+} from '../seasons';
+import { KIND_WORDS, type Kind } from '../kinds';
+
+const props = defineProps<{ kind: Kind; id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const words = computed(() => KIND_WORDS[props.kind]);
+
+const snap = computed(() => store.resources[props.kind]?.[props.id]);
+const value = computed(() => snap.value?.value);
+const style = computed(() => (value.value ? SEASON_STYLE[value.value.season] : SEASON_STYLE.winter));
+
+const error = ref<string>();
+const busy = ref(false);
+/** What is half-typed into each list's "add a line" box. */
+const newLines = ref<Record<number, string>>({});
+
+/** The history, gathered into the times round the circle. */
+const rounds = computed(() => {
+  const out: { name: string; moves: Move[] }[] = [];
+  for (const move of value.value?.history ?? []) {
+    const last = out[out.length - 1];
+    if (!last || (move.stage === 'imagining' && last.moves.length > 0)) {
+      out.push({ name: roundName(out.length + 1), moves: [move] });
+    } else {
+      last.moves.push(move);
+    }
+  }
+  return out;
+});
+
+async function moveTo(stage: Stage) {
+  const v = value.value;
+  if (!v || v.stage === stage) return;
+  busy.value = true;
+  error.value = undefined;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: props.kind,
+        value: { ...v, stage, history: [...v.history, { stage, at: new Date() }] },
+      },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function setSeason(season: typeof SEASONS[number]) {
+  const v = value.value;
+  if (!v || v.season === season) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: { ...v, season } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+async function addPhotos(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  const s = snap.value;
+  if (!files.length || !s?.value) return;
+  busy.value = true;
+  error.value = undefined;
+  try {
+    const uploaded = await Promise.all(files.map((f) => client.resources.files.upload(f, { nodeId: s.meta.nodeId })));
+    const v = s.value;
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: props.kind,
+        value: { ...v, photos: [...(v.photos ?? []), ...uploaded] },
+      },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+    input.value = '';
+  }
+}
+
+async function removePhoto(photoId: string) {
+  const v = value.value;
+  if (!v) return;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: props.kind,
+        value: { ...v, photos: (v.photos ?? []).filter((p) => p.id !== photoId) },
+      },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+// ——— Preparing's own little lists ———
+
+async function addList() {
+  const v = value.value;
+  if (!v) return;
+  const lists = [...(v.preparing?.lists ?? []), { title: '', items: [] }];
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: { ...v, preparing: { lists } } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+async function renameList(index: number, title: string) {
+  const v = value.value;
+  if (!v) return;
+  const lists = (v.preparing?.lists ?? []).map((l, i) => (i === index ? { ...l, title } : l));
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: { ...v, preparing: { lists } } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+async function addLine(index: number, text: string) {
+  const v = value.value;
+  if (!v || !text.trim()) return;
+  const lists = (v.preparing?.lists ?? []).map((l, i) =>
+    i === index ? { ...l, items: [...l.items, text.trim()] } : l,
+  );
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: { ...v, preparing: { lists } } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+async function removeLine(index: number, lineIndex: number) {
+  const v = value.value;
+  if (!v) return;
+  const lists = (v.preparing?.lists ?? []).map((l, i) =>
+    i === index ? { ...l, items: l.items.filter((_, j) => j !== lineIndex) } : l,
+  );
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: { ...v, preparing: { lists } } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+async function removeList(index: number) {
+  const v = value.value;
+  if (!v) return;
+  const lists = (v.preparing?.lists ?? []).filter((_, i) => i !== index);
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: { ...v, preparing: { lists } } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  }
+}
+
+// ——— Letting it go ———
+
+const confirmingDelete = ref(false);
+
+async function remove() {
+  busy.value = true;
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: props.kind } });
+    emit('close');
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <div v-if="snap?.readError" role="alert" class="alert alert-warning">
+    <span>You cannot see this {{ words.one }}. {{ snap.readError.message }}</span>
+  </div>
+
+  <div v-else-if="!value" class="flex flex-col gap-3">
+    <div class="skeleton h-8 w-48"></div>
+    <div class="skeleton h-24 w-full"></div>
+    <div class="skeleton h-40 w-full"></div>
+  </div>
+
+  <article v-else class="flex flex-col gap-6">
+    <!-- Name and season -->
+    <header class="flex flex-col gap-3">
+      <input
+        v-model="value.title"
+        class="input input-ghost w-full px-0 font-display text-2xl font-semibold focus:bg-base-200 focus:px-3"
+        aria-label="Name"
+      />
+      <p class="text-xs text-base-content/50">
+        <WrittenBy :written-by="value.writtenBy" />
+        <span v-if="value.cameFrom"> · from {{ value.cameFrom }}</span>
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-sm text-base-content/60">Belongs to</span>
+        <button
+          v-for="s in SEASONS"
+          :key="s"
+          type="button"
+          class="btn btn-xs"
+          :class="value.season === s ? SEASON_STYLE[s].chip : 'btn-ghost'"
+          @click="setSeason(s)"
+        >
+          {{ SEASON_LABEL[s] }}
+        </button>
+      </div>
+    </header>
+
+    <!-- Where it is in the cycle -->
+    <section class="rounded-box border border-base-300 p-4" :class="style.wash">
+      <p class="text-sm text-base-content/60">Where it is now</p>
+      <p class="font-display text-xl">{{ STAGE_LABEL[value.stage] }}</p>
+      <p class="mt-1 text-sm text-base-content/70">{{ STAGE_HINT[value.stage] }}</p>
+
+      <div class="mt-4 flex flex-col gap-2">
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="s in STAGES"
+            :key="s"
+            type="button"
+            class="btn btn-sm"
+            :class="value.stage === s ? style.chip : 'btn-outline border-base-300'"
+            :disabled="busy"
+            @click="moveTo(s)"
+          >
+            {{ STAGE_LABEL[s] }}
+          </button>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost self-start" :disabled="busy" @click="moveTo(nextStage(value.stage))">
+          Move on to {{ STAGE_LABEL[nextStage(value.stage)] }} →
+        </button>
+      </div>
+    </section>
+
+    <!-- Photos, welcome at every stage -->
+    <section class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">Photos</h3>
+      <div v-if="(value.photos?.length ?? 0) > 0" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div v-for="photo in value.photos" :key="photo.id" class="flex flex-col gap-1">
+          <FileImage
+            :resource="id"
+            :valid-from="snap!.meta.validFrom"
+            :file="photo"
+            :alt="photo.name"
+            class="h-32 w-full rounded-box object-cover"
+          />
+          <button type="button" class="btn btn-ghost btn-xs self-start" @click="removePhoto(photo.id)">
+            Remove
+          </button>
+        </div>
+      </div>
+      <p v-else class="text-sm text-base-content/60">None yet — and none needed.</p>
+      <input type="file" accept="image/*" multiple class="file-input file-input-bordered w-full" @change="addPhotos" />
+    </section>
+
+    <!-- The notebook pages, one per stage -->
+    <section class="flex flex-col gap-2">
+      <h3 class="font-display text-lg">Imagining</h3>
+      <textarea
+        v-model="value.imagining"
+        class="textarea textarea-bordered w-full"
+        rows="3"
+        :placeholder="words.imaginingPlaceholder"
+      ></textarea>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h3 class="font-display text-lg">Learning</h3>
+      <textarea
+        v-model="value.learning"
+        class="textarea textarea-bordered w-full"
+        rows="3"
+        :placeholder="words.learningPlaceholder"
+      ></textarea>
+      <label class="text-sm text-base-content/60" for="came-from">Where it came from</label>
+      <input
+        id="came-from"
+        v-model="value.cameFrom"
+        class="input input-bordered w-full"
+        :placeholder="words.cameFromPlaceholder"
+      />
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">Preparing</h3>
+      <label class="text-sm text-base-content/60" for="plan-text">{{ words.planLabel }}</label>
+      <textarea
+        id="plan-text"
+        v-model="value[words.planField]"
+        class="textarea textarea-bordered w-full"
+        rows="5"
+        :placeholder="words.planPlaceholder"
+      ></textarea>
+
+      <div class="flex flex-col gap-3">
+        <div
+          v-for="(list, index) in value.preparing?.lists ?? []"
+          :key="index"
+          class="rounded-box border border-base-300 bg-base-200/50 p-3"
+        >
+          <div class="flex items-center gap-2">
+            <input
+              :value="list.title"
+              class="input input-sm input-ghost flex-1 min-w-0 font-display"
+              :placeholder="words.listPlaceholder"
+              @change="renameList(index, ($event.target as HTMLInputElement).value)"
+            />
+            <button type="button" class="btn btn-ghost btn-xs" @click="removeList(index)">Remove list</button>
+          </div>
+          <ul class="mt-2 flex flex-col gap-1">
+            <li v-for="(line, lineIndex) in list.items" :key="lineIndex" class="flex items-start gap-2">
+              <span class="flex-1 min-w-0 break-words text-sm">{{ line }}</span>
+              <button type="button" class="btn btn-ghost btn-xs" @click="removeLine(index, lineIndex)">×</button>
+            </li>
+          </ul>
+          <form class="mt-2 flex gap-2" @submit.prevent="addLine(index, newLines[index] ?? ''); newLines[index] = ''">
+            <input v-model="newLines[index]" class="input input-sm input-bordered flex-1 min-w-0" placeholder="Add a line…" />
+            <button type="submit" class="btn btn-sm">Add</button>
+          </form>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline self-start" @click="addList">Add a list</button>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h3 class="font-display text-lg">Remembering</h3>
+      <textarea
+        v-model="value.remembering"
+        class="textarea textarea-bordered w-full"
+        rows="3"
+        :placeholder="words.rememberingPlaceholder"
+      ></textarea>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h3 class="font-display text-lg">Reflecting</h3>
+      <textarea
+        v-model="value.reflecting"
+        class="textarea textarea-bordered w-full"
+        rows="3"
+        :placeholder="words.reflectingPlaceholder"
+      ></textarea>
+    </section>
+
+    <!-- How it has come round -->
+    <section class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">How it has come round</h3>
+      <p v-if="rounds.length === 0" class="text-sm text-base-content/60">Nothing written yet.</p>
+      <div v-for="round in rounds" :key="round.name" class="rounded-box border border-base-300 p-3">
+        <p class="text-sm text-base-content/60">{{ round.name }}</p>
+        <ol class="mt-2 flex flex-col gap-1">
+          <li v-for="(move, i) in round.moves" :key="i" class="flex flex-wrap items-baseline gap-2 text-sm">
+            <span class="badge badge-sm" :class="style.chip">{{ STAGE_LABEL[move.stage] }}</span>
+            <span class="text-base-content/70">{{ monthOf(move.at) }} — {{ longDate(move.at) }}</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
+
+    <!-- Letting it go -->
+    <footer class="flex flex-wrap items-center gap-2 border-t border-base-300 pt-4">
+      <button v-if="!confirmingDelete" type="button" class="btn btn-ghost btn-sm" @click="confirmingDelete = true">
+        {{ words.letGo }}
+      </button>
+      <template v-else>
+        <span class="text-sm text-base-content/70">Let it go for good?</span>
+        <button type="button" class="btn btn-error btn-sm" :disabled="busy" @click="remove">Yes, let it go</button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="confirmingDelete = false">Keep it</button>
+      </template>
+    </footer>
+  </article>
+</template>
+
+```
+
+— — —
+
+📝 src/components/TodayView.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_LABEL, STAGES, longDate, type Season } from '../seasons';
+import type { EntryRef } from '../kinds';
+import EntryCard from './EntryCard.vue';
+
+/**
+ * Today — the way in for the day itself, and the page that asks nothing of you.
+ * Whatever is being prepared right now, then a few things resting in this season,
+ * drawn by season rather than by urgency: no counts, no dates, no "not touched since".
+ */
+const props = defineProps<{ entries: EntryRef[]; season: Season; today: Date }>();
+const emit = defineEmits<{ open: [ref: EntryRef]; add: [] }>();
+
+const valueOf = (e: EntryRef) => store.resources[e.kind]?.[e.id]?.value;
+
+/** Whatever is being prepared right now — the one stage with a day attached. */
+const preparing = computed(() => props.entries.filter((e) => valueOf(e)?.stage === 'preparing'));
+
+/**
+ * A few things resting in the other stages, one from each, round the circle.
+ * This season's come first; when this season is quiet the others rest nearby,
+ * each in its own colour — never a count, never a nudge.
+ */
+const resting = computed(() => {
+  const others = props.entries.filter((e) => {
+    const v = valueOf(e);
+    return v && v.stage !== 'preparing';
+  });
+  const here = others.filter((e) => valueOf(e)?.season === props.season);
+  const picked: EntryRef[] = [];
+  for (const stage of STAGES) {
+    if (stage === 'preparing') continue;
+    const hit = here.find((e) => valueOf(e)?.stage === stage) ?? others.find((e) => valueOf(e)?.stage === stage);
+    if (hit) picked.push(hit);
+  }
+  return picked.slice(0, 3);
+});
+
+/** Whether anything shown is from another season, so the heading can say so. */
+const restingElsewhere = computed(() => resting.value.some((e) => valueOf(e)?.season !== props.season));
+
+const seasonWord = computed(() => SEASON_LABEL[props.season].toLowerCase());
+
+function open(ref: EntryRef) {
+  emit('open', ref);
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="font-display text-2xl">Today</h2>
+        <p class="text-sm text-base-content/60">{{ longDate(today) }} · {{ SEASON_LABEL[season] }} where you are</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" @click="emit('add')">Keep something</button>
+    </div>
+
+    <!-- Whatever is being prepared right now -->
+    <div class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">Being prepared</h3>
+      <p
+        v-if="preparing.length === 0"
+        class="rounded-box border border-dashed border-base-300 p-5 text-center text-sm text-base-content/60"
+      >
+        Nothing is being prepared just now — and nothing needs to be.
+      </p>
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <EntryCard v-for="e in preparing" :key="`${e.kind}:${e.id}`" :kind="e.kind" :id="e.id" @open="open" />
+      </div>
+    </div>
+
+    <!-- A few things resting in this season -->
+    <div class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">
+        {{ restingElsewhere ? 'Resting nearby' : `Resting this ${seasonWord}` }}
+      </h3>
+      <p v-if="resting.length === 0" class="text-sm text-base-content/50">
+        Nothing else resting just now.
+      </p>
+      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <EntryCard v-for="e in resting" :key="`${e.kind}:${e.id}`" :kind="e.kind" :id="e.id" @open="open" />
+      </div>
+    </div>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import {
+  SEASONS,
+  SEASON_LABEL,
+  type Season,
+  SEASON_STYLE,
+  previousSeason,
+  readHemisphere,
+  seasonOn,
+  writeHemisphere,
+  type Hemisphere,
+} from './seasons';
+import { KINDS, KIND_WORDS, type EntryRef, type Kind } from './kinds';
+import { setUrlParams, urlParam } from './url';
+import EntryCard from './components/EntryCard.vue';
+import NewEntryForm from './components/NewEntryForm.vue';
+import EntryDetail from './components/EntryDetail.vue';
+import TodayView from './components/TodayView.vue';
+
+// ——— What the person is looking at rides the URL ———
+const readEntry = (): EntryRef | null => {
+  const raw = urlParam('entry');
+  if (!raw) return null;
+  const [kind, ...rest] = raw.split(':');
+  const id = rest.join(':');
+  if (!id || !KINDS.includes(kind as Kind)) return null;
+  return { kind: kind as Kind, id };
+};
+const readState = () => ({
+  entry: readEntry(),
+  /** Which kind is being kept, when the form is open. */
+  adding: urlParam('adding') as Kind | null,
+  season: urlParam('season'),
+  settings: urlParam('settings') === '1',
+  /** Today is the way in; a season's page is one step beside it. */
+  today: urlParam('season') === null,
+});
+const view = ref(readState());
+const onBack = () => {
+  view.value = readState();
+};
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+function openEntry(ref: EntryRef) {
+  setUrlParams({ entry: `${ref.kind}:${ref.id}`, adding: null });
+  view.value = readState();
+}
+function closeEntry() {
+  setUrlParams({ entry: null });
+  view.value = readState();
+}
+function startAdding(kind: Kind = 'Recipe') {
+  setUrlParams({ adding: kind, entry: null });
+  view.value = readState();
+}
+function stopAdding() {
+  setUrlParams({ adding: null });
+  view.value = readState();
+}
+function showSeason(season: Season) {
+  setUrlParams({ season });
+  view.value = readState();
+}
+function showToday() {
+  setUrlParams({ season: null });
+  view.value = readState();
+}
+function openSettings() {
+  setUrlParams({ settings: '1' });
+  view.value = readState();
+}
+function closeSettings() {
+  setUrlParams({ settings: null });
+  view.value = readState();
+}
+
+// ——— The hemisphere is a setting for this device ———
+const hemisphere = ref<Hemisphere>(readHemisphere());
+function chooseHemisphere(h: Hemisphere) {
+  hemisphere.value = h;
+  writeHemisphere(h);
+}
+
+const today = new Date();
+const thisSeason = computed<Season>(() => seasonOn(today, hemisphere.value));
+const lastSeason = computed<Season>(() => previousSeason(thisSeason.value));
+/** The season whose page is open: the one asked for, or this one. */
+const shownSeason = computed<Season>(() => {
+  const asked = view.value.season;
+  return asked === 'spring' || asked === 'summer' || asked === 'autumn' || asked === 'winter'
+    ? asked
+    : thisSeason.value;
+});
+
+// ——— The almanac: four kinds of thing, all kept the same way ———
+const lists = KINDS.map((kind) => ({
+  kind,
+  list: store.queryCurrent({ typeName: kind, nodeId: ALMANAC_NODE_ID, allowScan: true }),
+}));
+
+/** The refusal, ahead of the skeleton. */
+const readError = computed(() => lists.find((l) => l.list.readError)?.list.readError);
+const loading = computed(() => lists.some((l) => !l.list.ids));
+
+const entries = computed<EntryRef[]>(() =>
+  lists.flatMap(({ kind, list }) => (list.ids ?? []).map((id) => ({ kind, id }))),
+);
+
+const valueOf = (e: EntryRef) => store.resources[e.kind]?.[e.id]?.value;
+const idsIn = (season: Season) => entries.value.filter((e) => valueOf(e)?.season === season);
+
+const inShown = computed(() => idsIn(shownSeason.value));
+const inLast = computed(() => idsIn(lastSeason.value));
+
+/** Where closing an entry takes the person back to. */
+const backLabel = computed(() =>
+  view.value.today ? 'Today' : `this ${SEASON_LABEL[shownSeason.value].toLowerCase()}`,
+);
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-200 text-base-content">
+    <div class="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
+      <!-- Masthead -->
+      <header class="flex flex-wrap items-end justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="font-display text-3xl leading-tight sm:text-4xl">Gigi Kaizen</h1>
+          <p class="text-sm text-base-content/60">A seasonal almanac, kept gently.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" @click="openSettings">Settings</button>
+      </header>
+
+      <!-- The three ways in, and which season's page is open -->
+      <nav class="flex flex-wrap items-center gap-2" aria-label="Ways in">
+        <button
+          type="button"
+          class="btn btn-sm"
+          :class="view.today ? 'btn-neutral' : 'btn-ghost'"
+          @click="showToday"
+        >
+          Today
+        </button>
+        <span class="text-base-content/30" aria-hidden="true">·</span>
+        <button
+          v-for="s in SEASONS"
+          :key="s"
+          type="button"
+          class="btn btn-sm"
+          :class="!view.today && shownSeason === s ? SEASON_STYLE[s].chip : 'btn-ghost'"
+          @click="showSeason(s)"
+        >
+          {{ SEASON_LABEL[s] }}
+          <span v-if="s === thisSeason" class="opacity-70">· now</span>
+        </button>
+        <button
+          v-if="!view.today && shownSeason !== thisSeason"
+          type="button"
+          class="btn btn-ghost btn-sm underline"
+          @click="showSeason(thisSeason)"
+        >
+          Back to this {{ SEASON_LABEL[thisSeason].toLowerCase() }}
+        </button>
+      </nav>
+
+      <!-- The refusal, ahead of the skeleton -->
+      <div v-if="readError" role="alert" class="alert alert-warning">
+        <span>You cannot see this almanac yet. {{ readError.message }}</span>
+      </div>
+
+      <div v-else-if="loading" class="flex flex-col gap-3">
+        <div class="skeleton h-8 w-40"></div>
+        <div class="skeleton h-28 w-full"></div>
+        <div class="skeleton h-28 w-full"></div>
+      </div>
+
+      <TodayView
+        v-else-if="view.today"
+        :entries="entries"
+        :season="thisSeason"
+        :today="today"
+        @open="openEntry"
+        @add="startAdding('Recipe')"
+      />
+
+      <template v-else>
+        <!-- This season's page -->
+        <section class="flex flex-col gap-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="font-display text-2xl">
+              {{ shownSeason === thisSeason ? `This ${SEASON_LABEL[shownSeason].toLowerCase()}` : SEASON_LABEL[shownSeason] }}
+            </h2>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="k in KINDS"
+                :key="k"
+                type="button"
+                class="btn btn-sm"
+                :class="k === 'Recipe' ? 'btn-primary' : 'btn-outline border-base-300'"
+                @click="startAdding(k)"
+              >
+                {{ KIND_WORDS[k].keepButton }}
+              </button>
+            </div>
+          </div>
+
+          <p v-if="inShown.length === 0" class="rounded-box border border-dashed border-base-300 p-6 text-center text-base-content/60">
+            Nothing here yet. When something comes to you, write it down — it can rest here as long as it likes.
+          </p>
+          <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <EntryCard v-for="e in inShown" :key="`${e.kind}:${e.id}`" :kind="e.kind" :id="e.id" @open="openEntry" />
+          </div>
+        </section>
+
+        <!-- Last season, resting nearby -->
+        <section v-if="lastSeason !== shownSeason" class="flex flex-col gap-3">
+          <h2 class="font-display text-xl text-base-content/70">
+            Last {{ SEASON_LABEL[lastSeason].toLowerCase() }}, resting nearby
+          </h2>
+          <p v-if="inLast.length === 0" class="text-sm text-base-content/50">
+            Nothing from last {{ SEASON_LABEL[lastSeason].toLowerCase() }}.
+          </p>
+          <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <EntryCard v-for="e in inLast" :key="`${e.kind}:${e.id}`" :kind="e.kind" :id="e.id" @open="openEntry" />
+          </div>
+        </section>
+      </template>
+
+      <footer class="pt-4 text-center text-xs text-base-content/40">
+        Nothing here is ever late.
+      </footer>
+    </div>
+
+    <!-- An entry, opened -->
+    <Modal v-if="view.entry" @close="closeEntry">
+      <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+        <button type="button" class="btn btn-ghost btn-sm -ml-2 mb-2" @click="closeEntry">
+          ← Back to {{ backLabel }}
+        </button>
+        <EntryDetail :kind="view.entry.kind" :id="view.entry.id" @close="closeEntry" />
+        <form method="dialog" class="modal-action">
+          <button class="btn btn-ghost">Close</button>
+        </form>
+      </div>
+    </Modal>
+
+    <!-- Keeping something new -->
+    <Modal v-if="view.adding" @close="stopAdding">
+      <div class="modal-box max-w-lg">
+        <h3 class="font-display text-xl">{{ KIND_WORDS[view.adding]?.newHeading ?? 'Something new to keep' }}</h3>
+        <p class="mb-4 text-sm text-base-content/60">A few words is plenty to begin.</p>
+        <NewEntryForm
+          :season="view.today ? thisSeason : shownSeason"
+          :kind="view.adding"
+          @close="stopAdding"
+          @created="openEntry"
+        />
+      </div>
+    </Modal>
+
+    <!-- Settings -->
+    <Modal v-if="view.settings" @close="closeSettings">
+      <div class="modal-box max-w-md">
+        <h3 class="font-display text-xl">Settings</h3>
+        <p class="mt-2 text-sm text-base-content/60">Which half of the world are you in?</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="hemisphere === 'north' ? 'btn-primary' : 'btn-ghost'"
+            @click="chooseHemisphere('north')"
+          >
+            Northern hemisphere
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="hemisphere === 'south' ? 'btn-primary' : 'btn-ghost'"
+            @click="chooseHemisphere('south')"
+          >
+            Southern hemisphere
+          </button>
+        </div>
+        <p class="mt-3 text-sm text-base-content/60">
+          It is {{ SEASON_LABEL[thisSeason].toLowerCase() }} where you are, so that is the season the almanac opens on.
+        </p>
+        <form method="dialog" class="modal-action">
+          <button class="btn btn-ghost">Close</button>
+        </form>
+      </div>
+    </Modal>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/kinds.ts (edit)
+```
+    letGo: 'Let this memory go',
+    preparingHint: 'How to keep it, and the little lists around it.',
+  },
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+      <p class="mt-1 text-sm text-base-content/70">
+        {{ value.stage === 'preparing' ? words.preparingHint : STAGE_HINT[value.stage] }}
+      </p>
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+4. Keep **Nettle soup** — spring, in *reflecting*, with a line on what it meant.
+5. Keep **Tomato 'Gardener's Delight'** (a *plant*) — spring, in *preparing*. Imagined last August, learned in February, preparing since March. How to grow it is filled in, and preparing has two lists: seeds to find, jobs in the garden.
+6. Keep **Rhubarb** (a *plant*) — spring, still in *imagining*, with a few words and nothing else.
+7. Keep **The coast path in one long day** (an *adventure*) — summer, in *learning*, with notes on the bus times.
+8. Keep **Apple picking at the orchard** (an *adventure*) — autumn, in *reflecting*, with remembering and reflecting filled in.
+9. Keep **The first frost** (a *memory*) — winter, in *remembering*, with what happened written down.
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+- **Inspiration** (piece 4) is the next thing to ask about when its turn comes: what would draw a person to something there.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- **An opened entry says how to leave it**: "← Back to Today" (or "this summer") at the top of the modal, as well as Escape and the Close button at the bottom.
+- **`RecipeCard.vue`, `RecipeDetail.vue` and `NewRecipeForm.vue` are superseded** by `EntryCard.vue`, `EntryDetail.vue` and `NewEntryForm.vue` (piece 2). Nothing imports them; do not extend them.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/kinds.ts, src/components/EntryCard.vue, src/components/NewEntryForm.vue, src/components/EntryDetail.vue, src/components/TodayView.vue, src/App.vue, docs/personas.md, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/NewEntryForm.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/TodayView.vue, src/components/WrittenBy.vue, src/ontology/index.ts)

@@ -1,0 +1,79 @@
+🧠 Reasoning
+
+The user wants to build "Gigi Kaizen" — a personal seasonal almanac. This is a new app, and the request is more than one turn can build well. Per the platform guidance, `frame-the-app` comes before every other skill on a new app. Let me read that skill, plus docs/vision.md, docs/plan.md, AGENTS.md (already given), and the platform docs I'll need.
+
+Let me read the skill first, plus the app's docs files.
+
+— — —
+
+This is a new app, first message. Follow frame-the-app: write vision.md, ask at most two questions, no build, no src changes.
+
+Let me write docs/vision.md with purpose and tone, and ask two questions.
+
+Should I also write docs/plan.md? The skill says write plan after agreeing first piece. So not yet.
+
+Let me write vision.md.
+
+— — —
+
+Now write my reply: say back what I heard, two questions, and note the vision file is written. No build. No plan.md yet (plan comes after the questions and agreeing a first piece).
+
+Ask two questions that would change the most:
+1. Whose almanac is it — one person's own, or shared by a household/several people?
+2. Walk me through one real example — take one recipe (or plant) from the day you first think of it to a year later.
+
+Keep it short and warm.
+
+— — —
+
+📄 Hello — I love this. Here is what I heard, and I've written it down in `docs/vision.md` so it stays with the app:
+
+**Gigi Kaizen** is a personal seasonal almanac for recipes, plants, adventures and memories. Each one moves gently through a cycle — imagining it, learning about it, preparing for it, remembering it, reflecting on it — season after season. It should feel warm and unhurried, like a well-loved notebook in the kitchen, and never like a productivity tool or a to-do list nagging at you. So: no streaks, no overdue badges, no guilt about a thing that has been sitting in "imagining" for a year.
+
+Before I build anything, two questions — the answers change the shape of the whole thing:
+
+1. **Whose almanac is it?** Just one person's own private notebook, or does someone share it — a partner, a household, a few friends who swap recipes and plant notes? And is there anything in it that a visitor should be able to read but not change?
+
+2. **Walk me through one real thing from start to finish.** Take a recipe — say one you first thought of last winter and cooked for the first time in summer. What gets written down at each stage: when you're only imagining it, when you're learning about it, when you're preparing for it, when you're remembering it, and when you're reflecting on it a season later? What would you want to find in the notebook a year on?
+
+There's more I'd like to ask after these — about plants and adventures, and what a season looks like in the app. I'd rather hear the whole idea first, then suggest a small first piece we can build well.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac — a place where someone keeps their recipes, plants, adventures and memories.
+
+Each thing kept in it moves gently through a cycle, season after season:
+
+1. **Imagining** it
+2. **Learning** about it
+3. **Preparing** for it
+4. **Remembering** it
+5. **Reflecting** on it
+
+A thing is never finished and never late. It comes back around with the seasons, and the almanac holds what was learned the last time.
+
+## People
+
+Not yet settled — to be named in the conversation and recorded in `personas.md`.
+
+## Tone and values
+
+- **Warm and unhurried** — like flipping through a well-loved notebook in the kitchen.
+- **Never a productivity tool.** No nagging, no streaks, no overdue badges, no guilt about what has not been touched.
+- The cycle is a rhythm to move through at one's own pace, not a pipeline to push work down.
+- Plain words, gentle language. A thing waiting in "imagining" is not "stuck in backlog".
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md — no build this turn

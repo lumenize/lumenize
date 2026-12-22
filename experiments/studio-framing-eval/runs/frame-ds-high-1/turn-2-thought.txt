@@ -1,0 +1,94 @@
+🧠 Reasoning
+
+Let me start by reading the key files: docs/vision.md, docs/plan.md, AGENTS.md, and the skills. The request is a substantive answer to my questions — this is the frame-the-app conversation continuing. I should read the frame-the-app skill, define-ontology skill, and the docs.
+
+Let me read in one round.
+
+— — —
+
+The person answered my two questions. Per frame-the-app, I should keep asking — at most two questions per message, over several messages — until I can list the parts. They gave a lot: private per person, inheritance later (provenance: who wrote it, where it came from), the plum cake walkthrough, photo at every stage optional, copying last year's plan.
+
+I still have things to ask: plants and adventures (they mentioned recipes, plants, adventures, memories). And what a season means in the app. And what would make the first version useful.
+
+I should ask two more questions now, and also record what I learned in docs/vision.md (people section, provenance). Should I write docs/plan.md yet? The skill says: ask over several messages, then say how big it is, propose first piece, wait for yes, then write plan. So not yet.
+
+Let me update docs/vision.md with what I learned: one person's own private almanac, entries remember who wrote them and where they came from (passed down later), the plum cake example, photos welcome but never required, copy last year's plan.
+
+Then ask two questions: about plants and adventures/memories (the other kinds of thing), and about what a season means / what would make the first version useful.
+
+Two questions max. Let me pick:
+1. Plants and adventures: walk me through one plant and one adventure the same way — what's written at each stage? Are they the same shape as the recipe?
+2. What would make the first version useful to you — what's the first thing you'd want to put in it?
+
+Actually the "season" question matters for shape too, but the plum cake answer already told me "which season it belongs to". I'll ask about plants/adventures and the first-version usefulness.
+
+Let me write vision.md update and reply. No build this turn (frame-the-app: no build before the plan agreed).
+
+Write vision.md: update People section, add what a thing holds / provenance.
+
+— — —
+
+Now ask two more questions, and say how big it is + propose first piece? The skill says: ask at most two questions per message, keep asking over several messages, stop when you can list the parts and the person adds nothing new. Then say how big it is, propose first piece, wait for a yes, then write plan.md.
+
+I now have recipes fully walked through. Still unheard: plants, adventures, memories — the other three kinds of thing. And the seasonal rhythm: what a season looks like in the app.
+
+I think I can now list the parts. But I should ask about the other three kinds before sizing. Let me ask two questions: (1) plants, adventures, memories — what does each hold and how does the cycle feel for them? (2) what does a season look like — is the almanac organized by season, does the app show "this season's page"?
+
+I could also state the size now. I think it's reasonable to say: this is more than one piece, and here's the order I'd suggest — but the skill says propose the first piece and wait for a yes. I could propose the first piece now with the sizing, and ask the two questions. But maybe better to ask the two questions first, then size and propose. Hmm — the person is engaged and answered richly. Being efficient: ask the two questions AND sketch the parts I already know, saying the sizing comes once I've heard the rest. Actually the skill's step 4 says say how big it is once you can list the parts. I can list what I know and say there are three more kinds I haven't heard.
+
+Let me do: state the parts I know so far (recipes through the cycle; the seasonal rhythm; passing down), ask two questions about plants/adventures/memories and about the season. Keep it warm and short. No build this turn.
+
+I'll write the reply as mark_complete with no tool? Actually mark_complete is for when the app is finished — but for a conversation answer, the guidance says "When the request needs no change — a question, a conversation — answer it in prose and call no tool." So my reply text is the message. Good — no mark_complete needed.
+
+Let me write it.
+
+— — —
+
+📄 I've written the plum cake into `docs/vision.md` — the whole arc, stage by stage, plus the two things you said that shape everything else: that a photo is welcome at every stage and never required, and that a year on you want to pull up last year's plan, copy it and tweak it.
+
+The other thing I wrote down is the inheritance. "Each grandchild receives her recipes into their own almanac" is a quiet requirement with long roots: every entry keeps **who wrote it** and **where it came from** from the very first day, so nothing has to be reconstructed later. I'll build that in from the start, even though passing down comes much later.
+
+Here is what I can see of the idea so far:
+
+- **A recipe, through the cycle** — imagining, learning, preparing (with its own little lists: shopping, who to invite, the table), remembering, reflecting.
+- **A photo anywhere, required nowhere.**
+- **Last year's plan, copied and tweaked.**
+- **An almanac that can be handed down.**
+
+Two more questions, and then I think I'll have the whole shape of it:
+
+1. **The other three things you keep — plants, adventures, memories.** Take a plant: does it move through the same five stages as the plum cake, or does a plant live differently in the almanac — planted in spring, blooming in summer, remembered in winter? And an adventure and a memory — are they the same kind of entry with different words, or something of their own?
+
+2. **What a season looks like when you open the app.** Is the almanac organized by the seasons themselves — a page for this autumn holding what belongs to autumn, with last autumn's things resting beside it? Or is it a shelf of entries you browse, each one simply marked with the season it belongs to?
+
+I'd rather hear these before I suggest what to build first, because a plant that lives differently from a recipe changes the shape of the whole notebook.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## People
+
+One person's own almanac, private to them. No sharing for now.
+
+**Passed down, later.** When Grandma is gone, each grandchild receives her recipes into their own almanac. So from the very start every entry remembers **who wrote it** and **where it came from** — the almanac is written to be inherited.
+
+## What a thing holds, stage by stage
+
+The person's own example — a plum cake:
+
+- **Imagining** — a few words, maybe a photo seen somewhere, and which season it belongs to.
+- **Learning** — gathered notes: where the recipe came from, what to try.
+- **Preparing** — more like a little project plan. It points at the recipe and has its own lists: shopping, who to invite, how to decorate the table.
+- **Remembering** — after the day: photos, and notes on what to do differently.
+- **Reflecting** — a season later: what it meant.
+
+A photo is welcome at every stage, and never required.
+
+**A year on**, the person wants to pull up last year's plan, copy it, and tweak it.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

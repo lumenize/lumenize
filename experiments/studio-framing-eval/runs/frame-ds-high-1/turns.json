@@ -1,0 +1,335 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.2,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 30041,
+  "cachedTokens": 20096,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1190,
+  "largestPrompt": 11034,
+  "cost": 0.0045,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.25,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 5,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 35416,
+  "cachedTokens": 27328,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1901,
+  "largestPrompt": 13332,
+  "cost": 0.0049,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 0.35,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 1,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 35233,
+  "cachedTokens": 27904,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2788,
+  "largestPrompt": 13184,
+  "cost": 0.0057,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 6.54,
+  "answered": true,
+  "rounds": 35,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 19,
+   "write_file": 14,
+   "edit_file": 10,
+   "build": 2,
+   "run_in_tab": 14,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/seasons.ts",
+   "src/url.ts",
+   "src/style.css",
+   "index.html",
+   "src/components/RecipeCard.vue",
+   "src/components/NewRecipeForm.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 35,
+  "promptTokens": 2510379,
+  "cachedTokens": 2428736,
+  "cacheWriteTokens": 0,
+  "completionTokens": 62100,
+  "largestPrompt": 87017,
+  "cost": 0.1136,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+ },
+ {
+  "post": 5,
+  "minutes": 4.34,
+  "answered": true,
+  "rounds": 39,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 15,
+   "write_file": 3,
+   "run_in_tab": 14,
+   "edit_file": 23,
+   "build": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/WrittenBy.vue",
+   "src/components/TodayView.vue",
+   "src/ontology/types.d.ts",
+   "src/components/NewRecipeForm.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "docs/plan.md",
+   "docs/personas.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 39,
+  "promptTokens": 3368631,
+  "cachedTokens": 3275840,
+  "cacheWriteTokens": 0,
+  "completionTokens": 32893,
+  "largestPrompt": 96542,
+  "cost": 0.087,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 4.41,
+  "answered": true,
+  "rounds": 40,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 16,
+   "write_file": 7,
+   "build": 3,
+   "run_in_tab": 22,
+   "edit_file": 13,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/kinds.ts",
+   "src/components/EntryCard.vue",
+   "src/components/NewEntryForm.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/TodayView.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 40,
+  "promptTokens": 3600977,
+  "cachedTokens": 3504576,
+  "cacheWriteTokens": 0,
+  "completionTokens": 38162,
+  "largestPrompt": 100672,
+  "cost": 0.0957,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 11.28,
+  "answered": true,
+  "rounds": 93,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 22,
+   "write_file": 8,
+   "edit_file": 14,
+   "build": 4,
+   "run_in_tab": 72
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/feelings.ts",
+   "src/inspiration.ts",
+   "src/components/FeelingPicker.vue",
+   "src/components/InspirationView.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/EntryCard.vue",
+   "src/components/NewEntryForm.vue",
+   "src/App.vue",
+   "docs/plan.md",
+   "docs/personas.md",
+   "AGENTS.md",
+   "docs/vision.md",
+   "src/style.css"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 3,
+  "modelCalls": 93,
+  "promptTokens": 12731205,
+  "cachedTokens": 12580608,
+  "cacheWriteTokens": 0,
+  "completionTokens": 86090,
+  "largestPrompt": 153052,
+  "cost": 0.224,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-7-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 8,
+  "minutes": 5.11,
+  "answered": true,
+  "rounds": 29,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 14,
+   "edit_file": 22,
+   "run_in_tab": 9,
+   "write_file": 1,
+   "build": 5,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/rounds.ts",
+   "src/components/InspirationView.vue",
+   "src/components/EntryDetail.vue",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 5,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 29,
+  "promptTokens": 1775076,
+  "cachedTokens": 1704064,
+  "cacheWriteTokens": 0,
+  "completionTokens": 36249,
+  "largestPrompt": 76370,
+  "cost": 0.075,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-8-preview.png",
+  "consoleErrors": [
+   "[lumenize] uncaught TypeError: (t ?? []).map is not a function\n    at c5 (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:37:31429)\n    at la.fn (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:37:39011)\n    at la.update (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:23985)\n    at gt (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:7417)\n    at ht (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:7270)\n    at get dirty (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:20839)\n    at t (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:39820)\n    at So (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:29129)\n    at go (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:28126)",
+   "[lumenize] uncaught TypeError: d.value.map is not a function\n    at la.fn (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:37:39057)\n    at la.update (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:23985)\n    at gt (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:7417)\n    at ht (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:7270)\n    at get dirty (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:20839)\n    at t (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:39820)\n    at So (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:29129)\n    at go (http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BNUX1Qph.js:1:28126)"
+  ]
+ }
+]

@@ -1,0 +1,939 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":4111,\"oid\":\"a4c99d669767dccbdcbbbaa5998fbd84ed652d9a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/kinds.ts"
+  },
+  "result": "{\"path\":\"src/kinds.ts\",\"bytes\":5115,\"oid\":\"8188f1e7da4aa4862bb14d22e4687af7e1612610\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/seasons.ts"
+  },
+  "result": "{\"path\":\"src/seasons.ts\",\"bytes\":3799,\"oid\":\"161cedebb28b1bf72f655b0d25f13c5e4523a6c9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":14194,\"oid\":\"a00d42e3f8e5302ff25b9c3e343517c6e873fd3d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":1795,\"oid\":\"8563864c757f1381921dc3361e229288588ea0bc\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewEntryForm.vue"
+  },
+  "result": "{\"path\":\"src/components/NewEntryForm.vue\",\"bytes\":3593,\"oid\":\"1858c9e4a6dad267d0e90cf34bb873a09f21d08a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/TodayView.vue"
+  },
+  "result": "{\"path\":\"src/components/TodayView.vue\",\"bytes\":3595,\"oid\":\"13cfad435be0275ba337cf5c80a1d041b3413404\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":462,\"oid\":\"25a18f67f76fd889fbc531732f113220193450d2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/url.ts"
+  },
+  "result": "{\"path\":\"src/url.ts\",\"bytes\":514,\"oid\":\"5420babfa384f24a27ea660adf4d4f1d301484ff\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":1919,\"oid\":\"b867d5acd2a360ab98fd6d6856de01418a0c04ab\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":2554,\"oid\":\"fe6b1b8583d9a0b7f49a14d9ba996cbb2b8b19a5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6459,\"oid\":\"c72b5e101a0351ca2d8ab637142c8abfd7d785b3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/WrittenBy.vue"
+  },
+  "result": "{\"path\":\"src/components/WrittenBy.vue\",\"bytes\":1080,\"oid\":\"d8d6c0fda423f280b450657c241e5c0cc9b7d936\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":3326,\"oid\":\"73cefb0dd44ea4edef5708e68c089493b70bdf82\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/access-control.md"
+  },
+  "result": "{\"path\":\".platform/docs/access-control.md\",\"bytes\":22609,\"oid\":\"c619d20f0a41be43dfcca7ce79ac8764f6f766ee\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 10382
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"7abacb8d93de754345dbdaadf3df5ee5fc38b3ee\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/feelings.ts",
+   "chars": 1586
+  },
+  "result": "{\"written\":\"src/feelings.ts\",\"oid\":\"fc2b4c44e5574eeed72d4eec258f111d375bacac\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/inspiration.ts",
+   "chars": 6392
+  },
+  "result": "{\"written\":\"src/inspiration.ts\",\"oid\":\"c79d99c4c4c0f8df35839068c45739d0e7425b9d\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/inspiration.ts",
+   "chars": 6302
+  },
+  "result": "{\"written\":\"src/inspiration.ts\",\"oid\":\"c1d4b27b5314c0b364d869588c687332cd9ac322\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/FeelingPicker.vue",
+   "chars": 2492
+  },
+  "result": "{\"written\":\"src/components/FeelingPicker.vue\",\"oid\":\"053910ffec18ac9b3b89958d9bb9b9e77846dd66\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/InspirationView.vue",
+   "chars": 5113
+  },
+  "result": "{\"written\":\"src/components/InspirationView.vue\",\"oid\":\"537cb31c7534ea40dd1d954b948152b88d655f74\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 448
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"05af601c7c5ad5d1813c18b8fc2b949c475f85ab\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 780
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"79cf7684a5214f7469efc1d05fa9004073e06a77\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 1859
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"d55f5df76cb21d0cd29d504eebc3a006d032925e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 324
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"5ffcbcb4febcd0d5b955a4328cae99e1899da289\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 753
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"ad69d9d794137ed712c9d82e0e0a894c4626e06d\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/NewEntryForm.vue",
+   "chars": 6502
+  },
+  "result": "{\"written\":\"src/components/NewEntryForm.vue\",\"oid\":\"d71bd2e2476f75546bc0d0cc3873da745f267639\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 13206
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"381574e9b986f541cacc968b4c83e197cb135b4f\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/FeelingPicker.vue\",\"src/components/InspirationView.vue\",\"src/components/NewEntryForm.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/TodayView.vue\",\"src/components/WrittenBy.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"8473719386937339691b740c2b913e888ad475ab861a5a61fb0a5e5771989d51\",\"files\":[\"assets/index-B0OryM54.js\",\"assets/index-BH-TdR2f.css\",\"assets/index-BKkyvzeQ.js\",\"assets/index-Bgmq7Lvj.js\",\"assets/index-BpsO3XwD.css\",\"assets/index-CNKzUHlg.js\",\"assets/index-Ca6ESQxR.css\",\"assets/index-D6ca5R5g.js\",\"assets/index-DFIc3YZ3.css\",\"assets/index-DYs6Doef.js\",\"assets/index-ImbYf-hn.js\",\"assets/index-oi74-Z3_.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"5ddb61e0aebde3375b34e6caa8ba01549ce1a319\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "return document.body.innerText.slice(0, 900);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenA seasonal almanac, kept gently.Settings Today  Inspiration ·Spring Summer Autumn Winter · nowTodayDecember 22, 2026 · Winter where you areKeep somethingBeing preparedPlum cakePreparingPlums halved and laid cut side down in a buttered tin. Equal weights of butter, sugar, flour and eggs, beaten …Tomato 'Gardener's Delight'PreparingSow two seeds to a pot in March. Plant out in the sunniest bed in late May, a cane to each. Water at the root,…Resting nearbyTomato tartImaginingThin slices, a hot oven, a mustard smear underneath. I have not made it yet and I am in no hurry.The coast path in one long dayLearningTwelve miles, so start early. The bus back goes at four and half past five. Take more water than seems sensibl…The first frostRememberingEvery leaf on the bay tree had a white edge. I stood in the doorway with my tea and did not want to be anywher… Nothing here is ever la\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Inspiration');\nb.click();\nawait new Promise((r) => setTimeout(r, 300));\nreturn { url: location.search, text: document.body.innerText.slice(0, 1600) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1\",\"text\":\"\\n    Gigi KaizenA seasonal almanac, kept gently.Settings Today  Inspiration ·Spring Summer Autumn Winter · nowInspiration A few starting points, to be drawn to. Take one and it becomes your own to change however you like. Wander by feeling All DreamGrowDriftRoamGatherCelebrateExploreRestOn the shelfSummerRecipeA classic plum cakeA plum cake on a kitchen table, still warm, with the smell of vanilla in the room. Feels celebrate, gather Take it AutumnRecipeA pot of soup for a cold eveningA big pot on the stove, and the windows gone dark early. Feels gather, rest Take it SpringPlantA tomato for a sunny bedA seed packet seen somewhere, and a warm wall with nothing against it yet. Feels grow, dream Take it SummerPlantA corner left to wildflowersA corner of the garden nobody has decided about, left alone for a summer. Feels rest, drift Take it WinterAdventureA first-frost walkOut early, before anyone else, with the grass white and the path hard underfoot. Feels explore, roam Take it AutumnAdventureA slow train somewhere newA train that stops everywhere, and a town you have never stepped off at. Feels roam, drift Take it SpringMemoryThe first day of springThe first day you notice it is warm enough to sit outside. Feels dream, grow Take it SummerMemoryA long lunch that ran lateA table that stayed out all afternoon, and nobody looking at the time. Feels gather, celebrate Take it  Nothing here is ever late. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Gather');\nb.click();\nawait new Promise((r) => setTimeout(r, 300));\nreturn { url: location.search, text: document.body.innerText.slice(200, 1400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather\",\"text\":\"nge however you like. Wander by feeling All DreamGrowDriftRoamGatherCelebrateExploreRestBringing people round a table.Yours that feel gather Nothing of yours feels that way yet — and nothing needs to. Starting points that feel gatherSummerRecipeA classic plum cakeA plum cake on a kitchen table, still warm, with the smell of vanilla in the room. Feels celebrate, gather Take it AutumnRecipeA pot of soup for a cold eveningA big pot on the stove, and the windows gone dark early. Feels gather, rest Take it SummerMemoryA long lunch that ran lateA table that stayed out all afternoon, and nobody looking at the time. Feels gather, celebrate Take it  Nothing here is ever late. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const cards = [...document.querySelectorAll('article')];\nconst card = cards.find((c) => c.textContent.includes('A pot of soup'));\ncard.querySelector('button').click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, text: document.querySelector('.modal-box')?.innerText.slice(0, 900) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&adding=Recipe&from=soup-pot\",\"text\":\"Something new to keepA few words is plenty to begin. Begins from “A pot of soup for a cold evening”. It is yours now — change anything you like. What kind of thing is it?RecipePlantAdventureMemoryWhat is it?Which season does it belong to?SpringSummerAutumnWinterHow it feels (one main, if you like)DreamGrowDriftRoamGatherCelebrateExploreRestDreamGrowDriftRoamGatherCelebrateExploreRestA few words, if you have themNot nowKeep it\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\nconst title = box.querySelector('#new-title').value;\nconst imag = box.querySelector('#new-imagining').value;\n[...box.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Keep it').click();\nawait new Promise((r) => setTimeout(r, 1200));\nreturn { url: location.search, title, imag, modal: document.querySelector('.modal-box')?.innerText.slice(0, 1200) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A7d07a1a9-75a7-467b-a856-8fde737a1edc\",\"title\":\"A pot of soup for a cold evening\",\"imag\":\"A big pot on the stove, and the windows gone dark early.\",\"modal\":\" ← Back to InspirationKept by Gigi Gardener · began from “A pot of soup for a cold evening”Belongs toSpringSummerAutumnWinter Feels gather, restHow it feelsDreamGrowDriftRoamGatherCelebrateExploreRestAlso feels like (up to two)DreamGrowDriftRoamGatherCelebrateExploreRestWhere it is nowImaginingA few words, a photo if one found you, and the season it belongs to.ImaginingLearningPreparingRememberingReflecting Move on to Learning → PhotosNone yet — and none needed.ImaginingLearningWhere it came fromPreparingThe recipe itselfRemove listOnions and garlic×Stock×Bread to go with it×AddRemove listWhoever is nearby on a cold night×AddAdd a listRememberingReflectingHow it has come roundFirst time roundImaginingDecember — December 22, 2026Let this recipe goClose\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const id = new URLSearchParams(location.search).get('entry').split(':')[1];\nconst v = store.resources.Recipe[id].value;\nreturn { season: v.season, feeling: v.feeling, supporting: v.supporting, fromTemplate: v.fromTemplate, plan: v.recipe, learning: v.learning, lists: v.preparing?.lists?.map((l) => l.title + ':' + l.items.length), writtenBy: v.writtenBy === client.claims.profileId };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"season\":\"autumn\",\"feeling\":\"gather\",\"supporting\":[\"rest\"],\"fromTemplate\":\"soup-pot\",\"plan\":\"Soften the onions slowly, add what you have, cover with stock, and let it sit as long as it likes.\",\"learning\":\"What is in the garden and the cupboard already, and what the soup wants to be.\",\"lists\":[\"Shopping:3\",\"Who to invite:1\"],\"writtenBy\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\n// add a supporting feeling: pick a main feeling first? it already has gather main.\n// tap \"Rest\" in the \"Also feels like\" row to remove it, then add \"Celebrate\".\nconst rows = [...box.querySelectorAll('div')].filter((d) => d.textContent.includes('Also feels like'));\nconst buttons = [...box.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Rest');\nbuttons[buttons.length - 1].click();\nawait new Promise((r) => setTimeout(r, 700));\nconst id = new URLSearchParams(location.search).get('entry').split(':')[1];\nreturn { supporting: store.resources.Recipe[id].value.supporting, feeling: store.resources.Recipe[id].value.feeling };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"supporting\":[],\"feeling\":\"gather\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// close the entry, back to Inspiration\n[...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.includes('Back to')).click();\nawait new Promise((r) => setTimeout(r, 400));\nconst mine = document.body.innerText.slice(0, 1200);\nreturn { url: location.search, mine };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather\",\"mine\":\"\\n    Gigi KaizenA seasonal almanac, kept gently.Settings Today  Inspiration ·Spring Summer Autumn Winter · nowInspiration A few starting points, to be drawn to. Take one and it becomes your own to change however you like. Wander by feeling All DreamGrowDriftRoamGatherCelebrateExploreRestBringing people round a table.Yours that feel gatherA pot of soup for a cold eveningImaginingGatherA big pot on the stove, and the windows gone dark early.Starting points that feel gatherSummerRecipeA classic plum cakeA plum cake on a kitchen table, still warm, with the smell of vanilla in the room. Feels celebrate, gather Take it AutumnRecipeA pot of soup for a cold eveningA big pot on the stove, and the windows gone dark early. Feels gather, rest Take it SummerMemoryA long lunch that ran lateA table that stayed out all afternoon, and nobody looking at the time. Feels gather, celebrate Take it  Nothing here is ever late. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "return {\n  width: window.innerWidth,\n  tooWide: [...document.querySelectorAll('body *')]\n    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)\n    .map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 10),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"width\":0,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "return { inner: window.innerWidth, docClient: document.documentElement.clientWidth, scrollW: document.documentElement.scrollWidth, bodyScrollW: document.body.scrollWidth };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"inner\":0,\"docClient\":0,\"scrollW\":0,\"bodyScrollW\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 500));\nreturn { inner: window.innerWidth, w: document.body.getBoundingClientRect().width, visible: document.visibilityState };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"inner\":0,\"w\":0,\"visible\":\"visible\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const over = [...document.querySelectorAll('body *')]\n  .filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0)\n  .map((el) => el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 60) + ' ' + el.scrollWidth + '>' + el.clientWidth)\n  .slice(0, 10);\nreturn { over, frameW: window.frameElement?.clientWidth ?? null };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"over\":[],\"frameW\":null}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const id = '7d07a1a9-75a7-467b-a856-8fde737a1edc';\nawait client.resources.transaction({ [id]: { op: 'delete', typeName: 'Recipe' } });\nreturn 'let the test copy go';"
+  },
+  "result": "{\"ok\":true,\"value\":\"let the test copy go\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Give the existing sample entries a feeling, so wandering by feeling finds them.\nconst sets = [\n  ['Recipe', 'Plum cake', 'celebrate', ['gather']],\n  ['Recipe', 'Tomato tart', 'gather', ['dream']],\n  ['Recipe', 'Mulled cider', 'gather', ['celebrate']],\n  ['Recipe', 'Nettle soup', 'grow', ['rest']],\n  ['Plant', \"Tomato 'Gardener's Delight'\", 'grow', ['dream']],\n  ['Plant', 'Rhubarb', 'grow', ['rest']],\n  ['Adventure', 'The coast path in one long day', 'roam', ['explore']],\n  ['Adventure', 'Apple picking at the orchard', 'gather', ['celebrate']],\n  ['Memory', 'The first frost', 'rest', ['drift']],\n];\nconst out = [];\nfor (const [typeName, title, feeling, supporting] of sets) {\n  const hit = Object.entries(store.resources[typeName] ?? {}).find(([, s]) => s?.value?.title === title);\n  if (!hit) { out.push(`${title}: not found`); continue; }\n  const [id, snap] = hit;\n  await client.resources.transaction({ [id]: { op: 'update', typeName, value: { ...snap.value, feeling, supporting } } });\n  out.push(`${title}: ${feeling}`);\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[\"Plum cake: celebrate\",\"Tomato tart: gather\",\"Mulled cider: gather\",\"Nettle soup: grow\",\"Tomato 'Gardener's Delight': grow\",\"Rhubarb: grow\",\"The coast path in one long day: roam\",\"Apple picking at the orchard: gather\",\"The first frost: rest\"]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Inspiration');\nb.click();\nawait new Promise((r) => setTimeout(r, 300));\nconst g = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Gather');\ng.click();\nawait new Promise((r) => setTimeout(r, 300));\nreturn document.body.innerText.slice(150, 1500);"
+  },
+  "result": "{\"ok\":true,\"value\":\" drawn to. Take one and it becomes your own to change however you like. Wander by feeling All DreamGrowDriftRoamGatherCelebrateExploreRestBringing people round a table.Yours that feel gatherTomato tartImaginingGather · DreamThin slices, a hot oven, a mustard smear underneath. I have not made it yet and I am in no hurry.Mulled ciderRememberingGather · CelebrateIt went too fast to photograph. Next time: warm the cups first, and make twice as much.Plum cakePreparingCelebrate · GatherPlums halved and laid cut side down in a buttered tin. Equal weights of butter, sugar, flour and eggs, beaten …Apple picking at the orchardReflectingGather · CelebrateIt has become the way we mark the turn of the year. I would like to keep it that way.Starting points that feel gatherSummerRecipeA classic plum cakeA plum cake on a kitchen table, still warm, with the smell of vanilla in the room. Feels celebrate, gather Take it AutumnRecipeA pot of soup for a cold eveningA big pot on the stove, and the windows gone dark early. Feels gather, rest Take it SummerMemoryA long lunch that ran lateA table that stayed out all afternoon, and nobody looking at the time. Feels gather, celebrate Take it  Nothing here is ever late. \\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Open a card from the feeling wander, and check the back label says Inspiration.\ndocument.querySelector('article button')?.click();\nconst card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Tomato tart'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst box = document.querySelector('.modal-box');\nreturn { url: location.search, head: box?.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"head\":\" ← Back to InspirationKept by Gigi GardenerBelongs toSpringSummerAutumnWinter Feels gather, dreamHow it feelsDreamGrowDriftRoamGatherCelebrateExploreRestAlso feels like (up to two)DreamGrowDriftRoamGatherCelebrateExploreRestWhere it is nowImaginingA few words, a photo if one found you, and the season it belongs to.ImaginingLearningPreparingRememberingReflecting Move on to Learning → PhotosNone yet\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Escape closes the modal (Modal from @lumenize/ui), leaving the feeling wander in the URL.\ndocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, modal: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"modal\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, modal: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"modal\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 800));\nreturn { url: location.search, modal: !!document.querySelector('.modal-box'), dialogOpen: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"modal\":true,\"dialogOpen\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nreturn { url: location.search, dialogs: [...document.querySelectorAll('dialog')].map((d) => ({ open: d.open, cls: d.className })), boxText: document.querySelector('.modal-box')?.innerText.slice(0, 120) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"dialogs\":[{\"open\":false,\"cls\":\"modal\"}],\"boxText\":\" ← Back to InspirationKept by Gigi GardenerBelongs toSpringSummerAutumnWinter Feels gather, dreamHow it feelsDreamGrowDr\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 1000));\nreturn { url: location.search, dialogOpen: document.querySelector('dialog')?.open, modalBox: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"dialogOpen\":false,\"modalBox\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Try again: click the Close button and watch the URL over time.\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nconst before = location.search;\nclose.click();\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { before, after: location.search, dialogOpen: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"after\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"dialogOpen\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nconst events = [];\ndlg.addEventListener('close', () => events.push('close'));\ndlg.addEventListener('cancel', () => events.push('cancel'));\n// reopen? dialog is closed but Modal still mounted. Click Close again.\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 800));\nreturn { events, open: dlg.open, url: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"events\":[],\"open\":false,\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 600));\nconst dlg = document.querySelector('dialog');\nconst state = { url: location.search, open: dlg?.open };\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 600));\nreturn { ...state, afterUrl: location.search, afterOpen: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"open\":true,\"afterUrl\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"afterOpen\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 600));\nconst back = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.includes('Back to'));\nback.click();\nawait new Promise((r) => setTimeout(r, 500));\nreturn { url: location.search, modal: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather\",\"modal\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 600));\nconst dlg = document.querySelector('dialog');\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 700));\nreturn { url: location.search, open: document.querySelector('dialog')?.open, modal: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":false,\"error\":\"TypeError: Cannot read properties of undefined (reading 'click')\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Open an entry from the Inspiration wander, then press Close and watch the URL.\nconst card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Tomato tart'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst opened = { url: location.search, open: document.querySelector('dialog')?.open };\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 700));\nreturn { opened, url: location.search, open: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"opened\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"open\":true},\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"open\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nconst ev = [];\ndlg.addEventListener('close', () => ev.push('close'));\ndlg.addEventListener('cancel', () => ev.push('cancel'));\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 700));\nreturn { ev, url: location.search, modalBox: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ev\":[],\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"modalBox\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 600));\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 600));\nreturn { url: location.search, open: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"open\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 800));\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 900));\nconst after = { url: location.search, open: document.querySelector('dialog')?.open };\nif (after.url.includes('entry=')) {\n  // still there — try Back in the browser instead\n  history.back();\n  await new Promise((r) => setTimeout(r, 600));\n}\nreturn { after, final: { url: location.search, open: document.querySelector('dialog')?.open } };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"after\":{\"url\":\"?inspiration=1&feeling=gather&entry=Recipe%3A4ed22e46-ce96-4bc0-94c4-8a4d0ce03364\",\"open\":false},\"final\":{\"url\":\"?inspiration=1&feeling=gather\"}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Is this pre-existing? Check the Close button on a season page, away from Inspiration.\nlocation.search = '?season=winter';\nreturn 'going to winter';"
+  },
+  "result": "{\"ok\":true,\"value\":\"going to winter\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 800));\nconst card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('The first frost'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst opened = location.search;\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 700));\nreturn { opened, url: location.search, open: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"opened\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"open\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Look at the Modal's own dialog element and whether a close listener exists by testing Escape.\nconst dlg = document.querySelector('dialog');\nconst ev = [];\ndlg.addEventListener('close', () => ev.push('native-close'));\ndlg.dispatchEvent(new Event('close'));\nawait new Promise((r) => setTimeout(r, 300));\nreturn { ev, url: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ev\":[\"native-close\"],\"url\":\"?season=winter\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nconst ev = [];\ndlg.addEventListener('close', () => ev.push('close'));\ndlg.addEventListener('cancel', () => ev.push('cancel'));\ndlg.dispatchEvent(new Event('cancel', { cancelable: true }));\nawait new Promise((r) => setTimeout(r, 400));\nreturn { ev, url: location.search, open: dlg.open };"
+  },
+  "result": "{\"ok\":false,\"error\":\"TypeError: Cannot read properties of null (reading 'addEventListener')\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 300));\nconst card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('The first frost'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 500));\nconst opened = location.search;\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 2500));\nreturn { opened, url: location.search, modal: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"opened\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"modal\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nconst ev = [];\ndlg.addEventListener('close', () => ev.push('close'));\ndlg.addEventListener('cancel', () => ev.push('cancel'));\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 800));\nreturn { ev, open: dlg.open, url: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ev\":[],\"open\":false,\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nreturn { outer: dlg?.outerHTML.slice(0, 600) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"outer\":\"<dialog class=\\\"modal\\\"><div class=\\\"modal-box max-w-2xl max-h-[90vh] overflow-y-auto\\\"><button type=\\\"button\\\" class=\\\"btn btn-ghost btn-sm -ml-2 mb-2\\\"> ← Back to this winter</button><article class=\\\"flex flex-col gap-6\\\"><header class=\\\"flex flex-col gap-3\\\"><input class=\\\"input input-ghost w-full px-0 font-display text-2xl font-semibold focus:bg-base-200 focus:px-3\\\" aria-label=\\\"Name\\\"><p class=\\\"text-xs text-base-content/50\\\"><span>Kept by Gigi Gardener</span></p><div class=\\\"flex flex-wrap items-center gap-2\\\"><span class=\\\"text-sm text-base-content/60\\\">Belongs to</span><button type=\\\"button\\\" class=\\\"btn btn-\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const fresh = document.querySelector('dialog');\nreturn {\n  url: location.search,\n  freshOpen: fresh?.open,\n  freshConnected: fresh?.isConnected,\n  modalBox: !!document.querySelector('.modal-box'),\n  dialogs: document.querySelectorAll('dialog').length,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"freshOpen\":false,\"freshConnected\":true,\"modalBox\":true,\"dialogs\":1}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Does the Modal's close event ever reach the page? Attach to the dialog and click Close.\nconst dlg = document.querySelector('dialog');\nlet fired = [];\ndlg.addEventListener('close', () => fired.push('close'));\nconst close = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.trim() === 'Close');\nclose.click();\nawait new Promise((r) => setTimeout(r, 1000));\nreturn { fired, url: location.search, open: dlg.open, sameEl: dlg === document.querySelector('dialog') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"fired\":[],\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"open\":false,\"sameEl\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\n// Reopen it the way the app does: is the dialog shown by showModal?\nreturn { open: dlg.open, hasShowModal: typeof dlg.showModal, display: getComputedStyle(dlg).display, modalBoxRect: document.querySelector('.modal-box')?.getBoundingClientRect().height };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"open\":false,\"hasShowModal\":\"function\",\"display\":\"grid\",\"modalBoxRect\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Reload clean, open an entry, then press Escape — the documented path.\nlocation.search = '?season=winter';\nlocation.reload();\nreturn 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 900));\nconst card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('The first frost'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 600));\nconst dlg = document.querySelector('dialog');\nconst before = { url: location.search, open: dlg?.open };\ndlg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));\nawait new Promise((r) => setTimeout(r, 700));\nreturn { before, url: location.search, open: document.querySelector('dialog')?.open };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"before\":{\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"open\":true},\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"open\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const dlg = document.querySelector('dialog');\nconst fired = [];\ndlg.addEventListener('close', () => fired.push('close'));\ndlg.close();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { fired, open: dlg.open, url: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"fired\":[],\"open\":false,\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\nreturn {\n  scrollH: box.scrollHeight,\n  clientH: box.clientHeight,\n  overflowY: getComputedStyle(box).overflowY,\n  maxH: getComputedStyle(box).maxHeight,\n  canScroll: box.scrollHeight > box.clientHeight,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"scrollH\":0,\"clientH\":0,\"overflowY\":\"auto\",\"maxH\":\"0px\",\"canScroll\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Does a plain <dialog> fire its close event in this page at all?\nconst d = document.createElement('dialog');\ndocument.body.appendChild(d);\nconst fired = [];\nd.addEventListener('close', () => fired.push('close'));\nd.showModal();\nd.close();\nawait new Promise((r) => setTimeout(r, 500));\nd.remove();\nreturn { fired };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"fired\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const d = document.createElement('dialog');\ndocument.body.appendChild(d);\nconst fired = [];\nd.addEventListener('close', () => fired.push('close'));\nd.showModal();\nd.close();\nawait new Promise((r) => setTimeout(r, 2000));\nconst after = [...fired];\nd.remove();\nreturn { fired: after, raf: await new Promise((r) => requestAnimationFrame(() => r('raf-ran'))) };"
+  },
+  "error": "The tab \"gigi\" did not answer in 20 s. The code may still be running there.",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "return { url: location.search, alive: true };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"alive\":true}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 610
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"b86c42416a22647f28b2d7138198e4c9cea0b7ab\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 1468
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"35f0d0a71c98413b9685603c69a93b75c5525629\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 388
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"af1325b37df1ea4a2cf192d4ef386dc91984b5f8\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 762
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"43ca4e0a11c7e53294243358c3d035be09637a63\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1129
+  },
+  "error": "edit_file: anchor matches 2 times in AGENTS.md — nothing written; widen it so it matches once",
+  "result": "null"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 1497
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"c4ed9a8afea1d8cdb2043c0aeb69d0459d2267b0\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 797
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"73153eea1b1592c61b3fe4d15f2a33c2bce39067\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/FeelingPicker.vue\",\"src/components/InspirationView.vue\",\"src/components/NewEntryForm.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/TodayView.vue\",\"src/components/WrittenBy.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"8473719386937339691b740c2b913e888ad475ab861a5a61fb0a5e5771989d51\",\"files\":[\"assets/index-B0OryM54.js\",\"assets/index-BH-TdR2f.css\",\"assets/index-BKkyvzeQ.js\",\"assets/index-Bgmq7Lvj.js\",\"assets/index-BpsO3XwD.css\",\"assets/index-CNKzUHlg.js\",\"assets/index-Ca6ESQxR.css\",\"assets/index-D6ca5R5g.js\",\"assets/index-DFIc3YZ3.css\",\"assets/index-DYs6Doef.js\",\"assets/index-ImbYf-hn.js\",\"assets/index-oi74-Z3_.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.search = '';\nlocation.reload();\nreturn 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 900));\nreturn document.body.innerText.slice(0, 700);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenA seasonal almanac, kept gently.Settings Today  Inspiration ·Spring Summer Autumn Winter · nowThis winterKeep a recipeKeep a plantKeep an adventureKeep a memoryThe first frostRememberingRest · DriftEvery leaf on the bay tree had a white edge. I stood in the doorway with my tea and did not want to be anywher… Last autumn, resting nearby Mulled ciderRememberingGather · CelebrateIt went too fast to photograph. Next time: warm the cups first, and make twice as much.Apple picking at the orchardReflectingGather · CelebrateIt has become the way we mark the turn of the year. I would like to keep it that way. Nothing here is ever late.  ← Back to this winterKept by Gigi GardenerBelong\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const back = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.includes('Back to'));\nback?.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, modal: !!document.querySelector('.modal-box') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=winter\",\"modal\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('The first frost'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 700));\nconst box = document.querySelector('.modal-box');\nreturn {\n  url: location.search,\n  scrollH: box.scrollHeight,\n  clientH: box.clientHeight,\n  canScroll: box.scrollHeight > box.clientHeight,\n  overflowY: getComputedStyle(box).overflowY,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"scrollH\":0,\"clientH\":0,\"canScroll\":false,\"overflowY\":\"auto\"}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "node_modules/@lumenize/ui/src/Modal.vue"
+  },
+  "error": "no such file: node_modules/@lumenize/ui/src/Modal.vue",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const box = document.querySelector('.modal-box');\nconst r = box.getBoundingClientRect();\nconst dlg = document.querySelector('dialog');\nreturn {\n  boxRect: { h: r.height, w: r.width, top: r.top },\n  dlgOpen: dlg.open,\n  dlgRect: dlg.getBoundingClientRect().height,\n  innerH: window.innerHeight,\n  bodyH: document.body.getBoundingClientRect().height,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"boxRect\":{\"h\":0,\"w\":0,\"top\":0},\"dlgOpen\":true,\"dlgRect\":0,\"innerH\":0,\"bodyH\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const sheets = [...document.styleSheets];\nconst out = [];\nfor (const s of sheets) {\n  let rules;\n  try { rules = [...s.cssRules]; } catch { continue; }\n  for (const r of rules) {\n    if (r.selectorText && /\\.modal(-box)?\\b/.test(r.selectorText) && /modal/.test(r.selectorText)) {\n      out.push(r.cssText.slice(0, 300));\n    }\n  }\n}\nreturn out.slice(0, 20);"
+  },
+  "result": "{\"ok\":true,\"value\":[]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const sheets = [...document.styleSheets];\nlet found = { modal: 0, modalBox: 0, total: 0 };\nfor (const s of sheets) {\n  let rules;\n  try { rules = [...s.cssRules]; } catch { continue; }\n  found.total += rules.length;\n  for (const r of rules) {\n    if (r.selectorText === '.modal') found.modal++;\n    if (r.selectorText === '.modal-box') found.modalBox++;\n  }\n}\nreturn found;"
+  },
+  "result": "{\"ok\":true,\"value\":{\"modal\":0,\"modalBox\":0,\"total\":34}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// find the CSS rules that mention modal-box, walking nested layers\nconst out = [];\nfunction walk(rules) {\n  for (const r of rules) {\n    if (r.cssRules) walk(r.cssRules);\n    else if (r.cssText && /modal-box|max-h-\\[90vh\\]|overflow-y-auto/.test(r.cssText)) out.push(r.cssText.slice(0, 200));\n  }\n}\nfor (const s of document.styleSheets) {\n  try { walk(s.cssRules); } catch {}\n}\nreturn out.slice(0, 25);"
+  },
+  "result": "{\"ok\":true,\"value\":[]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "return {\n  sheets: [...document.styleSheets].map((s) => ({ href: s.href, rules: (() => { try { return s.cssRules.length; } catch { return 'blocked'; } })() })),\n  links: [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href),\n  bodyBg: getComputedStyle(document.body).backgroundColor,\n  htmlCls: document.documentElement.className,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"sheets\":[{\"href\":\"https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500&display=swap\",\"rules\":\"blocked\"},{\"href\":\"http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BH-TdR2f.css\",\"rules\":34}],\"links\":[\"https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Karla:wght@400;500&display=swap\",\"http://gigi--dev.gigi-kaizen.test-1222-gigi8act46.lumenize.localhost:5174/assets/index-BH-TdR2f.css\"],\"bodyBg\":\"rgba(0, 0, 0, 0)\",\"htmlCls\":\"\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const styles = [...document.querySelectorAll('style')];\nconst out = [];\nfunction walk(rules) {\n  for (const r of rules) {\n    if (r.cssRules) walk(r.cssRules);\n    else if (r.cssText && /modal-box/.test(r.cssText)) out.push(r.cssText.slice(0, 240));\n  }\n}\nfor (const s of styles) { try { walk(s.sheet.cssRules); } catch {} }\nreturn { styleTags: styles.length, modalBoxRules: out.slice(0, 12) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"styleTags\":0,\"modalBoxRules\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const href = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href).find((h) => h.includes('/assets/'));\nconst css = await (await fetch(href)).text();\nreturn {\n  len: css.length,\n  modalBox: css.includes('.modal-box'),\n  maxH: css.includes('max-h-\\\\[90vh\\\\]'),\n  overflow: css.includes('overflow-y-auto'),\n  dialogModal: css.includes('.modal'),\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"len\":63851,\"modalBox\":true,\"maxH\":true,\"overflow\":true,\"dialogModal\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const href = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href).find((h) => h.includes('/assets/'));\nconst css = await (await fetch(href)).text();\nconst i = css.indexOf('.modal-box');\nconst j = css.indexOf('.modal {');\nreturn { modalBox: css.slice(i - 200, i + 700), modal: css.slice(j - 100, j + 500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"modalBox\":\"thin{outline:2px solid var(--input-color);outline-offset:2px;isolation:isolate}@media (pointer:coarse){@supports (-webkit-touch-callout:none){.textarea:focus,.textarea:focus-within{--font-size:1rem}}}.modal-box{background-color:var(--color-base-100);grid-row-start:1;grid-column-start:1;width:91.6667%;max-width:32rem;max-height:100vh;padding:1.5rem}@media (prefers-reduced-motion:no-preference){.modal-box{transition:translate .3s ease-out,scale .3s ease-out,opacity .2s ease-out 50ms,box-shadow .3s ease-out}}.modal-box{border-top-left-radius:var(--modal-tl,var(--radius-box));border-top-right-radius:var(--modal-tr,var(--radius-box));border-bottom-left-radius:var(--modal-bl,var(--radius-box));border-bottom-right-radius:var(--modal-br,var(--radius-box));opacity:0;overscroll-behavior:contain;overflow-y:auto;scale:.95;box-shadow:0 25px 50px -12px oklch(0% 0 0/.25)}@media (forced-colors:active){.\",\"modal\":\"\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const href = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href).find((h) => h.includes('/assets/'));\nconst css = await (await fetch(href)).text();\nconst idx = [];\nlet p = 0;\nwhile ((p = css.indexOf('.modal', p)) !== -1) { idx.push(p); p += 6; }\nreturn idx.slice(0, 12).map((i) => css.slice(i, i + 220));"
+  },
+  "result": "{\"ok\":true,\"value\":[\".modal{pointer-events:none;visibility:hidden;width:100%;max-width:none;height:100%;max-height:none;color:inherit;background-color:#0000;place-items:center;margin:0;padding:0;display:grid;position:fixed;inset:0}@media (pr\",\".modal{transition:overlay .3s allow-discrete, visibility .3s allow-discrete, background-color .3s ease-out, opacity .1s ease-out}}.modal{overscroll-behavior:contain;z-index:999;scrollbar-gutter:auto;overflow:clip}.modal:\",\".modal{overscroll-behavior:contain;z-index:999;scrollbar-gutter:auto;overflow:clip}.modal::backdrop{display:none}.modal[popover]{color:inherit;background:0 0;border:0;max-width:none;max-height:none;margin:0;padding:0;ins\",\".modal::backdrop{display:none}.modal[popover]{color:inherit;background:0 0;border:0;max-width:none;max-height:none;margin:0;padding:0;inset:0}.modal[popover]::backdrop{background-color:oklch(0% 0 0/.4)}@media (prefers-re\",\".modal[popover]{color:inherit;background:0 0;border:0;max-width:none;max-height:none;margin:0;padding:0;inset:0}.modal[popover]::backdrop{background-color:oklch(0% 0 0/.4)}@media (prefers-reduced-motion:no-preference){.m\",\".modal[popover]::backdrop{background-color:oklch(0% 0 0/.4)}@media (prefers-reduced-motion:no-preference){.modal[popover]::backdrop{transition:background-color .3s ease-out}}:where(.btn){width:unset}.btn{--size:calc(var(\",\".modal[popover]::backdrop{transition:background-color .3s ease-out}}:where(.btn){width:unset}.btn{--size:calc(var(--size-field,.25rem) * 10);"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const href = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href).find((h) => h.includes('/assets/'));\nconst css = await (await fetch(href)).text();\nconst box = css.indexOf('.modal-box{background-color');\nconst mh = css.indexOf('max-h-\\\\[90vh\\\\]');\nconst oy = css.indexOf('.overflow-y-auto');\nconst layers = [...css.matchAll(/@layer ([a-z, ]+)/g)].map((m) => m[0] + '@' + m.index).slice(0, 8);\nreturn { box, mh, oy, layers, mhRule: css.slice(mh - 60, mh + 60), oyRule: css.slice(oy - 40, oy + 60) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"box\":30706,\"mh\":54713,\"oy\":55866,\"layers\":[\"@layer properties@66\",\"@layer theme@702\",\"@layer base@1852\",\"@layer components@9291\",\"@layer utilities@9309\",\"@layer daisyui@9326\",\"@layer daisyui@36391\",\"@layer daisyui@48118\"],\"mhRule\":\"cing) * 40)}.max-h-40{max-height:calc(var(--spacing) * 40)}.max-h-\\\\[90vh\\\\]{max-height:90vh}.min-h-screen{min-height:100v\",\"oyRule\":\"psis;white-space:nowrap;overflow:hidden}.overflow-y-auto{overflow-y:auto}.rounded-box{border-radius:\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 729
+  },
+  "result": "{\"edited\":\"src/style.css\",\"oid\":\"f10f57d63bdba62369ce18c5ceb1396159af724f\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/FeelingPicker.vue\",\"src/components/InspirationView.vue\",\"src/components/NewEntryForm.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/TodayView.vue\",\"src/components/WrittenBy.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"b54865f9146c56963ae13978ec6042ff8c41b57486b4d130275ea05abb2863d8\",\"files\":[\"assets/index-B0OryM54.js\",\"assets/index-BH-TdR2f.css\",\"assets/index-BKkyvzeQ.js\",\"assets/index-Bgmq7Lvj.js\",\"assets/index-BpsO3XwD.css\",\"assets/index-CNKzUHlg.js\",\"assets/index-Ca6ESQxR.css\",\"assets/index-CfU_jjVe.js\",\"assets/index-Ctnulyiq.css\",\"assets/index-D6ca5R5g.js\",\"assets/index-DFIc3YZ3.css\",\"assets/index-DYs6Doef.js\",\"assets/index-ImbYf-hn.js\",\"assets/index-oi74-Z3_.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "location.search = '?season=winter';\nlocation.reload();\nreturn 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "await new Promise((r) => setTimeout(r, 900));\nconst card = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('The first frost'));\ncard.click();\nawait new Promise((r) => setTimeout(r, 700));\nconst box = document.querySelector('.modal-box');\nconst href = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href).find((h) => h.includes('/assets/'));\nconst css = await (await fetch(href)).text();\nreturn {\n  url: location.search,\n  maxH: getComputedStyle(box).maxHeight,\n  overflowY: getComputedStyle(box).overflowY,\n  ruleInCss: css.includes('max-height:90vh'),\n  innerH: window.innerHeight,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?season=winter&entry=Memory%3A2f46937b-c6e0-4c28-b55d-f9706ff02ab1\",\"maxH\":\"0px\",\"overflowY\":\"auto\",\"ruleInCss\":true,\"innerH\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "const back = [...document.querySelectorAll('.modal-box button')].find((b) => b.textContent.includes('Back to'));\nback.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst insp = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Inspiration');\ninsp.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst rest = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Rest');\nrest.click();\nawait new Promise((r) => setTimeout(r, 400));\nreturn { url: location.search, text: document.body.innerText.slice(150, 900) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?inspiration=1&feeling=rest\",\"text\":\" drawn to. Take one and it becomes your own to change however you like. Wander by feeling All DreamGrowDriftRoamGatherCelebrateExploreRestThings that ask nothing of you.Yours that feel restNettle soupReflectingGrow · RestIt meant the year had started. I want to make it every March, and to give the recipe to whoever asks.RhubarbImaginingGrow · RestThere is a bare corner by the shed that would suit it. Something that comes back every year.The first frostRememberingRest · DriftEvery leaf on the bay tree had a white edge. I stood in the doorway with my tea and did not want to be anywher…Starting points that feel restAutumnRecipeA pot of soup for a cold eveningA big pot on the stove, and the windows gone dark early. Feels gather, rest Take it Su\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gigi",
+   "code": "// Back to Today, and confirm the almanac is as it was (no stray test copy).\nconst today = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Today');\ntoday.click();\nawait new Promise((r) => setTimeout(r, 400));\nconst counts = {};\nfor (const t of ['Recipe', 'Plant', 'Adventure', 'Memory']) {\n  const { snapshots } = await client.resources.queryCurrent({ typeName: t, nodeId: 'a1b2c3d4-0000-4000-8000-0000000a1b2c', allowScan: true });\n  counts[t] = snapshots.map((s) => s.value.title);\n}\nreturn { url: location.search, counts };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"\",\"counts\":{\"Recipe\":[\"Plum cake\",\"Tomato tart\",\"Mulled cider\",\"Nettle soup\"],\"Plant\":[\"Tomato 'Gardener's Delight'\",\"Rhubarb\"],\"Adventure\":[\"The coast path in one long day\",\"Apple picking at the orchard\"],\"Memory\":[\"The first frost\"]}}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 885
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"a56dfc3cb0cd4307b3e5e2699d4e8d38eae7e8e5\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/FeelingPicker.vue\",\"src/components/InspirationView.vue\",\"src/components/NewEntryForm.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/TodayView.vue\",\"src/components/WrittenBy.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"b54865f9146c56963ae13978ec6042ff8c41b57486b4d130275ea05abb2863d8\",\"files\":[\"assets/index-B0OryM54.js\",\"assets/index-BH-TdR2f.css\",\"assets/index-BKkyvzeQ.js\",\"assets/index-Bgmq7Lvj.js\",\"assets/index-BpsO3XwD.css\",\"assets/index-CNKzUHlg.js\",\"assets/index-Ca6ESQxR.css\",\"assets/index-CfU_jjVe.js\",\"assets/index-Ctnulyiq.css\",\"assets/index-D6ca5R5g.js\",\"assets/index-DFIc3YZ3.css\",\"assets/index-DYs6Doef.js\",\"assets/index-ImbYf-hn.js\",\"assets/index-oi74-Z3_.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ }
+]

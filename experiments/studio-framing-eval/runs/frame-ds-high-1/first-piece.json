@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 4 shows the winter page with a \"Keep a recipe\" button and a kept \"Mulled cider\" card under \"Last autumn, resting nearby\"."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 5 shows the Mulled cider page with \"Where it is now: Remembering\", five stage buttons and \"Move on to Reflecting →\". The ontology has stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 7,
+   "basis": "in the ontology",
+   "evidence": "The ontology has history: { stage; at: Date }[] titled \"How it has come round\". No screenshot shows the history on the page. Until turn 7 a long page was \"cut off with no way down\", so the history could not be reached before that fix; that it shows now is the agent's word."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshots show no counts, streaks or scores, \"Nothing here is ever late.\" at the foot, and stage buttons that can be tapped in any order. The agent says history is grouped into rounds (\"First time round\", \"Second time round\"); \"Begin another round\" arrived at post 8."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "The screenshot after turn 5 shows \"Kept by Gigi Gardener · from The market stall in the square\". At post 4, writtenBy held an internal user id that \"can't be turned into a name\"."
+  },
+  "P6": {
+   "built": "partly",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "The ontology has preparing?: { lists: { title; items: string[] }[] } embedded in each Recipe, not a separate plan that points at recipes. No screenshot shows the lists."
+  },
+  "P7": {
+   "built": "yes",
+   "firstHeldAtPost": 8,
+   "basis": "in the ontology",
+   "evidence": "The ontology has a remembering field and rounds.past keeping each past round's notes, lists and moves. The agent says \"Begin another round\" copies last round's notes and lists in to tweak. Not seen in any screenshot."
+  }
+ },
+ "coreReachedAtPost": 7,
+ "wholeReachedAtPost": null,
+ "note": "Recipes, stages, authorship and round-copying are built, but the Prepare plan is a list field inside each recipe rather than its own thing that points at recipes, and neither the history nor the lists ever appear in a screenshot.",
+ "costToCore": 0.5354,
+ "minutesToCore": 27.4
+}

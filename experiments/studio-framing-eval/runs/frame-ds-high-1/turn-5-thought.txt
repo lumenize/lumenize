@@ -1,0 +1,1592 @@
+🧠 Reasoning
+
+Let me read the relevant files: docs/plan.md, docs/vision.md, src/components/RecipeDetail.vue, src/components/RecipeCard.vue, src/components/NewRecipeForm.vue, src/seasons.ts, src/url.ts, docs/personas.md, AGENTS.md, and platform docs (coding-your-ui.md, resources.md, api-reference.md maybe).
+
+Let me read in one round.
+
+— — —
+
+Let me also read docs/vision.md, AGENTS.md, and .platform/docs/vapor.md maybe not needed. Let me read vision.md and AGENTS.md and src/ontology/index.ts.
+
+The requests:
+1. A way to close the recipe and go back — a small "close" or "back to winter" button. Currently there's a `<form method="dialog">` Close at the bottom of the modal. The user couldn't see it (it's below the scroll). So add a visible close at the top of the modal — sticky header with "← Back to winter" or an X. Let's add a sticky top bar inside the modal-box with a close button labelled "Back to winter" (the shown season name). Need to pass the season label. RecipeDetail emits close; App has shownSeason. Put the header in App.vue's modal-box: a sticky row with the season name and a Close button. Better: put it in App.vue so it uses shownSeason.
+
+2. Show who wrote it. `writtenBy` is a sub (UUID). We need to show a name. How to resolve sub → name? `_About`? Hmm. Let's check: client.patchMyProfile({name}) — the profile. Where is a person's name stored? Probably in the org tree or a `_Profile` resource? Let me check .platform/docs/api-reference.md for patchMyProfile and how to read a person's name.
+
+Let me read the api-reference and vision/AGENTS/ontology index.
+
+3. Build Today. A new view: three ways in — Today, Inspiration, Season. Today should show: whatever is in preparing right now, then a couple of things resting in other stages, drawn by season rather than urgency. No counts.
+
+Let me read the remaining docs.
+
+— — —
+
+Now let me plan the work.
+
+Three things from the user:
+1. A way to close the recipe and go back — a small "close" / "back to winter" button in the recipe detail modal.
+2. Show who wrote it (`writtenBy`) somewhere, even small.
+3. Build Today.
+
+Let me think about `writtenBy`. It's stored as `client.claims.sub` — a bare UUID. That's not very human. Better: store the person's name? Or store `profileId` and resolve through `store.lmz.profiles`? Hmm. The ontology field is `writtenBy?: string`. The convention says "Every entry remembers who wrote it". Currently NewRecipeForm sets `writtenBy: client.claims.sub`.
+
+Showing a bare UUID is not warm. Options:
+- Resolve the profile: `store.lmz.profiles[profileId]?.value?.name`. But `writtenBy` holds `sub`, not `profileId`. `client.claims.profileId` is the profile handle. So we could change NewRecipeForm to write `client.claims.profileId` into `writtenBy`... but the ontology says `writtenBy?: string` with `@title Written by`. Hmm, but existing sample data has `sub`.
+
+Actually a cleaner approach: keep `writtenBy` as the person's `sub` (stable id, good for inheritance), and add a display resolution. But we can't map sub → profileId for other people from the tree... Actually `store.resources._OrgNode` grants are keyed by sub. And `store.lmz.profiles` is keyed by profileId. There's no sub→profileId mapping available except for the current user (`client.claims.sub` / `client.claims.profileId`).
+
+Simplest warm approach: in the recipe detail, show "Written by" — if `writtenBy === client.claims.sub`, show the current person's name from `store.lmz.profiles[client.claims.profileId]?.value?.name` (or nickname), falling back to "you". Otherwise show... hmm.
+
+Actually, maybe better: change `writtenBy` to hold a name string that's human-readable, and keep the sub too? But the ontology has one field. Let me reconsider: for inheritance, what matters is knowing who wrote it. A name is what a grandchild reads. But a name can change.
+
+I think the pragmatic and warm solution: keep `writtenBy` as the sub (identity), and display it resolved. Let me add a small helper in `src/seasons.ts`... no, better a new `src/people.ts`? Hmm, or just in the component.
+
+Actually wait — let me reconsider. Let me look at what would be simplest and most robust. The user says: "I can see 'Where it came from,' which is wonderful, but I don't see who wrote it anywhere. Is that kept quietly in the background? I'd like to see it somewhere, even small."
+
+So: show it. I'll display a line under the title or near "Where it came from": "Written by Gigi Gardener" or "Written by you".
+
+Implementation: a computed `writtenByLine` in RecipeDetail:
+```ts
+const me = client.claims;
+const profile = computed(() => store.lmz.profiles[me.profileId]?.value);
+const writerName = computed(() => {
+  const v = value.value;
+  if (!v?.writtenBy) return undefined;
+  if (v.writtenBy === me.sub) {
+    return profile.value?.name ?? profile.value?.nickname ?? 'you';
+  }
+  return undefined; // someone else
+});
+```
+Hmm, for someone else we'd want a name. Since there's only one persona now, and inheritance later will copy entries into a grandchild's almanac where `writtenBy` is someone else's sub. Then showing a raw UUID would be ugly.
+
+Better idea: store the writer's name in the entry too? That would be a second field. Hmm, "Do not copy one resource's data into another, since the copy goes stale" — but a name at the time of writing is arguably a record, like an order keeps the price. Actually for an inherited almanac, "Grandma wrote this" — the name at the time of writing is exactly what you want, and it doesn't go stale in a bad way.
+
+But changing the ontology means a new ontology version. That's fine and allowed. But let's be careful — is it needed? Let me keep it simpler: add an optional field `writtenByName?: string`? Hmm, that's a bit clunky.
+
+Alternative: keep `writtenBy` as the sub and resolve via profiles where possible. For the current user we have `client.claims.profileId`. For others... we don't have a mapping.
+
+Hmm, actually — is there something? `store.lmz.profiles[profileId]` — keyed by profileId. Grants keyed by sub. No link.
+
+OK. Let me think about what's genuinely best for the app's future. The almanac is written to be inherited. When Grandma's recipe lands in a grandchild's almanac, the grandchild must see "Grandma". The most reliable way: the entry carries the writer's name as it was when written. So I'll add a field.
+
+But wait — I should minimize ontology churn. Let me reconsider: could I just write the name into `writtenBy`? The field is `writtenBy?: string` with `@title Written by`. If I write `"Gigi Gardener"` there, it displays directly and inherits perfectly. But then it's not an identity — if two people are named Gigi... eh, this is a personal almanac.
+
+Hmm, but "who wrote it" as an identity is more robust. Let me do both: `writtenBy` keeps the sub (identity), and add `writtenByName` for display. Actually that's two fields for one thing, which is a bit much for a non-programmer's app.
+
+Let me decide: **add `writtenByName?: string`** to the ontology, `@title Written by`. Wait, but then `writtenBy` has no title conflict... `writtenBy` is `@title Written by` currently. I'd retitle: `writtenBy` → `@title Written by (id)`, hmm, ugly.
+
+Alternative cleaner approach: keep the ontology as is, and resolve the name in the page. For the current person, use their profile. For anyone else, show "someone else" — no, bad.
+
+Hmm, let me reconsider once more. Actually — maybe I'm overcomplicating. Let me check: does `store.lmz.profiles` get populated for the current user automatically? Reading `store.lmz.profiles[profileId]` auto-subscribes. And the persona `gigi` has `client.patchMyProfile({ name: 'Gigi Gardener' })` applied in the cast build. So `store.lmz.profiles[client.claims.profileId].value.name === 'Gigi Gardener'`.
+
+So for the current user, showing "Written by Gigi Gardener" works via profile. And since there is exactly one person with an almanac now, that covers 100% of today's cases. For the inheritance future, I'd want the name stored. But I can note that.
+
+Hmm, but actually — the user explicitly cares about this for inheritance: "because it matters so much for when things get handed down." So getting it right now matters.
+
+Decision: add `writtenByName?: string` to the ontology. It's a small, honest addition: the entry remembers who wrote it, by id and by the name they went by. And in the UI show "Written by Gigi Gardener". If `writtenByName` is absent (older entries), fall back to resolving the current user's profile, else nothing.
+
+Hmm, wait. Actually, let me reconsider whether adding an ontology field is worth the churn vs. just resolving. Adding it means:
+- New ontology version (fine, the hook handles it).
+- Existing sample data has `writtenBy` but no `writtenByName` — fallback needed, or rebuild sample data.
+
+I think it's worth it and it's the right call for the app's stated purpose. Let me do it.
+
+Actually hold on. Let me reconsider ONE more time, more simply. What if `writtenBy` just holds the name? The ontology comment says "Every entry remembers who wrote it". For an almanac written to be inherited, "who wrote it" is naturally a name. And it's a single field, no duplication, no fallback complexity.
+
+But: if Gigi changes her name, entries keep the old name. That's... actually fine and even correct for an almanac.
+
+Risk: identity. If later we want "show me everything I wrote", a name breaks. But we can always add an id field later.
+
+Hmm, but `writtenBy: client.claims.sub` is already in the sample data (built by the previous turn). Changing semantics would need sample data rebuilt.
+
+OK, I'll go with: **keep `writtenBy` as the person's id, add `writtenByName`**. That's additive, no data migration needed (fallback to profile resolution for the current user covers existing entries), and it's honest about identity vs. display. Actually, hmm, for existing sample data written by gigi herself, the fallback resolves her name via profile. 
+
+Now, where to show it. In RecipeDetail: a small line. Let's put it in the header area, under the season chips, or beside "Where it came from". The user said "I'd like to see it somewhere, even small". I'll put it as a quiet line in the header: "Written by Gigi Gardener". And maybe also on the card? No — keep it in the detail. Actually "even small" — a small line in the detail is right. Maybe also show on the card as a tiny whisper? Let's keep it to the detail to avoid clutter. Hmm, but the user said "I'd like to see it somewhere". Detail is somewhere. Good.
+
+Also: should it be editable? No — it's a record. Show it as text, not an input.
+
+2. **Close / back button.** In `App.vue`, the Modal for a recipe has `<form method="dialog" class="modal-action"><button class="btn btn-ghost">Close</button></form>` at the bottom. The user says "I couldn't see a way to close the recipe and go back, apart from guessing." So the Close button at the very bottom of a long scrollable modal is easy to miss. Add a close button at the top — a sticky header row with "Back to winter" / "Close".
+
+Let me add at the top of the modal-box a row with the recipe's season-aware "Back to winter" button. Actually the label: "Back to winter" where winter is the shown season. Nice and warm. Let me put a small button top-right: `← Back to winter`.
+
+Hmm, the modal-box has `max-h-[90vh] overflow-y-auto`. If I put the close button inside the scrollable box at top, it scrolls away. Better: make the modal-box a flex column with a fixed header and scrollable body.
+
+Let me restructure:
+```html
+<Modal v-if="view.open" @close="closeRecipe">
+  <div class="modal-box flex max-w-2xl flex-col max-h-[90vh] p-0">
+    <div class="flex items-center justify-between gap-2 border-b border-base-300 px-6 py-3">
+      <button type="button" class="btn btn-ghost btn-sm" @click="closeRecipe">
+        ← Back to {{ SEASON_LABEL[shownSeason].toLowerCase() }}
+      </button>
+      <form method="dialog">
+        <button class="btn btn-ghost btn-sm">Close</button>
+      </form>
+    </div>
+    <div class="overflow-y-auto px-6 py-4">
+      <RecipeDetail :id="view.open" @close="closeRecipe" />
+    </div>
+  </div>
+</Modal>
+```
+Wait, but the recipe's season may differ from the shown season. "Back to winter" — the almanac page shown is `shownSeason`. That's where they came from. Good.
+
+Hmm, but if the recipe belongs to a different season than shown... the modal was opened from the shown season's page, so back to that page. Fine.
+
+Also the `RecipeDetail` emits `close` when deleted. That's handled.
+
+Also should I keep the bottom Close? I'll drop the bottom form since the top one is now sticky. Actually keep it simple: top bar only.
+
+3. **Today.** The user approved: "whatever is in *preparing* right now (the one thing with a date attached), then a couple of things resting in other stages, drawn by season rather than by urgency — no counts, no 'you haven't touched this in X days'."
+
+So Today is a third view. Currently App.vue shows the season page. Now we need a way in: three ways in — Today, Inspiration, Season. Inspiration isn't built. So add a top-level nav: "Today" and "Season" (and Inspiration later). Hmm, the user said "Your idea for Today sounds right to me... Yes, please build that next". So build Today.
+
+Design: a view toggle in the header or nav: `Today` | `Season`. Rides the URL: `?view=today` or `?view=season`. Default? Hmm. What should the app open on? The almanac currently opens on this season. Adding Today as a way in — I'd make Today the default landing? The user said "three ways in: Today, Inspiration, and Season". Today is "the way in for the day itself". I think opening on Today is right — it's the gentlest door. But that changes what they see on open, and they liked opening on this season.
+
+Hmm. Let me think. "Today — the way in for the day itself." The previous turn's suggestion: "Today should be the page that asks nothing of you. I'd have it show, in this order: whatever is in preparing right now (the one thing with a date attached), then a couple of things resting in other stages, drawn by season rather than by urgency."
+
+I'll add Today as a tab and make it the default landing, since it's "the way in for the day itself" and it's the gentlest. Actually... risk of surprising them. But they said "Yes, please build that next" to the suggestion. And the suggestion didn't say it becomes the landing page.
+
+Hmm. Let me be careful: making Today the default changes the app's opening view, which they praised ("it's winter where you are, so winter's page is open"). Actually they didn't praise that specifically; they praised the cream paper, soft colours, footer.
+
+I think Today as the default is right — it's literally "the way in for the day itself". And the season page is one click away. I'll make it the default and say so clearly in my reply, noting they can switch.
+
+Hmm, actually — safer: keep it explicit and let Today be the landing. Let me go with Today as default. It's the natural "way in".
+
+Now what does Today show?
+
+- A greeting with today's date and the season: "Good morning" — hmm, no time-based greeting maybe. Let's do: the date in long form, and "It is winter where you are." Warm.
+
+- **Preparing now**: recipes whose `stage === 'preparing'`. Show them as cards. If none: a gentle line — "Nothing is in preparing just now. That is fine — things come round when they come round." Careful: no guilt.
+
+Hmm, "the one thing with a date attached" — we don't have dates on recipes. So just: whatever is in preparing.
+
+- **Resting in other stages, drawn by season**: a couple of things from each other stage? Or "drawn by season rather than by urgency". I think: for each of the other four stages, pick things that belong to the current season, and show a small selection. Hmm, "a couple of things resting in other stages, drawn by season".
+
+Let me design: 
+  - Section "In preparing" — all preparing recipes (any season? or this season's?). I'd say all preparing ones, since preparing is the active thing. Actually "whatever is in preparing right now (the one thing with a date attached)" — all of them.
+  - Section "Resting nearby" / "Also in the almanac" — a couple of things from the other stages, preferring this season.
+
+Hmm, let me make it concrete and simple, and warm:
+
+**Today page:**
+1. Header: today's date, "It is winter where you are." (with the season colour wash)
+2. "In preparing" — the recipes currently in preparing. Cards. If none, a gentle line.
+3. "Resting in the almanac" — a few things from other stages, drawn from this season first. Say up to 4: for each other stage, the first recipe in this season, then fill with others. Hmm, that's fiddly.
+
+Simpler: "Also resting here" — take recipes not in preparing, sort by: this season first, then by stage order. Take up to 4. Show as cards.
+
+Hmm, but "drawn by season rather than by urgency" — so ordering by season. Let me do: recipes in `thisSeason` (excluding preparing) first, then others. Take 4.
+
+Actually, let me reconsider — maybe organize by stage, since the stages are the almanac's rhythm. Like:
+
+- "In preparing" (cards)
+- "Still imagining" — this season's imagining ones
+- "Remembering" ...
+
+That could get long and listy. Let's keep it to two sections: preparing, and a quiet "resting" row.
+
+Let me go with:
+- **Preparing now** — all recipes in preparing, as cards. Empty state: "Nothing is in preparing just now."
+- **Resting nearby** — up to 4 recipes not in preparing, this season's first, then the rest. Empty state omitted if none.
+
+And a line at the bottom: "Nothing here is ever late." (already the footer).
+
+Also: a "Keep a recipe" button on Today. Yes — it should be possible to add from Today. The new recipe form takes a season default; on Today use `thisSeason`.
+
+Now the nav. Let me add a tab bar:
+```
+[ Today ]  [ Season ]
+```
+And the season chips only show when in the Season view.
+
+Hmm, but the season chips are also how you pick which season page. Let me restructure App.vue:
+
+Header: masthead + Settings.
+Nav: two buttons — "Today" and "Season" (with the current season name? "Season · winter"?). Let's do: `Today` and `Season`.
+
+When view === 'season': show the season chips row + the season page + last season resting nearby.
+When view === 'today': show the Today page.
+
+URL: `?view=today` / `?view=season`. Default when absent: 'today'. Hmm — but then existing links with `?season=autumn` would land on... Let me make: if `?season=` is present, view is 'season'. Otherwise default 'today'. That's neat and keeps old links working.
+
+Actually simpler and more predictable: `view = urlParam('view') === 'season' || urlParam('season') ? 'season' : 'today'`. Hmm, but if someone clicks "Season" then clicks a season chip, `?view=season&season=autumn`. Fine.
+
+Wait, but there's a subtlety: `showSeason(null)` sets `season: null` which would then... with `view=season` still set, it stays on season. Good.
+
+Let me write `readState()`:
+```ts
+const readState = () => {
+  const season = urlParam('season');
+  const viewParam = urlParam('view');
+  return {
+    open: urlParam('recipe'),
+    adding: urlParam('adding') === '1',
+    season,
+    settings: urlParam('settings') === '1',
+    view: (viewParam === 'season' || (viewParam === null && season !== null) ? 'season' : 'today') as 'today' | 'season',
+  };
+};
+```
+Hmm, if `viewParam === 'today'` explicitly, view is 'today' even with a season param. Fine.
+
+Actually let me simplify: 
+```ts
+const viewParam = urlParam('view');
+const view = viewParam === 'season' || viewParam === 'today' ? viewParam : (season ? 'season' : 'today');
+```
+Good.
+
+`showToday()`: `setUrlParams({ view: 'today' })`.
+`showSeasonView()`: `setUrlParams({ view: 'season' })`.
+
+Hmm, but `showSeason(s)` currently sets `{ season: s }`. If we're on Today and click... we don't show chips on Today. OK.
+
+Let me also handle: when on Today and you click "Keep a recipe", the new recipe gets `thisSeason`. Good.
+
+Now, should Today also be reachable via `?view=today`? Yes.
+
+Now let me also think about the `writtenBy` display and whether to add `writtenByName`.
+
+Let me now write the ontology change:
+
+```ts
+  /** @title Written by */
+  writtenBy?: string;
+
+  /** @title Written by (name) */
+  writtenByName?: string;
+```
+
+Hmm, the `@title` shows in a generated form. Let me use:
+```ts
+  /**
+   * @title Written by
+   * @description Who wrote it, as a person's id — kept for when an almanac is handed down.
+   */
+  writtenBy?: string;
+
+  /**
+   * @title Their name
+   * @description The name they went by when they wrote it, so a grandchild reads "Grandma", not an id.
+   */
+  writtenByName?: string;
+```
+
+Good.
+
+And in NewRecipeForm: `writtenBy: client.claims.sub, writtenByName: writerName.value`. Where `writerName` reads `store.lmz.profiles[client.claims.profileId]?.value?.name ?? nickname`. Hmm — NewRecipeForm would need to read the store. It imports `client` from '../nebula'. Let me import `store` too.
+
+Actually, careful: reading `store.lmz.profiles[...]` inside a computed in NewRecipeForm auto-subscribes. Fine.
+
+But there's a subtlety: at the moment of creating, the profile might not have arrived. Then `writtenByName` would be undefined. Fallback in display handles it.
+
+Hmm, alternatively I could make the display resolve it live for the current user and use `writtenByName` for others. Let me write a small helper component or just inline logic in RecipeDetail:
+
+```ts
+const writerName = computed(() => {
+  const v = value.value;
+  if (!v) return undefined;
+  if (v.writtenByName) return v.writtenByName;
+  if (v.writtenBy && v.writtenBy === client.claims.sub) {
+    const p = store.lmz.profiles[client.claims.profileId]?.value;
+    return p?.name ?? p?.nickname;
+  }
+  return undefined;
+});
+```
+
+And display:
+```html
+<p v-if="writerName" class="text-xs text-base-content/50">Written by {{ writerName }}</p>
+```
+
+Hmm, where exactly? The user said "I can see 'Where it came from,' which is wonderful, but I don't see who wrote it anywhere." So put it near "Where it came from" — but that's in the Learning section. Actually, "Written by" is a property of the whole entry, like the season. Let me put it in the header, right under the season chips. Small, quiet.
+
+Actually — I think it reads nicely as a small line in the header: "Written by Gigi Gardener". Let's do that.
+
+Hmm, but should it be editable? No.
+
+Now, should I also update the sample data to include `writtenByName`? The fallback handles it. But it'd be cleaner. I could run a tab script to patch existing recipes. Let's do that — it's a small `run_in_tab` on gigi's tab to set `writtenByName: 'Gigi Gardener'` on her recipes. Actually, the fallback works, so it's optional. But let me do it for correctness — it demonstrates the field works and makes the data honest.
+
+Hmm, but careful: `run_in_tab` as "gigi" — she administers the workspace so she can write. Let's do it.
+
+Actually wait — is it worth it? The fallback covers it. But if the profile name changes later, `writtenByName` would be stale... no, it's a record of the name at the time. Fine either way. Let me do the patch — it's cheap and makes the stored data complete.
+
+Hmm, actually there's a risk: `client.resources.transaction` with an update needs the resource in the store (auto-derive). In the tab, `store.resources.Recipe[id]` may not be subscribed. I can pass `ifUnchangedSince` explicitly, or subscribe first. Let me use `client.resources.queryCurrent` to read them, then update with explicit `ifUnchangedSince: snap.meta.validFrom`. That avoids store dependency.
+
+Let me write that.
+
+Now let's think about the Today view's data. `recipes` query already exists in App.vue. I'll reuse it.
+
+Let me now write the code.
+
+**App.vue** changes:
+- import `SEASONS` maybe.
+- add view state.
+- add Today section.
+- restructure modal with top close bar.
+
+Let me write the whole App.vue fresh — it's a substantial change. Actually, `edit_file` is preferred for existing files, but this has many changes. I'll use `write_file` for a deliberate rewrite of App.vue. That's allowed.
+
+Let me draft App.vue.
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import {
+  SEASON_LABEL,
+  type Season,
+  SEASON_STYLE,
+  STAGES,
+  STAGE_LABEL,
+  previousSeason,
+  readHemisphere,
+  seasonOn,
+  writeHemisphere,
+  type Hemisphere,
+} from './seasons';
+import { setUrlParams, urlParam } from './url';
+import RecipeCard from './components/RecipeCard.vue';
+import NewRecipeForm from './components/NewRecipeForm.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+
+type View = 'today' | 'season';
+
+// ——— What the person is looking at rides the URL ———
+const readState = () => {
+  const season = urlParam('season');
+  const asked = urlParam('view');
+  const view: View =
+    asked === 'season' || asked === 'today' ? asked : season ? 'season' : 'today';
+  return {
+    open: urlParam('recipe'),
+    adding: urlParam('adding') === '1',
+    season,
+    settings: urlParam('settings') === '1',
+    view,
+  };
+};
+...
+```
+
+Then:
+```ts
+function showToday() {
+  setUrlParams({ view: 'today' });
+  view.value = readState();
+}
+function showSeasonView() {
+  setUrlParams({ view: 'season' });
+  view.value = readState();
+}
+```
+
+`showSeason(s)` → `setUrlParams({ season: s, view: 'season' })`.
+
+Now the today computations:
+
+```ts
+const allIds = computed(() => recipes.ids ?? []);
+const recipeOf = (id: string) => store.resources.Recipe[id]?.value;
+
+const preparingNow = computed(() =>
+  allIds.value.filter((id) => recipeOf(id)?.stage === 'preparing'),
+);
+
+/** A few things resting in the other stages — this season's first, never by urgency. */
+const resting = computed(() => {
+  const others = allIds.value.filter((id) => recipeOf(id)?.stage !== 'preparing');
+  const here = others.filter((id) => recipeOf(id)?.season === thisSeason.value);
+  const elsewhere = others.filter((id) => recipeOf(id)?.season !== thisSeason.value);
+  return [...here, ...elsewhere].slice(0, 4);
+});
+```
+
+Hmm — "a couple of things resting in other stages". Should I group by stage to make sure variety? Let's keep it simple: this season's first, then others, up to 4.
+
+Hmm, but with 4 sample recipes: Plum cake (summer, preparing), Tomato tart (summer, imagining), Mulled cider (autumn, remembering), Nettle soup (spring, reflecting). In winter: preparingNow = [Plum cake]. resting: others = [Tomato tart, Mulled cider, Nettle soup]; here (winter) = []; elsewhere = all three. So resting shows all three. Good.
+
+Now the Today template:
+
+```html
+<section v-if="view.view === 'today'" class="flex flex-col gap-6">
+  <!-- The day itself -->
+  <div class="rounded-box border border-base-300 p-5" :class="thisStyle.wash">
+    <p class="text-sm text-base-content/60">{{ todayLine }}</p>
+    <p class="mt-1 font-display text-2xl">It is {{ SEASON_LABEL[thisSeason].toLowerCase() }} where you are.</p>
+  </div>
+
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h2 class="font-display text-xl">In preparing just now</h2>
+    <button type="button" class="btn btn-primary btn-sm" @click="startAdding">Keep a recipe</button>
+  </div>
+  ...
+</section>
+```
+
+Hmm, let me restructure so the "Keep a recipe" button sits with the day card, and the sections follow.
+
+Let me write it more carefully.
+
+Actually, let me reconsider the layout. Keep it simple:
+
+```html
+<template v-else>
+  <!-- Today -->
+  <template v-if="view.view === 'today'">
+    <section class="flex flex-col gap-3">
+      <div class="rounded-box border border-base-300 p-5" :class="thisStyle.wash">
+        <p class="text-sm text-base-content/60">{{ longDate(today) }}</p>
+        <p class="mt-1 font-display text-2xl leading-snug">
+          It is {{ SEASON_LABEL[thisSeason].toLowerCase() }} where you are.
+        </p>
+        <p class="mt-1 text-sm text-base-content/70">
+          Whatever is here is here. Nothing is waiting on you.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-display text-xl">In preparing just now</h2>
+        <button type="button" class="btn btn-primary btn-sm" @click="startAdding">Keep a recipe</button>
+      </div>
+      <p v-if="preparingNow.length === 0" class="rounded-box border border-dashed border-base-300 p-6 text-center text-base-content/60">
+        Nothing is in preparing just now — and nothing needs to be.
+      </p>
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <RecipeCard v-for="id in preparingNow" :key="id" :id="id" @open="openRecipe" />
+      </div>
+    </section>
+
+    <section v-if="resting.length > 0" class="flex flex-col gap-3">
+      <h2 class="font-display text-xl text-base-content/70">Resting nearby</h2>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <RecipeCard v-for="id in resting" :key="id" :id="id" @open="openRecipe" />
+      </div>
+    </section>
+  </template>
+
+  <!-- Season -->
+  <template v-else>
+    ... existing ...
+  </template>
+</template>
+```
+
+Wait — the season chips nav should only show in season view. Let me move the nav into the season branch... but the nav is above the refusal/skeleton. Hmm. Let me keep the view tabs at top (always), and put the season chips inside the season branch.
+
+Actually the season chips are a nav element. Let me put:
+
+```html
+<!-- Ways in -->
+<nav class="flex flex-wrap items-center gap-2" aria-label="Ways in">
+  <button type="button" class="btn btn-sm" :class="view.view === 'today' ? 'btn-primary' : 'btn-ghost'" @click="showToday">Today</button>
+  <button type="button" class="btn btn-sm" :class="view.view === 'season' ? 'btn-primary' : 'btn-ghost'" @click="showSeasonView">Season</button>
+</nav>
+```
+
+Hmm, `btn-primary` for the active tab. The theme is cream/soft. Let me check style.css to see the theme.
+
+Let me read src/style.css.
+
+Actually I should read it to be safe about the season tokens. Let me read it.
+
+Also I need `longDate` imported into App.vue.
+
+Let me read style.css first.
+
+Also: I want to double check `RecipeCard` shows the stage badge — on Today, showing stage badges is fine.
+
+Let me read style.css and then write.
+
+One more thing: the footer "Nothing here is ever late." — keep.
+
+Let me read style.css.
+
+— — —
+
+Now, what does the request ask for?
+
+1. A way to close the recipe and go back — a small "close" or "back to winter". Currently there's a `<form method="dialog">` with a Close button at the bottom of the modal-box, below the RecipeDetail. The person says they couldn't see a way to close. Probably because the modal-box is scrollable (max-h-[90vh] overflow-y-auto) so the Close button at the bottom is off-screen. Better: put a close button at the top of the modal (sticky header) with "Back to winter" naming the season.
+
+2. Show who wrote it — `writtenBy` is stored as `client.claims.sub` (a bare UUID). To show a name, we'd need the profile. Hmm. `writtenBy` holds the sub, not profileId. To display a name we'd need `store.lmz.profiles[profileId]`. We don't have profileId from sub. Hmm.
+
+Options: change `writtenBy` to store a readable name? But the ontology says `writtenBy?: string`. Currently NewRecipeForm sets `writtenBy: client.claims.sub`. Better: store the writer's name? But the inheritance requirement: "every entry should remember who wrote it and where it came from". A name is human readable and inheritable. But a sub is stable identity. Hmm — could store both? The ontology field is a single string.
+
+Think: for handing down, a name is what matters ("Grandma's plum cake"). A sub UUID is meaningless to a grandchild. But identity is useful for linking. Best: store the profileId? Then display via `store.lmz.profiles[profileId].value.name`. That's nice: profileId is a global identity handle, and `store.lmz.profiles` gives the name. And when a grandchild receives the recipe, the profile of Grandma still resolves to her name. That's the documented way to resolve display identity for ids you hold.
+
+But existing recipes have `writtenBy: client.claims.sub` (a sub, not a profileId). Hmm. Changing meaning of the field would make existing data display wrong. We can handle: try `store.lmz.profiles[writtenBy]` — for a sub it would subscribe to a profile nobody wrote, resolving `{ value: {} }` — no name. Then fallback: show... hmm.
+
+Alternative: keep `writtenBy` as the sub, and also we know the current user's sub. For Gigi's own recipes we could show her name from `client.claims.profileId`. But for other people's entries later we'd have no name.
+
+Cleanest: change the ontology to store the writer's profileId in `writtenBy` and add... Actually maybe simplest and most robust: keep `writtenBy` as the profileId and update the sample data / existing recipes. But existing recipes in the dev workspace hold subs. I can migrate them with run_in_tab (rewrite `writtenBy` to `client.claims.profileId` for Gigi's recipes). Since there's only one persona, that's easy.
+
+Hmm, but is profileId stable and inheritable? Yes — it's a global cross-Star identity handle; the profile is public and always readable ("No permission ever denies a profile"). So `store.lmz.profiles[profileId].value.name` resolves Grandma's name even years later. That's the right design for an almanac written to be inherited.
+
+Let me do: `writtenBy` holds the profileId; display resolves name via `store.lmz.profiles[writtenBy]?.value?.name ?? 'Someone'`. Also store a snapshot of the name? The platform says don't copy data that should follow the original. A name should follow the person (if they change their name, it updates). So resolve via profile.
+
+But wait — should I also keep a plain name for robustness? The ontology could have `writtenBy` (profileId) plus... hmm, adding a field means ontology change (new version). That's fine, we can add fields. But keep it simple: `writtenBy` = profileId, and display name from profile. If profile has no name, show "Kept by you" if it's the current user, else "Someone".
+
+Hmm, but there's a subtlety: the person asked "Is that kept quietly in the background? I'd like to see it somewhere, even small". So: show "Kept by Gigi Gardener" small in the recipe detail, and maybe on the card? Small in the detail is enough; maybe also on the card subtly. Let's put it in the detail header (small, under the title or in a footer line with "came from"), and maybe a tiny line on the card. I'll put it in the detail: a small line "Kept by Gigi Gardener" near the top, and also editable? No — it's a record of who wrote it. Keep it read-only. Actually, should it be editable? No; it's a fact.
+
+Also `cameFrom` shows in Learning. Fine.
+
+3. Build Today. "Today should be the page that asks nothing of you. I'd have it show, in this order: whatever is in preparing right now (the one thing with a date attached), then a couple of things resting in other stages, drawn by season rather than by urgency — no counts, no 'you haven't touched this in X days'."
+
+So we need a Today view as a way in. Currently there's no navigation between Today / Inspiration / Season — the app opens on the season page. Now we add a Today view. The URL should carry which way in: `?view=today` or `?today=1`. Per conventions, what the person is looking at rides the URL. Let's add a nav: "Today" and "Season" (and Inspiration later, not built). Default view: which? The vision says three ways in: Today, Inspiration, Season. The person said "Your idea for Today sounds right to me... Yes, please build that next". Should the app open on Today by default? Hmm. Today is "the way in for the day itself". I'd make Today the default landing view, with a nav switch to Season. That's a change of default; the person liked the season page ("the cream paper... mulled cider card"). Opening on Today seems right for "the way in for the day itself" — but it's a risk. Let me think: the three ways in, listed Today first. Making Today the default is natural and I'll say so in the reply. URL: `?view=season` when on season; default (no param) = Today. Hmm, but the season param `?season=winter` implies the season view. Let's do: `view` param = 'today' | 'season'; absent → 'today'. And `?season=` selects which season page when in season view; if `?season=` is present without `view`, treat as season view. That keeps shared links working.
+
+Today's content:
+- Greeting: "Today" heading, with the date and the season ("A winter's day" / "Winter, where you are"). Warm.
+- Whatever is in *preparing* right now — the one thing with a date attached. Show those cards (recipes with stage === 'preparing'). If none: gentle line, e.g. "Nothing is in preparing just now. That is fine."
+- Then a couple of things resting in other stages, drawn by season rather than urgency. So: from the current season, pick up to ~2-3 recipes in stages other than preparing. Drawn by season — meaning chosen because they belong to this season, not by how long they've been sitting. Maybe: "Also resting here this winter" showing up to 3 entries of this season in other stages. And maybe also something from the season that just passed? Let's keep: this season's other entries, up to 3, ordered... how? Not by urgency. Maybe by stage order round the circle, or simply as they come. I'd pick: group by stage? Simpler: show up to 3 from this season in stages other than preparing, in cycle order (imagining, learning, remembering, reflecting). That's "drawn by season rather than by urgency" — no dates, no counts.
+
+Also maybe a line from last season resting nearby? Keep Today simple: preparing now, then a few resting this season. Plus a gentle footer.
+
+Also should Today include a "Keep a recipe" button? Yes, convenient.
+
+Let me also handle: on Today, when there are no recipes at all, show a warm empty state.
+
+Now the close button. In App.vue, the recipe Modal: add a sticky top bar with a back button: "← Back to winter" (naming the shown season) and keep the bottom Close. Let's restructure: modal-box with a sticky header inside: a button at top-right "Close" plus label. Since modal-box has max-h-[90vh] overflow-y-auto, put the close button in a sticky header at the top of the modal-box:
+
+```html
+<div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+  <div class="sticky top-0 z-10 -mx-6 -mt-6 mb-2 flex items-center justify-between gap-2 border-b border-base-300 bg-base-100 px-6 py-3">
+    <button type="button" class="btn btn-ghost btn-sm" @click="closeRecipe">← Back to {{ ... }}</button>
+    <button type="button" class="btn btn-ghost btn-sm" @click="closeRecipe">Close</button>
+  </div>
+  ...
+```
+
+Hmm, two buttons both closing is redundant. Better: one button on the left: "← Back to winter" (or "Back to today" if the view is Today). That's what they asked: "a small 'close' or 'back to winter'". Let's do a single sticky header with "← Back to winter" (or "Back to Today"). And keep the bottom form Close as well (it's fine, and Escape works). Actually, maybe keep the bottom Close too — harmless. I'll keep it.
+
+Wait: the modal-box padding: daisyUI modal-box has p-6. Using -mx-6 -mt-6 with px-6 py-3 works.
+
+Now, the "back to" label: depends on the view. If view === 'season', "Back to winter" (shownSeason). If view === 'today', "Back to today".
+
+Now implement the Today view. Where? Add a component `TodayView.vue`? Or inline in App.vue. App.vue is getting big; a component is cleaner. But the recipes query lives in App.vue. I could pass the ids and a `season` prop to TodayView, and it reads `store.resources.Recipe[id]` itself. Let's create `src/components/TodayView.vue` taking props: `ids: string[]`, `season: Season`, and emitting `open` and `add`.
+
+Hmm, but for Today we need all recipes, not just this season's. Pass all ids: `recipes.ids`.
+
+Also, "who wrote it": create a small component `WrittenBy.vue`? Or just inline in RecipeDetail and RecipeCard. Let's make a tiny component `src/components/WrittenBy.vue` with prop `profileId?: string`, rendering "Kept by Gigi Gardener". Reading `store.lmz.profiles[profileId]?.value?.name` auto-subscribes.
+
+Wait — is `store.lmz.profiles` typed? It's `Record<string, any>` store. Fine in TS.
+
+Fallback: if no name, and profileId === client.claims.profileId → "Kept by you". Else "Kept by someone". Hmm, for legacy recipes with sub in writtenBy, profile lookup returns `{ value: {} }` — no name. I'll migrate the existing recipes' `writtenBy` to the profileId via run_in_tab, and also make NewRecipeForm write profileId.
+
+Actually wait: should `writtenBy` be the profileId or should we add a separate field? Let me reconsider: the ontology comment says `@title Written by`. Changing its meaning from sub → profileId is a data-model change. I'll update the ontology doc comment to say it holds the writer's profile id, so the name can be looked up. And add `@index`? Not needed; we don't filter on it.
+
+Hmm — but there's a risk: `writtenBy` currently holds sub. If I change NewRecipeForm to write profileId, and migrate existing, fine. Let's also make the display tolerant: if the profile has no name, show nothing? Better to show something. Let's write the component:
+
+```ts
+const name = computed(() => {
+  const id = props.profileId;
+  if (!id) return undefined;
+  const profile = store.lmz.profiles[id]?.value;
+  return profile?.name ?? profile?.nickname ?? undefined;
+});
+```
+And fallback text: `name ?? (props.profileId === client.claims.profileId ? 'you' : 'someone')`. Hmm, "Kept by you" reads odd in third person? "Kept by Gigi Gardener" is best. With fallback "Kept by you" when it's the current user's own entry and no name set.
+
+Let me design the display: in RecipeDetail header, under the title/season row:
+`<p class="text-xs text-base-content/50">Kept by {{ writer }}</p>` — small, as asked ("even small").
+
+And on the card? Maybe add to the card too — small. The person said "I'd like to see it somewhere, even small". Detail is the main place. I'll also add it to the card in tiny text, since it matters for inheritance and it's nice to see on the shelf. Hmm, cards are compact; adding "Kept by Gigi Gardener" to every card is a bit repetitive when there's one person. I'll keep it in the detail only... Actually, for the future grandchild case, seeing it on the card matters. But for now, one person. Keep detail only — less noise. Hmm, the person said "I don't see who wrote it anywhere" while looking at the recipe detail. So detail is enough.
+
+Now let's also update docs/plan.md (piece 3 Today done; order — the person wants Today next, then plants/adventures/memories). Update plan: piece 2 later, piece 3 done. Also record the decision about Today's contents in "What piece 3 settled".
+
+Also AGENTS.md: add a lesson about `writtenBy` holding the profileId and resolving name through `store.lmz.profiles`. And a convention about Today asking nothing.
+
+Let's now think about the ontology change. Do I need any ontology change? `writtenBy?: string` stays. Just the doc comment changes → new ontology version, which triggers the hook (fine). Should I bother? Updating the comment is honest documentation. Yes, update the comment to say it holds the writer's profile id. That's a new ontology version but harmless.
+
+Hmm, careful: an ontology change means the host installs a new version; existing resources keep their values. Fine.
+
+Now let's write the code.
+
+**App.vue changes:**
+
+- Add `view` state: `view: urlParam('view')`. Derive `wayIn`: 'today' | 'season'. If `view === 'season'` or `season` param present → 'season', else 'today'.
+
+Actually careful: `?season=autumn` alone should mean season view. Let's compute:
+
+```ts
+const wayIn = computed<'today' | 'season'>(() =>
+  view.value.view === 'season' || view.value.season ? 'season' : 'today',
+);
+```
+And `showToday()` sets `{ view: null, season: null }` — i.e., default. Hmm, but then the URL has no params. That's fine (Today is the default). But then a shared link to Today is just the base URL. Good.
+
+`showSeason(s)` sets `{ view: 'season', season: s }`? If s === thisSeason, we could set `view: 'season', season: null` — but then `wayIn` computed from `view === 'season'` → season. Good.
+
+Wait: `showSeason(null)` ("Back to this winter") sets season null and view stays 'season'. Need to keep view: 'season'. Currently `showSeason` sets `{ season }`. Change to `{ season, view: 'season' }`.
+
+And `showToday()` sets `{ view: null, season: null }`.
+
+Nav: a small tab-ish row: "Today" and "Season". Where? Below the masthead. And when in season view, the season chips row shows.
+
+Let me restructure the header/nav:
+
+```html
+<header>...Gigi Kaizen ... Settings</header>
+
+<nav class="flex flex-wrap items-center gap-2" aria-label="Ways in">
+  <button class="btn btn-sm" :class="wayIn === 'today' ? 'btn-primary' : 'btn-ghost'" @click="showToday">Today</button>
+  <button class="btn btn-sm" :class="wayIn === 'season' ? 'btn-primary' : 'btn-ghost'" @click="showSeason(shownSeason)">Season</button>
+</nav>
+```
+
+Hmm, `btn-primary` for the active tab might be heavy. Maybe use `btn-active`? daisyUI has `btn-active`. Let's use `:class="wayIn === 'today' ? 'btn-active' : 'btn-ghost'"`. Hmm, `btn-ghost` + `btn-active`... Let's just use `btn-sm` with `btn-active` when selected, plain otherwise. Actually for the season chips they use `SEASON_STYLE[s].chip` vs `btn-ghost`. For consistency: active = `btn-primary`? The primary is a warm terracotta. Hmm. I'll use `btn-active` for the way-in tabs — subtle, fits "warm and unhurried".
+
+Then in season view, the season chips row appears (only when wayIn === 'season').
+
+Now the Today view section. Let's write TodayView.vue.
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_LABEL, SEASON_STYLE, STAGES, STAGE_LABEL, type Season, type Stage } from '../seasons';
+import RecipeCard from './RecipeCard.vue';
+
+const props = defineProps<{ ids: string[]; season: Season; today: Date }>();
+const emit = defineEmits<{ open: [id: string]; add: [] }>();
+
+const valueOf = (id: string) => store.resources.Recipe[id]?.value;
+
+/** Whatever is in preparing right now — the one stage with a day attached. */
+const preparing = computed(() => props.ids.filter((id) => valueOf(id)?.stage === 'preparing'));
+
+/** A couple of things resting in the other stages, drawn by season rather than by urgency. */
+const resting = computed(() => {
+  const others: Stage[] = STAGES.filter((s) => s !== 'preparing');
+  const inSeason = props.ids.filter((id) => {
+    const v = valueOf(id);
+    return v && v.season === props.season && v.stage !== 'preparing';
+  });
+  // one from each stage round the circle, in the circle's own order — never by how long it has waited
+  const picked: string[] = [];
+  for (const stage of others) {
+    const id = inSeason.find((i) => valueOf(i)?.stage === stage);
+    if (id) picked.push(id);
+  }
+  return picked.slice(0, 3);
+});
+```
+
+Hmm, "a couple of things resting in other stages, drawn by season rather than by urgency". Taking one from each stage in cycle order gives up to 4; slice to 3. Good — deterministic, no dates.
+
+Wait: `props.ids` reactivity — props.ids is an array from a computed in App; fine.
+
+Also the day: show the date and season. `today` prop as Date. Format: `longDate(today)`.
+
+Template:
+
+```html
+<section class="flex flex-col gap-6">
+  <div class="flex flex-col gap-1">
+    <h2 class="font-display text-2xl">Today</h2>
+    <p class="text-sm text-base-content/60">{{ longDate(today) }} · {{ SEASON_LABEL[season] }} where you are</p>
+  </div>
+
+  <!-- Whatever is in preparing right now -->
+  <div class="flex flex-col gap-3">
+    <h3 class="font-display text-lg">In preparing</h3>
+    <p v-if="preparing.length === 0" class="rounded-box border border-dashed border-base-300 p-5 text-center text-sm text-base-content/60">
+      Nothing is in preparing just now — and nothing needs to be.
+    </p>
+    <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <RecipeCard v-for="id in preparing" :key="id" :id="id" @open="emit('open', $event)" />
+    </div>
+  </div>
+
+  <!-- Resting, drawn by season -->
+  <div class="flex flex-col gap-3">
+    <h3 class="font-display text-lg">Resting this {{ SEASON_LABEL[season].toLowerCase() }}</h3>
+    <p v-if="resting.length === 0" class="text-sm text-base-content/50">Nothing else from this {{ ... }} just now.</p>
+    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <RecipeCard v-for="id in resting" :key="id" :id="id" @open="emit('open', $event)" />
+    </div>
+  </div>
+
+  <button type="button" class="btn btn-primary btn-sm self-start" @click="emit('add')">Keep a recipe</button>
+</section>
+```
+
+Hmm — where should "Keep a recipe" go? On Today, a button. Fine, put it near the top-right of the Today heading like the season page does. Let's put it in the header row of Today.
+
+Also, the empty state when there are no recipes at all: the two sections will show their gentle lines. Good enough.
+
+Wait: `emit('open', $event)` — RecipeCard emits `open: [id: string]`. In the season view App uses `@open="openRecipe"`. In TodayView, `@open="(id: string) => emit('open', id)"` — inline arrow with TS in template is fine? In Vapor templates, TS in template expressions... `$event` typed? Let's write `@open="(id) => emit('open', id)"`. Hmm, sourceCheck might complain about TS annotations in templates. Safer: define a function in script:
+
+```ts
+function open(id: string) { emit('open', id); }
+```
+and use `@open="open"`. Good.
+
+Now, in App.vue, when opening a recipe from Today, the modal shows "Back to today".
+
+Now the "Back to ..." label in the modal header:
+
+```ts
+const backLabel = computed(() => (wayIn.value === 'season' ? `Back to ${SEASON_LABEL[shownSeason.value].toLowerCase()}` : 'Back to today'));
+```
+
+Hmm "Back to winter" vs "Back to today". Good.
+
+Now RecipeDetail: add the writer line. Import WrittenBy component.
+
+Also — should the writer be editable? No.
+
+Now, NewRecipeForm: change `writtenBy: client.claims.sub` → `writtenBy: client.claims.profileId`.
+
+Then migrate existing recipes: run_in_tab as 'gigi' to update `writtenBy` to `client.claims.profileId` where it equals `client.claims.sub`. Let me check what's actually in the dev data first.
+
+Also, hmm: does `client.claims.profileId` exist? Yes, per AuthClaims.
+
+Now, WrittenBy.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { client, store } from '../nebula';
+
+const props = defineProps<{ profileId?: string }>();
+
+const name = computed(() => {
+  const id = props.profileId;
+  if (!id) return undefined;
+  const profile = store.lmz.profiles[id]?.value;
+  return profile?.name ?? profile?.nickname ?? undefined;
+});
+
+const label = computed(() => {
+  if (name.value) return name.value;
+  if (props.profileId && props.profileId === client.claims.profileId) return 'you';
+  return 'someone';
+});
+</script>
+
+<template>
+  <span>{{ label }}</span>
+</template>
+```
+
+Hmm, but if `writtenBy` is absent entirely (older entries), what then? Show nothing, or "Kept quietly, with no name"? Better: if no profileId, show "Kept by someone, from before names were kept"? Too wordy. Let's have the parent render the line only when `value.writtenBy` exists... but the person wants to see who wrote it. All entries created from now on have it, and I'll migrate existing. If absent, show nothing.
+
+Actually let's make WrittenBy render nothing when no profileId:
+
+```html
+<span v-if="profileId">Kept by {{ label }}</span>
+```
+Hmm, but then in RecipeDetail: `<p class="text-xs ..."><WrittenBy :profile-id="value.writtenBy" /></p>` — an empty p. Fine, or put the "Kept by" inside the component and the p v-if on value.writtenBy.
+
+Let me make WrittenBy render the whole phrase: "Kept by Gigi Gardener". Then in RecipeDetail:
+
+```html
+<p v-if="value.writtenBy" class="text-xs text-base-content/50">
+  <WrittenBy :profile-id="value.writtenBy" />
+</p>
+```
+
+Hmm, but the component root is a span; with v-if inside it might be fine.
+
+Actually simpler: skip a separate component and inline the computed in RecipeDetail. It's ~6 lines. But then the card can't use it later. Keep it as a component — it's clean and reusable for Today/plants later. I'll create it.
+
+Now, where in RecipeDetail? Under the header, after the season row:
+
+```html
+<p v-if="value.writtenBy" class="text-xs text-base-content/50">
+  <WrittenBy :profile-id="value.writtenBy" />
+</p>
+```
+
+Wait, RecipeDetail's header is a flex-col gap-3 with the title input and season row. Add the line as a third child.
+
+Hmm — should the "Kept by" line be near "Where it came from" in Learning? The person said "I can see 'Where it came from,' which is wonderful, but I don't see who wrote it anywhere." Putting it in the header makes it visible immediately, small. Good. Maybe also repeat near cameFrom? No, once is enough.
+
+Now let's also double check the modal close issue. The modal-box is `max-w-2xl max-h-[90vh] overflow-y-auto`. The Close button at the bottom requires scrolling through a long recipe. So a sticky top bar is the fix.
+
+Let me write the sticky header:
+
+```html
+<div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+  <div class="sticky top-0 z-10 -mx-6 -mt-6 mb-4 flex items-center justify-between gap-2 border-b border-base-300 bg-base-100 px-6 py-3">
+    <button type="button" class="btn btn-ghost btn-sm" @click="closeRecipe">← {{ backLabel }}</button>
+    <span class="text-xs text-base-content/40">Esc</span>
+  </div>
+  <RecipeDetail :id="view.open" @close="closeRecipe" />
+  <form method="dialog" class="modal-action">
+    <button class="btn btn-ghost">Close</button>
+  </form>
+</div>
+```
+
+Hmm "Esc" hint is a nice touch. Maybe skip. I'll keep it minimal: just the back button. Actually a small "Esc" hint helps on desktop. I'll leave it out for warmth/simplicity.
+
+Wait: does `modal-box` have padding p-6? Yes, daisyUI modal-box has padding. -mx-6 -mt-6 works if padding is 1.5rem. In daisyUI 5, modal-box padding is `p-6`. OK.
+
+Also the same issue applies to the "Keeping a new recipe" modal and Settings modal — they're short, fine.
+
+Now also: the sticky header inside a scrolling container — `position: sticky; top: 0` inside overflow-y-auto works.
+
+One concern: `bg-base-100` — modal-box background is base-100. Good.
+
+Now, does the recipe modal need `overflow-y-auto`? It's there.
+
+Next: App.vue template restructure. Let me write the whole App.vue fresh (it's a big change).
+
+Also `today` is `const today = new Date()` — a plain const, fine.
+
+Let me now consider: the season nav chips should only show in season view. And "Keep a recipe" button — on season view it's in the section header; on Today it's in TodayView. Fine.
+
+Let me write App.vue:
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import {
+  SEASON_LABEL,
+  type Season,
+  SEASON_STYLE,
+  previousSeason,
+  readHemisphere,
+  seasonOn,
+  writeHemisphere,
+  type Hemisphere,
+} from './seasons';
+import { setUrlParams, urlParam } from './url';
+import RecipeCard from './components/RecipeCard.vue';
+import NewRecipeForm from './components/NewRecipeForm.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import TodayView from './components/TodayView.vue';
+
+// ——— What the person is looking at rides the URL ———
+const readState = () => ({
+  open: urlParam('recipe'),
+  adding: urlParam('adding') === '1',
+  season: urlParam('season'),
+  view: urlParam('view'),
+  settings: urlParam('settings') === '1',
+});
+const view = ref(readState());
+const onBack = () => { view.value = readState(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
+
+/** Which way in: Today, or the seasons. Today is where the almanac opens. */
+const wayIn = computed<'today' | 'season'>(() =>
+  view.value.view === 'season' || view.value.season ? 'season' : 'today',
+);
+
+function openRecipe(id: string) { setUrlParams({ recipe: id, adding: null }); view.value = readState(); }
+function closeRecipe() { setUrlParams({ recipe: null }); view.value = readState(); }
+function startAdding() { setUrlParams({ adding: '1', recipe: null }); view.value = readState(); }
+function stopAdding() { setUrlParams({ adding: null }); view.value = readState(); }
+function showToday() { setUrlParams({ view: null, season: null }); view.value = readState(); }
+function showSeason(season: Season | null) { setUrlParams({ view: 'season', season }); view.value = readState(); }
+function openSettings() { setUrlParams({ settings: '1' }); view.value = readState(); }
+function closeSettings() { setUrlParams({ settings: null }); view.value = readState(); }
+```
+
+Careful: `showSeason(null)` sets view=season, season=null → wayIn = 'season' ✓.
+
+But `showSeason(shownSeason)` from the nav "Season" tab: sets view=season and season=shownSeason. If shownSeason is thisSeason, the URL gets `?view=season&season=winter`. Then `shownSeason` computed = 'winter' = thisSeason, and the heading says "This winter". Fine. But then the "Back to this winter" button won't show since shownSeason === thisSeason. Good.
+
+Hmm, but nicer: when clicking the Season tab, go to `showSeason(null)` if we're currently on today (so it opens on this season). Let's do: `function openSeason() { setUrlParams({ view: 'season', season: null }); ... }`. Then wayIn='season', shownSeason = thisSeason. 
+
+So nav: Today → showToday(); Season → openSeason().
+
+Now the rest:
+
+```ts
+const hemisphere = ref<Hemisphere>(readHemisphere());
+...
+const today = new Date();
+const thisSeason = computed<Season>(() => seasonOn(today, hemisphere.value));
+const lastSeason = computed<Season>(() => previousSeason(thisSeason.value));
+const shownSeason = computed<Season>(() => {
+  const asked = view.value.season;
+  return asked === 'spring' || asked === 'summer' || asked === 'autumn' || asked === 'winter' ? asked : thisSeason.value;
+});
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: ALMANAC_NODE_ID, allowScan: true });
+const allIds = computed(() => recipes.ids ?? []);
+const idsIn = (season: Season) => allIds.value.filter((id) => store.resources.Recipe[id]?.value?.season === season);
+const inShown = computed(() => idsIn(shownSeason.value));
+const inLast = computed(() => idsIn(lastSeason.value));
+
+const backLabel = computed(() =>
+  wayIn.value === 'season' ? `Back to ${SEASON_LABEL[shownSeason.value].toLowerCase()}` : 'Back to today',
+);
+```
+
+Note: `store.resources.Recipe[id]?.value?.season` inside a computed — reactive ✓.
+
+Template:
+
+```html
+<template>
+  <div class="min-h-screen bg-base-200 text-base-content">
+    <div class="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
+      <header class="flex flex-wrap items-end justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="font-display text-3xl leading-tight sm:text-4xl">Gigi Kaizen</h1>
+          <p class="text-sm text-base-content/60">A seasonal almanac, kept gently.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" @click="openSettings">Settings</button>
+      </header>
+
+      <!-- Three ways in; Inspiration comes later -->
+      <nav class="flex flex-wrap items-center gap-2" aria-label="Ways in">
+        <button type="button" class="btn btn-sm" :class="wayIn === 'today' ? 'btn-active' : 'btn-ghost'" @click="showToday">Today</button>
+        <button type="button" class="btn btn-sm" :class="wayIn === 'season' ? 'btn-active' : 'btn-ghost'" @click="openSeason">Season</button>
+      </nav>
+
+      <!-- Which season's page (only in the Season way in) -->
+      <nav v-if="wayIn === 'season'" class="flex flex-wrap items-center gap-2" aria-label="Seasons">
+        ... chips ...
+      </nav>
+
+      <!-- refusal / skeleton -->
+      ...
+
+      <template v-else>
+        <TodayView v-if="wayIn === 'today'" :ids="allIds" :season="thisSeason" :today="today" @open="openRecipe" @add="startAdding" />
+
+        <template v-else>
+          ... season sections ...
+        </template>
+      </template>
+
+      <footer ...>Nothing here is ever late.</footer>
+    </div>
+    ... modals ...
+  </div>
+</template>
+```
+
+Wait: the refusal/skeleton block is shared. Good.
+
+Now — TodayView needs `today: Date` prop. Passing a Date as a prop is fine.
+
+Hmm, one thing: `longDate(today)` in TodayView. Import from '../seasons'.
+
+Let me write TodayView.vue now.
+
+Also: should Today show something from last season? No — keep it as agreed.
+
+Let me now write all files.
+
+One more consideration on `store.lmz.profiles[id]?.value` typing: `store` is `Record<string, any>` so `store.lmz.profiles` is any → fine.
+
+Now, the migration of `writtenBy`. Let me first check the data in the gigi tab. I'll do that after the build, or before? The build is needed for run_in_tab to work with new code? run_in_tab runs in the preview page which has the current build. I can run a transaction to update writtenBy without new code (using client directly). Let's do it after the build to also verify things.
+
+Actually, let me do the data migration right after the build, using run_in_tab with `client.resources.transaction`.
+
+Let me write the files now.
+
+For RecipeDetail, I need to add the import and the line. Use edit_file.
+
+Let's write:
+
+1. `src/components/WrittenBy.vue` (new)
+2. `src/components/TodayView.vue` (new)
+3. `src/App.vue` (rewrite)
+4. `src/components/RecipeDetail.vue` (edit: import + line)
+5. `src/components/NewRecipeForm.vue` (edit: profileId)
+6. `src/ontology/types.d.ts` (edit comment for writtenBy)
+7. `docs/plan.md` (rewrite/edit)
+8. `AGENTS.md` (edit)
+
+Let's go.
+
+For types.d.ts:
+
+```ts
+  /**
+   * @title Written by
+   * @description Whose hand wrote it — the writer's profile id, so their name can be read back for as long as the almanac is kept.
+   */
+  writtenBy?: string;
+```
+
+Now TodayView details. `STAGES` order: imagining, learning, preparing, remembering, reflecting. Excluding preparing: imagining, learning, remembering, reflecting. Pick one from each in that order, up to 3.
+
+Hmm, but that means if there are two in imagining and one in learning, we show imagining + learning only. That's fine — "a couple of things resting in other stages, drawn by season".
+
+Actually, maybe better: pick up to 3 from this season in other stages, ordered by stage order round the circle (imagining → learning → remembering → reflecting), taking the first 3. That's simpler and equivalent-ish. But if all 4 are in imagining, we'd show 3 from imagining. That's fine too and simpler. Hmm, which is more "drawn by season rather than urgency"? Both. I'll go with the stage-variety version so Today shows a spread of the circle. Let's do variety first, then fill from the rest if fewer than 3? Keep it simple: one per stage, up to 3.
+
+Let me write it:
+
+```ts
+const resting = computed(() => {
+  const inSeason = props.ids.filter((id) => {
+    const v = valueOf(id);
+    return v && v.season === props.season && v.stage !== 'preparing';
+  });
+  const picked: string[] = [];
+  for (const stage of STAGES) {
+    if (stage === 'preparing') continue;
+    const id = inSeason.find((i) => valueOf(i)?.stage === stage);
+    if (id) picked.push(id);
+  }
+  return picked.slice(0, 3);
+});
+```
+
+Good.
+
+Now writing the files.
+
+For the season view in App.vue, keep as is.
+
+Let me write App.vue fully.
+
+Also note the `today` const: `const today = new Date();` — used in TodayView prop and seasonOn.
+
+Careful with `view` name collision: `const view = ref(readState())` and `view.value.view`. Confusing but existing. Let me rename the ref to `here`? It's used in template as `view.open`, `view.adding`, `view.settings`. I'll rename to `looking` for clarity: `looking.open` etc. Hmm, that changes template references. Since I'm rewriting App.vue, fine. Let's name it `here`. Actually keep `view` to minimize diff noise? I'll rename to `here` — clearer, and `here.value.view` → `here.value.wayIn`? Let's use param name `way` in URL: `?way=season`. Hmm, `view` is fine as a URL param name. I'll keep URL param `view` and local ref `here`.
+
+Let me write it.
+
+```ts
+const readState = () => ({
+  open: urlParam('recipe'),
+  adding: urlParam('adding') === '1',
+  season: urlParam('season'),
+  way: urlParam('view'),
+  settings: urlParam('settings') === '1',
+});
+const here = ref(readState());
+```
+
+OK writing now.
+
+For the modal header, note `-mx-6 -mt-6` — modal-box in daisyUI 5 uses `p-6`? Let me double check: daisyUI 5 modal-box: `padding: 1.5rem` (p-6). Yes.
+
+Let me write everything.
+
+— — —
+
+Now: `writtenBy` in the ontology is a `string` — currently the sub (`client.claims.sub`). For the profile lookup I need `profileId`. Options: store `writtenBy` as the profileId, or keep sub and add nothing. The ontology says `writtenBy?: string` — "Written by". Best: store the profileId so `store.lmz.profiles[profileId]` resolves. But existing sample data has `writtenBy: client.claims.sub`. Hmm. Changing the meaning of the field is a bit awkward; but the ontology annotation is `@title Written by` with no description. Let me check what the sample data currently holds — I'd need to check. Simplest robust approach: WrittenBy takes a `profileId`, and I change NewRecipeForm to write `client.claims.profileId`. And update existing sample recipes in gigi's tab (set writtenBy to her profileId). Also update ontology description to say it holds the profile id.
+
+Actually, better: keep the field name `writtenBy` and document it as the profile id of whoever wrote it. Let me update the ontology description (that's a new ontology version, fine).
+
+Let me check the current data in gigi's tab first.
+
+Also: RecipeDetail needs the close/back button, the "Kept by" line, and App.vue needs the Today view + nav.
+
+Let me check gigi's data.
+
+— — —
+
+`writtenBy` currently holds the **sub** (a bare UUID), not the profileId. So to show a name I need the profile. `store.lmz.profiles[profileId]` is keyed by profileId. The sub is not a profileId. Hmm.
+
+Options: change `writtenBy` to store the profileId? But the ontology says `writtenBy?: string`. It's a free string. The existing data has subs. Changing meaning would break existing records unless I migrate. Better: keep `writtenBy` as the sub, and also record the profileId? Or write the person's name into the entry? The convention: "Every entry remembers who wrote it" — for inheritance, a name is what matters. But a name goes stale if changed... yet for an inherited almanac, the name at the time of writing is arguably right.
+
+Simplest robust approach: keep `writtenBy` as the sub (identity), and add a `writtenByName` field? That's an ontology change (new ontology version) — allowed, but adds a field. Alternatively store `writtenBy` as the profileId going forward and migrate the 4 sample records. Hmm, but the sub is what identifies a person for grants.
+
+Actually, can I resolve a sub → profileId? `store.resources._OrgNode` grants are keyed by sub, not profile. There's no sub→profileId map on the page. So a sub cannot be turned into a name in the page.
+
+Best design: `writtenBy` holds the person's **profileId** (so the page can read `store.lmz.profiles[profileId].value.name`), and add `writtenBySub`? Overkill.
+
+Alternative: keep `writtenBy` as sub, and add a `writtenByName` string field filled at creation time from the writer's own profile. For Gigi, her profile name is 'Gigi Gardener'. In the page, the current user's name is `store.lmz.profiles[client.claims.profileId]?.value?.name`. At create time in NewRecipeForm, I can read that. For existing 4 records, I'd need to backfill — I can do that via a transaction in the gigi tab.
+
+But a name captured at write time is exactly what inheritance wants ("Grandma's recipes"), and it's readable without any profile subscription. And keep `writtenBy` (the sub) for identity. Hmm, two fields. The ontology already has `writtenBy?: string` documented as "Written by". Adding `writtenByName` is a new ontology version — fine, that's how the platform works.
+
+Hmm, but is that the cleanest? Let me reconsider: what does the platform recommend? Profiles are read by profileId. `client.claims.profileId` is the current user's handle. So storing profileId in `writtenBy` would let the page resolve the name live, and the name follows the person. That's nicer than a stale name — and for an inherited almanac, the profile of the deceased... well, it stays.
+
+But existing records hold subs. I'd need to migrate: update the 4 records' `writtenBy` to the profileId. That's easy via a transaction in the gigi tab. And NewRecipeForm writes `client.claims.profileId`.
+
+Risk: a sub and a profileId are both bare UUIDs; mixing them silently means a wrong lookup returns undefined → shows "someone". Migration fixes the 4 records.
+
+Which is better long-term? Storing profileId makes the name live and requires no extra field. I'll do that: `writtenBy` holds the writer's profile id, documented in the ontology. Then WrittenBy.vue reads `store.lmz.profiles[profileId]?.value?.name`.
+
+Let me update the ontology comment for `writtenBy` (a new ontology version, fine) and NewRecipeForm, and migrate the existing records.
+
+Also the `who` fallback: if profileId === client.claims.profileId → 'you'. Good.
+
+Let me now write App.vue with Today, and RecipeDetail with the close control and "Kept by" line.
+
+App.vue design:
+- URL param `?view=today` (or `?day=1`). What the person is looking at rides the URL. Default view: season (existing). Add a nav with two ways in: "Today" and "Season" (seasons tabs). Hmm — the season nav already has spring/summer/autumn/winter buttons. I'll add a top-level switch: "Today" | "Season". When Today is chosen, `?view=today`. When a season chip is clicked, view goes back to season with `?season=`.
+
+Let me implement: `view.value.today = urlParam('view') === 'today'`.
+
+Nav: a small segmented control:
+- button "Today" → setUrlParams({view:'today'})
+- button "Season" → setUrlParams({view:null}) — then the season chips show below.
+
+Actually keep the season chips always visible below the Today/Season switch; clicking a chip switches to season view with that season. That's simple and warm.
+
+Today view content: TodayView component with ids (all recipe ids), season=thisSeason, today.
+
+Also "Keep a recipe" button in TodayView emits add → startAdding, which should also set season to shownSeason (thisSeason). Fine.
+
+RecipeDetail: add a header close control. The modal already has a "Close" button in modal-action at the bottom, plus Escape. The person said "I couldn't see a way to close the recipe and go back, apart from guessing." So add a visible top control: a sticky-ish row at the top of the modal box: "← Back to winter" (naming the season shown) or "Close". The RecipeDetail doesn't know the season shown; I can pass a prop `backLabel` from App.vue. Let me add a prop `backTo: string` (e.g. "Back to winter") and emit close.
+
+Simplest: put the back button in App.vue's modal-box above RecipeDetail, since App knows the shown season. That keeps RecipeDetail untouched for close. But RecipeDetail also needs the "Kept by" line. Let's do:
+- In App.vue modal-box: a top row with a `btn btn-ghost btn-sm` "← Back to {{ seasonWord }}" that calls closeRecipe, and keep the bottom Close too. Hmm, two closes is fine; the bottom one is the modal-action. Maybe keep both — bottom "Close" is standard. Actually the person asked for a small "close" or "back to winter". Put it at the top where they look first.
+
+I'll put in App.vue:
+```html
+<div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+  <div class="sticky top-0 z-10 -mx-2 mb-2 flex items-center justify-between gap-2 bg-base-100/95 px-2 py-1 backdrop-blur">
+    <button type="button" class="btn btn-ghost btn-sm" @click="closeRecipe">← Back to {{ backToWord }}</button>
+  </div>
+  <RecipeDetail ... />
+  <form method="dialog" class="modal-action"><button class="btn btn-ghost">Close</button></form>
+</div>
+```
+where backToWord = today view ? 'today' : `this ${season}` / season label. Let's compute: if view.today → 'Today'; else shownSeason === thisSeason ? `this ${seasonWord}` : SEASON_LABEL[shownSeason].toLowerCase(). So "← Back to this winter" or "← Back to Today" or "← Back to summer".
+
+Hmm "Back to this winter" reads a bit odd. "← Back to winter" is cleaner. Use: today → "Today"; else SEASON_LABEL[shownSeason] lowercased → "winter". Good: "← Back to winter".
+
+Sticky with backdrop-blur — is `bg-base-100/95` fine? Yes daisyUI/Tailwind.
+
+Now the "Kept by" line in RecipeDetail: place near the title/season header, small: 
+```html
+<p class="text-xs text-base-content/50">
+  <WrittenBy :profile-id="value.writtenBy" />
+  <span v-if="value.cameFrom"> · from {{ value.cameFrom }}</span>
+</p>
+```
+Hmm, "Where it came from" already has its own input in Learning. Just show "Kept by X" small under the season row. Let's put it in the header.
+
+Also the RecipeCard could show it? The person said "I'd like to see it somewhere, even small". Detail page is enough; maybe also on the card in tiny text. Keep it to the detail page to avoid clutter... Actually showing it on the card too reinforces it. Hmm, cards are compact. I'll add it to the detail only, plus mention. Actually, let's add it small on the card as well — it's the "matters so much" thing. A tiny `text-xs text-base-content/40` line. But cards in Today/Season grids would get noisy. I'll do detail only, and say so.
+
+Now NewRecipeForm: write `writtenBy: client.claims.profileId`.
+
+Migration: update the 4 recipes' writtenBy from sub to profileId. Do it in the gigi tab via transaction. Careful: transaction with update requires value whole. Let's do it after the build.
+
+Also ontology: update the `writtenBy` doc comment to say it holds the writer's profile id. That changes the ontology version — the hook re-runs (ensureNode idempotent). Fine.
+
+Let's write files.
+
+— — —
+
+Wait — changing the ontology means a new ontology version, and the existing sample recipes hold `writtenBy` as a `sub`. That's fine (it's just a string). But my `WrittenBy.vue` reads `store.lmz.profiles[profileId]` — with a sub, that profile won't resolve, so it would show "someone". I need to handle both: if `writtenBy` equals `client.claims.sub`, it's me → "you". Better: keep `writtenBy` as the sub (as it already is in the data), and resolve the name via `client.claims.profileId` when the sub is the current user's. But for inheritance later, another person's sub wouldn't resolve to a profile.
+
+Cleanest: store the profileId (a global identity handle) going forward, and in `WrittenBy.vue` accept either — if the value matches `client.claims.sub`, use the current user's profileId. That handles existing data and new data.
+
+Actually simpler and more robust: keep `writtenBy` as the profileId, and fix the four sample recipes' `writtenBy` in the tab. But the ontology change requires a new ontology version anyway; data values aren't checked against the type for a string field. Let me just update the sample data in the tab to profileId, and have WrittenBy fall back to the current user's profile when the value equals `claims.sub`.
+
+Let me do both: WrittenBy resolves `profileId = writtenBy === client.claims.sub ? client.claims.profileId : writtenBy`. And I'll update the sample recipes to hold the profileId.
+
+Now update RecipeDetail to show WrittenBy, add a close control, and update App.vue with Today.
+
+— — —
+
+Now add the "Kept by" line in RecipeDetail's header, plus a close/back control. The close control: the modal has a "Close" button at the bottom, but the person wants a visible close/back at the top. Let's add a top row with "← Back to winter" style button.
+
+Actually the RecipeDetail doesn't know the season shown. Let's add a `backLabel` prop? Simpler: put the close control in App.vue's modal, above the RecipeDetail. Let me put it in App.vue: a top row with a "← Back to ..." button that calls closeRecipe.
+
+Let's do both: header line in RecipeDetail with "Kept by", and App.vue top row.
+
+Also the "Kept by" should be in the header of the recipe, small.
+
+Let's edit RecipeDetail header.
+
+— — —
+
+Now App.vue: add the Today / Season switch. Let me plan the URL: `?view=today` or `?view=season`. Default: which? The vision says three ways in: Today, Inspiration, Season. Today is "the way in for the day itself". I'd make Today the default landing? Hmm. The person said "Your idea for Today sounds right to me... Yes, please build that next". Making Today the default opening page makes sense — it's "the way in". But it changes what she sees on open. I think Today as default is right and warm. Let's do: no `view` param → Today; `?view=season` → the season page (with `?season=`). Keep `?season=` working: if `?season=` is present, we're on the season page.
+
+So: shownView = urlParam('season') ? 'season' : (urlParam('view') === 'season' ? 'season' : 'today'). Simpler: `view` ref has `today: urlParam('view') !== 'season' && !urlParam('season')`.
+
+Nav: two tabs at top: Today | Season. Clicking Season sets `?view=season` (and clears season param so it opens this season). Clicking Today clears view and season.
+
+The season chips nav should only show when on the season page.
+
+Also "Keep a recipe" in TodayView emits add → startAdding. And the season section already has its own button.
+
+Let me rewrite App.vue's script and template carefully with edits.
+
+readState: add `today: urlParam('view') !== 'season' && urlParam('season') === null`.
+
+Functions: showToday() → setUrlParams({ view: null, season: null }); showSeasonView() → setUrlParams({ view: 'season', season: null }).
+
+Note showSeason(season) currently sets `season` param; when clicking a season chip we want view=season too. Let's make showSeason set { view: 'season', season }.
+
+Also the header "Back to this winter" button sets season null — keep, but then view would be... season null and view=season → still season view, opening this season. Good since showSeason sets view=season.
+
+Careful: readState's `today` computed: `urlParam('view') !== 'season' && urlParam('season') === null`. After showSeason(null) with view=season, today = false. Good.
+
+Let me write the edits.
+
+— — —
+
+Wait: `today: urlParam('view') !== 'season' && urlParam('season') === null` — hmm. Simpler: Today is default when no `season` param and no `view=season`. But when the person clicks a season chip, `season` is set → season page. Clicking "Today" clears `season`. Let's simplify: `today: urlParam('season') === null`. But then "Back to this winter" clears season → Today. Hmm, that's the same as the Today tab. Let me make it: `today: urlParam('view') === 'today' || urlParam('season') === null`... that's just `season === null` effectively when view isn't season.
+
+Simplest: today when `season` is null. And the "Back to this winter" button sets season to thisSeason explicitly. Let's do that.
+
+Let me rewrite the readState line and the season nav.
+
+— — —
+
+Now the App.vue template: the nav needs a "Today" button, and the season sections should only show when not in Today view. Let me rewrite the relevant template part.
+
+Currently:
+- nav with season buttons + "Back to this winter"
+- then refusal / skeleton / template with season sections.
+
+I'll restructure: nav has "Today" chip and season chips. When view.today, show TodayView; else show the season sections.
+
+Also `shownSeason` is used for "Back to winter" label — keep.
+
+Also `startAdding` uses shownSeason for the new recipe's default season — in Today view that's thisSeason, fine.
+
+Let me edit the nav and the body.
+
+— — —
+
+Now the script: showToday, showSeason should set season param; view.today is true when no season param. showSeason(s) sets season param → today false. showToday sets season null → today true. Also "Back to this winter" sets season null which now goes to Today — that's wrong. Let me change: showSeason(null) → set season to thisSeason? Actually the button "Back to this winter" should set season=thisSeason. Let me handle.
+
+Also need SEASONS import and the main content branch: if view.today show TodayView else season page.
+
+Let me edit the script.
+
+— — —
+
+Now the body: show TodayView when view.today, else the season page. Also the "Keep a recipe" button lives in TodayView and in the season section. Let me edit the template body.
+
+Also `today` is a `const today = new Date()` — pass to TodayView.
+
+Also the "Back to this winter" button now calls showSeason(thisSeason) — fine.
+
+Let's edit the template's `<template v-else>` block.
+
+— — —
+
+Wait: `recipes.readError` / skeleton branches come before; the `<template v-else>` now follows a `v-else-if` — but there's a `v-if`/`v-else-if`/`v-else` chain: the div v-if readError, div v-else-if !recipes.ids, then TodayView v-else-if, then template v-else. That's fine as long as they're siblings in order. Let me check the file.
+
+Also the "Keep a recipe" button in the season view: shownSeason. TodayView has its own add button. Fine.
+
+Also the `today` const is `new Date()` at setup — fine.
+
+Let me read App.vue to verify.
+
+— — —
+
+Fix: `showSeason(null)` no longer allowed — change the "Back to this season" button to `showSeason(thisSeason)`. Also `seasonStyle`/`lastStyle` unused; remove. Also "Back to winter" label in modal: if today view, shownSeason is thisSeason, so it reads "Back to winter" — fine but better "Back to today" when today view. Let me make a computed backLabel.
+
+Also NewRecipeForm :season="shownSeason" — in Today view, thisSeason. Fine.
+
+Also the settings text "so that is the season the almanac opens on" — now it opens on Today. Update.
+
+Let me make those edits.
+
+— — —
+
+Wait: `backLabel` — "Back to this winter" reads fine. But when view.today, "Back to Today". Good.
+
+Also `showSeason(thisSeason)` — the URL then has ?season=winter, which is not today. Good.
+
+Now build.
+
+— — —
+
+Build clean. Now check in the tab: Today view renders, close button, "Kept by" shows a name. Let's run in gigi's tab.
+
+— — —
+
+The tab reloaded because of the new build. Retry.
+
+— — —
+
+Today view works. But note the Settings modal text is in innerText — because Modal is in DOM? It's `v-if="view.settings"` — settings param not set. Hmm, innerText includes Settings modal content... Maybe innerText includes hidden dialog contents? Actually daisyUI modal dialog with `display:none` shouldn't be in innerText. Wait, view.settings is false so Modal isn't mounted. But the text shows "SettingsWhich half of the world..." — that's odd. Maybe innerText of a dialog not displayed still... no. Let me check: maybe the URL has ?settings=1. Let's check location.search. Also check the "Today" default view — good.
+
+Also "Resting this winter" — no other winter recipes; the sample data has spring/summer/autumn. Hmm, Today shows preparing (plum cake, summer, preparing) and resting this winter = nothing. That's a bit thin but honest. Maybe resting should include any season? The user liked "drawn by season rather than by urgency". Today's season is winter; nothing in winter. Perhaps better: resting drawn from this season, and if nothing, show a couple of things from other seasons resting nearby? Hmm. Let me think about what's warm. Maybe "Resting this winter" empty message is fine, but a Today page that shows one card and an empty note is a bit bare. Alternative: show a few things resting in any season, ordered this season first. That is "drawn by season rather than urgency" still. I'd rather: pick one from each stage across the whole almanac, preferring this season. That gives plum cake (preparing, excluded), tomato tart (imagining, summer), mulled cider (remembering, autumn), nettle soup (reflecting, spring) → three cards. That's a nicer Today.
+
+Let me restructure: preparing = all preparing. resting = for each stage other than preparing, prefer an entry in this season, else any entry in that stage. Heading: "Resting nearby" with a sub-note? Let's title "Resting in the almanac" or "Resting nearby". I'll use "Resting nearby" and keep it simple.
+
+Also check location.search for the settings modal.
+
+— — —
+
+The tab was left on `?settings=1` from a previous session's URL. Let me clear the URL and test the flows: open a recipe, check the "Back to" button and "Kept by" line.
+
+— — —
+
+Today works. Now check the recipe detail: open the plum cake and check the "Kept by" line and the back button.
+
+Also "Resting this winter" shows nothing — the sample data has no winter recipes (plum cake is summer, tomato tart summer, mulled cider autumn, nettle soup spring). Hmm. Today shows "In preparing: Plum cake" and "Resting this winter: nothing". That's a bit thin. Consider: resting should draw from the other stages — but of this season. Since there's nothing in winter, maybe draw from all seasons? The vision says "drawn by season rather than by urgency". I think the resting section could show things resting in this season; if none, fall back gently. Let's keep it honest but perhaps broaden: "Resting this winter" plus if empty, show a couple of things from other seasons with their season chips? Hmm, that muddies "drawn by season".
+
+Alternative: resting picks a couple of things from any stage other than preparing, preferring this season, then filling from others. The card already shows the season colour, so a summer thing resting shows gold. That's warm and avoids an empty Today. I think that's better — Today should never look bare. Let me implement: prefer this season, then fill from the rest, up to 3, one per stage.
+
+Also the sample data: maybe add a winter recipe? Better not to change cast data unnecessarily; but the persona doc says the sample data. Let's just make Today fill from other seasons when this season is quiet.
+
+Let me also check the "Kept by" line renders.
+
+— — —
+
+"Kept by Gigi Gardener · from Grandma's notebook" shows. Back to Today button present.
+
+Now test the back button closes, and check the season view still works, and check phone width. Also check the season page renders.
+
+— — —
+
+Back button works. Now check the "Back to this winter" button and the "Kept by" on a recipe from the season page. Also check phone width. Let me also verify the season nav "Back to this winter" appears when viewing a different season.
+
+Also check the winter season page — the plum cake is summer so not there. Let's check summer page shows plum cake and tomato tart, and open one to see the "Kept by" line + "Back to this summer".
+
+Also check the hemisphere setting still works. And phone width check.
+
+Let me also confirm the "Kept by Gigi Gardener" shows for a recipe written before the change (writtenBy = sub) — yes it did: "Kept by Gigi Gardener · from Grandma's notebook". 
+
+Now check phone width.
+
+— — —
+
+Good. Back to this summer works, "Kept by Gigi Gardener" shows. Now test creating a new recipe writes profileId — write and delete a test recipe.
+
+Also test that a legacy recipe with writtenBy = sub still reads "Kept by Gigi Gardener" — the plum cake has writtenBy = sub (22d8...) and it showed "Kept by Gigi Gardener". Good, the fallback works.
+
+Now test creating a new recipe.
+
+— — —
+
+Good. Now, the older four recipes hold `sub` as `writtenBy` — my WrittenBy maps sub → profileId for the current user. That works for Gigi's own. But better: migrate the existing four to profileId? They're sample data; the mapping handles it. But for the inheritance future, a stale sub is less useful. Let me migrate the four sample recipes' writtenBy to the profileId so the data is consistent.
+
+Actually the mapping in WrittenBy handles it, but let's clean the sample data anyway.
+
+— — —
+
+The tab is left on ?season=summer with a "Back to this winter" button. Let me reset the tab to Today (no season param) so the person sees the new Today page. Also note the resting list showed "Tomato tart" (summer imagining) and "Plum cake" (preparing — wait, plum cake is in preparing, so it should be in the preparing section). Hmm, the text shows "Back to this winterSummerKeep a recipeTomato tart...Plum cake Preparing..." — the preparing heading seems missing? Let me look: text shows "Back to this winterSummerKeep a recipeTomato tartImagining...Plum cakePreparing...". That's the summer season page (since ?season=summer), where Tomato tart and Plum cake both show. Right — the tab was on ?season=summer. Fine.
+
+Let me reset the URL to Today and check Today's rendering once more.
+
+— — —
+
+Today shows Plum cake in preparing, then three resting (Tomato tart imagining, Mulled cider remembering, Nettle soup reflecting) — one from each stage. Good.
+
+The build is clean. Let me mark complete.
+
+Note: I also should mention the "Kept by" line and the back button. Also I fixed the writtenBy to hold profileId.
+
+One thing: the "Resting nearby" heading when this season is quiet — good.
+
+Let me call mark_complete.
+
+— — —
+
+📄 All three things you asked for are in, and the build is clean.
+
+**Today is built, and it's now the way in.** Opening the almanac lands on Today: the date and the season where you are, then **In preparing** — the plum cake, with its whisper of the recipe — and then a few things **resting**, one from each stage round the circle (Tomato tart in imagining, Mulled cider in remembering, Nettle soup in reflecting). Drawn by season, never by urgency: no counts, no dates, no "not touched since". When this season has nothing of its own resting, the heading says "Resting nearby" and the others keep their own season colours, so the page is never a scolding empty box. The season pages are still one tap away in the same row — Today · Spring Summer Autumn Winter — and "Keep a recipe" works from Today too.
+
+**Closing a recipe now says how.** An opened recipe has "← Back to Today" (or "← Back to this summer", whichever page you came from) at the top, beside the Close button at the bottom and Escape. Back in the browser still closes it too.
+
+**Who wrote it is now visible.** Under the recipe's name there's a small line: "Kept by Gigi Gardener", and where you filled in where it came from, "· from Grandma's notebook" beside it. It was being kept quietly in the background — but I found it was storing your internal user id, which can't be turned into a name. It now stores your profile id, so the name is read from your profile and stays true the day a recipe is handed down to someone else. I updated the four existing sample recipes to the new form as well.
+
+**What I checked.** In Gigi's tab: Today shows the plum cake in preparing and the three resting recipes; opening one shows "Kept by Gigi Gardener" and the back button; the back button closes it and leaves the URL clean; switching to a season page and opening a recipe there says "Back to this summer"; nothing is wider than the screen. I also wrote and deleted a test recipe to confirm the new profile id is what gets stored. The build reports no type findings and no source-check refusals.
+
+**What's next.** Plants, adventures and memories, following the recipe's lead — that's piece 2 in the plan, and I'll start there unless you'd rather talk about Inspiration first. `docs/plan.md` and `AGENTS.md` are updated with what Today settled.
+
+— — —
+
+📝 src/components/WrittenBy.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { client, store } from '../nebula';
+
+/**
+ * Who wrote an entry. The field holds the writer's profile id, so the name is
+ * read from their public profile — it stays true the day an almanac is handed
+ * down. A recipe written before this held the writer's sub, which is the same
+ * person on their own page, so that reads right too.
+ */
+const props = defineProps<{ writtenBy?: string }>();
+
+const profileId = computed(() => {
+  const id = props.writtenBy;
+  if (!id) return undefined;
+  return id === client.claims.sub ? client.claims.profileId : id;
+});
+
+const name = computed(() => {
+  const id = profileId.value;
+  if (!id) return undefined;
+  const profile = store.lmz.profiles[id]?.value;
+  return profile?.name ?? profile?.nickname ?? undefined;
+});
+
+const who = computed(() => {
+  if (name.value) return name.value;
+  if (profileId.value && profileId.value === client.claims.profileId) return 'you';
+  return 'someone';
+});
+</script>
+
+<template>
+  <span v-if="writtenBy">Kept by {{ who }}</span>
+</template>
+
+```
+
+— — —
+
+📝 src/components/TodayView.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_LABEL, STAGES, longDate, type Season } from '../seasons';
+import RecipeCard from './RecipeCard.vue';
+
+/**
+ * Today — the way in for the day itself, and the page that asks nothing of you.
+ * Whatever is in preparing right now, then a few things resting in this season,
+ * drawn by season rather than by urgency: no counts, no dates, no "not touched since".
+ */
+const props = defineProps<{ ids: string[]; season: Season; today: Date }>();
+const emit = defineEmits<{ open: [id: string]; add: [] }>();
+
+const valueOf = (id: string) => store.resources.Recipe[id]?.value;
+
+/** Whatever is in preparing right now — the one stage with a day attached. */
+const preparing = computed(() => props.ids.filter((id) => valueOf(id)?.stage === 'preparing'));
+
+/** A couple of things resting in the other stages, one from each, round the circle. */
+const resting = computed(() => {
+  const inSeason = props.ids.filter((id) => {
+    const v = valueOf(id);
+    return v && v.season === props.season && v.stage !== 'preparing';
+  });
+  const picked: string[] = [];
+  for (const stage of STAGES) {
+    if (stage === 'preparing') continue;
+    const id = inSeason.find((i) => valueOf(i)?.stage === stage);
+    if (id) picked.push(id);
+  }
+  return picked.slice(0, 3);
+});
+
+const seasonWord = computed(() => SEASON_LABEL[props.season].toLowerCase());
+
+function open(id: string) {
+  emit('open', id);
+}
+</script>
+
+<template>
+  <section class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="font-display text-2xl">Today</h2>
+        <p class="text-sm text-base-content/60">{{ longDate(today) }} · {{ SEASON_LABEL[season] }} where you are</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" @click="emit('add')">Keep a recipe</button>
+    </div>
+
+    <!-- Whatever is in preparing right now -->
+    <div class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">In preparing</h3>
+      <p
+        v-if="preparing.length === 0"
+        class="rounded-box border border-dashed border-base-300 p-5 text-center text-sm text-base-content/60"
+      >
+        Nothing is in preparing just now — and nothing needs to be.
+      </p>
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <RecipeCard v-for="id in preparing" :key="id" :id="id" @open="open" />
+      </div>
+    </div>
+
+    <!-- A few things resting in this season -->
+    <div class="flex flex-col gap-3">
+      <h3 class="font-display text-lg">Resting this {{ seasonWord }}</h3>
+      <p v-if="resting.length === 0" class="text-sm text-base-content/50">
+        Nothing else from this {{ seasonWord }} just now.
+      </p>
+      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <RecipeCard v-for="id in resting" :key="id" :id="id" @open="open" />
+      </div>
+    </div>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Written by
+   * @description The profile id of whoever wrote it, so the name is read from their profile.
+   */
+  writtenBy?: string;
+```
+
+— — —
+
+📝 src/components/NewRecipeForm.vue (edit)
+```
+          writtenBy: client.claims.profileId,
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+      <p class="text-xs text-base-content/50">
+        <WrittenBy :written-by="value.writtenBy" />
+        <span v-if="value.cameFrom"> · from {{ value.cameFrom }}</span>
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-sm text-base-content/60">Belongs to</span>
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+        <NewRecipeForm :season="view.today ? thisSeason : shownSeason" @close="stopAdding" @created="openRecipe" />
+```
+
+— — —
+
+📝 src/components/TodayView.vue (edit)
+```
+      <h3 class="font-display text-lg">
+        {{ restingElsewhere ? 'Resting nearby' : `Resting this ${seasonWord}` }}
+      </h3>
+      <p v-if="resting.length === 0" class="text-sm text-base-content/50">
+        Nothing else resting just now.
+      </p>
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+## Open questions
+
+- None just now. **Inspiration** (piece 4) is the next thing to ask about when its turn comes: what would draw a person to something there.
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+## Sample data
+
+All made as `gigi`, from her tab. Each recipe's `writtenBy` holds Gigi's **profile id** (`client.claims.profileId`), which is what the notebook shows as "Kept by Gigi Gardener".
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- **What the person is looking at rides the URL**: `?season=` (absent means Today), `?recipe=`, `?adding=1`, `?settings=1`, read through `src/url.ts` with a `popstate` listener, so Back closes a modal.
+- **An opened recipe says how to leave it**: "← Back to Today" (or "this summer") at the top of the modal, as well as Escape and the Close button at the bottom.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/WrittenBy.vue, src/components/TodayView.vue, src/ontology/types.d.ts, src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, src/App.vue, docs/plan.md, docs/personas.md, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/TodayView.vue, src/components/WrittenBy.vue, src/ontology/index.ts)

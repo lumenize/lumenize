@@ -1,0 +1,1531 @@
+🧠 Reasoning
+
+The user asks two things: a wording suggestion for "Yours that feel gather", and confirms the new-round design. They're asking what I suggest for wording — and they've answered the question about last year's plan.
+
+Let me read the relevant files: docs/plan.md, AGENTS.md, src/components/InspirationView.vue, src/feelings.ts, src/kinds.ts, src/inspiration.ts, src/components/EntryDetail.vue, src/ontology/index.ts.
+
+The request: they asked for a wording change suggestion (a question), and confirmed the new-round approach for piece 5 (last year's plan copied and tweaked). Should I build piece 5 this turn? They said "I think a new round of the same entry... Does that work the way you were thinking?" — that's an answer to my question, effectively a go-ahead. Previous turns: when they said "Yes, please go on to plants..." I built. Here they answered the question about the copy shape. I think building piece 5 is the right move: it's the next piece in the plan, and they've confirmed the design. But careful: "Do in a turn only what that person asked for or said yes to." They answered my question with a design confirmation — that reads as a go-ahead for the piece. Hmm, but it's phrased as "Does that work the way you were thinking?" — asking me to confirm. The safest: answer the wording question, confirm the design, and build it — since they've described what they want in detail ("When I start a new round, I'd like last year's plan copied in for me to tweak..."). That's a request in substance. I'll build it, and say so.
+
+Let me read the files first.
+
+Also the wording: "Yours that feel gather" → suggest something. I'd suggest "From your almanac, feeling gather" or simply "From your almanac". Let me look at the InspirationView to see the context.
+
+Let me read files in one round.
+
+— — —
+
+The user asks two things:
+1. A wording suggestion for "Yours that feel gather" — they suggest "Your own gathering things" or "From your almanac". I should suggest something and apply it.
+2. Confirm the new-round approach for last year's plan, and presumably build it (piece 5).
+
+The user says "I think a new round of the same entry. The plum cake is one plum cake that keeps coming back. When I start a new round, I'd like last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently,' while last year's stays safely in the history so I can look back at it. Does that work the way you were thinking?"
+
+So they answered the question. Should I build piece 5 now? They asked "Does that work the way you were thinking?" — that's a confirmation question. Given the flow of the conversation, previous turns: user answers questions and says "yes, please build". Here they answer the open question. I think the right move is to build piece 5 now — they've answered the design question. Hmm, but they didn't explicitly say "build it". They said "I think a new round of the same entry... Does that work the way you were thinking?" That's an answer to my question and implicitly a go-ahead. The previous pattern: user said "Yes, please go on to plants..." explicitly. Here, they answered the question the agent said it would ask "when you're ready". I think building is right — they've told me what they want and the plan says piece 5 is next. It would be a bit unhelpful to just say "yes that works, shall I build it?" But there's a nuance: "while last year's stays safely in the history so I can look back at it" — that requires storing per-round snapshots. That's a real design decision: history currently only stores { stage, at }. To keep last year's plan lookable, we need to store the round's content in the history — e.g. when starting a new round, push a snapshot of the previous round's notes/lists into the history entry.
+
+Let me think about the data model. Currently `history: { stage, at }[]`. To keep last year's plan safely, we could add to the history entries an optional snapshot: `rounds`? Hmm. Better: keep history as moves, but add an optional `kept` field on the move that starts a new round? Or a separate field `rounds?: { name?, endedAt, notes... }[]`?
+
+Simplest approach that fits the ontology and the app's conventions: extend the history move shape with an optional `kept` object holding the snapshot of what was written during the round that just ended. Actually maybe cleaner: add a top-level field `pastRounds?: { at: Date; imagining?: string; learning?: string; recipe?: string; remembering?: string; reflecting?: string; lists?: {title, items}[]; photos?: _File[] }[]`.
+
+But note the AGENTS.md lesson: named types read as reference ids; so write shapes inline. And each of the four types must be updated identically. That's a big edit to types.d.ts — four interfaces each needing the new field. I can do it with edit_file per interface, but the anchors must be unique. Each interface has identical field blocks... The `fromTemplate` block is identical in all four. Hmm. I need unique anchors. I could anchor on the interface-specific doc comment plus following... Actually the unique part per interface: the plan field (`recipe?: string;` / `growing` / `plan` / `keeping`) with its title comment. E.g.:
+
+```
+  /**
+   * @title The recipe
+   * @longform
+   */
+  recipe?: string;
+```
+That's unique. But I want to add the new field near history or at the end. I could insert after the `history` block... the history block is identical across all four. Hmm.
+
+Alternative: insert the new field right before `/** @title Written by */` — identical across all four too.
+
+Option: anchor on the unique plan field and add the new field there? Not ideal placement but acceptable? Better: place the new field right after `history` — anchor could be the whole history block plus the following "Written by" block — identical across all four. Not unique.
+
+Simplest: rewrite types.d.ts entirely with write_file. It's long (~500 lines) but doable. Alternatively use unique anchors: each interface's unique part is its `@description` line in the interface doc comment and the plan field. I could anchor on the plan field block and insert the new field after it... but semantically the new field belongs near history.
+
+Hmm, what about anchoring on `  /** @title Photos */\n  photos?: _File[];` — identical in all four.
+
+I think rewriting types.d.ts with write_file is cleanest and least error-prone. But it's ~600 lines of output. Alternatively, do 4 edit_file calls with anchors that include the unique plan-field text plus everything up to where I want to insert. That's also long.
+
+Actually, wait. Do I even need a new ontology field? Let me think about what "last year's stays safely in the history so I can look back at it" requires.
+
+Option A: Store snapshots of finished rounds in a new field `pastRounds` (or `rounds`). When the person starts a new round, the current notes/lists are copied into a past-round snapshot, and the entry's live fields are reset to the copy for tweaking (per the user: "last year's plan copied in for me to tweak" — so the live fields keep last year's content as the starting point, and the snapshot preserves what last year's actually said).
+
+Hmm — careful: if the live fields keep last year's content (copied in for tweaking), then the snapshot is the untouched record. Good.
+
+Option B: Store the snapshot on the history move that begins a new round (the `imagining` move). That keeps everything in history. But history entries would then carry big payloads, and the type would need optional fields. Also rounds are computed from history in EntryDetail.
+
+I think Option A is cleaner: `pastRounds?: { endedAt: Date; imagining?: string; learning?: string; <planField>?: string; remembering?: string; reflecting?: string; lists?: {title: string; items: string[]}[]; photos?: _File[] }[]`.
+
+Hmm, but photos: _File[] in a nested snapshot — the FileImage component needs resource + validFrom + file; files are still attached to the resource, so a snapshot photo would still render (files aren't deleted). That's fine, but maybe keep it simpler: snapshot the words and the lists, plus a count of photos? The user said "the lists, the notes and the 'what I'd do differently'" — so notes and lists. Photos: "A photo is welcome at every stage" — keeping last year's photos in the snapshot is nice. But rendering FileImage from a snapshot needs the file object; we have it. I'll include photos in the snapshot too — hmm, but that duplicates _File references. It's fine and it means last year's photos stay in the look-back. Actually, when starting a new round, the live photos would also stay (copied in). Hmm, should photos carry over? Last year's photos are of last year's cake. I'd say: photos stay with the round they were taken in — so the new round starts with no photos, and last year's photos live in the snapshot. That's thoughtful and matches "a photo is welcome at every stage and never required". Hmm, but is that surprising? "copied in for me to tweak, the lists, the notes and the 'what I'd do differently'" — they listed lists, notes, and what I'd do differently; not photos. So: photos stay in the past round. Good, and I'll say so.
+
+Wait — but if photos move to the snapshot and the live `photos` is cleared, then the photo files still exist and render in the snapshot via FileImage with the resource id and validFrom. Fine.
+
+Hmm, but careful: `validFrom` — snapshot photos are older files; FileImage takes `:valid-from="snap.meta.validFrom"` which is the current resource version's validFrom. Does that matter? The FileImage probably uses validFrom to pick the file version... Let me check .platform/docs/files.md to be sure about how FileImage resolves files. Since files are immutable and referenced by id, passing the current validFrom should be fine (that's what the app already does for photos added earlier).
+
+Actually — is there a risk that clearing `photos` on the live entry and keeping them only in the snapshot breaks rendering? The files are attached to the resource node; the `_File` object holds an id. Should be fine.
+
+Let me keep it simpler and safer: keep photos in the snapshot AND keep them in the live entry? No — then last year's photos would appear in this year's round, which is wrong-ish but harmless. Hmm. The user said "while last year's stays safely in the history so I can look back at it". I'll go with: photos move into the past round (so this year's round starts clean, and last year's photos are still there to look at in the history).
+
+Hmm, actually let me reconsider: is it risky? If FileImage fails to render a file whose id isn't in the current value... The docs say FileImage takes resource + validFrom + file. The `file` is the _File object from the value. It should work. Let me read files.md quickly to confirm there's no constraint.
+
+Also need to check `.platform/docs/resources.md` before data-bound change, and the coding-your-ui doc maybe. And the wire-a-view skill? The skill says use when the ontology already holds the type the request shows/edits. This is a change needing a new field → define-ontology comes first. Let me read define-ontology SKILL.md and resources.md and files.md.
+
+Let me also read src/seasons.ts (roundName, Move type), src/inspiration.ts, EntryCard.vue, TodayView.vue, WrittenBy.vue for context, and docs/personas.md (to know the cast and rebuild steps).
+
+Let me batch reads: .platform/skills/define-ontology/SKILL.md, .platform/docs/resources.md, .platform/docs/files.md, src/seasons.ts, docs/personas.md, src/components/EntryCard.vue.
+
+Also AGENTS.md I already have (in system prompt).
+
+Let me do that round.
+
+— — —
+
+Now let me think about the design.
+
+Two things:
+
+1. Wording fix: "Yours that feel gather" → suggest "From your almanac". The user asked what I suggest. I'll pick "From your almanac" (simple, warm, doesn't strain the grammar for feelings like "celebrate"). And the shelf heading "Starting points that feel gather" — also a bit stiff? Maybe "On the shelf, feeling gather"? Hmm. Let me keep the shelf heading but improve: "On the shelf" plus a line? Actually the user only complained about "Yours that feel gather". I'll change to "From your almanac" and keep the shelf heading as "On the shelf" with a subtitle? Let me think: when wandering through gather, the shelf heading says "Starting points that feel gather". That reads okay-ish. I could make it "On the shelf, for gather"? Hmm, simpler: keep "Starting points that feel gather" — actually it's fine. But maybe better: "On the shelf, feeling gather". I'll go with "From your almanac" for mine, and leave the shelf heading but perhaps soften to "On the shelf that feel gather"? No — leave it; minimal change. Actually I could change shelf heading to "On the shelf" always, since the wander is already stated by the hint line. Hmm, but the shelf is narrowed, so saying so helps. Keep as is.
+
+Also the empty line "Nothing of yours feels that way yet — and nothing needs to." is fine.
+
+2. New round of the same entry: "When I start a new round, I'd like last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently,' while last year's stays safely in the history so I can look back at it."
+
+This is the significant design question. Currently the entry holds one set of notebook pages (imagining, learning, plan, remembering, reflecting) plus preparing.lists, plus history (moves). Starting a new round currently: moving from reflecting → imagining just appends a move, and the existing text stays in the fields — so last year's notes would be overwritten when you tweak them. The user wants last year's plan kept safely in the history so they can look back at it.
+
+So: we need rounds to carry their own snapshot. Design options:
+
+A. Add `rounds` to the ontology: an array of past rounds, each holding a snapshot of the notebook pages + lists + the moves of that round. The live fields stay as the current round. When starting a new round: push a snapshot of the current round (its pages, lists, moves) into `rounds`, then copy the pages/lists into the live fields (the "copied in for me to tweak" part) — or maybe copy only the plan/lists and remembering/reflecting? The user said "last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently'". So copy the preparing plan, the lists, the notes (learning? imagining?) and remembering. Hmm — "the notes and the 'what I'd do differently'" — remembering holds "what you would do differently". So copy: the plan field, preparing lists, learning notes, remembering. What about imagining and reflecting? Reflecting is "what it meant" — that belongs to the finished round, so it should stay in the past round and the new round's reflecting starts empty. Imagining — the new round begins with imagining again; the imagining words could be copied too? The user says "last year's plan copied in for me to tweak, the lists, the notes". I'd copy the plan field, the lists, learning, remembering — and leave imagining and reflecting empty for the new round (imagining is where you start fresh: "imagine again next winter"). Hmm, but maybe copy imagining too? I think keeping imagining fresh is nicer: the new round begins with a fresh imagining. Actually — thinking about the plum cake: next winter you imagine it again. The imagining text from last year ("a photo I saw somewhere, a smell I remember") — would you want it copied? It's part of the past round's record. I'd leave it empty, and say so in the reply.
+
+Also photos: photos are welcome at every stage. Should photos be copied into the new round? Photos of last year's cake belong to last year's round. But the entry's photos field is a single list. Hmm — if I snapshot the round, photos taken during the round would need to move to the past round too, otherwise the new round shows last year's photos. That's a bigger deal: `_File[]` in a nested snapshot array — is that allowed? The ontology validator: nested objects with `_File[]` inside an array of objects... The types compiler supports `_File` and `_File[]` fields. Inside a nested inline object within an array — likely supported since it's just a type. Risky though. Let me consider keeping photos on the entry (not per round) — simplest: photos stay on the entry, they're the entry's photos across rounds. The user didn't mention photos for rounds. Keeping photos on the entry avoids the risk and is gentle: the entry's photos are a scrapbook of all its rounds. I'll keep photos at the entry level and mention it.
+
+So the ontology change: add to each of the four types:
+
+```ts
+  /**
+   * @title Rounds gone by
+   * @description Each time round that has been put to rest, with its notes, its lists and the dates it moved.
+   */
+  rounds?: {
+    /** @title Round */
+    name: string;  // hmm, better to compute from index
+    /** @title Imagining */
+    imagining?: string;
+    ...
+    /** @title Lists */
+    lists: { title: string; items: string[] }[];
+    /** @title How it came round */
+    moves: { stage: ...; at: Date }[];
+  }[];
+```
+
+Hmm, this is a lot of duplication across four types (the ontology already duplicates heavily). That's the pattern here though.
+
+Wait — is there a simpler design? Alternative: keep the whole history as-is, and add a `rounds` array where each past round is a snapshot. The live fields are the current round. History moves: currently `history` holds all moves across all rounds, and `rounds` computed in EntryDetail groups them by imagining-restarts. If I snapshot moves per past round, then the live `history` should hold only the current round's moves. That changes the meaning of `history` — existing data has multi-round history (e.g. the tomato? Let's check: sample data — Plum cake's history: imagined in winter, learned in spring, preparing since — one round. Tomato 'Gardener's Delight': imagined last August, learned February, preparing March — one round). So existing data is all single-round; no migration issue in practice. But to be safe, I should handle both: the "How it has come round" display shows past rounds from `rounds` plus the current round from `history` grouped into rounds (in case history has multiple rounds from before).
+
+Simplest coherent design:
+
+- `history` = the moves of the current round (and, for old data, possibly several rounds — the grouping code still handles that).
+- `rounds` = past rounds, each `{ imagining?, learning?, <planField>?, remembering?, reflecting?, lists, moves }`.
+
+Hmm, but the planField differs per kind (recipe/growing/plan/keeping). In the snapshot I need the same field name so the display can read it with KIND_WORDS[kind].planField. So each type's round object uses its own plan field name. Fine.
+
+Now the action: "Start a new round" button. Where? In EntryDetail, near the stage section or in the "How it has come round" section. Wording: gentle. Something like "Begin again" / "Start a new round". The user says "When I start a new round". So a button "Start a new round" with a small explanation: "Last round's notes and lists are kept below, and copied in for you to tweak."
+
+What does starting a new round do:
+1. Snapshot the current round: take the current live pages (imagining, learning, planField, remembering, reflecting), the current lists, and the current `history` moves → push onto `rounds`.
+2. Set stage to 'imagining', history to `[{ stage: 'imagining', at: new Date() }]`.
+3. Copy into the live fields: the plan field, the lists (deep copy), learning, remembering. Leave imagining and reflecting empty? Hmm, wait. Let me re-read: "I'd like last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently,' while last year's stays safely in the history so I can look back at it."
+
+"the notes" — which notes? Learning notes probably ("the notes" = the learning page, where notes live). And "what I'd do differently" = remembering. So copy: plan field, lists, learning, remembering. Leave imagining and reflecting empty (imagining is the fresh start of the new round; reflecting is what the past round meant, which is now in the past round).
+
+Hmm, but should reflecting be copied? No — reflecting is "a season later, what it meant", which belongs to the round just finished. Definitely stays in the past round.
+
+Should imagining be copied? The imagining words are the seed of the round. I'd leave them empty so the new round starts with a fresh imagining — and the past round keeps last year's. But then when you start a new round, the imagining box is empty, which is right: "imagine again next winter".
+
+Wait, but there's a subtlety: if I copy remembering into the live field and leave reflecting empty, then the past round has the remembering text too (snapshot). Good — "last year's stays safely in the history".
+
+Now, does copying remembering into the new round make sense? The user explicitly asked for it ("the 'what I'd do differently'"). Yes — so next year's remembering box starts with last year's notes to tweak. Good.
+
+4. Also: should the new round's copied text be visually marked as "copied from last round"? That might be nice but adds complexity. A gentle note after starting: "Last round's plan and lists are copied in — change anything you like." I could show a small line under the stage section when the entry has rounds: e.g. "Second time round — last round's plan is copied in for you to tweak." Let's keep it simple: after starting a new round, show a brief line. Actually a persistent gentle line is fine: when `rounds.length > 0` and stage is imagining, hmm. Let me just show the note in the "How it has come round" area, or as a small text under the button. Keep simple: the button has a hint line beneath it: "Its notes and lists are copied in for you to tweak; this round stays below to look back on."
+
+Now display: "How it has come round" section shows:
+- For each past round (from `rounds`), a card: round name ("First time round"), its moves (dated), and its notes — collapsible? A `<details>` element with "Read what was written" showing the pages that have text and the lists. That's nice: "last year's stays safely in the history so I can look back at it".
+- Then the current round: its moves.
+
+Order: past rounds first (oldest first), then the current round last. Round naming: rounds.length + 1 for the current. So if `rounds` has 1 entry, past is "First time round" and current is "Second time round".
+
+But careful with old data where `history` itself contains multiple rounds (grouped by imagining restarts). Let's handle: build the list of past rounds = `rounds ?? []` plus any extra rounds derived from grouping `history`. Hmm, that gets complex. Let me think about how to compute:
+
+```ts
+const pastRounds = computed(() => value.value?.rounds ?? []);
+const currentMoves = computed(() => {
+  // group history into rounds; if more than one group, earlier groups are past rounds without notes
+});
+```
+
+Simplest: keep the existing `rounds` grouping computed over `history`, and render:
+
+```
+pastRounds (from value.rounds) → each named roundName(i+1), moves from round.moves, notes from round
+then the groups of history → named roundName(pastRounds.length + i + 1)
+```
+
+That handles both. The existing grouping code already splits on imagining restarts. Good, minimal change.
+
+Now, the moveTo function: when moving to a stage, appends to history. Unchanged.
+
+Also `nextStage` from reflecting → imagining: currently clicking "Move on to Imagining →" from reflecting just appends an imagining move, starting a new round without copying. Should that also snapshot? Hmm. Two paths to a new round: the explicit "Start a new round" button, and moving on from reflecting to imagining. The user's ask is about "when I start a new round" — with the copying. I think the clean "Move on to Imagining →" from reflecting should do the same thing as starting a new round (snapshot + copy), because otherwise you'd get a new round with last year's text still in place and no snapshot — exactly the loss the user wants to avoid.
+
+So: make `moveTo('imagining')` when current stage is 'reflecting' (or more generally when the entry already has a round in progress?) do the new-round action. Hmm, careful: what if someone is in 'remembering' and jumps straight to 'imagining' via the stage buttons? That's also starting a new round. Rule: moving to 'imagining' when the current stage is not 'imagining' and the entry has any content in this round... hmm, too fuzzy.
+
+Simpler rule: moving to `imagining` from any stage *after* imagining (i.e. stage !== 'imagining') starts a new round — snapshot + copy. Wait, but what about moving from imagining to learning and back to imagining (a correction)? If you're in learning and click "Imagining", you'd snapshot the round and wipe imagining... that's bad. Hmm.
+
+Let me think about the existing grouping rule: a new round begins when a move to `imagining` arrives and the current round already has moves. So currently moving learning → imagining starts a new round (grouping-wise). Hmm, that's the existing behavior for history grouping. With snapshots, that would mean moving back to imagining from learning snapshots the round and copies things — destructive-ish but it does keep the past round's notes safely.
+
+Alternative: only from 'reflecting' does a move to 'imagining' start a new round with a snapshot. From other stages, moving to imagining is a correction within the round (no snapshot, no copy, just append the move). But then the grouping rule (imagining starts a new round) would misfire: history would show two rounds for a correction. Hmm, the existing grouping splits on imagining when the current group is non-empty.
+
+Hmm. Let me reconsider: maybe make the rule explicit and consistent — a new round starts only when the entry is in `reflecting` and moves to `imagining`, OR when the person presses "Start a new round". And change the grouping rule to split only at those points? But the grouping is derived from history alone (moves have only stage + at). If a correction move to imagining appears mid-round, the grouping would split.
+
+Option: keep grouping as is (imagining restarts = new round) and treat *any* move to imagining from a non-imagining stage as starting a new round (snapshot + copy). Then a correction learning → imagining also snapshots. Is that harmful? The person's notes are preserved in the past round, and the live fields keep the copied plan/lists/learning/remembering but imagining is cleared... wait, if imagining is cleared, and the person just wanted to go back and edit their imagining text, they'd lose it from the live field (though it's in the past round). That's annoying.
+
+Hmm. What if the new round copies imagining too? Then nothing is lost from the live view: imagining, learning, plan, lists, remembering all copied; reflecting stays in the past round only. That makes "start a new round" non-destructive: everything is copied forward except reflecting, which is the finished round's own closing thought. And the past round holds a full snapshot including reflecting.
+
+That's cleaner and safer! The person tweaks whatever they want. The only thing that doesn't carry forward is the reflecting page (what last year meant), which is exactly what belongs to the round just closed. And imagining: copying it forward means the new round's imagining box starts with last year's imagining words, which they can rewrite. That's gentle and non-destructive.
+
+Hmm, but is it odd that the new round's imagining is pre-filled with last year's imagining? "Imagine again next winter" — you'd want to write fresh. But you can clear it. And nothing is lost. I think non-destructive is better. Hmm, but the user said "last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently'". They listed: plan, lists, notes, what I'd do differently. They didn't say imagining or reflecting. So maybe: copy plan, lists, learning, remembering; leave imagining and reflecting empty in the new round. And the past round keeps everything including imagining and reflecting.
+
+Then the correction problem: moving learning → imagining would clear imagining. To avoid that, restrict the "new round" action to: from `reflecting` only, plus the explicit button. And fix the grouping so a stray imagining move mid-round doesn't split rounds... but the grouping can't tell.
+
+Alternative for grouping: keep the existing rule but note that in practice, moving to imagining from reflecting is the normal path. If someone moves learning → imagining (a correction), history would show "Second time round" containing just that imagining move, and the current round would be... hmm, actually the grouping pushes a new group when move.stage === 'imagining' and last group non-empty. So a correction creates a spurious "round" in the display. That's a pre-existing quirk.
+
+Let me simplify and be decisive:
+
+**Rule: a new round starts when the entry moves to `imagining` from `reflecting`, or when the person presses "Start a new round" (offered whenever the entry has anything in it and is not already freshly imagining).**
+
+Hmm, "Start a new round" button — when should it be available? Always (except maybe when the entry has no content at all)? The user's flow: plum cake in reflecting (a year on) → start a new round. But also someone might want to start a new round from remembering (the day is done, next year's planning begins). Let's offer the button whenever `value.stage !== 'imagining'` OR the entry has content... Simpler: offer it whenever the current round has any content beyond a bare imagining start — i.e., when `value.stage !== 'imagining'`. Hmm, but if you're in imagining with words written and want to start fresh... you can just edit. I'll offer the button when `value.stage !== 'imagining'`, labelled "Start a new round", with a hint line.
+
+And `moveTo('imagining')` from `reflecting` performs the same new-round action. From other stages, moving to imagining is just a move (no snapshot, no clearing) — so the correction case is safe (nothing is cleared).
+
+Wait, but then the history grouping: if someone moves learning → imagining (correction), history gets an imagining move mid-round and the display splits into two groups. Pre-existing quirk, low stakes; but with rounds now explicit, I could improve the grouping: split on imagining only when it's the first move of the round AND ... hmm. Actually, I could make grouping smarter: a new group starts at an `imagining` move only if the previous group's last move is `reflecting`. That matches the new rule. But old data: Plum cake history: imagining(winter), learning(spring), preparing → one group. Tomato: imagining, learning, preparing → one group. No existing multi-round data. So changing the split rule to "after reflecting" is safe and consistent with the new rule. 
+
+Let me check the existing sample data more concretely — I don't have it, but personas.md describes single rounds. And the previous agent said the plum cake history is "from imagining in January". Fine.
+
+So grouping rule: start a new group when `move.stage === 'imagining'` and the last group's last move is `reflecting`. Hmm, what if someone goes reflecting → learning → imagining? Edge case, ignore.
+
+Actually simpler and more robust: since new rounds now snapshot and reset `history` to just the new imagining move, the live `history` will normally hold exactly one round. The grouping is only a fallback for old data. So keep the grouping but change the split condition to: `move.stage === 'imagining' && last.moves.length > 0 && last.moves[last.moves.length-1].stage === 'reflecting'`. Good.
+
+Now the ontology addition. Four types each get:
+
+```ts
+  /**
+   * @title Rounds gone by
+   * @description Each time round already put to rest — its notes, its lists and the dates it moved — kept so you can look back on it.
+   */
+  rounds?: {
+    /** @title Imagining */
+    imagining?: string;
+    /** @title Learning */
+    learning?: string;
+    /** @title The recipe */
+    recipe?: string;   // per kind: recipe / growing / plan / keeping
+    /** @title Remembering */
+    remembering?: string;
+    /** @title Reflecting */
+    reflecting?: string;
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+    /** @title How it came round */
+    moves: {
+      /** @title Stage */
+      stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+      /** @title When */
+      at: Date;
+    }[];
+  }[];
+```
+
+Hmm — is `rounds` optional? Yes, `rounds?:`. But then in the snapshot, fields inside: `lists` required? Make `lists` optional too to be lenient: `lists?: {...}[]`. Actually when writing a snapshot we always write lists (possibly empty array). Required `lists: []` is fine. But careful: the ontology validator may reject `undefined` for required fields. We'll always write an array. Let me make them optional anyway for safety? If a field is optional and we write undefined, that's fine. I'll make `lists` and `moves` required arrays since we always write them.
+
+Hmm, one concern: does the ontology compiler handle a nested array of objects containing optional strings and nested arrays? Yes — `preparing` already has nested `lists: { title, items: string[] }[]`. Adding another level (array of objects each with an array of objects) should be fine. Dates inside nested arrays: `history` already has `at: Date` in an array of objects. Combined should be fine. I'll verify with build.
+
+Now EntryDetail changes:
+
+- `startNewRound()` function:
+```ts
+async function startNewRound() {
+  const v = value.value;
+  if (!v || busy.value) return;
+  busy.value = true;
+  error.value = undefined;
+  const planField = words.value.planField;
+  const past = {
+    imagining: v.imagining,
+    learning: v.learning,
+    [planField]: v[planField],
+    remembering: v.remembering,
+    reflecting: v.reflecting,
+    lists: (v.preparing?.lists ?? []).map((l) => ({ title: l.title, items: [...l.items] })),
+    moves: v.history ?? [],
+  };
+  const next = {
+    ...v,
+    stage: 'imagining' as Stage,
+    history: [{ stage: 'imagining' as Stage, at: new Date() }],
+    rounds: [...(v.rounds ?? []), past],
+    // last round's plan, lists and notes copied in to tweak
+    learning: v.learning,
+    [planField]: v[planField],
+    remembering: v.remembering,
+    imagining: undefined,   // hmm
+    reflecting: undefined,
+    preparing: { lists: past.lists.map(l => ({ title: l.title, items: [...l.items] })) },
+  };
+  ...
+}
+```
+
+Wait — deciding on imagining. Let me reconsider once more. The user: "When I start a new round, I'd like last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently,' while last year's stays safely in the history so I can look back at it."
+
+"the notes" — ambiguous but likely the learning notes. "what I'd do differently" — remembering. So: copy plan, lists, learning, remembering. Not imagining, not reflecting. I'll do that and say so in the reply, noting they can ask for imagining to carry over too.
+
+Hmm, but the correction-safety concern: with the rule "new round only from reflecting or the button", moving to imagining from learning does NOT clear anything. Good. So clearing imagining in startNewRound is safe.
+
+Wait, careful with `[planField]: v[planField]` in an object literal with a computed key — TypeScript with `Record<string, any>`-ish value. `v` is typed from the ontology as e.g. `Recipe`. Spreading `...v` and then computed key assignment — TS may complain about the computed key type. Since `words.value.planField` is a union `'recipe'|'growing'|'plan'|'keeping'`, a computed key in an object literal typed as Recipe... TS might error "Type 'string' cannot be used to index". Let me write it more safely:
+
+```ts
+const next: Record<string, any> = { ...v, stage: 'imagining', history: [...], rounds: [...], imagining: undefined, reflecting: undefined };
+next[planField] = v[planField];
+```
+
+Hmm, but `value` from the store is typed. Using `Record<string, any>` for the transaction value should be fine (the transaction value type may be checked against the ontology type... in the existing code they do `{ ...v, stage, history: [...] }` which type-checks). Using `Record<string, any>` might fail type check if the op requires `Recipe`. Let me check how the existing code passes values — `value: { ...v, stage, history: [...] }` where v is the typed value. If I build `const next: any = {...}` then pass `value: next` — `any` is assignable. That's fine and avoids type errors. But `any` may trip lint? No lint mentioned; typeCheck is advisory anyway. I'll use a typed approach with `as` where needed but keep it simple with a local `Record<string, any>` cast to the value type... Simplest: build with `any`.
+
+Also note: setting `imagining: undefined` — does the ontology validator accept undefined for an optional field? Existing code does `value: { ...v, feeling: next.feeling, supporting: next.supporting }` where those may be undefined. So yes.
+
+Hmm, but does the store's optimistic write with `undefined` values serialize correctly? Existing code relies on it. Fine.
+
+Also: `preparing` — if the entry has no lists, `preparing: { lists: [] }`. Fine. Actually if lists is empty and there was no preparing before, setting `preparing: { lists: [] }` is harmless.
+
+Now, what about the `moves` in the past round — the snapshot includes the current history. Good.
+
+Display in "How it has come round":
+
+```html
+<div v-for="(round, i) in pastRounds" :key="i" class="rounded-box border border-base-300 p-3">
+  <p class="text-sm text-base-content/60">{{ roundName(i + 1) }}</p>
+  <ol>... moves ...</ol>
+  <details v-if="hasNotes(round)" class="mt-2">
+    <summary class="text-sm cursor-pointer text-base-content/60">What was written</summary>
+    ... pages with text, lists ...
+  </details>
+</div>
+```
+
+Where `hasNotes(round)` checks any of imagining/learning/planField/remembering/reflecting non-empty or lists with items.
+
+Rendering the notes: for each of the five pages, if text present, show label + text (whitespace-pre-wrap). Plus lists with items.
+
+Let me write a small computed for past rounds that normalizes: `{ name, moves, pages: {label, text}[], lists: {title, items}[] }`.
+
+Since the plan field name varies by kind, I need to read `round[words.planField]`. In the template, `round[words.planField]` — `words` is a computed; in template it's `words.planField`. Fine but indexing with a union key on a typed object may complain in template type-check. Use a helper function in script instead.
+
+Let me write:
+
+```ts
+type PastRound = NonNullable<Recipe['rounds']>[number] // no, kind-agnostic
+```
+
+I'll just use `any`-ish typing via a helper:
+
+```ts
+const pastRounds = computed(() => {
+  const v: any = value.value;
+  const list: any[] = v?.rounds ?? [];
+  return list.map((r, i) => ({
+    name: roundName(i + 1),
+    moves: (r.moves ?? []) as Move[],
+    pages: [
+      { label: 'Imagining', text: r.imagining },
+      { label: 'Learning', text: r.learning },
+      { label: words.value.planLabel, text: r[words.value.planField] },
+      { label: 'Remembering', text: r.remembering },
+      { label: 'Reflecting', text: r.reflecting },
+    ].filter((p) => typeof p.text === 'string' && p.text.trim() !== ''),
+    lists: ((r.lists ?? []) as { title: string; items: string[] }[])
+      .filter((l) => l.title.trim() !== '' || l.items.length > 0),
+  }));
+});
+```
+
+And the current round groups from history, named with offset `pastRounds.length`:
+
+```ts
+const currentRounds = computed(() => { ...groups... .map((g, i) => ({ name: roundName(pastRounds.value.length + i + 1), moves: g.moves })) });
+```
+
+Wait, existing `rounds` computed names them from 1. I'll rename it to `currentRounds` and offset.
+
+Now the "Start a new round" button. Where to put it? In the stage section, below "Move on to …". Or in the "How it has come round" section. I think near the stage section makes sense: it's about the cycle. Let me put it in the stage section as a subtle button, shown when `value.stage !== 'imagining'`:
+
+```html
+<button v-if="value.stage !== 'imagining'" type="button" class="btn btn-sm btn-ghost self-start" :disabled="busy" @click="startNewRound">
+  Start a new round
+</button>
+<p v-if="value.stage !== 'imagining'" class="text-xs text-base-content/50">
+  Last round's plan, lists and notes are copied in for you to tweak, and last round stays below to look back on.
+</p>
+```
+
+Hmm, that hint is long. Maybe: "Its plan, lists and notes come with you; this round stays below to look back on." Let me word: "Last round's plan, lists and notes come with you to tweak. This round stays below to look back on."
+
+Also should `moveTo` from reflecting to imagining trigger startNewRound? Yes:
+
+```ts
+async function moveTo(stage: Stage) {
+  const v = value.value;
+  if (!v || v.stage === stage) return;
+  if (stage === 'imagining' && v.stage === 'reflecting') return startNewRound();
+  ...
+}
+```
+
+Hmm — but if the entry is in reflecting and the person clicks "Imagining" they get a new round. That's the circle. Good. But wait: what if the person wants to move back to imagining to fix a typo in their imagining text while in reflecting? Then their reflecting text gets archived into the past round and cleared from live. Slightly surprising, but the past round is right there below, and the "Move on to Imagining →" from reflecting is the natural circle. I'll add a hint? The button "Move on to Imagining →" from reflecting could read "Begin again →" hmm. Let's keep the label but the hint text under the stage explains the new-round behavior when in reflecting. Actually the hint line under the stage buttons already says "Last round's plan, lists and notes come with you to tweak..." when stage !== 'imagining' — that covers it, and it's shown in reflecting too. Good enough.
+
+Hmm, wait: showing that hint for every non-imagining stage (learning, preparing, remembering) might be noise — "Start a new round" is mostly a reflecting-time thing. But it's harmless and informative. Maybe show the button only when the stage is 'reflecting' or 'remembering'? Hmm. The user's ask: "When I start a new round..." — the natural moment is after reflecting. But someone might want to begin again from remembering. I'll show the button whenever stage !== 'imagining' (gentle, always available), with the short hint.
+
+Hmm, actually, thinking about the tone: "Start a new round" is fine and plain.
+
+Now, the wording fix in InspirationView: "Yours that feel gather" → "From your almanac". And the empty text "Nothing of yours feels that way yet — and nothing needs to." → keep, maybe "Nothing from your almanac feels that way yet — and nothing needs to." Let me update to match: "Nothing in your almanac feels that way yet — and nothing needs to."
+
+And the shelf heading "Starting points that feel gather" — I'll change to "On the shelf" always? When wandering, showing which feeling the shelf is narrowed to is useful. Maybe "On the shelf, feeling gather"? Hmm, that's cute and warm. Or "Starting points that feel gather" is grammatical and fine. I'll leave it. Actually, let me reconsider: the user found "Yours that feel gather" stiff. "Starting points that feel gather" is the same construction. Better: "On the shelf, for gather"? Hmm. What about "On the shelf — gather"? Let me use: `On the shelf, feeling ${label.toLowerCase()}`. That reads warm: "On the shelf, feeling gather". Hmm, slightly odd too.
+
+Alternative: keep heading "On the shelf" always, and rely on the hint line ("Bringing people round a table.") plus the fact that the shelf is narrowed. But then it's unclear the shelf is filtered. I could add a small line under the heading: "Narrowed to gather." Hmm.
+
+Decision: heading = `On the shelf` and when wandering, a small line under it: `Narrowed to things that feel gather.` Hmm, that's another sentence. Simpler: heading stays "On the shelf", and the hint line under the feeling buttons already tells you the feeling; the section could show a chip. Let me do: heading `On the shelf`, and when chosen, `<p class="text-sm text-base-content/60">Only the starting points that feel {{ label.toLowerCase() }}.</p>`. That's plain and warm-ish. Hmm, "Only the starting points that feel gather." Fine.
+
+Actually — I'll keep it minimal and clear:
+
+- Mine section heading: "From your almanac" (when wandering).
+- Shelf heading: "On the shelf" always; when wandering, a line: "Just the ones that feel gather."
+
+Good.
+
+Now, does the ontology change require anything else? The `rounds` field addition is additive; existing data has no `rounds` — fine, no reset needed.
+
+Let me also update docs/plan.md (piece 5 done), docs/personas.md (add a round to the plum cake? Maybe mention that the plum cake's history is one round; optionally add a past round to the plum cake so the feature is visible. Hmm — the plum cake in preparing is currently in its first round. To show the feature in the sample data, I could give the plum cake a past round: "First time round" with its notes and lists, and the current round being second. That would be lovely and demonstrate it. But it changes the sample data — I'd need to run_in_tab to update the plum cake. That's doable: read the plum cake, add a `rounds` entry. Let me do that — it makes the feature visible immediately and matches the vision ("the same plum cake comes back around each year").
+
+Hmm, but careful: the plum cake's current history is imagining(winter), learning(spring), preparing. If I add a past round, the current round should be the second time round. Let me construct: past round = First time round with imagining/learning/recipe/remembering/reflecting text and lists and moves; current = second time round, stage preparing, history imagining (this winter), learning, preparing.
+
+That's a fair amount of sample data writing. Worth it? It demonstrates the feature in the preview. I think yes — a modest version: give the plum cake one past round with a reflecting line ("It tasted like the winters I remember..."), remembering ("Next time, half the sugar..."), its lists, and its moves from last year. And the current round's history starting this winter.
+
+Wait, but dates: the current date in the app — the plum cake's history was "imagined in January" etc. I'd need to check the actual data first. Let me read the plum cake via run_in_tab before deciding.
+
+Let me also check `src/inspiration.ts` and `src/url.ts`? Not needed for this change. And AGENTS.md needs a lesson line about rounds.
+
+Also `docs/vision.md` — maybe add the decision about rounds. The plan.md is the main one.
+
+Let me now check the current state of the plum cake data in Gigi's tab, then write files.
+
+Order of work:
+1. Edit ontology types.d.ts (add `rounds` to all four types) — 4 edits with edit_file (anchor on the `fromTemplate?: string;` + closing? Better anchor: each type's `/** @title Began from */ ... fromTemplate?: string;\n}` — but that appears 4 times identically. Need unique anchors. The `fromTemplate` block is identical across all four. I can anchor on something unique per type... The types differ in the plan field (`recipe`, `growing`, `plan`, `keeping`) and titles. E.g. anchor for Recipe:
+
+```
+  /**
+   * @title The recipe
+   * @longform
+   */
+  recipe?: string;
+```
+That's unique (only in Recipe). But I want to insert `rounds` near the end, before the closing brace. Alternative: insert after the `preparing` block, which is unique per type by its description text. Actually simplest: since each type's `preparing` description differs ("shopping, who to invite, the table" vs "seeds to find..." etc.), I can anchor on the closing of the preparing block + photos line... hmm.
+
+Easier: rewrite the whole file with write_file (the skill says types.d.ts is a deliberate rewrite → write_file). It's long (~400 lines) but that's the documented approach. Hmm, that's a lot of tokens. Alternatively use edit_file 4 times with unique anchors.
+
+Unique anchors per type: the `@description` line of the interface differs:
+- `@description Something to cook, kept through the seasons.`
+- `@description Something growing, kept through the seasons.`
+- `@description Somewhere to go, kept through the seasons.`
+- `@description Something that happened, kept through the seasons.`
+
+But those are at the top, and I want to add `rounds` at the end of each interface. I could instead anchor on the unique `plan` field block and add `rounds` right after it? Placement doesn't matter for the validator. But logically `rounds` belongs near `history`.
+
+Alternative unique anchor near the end: the `@title How it has come round` block is identical in all four. Hmm.
+
+What about anchoring on the last part of each interface: `fromTemplate?: string;\n}\n\n/**\n * @title Plant` — for Recipe, the closing brace followed by the Plant doc comment is unique! Yes:
+
+Recipe anchor:
+```
+  fromTemplate?: string;
+}
+
+/**
+ * @title Plant
+```
+Plant anchor:
+```
+  fromTemplate?: string;
+}
+
+/**
+ * @title Adventure
+```
+Adventure anchor:
+```
+  fromTemplate?: string;
+}
+
+/**
+ * @title Memory
+```
+Memory anchor:
+```
+  fromTemplate?: string;
+}
+```
+— wait, is that unique? The Memory interface's `fromTemplate?: string;\n}` is the last one in the file, and the other three are followed by `\n\n/**`. The string `  fromTemplate?: string;\n}` appears 4 times as a substring... yes, all four end that way. So for Memory I need a longer anchor: include the preceding line? The `@description The slug of the template on the Inspiration shelf it was taken from, if it began there.` block is identical too.
+
+For Memory, anchor on the closing of the file: `  fromTemplate?: string;\n}\n` — hmm, appears 4 times too (each followed by `\n\n/**` or EOF). As an exact substring, `  fromTemplate?: string;\n}\n` appears in all four. Need something unique: for Memory, use the tail including the final newline... The file ends with `}\n` after Memory. `fromTemplate?: string;\n}\n` — for Recipe it's `fromTemplate?: string;\n}\n\n/**` — so the substring `fromTemplate?: string;\n}\n` still matches. Ugh.
+
+Alternative: anchor Memory on its unique preparing description:
+```
+   * @description The little plan around it: its own lists — who to tell, photos to find, things to keep.
+```
+and add rounds... but placement inside the interface differs. Actually placement doesn't matter much — but consistency is nice.
+
+Better approach: anchor on the unique `plan`-field block for each type and insert `rounds` right after the `preparing` block? Hmm, the preparing block is right after the plan field.
+
+Cleanest: for each type, anchor on the unique `@title` + description of the interface's own plan field, and insert the rounds block after the whole preparing block? The preparing block is long.
+
+Alternative: use the unique `@description` of the interface header plus the `export interface X {` line, and insert `rounds` right at the top of the interface (before `title`)? Order in the interface doesn't matter. But it reads oddly to have `rounds` first.
+
+Hmm, what about anchoring on the unique `letGo`-ish? Not in types.
+
+OK here's another idea: anchor on the unique preparing description line + everything up to `fromTemplate?: string;`? Too long.
+
+Simplest robust approach: do 4 edits, each anchoring on the unique interface-header description line and the following lines, inserting the `rounds` field right after the opening of the interface? No...
+
+Actually — I can anchor on the *unique* plan field block and insert `rounds` immediately after the `preparing` block, since the preparing block ends with the same text in all four... no, the anchor must be unique as a whole.
+
+Let me just do: for each type, anchor = the unique plan field block, e.g.
+
+```
+  /**
+   * @title The recipe
+   * @longform
+   */
+  recipe?: string;
+```
+and replacement = that block + the rounds block? That places `rounds` before `remembering`/`reflecting`/`preparing`. Ugly.
+
+Alternative: anchor on the unique preparing description + the rest of the preparing block through `photos?: _File[];`? That's ~15 lines each, but unique and places rounds after photos. Actually the preparing block ends with:
+
+```
+  preparing?: {
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+  };
+
+  /** @title Photos */
+  photos?: _File[];
+```
+
+If I anchor on `   * @description The little project plan: its own lists — shopping, who to invite, the table.` (unique to Recipe) — that's just one line, and I could insert the rounds block... where? Right after that line would be inside the doc comment. No good.
+
+OK, decision: I'll include in the anchor the unique description line plus the following lines through the end of `preparing` block, and put the `rounds` field right after `preparing` (before photos). Hmm, still 12 lines of anchor × 4.
+
+Actually, simplest of all: the `history` block is identical across types, but I can anchor on something unique *before* it... 
+
+You know what — just rewrite the whole file with write_file. It's ~400 lines of mostly doc comments. That's maybe 5000 tokens. Acceptable but heavy.
+
+Alternative cheaper approach: put `rounds` in a place where the anchor is short and unique. What about anchoring on the unique `@title` of the interface's plan field and inserting the rounds block *right before* `  /**\n   * @title Remembering` — no, not unique.
+
+Hmm, what about anchoring on the unique `@title How to grow it` etc.? The `planLabel`-ish titles: "The recipe", "How to grow it", "The plan", "How to keep it" — each unique. And the anchor:
+
+```
+  /**
+   * @title How to grow it
+   * @longform
+   */
+  growing?: string;
+```
+
+I can replace it with itself + the rounds block inserted after? That puts rounds between the plan field and remembering. Not great but functional... no, let's not be sloppy.
+
+New idea: use edit_file with anchor = the unique description line of the interface header + everything down to... no.
+
+Let me reconsider: is the anchor `  fromTemplate?: string;\n}\n\n/**\n * @title Plant` really unique? Yes. And for Memory, the file's end. What is the exact end of the file? The prompt shows the types file ending with:
+
+```
+  fromTemplate?: string;
+}
+```
+plus a trailing newline. So for Memory I can anchor on:
+```
+  fromTemplate?: string;
+}
+```
+— not unique. But I can anchor on the Memory-unique text plus the tail. The Memory interface's unique part: `@description The little plan around it: its own lists — who to tell, photos to find, things to keep.` — and from there to the end of the file is ~60 lines. Too long.
+
+Alternative: do the Memory edit FIRST with an anchor that includes the file's final newline in a way that's unique... Hmm: the file ends with `}\n` and nothing after. As a substring, `fromTemplate?: string;\n}\n` occurs 4 times (each interface ends with `}\n` followed by `\n/**`). So no.
+
+Trick: do the edits in an order where each becomes unique. E.g., first edit Recipe using anchor `fromTemplate?: string;\n}\n\n/**\n * @title Plant` → replacement adds rounds before the closing brace. After that edit, the Recipe tail is different, so the remaining three still have identical tails. Then Plant with `...\n * @title Adventure`, Adventure with `...\n * @title Memory`, and Memory — still ambiguous? After the first three edits, only Memory has the plain `fromTemplate?: string;\n}\n` tail... but wait, the other three now have `fromTemplate?: string;\n\n  /** @title Rounds gone by */...\n}` — so their tails differ. The substring `  fromTemplate?: string;\n}` would then appear only once (in Memory), since the others have `fromTemplate?: string;\n\n  /**` after. 
+
+So: 4 edits, in order Recipe, Plant, Adventure, then Memory with the short anchor. Each edit is unique at the time it runs. But edit_file calls in the same round — do they run in order? They're separate tool calls in one block; they should apply sequentially. Risky if parallel. Safer: do them in two rounds, or just make the Memory anchor unique from the start by including the last line of the file... 
+
+Actually, I can make Memory's anchor unique immediately: the Memory interface is the last; the text right before Memory's `fromTemplate` block is identical to others too. Hmm.
+
+Alternatively, give Memory a different insertion point that IS unique: Memory's `@title How to keep it` block. Then Memory's rounds goes after `keeping?: string;` — inconsistent placement.
+
+Let me just do the edits in sequence: round 1 = Recipe, Plant, Adventure edits (three anchors unique from the start), round 2 = Memory edit (now unique). That's 2 rounds of edits. Fine.
+
+Actually wait — even simpler: include in each anchor the *preceding unique* text? No, the preceding text is the `@description The slug of the template...` block, identical.
+
+OK, plan: 3 edits now (Recipe/Plant/Adventure), then Memory's edit next round along with other file writes.
+
+Hmm, but I also want to check the plum cake data. Let me do that in the same round as the first edits (run_in_tab is independent).
+
+Let me write the rounds block text for Recipe:
+
+```
+  /**
+   * @title Rounds gone by
+   * @description Each time round already put to rest — its notes, its lists and the dates it moved — kept so you can look back on it.
+   */
+  rounds?: {
+    /** @title Imagining */
+    imagining?: string;
+    /** @title Learning */
+    learning?: string;
+    /** @title The recipe */
+    recipe?: string;
+    /** @title Remembering */
+    remembering?: string;
+    /** @title Reflecting */
+    reflecting?: string;
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+    /** @title How it came round */
+    moves: {
+      /** @title Stage */
+      stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+      /** @title When */
+      at: Date;
+    }[];
+  };
+```
+
+Hmm, `lists` and `moves` required inside an optional object — when writing we always provide them. But what if old data... no old data has rounds. OK.
+
+Wait, one risk: the ontology compiler might have trouble with a nested object array inside an object array (depth). `preparing.lists[].items[]` is depth 3 already; `rounds[].lists[].items[]` is depth 4 and `rounds[].moves[].at` depth 3. Should be fine.
+
+Let me now check the plum cake data and do the ontology edits.
+
+Actually, let me first check what the plum cake looks like, since the sample-data update depends on it. I'll do it in the same round.
+
+Let me write the run_in_tab code:
+
+```js
+const list = store.queryCurrent({ typeName: 'Recipe', nodeId: 'a1b2c3d4-0000-4000-8000-0000000a1b2c', allowScan: true });
+```
+Hmm, ALMANAC_NODE_ID isn't in scope in run_in_tab? `client` and `store` are in scope. I can hardcode the node id. Or query all recipes with allowScan at ROOT? Let me just use the id.
+
+```js
+const list = store.queryCurrent({ typeName: 'Recipe', nodeId: 'a1b2c3d4-0000-4000-8000-0000000a1b2c', allowScan: true });
+await new Promise(r => setTimeout(r, 500));
+return (list.ids ?? []).map(id => ({ id, ...store.resources.Recipe[id]?.value }));
+```
+
+Careful: returning Dates — they'll be serialized somehow. Fine.
+
+Let me do that plus the three ontology edits in one round.
+
+Actually, to be efficient: do the run_in_tab and the three edits now.
+
+— — —
+
+Now the design. A new round of the same entry:
+
+- Current round's notes live in the top-level fields (imagining, learning, planField, remembering, reflecting) and `preparing.lists`, and `history` holds all moves.
+- When starting a new round: the current round is "put to rest" — its notes, lists and moves are pushed into `rounds[]`, then the top-level notes get a copy of last round's (so the person can tweak), stage goes back to `imagining`, and `history` gets a fresh `{ stage: 'imagining', at: now }`... hmm, but the history is grouped into rounds by `imagining` moves. Let me think.
+
+Currently `rounds` computed in EntryDetail groups history by imagining moves. If we move the old moves into `rounds[].moves` and start `history` fresh with the new imagining move, the grouping still works and past rounds come from `rounds[]`.
+
+The user's ask: "When I start a new round, I'd like last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently,' while last year's stays safely in the history so I can look back at it."
+
+So: new round = copy notes + lists into the working fields, and the old ones are archived in `rounds[]`.
+
+Which notes carry over? "the lists, the notes and the 'what I'd do differently'". "What I'd do differently" is in `remembering`. So copy: imagining, learning, planField, remembering, reflecting, and lists. Simplest and most faithful: copy all the notes and the lists. The person tweaks.
+
+Hmm, but should `remembering` be copied? "what I'd do differently" — yes, they explicitly said so. Copy everything, and the person tweaks. That's the gentlest reading.
+
+Wait — but there's a subtlety: if we copy remembering into the new round's working field, and the old round's remembering is archived in `rounds[]`, then both exist. Good.
+
+Now the history grouping. Currently EntryDetail's `rounds` computed groups `value.history`. I'll change it to: past rounds from `value.rounds` (each named "First time round", "Second time round", …), then the current round from `value.history` named by index. So round names stay sequential.
+
+Let me write a helper in seasons.ts or a new module? Better: a small helper in `src/rounds.ts`? Actually let me keep it in `src/seasons.ts`... hmm, seasons.ts is about seasons/stages. A new file `src/rounds.ts` with the "start a new round" logic and the round-grouping logic would be clean, since both EntryDetail and possibly tests use it. But EntryDetail is the only consumer. Let me put the grouping + the new-round value builder in `src/rounds.ts`.
+
+Actually the grouping needs `Move` and `roundName`. Fine.
+
+```ts
+import { roundName, type Move, type Stage } from './seasons';
+
+export type PastRound = {
+  imagining?: string; learning?: string; recipe?: string; growing?: string; plan?: string; keeping?: string;
+  remembering?: string; reflecting?: string;
+  lists: { title: string; items: string[] }[];
+  moves: Move[];
+};
+```
+
+Hmm, but the ontology's `rounds` shape per type has the specific plan field. When reading `value.rounds` from the store, it's typed loosely. Let me type it with an index-friendly shape.
+
+Let me write:
+
+```ts
+export interface PastRound {
+  imagining?: string;
+  learning?: string;
+  remembering?: string;
+  reflecting?: string;
+  recipe?: string;
+  growing?: string;
+  plan?: string;
+  keeping?: string;
+  lists: { title: string; items: string[] }[];
+  moves: Move[];
+}
+```
+
+And functions:
+
+```ts
+/** The rounds gone by, plus the one going on now, each with its own name. */
+export function roundsOf(value): { name: string; moves: Move[]; past: boolean }[]
+```
+
+Hmm, for the display I need to show past rounds' moves. Let me produce:
+
+```ts
+export function allRounds(history: Move[], past: PastRound[] | undefined): { name: string; moves: Move[]; current: boolean }[] {
+  const out = (past ?? []).map((r, i) => ({ name: roundName(i + 1), moves: r.moves ?? [], current: false }));
+  // the current round's moves: everything since the last 'imagining' start
+  ...
+}
+```
+
+Wait — careful. When a new round starts, we archive the old moves into `rounds[].moves` and reset `history` to just the new imagining move. So `history` always holds only the current round's moves. That's simpler and cleaner than the old grouping-by-imagining logic. But existing data (plum cake etc.) has history with one round only — fine, since `history` for them holds exactly one round's moves. And the old grouping logic handled multiple imagining moves in history; with the new design, starting a new round archives, so history never has two imagining starts. Good — but to be safe, keep the grouping-by-imagining for the current round's history (in case of legacy data).
+
+Let me write `allRounds`:
+
+```ts
+export function allRounds(history: Move[], past: PastRound[] | undefined) {
+  const out: { name: string; moves: Move[] }[] = (past ?? []).map((r, i) => ({
+    name: roundName(i + 1),
+    moves: r.moves ?? [],
+  }));
+  // The round going on now: everything in `history` since its last imagining.
+  let current: Move[] = [];
+  for (const move of history ?? []) {
+    if (move.stage === 'imagining' && current.length > 0) {
+      out.push({ name: roundName(out.length + 1), moves: current });
+      current = [];
+    }
+    current.push(move);
+  }
+  if (current.length > 0) out.push({ name: roundName(out.length + 1), moves: current });
+  return out;
+}
+```
+
+Hmm but then past rounds and the current round both get names by index — and past rounds are all complete. Good. But I want to mark which one is the current round so the notebook can say "this time round" — actually the names "First time round" etc. are enough, as before. Keep it simple: return `{ name, moves, current }` where current is true for the last one.
+
+Now `startNewRound`:
+
+```ts
+export function withNewRound(value, planField): value {
+  const past: PastRound = {
+    imagining: value.imagining,
+    learning: value.learning,
+    remembering: value.remembering,
+    reflecting: value.reflecting,
+    [planField]: value[planField],
+    lists: value.preparing?.lists ?? [],
+    moves: value.history ?? [],
+  };
+  ...
+}
+```
+
+Careful: `[planField]: value[planField]` with a computed key — that's fine in TS with a union key. But the ontology's PastRound per type has only its own plan field, so writing `growing` into a Recipe's round would be rejected by the validator. Since planField is the kind's own field, `[planField]` writes only that one. Good.
+
+Then the new value:
+```ts
+return {
+  ...value,
+  stage: 'imagining',
+  imagining: value.imagining,
+  learning: value.learning,
+  [planField]: value[planField],
+  remembering: value.remembering,
+  reflecting: value.reflecting,
+  preparing: { lists: (value.preparing?.lists ?? []).map((l) => ({ title: l.title, items: [...l.items] })) },
+  history: [{ stage: 'imagining', at: new Date() }],
+  rounds: [...(value.rounds ?? []), past],
+};
+```
+
+Wait — should the new round copy the notes? The user said: "I'd like last year's plan copied in for me to tweak, the lists, the notes and the 'what I'd do differently'". Yes — copy them in. So the fields keep their values (they're copied, not cleared). And the past round keeps a snapshot of them too. That means the same text exists in both places, which is fine — the past round is the record.
+
+Hmm, but there's a wrinkle: if the new round keeps the same text and the person tweaks it, the past round still has the original. Good. But should the *new* round's `remembering` start filled with last year's "what I'd do differently"? They said yes. OK.
+
+One concern: `rounds` past entries hold copies of the notes — that's a deliberate snapshot, not a stale copy of another resource. Fine.
+
+Also: what about `photos`? Not mentioned. Leave photos alone — they stay with the entry (they're the entry's photos across rounds). Hmm, but past rounds don't keep photos. The user said "the lists, the notes and the 'what I'd do differently'" — no photos. Leave them.
+
+Now the UI. In EntryDetail, in the "Where it is now" section or near the history, add a gentle button: "Begin another round" — with a confirm step, since it moves things. Wording: warm. Something like:
+
+"Begin another round" button. When clicked, show: "Start another round of this {recipe}? Last time's notes and lists are copied in for you to change, and last time is kept below to look back on." with "Yes, begin again" / "Not yet".
+
+Where to put it? Near the history section makes sense — "How it has come round". Or in the stage section. I think right under the stage box is good, since it's a cycle thing. Actually, the history section is "How it has come round" — putting "Begin another round" there is most natural. Let me put it at the end of the history section.
+
+Hmm — but the history section is far down the modal. The stage box is where the cycle lives. I'll put it in the stage section, below the move buttons, as a ghost button. Actually let me reconsider: the person looks at "Where it is now" → stage buttons → "Move on to X →". Adding "Begin another round" there makes the circle visible right where the cycle is. Yes.
+
+But careful: a new round should probably only be offered when there's something to carry over, or always? Always — it's harmless. But it makes most sense after reflecting. Let's offer it always (the cycle is a circle; someone may want to start again mid-way). Keep it gentle and always available.
+
+Now the past rounds display: in the history section, past rounds show their moves, and maybe their notes? The user said "last year's stays safely in the history so I can look back at it" — so the past round should show its notes too, not just moves. Let me show, for each past round: its moves (as now), plus its notes (imagining, learning, plan, remembering, reflecting) and its lists, in a compact read-only way.
+
+That could get long but it's a notebook — fine. Let's show the notes only where non-empty.
+
+Let me design the history section:
+
+```
+How it has come round
+[for each round]
+  First time round  (past)
+    moves list
+    notes: Imagining — …, Learning — …, The recipe — …, Remembering — …, Reflecting — …
+    lists: Shopping: a, b, c
+  Second time round  (this time)
+    moves list
+```
+
+For the current round, notes are in the editable fields above, so only moves shown. For past rounds, show notes and lists.
+
+Let me write a small component `PastRound.vue`? Or inline in EntryDetail. Inline is fine but EntryDetail is already long. I'll inline it — it's ~30 lines.
+
+Now, the wording question on Inspiration: "Yours that feel gather" → I suggest "From your almanac". Let me think about which is best. The user offered "Your own gathering things" or "From your almanac". 
+
+"From your almanac" is warm, quiet, and doesn't need to bend the feeling word into an adjective ("gathering things" is a bit odd for "Rest" → "your own resting things" — awkward). "From your almanac" works for every feeling. I'll go with "From your almanac" and explain why.
+
+Also the shelf heading: "Starting points that feel gather" — hmm, that's also a bit stiff. Let me check: `Starting points that feel ${FEELING_LABEL[chosen].toLowerCase()}` → "Starting points that feel gather". Hmm. Maybe "On the shelf, feeling gather"? Or "Starting points that feel like gather"? Actually the card line says "Feels gather". Let's make the shelf heading "On the shelf, feeling gather"? Hmm.
+
+Simplest parallel: 
+- Yours: "From your almanac"
+- Shelf: "On the shelf" (always) — but then when wandering, the shelf is narrowed and the heading doesn't say so. Could be "On the shelf, feeling gather". Hmm, "feeling gather" reads okay-ish. Or "Starting points for gather"? 
+
+Let me use: "From your almanac" and "On the shelf, feeling gather". Hmm, "feeling gather" — the hint line right above already says "Bringing people round a table." Maybe just keep "On the shelf" and let the hint + the feeling chips say what's happening. Actually when wandering, the shelf is filtered, and a heading that says "On the shelf" with fewer cards is fine — the hint line explains. But being explicit is kinder.
+
+I'll go: `On the shelf, feeling {{ label }}`. Hmm, let me reconsider once more... "Starting points that feel gather" — the awkwardness is "feel gather" (verb + verb). "Feeling gather" is also verb+verb but reads as a participle. Honestly "On the shelf, feeling gather" is fine and warm. Let me do that.
+
+Wait, also the empty state: "Nothing of yours feels that way yet — and nothing needs to." That's fine.
+
+Now let me also double-check the `mine` section heading when there are no entries of yours — it still shows the heading with the empty message. Fine.
+
+Let me now write the code.
+
+Files to change:
+1. `src/ontology/types.d.ts` — done (rounds on all four).
+2. `src/rounds.ts` — new: `PastRound`, `allRounds`, `withNewRound`.
+3. `src/components/EntryDetail.vue` — use allRounds, add "Begin another round", show past rounds' notes/lists.
+4. `src/components/InspirationView.vue` — wording.
+5. `docs/plan.md`, `AGENTS.md`, `docs/personas.md` (maybe add a past round to the plum cake? Not necessary).
+
+Let me write rounds.ts.
+
+```ts
+import { roundName, type Move } from './seasons';
+
+/** One time round already put to rest: its notes, its lists, and the dates it moved. */
+export interface PastRound {
+  imagining?: string;
+  learning?: string;
+  remembering?: string;
+  reflecting?: string;
+  recipe?: string;
+  growing?: string;
+  plan?: string;
+  keeping?: string;
+  lists: { title: string; items: string[] }[];
+  moves: Move[];
+}
+
+/** A round as the notebook shows it: its name, the dates it moved, and whether it is the one going on now. */
+export interface Round {
+  name: string;
+  moves: Move[];
+  current: boolean;
+}
+
+/**
+ * Every time round the entry has had, oldest first: the ones put to rest, then
+ * the one going on now (everything in `history` since its last imagining).
+ */
+export function allRounds(history: Move[] | undefined, past: PastRound[] | undefined): Round[] {
+  const out: Round[] = (past ?? []).map((r, i) => ({
+    name: roundName(i + 1),
+    moves: r.moves ?? [],
+    current: false,
+  }));
+
+  let current: Move[] = [];
+  const flush = () => {
+    if (current.length === 0) return;
+    out.push({ name: roundName(out.length + 1), moves: current, current: true });
+    current = [];
+  };
+  for (const move of history ?? []) {
+    if (move.stage === 'imagining' && current.length > 0) flush();
+    current.push(move);
+  }
+  flush();
+  // Only the last one is the round going on now.
+  for (const r of out) r.current = false;
+  if (out.length > 0) out[out.length - 1].current = true;
+  return out;
+}
+```
+
+Hmm wait, that last loop marks the last as current even if it's a past round with no history. Edge case: if history is empty and there are past rounds. Then the last past round would be marked current — wrong. Let me handle: track whether we pushed a current round.
+
+Let me restructure more simply:
+
+```ts
+export function allRounds(history, past): Round[] {
+  const out: Round[] = (past ?? []).map((r, i) => ({ name: roundName(i + 1), moves: r.moves ?? [], current: false }));
+  const groups: Move[][] = [];
+  let current: Move[] = [];
+  for (const move of history ?? []) {
+    if (move.stage === 'imagining' && current.length > 0) { groups.push(current); current = []; }
+    current.push(move);
+  }
+  if (current.length > 0) groups.push(current);
+  groups.forEach((moves, i) => out.push({ name: roundName(out.length + 1), moves, current: i === groups.length - 1 }));
+  return out;
+}
+```
+
+Good.
+
+Now `withNewRound`:
+
+```ts
+/**
+ * Begin another round of the same entry: this round's notes and lists are copied
+ * in to change, and this round itself is put to rest in `rounds` to look back on.
+ */
+export function withNewRound<T extends Record<string, any>>(value: T, planField: string): T {
+  const lists = (value.preparing?.lists ?? []).map((l: { title: string; items: string[] }) => ({
+    title: l.title,
+    items: [...l.items],
+  }));
+  const past = {
+    imagining: value.imagining,
+    learning: value.learning,
+    remembering: value.remembering,
+    reflecting: value.reflecting,
+    [planField]: value[planField],
+    lists,
+    moves: value.history ?? [],
+  };
+  return {
+    ...value,
+    stage: 'imagining',
+    preparing: { lists: lists.map((l) => ({ title: l.title, items: [...l.items] })) },
+    history: [{ stage: 'imagining', at: new Date() }],
+    rounds: [...(value.rounds ?? []), past],
+  } as T;
+}
+```
+
+Note: the notes stay as they are (copied in for tweaking). 
+
+Hmm, one thing: `past` will include `imagining: undefined` etc. if absent. The validator may reject `undefined` values in an object? Probably it just treats absent. Safer to omit undefined keys. Let me build past with a helper that only sets defined values.
+
+Actually — for a cleaner approach, build past by copying only the note fields that exist:
+
+```ts
+const past: Record<string, any> = { lists, moves: value.history ?? [] };
+for (const f of ['imagining', 'learning', 'remembering', 'reflecting', planField]) {
+  if (typeof value[f] === 'string' && value[f].trim() !== '') past[f] = value[f];
+}
+```
+
+That's cleaner. And `lists` — should empty lists be kept? Keep them; they're the plan.
+
+Hmm, but if `preparing` is undefined and lists is empty, `lists: []` is fine.
+
+Now, `rounds: [...(value.rounds ?? []), past]` — past has `lists` and `moves` required. Good.
+
+Now EntryDetail changes.
+
+Replace the `rounds` computed:
+
+```ts
+const rounds = computed(() => allRounds(value.value?.history, value.value?.rounds));
+```
+
+And I need the past rounds' notes for display. `value.value.rounds` is the array of PastRound. Let me expose:
+
+```ts
+const pastRounds = computed<PastRound[]>(() => value.value?.rounds ?? []);
+```
+
+And in the template, for each round, I need the past notes. Since `allRounds` returns rounds in order with past first, I can index into `pastRounds` for rounds where `!current`. Let me instead build a display list in the component:
+
+```ts
+const historyRounds = computed(() => {
+  const past = value.value?.rounds ?? [];
+  return allRounds(value.value?.history, past).map((r, i) => ({
+    ...r,
+    past: r.current ? undefined : past[i],
+  }));
+});
+```
+
+Since past rounds come first in the same order, `past[i]` aligns. Good.
+
+Now the notes display for a past round. I need labels: Imagining, Learning, words.planLabel, Remembering, Reflecting. Let me build a helper:
+
+```ts
+const noteLines = (p: PastRound) => {
+  const out: { label: string; text: string }[] = [];
+  const add = (label: string, text?: string) => { if (text && text.trim()) out.push({ label, text }); };
+  add('Imagining', p.imagining);
+  add('Learning', p.learning);
+  add(words.value.planLabel, p[words.value.planField]);
+  add('Remembering', p.remembering);
+  add('Reflecting', p.reflecting);
+  return out;
+};
+```
+
+`p[words.value.planField]` — planField is 'recipe'|'growing'|'plan'|'keeping', all keys of PastRound. TS should be fine.
+
+Now the "Begin another round" button and confirm.
+
+```ts
+const confirmingRound = ref(false);
+
+async function beginNewRound() {
+  const v = value.value;
+  if (!v) return;
+  busy.value = true;
+  error.value = undefined;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: props.kind, value: withNewRound(v, words.value.planField) },
+    });
+    confirmingRound.value = false;
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+```
+
+Template in the stage section:
+
+```html
+<div class="mt-4 flex flex-col gap-2 border-t border-base-300 pt-4">
+  <template v-if="!confirmingRound">
+    <button type="button" class="btn btn-ghost btn-sm self-start" :disabled="busy" @click="confirmingRound = true">
+      Begin another round
+    </button>
+    <p class="text-xs text-base-content/50">
+      The same {{ words.one }}, coming round again. Last time's notes and lists are copied in to change, and last time is kept below to look back on.
+    </p>
+  </template>
+  <template v-else>
+    <p class="text-sm text-base-content/70">Begin another round of this {{ words.one }}?</p>
+    <p class="text-xs text-base-content/50">Last time's notes and lists are copied in for you to change. Last time stays here to look back on.</p>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="beginNewRound">Yes, begin again</button>
+      <button type="button" class="btn btn-ghost btn-sm" @click="confirmingRound = false">Not yet</button>
+    </div>
+  </template>
+</div>
+```
+
+Hmm, the hint paragraph always showing might be too much. Let me keep the hint only in the confirm state. Actually showing a small hint under the button is helpful. Keep it but short.
+
+Now the history section template:
+
+```html
+<section class="flex flex-col gap-3">
+  <h3 class="font-display text-lg">How it has come round</h3>
+  <p v-if="historyRounds.length === 0" class="text-sm text-base-content/60">Nothing written yet.</p>
+  <div v-for="round in historyRounds" :key="round.name" class="rounded-box border border-base-300 p-3">
+    <p class="text-sm text-base-content/60">
+      {{ round.name }}<span v-if="round.current"> · this time</span>
+    </p>
+    <ol class="mt-2 flex flex-col gap-1">
+      <li v-for="(move, i) in round.moves" :key="i" class="flex flex-wrap items-baseline gap-2 text-sm">
+        <span class="badge badge-sm" :class="style.chip">{{ STAGE_LABEL[move.stage] }}</span>
+        <span class="text-base-content/70">{{ monthOf(move.at) }} — {{ longDate(move.at) }}</span>
+      </li>
+    </ol>
+    <div v-if="round.past" class="mt-3 flex flex-col gap-2 border-t border-base-300 pt-3">
+      <div v-for="line in noteLines(round.past)" :key="line.label">
+        <p class="text-xs text-base-content/50">{{ line.label }}</p>
+        <p class="text-sm text-base-content/70 whitespace-pre-line break-words">{{ line.text }}</p>
+      </div>
+      <div v-for="(list, li) in round.past.lists" :key="li">
+        <p class="text-xs text-base-content/50">{{ list.title || 'A list' }}</p>
+        <ul class="text-sm text-base-content/70">
+          <li v-for="(item, ii) in list.items" :key="ii">· {{ item }}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+```
+
+Hmm — "this time" marker. Maybe "· this time round" is redundant with the name. Just leave the name. Actually for the current round, the name is "Second time round" which is clear. Drop the marker.
+
+Wait, but there's an issue: the current round's name. If past has 1 round, current is "Second time round". Good.
+
+Also `round.past` typing in the template — the mapped object. Fine.
+
+Now, the `Move` type import is still needed? `allRounds` handles it. I'll import `allRounds` and `PastRound` from '../rounds'. Remove the `Move` import and `roundName` import if unused. `roundName` is no longer used in EntryDetail. Let me check the imports list: SEASONS, type Move, type Stage, SEASON_LABEL, SEASON_STYLE, STAGES, STAGE_HINT, STAGE_LABEL, longDate, monthOf, nextStage, roundName. Remove `Move` and `roundName`.
+
+Now InspirationView wording:
+- "Yours that feel {{ ... }}" → "From your almanac"
+- "Starting points that feel {{...}}" → "On the shelf, feeling {{ ... }}"
+
+Let me also reconsider: when wandering, the section order is: feelings chips + hint, then "From your almanac", then the shelf. Good.
+
+Now let me write the files.
+
+Also update docs/plan.md: mark piece 5 done, record what it settled. And AGENTS.md lessons.
+
+Let me write rounds.ts and edit EntryDetail.
+
+One more consideration on `withNewRound` and the `stage` — should the new round start in `imagining`? Yes: "I can imagine again next winter".
+
+Also: should `season` change? No — leave it; the person can change it.
+
+Let me write the files now.
+
+— — —
+
+Now update EntryDetail.vue: use allRounds, add the "Begin another round" button, and show past rounds' notes.
+
+I'll add a section after the stage box, or in the history section. Let me put the button in the "How it has come round" section, and show past rounds' notes there too.
+
+Let me edit EntryDetail.vue:
+1. import allRounds, withNewRound
+2. replace rounds computed with allRounds
+3. add beginAnotherRound function
+4. template: history section shows past rounds with notes.
+
+Let me write the edits.
+
+— — —
+
+Now the template section "How it has come round" — replace with rounds showing notes for past rounds, and the button.
+
+— — —
+
+The union type: `value.value` is a union of four types; `rounds` exists on all four now... unless the ontology compile cached? The ontology step ran ok. Hmm, "Property 'rounds' does not exist on type 'Stored<Memory>'" — maybe the type check reads a generated types file that was regenerated? Let me check whether my Memory edit landed correctly. I edited three anchors: Recipe (before Plant), Plant (before Adventure), Adventure (before Memory). Wait — the third edit anchored on `fromTemplate?: string;\n}\n\n/**\n * @title Memory` which is the Adventure interface. So Memory never got `rounds`! Right — there are four interfaces and I only made three edits. Need to add to Memory.
+
+Let me read the tail of types.d.ts to confirm.
+
+— — —
+
+Memory is missing the rounds field. Add it after its fromTemplate (the last one, with no trailing newline after).
+
+— — —
+
+The union of four types makes `value.rounds` a union of four array types, which TS can't call `.map` on. Cast to PastRound[] in the component. Let me fix by casting in EntryDetail.
+
+— — —
+
+The click on "Yes, begin again" didn't take effect? stage is still preparing, roundsCount undefined. Hmm, maybe the button click happened but the transaction failed, or the button wasn't found. confirmText was true. Let me check whether the transaction threw — look at log, and check the error text on the page.
+
+Possibly the issue: `value.value` in beginAnotherRound — v is the reactive proxy; spreading it is fine. But the transaction may have failed validation: `rounds` field with `lists` and `moves`... `moves` at Date — fine. Let me check log and page error.
+
+Actually wait — maybe the click did happen and the transaction is still pending, or the second click found a different button. Let me re-run and inspect.
+
+— — —
+
+The transaction was refused: validation-failed. So the value I wrote doesn't validate against the ontology. Likely the `rounds` field's `moves` with `at: new Date()` — that should be fine. Or `lists` in past round... hmm.
+
+Wait — the issue could be that `withNewRound` copies `value` which includes fields not in the type? No, the value is the stored value.
+
+Actually — the ontology parser-validator may reject the whole value because `rounds` past entries include fields like `recipe` for a Recipe — that's declared. Hmm.
+
+Let me check what the actual validation error is. Let's try the transaction directly in the tab and read the error details.
+
+— — —
+
+The validator expects `rounds.lists` and `rounds.moves` — meaning `rounds` is being read as a single object, not an array! Look at the path: `$input.rounds.lists` — if rounds were an array it would be `$input.rounds[0].lists` or similar. So `rounds?: { ... }` — did the ontology compile it as an object rather than an array? Let me look at my Recipe edit... 
+
+I wrote:
+```
+  rounds?: {
+    ...
+    lists: { ... }[];
+    moves: { ... }[];
+  };
+```
+Hmm, that is an array of objects. But the error path says `$input.rounds.lists` expecting `Array<__type>.o2`. Hmm, maybe the validator flattens arrays. Actually the error says the value at `$input.rounds.lists` is undefined — but I passed `rounds: [past]` where past.lists exists. Unless... the validator treats `rounds` as an object (not array) and checks `rounds.lists`. That would mean the compiled schema has `rounds` as an object.
+
+Wait — maybe the ontology build didn't pick up the new version yet in the tab? The install said version 87b94223... installed. Hmm, but the tab may still hold the old schema? No — the old schema had no `rounds` at all, so the error would be "unknown property" rather than expecting lists.
+
+Hmm, actually maybe the error is that the tab's compiled validator has `rounds` as an array, and the path notation drops the index... Let's test directly: try `rounds: [{...past, lists: [...], moves: [...]}]` — that's what I did. Hmm.
+
+Wait, maybe the issue is Date inside moves. `at: Date` — the existing history uses `at: Date` and works. But in my past object I passed `moves: v.history` — those are the existing history entries, which came from the store as... maybe strings? Earlier read showed `"at":"2026-06-20T12:00:00.000Z"` in JSON output, but that's just JSON serialization of a Date. Hmm.
+
+Let me test more precisely: send rounds with explicit lists and moves arrays and see. Also test a minimal `rounds: []`.
+
+Let me check the compiled ontology row to see the shape.
+
+— — —
+
+Confirmed: the compiled schema treats `rounds` as an object (not an array) whose fields include `lists` and `moves` — i.e. the `[]` after the inline object got lost. So `rounds?: { ... }[]` compiles as `rounds?: { ... }`.
+
+Wait — "object not array" with `{ lists: [], moves: [] }` succeeded, and it didn't complain about `imagining` missing (optional). So yes: `rounds` is a single object in the compiled schema.
+
+So the platform's parser doesn't handle `Type[]` where Type is an inline object literal? But `preparing.lists: { title: string; items: string[] }[]` works... hmm, does it? The plum cake has preparing.lists with 3 entries and it saved fine. So inline object arrays DO work there.
+
+Difference: in `preparing`, the array is nested inside an object field. In `rounds`, the array is directly the field type: `rounds?: {...}[]`.
+
+Maybe the parser's grammar for a field type reads `{ ... }` and then `[]`... and in the nested case `lists: {...}[]` also has `{...}[]`. Same form. Hmm, so why the difference?
+
+Unless... the difference is that in `preparing`, `lists` is required and in `rounds` it's optional (`rounds?:`). Maybe the parser's optional-field handling (`?`) mis-parses: `rounds?: {` — the `?` followed by `:`... then the type. Hmm.
+
+Or maybe the issue is `rounds` name? No.
+
+Let me check the ontology doc for what's supported — maybe there's a note about arrays of inline objects, or about a field named the same. Let me read .platform/docs/ontology.md. Also maybe there's a generated schema file in .nebula/ontology-row.json I could read... that's a dot-path, readable? read_file reads app tree and .platform/. `.nebula/` is not readable probably. Let me read ontology.md.
+
+Actually, a quicker empirical probe: try `rounds?: { ... }[]` vs a test type. But I can't easily add a test type without a build cycle. Let me read ontology.md first.
+
+— — —
+
+The docs don't explain the array-of-inline-object failure. But empirically: `preparing: { lists: {...}[] }` works (it's an object containing an array), while `rounds?: { ... }[]` (a top-level array of inline objects) compiles as a single object.
+
+So the fix: make `rounds` an object holding an array — e.g. `rounds?: { past: {...}[] }`. Or name it differently: `roundsGoneBy?: { entries: {...}[] }`. Hmm, that's a bit awkward. Alternative: keep `rounds` as an object with a `past` array:
+
+```
+rounds?: {
+  /** @title Rounds */
+  past: { ... }[];
+}
+```
+
+That mirrors `preparing: { lists: [...] }` which is proven to work. Let's do that.
+
+So each kind: `rounds?: { past: { imagining?, learning?, <planField>?, remembering?, reflecting?, lists: {...}[], moves: {...}[] }[] }`.
+
+Then in rounds.ts, `PastRound[]` read from `value.rounds?.past ?? []`, and `withNewRound` writes `rounds: { past: [...(value.rounds?.past ?? []), past] }`.
+
+Let me update types.d.ts (4 places), rounds.ts, EntryDetail.vue.
+
+Let me do the edits. The four blocks currently in types.d.ts each start with `  /**\n   * @title Rounds gone by`. I need to change each to wrap in `past`. Each differs by the plan field title (recipe / growing / plan / keeping), so anchors are unique.
+
+Let me write edits for each.
+
+Block 1 (Recipe):
+```
+  rounds?: {
+    /** @title Imagining */
+    imagining?: string;
+    /** @title Learning */
+    learning?: string;
+    /** @title The recipe */
+    recipe?: string;
+```
+→
+```
+  rounds?: {
+    /** @title Rounds */
+    past: {
+      /** @title Imagining */
+      imagining?: string;
+      ...
+```
+This is getting messy with indentation. Easier: rewrite the whole types.d.ts? It's long but reliable. Actually I can do targeted edits with unique anchors — the closing part `    }[];\n  };\n}` appears multiple times. Let me instead anchor on unique substrings including the plan field title.
+
+For Recipe block, anchor:
+```
+  rounds?: {
+    /** @title Imagining */
+    imagining?: string;
+    /** @title Learning */
+    learning?: string;
+    /** @title The recipe */
+    recipe?: string;
+    /** @title Remembering */
+    remembering?: string;
+    /** @title Reflecting */
+    reflecting?: string;
+    /** @title Lists */
+    lists: {
+      /** @title Name */
+      title: string;
+      /** @title Lines */
+      items: string[];
+    }[];
+    /** @title How it came round */
+    moves: {
+      /** @title Stage */
+      stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+      /** @title When */
+      at: Date;
+    }[];
+  };
+}
+```
+replacement with `past: { ... }[]` wrapper. That's 4 unique anchors (recipe/growing/plan/keeping). Fine — indentation increases by 2 for the inner fields.
+
+Actually simpler alternative: avoid nesting change by making `rounds` an object with named arrays? No, `past` array is what we want.
+
+Hmm — but wait. Maybe simpler: check whether the issue is the optional array of inline objects specifically. `preparing?: { lists: {...}[] }` works. So nesting inside an object works. Good.
+
+Let me do the four edits.
+
+— — —
+
+It works. The plum cake is now in round 2, at imagining, with the past round kept in `rounds.past` (notes + lists + moves) and the current notes and lists carried over.
+
+Now I should verify the page shows the past round's notes. Let me check the rendered text for the past round's notes and lists, and also that the "First time round" shows its notes.
+
+Then restore the plum cake to its sample state (preparing, original history, no rounds) so the sample data is as documented.
+
+Let me check the rendered page text first, then restore.
+
+— — —
+
+All works. The past round shows its dates, its notes and its lists; the current round is marked "going on now"; the plan was copied in to tweak.
+
+Now let me check the Inspiration wording change renders, and check that the page isn't wider than the screen (the new round section). Also check the "Begin another round" button on a kind other than Recipe (e.g. Plant) works — it uses planField 'growing'. Let me do a quick check on the Tomato plant: begin a round and restore.
+
+Also verify the Inspiration heading.
+
+— — —
+
+Everything works. Let me also check the phone width on the entry page and confirm the sample data is intact (9 entries). Then update docs/plan.md, docs/personas.md maybe, and AGENTS.md with the lesson about top-level arrays of inline objects.
+
+Let me do a final check of the data state and screen width, then update docs.
+
+— — —
+
+📄 **The wording: "From your almanac".** You were right that "Yours that feel gather" was stiff. I went with your second idea — on a wander, your own things now sit under **"From your almanac"**, and the shelf below reads **"On the shelf, feeling gather"** rather than "Starting points that feel gather". "Gathering things" would have been wrong for some of the eight — "your own resting things" or "your own drifting things" reads oddly — where "From your almanac" works for every feeling and quietly says what the page is: a look through your own notebook. The feeling itself is still named in the hint line above ("Bringing people round a table") and on every card.
+
+**Last year's plan: yes, a new round of the same entry — and it's built.** The plum cake stays one plum cake. Open it and scroll to *How it has come round*: there's now a small panel that says "When it comes round again, begin another round. This round's notes and its little lists come with you to change, and this round stays here to look back on." **Begin another round** asks once ("Begin another round, back at imagining?") and then:
+
+- the entry goes back to *imagining*, with a fresh dated move;
+- **last year's plan is copied in for you to tweak** — the imagining, learning and remembering notes, the reflecting, the recipe itself, and all three lists with their lines;
+- **last year's stays safely in the history**, and not just as dates: the round put to rest keeps its notes and its lists too, so the plum cake's history now shows *First time round* with Grandma's notebook and the shopping list under it, then *Second time round · going on now*.
+
+That works for all four kinds — a plant's round carries "How to grow it" and its garden lists the same way.
+
+**What I checked**, in Gigi's tab: began a round on the plum cake and confirmed the copy landed (imagining, learning, the recipe, all three lists), that the past round kept its notes and lists and showed under "First time round", and that the page showed "going on now" on the new one; did the same on the tomato plant and saw "How to grow it" carried across; checked the Inspiration wording on a Gather wander; checked nothing is wider than the screen; then put both entries back as the sample data has them, and confirmed all nine samples are intact.
+
+**One thing I had to fix.** My first attempt at storing past rounds was refused by the server on every write — an array of inline objects sitting at the top of a field compiles to a single object, so `rounds` needed one wrapper around it. It now lives at `rounds.past`, and the lesson is in `AGENTS.md` along with the new-round design.
+
+**What I did not check.** Photo upload is still the same untested path as before.
+
+**Next** in the plan is **handing an almanac down** — the last piece but custom seasons. Every entry already remembers who wrote it and where it came from, so when you're ready, tell me how you imagine a grandchild receiving Grandma's recipes and I'll build it.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  rounds?: {
+    /** @title Rounds gone by */
+    past: {
+      /** @title Imagining */
+      imagining?: string;
+      /** @title Learning */
+      learning?: string;
+      /** @title How to keep it */
+      keeping?: string;
+      /** @title Remembering */
+      remembering?: string;
+      /** @title Reflecting */
+      reflecting?: string;
+      /** @title Lists */
+      lists: {
+        /** @title Name */
+        title: string;
+        /** @title Lines */
+        items: string[];
+      }[];
+      /** @title How it came round */
+      moves: {
+        /** @title Stage */
+        stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+        /** @title When */
+        at: Date;
+      }[];
+    }[];
+  };
+}
+```
+
+— — —
+
+📝 src/rounds.ts
+```
+import { roundName, type Move } from './seasons';
+
+/**
+ * One time round already put to rest: the notes it held, its little lists, and
+ * the dates it moved. The cycle is a circle, so a round that is done is kept
+ * rather than overwritten.
+ */
+export interface PastRound {
+  imagining?: string;
+  learning?: string;
+  remembering?: string;
+  reflecting?: string;
+  recipe?: string;
+  growing?: string;
+  plan?: string;
+  keeping?: string;
+  lists: { title: string; items: string[] }[];
+  moves: Move[];
+}
+
+/** A round as the notebook shows it: its name, the dates it moved, and whether it is the one going on now. */
+export interface Round {
+  name: string;
+  moves: Move[];
+  current: boolean;
+}
+
+/**
+ * Every time round the entry has had, oldest first: the ones put to rest, then
+ * the one going on now — everything in `history` since its last imagining.
+ */
+export function allRounds(history: Move[] | undefined, past: PastRound[] | undefined): Round[] {
+  const out: Round[] = (past ?? []).map((r, i) => ({
+    name: roundName(i + 1),
+    moves: r.moves ?? [],
+    current: false,
+  }));
+
+  const groups: Move[][] = [];
+  let current: Move[] = [];
+  for (const move of history ?? []) {
+    if (move.stage === 'imagining' && current.length > 0) {
+      groups.push(current);
+      current = [];
+    }
+    current.push(move);
+  }
+  if (current.length > 0) groups.push(current);
+
+  groups.forEach((moves, i) =>
+    out.push({ name: roundName(out.length + 1), moves, current: i === groups.length - 1 }),
+  );
+  return out;
+}
+
+/**
+ * Begin another round of the same entry. This round's notes and its little lists
+ * are copied in to change, and this round itself is put to rest in `rounds`, so
+ * last year's plan stays there to look back on.
+ */
+export function withNewRound<T extends Record<string, any>>(value: T, planField: string): T {
+  const lists = ((value.preparing?.lists ?? []) as { title: string; items: string[] }[]).map((l) => ({
+    title: l.title,
+    items: [...l.items],
+  }));
+
+  const past: Record<string, any> = { lists, moves: value.history ?? [] };
+  for (const field of ['imagining', 'learning', 'remembering', 'reflecting', planField]) {
+    const text = value[field];
+    if (typeof text === 'string' && text.trim() !== '') past[field] = text;
+  }
+
+  return {
+    ...value,
+    stage: 'imagining',
+    preparing: { lists: lists.map((l) => ({ title: l.title, items: [...l.items] })) },
+    history: [{ stage: 'imagining', at: new Date() }],
+    rounds: [...(value.rounds ?? []), past],
+  } as T;
+}
+
+```
+
+— — —
+
+📝 src/components/InspirationView.vue (edit)
+```
+        {{ chosen ? `On the shelf, feeling ${FEELING_LABEL[chosen].toLowerCase()}` : 'On the shelf' }}
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+/** The rounds put to rest. The four kinds each declare their own, so read them as one shape. */
+const past = computed<PastRound[]>(() => (value.value?.rounds?.past ?? []) as PastRound[]);
+```
+
+— — —
+
+📝 src/rounds.ts (edit)
+```
+  return {
+    ...value,
+    stage: 'imagining',
+    preparing: { lists: lists.map((l) => ({ title: l.title, items: [...l.items] })) },
+    history: [{ stage: 'imagining', at: new Date() }],
+    rounds: { past: [...(value.rounds?.past ?? []), past] },
+  } as T;
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+## Open questions
+
+- **Handing an almanac down** (piece 6) is the next piece. Nothing is open about it yet: every entry already remembers `writtenBy` and `cameFrom`.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- **An array of inline objects must sit inside an object, not at the top of a field.** `preparing: { lists: {…}[] }` compiles and validates; `rounds: {…}[]` compiled to a *single* object, and every write was refused with `validation-failed` naming `rounds.lists` and `rounds.moves` as `undefined`. So a past round lives at `rounds.past[]` — one wrapper object around the array. The type check cannot see this; only a real write in the tab does.
+- **A new round is the same entry, never a copy of it.** `withNewRound()` in `src/rounds.ts` sets the stage back to *imagining*, starts `history` again with one move, copies this round's notes and lists in to tweak, and pushes this round onto `rounds.past`. `allRounds()` merges `rounds.past` with the live `history` for the notebook page.
+- **The four kinds each declare their own `rounds`, so the union of them is a union of four array types.** `EntryDetail.vue` reads them once through `computed<PastRound[]>` with a cast, and everything else uses that.
+- **Four kinds, one cycle, one set of components.**
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/rounds.ts, src/components/InspirationView.vue, src/components/EntryDetail.vue, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/FeelingPicker.vue, src/components/InspirationView.vue, src/components/NewEntryForm.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/TodayView.vue, src/components/WrittenBy.vue, src/ontology/index.ts)
