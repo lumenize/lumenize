@@ -1,10 +1,10 @@
 # Every app includes an agent
 
-**Status:** Pass 0.5, written on 2026-12-22. It holds the objective, the goals and the decisions made while they were drafted. It has no design intent and no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. Larry has been through the Objective twice, and his notes on it are worked into every section. The goals now sit inside it. Pass 1 is written once the open questions at the end are answered too. G4 and G11 also build row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md), so Pass 1 adds `rm2-` to this file's name.
+**Status:** Pass 0.5, written on 2026-12-22. It holds the objective, the goals and the decisions made while they were drafted. Its design intent has begun, with how the agent's guidance is stored, and it has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. Larry has been through the Objective twice, and his notes on it are worked into every section. The goals now sit inside it. Pass 1 is written once the open questions at the end are answered too. G4 and G11 also build row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md), so Pass 1 adds `rm2-` to this file's name.
 
 ## Conventions
 
-Each list item carries an ID: `G` for a goal, `D` for a decision and `Q` for an open question. Each series is numbered in the order its items were raised, and a number is never reused. So D3 is the third decision made, wherever its row sits, and a gap is an item removed or answered. An answered `Q` becomes a `D` whose row says which `Q` it was.
+Each list item carries an ID: `G` for a goal, `DI` for an item of design intent, `C` for a claim that can be checked, `D` for a decision and `Q` for an open question. Each series is numbered in the order its items were raised, and a number is never reused. So D3 is the third decision made, wherever its row sits, and a gap is an item removed or answered. An answered `Q` becomes a `D` whose row says which `Q` it was.
 
 ## Objective
 
@@ -41,6 +41,52 @@ How it is checked and taught:
 - **G9. Each of G1 to G6, and G11 to G17, is driven by a `/live` scenario in a `.dev` Star, as personas.** A tenant Star is checked when fast-follow's RM5 serves one. Nothing here is built for `.dev` only.
 - **G10. `website/docs/nebula` says what an app's agent does, and under whose claims.**
 
+## Design intent
+
+This section begins with the agent's guidance: how it is stored, how it is named, and how a turn gets it. Pass 1 writes the rest.
+
+**DI1. The agent's guidance is a small filesystem, held as resources on the Galaxy.** Each file is one resource of a platform type, and its `path` says where the file sits:
+
+```ts
+/** One file of what an app's agent is told. */
+interface _StarStandingGuidance {
+  /** @index */
+  path: string;   // 'skills/add-a-recipe/SKILL.md'
+  text: string;   // the whole file, as Markdown
+}
+```
+
+Gigi's Almanac might have these files:
+
+```text
+AGENTS.md                            sent whole on every turn
+skills/add-a-recipe/SKILL.md         its name and description on every turn, the rest when the agent opens it
+skills/add-a-recipe/conversions.md   opened when SKILL.md says to
+```
+
+- **`AGENTS.md` sits at the root, and skills sit under `skills/`.** In a repo, coding agents read `AGENTS.md` from the root and skills from `.agents/skills/`. That folder keeps an agent's files apart from the code. There is no code here, so it is left out, as it is in the platform layer at `apps/nebula/platform/`.
+- **A path is relative, with `/` between its parts and none at either end.** A skill's folder has the name its `SKILL.md` declares, as the Agent Skills format asks.
+- **A path names one file at a time.** A write looks the path up first, and updates the resource it finds. The resource's id is random, as every id is (ADR-010), so a file that is renamed keeps its history.
+- **The type's name starts with `_`, so a Star can read it.** A call to another mesh node carries no ontology version, and such a call may read only platform types (ADR-024).
+
+**DI2. The same `path` serves our query now and MCP later.** Larry's [Resource Events](https://github.com/lumenize/experimental-ext-triggers-events/blob/resource-webhooks-on-events/proposals/XXXX-resource-events.md) proposal lets an MCP client follow one `uri`, or every resource a `uriTemplate` covers. The Filesystems working group's [problem statements](https://github.com/modelcontextprotocol/experimental-ext-filesystems/blob/main/docs/problem-statements.md) address a file by its uri too. Each has a filter here:
+
+| What is wanted | Our filter | In MCP |
+|---|---|---|
+| One file | `{ 'value.path': 'AGENTS.md' }` | the uri `{base}/AGENTS.md` |
+| One skill's files | `{ 'value.path': { $startsWith: 'skills/add-a-recipe/' } }` | the uriTemplate `{base}/skills/add-a-recipe/{+path}` |
+| Every file | none | the uriTemplate `{base}/{+path}` |
+
+Here `{base}` stands for what comes before a path in an app's uris, which is settled when that work comes to Lumenize. MCP's [Skills extension](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/2640-skills-extension.md) writes the second file above as `skill://add-a-recipe/SKILL.md`. That is our path with `skill://` in place of `skills/`.
+
+- **C1. A template whose only expression is a `{+path}` at its end covers exactly the files that `$startsWith` finds** for the text before it. A template with an expression in the middle, such as `skills/{skill}/SKILL.md`, starts from the prefix `skills/`, and the rest of it is tested on each file found.
+- **C2. The index on `path` answers the first two filters without a scan.** A query with no filter needs no index.
+
+**DI3. A Star asks for every file as each turn starts.** It sends the last query in the table to its Galaxy with `lmz.call`, and the turn begins when the answer arrives. The agent opens a skill, or a file beside one, by its path, with a tool for that.
+
+- **The Star keeps the last answer in its own storage,** and writes it only when it has changed. The tool that opens a file reads it there. If the Galaxy does not answer, the turn uses that copy.
+- **The copy is not a resource,** so no page of the app can subscribe to it (G4).
+
 ## Beyond this task
 
 - **A fuller list of chats:** the latest post first, a mark for what is unread, and a group's name, which is its orgTree node's label (D2).
@@ -48,6 +94,7 @@ How it is checked and taught:
 - **An email the agent sends for a person,** such as Sally's request to Sam. An app has mail of its own once RM370 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) is built.
 - **Completing a tag as it is typed,** and turning a typed email address into a tag.
 - **A preview of the guidance in Studio,** and after it comments and edits there.
+- **An MCP client that follows an app's guidance,** once Resource Events comes to Lumenize (DI2).
 - **A note that names the mesh scopes it applies to** (D16).
 - **Voice,** which `docs/vision/agent-first-ui.md` § *A grocery list app* shows.
 - **An agent that wakes with nobody there,** such as when a memory's season comes round. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
@@ -61,7 +108,7 @@ How it is checked and taught:
 | D1 | **A chat is identified by its participants, and is created on its first post** (Larry, 2026-12-22). Adding a person opens a different chat, and the new person sees none of the old posts. The agent is in every chat. | One shared chat per Star, as Studio has — every answer would show a tenant's data to people who may not read it. One chat per person — it has no way to talk with someone else in the room. |
 | D2 | **A group's name is its orgTree node's label** (Larry, 2026-12-22). Every member of the Star can read a label, by ADR-008. The page shows a person only the chats they are in, and Larry accepts that a determined member could find another chat's name. | A resource under the chat's node, read only by its participants — a type and a query for a name that is nearly always harmless. |
 | D3 | **Studio's chat and an app's chat are two implementations, composed from shared components** (Larry, 2026-12-22). The permission models differ too much for one to serve both. A collaborator invited to Studio's chat reads its whole history, and a person added to an app's chat reads none. `runCodegenLoop`, `model-stream.ts`, `turn-heartbeat.ts`, `turn-liveness.ts` and `MessageInput.vue` already know nothing of either model. The rule for when the agent answers (D12) and the Markdown a message shows (D14) join them. This replaces the roadmap's 2026-12-04 wording, that Studio's chat splits into a core. | One core that the Galaxy also moves onto — it would have to abstract the permission model, which is what differs. |
-| D4 | **The agent's guidance is data, not source** (Larry, 2026-12-22). It is resources on the Galaxy, which Studio's agent writes. A Star subscribes to them, and no page does. It is also a working case of the agent guidance Larry's MCP work is for. | A file in the app's source, carried to the Star with its ontology row — it would change only with a build, and for a tenant only with a publish. The tone in the app's `docs/vision.md`, as RM2 has it — that is source too. |
+| D4 | **The agent's guidance is data, not source** (Larry, 2026-12-22). It is resources on the Galaxy, which Studio's agent writes and each Star reads (D32). No page of the app receives them. It is also a working case of the agent guidance Larry's MCP work is for. | A file in the app's source, carried to the Star with its ontology row — it would change only with a build, and for a tenant only with a publish. The tone in the app's `docs/vision.md`, as RM2 has it — that is source too. |
 | D5 | **Every Star follows the guidance live** (Larry, 2026-12-22). Changing how the agent behaves needs no publish, which is a reason for D4. | A tenant Star reads the version pinned at its publish — a change of wording would wait for a publish. |
 | D6 | **The agent sees pictures the way Studio's agent does,** through the `_File` and R2 storage the files task built (Larry, 2026-12-22). It may also add a posted picture to a resource (Larry, 2026-12-22). A file's bytes are stored under the Star's scope, so the resource takes the post's `_File` value and no bytes move. | — |
 | D7 | **The agent's tools are reading and writing resources, `invite`, giving or removing a grant, and creating an orgTree node** (Larry, 2026-12-22, for the first two and the grant). More are added later. An orgTree node is a resource any member may read, so the agent reads the tree with the same tools. Removing a grant comes with giving one, so a share made in chat can be undone there (Claude). Creating a node is there because an app gives each list that someone may share a node of its own, as [access-control.md](../website/docs/nebula/access-control.md) § *Every box in that tree is a node* says. Without it, "make a list for the party" would make one that cannot be shared alone (Claude). The Registry already answers whether an invitee is a member: its invite returns `already-member`, and `invite-entry.ts` picks the `invite-existing` letter. So the Star does not work it out from its orgTree. | The whole `resources` door, every orgTree change included — Larry chose a smaller set to start. |
@@ -89,14 +136,15 @@ How it is checked and taught:
 | D29 | **A turn sends the newest posts of the chat, up to a limit, and the agent can look up older ones** (Claude, 2026-12-22) (was Q7). A post is a resource, so the tools it reads the app's data with read old posts too. A person's lasting facts are in their Profile, and do not depend on the limit (D16). So this task does not wait for RM26. | The whole chat on every turn, as Studio does — a chat that never ends would cost more each week, and at last would not fit the model. RM26 first — it is a design of its own. |
 | D30 | **A tag is matched by its text, and a post stores nothing for it** (Claude, 2026-12-22) (was Q9). RM6 matches the same way. If two people in a chat are called Sam, `@sam` tags both. The completion under § *Beyond this task* can add the person's id later, as an optional field. | The person's id on each post now — without completion, nobody chooses which Sam they mean. |
 | D31 | **The agent reads and writes the private notes through `@rawRpc()`-decorated methods on the Profile** (Claude, 2026-12-22) (was Q14). A page and the agent carry the same person's claims with the same Star as `aud`, so the Profile cannot tell them apart, and D17 refuses the page. Only our own code can call such a method (ADR-023). The Star names the Profile from the claims recorded on the post. | A check for the agent in `act` — ADR-016 forbids deciding access from it. |
+| D32 | **A Star asks for the guidance at the start of each turn** (Larry, 2026-12-22) (was Q1). It is one `lmz.call` to the Galaxy, with the query a subscription would use. | A subscription — each change would wake every Star of the app, and a Star uses the guidance only during a turn. It is a small addition around the same query if something needs it later. |
+| D33 | **The guidance is a filesystem of resources, one for each file, found by a `path` field** (Larry, 2026-12-22). The same field suits a `uriTemplate`, so this is a working case for his MCP work with the Filesystems working group. `AGENTS.md` is at the root, and a skill is at `skills/add-a-recipe/SKILL.md`. `path` has an index: it costs one more row on each write, and the guidance is rarely written (Claude). | One resource that holds all of the guidance (Claude) — nothing could ask for one skill, or follow it. The path as the resource's id (Claude) — a renamed file would become a different resource (ADR-010). |
 
 ## Open questions
 
-- **Q1. Does a Star subscribe to the guidance, or ask for it at the start of each turn?** Either way the Star sends its Galaxy an `lmz.call`, which passage allows. D4 says it subscribes, and the code was read on 2026-12-22 to size that. It is a small addition:
-  - **The subscribe.** The Resources plane refuses one that no page started, by one check.
-  - **The update.** A subscriber is sent the moment of the change alone, and then asks for what changed. So a Star needs one entry that hears the moment, and then the query it would send at a turn's start.
-  - **The way down.** That moment is sent with no claims, which a Star refuses. The Galaxy would send it as its system principal, as it already tells `.dev` to install a build.
-  - **A deleted Star** has to leave the list, or the next change would create it again.
-  - **Recommendation: ask at the start of each turn.** The agent uses the guidance only during a turn, so a Star told of a change sooner does nothing with it. A subscription also wakes every Star of the app at each change. It can be added later around the same query.
-- **Q5. Who may read the guidance on the Galaxy, and as which principal does a Star read it?** It follows Q1.
+- **Q5. Who may read and write the guidance on the Galaxy?** Recommendation: the files sit on an orgTree node of their own, `guidance`, beneath `messages`, and that node grants `read` to `anyone`.
+  - **Writing.** Everyone who may post in Studio's chat holds `write` at `messages`, and so at a node beneath it. Studio's agent changes a file under the claims of the person who asked.
+  - **Reading.** A grant to `anyone` covers every caller with passage, so a Star passes the tree's own check. A call a Star starts by itself carries no claims, and that check refuses it. So the Star asks as its system principal, such as `system:acme.groceries.dev`. No person chooses anything in that call, which is what `security.md` requires of one, and its list of uses gains this one.
+  - **What it gives up.** A determined person could call the Galaxy from a page and read the guidance. The page never does. They could also ask the agent what it has been told.
+  - **The alternative** is an entry on the Galaxy that admits only its Stars. That hides the guidance, and adds an access check beside the tree's, which ADR-025 avoids.
 - **Q8. What are the app agent's `sub` and `profileId`, and who may write its Profile?** Mesh accepts an agent principal of the form `agent:name`, and uses it for both. A grant is local to one Star, but a Profile is global, so its id has to say which app. Recommendation: one `sub` for every app, never the agent's name, because a name can change and a key cannot (ADR-010). The `profileId` then names the app, and an admin of the app may write that Profile. Only we can write Studio's.
+- **Q17. Does Studio's agent change these files with the file tools it has, or with tools of its own?** Recommendation: the tools it has. Each would take a path in a reserved folder, and read or write the resource with that path. The ones that read, such as `read_file` and `grep`, already follow a path under `.references/` to somewhere else. A change there needs no build, so the tool's answer says that. The alternative is a second set of tools, for work a model already knows how to do on files.
