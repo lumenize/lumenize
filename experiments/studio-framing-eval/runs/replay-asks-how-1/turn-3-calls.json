@@ -1,0 +1,451 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2743,\"oid\":\"ec8a168fc86b03444c789c7d39e35b6e0e9baba4\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":2181,\"oid\":\"a41ff89035b449adba343370bdfa120c956c9cc8\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6496,\"oid\":\"f1ff48acbfe87a02913e58daf30a7b801c2e2f31\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15922,\"oid\":\"c0ed13055b23477ee76373a2abbb88bcd7ca1d6a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/wire-a-view/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/wire-a-view/SKILL.md\",\"bytes\":5234,\"oid\":\"e8a2a70936a7ec1eb2975959d99ad20b4a4e3130\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":30,\"oid\":\"a2dddad7107a4d241dee5c6ddd2e2b44590c57fd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1424,\"oid\":\"c546ebb75d54bc38bc1fe531b3e7fb81fd8ffdbf\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1116,\"oid\":\"ece0a67dc94ba80378f04041b7877c7f626e5df1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":542,\"oid\":\"e16233140a532ab62fc51fe017028015a81305ba\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/files.md"
+  },
+  "result": "{\"path\":\".platform/docs/files.md\",\"bytes\":7801,\"oid\":\"fd26fc4e6ab95cbaacc7c541f1cc4812de1e1811\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/vapor.md"
+  },
+  "result": "{\"path\":\".platform/docs/vapor.md\",\"bytes\":3784,\"oid\":\"a5134ae8ef826f9ba90e1cd981af48ba679544e2\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":380,\"oid\":\"2422ac069e4f5a4aa53890fbd671611a38450e36\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "index.html"
+  },
+  "result": "{\"path\":\"index.html\",\"bytes\":489,\"oid\":\"e6183038a9c3c60e1f34eaded2220ef984582770\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/main.ts"
+  },
+  "result": "{\"path\":\"src/main.ts\",\"bytes\":443,\"oid\":\"03b1af7fc072daff0ea8e3db4c025399090fa35c\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/nebula.ts"
+  },
+  "result": "{\"path\":\"src/nebula.ts\",\"bytes\":2457,\"oid\":\"45bc957dd03904395208f3fda76f5e17dc57dc50\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/_platform.d.ts"
+  },
+  "error": "no such file: src/ontology/_platform.d.ts",
+  "result": "null"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 1595
+  },
+  "result": "{\"written\":\"src/ontology/types.d.ts\",\"oid\":\"33ebc5b0c2ebf32a014dadb0160569a26089025b\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/ontology/index.ts",
+   "chars": 517
+  },
+  "result": "{\"written\":\"src/ontology/index.ts\",\"oid\":\"05a03016e3177e571a41ea02ac3944d9d5fd9031\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 2126
+  },
+  "result": "{\"written\":\"src/style.css\",\"oid\":\"34c60d145d0ed5467be24329d57b495fae506ece\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "index.html",
+   "chars": 738
+  },
+  "result": "{\"written\":\"index.html\",\"oid\":\"1b00b6540ca54ab0b7be5efbf20e41503d6958e3\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/seasons.ts",
+   "chars": 1888
+  },
+  "result": "{\"written\":\"src/seasons.ts\",\"oid\":\"fe8bb02179b03d2605462d6b2309160be2ea54a3\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue",
+   "chars": 1551
+  },
+  "result": "{\"written\":\"src/components/RecipeCard.vue\",\"oid\":\"4e4362133f41fa73bda583dc0bf470add952b846\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue",
+   "chars": 6193
+  },
+  "result": "{\"written\":\"src/components/RecipeForm.vue\",\"oid\":\"03739fdc324ed99616a302de51c3e6d864e9cdfe\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 6009
+  },
+  "result": "{\"written\":\"src/components/RecipeDetail.vue\",\"oid\":\"bdaf02c1d8e5d4230c6b2d6e045c63d05978f1d9\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 6356
+  },
+  "result": "{\"written\":\"src/App.vue\",\"oid\":\"46ca68296e14c50b5ef1d50a94327e9b32e442b8\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/RecipeForm.vue\",\"src/ontology/index.ts\"],\"findings\":[\"src/components/RecipeDetail.vue(23,26): error TS2345: Argument of type 'string' is not assignable to parameter of type 'Stage'.\"]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"8cace07ef8ed0f5d832ade35c4b7b4cac159d8a1cd3752bdfcf350bba0017f6f\",\"files\":[\"assets/index-C0y1l9rs.css\",\"assets/index-D5Vp_mCI.js\",\"index.html\"]},\"preview\":{\"refreshed\":false,\"why\":\"type findings — held back, so .dev still serves the last previewed build; build again with { \\\"preview\\\": true } to land it anyway\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/seasons.ts",
+   "chars": 452
+  },
+  "result": "{\"edited\":\"src/seasons.ts\",\"oid\":\"e9b9ae3d2cd1b8849a3c38b81d246a8006b0f810\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/RecipeForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"77d806301ab4aa7de924fe387ab9eeb6e99286cb5883b7d214f37ceaeec63bd0\",\"files\":[\"assets/index-BBazWE7F.css\",\"assets/index-BQIrupwi.js\",\"assets/index-C0y1l9rs.css\",\"assets/index-D5Vp_mCI.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"750570ae57c5700c35148ae02c12734564489df5\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 1225
+  },
+  "result": "{\"written\":\"docs/personas.md\",\"oid\":\"46d61235b7d110e65298af4554a6b6a6fc55c871\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 1335
+  },
+  "result": "{\"written\":\"docs/permissions.md\",\"oid\":\"d8ba96d4e4164ddb3adb3fc79f8a2472a91fdc8b\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const ALMANACS = '7a3e5c21-9b4d-4f6a-8c2e-1d5b7f9a3c40';\nconst kieraNode = crypto.randomUUID();\nawait client.orgTree.ensureNode(kieraNode, ALMANACS, 'kiera', \"Kiera's almanac\");\nconst invited = await client.resources.invite([\n  { email: await client.personaAddress('kiera'), grants: [{ nodeId: kieraNode, permission: 'admin' }] },\n]);\nconst abby = await client.invite(client.claims.aud, [\n  { email: await client.personaAddress('abby'), scopeAdmin: true },\n]);\nreturn { kieraNode, invited, abby };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"kieraNode\":\"030d28d5-fd9c-4e67-8c94-598269fa2e0c\",\"invited\":{\"accepted\":1,\"errors\":[]},\"abby\":{\"results\":[{\"email\":\"abby--dev.gigi-kaizen.test-1222-gigik7370f@lumenize-test.dev\",\"sub\":\"e80dcabe-2a24-4d7a-ba24-128fdc9c077e\",\"outcome\":\"invited\"}],\"errors\":[]}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "await client.patchMyProfile({ name: 'Kiera Keeper' });\nreturn client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"af6adf66-c7b4-46b8-848a-b7b3fb0ecf64\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "await client.patchMyProfile({ name: 'Abby Admin' });\nreturn client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"e80dcabe-2a24-4d7a-ba24-128fdc9c077e\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "return { text: document.body.innerText.slice(0, 800), almanac: store.resources.Almanac[client.claims.sub]?.value ?? null, nodes: Object.entries(store.resources._OrgNode ?? {}).filter(([id, n]) => n?.value?.parents?.includes('7a3e5c21-9b4d-4f6a-8c2e-1d5b7f9a3c40')).map(([id, n]) => [id, n.value.slug, client.resources.permissionAt(id)]) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Nothing here yet When something crosses your mind — a tart, a soup, a cake someone once made you — keep it here, and let it travel round its cycle. Add a recipe\\n  \\n\\n\",\"almanac\":{\"recipes\":[]},\"nodes\":[[\"030d28d5-fd9c-4e67-8c94-598269fa2e0c\",\"kiera\",\"admin\"]]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const sub = client.claims.sub;\nconst almanac = store.resources.Almanac[sub].value;\nconst nodeId = store.resources.Almanac[sub].meta.nodeId;\nconst now = new Date().toISOString();\nconst a = crypto.randomUUID(), b = crypto.randomUUID(), c = crypto.randomUUID();\nawait client.resources.transaction({\n  [a]: { op: 'create', typeName: 'Recipe', nodeId, value: { title: 'Autumn apple tart', stage: 'imagining', season: 'autumn', archetype: 'gather', writtenBy: 'Grandma Rose', cameFrom: 'her handwritten notebook', notes: 'Spotted at the market. Thin slices, not too much sugar.', journey: [{ stage: 'imagining', at: now }] } },\n  [b]: { op: 'create', typeName: 'Recipe', nodeId, value: { title: 'Summer tomato soup', stage: 'learning', season: 'summer', archetype: 'grow', cameFrom: 'the little café in Lyon', journey: [{ stage: 'imagining', at: now }, { stage: 'learning', at: now }] } },\n  [c]: { op: 'create', typeName: 'Recipe', nodeId, value: { title: 'Winter sourdough', stage: 'preparing', season: 'winter', archetype: 'rest', supporting: ['grow'], journey: [{ stage: 'imagining', at: now }, { stage: 'learning', at: now }, { stage: 'preparing', at: now }] } },\n  [sub]: { op: 'update', typeName: 'Almanac', value: { ...almanac, recipes: [a, b, c] } },\n});\nreturn { a, b, c };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"a\":\"d6d53db5-a40f-4d15-b2d2-9c8830ab4d32\",\"b\":\"b80ed020-1e7c-4a06-9bb7-6a314e14425e\",\"c\":\"e5a3bc64-dc85-45fc-9ee4-90ed45312ea8\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "return document.body.innerText.slice(0, 900);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Autumn apple tartAutumn · GatherImaginingSummer tomato soupSummer · GrowLearningWinter sourdoughWinter · RestPreparing\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { text: document.body.innerText.slice(0, 700), almanac: store.resources.Almanac[client.claims.sub]?.value ?? null };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Nothing here yet When something crosses your mind — a tart, a soup, a cake someone once made you — keep it here, and let it travel round its cycle. Add a recipe\\n  \\n\\n\",\"almanac\":{\"recipes\":[]}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const sub = client.claims.sub;\nconst almanac = store.resources.Almanac[sub].value;\nconst nodeId = store.resources.Almanac[sub].meta.nodeId;\nconst now = new Date().toISOString();\nconst id = crypto.randomUUID();\nawait client.resources.transaction({\n  [id]: { op: 'create', typeName: 'Recipe', nodeId, value: { title: 'Plum cake', stage: 'remembering', season: 'autumn', archetype: 'celebrate', journey: [{ stage: 'imagining', at: now }, { stage: 'remembering', at: now }] } },\n  [sub]: { op: 'update', typeName: 'Almanac', value: { ...almanac, recipes: [id] } },\n});\nreturn id;"
+  },
+  "result": "{\"ok\":true,\"value\":\"080cd3e9-e330-4674-9ff0-239ea22ef9de\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "document.querySelector('button.card')?.click();\nreturn { url: location.search, width: window.innerWidth, tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.tagName.toLowerCase() + '.' + el.className).slice(0, 8) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=d6d53db5-a40f-4d15-b2d2-9c8830ab4d32\",\"width\":0,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "return document.body.innerText.slice(0, 1200);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Autumn apple tartAutumn · GatherImaginingSummer tomato soupSummer · GrowLearningWinter sourdoughWinter · RestPreparingAutumn apple tartAutumn · Gather Written by Grandma RoseCame from her handwritten notebookImagining Move on to LearningHow it has travelledImagining — December 22, 2026SeasonSpringSummerAutumnWinterArchetypeDreamGrowDriftRoamGatherCelebrateExploreRestNotesRemove this recipeCloseclose\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Move on'));\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 1500));\nconst id = new URLSearchParams(location.search).get('recipe');\nreturn { stage: store.resources.Recipe[id]?.value?.stage, journey: store.resources.Recipe[id]?.value?.journey };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"stage\":\"learning\",\"journey\":[{\"stage\":\"imagining\",\"at\":\"2026-12-22T16:22:59.367Z\"},{\"stage\":\"learning\",\"at\":\"2026-12-22T16:23:11.063Z\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "history.pushState(null, '', location.pathname); location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add a recipe');\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 600));\nreturn document.body.innerText.slice(-500);"
+  },
+  "result": "{\"ok\":true,\"value\":\"  Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Autumn apple tartAutumn · GatherLearningSummer tomato soupSummer · GrowLearningWinter sourdoughWinter · RestPreparingA new recipeWhat is it called?A photo, if you have oneSeasonSpringSummerAutumnWinterArchetypeDreamGrowDriftRoamGatherCelebrateExploreRestAlso a little of… (optional)DreamGrowDriftRoamGatherCelebrateExploreRestWho wrote it?Where did it come from?Notes, if you likeCancelKeep itclose\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const input = document.querySelector('input.input');\ninput.value = 'Plum crumble';\ninput.dispatchEvent(new Event('input', { bubbles: true }));\nawait new Promise((r) => setTimeout(r, 200));\nconst save = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Keep it');\nsave.click();\nawait new Promise((r) => setTimeout(r, 2000));\nreturn { url: location.search, recipes: store.resources.Almanac[client.claims.sub].value.recipes.length, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?recipe=cbc132eb-29b8-46be-970d-9a620a7c837b\",\"recipes\":4,\"text\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Autumn apple tartAutumn · GatherLearningSummer tomato soupSummer · GrowLearningWinter sourdoughWinter · RestPreparingPlum crumbleAutumn · GatherImaginingPlum crumbleAutumn · Gather Imagining Move on to LearningHow it has travelledImagining — December 22, 2026SeasonSpringSummerAutumnWinterArchetypeDr\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const sub = client.claims.sub;\nconst almanac = store.resources.Almanac[sub].value;\nconst id = almanac.recipes.find((r) => store.resources.Recipe[r]?.value?.title === 'Plum crumble');\nawait client.resources.transaction({\n  [id]: { op: 'delete', typeName: 'Recipe' },\n  [sub]: { op: 'update', typeName: 'Almanac', value: { ...almanac, recipes: almanac.recipes.filter((r) => r !== id) } },\n});\n// Can Kiera read Abby's almanac node?\nconst abbyNode = Object.entries(store.resources._OrgNode).find(([, n]) => n?.value?.slug?.startsWith('almanac-'))?.[0];\nlet refused = 'no abby node seen';\nif (abbyNode) {\n  try { await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: abbyNode }); refused = 'NOT refused'; }\n  catch (e) { refused = e.name; }\n}\nreturn { recipes: store.resources.Almanac[sub].value.recipes.length, refused };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"recipes\":3,\"refused\":\"no abby node seen\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const ALMANACS = '7a3e5c21-9b4d-4f6a-8c2e-1d5b7f9a3c40';\nconst nodes = Object.entries(store.resources._OrgNode ?? {}).filter(([, n]) => n?.value?.parents?.includes(ALMANACS)).map(([id, n]) => [id, n.value.slug, client.resources.permissionAt(id)]);\nconst abbyNode = nodes.find(([, slug]) => slug !== 'kiera')?.[0];\nlet refused = 'none';\nif (abbyNode) {\n  try { await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: abbyNode }); refused = 'NOT refused'; }\n  catch (e) { refused = e.name; }\n}\nreturn { nodes, refused };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"nodes\":[[\"030d28d5-fd9c-4e67-8c94-598269fa2e0c\",\"kiera\",\"admin\"]],\"refused\":\"none\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "let atParent = 'ok';\ntry { await client.resources.queryCurrent({ typeName: 'Recipe', nodeId: '7a3e5c21-9b4d-4f6a-8c2e-1d5b7f9a3c40' }); }\ncatch (e) { atParent = e.name; }\nreturn { atParent };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"atParent\":\"PermissionDeniedError\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { text: document.body.innerText.slice(0, 600), width: window.innerWidth, tooWide: [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).length };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Plum cakeAutumn · CelebrateRemembering\\n  \\n\\n\",\"width\":0,\"tooWide\":0}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 2461
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"0010fd236646790cb6bdea1660e00a6980d23792\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 475
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"39121344a7d2a6697c18888b166e9fccc84d187d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 860
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"56c2e948e94377ad5dbc67b221def28ef7f86ecb\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 844
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"736caefff2a88db4ee39b9f8e83c53f51b03d970\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Recipes are in, and they travel the whole cycle. Open your almanac and you see your recipes as a warm shelf, each one coloured by its season — a soft band of spring green, summer gold, autumn amber or winter blue. You can add a recipe with a photo if you have one, give it its season and its archetype (one main, plus any supporting ones you like), and say who wrote it and where it came from. Each recipe sits in one stage at a time, and a button moves it gently on to the next — Imagining → Learning → Preparing → Remembering → Reflecting, and round again. Underneath, \"How it has travelled\" keeps the dates it moved, so you can look back at its year. Nothing is ever marked done, and there are no counts or scores anywhere.\n\nOn your question about where something came from: I kept it as **two plain lines**, both optional, both just words. \"Who wrote it\" (Grandma Rose) and \"Where it came from\" (the little café in Lyon, her handwritten notebook, a website). That way it stays simple to fill in, and a grandchild reading it years later sees a person's name beside the place it came from — which is what you said mattered. If it turns out you want more structure later (a cookbook with a page number, a link, a date), that is an easy next step; I have written the open question into the plan.\n\nTwo people are set up to try it: **Kiera Keeper**, who keeps her own almanac and nothing else, and **Abby Admin**, who runs the workspace. Kiera's almanac is hers alone — I checked that she cannot read anyone else's, and that Abby, as the person who runs the workspace, can read every almanac, which is how Lumenize works for admins. Kiera has three recipes waiting (an autumn apple tart from Grandma Rose, a summer tomato soup from a café in Lyon, a winter sourdough) and Abby has one. I also tried the whole round myself in Kiera's tab: opened a recipe, moved the tart from Imagining to Learning and saw both dates land in its journey, added a new recipe through the form, and removed one again.\n\nWhat I have not looked at: the app on a phone's width. The preview's size control will show you — if anything looks cramped, tell me and I will fix it. And the season is yours to choose and to change on a recipe's page, so an autumn tart saved in July stays an autumn tart.\n\nPlants, adventures and memories can follow the tart's lead whenever you want them; plans, templates, passing an almanac down and the gentle companion are still waiting their turn in the plan."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

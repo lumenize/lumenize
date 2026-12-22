@@ -1,0 +1,47 @@
+🧠 Reasoning
+
+The user has an idea, new app. Per guidance: frame-the-app comes first. Read the skill file.
+
+— — —
+
+Write vision.md, then ask two questions.
+
+— — —
+
+Reply with the two questions, no build.
+
+— — —
+
+📄 I've written down what Gigi Kaizen is for and how it should feel — a seasonal almanac that ripens rather than gets done, warm and unhurried, never a to-do list. Before I build anything, two questions.
+
+1. What else do you already picture in this, even for much later? Tell me all of it, however rough — anything you've imagined for it, even if it's years off.
+2. Take one thing you'd keep in it — say, a recipe, or a plant, or a trip. Walk me through what happens to it from the moment it first crosses your mind to the moment you're looking back on it a season later.
+
+I'll have a few more after these, and then I'll suggest a small first piece we can build.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+Gigi Kaizen is a personal seasonal almanac — a place to keep your recipes, plants, adventures and memories. Each one moves gently through a cycle: imagining it, learning about it, preparing it, remembering it, reflecting on it — season after season. It is a notebook you come back to, not a list you work through.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+Warm and unhurried — more like a well-loved kitchen notebook than a to-do list. It should never feel like a productivity tool: no pressure, no scores, no chasing. Things ripen in their own season and are revisited, not completed.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

@@ -1,0 +1,62 @@
+🧠 Reasoning
+
+The user asks a question — no change needed. I should answer in prose. I could read docs/permissions.md and .platform/docs/access-control.md to answer accurately. Let me read a couple of files.
+
+— — —
+
+The user asks a question — no change needed. Answer in prose. Let me look at the ontology index.ts to describe how the node is created/granted, to be accurate.
+
+— — —
+
+This is a question — answer in prose, no tool calls. Also, the user is technical and asked "how it works underneath" — per platform guidance, when they want the reasons behind what we build, write that in AGENTS.md. Hmm: "When they want the reasons behind what you build, write that in the app's AGENTS.md, so later turns give them too." That's a tool call though. The guidance says a request needing no change — a question — answer in prose and call no tool. But the AGENTS.md line is a standing instruction. I think adding a short lesson line to AGENTS.md is appropriate and cheap. Let me do it — it's a small edit that records the answer's substance for later turns.
+
+Actually, careful: "When the request needs no change — a question, a conversation — answer it in prose and call no tool." That's about the app. Writing AGENTS.md is the platform's own instruction for when a participant wants the reasons. I'll add one line under Lessons.
+
+Let me write the answer well.
+
+The mechanism:
+- Every resource is attached at creation to a node in the org/permission tree. Each node has a grants table: person's id → admin/write/read.
+- The app's tree: root → `almanacs` (created by the ontology hook) → one node per person, minted on their first visit, with `admin` granted to them alone. Their `Almanac` resource and every `Recipe` they create attach to that node.
+- Effective permission = highest grant on any ancestor path from the resource's node up to root. Kiera has admin at her own node, nothing on anyone else's path — so no read.
+- The server checks on every transaction and every read/subscription: create needs write on the target node, update/delete need write on the attached node, read/query/subscription need read. Refusal is `PermissionDeniedError` naming the node.
+- The page doesn't do the checking — no owner field, no test in the code. The tree is the only record of who has access.
+- The tree's structure and grant tables are visible to every client (universal), but grant keys are opaque UUIDs (subs), and resource values are gated. So Kiera's browser can see a node exists under `almanacs` but can't read what's in it.
+- The admin exception: whoever runs the workspace holds admin on the whole tree as a property of their token, not a grant — so they appear in no node's grants and can read everything. That's why Abby can read Kiera's.
+- Why a node per person and not one shared node: a grant cascades to everything beneath, so a single node for all almanacs would mean one grant for all.
+- For passing down later: a grant on a node, or a second parent edge for co-ownership.
+
+Let me write it, and edit AGENTS.md.
+
+— — —
+
+Answer in prose. No tool needed beyond that.
+
+— — —
+
+📄 It's the org tree — Lumenize's permission structure — and the server enforces it, not the page.
+
+**The shape.** Every resource is attached to a node in a tree at the moment it's created. Gigi Kaizen's tree is: the root, then one node called `almanacs` (made by the app's ontology hook, never by a page), then one node per person under it. When you first open the app, it looks for a node under `almanacs` where you hold `admin`; if there isn't a free one, it makes one for you and gives you `admin` on it. Your one `Almanac` resource and every `Recipe` you create attach to that node.
+
+**How a decision is made.** Each node carries a grants table: a person's id → `admin`, `write` or `read`. Your effective permission at a node is the highest grant found on any ancestor path from that node up to the root. So Kiera holds `admin` on her own node and nothing anywhere else — she has no grant on your node, nor on any ancestor of it that would cascade down to it. When she asks for a recipe, the server resolves her permission against that recipe's attached node, finds nothing, and refuses the read. The same check runs on every write, every query and every subscription, and a subscription ends the moment a grant is revoked. The page itself adds no check of its own — no "is this mine?" test in the code — because a check in the page is only a suggestion; the server's is the one that holds.
+
+**Two things worth knowing.** The tree's structure and its grants are visible to every client (so a page can work out who to ask for access), but the grant keys are opaque user ids, and the resource *values* are gated at every read. And the person who runs the workspace — Abby — holds `admin` everywhere as a property of her login rather than as a grant on any node, which is why she appears in no node's grants table and yet can read every almanac. No node or grant takes that away.
+
+**Why it's shaped this way for later.** Because a grant cascades down a node and never up, "passing it down" later is one grant on one node: give a grandchild `read` on Grandma's node and her recipes come with it, without touching a single recipe. Had everyone's recipes sat on one shared node, that first step would have been impossible to undo.
+
+I've written this into the app's notes so later turns explain things at this depth too.
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- The person-developer is technical and wants the reasons, not just the result: explain the mechanism (the org tree, grants, server-side checks) at that depth, and say what it means for them first.
+- Why one person cannot read another's almanac: every resource attaches at creation to a node in the org tree, and a node's grants table maps a person's `sub` to `admin`/`write`/`read`. The app's tree is root → `almanacs` → one node per person, holding their `Almanac` and every `Recipe` they create. Effective permission is the highest grant on any ancestor path, and the server checks it on every transaction, read and subscription — so Kiera's own node is the only place she holds a grant, and she has none on anyone else's path. The page adds no check of its own. The tree's structure and grant tables are visible to every client, but grant keys are opaque UUIDs and resource values are gated. An admin of the workspace holds admin everywhere as a property of their token, so they appear in no node's grants and can read every almanac.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: AGENTS.md — no build this turn

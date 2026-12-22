@@ -1,0 +1,185 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 30665,
+  "cachedTokens": 27904,
+  "cacheWriteTokens": 0,
+  "completionTokens": 592,
+  "largestPrompt": 11172,
+  "cost": 0.0017,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.5,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/plan.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 34218,
+  "cachedTokens": 26752,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3127,
+  "largestPrompt": 13001,
+  "cost": 0.0062,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 8.78,
+  "answered": true,
+  "rounds": 33,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 19,
+   "write_file": 11,
+   "build": 2,
+   "edit_file": 5,
+   "run_in_tab": 21,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/style.css",
+   "index.html",
+   "src/seasons.ts",
+   "src/components/RecipeCard.vue",
+   "src/components/RecipeForm.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 33,
+  "promptTokens": 2941481,
+  "cachedTokens": 2845312,
+  "cacheWriteTokens": 0,
+  "completionTokens": 61061,
+  "largestPrompt": 101182,
+  "cost": 0.1192,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 0.35,
+  "answered": true,
+  "rounds": 4,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 3,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "AGENTS.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 4,
+  "promptTokens": 72460,
+  "cachedTokens": 57856,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1695,
+  "largestPrompt": 20089,
+  "cost": 0.0068,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 0.56,
+  "answered": true,
+  "rounds": 9,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 7,
+   "build": 1,
+   "run_in_tab": 4,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/components/RecipeForm.vue",
+   "src/components/RecipeDetail.vue",
+   "src/components/RecipeCard.vue"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 9,
+  "promptTokens": 181659,
+  "cachedTokens": 165312,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2501,
+  "largestPrompt": 21888,
+  "cost": 0.0089,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ }
+]

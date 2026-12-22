@@ -1,0 +1,165 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 31048,
+  "cachedTokens": 28096,
+  "cacheWriteTokens": 0,
+  "completionTokens": 776,
+  "largestPrompt": 11365,
+  "cost": 0.002,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "write_file": 1,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/plan.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 36705,
+  "cachedTokens": 28096,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2415,
+  "largestPrompt": 14082,
+  "cost": 0.0056,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 10.19,
+  "answered": true,
+  "rounds": 48,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 16,
+   "write_file": 20,
+   "build": 4,
+   "run_in_tab": 33,
+   "edit_file": 6,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/almanac.ts",
+   "src/style.css",
+   "index.html",
+   "src/App.vue",
+   "src/components/EntryCard.vue",
+   "src/components/TodayView.vue",
+   "src/components/InspirationView.vue",
+   "src/components/SeasonView.vue",
+   "src/components/NewEntryForm.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/PlanCard.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 48,
+  "promptTokens": 3887630,
+  "cachedTokens": 3799872,
+  "cacheWriteTokens": 0,
+  "completionTokens": 72886,
+  "largestPrompt": 92131,
+  "cost": 0.1366,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "Blocked autofocusing on a <input> element in a cross-origin subframe."
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 1.32,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "edit_file": 9,
+   "build": 1,
+   "run_in_tab": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/almanac.ts",
+   "src/ontology/types.d.ts",
+   "src/components/EntryDetail.vue",
+   "src/components/NewEntryForm.vue",
+   "AGENTS.md",
+   "docs/plan.md",
+   "docs/personas.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 12,
+  "promptTokens": 295518,
+  "cachedTokens": 272448,
+  "cacheWriteTokens": 0,
+  "completionTokens": 7282,
+  "largestPrompt": 28254,
+  "cost": 0.0173,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ }
+]

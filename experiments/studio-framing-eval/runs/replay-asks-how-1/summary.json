@@ -1,0 +1,40 @@
+{
+ "run": "replay-asks-how-1",
+ "cell": "ds-low",
+ "galaxy": "test-1222-gigik7370f.gigi-kaizen",
+ "endedBy": "5 posts",
+ "posts": 5,
+ "cost": 0.1428,
+ "minutes": 10.3,
+ "filesWritten": [
+  "AGENTS.md",
+  "docs/permissions.md",
+  "docs/personas.md",
+  "docs/plan.md",
+  "docs/vision.md",
+  "index.html",
+  "src/App.vue",
+  "src/components/RecipeCard.vue",
+  "src/components/RecipeDetail.vue",
+  "src/components/RecipeForm.vue",
+  "src/ontology/index.ts",
+  "src/ontology/types.d.ts",
+  "src/seasons.ts",
+  "src/style.css"
+ ],
+ "endState": {
+  "AGENTS.md": 3120,
+  "docs/vision.md": 2345,
+  "docs/plan.md": 2888,
+  "docs/personas.md": 1164,
+  "docs/permissions.md": 1274,
+  "src/ontology/types.d.ts": 1528,
+  "src/App.vue": 6061,
+  "src/ontology/index.ts": 460,
+  "src/style.css": 2011,
+  "src/seasons.ts": 1801,
+  "src/components/RecipeCard.vue": 1528,
+  "src/components/RecipeForm.vue": 6160,
+  "src/components/RecipeDetail.vue": 6053
+ }
+}

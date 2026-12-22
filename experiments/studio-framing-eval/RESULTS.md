@@ -53,6 +53,21 @@
 
 **Spend:** $4.43 for `frame2-` and $2.70 for `frame3-` so far, which brings the total to $66.80 of the $200 cap. The simulator and judges are $0.80 to $1.70 of each run.
 
+### What the agent tells the person, replayed on 2026-12-22
+
+**A platform fact now goes in a message only when it changes a choice the person has, commit `d7270899`.** `frame3-` was not finished: Larry called the increment good enough for pre-alpha. This change was checked with two replays instead. `EVAL_SCRIPT` sends the posts of an earlier run word for word, so no simulator or judge runs and what follows is one reading of the transcripts. A replayed post cannot react to a reply.
+
+| | `frame2-` and `frame3-`, 5 finished runs | `replay-private-1`, `replay-asks-how-1` |
+|---|---|---|
+| Words such as "type findings", "node" or "viewport" in a build's report | all five | neither |
+| Says that the workspace's admin can read a private almanac, by the end of the first build | one of five | both, one of them before the build |
+
+- **Asked how it works underneath, the agent went to full depth.** It explained the tree, the grants and the server's check, and wrote in the app's `AGENTS.md` that this person wants the reasons.
+- **The next report went back to plain words,** for a small change to a recipe.
+- **`first-app-built` built and wrote its plan file, `four-party-chat` passed, and `studio-guidance-loop` passed 5 limbs of 6.** Limb (c) wants the reply to name the file a convention was written to, and the new rule leaves file names out.
+
+The two replays cost $0.30, which brings the total to $67.11.
+
 ### What changed between the baseline and these runs
 
 - **The guidance change is commit `43e42c87`.** It adds a skill, `frame-the-app`, for the conversation before the build: say the idea back, ask for the rest of it, say how big it is, propose a first piece, wait for a yes, and write the order of work to `docs/plan.md`. It seeds `docs/plan.md` in every new Workspace. `AGENTS.md` now says the skill comes first on a new app, and `define-ontology` says its piece has to be agreed first.

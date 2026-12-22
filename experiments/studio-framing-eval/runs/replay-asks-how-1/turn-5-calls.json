@@ -1,0 +1,133 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeForm.vue\",\"bytes\":5850,\"oid\":\"6bec154d952edebf59e40ae3e0fa8102d242f546\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":5649,\"oid\":\"1e834835eb3cd6f7af46a6669230f815a3b68b99\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeCard.vue\",\"bytes\":1423,\"oid\":\"442702dab47d3d9c59ee8e1a80ff3e8b716352ce\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2916,\"oid\":\"5836a2e9bd278bcd338ea86a9097c85d97feada2\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 211
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"a3f86c445bc88352f5cec20db24e8686ff34af84\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue",
+   "chars": 146
+  },
+  "result": "{\"edited\":\"src/components/RecipeForm.vue\",\"oid\":\"0a40adfc9a25f07cc758870a1de8be0612df4980\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue",
+   "chars": 281
+  },
+  "result": "{\"edited\":\"src/components/RecipeForm.vue\",\"oid\":\"8b59ec3deffd5797f3a83e201aa4052643e74f0e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue",
+   "chars": 668
+  },
+  "result": "{\"edited\":\"src/components/RecipeForm.vue\",\"oid\":\"76de812e97de779b24d52107e4acc5760c388154\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 419
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"88680ade7811bf45d10b3bc0528da02bc05ab4ea\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 567
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"5b049b5568373a56bf195ada6feab5c73d02f88e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue",
+   "chars": 334
+  },
+  "result": "{\"edited\":\"src/components/RecipeCard.vue\",\"oid\":\"3c8e27aefdd0383e8fedd27b79dae9b39e4d7653\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/RecipeForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"f3ac463f76284668113bb976708b80c67ad783f9641663c6320b95e2cc85ba07\",\"files\":[\"assets/index-B-ut6wwS.css\",\"assets/index-BBazWE7F.css\",\"assets/index-BQIrupwi.js\",\"assets/index-BlX6cYHA.js\",\"assets/index-C0y1l9rs.css\",\"assets/index-D5Vp_mCI.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"e03ea8f1a06e854fbdd5df5e51cae000b07da66e\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const almanac = store.resources.Almanac[client.claims.sub]?.value;\nconst id = almanac?.recipes?.[0];\nif (!id) return { none: true };\nconst snap = store.resources.Recipe[id];\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Recipe', value: { ...snap.value, serves: '8' } } });\nawait new Promise(r => setTimeout(r, 800));\nreturn { title: snap.value.title, serves: store.resources.Recipe[id].value.serves, text: document.body.innerText.slice(0, 400) };"
+  },
+  "error": "The tab \"kiera\" loaded afresh while the code was running, so whether it finished is not known. Look at what it left before running it again.",
+  "result": "null"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const almanac = store.resources.Almanac[client.claims.sub]?.value;\nconst id = almanac?.recipes?.[0];\nif (!id) return { none: true };\nconst snap = store.resources.Recipe[id];\nreturn { title: snap?.value?.title, serves: snap?.value?.serves, text: document.body.innerText.slice(0, 500) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"title\":\"Autumn apple tart\",\"text\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Autumn apple tartAutumn · GatherLearningSummer tomato soupSummer · GrowLearningWinter sourdoughWinter · RestPreparingPlum crumbleAutumn · Gather Imagining Move on to LearningHow it has travelledImagining — December 22, 2026SeasonSpringSummerAutumnWinterArchetypeDreamGrowDriftRoamGatherCelebrateExploreRestServesNotesRemove this recipeCloseclose\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const id = store.resources.Almanac[client.claims.sub].value.recipes[0];\nconst v = store.resources.Recipe[id].value;\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Recipe', value: { ...v, serves: '8' } } });\nreturn { ok: true };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ok\":true}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kiera",
+   "code": "const id = store.resources.Almanac[client.claims.sub].value.recipes[0];\nreturn { serves: store.resources.Recipe[id].value.serves, cardText: document.body.innerText.slice(0, 260) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"serves\":\"8\",\"cardText\":\"\\n    Gigi KaizenYour seasonal almanac — things that ripen, season after season.Recipes Add a recipe Autumn apple tartAutumn · GatherServes 8LearningSummer tomato soupSummer · GrowLearningWinter sourdoughWinter · RestPreparingPlum crumbleAutumn · Gather Imagini\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Each recipe now has a small line for how many it serves. It's optional, and it's plain words rather than a number, so \"4\" and \"a tableful\" both work.\n\nYou'll find it in three places: a field in the form when you add a recipe (\"How many does it serve?\"), a line on the recipe's own page under its photo — \"Serves 4\" — and, once you've filled it in, a quiet line on the shelf card beside the season and archetype. You can change or clear it any time on the recipe's page, right above the notes.\n\nI tried it on Kiera's autumn apple tart: set it to serve 8 and saw \"Serves 8\" appear on its card. Recipes without it look exactly as they did before."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

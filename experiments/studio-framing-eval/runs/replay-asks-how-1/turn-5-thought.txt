@@ -1,0 +1,99 @@
+🧠 Reasoning
+
+Add a `serves` field to Recipe ontology, and show/edit it. Let me read the relevant files: RecipeForm.vue, RecipeDetail.vue, RecipeCard.vue, docs/plan.md, AGENTS.md maybe.
+
+This is a small, complete change. Let me read files.
+
+— — —
+
+Add `serves?: string` to Recipe. "a small line for how many people it serves" — a plain line of words, like the other two lines. String keeps it flexible ("4", "a crowd", "2–3"). Add to form, detail, and maybe card? "small line" — probably detail page and maybe card. I'll add to detail (as a line beside writtenBy/cameFrom) and to the form. Card maybe too crowded; keep it on detail only. Actually a small line on the card could be nice but card already has three lines. Keep detail.
+
+Let's edit types.d.ts, RecipeForm, RecipeDetail, and plan open questions? Not needed but maybe note. Keep it simple.
+
+Ontology change: adding a field to Recipe — new ontology version, fine.
+
+Edit types: add after supporting? Place near notes.
+
+— — —
+
+Also the card could show serves? "a small line for how many people it serves" — on the detail page is enough; maybe also on the card. Let's add to the card's meta line? Keep it simple: show on detail. Actually a small line on the card would be nice too. Let me add to card under the season/archetype line.
+
+Also detail page should let them edit serves (v-model), like season/archetype. Add an input there.
+
+— — —
+
+Let me try it in a tab: set serves on a recipe, check it shows on card and detail. Also update plan.md open questions maybe. Let me run a quick check in Kiera's tab.
+
+— — —
+
+The write didn't land (tab reloaded). Let me retry the update now, then verify.
+
+Note: the detail modal is open on the tart. Let's set serves and check the display.
+
+— — —
+
+Works. Also check the detail modal shows "Serves 8" — the text above shows the modal open with "Serves" label and the card shows "Serves 8". Good enough. Let me also update plan.md? Small change; not needed but a note in AGENTS.md isn't necessary. Done.
+
+— — —
+
+📄 Each recipe now has a small line for how many it serves. It's optional, and it's plain words rather than a number, so "4" and "a tableful" both work.
+
+You'll find it in three places: a field in the form when you add a recipe ("How many does it serve?"), a line on the recipe's own page under its photo — "Serves 4" — and, once you've filled it in, a quiet line on the shelf card beside the season and archetype. You can change or clear it any time on the recipe's page, right above the notes.
+
+I tried it on Kiera's autumn apple tart: set it to serve 8 and saw "Serves 8" appear on its card. Recipes without it look exactly as they did before.
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /** @title Also */
+  supporting?: Archetype[];
+
+  /** @title Serves */
+  serves?: string;
+
+```
+
+— — —
+
+📝 src/components/RecipeForm.vue (edit)
+```
+    <label class="flex flex-col gap-1">
+      <span class="text-sm text-base-content/70">How many does it serve? (optional)</span>
+      <input v-model="serves" class="input w-full" placeholder="4, or a tableful" />
+    </label>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label class="flex flex-col gap-1">
+        <span class="text-sm text-base-content/70">Who wrote it?</span>
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+    <label class="flex flex-col gap-1">
+      <span class="text-sm text-base-content/60">Serves</span>
+      <input
+        v-model="store.resources.Recipe[id].value.serves"
+        class="input w-full"
+        placeholder="4, or a tableful"
+      />
+    </label>
+
+    <label class="flex flex-col gap-1">
+      <span class="text-sm text-base-content/60">Notes</span>
+```
+
+— — —
+
+📝 src/components/RecipeCard.vue (edit)
+```
+      <p v-if="snap.value.serves" class="text-sm text-base-content/60">Serves {{ snap.value.serves }}</p>
+      <p class="text-xs uppercase tracking-wide text-base-content/50 mt-1">
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/components/RecipeForm.vue, src/components/RecipeDetail.vue, src/components/RecipeCard.vue — checked clean (src/App.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/RecipeForm.vue, src/ontology/index.ts)
