@@ -1,0 +1,62 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.2,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 41609,
+  "cachedTokens": 34880,
+  "cacheWriteTokens": 0,
+  "completionTokens": 844,
+  "largestPrompt": 16179,
+  "cost": 0.0032,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.25,
+  "answered": true,
+  "rounds": 2,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 2
+  },
+  "filesWritten": [],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 2,
+  "promptTokens": 26171,
+  "cachedTokens": 15680,
+  "cacheWriteTokens": 0,
+  "completionTokens": 973,
+  "largestPrompt": 16218,
+  "cost": 0.0044,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

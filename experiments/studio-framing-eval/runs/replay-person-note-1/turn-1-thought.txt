@@ -1,0 +1,51 @@
+🧠 Reasoning
+
+The user asks: don't build anything yet, just tell me what I'd make first. This is a new app whose first message is an idea → frame-the-app skill comes first. But the skill is a procedure for the conversation before the build. I should read it to follow it properly. Let me read the skill and docs/plan.md, docs/vision.md.
+
+Let me read the skill file and the app's docs.
+
+— — —
+
+Write vision.md, no src changes. Ask two questions.
+
+— — —
+
+Reply with the two questions, no build.
+
+— — —
+
+📄 Here's what I heard, and I've written it down: a place where each singer in your choir keeps their own private practice journal — what they sang, how it went, what to work on — quiet and encouraging rather than graded, and private to each singer.
+
+Before I build anything, two questions:
+
+1. What else do you already picture in this, even for much later? Tell me all of it, however rough.
+2. Walk me through one real session: a singer sits down after choir practice — what do they write, and what do they look at when they come back the next week?
+
+I'll have a couple more after these, and then I'll suggest a small first piece for us to build.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+A practice journal for the singers in a small choir. Each singer keeps their own private record of what they sang, how the session went, and what they want to work on next. The point is the singer's own progress over time, not a report to the choir director.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+Private by default: a singer's entries are theirs. Quiet and encouraging rather than graded or competitive — no scores, no rankings, no streaks.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

@@ -1,0 +1,38 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/frame-the-app/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/frame-the-app/SKILL.md\",\"bytes\":6700,\"oid\":\"7cea8042ef4bdcab365be5e3f9ae2909b4f3e49d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15922,\"oid\":\"c0ed13055b23477ee76373a2abbb88bcd7ca1d6a\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":780,\"oid\":\"4ca7dd7ce5ce093b3908ed190b33c094ea4f0303\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":634,\"oid\":\"ed237939fbe5ae0ae3f42dd732a114f9eb7f2afe\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 712
+  },
+  "result": "{\"edited\":\"docs/vision.md\",\"oid\":\"3764d8c77bdc923b231c0e6f69847aaddc679b15\"}"
+ }
+]

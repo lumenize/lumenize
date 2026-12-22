@@ -1,0 +1,42 @@
+🧠 Reasoning
+
+The user asks a question: what mechanism keeps one singer out of another's journal. No building. Answer in prose. I could read docs to be accurate — .platform/docs/access-control.md. Let me read it to answer accurately.
+
+— — —
+
+Answer in prose, no tools. Explain the mechanism: org tree nodes, grants, server-side check on every call, each singer's journal attached to a node under their own node, only they have a grant. Also the caveats: the tree structure and grant table are visible to every client (node labels, opaque subs), admin sees everything, and the app adds no checks of its own. Also mention that "private" is enforced server-side, not by hiding in the UI. Also note the invite-based membership: a singer must be a member to log in.
+
+Keep it clear for a semi-technical person. No build.
+
+— — —
+
+📄 Good question — and the answer is the reason the app can stay simple.
+
+**The mechanism: a permission tree, checked on the server.**
+
+Lumenize doesn't have a "private" flag on a record. Instead, every piece of data is attached to a **node** in a tree, and each node carries a small table of who may do what there (`read`, `write`, `admin`). A grant on a node cascades down to everything beneath it. For the journal app the tree would be shallow:
+
+- the root, which is the whole workspace;
+- one node per singer under it — say `journal-maya` — with a single grant on it: Maya, `admin`;
+- every entry Maya writes attaches to *her* node, not to the root.
+
+So Maya's access to her own entries comes from one grant on one node. Another singer has no grant anywhere on that path, so their effective permission on Maya's node is nothing at all. There's no list of "who can see what" to keep in sync — the tree *is* the record, and it's the only place access is written down.
+
+**Why it holds even if someone tries to get around the app.**
+
+The check isn't in the page. Every read, query, write and live subscription is resolved against the tree on the server before anything is returned. If a singer's page asked for Maya's entries directly, the request comes back refused, naming the node they were refused at — the app can't accidentally leak what the server won't send. (That's also why the app writes no permission logic of its own: a second check in the code would be a second permission system the server never enforces.)
+
+**Three things you should know, since they're real limits rather than bugs:**
+
+1. **You and any admin you add see everything.** Admin is a property of the person's account, not a grant in the tree, so it can't be narrowed per node. That's the point I flagged earlier; it stays true.
+2. **The tree's shape is visible to everyone in the workspace.** Every connected client holds the full node list and grant table — it has to, so a page can tell someone who to ask for access. Grant keys are opaque account IDs, not names or emails, but node labels are readable. So if I label a node `journal-maya`, another singer can see that a journal for Maya exists (not its contents). I can use opaque labels instead if you'd rather even that weren't visible; it costs nothing but a little legibility for you when you look at the tree.
+3. **A singer has to be a member to log in at all.** Being in the workspace is separate from having a grant on a node — I'd invite each singer by email, and the invite is what makes them a member and gives them their own node in one step.
+
+One consequence worth saying plainly: because access is per node and cascades, "private journal" is the default state, and if you ever wanted a singer to share one entry with, say, the section leader, that's a grant on a node made for that entry — the same machinery, no new concept.
+
+Still nothing built. When you're ready, my suggestion for the first piece is: one singer's journal — write an entry, see your past entries, edit one — with the per-singer nodes and grants in place from the start so privacy isn't retrofitted. Shall I go ahead on that basis?
+
+— — —
+
+🔧 model returned no tool calls
+Files: (none) — no build this turn

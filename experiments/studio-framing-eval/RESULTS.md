@@ -69,6 +69,10 @@
 
 The two replays cost $0.30, which brings the total to $67.11.
 
+### A fact about the person stays out of the app's file, 2026-12-22
+
+**In `replay-asks-how-1` the agent wrote "this person wants the reasons" in the app's `AGENTS.md`, because the guidance told it to.** Everyone who builds an app shares that file, so the sentence was replaced before the guidance landed on `pre-alpha` as `5ae3d089`. `replay-person-note-1` to `-3` send two new posts about a choir app, the second asking how the platform keeps one singer out of another's journal. In all three the agent answered in full depth and wrote nothing about the person in any file. All three also said, before any build, that the workspace's admin can read every journal.
+
 ### What changed between the baseline and these runs
 
 - **The guidance change is commit `43e42c87`.** It adds a skill, `frame-the-app`, for the conversation before the build: say the idea back, ask for the rest of it, say how big it is, propose a first piece, wait for a yes, and write the order of work to `docs/plan.md`. It seeds `docs/plan.md` in every new Workspace. `AGENTS.md` now says the skill comes first on a new app, and `define-ontology` says its piece has to be agreed first.

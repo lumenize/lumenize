@@ -1,0 +1,46 @@
+🧠 Reasoning
+
+The user asks: don't build anything yet, just tell me what you'd make first. This is a "frame-the-app"-ish request but they explicitly ask for a proposal, no build. I should read the frame-the-app skill and maybe define-the-cast to answer well. Let me read the skill files.
+
+Also read docs/vision.md, docs/plan.md maybe. Let's read a few files in one round.
+
+— — —
+
+The skill says: write vision.md, ask the two questions first, don't build. Let me write vision.md and reply with questions.
+
+Question 1 must be "What else do you already picture in this, even for much later?" Question 2: about their world — e.g. who else ever sees a singer's entry? Since they said "private", worth asking who can still read it — but that's a permissions question. Better second question: walk me through one real example — a singer after rehearsal, what they write.
+
+Let me write vision.md.
+
+— — —
+
+Reply: say back what I heard, ask two questions, first the "what else do you picture" question. No build.
+
+— — —
+
+📄 I've written down what this is for in `docs/vision.md`: each singer keeps their own practice journal — what they sang, how it went, what to work on — written for themselves after a rehearsal or a session at home. Nothing built yet.
+
+Before I suggest what to build first, two questions:
+
+1. **What else do you already picture in this, even for much later?** Tell me all of it, however rough — anything you've imagined singers doing with it, or you doing with it.
+2. **Walk me through one real entry.** A singer comes home from rehearsal, opens the app, and writes something. What do they put down, and what do they do with it afterwards — do they ever look back at old entries, or is it just for that day?
+
+One thing to know now, since you said "private": each singer would see only their own journal, but you run the workspace, so you'd be able to read every singer's entries too — and so would anyone you later make an admin. Is that private enough for you, or does that change what you want?
+
+I'll have a couple more questions after these, then I'll suggest a small first piece.
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## Purpose
+
+A practice journal for a small choir. Each singer keeps their own record of what they sang, how it went, and what to work on next — written for themselves, after a rehearsal or a session at home. The person who runs the choir (the one who asked for it) wants singers to have somewhere of their own to keep track, not a report to hand in.
+
+Each singer's journal is private to them. Note for later: whoever administers the workspace can read everything in it, and that is a choice to confirm with them before building.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

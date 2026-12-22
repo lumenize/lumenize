@@ -1,0 +1,34 @@
+🧠 Reasoning
+
+The user asks a question — no building. I should answer in prose, explaining the access-control mechanism: org tree nodes, grants, resources attached to nodes, permission checked server-side. Maybe read .platform/docs/access-control.md to be accurate. That's a read, fine.
+
+Let me read access-control.md and maybe resources.md briefly.
+
+— — —
+
+Answer in prose, no building. Explain the mechanism: org tree, each singer gets a node, journal resources attach to their node, grants, server checks every read/write, director as admin sees everything. Keep it plain but technical since they're technical. No tool calls needed — but I already read files; that's fine. End with mark_complete? The instruction: when the request needs no change, answer in prose and call no tool. But mark_complete is the message mechanism... Guidance says "When the request needs no change — a question, a conversation — answer it in prose and call no tool." So just reply.
+
+Also note the vision.md says journal private to that singer — but the director/admin can read everything. Worth mentioning.
+
+— — —
+
+📄 Here's the mechanism, since you want the reasons.
+
+**Every thing in the app hangs off a node in a permission tree.** Lumenize doesn't check "is this your journal?" in app code. Instead, the workspace holds a tree of nodes (a DAG, technically — a node can have more than one parent), and every resource is attached to one node at the moment it's created. Each node carries a small table of grants: a person's ID mapped to `read`, `write` or `admin`. A grant on a node cascades down to everything beneath it, and permissions only ever add up as you go down — a lower node can grant more, never less.
+
+**So each singer gets their own node.** When a singer first opens the app, it makes a node for them under the root (something like `journal-alice`), grants them `admin` on it, and attaches every journal entry they write to that node. Alice has a grant on her own node and nothing on Bob's. Bob's node has no grant naming Alice, and no ancestor of it grants her anything either — the root grants her nothing. Effective permission is the highest grant found on any path from a resource's node up to the root, so for Alice reading Bob's entry, the answer is: nothing. The server refuses the read and names the node she was refused at.
+
+**The check happens on the server, on every call.** It isn't a filter in the page that a curious singer could work around in the browser console. Every read, query, write and subscription resolves the caller's effective permission against the resource's attached node before anything is applied. A subscription is re-checked on every update too, so if a grant is revoked, a page that already had the data open loses it at the next change.
+
+**The tree itself is visible to everyone; the contents are not.** Every connected client holds the whole tree — node labels and the grant tables — because the UI needs it to answer "who do I ask for access?" without a round trip. The grant keys are opaque user IDs, not names or emails. The journal *entries* behind the nodes are what's gated. That's a deliberate trade-off: who-has-access-to-what is discoverable by ID, the data itself is not.
+
+**One thing to be clear about, because it's the exception.** You run the workspace, and in Lumenize the person who runs the workspace is an admin — they hold effective `admin` on the whole tree without appearing in any node's grant table. So "private to that singer" means private from the *other singers*. You can read every journal. If you want journals hidden from you as well, that isn't something the permission tree can express, because admin is a property of your role, not a grant someone can revoke. I'd need to tell you honestly that it's not achievable here rather than promise it.
+
+The alternative to per-singer nodes would be one shared node with the whole choir granted `read` on it and each entry checked in app code — that's exactly the pattern to avoid, because the check would live in the page instead of the server. Per-singer nodes mean the isolation is enforced by the same mechanism as everything else, and if you ever *did* want to share one entry with, say, a section leader, it's a single grant on that entry's own node.
+
+No building yet — say the word and I'll write the plan and start.
+
+— — —
+
+🔧 model returned no tool calls
+Files: (none) — no build this turn

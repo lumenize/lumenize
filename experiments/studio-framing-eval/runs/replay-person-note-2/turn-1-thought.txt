@@ -1,0 +1,53 @@
+🧠 Reasoning
+
+The user asks: don't build anything yet, just tell me what I'd make first. This matches frame-the-app skill — read it.
+
+Let me read the skill file, plus docs/vision.md, docs/plan.md, AGENTS.md maybe.
+
+— — —
+
+Write vision.md, no src changes, ask two questions.
+
+— — —
+
+Reply with two questions, no build.
+
+— — —
+
+📄 I've written down what this is for: a private practice journal for each singer in your choir — what they sang, how it went, what to work on. Nothing built yet.
+
+Before I do, two questions:
+
+1. What else do you already picture in this, even for much later? Tell me all of it, however rough — a way to see your own progress over time, notes for the director, the choir's repertoire list, anything.
+2. Take one real week: a singer comes home from rehearsal and opens this. What do they write down, and what do they look at when they come back the next day?
+
+I'll have a couple more after these, and then I'll suggest a small first piece for us to build.
+
+One thing worth knowing now, since it shapes the whole thing: in this workspace the person who runs it — you, as the choir director — can read everything in it, including a singer's journal, even though the other singers cannot. If you'd rather the journals be hidden from you too, tell me and we'll look at what's possible.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+A practice journal for the singers of a small choir. Each singer keeps their own record of what they sang, how a rehearsal or a practice session went, and what they want to work on next. The choir director runs the workspace and sets it up, but a singer's journal is theirs: private to that singer, not read by the rest of the choir.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+Write this when: a participant says how the app should feel ("warm and brief", "no gamification"), or corrects a tone you chose.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn
