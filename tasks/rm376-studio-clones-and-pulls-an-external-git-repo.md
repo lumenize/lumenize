@@ -446,3 +446,36 @@ The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 
   - **A removed reference still costs entries.** The full clone holds about as many files as the shallow one, yet the push grew by about 515 more. `@cloudflare/computer` pushes a delete record for each path that was ever removed, and a new box receives all of them. A record holds a path and no content. This belongs in RM379.
 - **The deployed pass.** `deploy-test.sh` printed "Test worker live and matches HEAD" at `3f2230f`, run from the checkout `deployed-sweep.sh` keeps. `reset-then-build` and `model-sees-a-file` passed there on the first run. `model-pulls-a-reference` waits for `GITHUB_FIXTURE_TOKEN`.
 - **For the close-out: a turn that ends destroys the build box a direct `buildNow` is using.** `#asRun` has done so since 2026-11-18, so it is no fault of this build. It cut off a build in the first measuring run, where the script asked for one while a turn ran. Studio's pages never call `buildNow`.
+- **The closing sweep.** `drive.ts all` ran on the committed tree and took 73 minutes. It passed 104 of 108, with the two scenarios that redeploy the test Worker parked, as always. The four that failed:
+  - `model-pulls-a-reference`, for want of the token.
+  - `first-app-built` and `broadcast-120-subscribers`, while the Mac slept. The harness records no verdict for either.
+  - `persona-tabs`, which never started. Cloudflare answered "Could not create remote preview session on your account" to the local server it boots.
+- **The rerun of those four,** with nothing changed. `first-app-built`, `broadcast-120-subscribers` and `persona-tabs` passed. `persona-tabs` is a flake, since the harness had recorded its failure on this tree. `model-pulls-a-reference` failed again for want of the token.
+- **The phase's other criteria.**
+  - `npm run type-check`, `audit:do-http` and `audit:act-readers` pass.
+  - `npm run audit:prose` exits 1, since 20 files of the repo are over budget. None of them is a file this build changed, and that gate is judged by the diff (`.claude/rules/prose-voice.md` § *The budgets*).
+  - The source-handle grep found one old handle, in the header and the title of `chat-trigger.test.ts`. Both are reworded, and the file passed again.
+- **Workers Issues on `test-nebula` since the deploy:** no new kind. Those seen again date from 2026-12-17 or before.
+
+## Phase Retro
+
+A draft, for Larry to go through before the archive move.
+
+1. **What did we learn?**
+   - The git client in `@cloudflare/computer` often answers exit code 0 for a command it did not carry out. `diff` with a short id, `reset` without `--hard`, `rm`, and a commit after a same-second change each do. RM378 holds the list.
+   - The client looks an option up on a plain object, so a name from the object's prototype passes as an option. A check that reads arguments as the client does has to refuse what the client does not document.
+   - A push to a build box carries a delete record for every path ever removed, so removing a reference does not shrink it.
+2. **What did we struggle with?**
+   - A model told to do one thing finds another way. With clones refused, it built the repo by hand from `remote add`, `fetch` and `cat-file`. A limb that read only the reply would have passed.
+   - `drive.ts --list` loads the loop in Node, so a new import that leads to `cloudflare:workers` fails far from the line that added it.
+   - The build waited on a token that only Larry could make.
+3. **Did any tests fail unexpectedly?**
+   - `query-holds-its-result.test.ts` failed once under load and passed alone. It is a flake, and this build does not touch it.
+   - A step of our own test had done nothing since Phase 1. It ran `git rm` on a file git did not track, and the client answered 0.
+4. **Impact on follow-on work?**
+   - RM378, RM379 and RM215 say what this build found.
+   - The candidates named under each phase above need a row each, or a decision to drop them.
+5. **Process changes proposed,** none made yet.
+   - `live-scenarios.md`: a limb about one tool checks that the tool was called and answered, beside what the reply says.
+   - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It now says the mutation survived, which happened twice in this build.
+   - `harness/lib/studio-chat.ts`: `post` refuses a text already posted. It finds a post by its text, so a repeated one returned the first one's reply in the measuring script.

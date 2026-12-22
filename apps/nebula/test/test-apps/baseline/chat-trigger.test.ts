@@ -1,5 +1,5 @@
 /**
- * THE codegen trigger (collapse Phase 4): the committed human `Message` starts the turn,
+ * THE codegen trigger: the committed human `Message` starts the turn,
  * and the DAG `write` check on that commit is the ONLY door.
  *
  *  - T1 the trigger e2e: a real `postUserMessage` commit → the Galaxy's commit hook runs
@@ -71,7 +71,7 @@ let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
 afterEach(() => clearDebugSink());
 
-describe('the commit IS the codegen trigger (Phase 4)', () => {
+describe('the commit IS the codegen trigger', () => {
   it('T1: a real postUserMessage commit triggers a generation; the reply lands durably, replyTo-linked, written by the agent as itself', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
