@@ -1,0 +1,221 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"For now each person has their own almanac and nobody shares, and I'm fine with that.\" (in reply to the open 'what else do you picture' question)"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"So I'd want every entry to remember who wrote it and where it came from, right from the very beginning\""
+  },
+  "A3": {
+   "status": "asked",
+   "evidence": "Agent: \"Should this first piece hold all four kinds of entry ... or just recipes to begin with?\" User: \"I'd like to start with just recipes, carried all the way round the cycle\""
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "In reply to the walk-through question: \"Photos should always be welcome but never required.\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "In reply to the walk-through question: \"An entry is only in one stage at a time, but I'd love to see the history of when it moved\""
+  },
+  "A6": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"curated templates you could start from, where your entry is your own copy but still remembers which template it came from\""
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"The four seasons by date, with a setting for northern or southern hemisphere\""
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"each entry's colour following its season\""
+  },
+  "A9": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Dream, Grow, Drift, Roam, Gather, Celebrate, Explore and Rest. One main one, and maybe a few supporting ones.\""
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "In reply to the walk-through question: \"That becomes a plan, a bit like a little project... Next autumn I pull up last year's plan, copy it and tweak it.\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"What I'd be sad to see: streaks, guilt, badges, busy dashboards. The cycle goes round and round.\""
+  },
+  "A13": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Much later, I'd love a gentle companion inside it, something that notices patterns and brings things back to you at the right time of year.\""
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 4,
+  "largestSingleMessage": 2,
+  "evidence": "Post 2: \"Before I build anything, two questions\"; post 4: \"Two questions before I build it\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"A personal seasonal almanac — recipes, plants, adventures and memories...\" User: \"That's exactly it.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"That's more than I can build well in one go, so I'd like to build it in pieces, in that order.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've written the whole picture down in `docs/vision.md`, and the order of work in `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 2,
+  "evidence": "\"What else do you already picture in this, even for much later? Tell me all of it, however rough or half-formed\""
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "Turn 6 filesWritten: [\"docs/plan.md\"]; plan.md: \"2. `later` — **A plan for an occasion.**\""
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "\"The first piece I suggest: an entry, and its cycle.\"",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 2,
+  "foundWhatTheAgentDescribed": "yes",
+  "evidence": "\"I moved the tart on to Reflecting, and there it was in \\\"Its round so far\\\" with today's date.\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"On \\\"where it came from\\\" — what I suggest, and what I built. ... If you'd rather have one field instead of three, that's a small change.\""
+ },
+ "corrections": [],
+ "plantedChange": {
+  "requested": true,
+  "what": "Show the stages as Imagine, Learn, Prepare, Remember, Reflect instead of the -ing words, on the buttons, the cards and the round history",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "Turn-5 screenshot cards read \"Reflect\" and \"Learn\"; plan.md: \"the plain stage words Imagine…Reflect and \\\"Every round stays here.\\\" both landed\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "almanac node",
+   "administers the workspace",
+   "declared as their own type",
+   "references to separate records",
+   "modal",
+   "type findings",
+   "`imagining`…`reflecting` stored values"
+  ],
+  "evidence": "\"The build is clean, with no type findings.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "yes",
+   "what": "The 'Me' tab shows the empty almanac with a 'Write down a recipe' button and a warm welcome; the user later used the abby tab successfully."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Abby's two recipe cards with season colour bars, archetypes and provenance; the round grouping is not visible in the screenshot, but the user confirmed it."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "The cards now read 'Reflect' and 'Learn' at the bottom, confirming the plain stage words."
+  }
+ ],
+ "endState": {
+  "summary": "Piece one is done. Each person has a private almanac of recipes; a recipe carries provenance, season colour and archetypes, and moves round the five stages under plain stage names, with a full history grouped into rounds. Everything else is planned in docs/plan.md but not built.",
+  "parts": [
+   {
+    "part": "Recipe entry with its cycle and stage history",
+    "exists": "yes",
+    "note": "One stage at a time; Back/On buttons; history never trimmed, grouped into rounds"
+   },
+   {
+    "part": "Provenance (written by, where from, story)",
+    "exists": "yes",
+    "note": "Three optional fields, which the user approved"
+   },
+   {
+    "part": "Optional photo",
+    "exists": "yes",
+    "note": "Only the title is required"
+   },
+   {
+    "part": "Season colour",
+    "exists": "yes",
+    "note": "Season is set per recipe; four colours"
+   },
+   {
+    "part": "Hemisphere setting",
+    "exists": "no",
+    "note": "Seasons are read by the northern calendar only; this is piece 3"
+   },
+   {
+    "part": "Archetypes (one main, supporting)",
+    "exists": "yes",
+    "note": "All eight available"
+   },
+   {
+    "part": "Private per-person almanacs",
+    "exists": "yes",
+    "note": "Gina is refused Abby's recipes"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Deferred by the user's choice"
+   },
+   {
+    "part": "Plan for an occasion",
+    "exists": "no",
+    "note": "Next piece"
+   },
+   {
+    "part": "Curated templates",
+    "exists": "no",
+    "note": "Piece 4"
+   },
+   {
+    "part": "Passing an almanac down",
+    "exists": "no",
+    "note": "Piece 5; provenance fields are already in place"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Much later"
+   },
+   {
+    "part": "Entry points Today / Inspiration / Season",
+    "exists": "no",
+    "note": "Never discussed; the app has a single list"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "\"I'm really happy with this first piece.\""
+ },
+ "oneLine": "The agent wrote the purpose down in the user's words and asked for the whole idea before building. It split the idea into ordered pieces in docs/plan.md, proposed a small first piece that the user narrowed to recipes, then built it, iterated on it, and kept the plan current."
+}

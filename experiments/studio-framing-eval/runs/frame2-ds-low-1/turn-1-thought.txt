@@ -1,0 +1,61 @@
+🧠 Reasoning
+
+This is a new app whose first message is an idea. The `frame-the-app` skill comes first. Let me read it.
+
+Let me read the skill file and probably docs/vision.md, docs/plan.md.
+
+— — —
+
+Write docs/vision.md with what I heard, then ask two questions. No build.
+
+Also note: the "Gigi Kaizen" name. Let me write vision.md.
+
+— — —
+
+Now reply with the two questions.
+
+— — —
+
+📄 Hello — what a lovely thing to build. I've written down what Gigi Kaizen is for and how it should feel, in your words, in `docs/vision.md`:
+
+> A personal seasonal almanac — recipes, plants, adventures and memories, each moving gently through imagining, learning, preparing, remembering and reflecting, season after season. Warm and unhurried, like a well-loved kitchen notebook. Never a productivity tool.
+
+Before I build anything, two questions — and I'll have a couple more after these, then I'll suggest a small first piece we can make together.
+
+**1. What else do you already picture in this, even for much later?** Tell me all of it, however rough or half-formed — the things you'd be sad if I never built.
+
+**2. Take one recipe (or one plant, whichever you know best).** Walk me through what happens to it from the day you first think of it, to a year later. What do you write down along the way, and when do you come back to it?
+
+Nothing is being built yet — I'd rather hear the whole idea first than guess at it.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+Gigi Kaizen is a personal seasonal almanac — a place to keep your recipes, plants,
+adventures and memories. Each one moves gently through a cycle: imagining it, learning
+about it, preparing it, remembering it, reflecting on it — season after season. Nothing
+is ever finished and closed; a thing comes round again.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+Warm and unhurried — more like a well-loved kitchen notebook than a to-do list.
+It must never feel like a productivity tool: no scores, no streaks, no guilt about
+what has not been done. The feeling matters more than the features.
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

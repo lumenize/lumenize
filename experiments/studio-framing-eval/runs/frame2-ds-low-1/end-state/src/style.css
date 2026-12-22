@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+/* Gigi Kaizen's own theme: warm paper, ink, and the four seasons' colours. */
+@plugin "daisyui/theme" {
+  name: "gigi";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98.4% 0.012 84);
+  --color-base-200: oklch(95.8% 0.018 84);
+  --color-base-300: oklch(91.5% 0.024 84);
+  --color-base-content: oklch(30% 0.03 62);
+
+  --color-primary: oklch(56% 0.13 44);
+  --color-primary-content: oklch(98% 0.012 84);
+  --color-secondary: oklch(58% 0.09 152);
+  --color-secondary-content: oklch(98% 0.012 84);
+  --color-accent: oklch(74% 0.11 86);
+  --color-accent-content: oklch(26% 0.03 62);
+  --color-neutral: oklch(42% 0.03 62);
+  --color-neutral-content: oklch(97% 0.012 84);
+
+  --color-info: oklch(62% 0.09 232);
+  --color-info-content: oklch(98% 0.012 84);
+  --color-success: oklch(58% 0.11 152);
+  --color-success-content: oklch(98% 0.012 84);
+  --color-warning: oklch(76% 0.13 82);
+  --color-warning-content: oklch(26% 0.03 62);
+  --color-error: oklch(56% 0.16 26);
+  --color-error-content: oklch(98% 0.012 84);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  /* The four seasons. A recipe's colour follows the season it belongs to. */
+  --color-spring: oklch(74% 0.13 142);
+  --color-summer: oklch(82% 0.14 96);
+  --color-autumn: oklch(70% 0.14 52);
+  --color-winter: oklch(76% 0.07 246);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";

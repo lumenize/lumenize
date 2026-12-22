@@ -1,0 +1,121 @@
+🧠 Reasoning
+
+The user wants the stage labels to read as imperatives: Imagine, Learn, Prepare, Remember, Reflect. Let me read the relevant files: src/labels.ts, RecipeCard.vue, RecipeDetail.vue, and check where stage labels are used. Also the ontology types.d.ts has Stage values 'imagining' etc. — the stored values can stay the same; only the display labels change. But the user said "in the round history" too. Let me read files.
+
+Also there's the AGENTS.md lesson about rounds beginning each time it enters imagining — that's about the stored value, fine.
+
+Let me read labels.ts, RecipeCard.vue, RecipeDetail.vue, NewRecipe.vue, and docs/plan.md maybe.
+
+— — —
+
+The stage values stay as the ontology enum ('imagining' etc.) — changing those would be a data migration. Only the display labels change. Add a STAGE_LABEL map in labels.ts and use it in card, detail, history, buttons.
+
+Note: the ontology field labels say "Stage" — fine. Should I also change the ontology's doc comment? Not needed; changing ontology creates a new version. Keep the values.
+
+Let me add `STAGE_LABEL: Record<Stage, string>` and `stageLabel(s)` helper. Then update RecipeCard (cap(recipe.stage) → stageLabel), RecipeDetail (header, buttons, history, next/prev).
+
+Also note the "Its round so far" heading — fine.
+
+Edit labels.ts.
+
+— — —
+
+cap is used before its declaration? STAGE_LABEL uses cap in stageLabel defined before cap — function const arrow, hoisting issue at module eval? stageLabel is a function that calls cap at call time, fine since cap is initialized by then.
+
+Now update RecipeCard and RecipeDetail.
+
+— — —
+
+Also the ontology's Stage descriptions are fine (stored values stay). Should I update the ontology's doc comments? Not needed; changing ontology makes a new version. Leave it.
+
+Also AGENTS.md convention line. And build.
+
+— — —
+
+Let me check in the preview tab that the labels show correctly.
+
+— — —
+
+Maybe the tab needs a moment / page reload. Let's check body innerText.
+
+— — —
+
+The "me" tab is the person whose post this turn took up — human 1, who isn't abby. Let me check the abby tab.
+
+— — —
+
+All good. Also the empty-state text says "It can stay in imagining for as long as you like." — should update to "in Imagine"? That's in App.vue. Let's change to "It can stay in Imagine for as long as you like." Slightly awkward; maybe "It can stay in imagining for as long as you like" → "It can rest in Imagine for as long as you like." Let's do that.
+
+Also check RecipeDetail's "Where it is in its round" heading — fine.
+
+Also docs? Not needed.
+
+Close the modal in abby's tab to leave state clean (URL changed though — that's just her tab's view). Fine, but let's close it.
+
+— — —
+
+📄 Yes — that sounds exactly right, and it's done.
+
+**What changed.** Everywhere a stage is shown, it now reads as an invitation rather than a status: **Imagine, Learn, Prepare, Remember, Reflect**. On the card the tart now says just "Reflect" at the bottom; in the recipe's header it says "Reflect · written down by Grandma Rose"; the five stage buttons read Imagine / Learn / Prepare / Remember / Reflect; the stepping buttons read "On to Imagine" and "Back to Remember"; and "Its round so far" lists Imagine, Learn, Prepare, Remember, Reflect with their dates. The empty-almanac welcome now says a recipe "can rest in Imagine for as long as you like."
+
+**What did not change.** The words stored underneath are the same as before (`imagining`…`reflecting`), so your tart's history and everything already written down are untouched — no data was rewritten, only the words you read. All five stages still go round and round, and "Every round stays here." is as it was.
+
+**How I checked.** I opened your autumn apple tart in Abby's tab: the card reads "Reflect", the header reads "Reflect · written down by Grandma Rose", the buttons read "On to Imagine" and "Back to Remember", and the round history lists Imagine, Learn, Prepare, Remember, Reflect with the same dates as before. I also confirmed the spring nettle soup card reads "Learn". I closed the modal again and left your almanac exactly as it was. The build is clean, with no type findings.
+
+**Not changed:** the archetypes (Dream, Grow, Drift…) and the seasons were already plain words, so they stay as they are. I've noted the convention in `AGENTS.md` so later stages and entries follow it.
+
+— — —
+
+📝 src/labels.ts (edit)
+```
+/**
+ * The stages are stored as '-ing' words, but they are shown as gentle invitations:
+ * Imagine, Learn, Prepare, Remember, Reflect — a season to rest in, not a status report.
+ */
+export const STAGE_LABEL: Record<Stage, string> = {
+  imagining: 'Imagine',
+  learning: 'Learn',
+  preparing: 'Prepare',
+  remembering: 'Remember',
+  reflecting: 'Reflect',
+};
+
+/** The word a stage is shown by, everywhere in the app. */
+export const stageLabel = (s: Stage) => STAGE_LABEL[s] ?? cap(s);
+
+export const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+```
+
+— — —
+
+📝 src/components/RecipeCard.vue (edit)
+```
+      <p class="mt-1 text-xs tracking-wide text-base-content/50">{{ stageLabel(recipe.stage) }}</p>
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+              <span>{{ stageLabel(m.stage) }}</span>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- Stages are shown as gentle invitations, never as "-ing" status words: Imagine, Learn, Prepare, Remember, Reflect. The stored values stay `imagining`…`reflecting`; every display goes through `stageLabel()` in `src/labels.ts`.
+- Recipes are the only kind of entry so far.
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+              here. It can rest in Imagine for as long as you like.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/labels.ts, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, AGENTS.md, src/App.vue — checked clean (src/App.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)

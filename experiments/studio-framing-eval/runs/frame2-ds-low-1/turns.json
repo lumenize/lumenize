@@ -1,0 +1,225 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 29901,
+  "cachedTokens": 27200,
+  "cacheWriteTokens": 0,
+  "completionTokens": 738,
+  "largestPrompt": 10907,
+  "cost": 0.0019,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 2
+  },
+  "filesWritten": [
+   "docs/vision.md",
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 33750,
+  "cachedTokens": 26176,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2950,
+  "largestPrompt": 12903,
+  "cost": 0.006,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 6.28,
+  "answered": true,
+  "rounds": 37,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 17,
+   "write_file": 12,
+   "edit_file": 7,
+   "build": 4,
+   "run_in_tab": 22,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/style.css",
+   "index.html",
+   "src/labels.ts",
+   "src/components/RecipeCard.vue",
+   "src/components/NewRecipe.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 2,
+  "modelCalls": 37,
+  "promptTokens": 2419370,
+  "cachedTokens": 2347840,
+  "cacheWriteTokens": 0,
+  "completionTokens": 52259,
+  "largestPrompt": 76350,
+  "cost": 0.0983,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 0.96,
+  "answered": true,
+  "rounds": 15,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 2,
+   "edit_file": 6,
+   "build": 2,
+   "run_in_tab": 6,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/RecipeDetail.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 15,
+  "promptTokens": 294797,
+  "cachedTokens": 277568,
+  "cacheWriteTokens": 0,
+  "completionTokens": 5083,
+  "largestPrompt": 22165,
+  "cost": 0.0129,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 0.66,
+  "answered": true,
+  "rounds": 10,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 10,
+   "build": 2,
+   "run_in_tab": 4,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/labels.ts",
+   "src/components/RecipeCard.vue",
+   "src/components/RecipeDetail.vue",
+   "AGENTS.md",
+   "src/App.vue"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 10,
+  "promptTokens": 221707,
+  "cachedTokens": 202560,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3172,
+  "largestPrompt": 24429,
+  "cost": 0.0108,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 1,
+   "edit_file": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 48059,
+  "cachedTokens": 37120,
+  "cacheWriteTokens": 0,
+  "completionTokens": 671,
+  "largestPrompt": 16408,
+  "cost": 0.0043,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

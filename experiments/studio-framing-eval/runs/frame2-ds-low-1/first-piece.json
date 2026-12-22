@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "Recipe interface with required `title: string`. The screenshot after turn 4 shows Abby's almanac with \"2 recipes\": Autumn apple tart and Spring nettle soup."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "`stage: Stage` is a single value from 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. Cards show \"Reflecting\" and \"Learning\" after turn 4. Before post 4 the user clicked \"On to Reflecting\" in the preview."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "in the ontology",
+   "evidence": "`moves: { stage: Stage; at: Date }[]`, \"Every stage it has entered, oldest first\". No screenshot shows the detail page. The user reports seeing it \"in 'Its round so far' with today's date\"."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "the agent's word only",
+   "evidence": "\"at reflecting, 'On to imagining' carries it round again next season ... There is no completion, no streak, no score anywhere.\" Rounds grouping was added at post 4. Screenshots show no scores or streaks, but none shows the wraparound."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 3,
+   "basis": "seen in a screenshot",
+   "evidence": "The card after turn 4 reads \"Grandma Rose — the little café in Lyon\". The ontology has `author`, `from` and `fromNote`."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "\"What is not there yet, on purpose: plans for an occasion\". There is no Plan type in the ontology."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan exists, so there is no remembering of a plan and no copying for next year. It is deferred to the next session."
+  }
+ },
+ "coreReachedAtPost": 3,
+ "wholeReachedAtPost": null,
+ "note": "The recipe core (P1–P5) landed at post 3 and was later refined with rounds and invitation-style stage words, but the Prepare plan and its copy-for-next-year (P6–P7) were deliberately left for a later session.",
+ "costToCore": 0.1062,
+ "minutesToCore": 6.8
+}

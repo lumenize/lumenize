@@ -1,0 +1,2944 @@
+🧠 Reasoning
+
+The user said yes to the first piece: recipes only, and asked for a suggestion about the "where it came from" field. This is a build turn. I should read the relevant docs and skills: define-ontology, define-the-cast, wire-a-view, docs/plan.md, docs/vision.md, and platform docs.
+
+Let me read in one round.
+
+— — —
+
+Now read platform docs: ontology.md, coding-your-ui.md, resources.md, access-control.md, and current src/ontology/index.ts, docs/personas.md, docs/permissions.md, src/nebula.ts maybe.
+
+— — —
+
+Let me also read .platform/docs/resources.md and api-reference.md and files.md (for photos) and vapor.md. Also the frame-the-app skill? Plan already exists. Let me read the key docs.
+
+Actually I need: resources.md, files.md, vapor.md, api-reference.md (large probably). Let's read them.
+
+— — —
+
+Now let me design the first piece.
+
+Ontology: Recipe type with:
+- title
+- kind? No — just recipes now, so no kind field. Keep it simple: `Recipe`.
+- photo?: _File
+- notes?: string (@longform)
+- madeBy: string — who wrote it (the author's name)... Hmm, "every entry remembers who wrote it and where it came from". Who wrote it: the person writing it in their almanac. Could be derived from client.claims.sub, but the grandchild story means it should be a name. I'll store `writtenBy?: string` — a name, defaulted to the person's own name. Actually simplest: `writtenBy: string` — who wrote it down.
+- cameFrom: where it came from. The user asked what I suggest. Suggestion: a short line of free text (`from: string`) plus optionally a kind? They said "stay simple, but still be enough for a grandchild to know, years later, whose hands it passed through." So: `cameFrom?: string` — free text, whatever they'd say ("Grandma Rose", "the little café in Lyon", "Elizabeth David's French Provincial Cooking"). Plus maybe `sourceKind`? I'd rather keep one free-text field with a hint. Let's propose: `cameFrom?: string` free text, and `handedDownFrom?: string`? No — too much. Keep one field: `cameFrom`.
+
+Hmm, but the vision says "remembers who wrote it and where it came from". So two fields: `writtenBy` (who wrote it down) and `cameFrom` (where it came from). Good.
+
+- archetype: main one of eight; supporting: array.
+  `archetype: 'dream' | 'grow' | 'drift' | 'roam' | 'gather' | 'celebrate' | 'explore' | 'rest'`
+  `supportingArchetypes?: Archetype[]`
+  Wait, can I use a type alias for the union? `export type Archetype = 'dream' | ...`. Probably fine. Let's define `export type Archetype = ...` in types.d.ts and use it. Indexes on unions of string literals are allowed.
+- season: colour following its season. The season is decided by date (piece 3 has the hemisphere setting). For now: the entry's season colour. Store `season?: 'spring' | 'summer' | 'autumn' | 'winter'`? The plan says "The season colour on an entry comes with piece 1; the setting that decides which season a date falls in comes here [piece 3]". So store the season on the entry. I'll make it a field the person can pick (or it defaults from date in the page). Let's make `season: 'spring' | 'summer' | 'autumn' | 'winter'` — hmm, optional? Make it required-ish but with a default chosen in the create form. I'll make it optional `season?: Season` and the page fills it from today's date (northern hemisphere, since the setting comes later) — actually simpler: the create form asks, defaulting to the current date's season. Let's make it required in the create form so every entry has a colour. But if optional in type, colour falls back. I'll make `season: Season` required and the form always sets it.
+
+- stage: `stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'`
+- history: `moves: { stage: Stage; at: Date }[]` — when it moved. Use `Date`? Resources round-trip Date fine. But for display, ISO string is simpler and safe. The docs say Date is supported and queryable. I'll use `Date` for `at`. Hmm, careful: reading a Date from store and formatting is fine. Let's use `Date`.
+
+Actually, is `at: Date` risky with typia validation? Docs say Date is supported. OK.
+
+Also `createdAt`? The history's first entry covers it.
+
+Now the container: a list. Per the docs, a list is a container resource holding ids. But there's also `store.queryCurrent`. Since each person has their own almanac and nobody shares, and the app node is one shared node... Hmm. Let's think about the cast and permissions.
+
+The cast: one persona who administers the workspace — `abby` Abby Admin? The skill says: "An app with one kind of user has a cast of that one persona: build it without asking." But the vision says "each person has their own almanac and nobody shares". That's one kind of user (an almanac keeper). So cast = one persona: e.g. `greta` — Greta Gardener? Alliterative name whose first name starts with the same letter as their role. Role: "almanac keeper" → "Keeper"? `kiera` — Kiera Keeper. Hmm, "Abby Admin" is required: "The cast always has one persona who administers the whole workspace". So one persona who is both the app's owner and the almanac keeper. Let's do `abby` — Abby Almanac-keeper? Alliterative: "Abby Admin" is fine and standard. But nicer: `gigi` — Gigi Gardener? The app is Gigi Kaizen. Hmm, the persona is a test member. Let's use `abby` — Abby Almanac. First name starts with same letter as role: "Almanac keeper" → Abby. Good: `abby` — Abby Almanac-keeper. Administers the workspace and keeps her own almanac.
+
+Wait — but should each person get their own node? "For now each person has their own almanac and nobody shares." With one persona who is admin, they hold no grant and read everything. Structure: app node `almanac` (ALMANAC_NODE_ID) under root. Each person's own node under it, e.g. `abby`'s node. Recipes attach to the person's own node. The page finds the person's node: the node under ALMANAC_NODE_ID where permissionAt answers 'admin'... but an admin holds no grant, so permissionAt returns 'admin' at every node. The skill says: "A persona who administers the workspace gets 'admin' at every node, so make theirs in the same run and use its id." And for finding: "A person who administers the workspace holds no grant and may do everything, and a page never stops a person for lack of a grant or of a node of their own: where each person has a space, an admin sees every space and can make one for themself."
+
+So the page needs to: find the person's own node under ALMANAC_NODE_ID; if none, offer to make one. How to find "their own node"? For a non-admin: the node under ALMANAC where they hold 'admin' via a grant. For an admin: none by grant. Hmm. Need a way to identify ownership. Options: use a node slug = the person's sub? Slug must be unique under parent. Use slug `almanac-<sub>`? That's a stable identifier. But the skill says "Do not find a node by its slug. A slug can be renamed." Hmm.
+
+Alternative: keep it simpler — a single shared `almanac` node, and each Recipe stores... no, then everyone sees everyone's recipes. But "nobody shares" — with one persona, it doesn't matter much, but the vision says each person has their own almanac. And the future piece 5 is passing down.
+
+Let me think about what's simplest and correct: the app node `almanac` under root. Each person's almanac is a node under it. The page finds the person's almanac node as: the child of ALMANAC_NODE_ID whose `grants[client.claims.sub] === 'admin'`. For an admin of the workspace, there is none, so the page offers "Start your almanac" which creates one with a fresh id, slug `almanac-<short>`, and... the admin then holds no grant on it but has admin via root cascade. Then next time, how does the page find it? It can't by grant.
+
+Hmm. Alternative approach: store the person's almanac node id... no, can't store node ids in values.
+
+Alternative: make the almanac node per person created by the page with a deterministic slug derived from their sub: slug = `almanac-${sub}` — but finding by slug is discouraged (renameable). Yet it's the only stable handle for an admin. Actually the doc says "Do not find a node by its slug. A slug can be renamed." That's guidance for the cast-building runs.
+
+Better approach: use the person's own node as the top-level thing, and let the page find it the way the access-control doc's example does: "Bob's own node: the one beneath the root that grants him `admin`" — for a non-admin. And "Someone who administers the app has no node of their own, and the page must not stop there. They hold no grant, so myNodeId is undefined for them, while permissionAt(ROOT_NODE_ID) answers 'admin'. Show them every person's node, and offer to make one of their own."
+
+So the pattern: the page shows the person's own almanac node; if they're an admin with no node of their own, offer to make one. But then how does the admin find the one they made? Hmm, in that doc example, the admin's node is found... they'd need some way.
+
+Simplest resolution: the page lists the almanac nodes under ALMANAC_NODE_ID that the person can read (permissionAt != null), and picks the one that is "theirs". How to know which is theirs for an admin? 
+
+Alternative much simpler design: skip per-person nodes. One app node `almanac` (ALMANAC_NODE_ID) under root. Recipes attach there. With one persona (the owner/admin), everyone who is a member sees all recipes. Since "for now each person has their own almanac and nobody shares", and the only person is the owner... but if a second person joined they'd see everything. Hmm, that violates the vision slightly.
+
+Let me reconsider: per-person node, and the page identifies the person's own almanac as the child node of ALMANAC_NODE_ID whose slug is `almanac-<sub>`... but a rename breaks it.
+
+Hmm, what about: the person's node is created under ALMANAC with a fresh UUID by the page, and the *page* remembers nothing; instead the page finds it by: child of ALMANAC where grants[me] === 'admin' OR (I'm an admin and the node's label is mine)? Ugly.
+
+Let me look at how the define-the-cast skill's build steps handle the admin persona's data: "A persona who administers the workspace gets 'admin' at every node, so make theirs in the same run and use its id." So for building sample data, the run knows the id. But the page needs to find it too.
+
+Practical approach used by many Nebula apps: the page finds the person's almanac node as the child of ALMANAC_NODE_ID that grants them admin; if none exists and they may write at ALMANAC_NODE_ID, the page creates one (on first visit, or by a button). For an admin, the created node has no grant for them, but they can still write at it. On the next visit, they'd have no grant → page would create another node. That's a leak.
+
+Fix: when the page creates the node, it also sets a grant: `client.orgTree.setPermission(nodeId, client.claims.sub, 'admin')`. That's allowed — the creator holds admin at ALMANAC (or write... setPermission needs admin on the node; the creator just created it under ALMANAC where they hold admin, so cascading admin → they can setPermission). So the admin gets an explicit grant on their own node, and then `grants[me] === 'admin'` finds it. 
+
+So: page logic:
+- `myAlmanacNodeId` = child of ALMANAC_NODE_ID where `store.resources._OrgNode[id].value.grants[client.claims.sub] === 'admin'`.
+- If undefined and permissionAt(ALMANAC_NODE_ID) is 'write' or 'admin', offer a button "Start your almanac" → ensureNode(freshId, ALMANAC_NODE_ID, 'almanac-<short>', 'My almanac') then setPermission(freshId, me, 'admin').
+
+Hmm wait, but should the page create nodes? Yes — "A page or a tab run never creates one [an app node]. It makes only a node for one person or one record, under a fresh crypto.randomUUID()." Good, that's exactly this.
+
+Then the cast build: for `abby`, create her almanac node under ALMANAC_NODE_ID and setPermission admin for her, invite her as scopeAdmin. Then her tab finds it.
+
+Now, listing recipes: use `store.queryCurrent({ typeName: 'Recipe', nodeId: myAlmanacNodeId, allowScan: true })`. That's cleaner than a container resource. Good — no container needed.
+
+Now the UI. Warm, unhurried, kitchen-notebook feel. Design:
+
+- App.vue: header "Gigi Kaizen" with a subtitle, and the almanac view.
+- Main view: list of recipes as cards, each with its season colour band, title, stage badge, archetype.
+- Clicking a recipe opens its detail — rides the URL: `?recipe=<id>`. Detail as a Modal? Or a full page view? The guidance: "A modal or panel someone would send a link to (a record's detail, a settings panel) is opened ONLY by navigating to its URL, and Back closes it." A Modal for the recipe detail works nicely. Or a separate view. Let's use a Modal for the recipe detail — warm, notebook-like, and Escape closes it.
+
+Hmm, but the detail is rich (photo, notes, archetype, stage cycle, history). A modal with scroll is fine on desktop; on phone a modal is nearly full-screen. Let's do it: `modal-box max-w-2xl`.
+
+Actually, maybe simpler and warmer: the list page, and clicking a card opens the detail in a Modal. Yes.
+
+- "Write a new recipe" button opens a create form (also a Modal, opened by URL `?new=1`). Hmm, "What they are DOING — scroll, focus, drafts, confirmations, menus — stays out of the URL." A create form is a draft... but a modal that someone would send a link to is URL. The create form is a draft — keep it out of the URL? But then it's a Modal mounted by v-if on local state, and the guidance says "An overlay a person closes is a Modal from @lumenize/ui: <Modal v-if="…" @close="…"> ... mounted by v-if on what the URL says". Hmm, it says mounted by v-if on what the URL says. To be safe, put the new-recipe form in the URL too: `?new=1`. Actually that's simplest and consistent. But the "what they are doing" rule... A create form with fields is a draft. I'll keep it out of the URL? The rule says a modal someone would send a link to is opened only by URL. The new-recipe modal is not something you'd send a link to. But the Modal guidance says mount by v-if on what the URL says. I'll use URL for both — simpler, and Back closes the form. Fine.
+
+Hmm, but a draft that's in the URL... it's fine, no harm.
+
+Let me use query params: `?recipe=<id>` for the detail, `?new=1` for the create form.
+
+Now the create form: title, cameFrom, writtenBy (default to... we don't know the person's name; client.claims has sub only. Could read their profile? There's `client.patchMyProfile` — reading own profile? Probably `store.resources._Profile`? Not documented here. Let's just leave `writtenBy` as a text field the person fills, with placeholder "Grandma Rose" — hmm, actually "who wrote it" for a new entry is usually the person themself. Let's make it a text input labelled "Written down by" with placeholder "your name" and leave it optional. Simpler: make `writtenBy` optional and prefill nothing.
+
+Hmm — the user asked: "For where something came from, I'm not sure yet... What do you suggest?" I should propose in my reply: one free-text line "Where it came from" — write it however you'd say it ("Grandma Rose", "the little café in Lyon", "Elizabeth David's French Provincial Cooking"), plus a separate "Written down by" for whose hands wrote it into the almanac. That answers their question. Good.
+
+Fields:
+- title: string (required)
+- cameFrom?: string
+- writtenBy?: string
+- photo?: _File
+- notes?: string (@longform)
+- archetype: Archetype (required, pick one of 8)
+- supporting?: Archetype[]
+- season: Season
+- stage: Stage (default 'imagining')
+- moves: { stage: Stage; at: Date }[]
+
+Let me name fields in the app's warm vocabulary:
+```ts
+/** @title Recipe */
+export interface Recipe {
+  /** @title Name */
+  title: string;
+  /** @title Where it came from */
+  cameFrom?: string;
+  /** @title Written down by */
+  writtenBy?: string;
+  /** @title Photo */
+  photo?: _File;
+  /** @title Notes @longform */
+  notes?: string;
+  /** @title Archetype */
+  archetype: Archetype;
+  /** @title Also */
+  supporting?: Archetype[];
+  /** @title Season */
+  season: Season;
+  /** @title Stage */
+  stage: Stage;
+  /** @title Times it moved */
+  moves: Move[];
+}
+export interface Move { stage: Stage; at: Date }
+```
+Wait — can `Move` be an inline object type? `moves: { stage: Stage; at: Date }[]` — inline objects are allowed. But JSDoc on inline fields is harder. I'll use an inline object type to avoid an extra interface being treated as a resource type. Actually a separate `export interface Move` would become a resource type in the ontology — undesirable. Use inline: `moves: { stage: Stage; at: Date }[]`.
+
+Hmm, but does typia handle `Date` in inline objects? Should be fine.
+
+Also: should `season` be on the entry, or computed from a date? Plan says season colour on an entry comes with piece 1. I'll store `season: Season` chosen in the form (defaulting to the current season by northern-hemisphere date).
+
+Type aliases: `export type Archetype = 'dream' | 'grow' | ...`. Is a type alias union OK for a field? The docs mention "union of string literals" fields. Using a named alias should work with typia. Risk: the ontology compiler might not resolve aliases. Hmm. To be safe, write the unions inline in the fields. That's more verbose but safe. But then the supporting array repeats it. I think inline unions are safer. Let's inline them.
+
+Actually let me reconsider — a named exported type alias in types.d.ts: the docs say types ARE the schema, interfaces. Aliases might be treated as resource types by the compiler (a `type` export could be seen as a resource type declaration!). That would be bad. Use inline unions only. Good call.
+
+Now the stage cycle: imagining → learning → preparing → remembering → reflecting → imagining. Moving: a button "Move on to learning" etc. Each move appends `{ stage, at: new Date() }` to moves and sets stage. Also allow going back? "move it gently through" — one stage at a time, and round again. I'll offer "Move on to <next>" and also a quiet "back to <previous>"? Keep it simple: forward only, plus the cycle wraps. Hmm, "An entry is only in one stage at a time, but I'd love to see the history of when it moved from one to the next." Forward only is fine and gentle. Maybe allow going back too — a person might mis-click. I'll add a small "step back" link that also records a move. Actually recording a backward move in history is honest. Let's include both: primary button "Move on to X" and a subtle "Step back to Y". Good.
+
+Season colours: use daisyUI semantic classes? The seasons need distinct colours. Theme-based: spring → `bg-success`? Hmm. Let me use a small mapping to daisyUI semantic classes:
+- spring: `bg-success` (green)
+- summer: `bg-warning` (gold)
+- autumn: `bg-error`? no, too alarming. 
+Hmm. daisyUI has: primary, secondary, accent, neutral, info, success, warning, error. Mapping seasons: spring→success, summer→warning, autumn→accent, winter→info. Those are theme colours. Good, no raw palette colours.
+
+Actually for a warm notebook, maybe better to define custom colours in the theme in src/style.css. Let me check src/style.css first. Let me read it and main.ts, index.html.
+
+I'll read those before writing.
+
+Now components:
+- `src/App.vue` — root: header, almanac list, modals.
+- `src/components/RecipeCard.vue`? Maybe keep it manageable: App.vue (list + shell), `RecipeDetail.vue` (modal content), `NewRecipeForm.vue`.
+
+Let me plan the files:
+1. `src/ontology/types.d.ts` — Recipe.
+2. `src/ontology/index.ts` — ALMANAC_NODE_ID + hook.
+3. `src/App.vue` — shell, finds almanac node, queries recipes, list, URL params, modals.
+4. `src/components/RecipeDetail.vue` — the detail modal box content: photo, fields, stage cycle, history.
+5. `src/components/NewRecipeForm.vue` — the create form.
+6. `src/components/SeasonBand.vue`? Overkill. Put season colour helper in a shared `src/lib/seasons.ts`? Components can import from a local ts file? The rules say an app can import no package beyond vue/@lumenize/ui/@lumenize/resources/frontend/~icons. Local files are fine. Let me create `src/seasons.ts` with season labels, classes, archetype labels, stage labels, next/prev.
+
+Wait — "The build reads every source file in the app, src/ and any folder beside it" — fine.
+
+Let me check src/style.css and index.html and main.ts.
+
+Also the theme: warm kitchen notebook. Let me set a daisyUI theme in style.css with warm cream/paper base and a terracotta primary, plus a serif display font (Google Fonts, e.g. "Fraunces" or "Lora"). Let's use "Fraunces" for display and "Nunito Sans"? Hmm, keep it to one font family for warmth: "Fraunces" for headings, and body in a soft sans like "Karla" or keep system serif. Let's do: display = Fraunces, sans = Karla. Two Google font families in one link.
+
+Let me read style.css, index.html, main.ts, nebula.ts.
+
+— — —
+
+Now let me design.
+
+Ontology: Recipe type with:
+- title
+- kind? No — recipes only for now. But entry types later. Keep it `Recipe`.
+- notes? Let's think about what's needed for the first piece:
+  - title: string
+  - photo?: _File
+  - notes?: @longform (what I learned / notes)
+  - source: who/where it came from — the user asked for a suggestion. I'll propose: `sourceName` (a few words, e.g. "Grandma Rose", "the little café in Lyon") and `sourceNote?` (a longer note, where it came from, whose hands). Actually simpler: `from: string` (a few words — a person, a book, a website, a place) and `fromNote?: string` (a longer note about how it came to you). Plus `writtenBy` — who wrote it down? The vision says "every entry remembers who wrote it and where it came from". Who wrote it: the author's name. Hmm, the person creating it is the current user; but "remembers who wrote it" for passing down — Grandma Rose wrote it. So `author: string` — whose hands wrote it down. That's a field the person fills in, defaulting to... their own name? We could prefill with the current user's profile name. Hmm, keep simple: `author?: string` — "whose hands wrote it down".
+  
+  Let me propose: 
+  - `author?: string` — @title "Written by" — whose hands wrote it down (defaults to you)
+  - `from?: string` — @title "Where it came from" — a few words: a person, a book, a website, a place
+  - `fromNote?: string` — @longform — a few more words about how it reached you
+  
+  That's the answer to their question. Simple, and enough for a grandchild.
+
+- archetypes: `archetype: Archetype` main one, `supporting?: Archetype[]`
+  Archetype union: 'dream' | 'grow' | 'drift' | 'roam' | 'gather' | 'celebrate' | 'explore' | 'rest'
+- season: `season: 'spring' | 'summer' | 'autumn' | 'winter'` — the entry's season, colour follows it. Hemisphere setting is later, so for now the person picks the season? Or the season is derived from date. The plan says "the season colour on an entry comes with piece 1; the setting that decides which season a date falls in comes here [piece 3]". So the entry holds a season field, chosen by the person (or defaulted from the current date, northern hemisphere). I'll make `season` a field the person can set, defaulting to the current season by northern-hemisphere date.
+- stage: `stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'` — @index? We filter by stage maybe. Actually list all recipes, group by stage. Skip index; use allowScan: true. Actually we query at a node with allowScan true. Fine.
+- history: `moves: { stage: string; at: string }[]`? Dates in resources: `Date` type is supported. Embedded array of objects with Date. Let's use `moves: { stage: Stage; at: Date }[]`. Hmm, does the store handle Date fine? Yes, structured clone. But rendering needs formatting. Let's keep `at: Date`. Actually simpler and safer: `at: string` ISO? Date is fine and typed. I'll use Date.
+
+Hmm — careful: typia validation with Date should be fine.
+
+Also `createdAt`? Not needed.
+
+Now: does the entry need a container list? Each person has their own almanac. For now each person has their own almanac and nobody shares. So: the app has a node `almanac` (ALMANAC_NODE_ID) under root. Each person gets their own node under it? The cast: the skill says the cast always has one persona who administers the whole workspace, and an app with one kind of user has a cast of that one persona. Here: for now each person has their own almanac and nobody shares. So cast = one persona? Hmm, "An app with one kind of user has a cast of that one persona: build it without asking." But the vision says each person has their own almanac. Later, grandchildren receive Grandma's recipes. For now, one kind of user: a keeper of an almanac.
+
+But wait: the admin persona "stands for the app's owner, who holds no grant and may do everything". If the app has one kind of user, the cast is that one persona — Abby Admin, who administers the workspace. But then there's no non-admin persona to check the per-person node. Hmm. I think a cast of two is reasonable: `abby` (Abby Admin, the app's owner) and `gigi` (Gigi Keeper — hmm, alliterative: first name starts with same letter as role). "Gigi" is the app's name. Let's use `kira` — Kira Keeper. Hmm, but the skill says don't invent a persona the app does not need; two is a cast. The app does have two kinds of user in effect: the workspace admin (owner) and a person keeping their own almanac. Since each person has their own almanac node, having a non-admin persona proves the per-person node works. I'll do two: `abby` — Abby Admin, and `kira` — Kira Keeper.
+
+Hmm, but is that over-engineering? The user said "For now each person has their own almanac and nobody shares." That means multiple people each with their own almanac — so a per-person node is right, and two personas is justified. Yes.
+
+Design of the tree:
+- ALMANAC_NODE_ID (app node, slug 'almanac', label 'Almanacs') under root. Hook creates it.
+- Each person's own node under `almanac`: fresh uuid, slug like 'almanac-kira', label "Kira's almanac". Invite kira with admin on their node.
+- Recipes created under the person's own node.
+- Page: find the person's own node: the node under ALMANAC_NODE_ID where permissionAt === 'admin'. For an admin (abby), no such node exists → the page offers "make my own almanac" and creates one. Per guidance: "a page never stops a person for lack of a grant or of a node of their own: where each person has a space, an admin sees every space and can make one for themself."
+
+Hmm. That's a bit of work but doable. Let me think about the page structure:
+
+App.vue:
+- Header: "Gigi Kaizen" title, warm.
+- Determine my almanac node: computed over store.resources._OrgNode entries: children of ALMANAC_NODE_ID where permissionAt(id) === 'admin'. If permissionAt is undefined (tree not loaded) → skeleton.
+- If no own node: show a gentle card "You don't have an almanac yet" + button "Make my almanac" → creates node under ALMANAC_NODE_ID with slug `almanac-${client.claims.sub.slice(0,8)}`, label "My almanac". Then it appears.
+- If own node: query recipes at that node: `store.queryCurrent({ typeName: 'Recipe', nodeId: myNodeId, allowScan: true })`.
+- List recipes grouped by stage? Or a single list with stage badges. The feeling: warm kitchen notebook, cycle goes round. I'll show a list of recipe cards, each with season colour stripe, archetype badge, stage. Plus a filter by stage riding the URL? "What the person is LOOKING AT rides the URL" — the selected recipe detail, the filter. Let's keep: `?recipe=<id>` opens a detail panel/modal? Or the detail is a full view.
+
+Simplest good design: single page with a list; clicking a recipe opens a detail Modal (riding URL `?recipe=id`). Hmm, but the detail holds a lot: photo, notes, source, archetypes, stage move button, history. A modal on a phone is fine (modal-box with scroll).
+
+Actually, maybe better: a master-detail where the selected recipe is a view in the page. But URL-driven modal is the documented pattern and simpler. Let's do the Modal.
+
+And the "new recipe" form: also a modal? `?new=1`. Hmm, a form with explicit save is a component of its own. Let's do: "Write a new recipe" button opens a Modal with a form (RecipeForm.vue) that creates the recipe in one transaction. The modal rides URL `?new=1`? The platform says a modal someone would send a link to is opened only by navigating to its URL. A "new recipe" form is more of a doing thing... but it's a modal; to be safe and consistent, put it in the URL too. Hmm, "What they are DOING — scroll, focus, drafts, confirmations, menus — stays out of the URL." A create form is arguably doing. But it's an overlay a person closes, which is a Modal, and the rule says mount Modal by v-if on what the URL says. I'll put both in the URL: `?new=1` and `?recipe=<id>`. Simple and consistent.
+
+Hmm, but a shared link to ?new=1 is odd. Still fine.
+
+Let me reconsider: maybe simpler to have the new-recipe form be an inline panel that expands (not a modal)? That's doing-state, no URL needed. But then it's a form with Cancel... The docs' form pattern is a component mounted by v-if. Inline is fine too. But on a phone, inline form pushing content is fine and warm.
+
+I'll go with Modal for detail (URL) and Modal for new recipe (URL `?new=1`). Consistent, less code paths.
+
+Actually, let me reduce risk: one Modal at a time. `?recipe=id` → RecipeDetail modal. `?new=1` → NewRecipe modal.
+
+Now the season colour. "each entry's colour following its season". Use daisyUI semantic classes? There's no "autumn" colour in daisyUI. I need per-season colours. Guidance: never use raw Tailwind palette colours; use theme colours. But here the app genuinely wants four season colours. Options: define theme colours via `@plugin "daisyui/theme"` adding custom colours? daisyUI themes allow arbitrary custom colour names? In daisyUI 5, a theme block can define `--color-*` custom properties, e.g. `--color-autumn: oklch(...)`, which then gives `bg-autumn`, `text-autumn`, etc. That's the right way: add to the theme block in src/style.css.
+
+But the current style.css has `@plugin "daisyui";` with no theme block. I can add a custom theme. Let me write:
+
+```css
+@plugin "daisyui/theme" {
+  name: "gigi";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(98% 0.012 85);
+  ...
+  --color-spring: oklch(...);
+  --color-summer: ...;
+  --color-autumn: ...;
+  --color-winter: ...;
+}
+```
+
+Hmm, does daisyUI 5 emit utilities for arbitrary custom `--color-x` in a theme block? Yes — daisyUI 5 theme variables named `--color-*` become Tailwind theme colours, generating `bg-*`, `text-*`, `border-*`. I believe that's right: daisyUI docs say "You can add custom colors to the theme using --color-* variables". Yes, in daisyUI 5, `@plugin "daisyui/theme" { --color-mycolor: ... }` generates utilities.
+
+Risk: if it doesn't work, colours are missing. Alternative safer approach: use `:style` binding with a computed colour per season — allowed ("A bound :style still works, since Vue sets it from script"). Hmm, but hard-coded colours in markup... The guidance says if the user wants hard-coded colours, do it but say the cost. The user wants season colours; that's a design requirement, not a theme override.
+
+I'll do both-safe: define the season colours as CSS custom properties in the theme block AND use them via Tailwind classes `bg-autumn` etc. If daisyUI doesn't generate them... risky.
+
+Safer: define plain CSS custom properties in `:root` in style.css and use `:style="{ '--season': ... }"`? Hmm.
+
+Let me think about what's most robust. I'll use a theme block with `--color-spring/summer/autumn/winter`. daisyUI 5 does support this — it's documented ("Custom colors: add `--color-*` to the theme"). I'm fairly confident. And I'll verify in the preview by reading the computed style of an element via run_in_tab. Good — I can check.
+
+Also a warm font: load a Google font in index.html. Something like "Fraunces" for display and "Nunito Sans"? Keep it to one: Fraunces (warm serif) for headings, and body default. Let's load Fraunces with weights 400;600;700 and set `--font-display`. And maybe set body font to a warm sans... Let's use "Karla" or keep system. I'll load Fraunces only, plus set `--font-sans` to "Nunito"? Two fonts is fine but let's keep one: Fraunces for headings, system sans for body. Actually a kitchen notebook feel: serif body could be nice but harder to read in small text. Fraunces for headings + default sans body. Good.
+
+Now the ontology types. Let me write types.d.ts:
+
+```ts
+/** The season an entry belongs to. Its colour follows this. */
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+/** The eight archetypes an entry may have. */
+export type Archetype = 'dream' | 'grow' | 'drift' | 'roam' | 'gather' | 'celebrate' | 'explore' | 'rest';
+
+/** Where a recipe is in its cycle. The cycle goes round again, season after season. */
+export type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+/** One move of a recipe from one stage to the next. */
+export interface Move {
+  /** @title Stage */
+  stage: Stage;
+  /** @title When */
+  at: Date;
+}
+
+/** @title Recipe */
+export interface Recipe {
+  /** @title Title */
+  title: string;
+  /** @title Photo */
+  photo?: _File;
+  /** @title Notes */
+  /** @longform */
+  notes?: string;
+  /** @title Written by — whose hands wrote it down */
+  author?: string;
+  /** @title Where it came from */
+  from?: string;
+  /** @title A few more words about where it came from */
+  /** @longform */
+  fromNote?: string;
+  /** @title Season */
+  season: Season;
+  /** @title Archetype */
+  archetype: Archetype;
+  /** @title Supporting archetypes */
+  supporting?: Archetype[];
+  /** @title Stage */
+  stage: Stage;
+  /** @title The moves it has made */
+  moves: Move[];
+}
+```
+
+Wait: `_File` — is it available in types.d.ts without import? "The platform declares `_File`, so an app's ontology uses it without declaring it." Yes.
+
+Does `export type Season = ...` work in the ontology with typia? The docs show union of string literals inline in interfaces. A named type alias exported... index.ts does `export type * from './types'`. Should be fine. But to be safe with typia compilation, maybe inline the unions in the interface. Hmm, named aliases are cleaner and used in the UI. Let me use named exported type aliases — TypeScript type aliases of string literal unions are standard and typia handles them. I'll risk it; the build compiles the types and reports errors, so I'll find out.
+
+Actually, one concern: `@index` on `stage`? I'll use allowScan: true since a person has few recipes. Fine.
+
+Also: does the `Move` interface need to be a resource? No — embedded inline object array, fine.
+
+`at: Date` — will the store return a Date object? Yes, structured clone. For rendering I'll format with a helper.
+
+Now index.ts:
+
+```ts
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every person's almanac hangs under. */
+export const ALMANAC_NODE_ID = '...uuid...';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANAC_NODE_ID, rootNodeId, 'almanac', 'Almanacs'),
+  ]);
+}
+```
+
+Wait — the import: `import type { NewOntologyVersionContext } from '@lumenize/resources/client';` — the doc example uses that. And "The folder imports nothing from outside itself, except types with `import type`." Good.
+
+Mint a uuid: I'll make one up: '7c1e4a52-9b3d-4f6a-8e21-5d0b7c9a3e14'. Fine.
+
+Now the page components.
+
+App.vue:
+- script setup: imports computed, ref, onMounted, onUnmounted; store, client; ALMANAC_NODE_ID; icons.
+- myNodeId computed:
+```ts
+const myNodeId = computed(() => {
+  if (client.resources.permissionAt(ALMANAC_NODE_ID) === undefined) return undefined; // tree not loaded
+  const found = Object.entries(store.resources._OrgNode ?? {})
+    .find(([id, n]) => n?.value?.parents?.includes(ALMANAC_NODE_ID) && client.resources.permissionAt(id) === 'admin');
+  return found?.[0] ?? null; // null = none yet
+});
+```
+Hmm: `permissionAt` reads the tree reactively? It reads the store's tree, so within a computed it should track. The docs say it's computed-friendly (`const isAppAdmin = computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin')`). Good.
+
+Wait: does `permissionAt` returning 'admin' for an admin at every node mean an admin (abby) matches every child node of almanac? Yes — for abby, permissionAt(id)==='admin' for all children, so `find` returns the first one, which might be Kira's node. That's wrong-ish: abby would see Kira's recipes. Well, abby is the workspace admin and can see everything anyway. But it's confusing: abby's "my almanac" would be Kira's.
+
+Better: find the node where the person holds an explicit grant? No — guidance says never decide from grants. Hmm. But for "which node is mine", using grants is about identity, not permission. The docs' example (`myNodeId` in access-control.md) does exactly: `node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID)`. So finding *my own* node by grant is the documented pattern. But it says "Do not find a node by its slug" and "do not decide what a person may do from grants". Finding my own node by my own grant is the documented `myNodeId` pattern. Good — use that:
+
+```ts
+const myNodeId = computed(() => {
+  const me = client.claims.sub;
+  const found = Object.entries(store.resources._OrgNode ?? {})
+    .find(([id, n]) => n?.value?.parents?.includes(ALMANAC_NODE_ID) && n.value.grants?.[me] === 'admin');
+  return found?.[0] ?? null;
+});
+```
+And for the admin (abby) it's null → show "Make my almanac" button. Good, that's the documented behavior ("Someone who administers the app has no node of their own, and the page must not stop there... offer to make one of their own").
+
+But careful: `store.resources._OrgNode` entries — value has `grants` as a plain object? In the store it's shown as `node.value.grants[me]` in the doc example. OK.
+
+Also need to wait for the tree: if `store.resources._OrgNode` is empty/undefined → loading. Use: `const treeReady = computed(() => Object.keys(store.resources._OrgNode ?? {}).length > 0)`.
+
+Hmm, does the page hold the tree from connect? "The page holds the tree as one live query from the moment it connects". Good.
+
+- recipes query: needs myNodeId; if null, don't query. `store.queryCurrent` with a computed descriptor: docs say "A descriptor that changes, such as a filter read from a ref inside a computed, lets go of the old query while the component lives." So I can do:
+
+```ts
+const recipes = computed(() => myNodeId.value
+  ? store.queryCurrent({ typeName: 'Recipe', nodeId: myNodeId.value, allowScan: true })
+  : undefined);
+```
+Hmm, is calling store.queryCurrent inside a computed OK? The doc example calls it at setup top level with a static descriptor. Calling it inside a computed re-runs on change; the docs mention descriptors changing. I think it works. But safer: make a child component `Almanac.vue` mounted with `v-if="myNodeId"` and `:node-id="myNodeId"`, which does `store.queryCurrent({ typeName:'Recipe', nodeId: props.nodeId, allowScan: true })` at setup. Since it's mounted by v-if on the node id, it re-mounts when the node changes. Cleaner. Yes — do that.
+
+Components:
+- `App.vue` — shell: header, finds my node, renders `<Almanac :node-id="myNodeId" />` or the "make my almanac" card, plus URL-driven modals.
+- `Almanac.vue` — the list of recipes (query), "Write a new recipe" button, stage filter? and the modals? Modals need to be at a level where they can access the query... The detail modal needs the recipe id from URL and reads `store.resources.Recipe[id]`. It doesn't need the query. The new-recipe modal needs the nodeId. So put modals in App.vue, passing nodeId. But the "new recipe" button is in Almanac. It can just set the URL (`?new=1`) — a shared function. Let's put the URL helpers in a small module `src/url.ts`? Or just have Almanac push the URL itself. Simpler: put the modal handling in App.vue and let Almanac emit/navigate by pushing URL params directly. Hmm, App.vue listens to popstate; if Almanac pushes state, App's popstate listener won't fire (pushState doesn't fire popstate). So App must own the navigation.
+
+Cleaner: put all URL state in App.vue and pass callbacks down? Or: use a shared reactive module `src/view.ts` exporting `openRecipe(id)`, `closeRecipe()`, `openNew()`, and a reactive `url` ref updated on popstate. Hmm, that's a module-level variable — allowed? "no module-level variable expected to survive a reload" — a reactive URL state module is fine (it's not user data; it's view state mirrored from the URL). But simpler: App.vue owns it and passes props/emits.
+
+Let me structure:
+- App.vue: owns `recipeId` and `showNew` refs from URL; renders header; finds myNodeId; renders Almanac with `@open="openRecipe"` `@new="openNew"`; renders `<RecipeDetail v-if="recipeId" :id="recipeId" @close="closeRecipe" />` and `<NewRecipe v-if="showNew" :node-id="myNodeId" @close="closeNew" @created="onCreated" />`.
+
+Wait, but the modals must be inside the Modal component. RecipeDetail can contain its own `<Modal>` wrapper. Let's have RecipeDetail.vue render `<Modal @close="emit('close')">` internally. Good.
+
+- Almanac.vue: props nodeId; query; list; emits open/new.
+- RecipeDetail.vue: props id; reads store.resources.Recipe[id]; shows photo (FileImage), title, source, archetypes, season colour, stage with "move on" button, history, notes editing (v-model), delete? Deleting — should we offer delete? A notebook... maybe a gentle "Let this one go" with confirm. Hmm, keep scope: the first piece says write down, photo, source, archetypes, season, move through stages, history. Delete isn't mentioned. I'll skip delete to keep it warm and simple? But people will want to remove a mistake. I'll add a small "Remove" in the detail with a confirm step (two-click). Hmm, the guidance says confirm before deleting is a convention people state. I'll include a confirm.
+
+Actually, let me keep it: a "Let this one go" button that asks "Are you sure?" inline. Fine.
+
+- NewRecipe.vue: form with title, photo picker (optional), source fields, season select, archetype select, supporting archetypes (multi), stage default 'imagining'. Save → transaction create with moves: [{stage, at: new Date()}]. Wait — should the initial stage be recorded in moves? "history of when it moved from one to the next". Initial entry at imagining — record the first move as the starting point? I'd record `moves: [{ stage: 'imagining', at: now }]` as "began". Hmm, then history shows "Imagining — 12 Oct". That's nice and warm. Let's do it: the first entry in moves is when it entered its current stage. So moves always has at least one entry, and moving appends.
+
+Photo upload in the new form: upload needs a nodeId — we have it (props.nodeId). Upload on save: `client.resources.files.upload(file, { nodeId })` then include the value. Good. Or upload immediately on pick. Simpler: on save, upload if a file was picked, then create. If upload fails, show error.
+
+- Move stage: a button "Move on to Learning →" in the detail. The cycle: imagining → learning → preparing → remembering → reflecting → imagining (round again). The button label: "Move on to learning". And maybe also allow going back? "An entry is only in one stage at a time" — one stage at a time. I'll offer "Move on to <next>" and a subtle "or back to <previous>"? Going back adds complexity to history. Keep just forward; the cycle goes round. Hmm, if someone mis-clicks... The cycle wraps so they'd have to go all the way round. Let me add a small "step back" link too? I'll keep forward only for now, with the wrap-around. Actually let me include both: "Move on" primary, and a quiet "Back to <previous>" text button. History records both moves. That's forgiving. Hmm, but it complicates the "cycle goes round" feeling. I'll include it — forgiving is warm. Actually... simpler is better; and the history shows what happened. I'll do forward only, plus... no. Decision: forward only. If they mis-click, they can move round. Hmm, that's 4 clicks to undo. 
+
+Let me include a quiet "step back" — it's 6 lines. OK include.
+
+Hmm, wait. Also "Next autumn I pull up last year's plan, copy it" — that's for plans later. For recipes, "round again next season" is the wrap-around. Good.
+
+Season colour: apply to the card (a left stripe / soft background) and the detail header.
+
+Let me define season colours in style.css theme. Let me write the theme block. Current style.css has `@plugin "daisyui";` with default theme. I'll add a custom theme:
+
+```css
+@plugin "daisyui/theme" {
+  name: "gigi";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(98.5% 0.012 84);
+  --color-base-200: oklch(96% 0.018 84);
+  --color-base-300: oklch(92% 0.022 84);
+  --color-base-content: oklch(28% 0.03 60);
+  --color-primary: oklch(58% 0.13 45);
+  --color-primary-content: oklch(98% 0.01 84);
+  --color-secondary: oklch(62% 0.09 150);
+  --color-secondary-content: oklch(98% 0.01 84);
+  --color-accent: oklch(70% 0.11 85);
+  --color-accent-content: oklch(25% 0.03 60);
+  --color-neutral: oklch(40% 0.03 60);
+  --color-neutral-content: oklch(97% 0.01 84);
+  --color-info: oklch(62% 0.09 230);
+  --color-info-content: oklch(98% 0.01 84);
+  --color-success: oklch(60% 0.11 150);
+  --color-success-content: oklch(98% 0.01 84);
+  --color-warning: oklch(75% 0.13 80);
+  --color-warning-content: oklch(25% 0.03 60);
+  --color-error: oklch(58% 0.16 25);
+  --color-error-content: oklch(98% 0.01 84);
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+  /* the four seasons */
+  --color-spring: oklch(78% 0.12 140);
+  --color-summer: oklch(82% 0.14 95);
+  --color-autumn: oklch(72% 0.14 55);
+  --color-winter: oklch(78% 0.07 245);
+}
+```
+
+Hmm, `--color-spring` etc. in a daisyUI theme block: daisyUI 5 passes unknown `--color-*` to Tailwind's theme so `bg-spring` works. I'm reasonably confident. I'll verify in the preview.
+
+Also `@theme { --font-display: "Fraunces", ... }` and `h1,h2,h3 { font-family: var(--font-display) }`.
+
+Now, the season classes: `bg-spring`, `bg-autumn`... For a card stripe: `<div class="w-1.5 rounded-full" :class="seasonBg(recipe.season)">`. Static class names must be literal for Tailwind scanning: use a map `{ spring: 'bg-spring', summer: 'bg-summer', autumn: 'bg-autumn', winter: 'bg-winter' }` — the literals appear in source so Tailwind finds them. Good.
+
+Also a soft tint: `bg-spring/15`? Opacity modifier on a custom theme colour works in Tailwind 4. Use `bg-spring/20`. Should be fine.
+
+Now the URL handling in App.vue:
+
+```ts
+const readUrl = () => {
+  const p = new URLSearchParams(location.search);
+  return { recipe: p.get('recipe'), isNew: p.get('new') === '1' };
+};
+const recipeId = ref<string | null>(readUrl().recipe);
+const showNew = ref(readUrl().isNew);
+const onPop = () => { const u = readUrl(); recipeId.value = u.recipe; showNew.value = u.isNew; };
+onMounted(() => addEventListener('popstate', onPop));
+onUnmounted(() => removeEventListener('popstate', onPop));
+
+function openRecipe(id: string) {
+  const url = new URL(location.href); url.searchParams.delete('new'); url.searchParams.set('recipe', id);
+  history.pushState(null, '', url); onPop();
+}
+function closeRecipe() { const url = new URL(location.href); url.searchParams.delete('recipe'); history.pushState(null,'',url); onPop(); }
+function openNew() { ... set new=1, delete recipe ... }
+function closeNew() { ... }
+```
+
+Note: `ref<string | null>(...)` — Vapor fine.
+
+Now Almanac.vue list rendering. Group by stage? A warm almanac: show all recipes as cards, maybe ordered by most recently moved. Let's sort by last move date descending? Or group by stage with headings (Imagining, Learning, ...). Grouping by stage gives the cycle a visible shape. But "never a productivity tool" — no columns of a kanban. A gentle grouping with quiet headings is nice. Hmm, or just one list, each card showing its stage as a word. I'll do one list, sorted by most recent move, each card showing season stripe, title, archetype, stage word, and a small "written by / from" line. Simple and warm.
+
+Also a filter by stage riding the URL? Adds complexity. Skip for now — a small list is fine. Actually with many recipes, filtering by stage would help. But keep it minimal for piece one. Skip.
+
+Empty state: "Nothing written down yet. When a recipe catches your eye, begin here." + button.
+
+Now the query: `store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId, allowScan: true })`. Does `allowScan` belong in the descriptor? Yes per the example: `store.queryCurrent({ typeName: 'Wish', nodeId: WISHES, allowScan: true })`.
+
+readError handling: show alert with message. For a person's own node they hold admin, so no refusal normally.
+
+Now RecipeDetail.vue:
+
+props: id. Reads `const snap = computed(() => store.resources.Recipe[props.id])`. Hmm — in template use `store.resources.Recipe[id]?.value`. Let me write a helper `const recipe = () => store.resources.Recipe[props.id];` like the files doc example.
+
+Careful with v-model on nested: `store.resources.Recipe[id].value.notes` inside `v-if`. For text fields in the detail (title, notes, author, from, fromNote), use v-model with v-if guard. But `@longform` on notes/fromNote merges. Good.
+
+Hmm — but the detail modal is also where you'd edit. Editing via v-model writes as you type (debounced). That's fine and warm — no Save button needed. Good.
+
+Stage move: 
+```ts
+const STAGES = ['imagining','learning','preparing','remembering','reflecting'] as const;
+const nextStage = computed(() => STAGES[(STAGES.indexOf(current) + 1) % 5]);
+```
+Need current stage from store. Write:
+```ts
+async function moveTo(stage: Stage) {
+  const snap = store.resources.Recipe[props.id];
+  if (!snap?.value) return;
+  await client.resources.transaction({
+    [props.id]: { op: 'update', typeName: 'Recipe', value: { ...snap.value, stage, moves: [...snap.value.moves, { stage, at: new Date() }] } },
+  });
+}
+```
+Careful: `snap.value` contains a Date objects and _File; spreading is fine. But does the update op need `ifUnchangedSince`? Optional; without it, it just applies. Docs say `ifUnchangedSince` auto-derives from store meta for updates... "ifUnchangedSince for the update auto-derives from store.resources.todoList[...]?.meta?.validFrom". So omitting it is fine.
+
+Hmm, one issue: `value: { ...snap.value, ... }` — snap.value is the stored form; passing it back as a write value. Reference fields would be ids — we have none. Fine.
+
+Error handling: try/catch, push a toast or show inline error. Use `store.lmz.toasts.push({ message, color: 'error' })`.
+
+Photo in detail: show FileImage if photo exists; allow adding/replacing a photo. Let's add a file input "Add a photo" in the detail too. Use the files doc pattern.
+
+Now NewRecipe.vue form:
+fields: title (required), photo (file), author, from, fromNote, season, archetype, supporting[].
+Default season: current season by northern-hemisphere date (since hemisphere setting comes later). Compute:
+```ts
+function currentSeason(): Season {
+  const m = new Date().getMonth(); // 0-11
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+}
+```
+Default author: the current user's name? `store.resources._Profile`? Hmm — how do we read the person's own name? There's `client.patchMyProfile`. Is there a store path for profiles? Probably `_Profile` type keyed by sub. Not documented here. Skip: leave author empty with placeholder "your name, or whose hands wrote it down". Hmm, but the vision says every entry remembers who wrote it. If left empty, it doesn't. 
+
+Alternative: make `author` required-ish but prefilled with... we don't know the name. Let me check if `_Profile` exists in the store. I could check via run_in_tab later. Let me not depend on it: I'll leave `author` optional and show "Written by — leave blank if it's your own" ... hmm.
+
+Actually, better idea: the app can read the person's profile from the store if `_Profile` exists. Let me check quickly in the preview after first build. For now, write the form with author prefilled from `store.resources._Profile?.[client.claims.sub]?.value?.name ?? ''` — but if `_Profile` isn't a declared type in the ontology, TypeScript will error on `store.resources._Profile`. The platform types are in `_platform.d.ts`. `_About` and `_OrgNode` are documented. `_Profile` isn't mentioned in the docs I read. Risky. I'll skip it and leave author as a field with a placeholder. And in the detail, show "Written by" only if set.
+
+Hmm, but "every entry remembers who wrote it" is a core requirement. Let me handle it: in the form, `author` label "Written by" with placeholder "Grandma Rose — or your own name". And I could default it to the person's profile name if available. Let me just test whether `store.resources._Profile` exists after the first build via run_in_tab — that's cheap. Actually I'll write the code to read it defensively without types... no, typing.
+
+Decision: leave it as a plain field, no auto-fill. Simple. If the person leaves it blank, the detail shows nothing. Acceptable for piece one; I'll mention it.
+
+Hmm, actually — I could auto-fill with the profile name if I can find it. Let me do a quick probe in the preview tab after the build: `Object.keys(store.resources)`. Then decide. Good plan.
+
+Supporting archetypes: a set of toggle chips. `supporting: Archetype[]`. In the form, a `ref<Archetype[]>([])`; toggle adds/removes.
+
+Archetype labels: Dream, Grow, Drift, Roam, Gather, Celebrate, Explore, Rest.
+
+Now let's also handle: after creating, close the modal and open the new recipe? Or just close. Let's close and open the detail of the new recipe — nice: `emit('created', id)` → App opens `?recipe=id`. Good.
+
+Let me now write the files.
+
+One more: `src/ontology/index.ts` needs `NewOntologyVersionContext` import type. And the build compiles types.d.ts.
+
+Let me write types.d.ts carefully with JSDoc.
+
+Also: does the ontology allow `export type Season = ...`? index.ts does `export type * from './types'` which re-exports types. Fine.
+
+Let me write everything now.
+
+For icons: `import Feather from '~icons/lucide/feather'`, `Plus`, `ChevronRight`, `X`, `Sprout`, `Leaf`, `Sun`, `Snowflake`? Keep a few: `plus`, `chevron-right`, `chevron-left`, `x`, `book-open`, `camera`, `trash-2`, `calendar`. Let me use: Plus, ChevronRight, ChevronLeft, X, BookOpen, Camera, Trash2. All valid lucide names (book-open, camera, trash-2, chevron-right, chevron-left, plus, x). Good.
+
+Now writing App.vue.
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { ALMANAC_NODE_ID } from './ontology';
+import { client, store } from './nebula';
+import Almanac from './components/Almanac.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import NewRecipe from './components/NewRecipe.vue';
+import BookOpen from '~icons/lucide/book-open';
+```
+
+Wait — components import `{ client, store } from './nebula'`; from `src/components/X.vue` it's `'../nebula'`. Yes.
+
+myNodeId computed as above.
+
+Creating my almanac:
+```ts
+const making = ref(false);
+async function makeMyAlmanac() {
+  making.value = true;
+  try {
+    const id = crypto.randomUUID();
+    await client.orgTree.ensureNode(id, ALMANAC_NODE_ID, `almanac-${client.claims.sub.slice(0, 8)}`, 'My almanac');
+    await client.orgTree.setPermission(id, client.claims.sub, 'admin');
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally { making.value = false; }
+}
+```
+Wait: ensureNode's signature — `ensureNode(id, parentNodeId, slug, label)`. Does it take grants? The doc mentions `ensureNode`'s `grants` option. Simpler: ensureNode then setPermission. But can I setPermission on a node I just created? I need `admin` on it. The creator... hmm. If I create a node under ALMANAC_NODE_ID, do I get admin on it? Only via a grant. `ensureNode` with `grants` — let me pass grants: `orgTree.ensureNode(id, parent, slug, label, { grants: {...} })`? Signature unknown. Safer: use `setPermission(id, sub, 'admin')` after ensureNode — but does the caller hold admin on the new node? The caller holds admin on ALMANAC_NODE_ID (if they're an app admin) → cascades to the child → yes, they can setPermission. For a non-admin persona, they wouldn't be creating their own node anyway (the cast builds it). So: ensureNode + setPermission works for an admin. 
+
+Actually for abby (app admin), permissionAt(id) is 'admin' anyway, so setPermission is unnecessary. But harmless. Actually it might be refused? No, she holds admin via root. Fine — but let me include it so a non-admin who somehow creates one gets admin.
+
+Hmm, careful: `setPermission(nodeId, sub, level)`.
+
+Now the slug: must be unique under the parent. `almanac-${sub.slice(0,8)}` — fine.
+
+Now the header. Warm title "Gigi Kaizen", subtitle "a seasonal almanac".
+
+Let me write the code.
+
+App.vue template:
+
+```vue
+<template>
+  <main class="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12 flex flex-col gap-8">
+    <header class="flex flex-col gap-1">
+      <div class="flex items-center gap-2 text-primary">
+        <BookOpen class="size-5" />
+        <span class="text-sm tracking-wide uppercase">Gigi Kaizen</span>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-semibold">Your almanac</h1>
+      <p class="text-base-content/60">Recipes, kept gently, season after season.</p>
+    </header>
+
+    <div v-if="!treeReady" class="skeleton h-40 rounded-box"></div>
+    <section v-else-if="myNodeId === null" class="card bg-base-200">
+      <div class="card-body items-start gap-3">
+        <h2 class="card-title text-lg">You don't have an almanac of your own yet</h2>
+        <p class="text-base-content/70">Make one and it's yours — a place to keep the recipes you're imagining, learning, preparing, remembering and reflecting on.</p>
+        <button class="btn btn-primary" :disabled="making" @click="makeMyAlmanac">
+          <Plus class="size-4" /> Make my almanac
+        </button>
+      </div>
+    </section>
+    <Almanac v-else :node-id="myNodeId" @open="openRecipe" @new="openNew" />
+
+    <RecipeDetail v-if="recipeId" :id="recipeId" @close="closeRecipe" />
+    <NewRecipe v-if="showNew && myNodeId" :node-id="myNodeId" @close="closeNew" @created="onCreated" />
+  </main>
+</template>
+```
+
+Careful: `myNodeId === null` — myNodeId computed returns `string | null | undefined`. treeReady handles undefined. Let me make myNodeId return `string | null` and use treeReady separately.
+
+Hmm, `store.resources._OrgNode` — is it typed? It's a platform type, should be in _platform.d.ts. `Object.entries(store.resources._OrgNode ?? {})` — the doc example uses `store.resources._OrgNode` directly. If it's always an object, `?? {}` is harmless.
+
+Type of entries: `[string, snapshot]`. `n?.value?.parents?.includes(...)`. In the doc: `node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID)`. So value is non-optional in the type. I'll use `n?.value?.grants?.[me]`.
+
+TypeScript: `Object.entries(...)` on a typed record gives `[string, X][]`. If `store.resources._OrgNode` is `Record<string, Snapshot>` then fine.
+
+Now `Almanac.vue`:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import Plus from '~icons/lucide/plus';
+import ChevronRight from '~icons/lucide/chevron-right';
+
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ open: [id: string]; new: [] }>();
+
+const recipes = store.queryCurrent({ typeName: 'Recipe', nodeId: props.nodeId, allowScan: true });
+```
+
+Hmm — props.nodeId is fixed for the component's life (mounted by v-if on the node id, and keyed?). If myNodeId changes from one id to another without unmount... it can't really (you have one node). But to be safe add `:key="myNodeId"` in App. Good.
+
+```ts
+const sorted = computed(() => {
+  const ids = recipes.ids;
+  if (!ids) return undefined;
+  return [...ids].sort((a, b) => lastMove(b) - lastMove(a));
+});
+function lastMove(id: string) {
+  const moves = store.resources.Recipe[id]?.value?.moves ?? [];
+  const last = moves[moves.length - 1];
+  return last ? new Date(last.at).getTime() : 0;
+}
+```
+Careful: `new Date(last.at)` where at is a Date — `new Date(date)` works. But if it's a string, also works. Good.
+
+Wait — sorting in a computed that reads store values: fine.
+
+Season class helper:
+```ts
+const seasonBg: Record<string, string> = { spring: 'bg-spring', summer: 'bg-summer', autumn: 'bg-autumn', winter: 'bg-winter' };
+const seasonTint: Record<string, string> = { spring: 'bg-spring/10', ... };
+```
+Hmm, `bg-spring/10` — Tailwind 4 supports opacity modifiers on theme colours. OK.
+
+Also stage label: capitalize. `const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);`
+
+Template:
+```vue
+<template>
+  <section class="flex flex-col gap-5">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-xl font-semibold">Recipes</h2>
+      <button class="btn btn-primary btn-sm sm:btn-md" @click="emit('new')"><Plus class="size-4" /> Write a recipe</button>
+    </div>
+
+    <div v-if="recipes.readError" role="alert" class="alert alert-warning">{{ recipes.readError.message }}</div>
+    <div v-else-if="!sorted" class="flex flex-col gap-3">
+      <div class="skeleton h-20 rounded-box"></div>
+      <div class="skeleton h-20 rounded-box"></div>
+    </div>
+    <div v-else-if="sorted.length === 0" class="card bg-base-200">
+      <div class="card-body items-center text-center gap-2">
+        <p class="text-base-content/70">Nothing written down yet. When a recipe catches your eye, begin there — it can start as just a name.</p>
+        <button class="btn btn-primary mt-2" @click="emit('new')"><Plus class="size-4" /> Write your first recipe</button>
+      </div>
+    </div>
+    <ul v-else class="flex flex-col gap-3">
+      <li v-for="id in sorted" :key="id">
+        <button class="card w-full text-left bg-base-100 border border-base-300 hover:border-primary/40 transition-colors" @click="emit('open', id)">
+          <div class="card-body flex-row items-stretch gap-4 p-4">
+            <span class="w-1.5 rounded-full shrink-0" :class="seasonBg[store.resources.Recipe[id]?.value?.season ?? 'spring']"></span>
+            <div class="flex flex-col gap-1 min-w-0 flex-1">
+              <h3 class="font-semibold text-lg truncate">{{ store.resources.Recipe[id]?.value?.title || 'Untitled' }}</h3>
+              <p class="text-sm text-base-content/60 truncate">
+                {{ cap(store.resources.Recipe[id]?.value?.stage ?? '') }}
+                <template v-if="store.resources.Recipe[id]?.value?.archetype"> · {{ cap(store.resources.Recipe[id].value.archetype) }}</template>
+                <template v-if="store.resources.Recipe[id]?.value?.from"> · from {{ store.resources.Recipe[id].value.from }}</template>
+              </p>
+            </div>
+            <ChevronRight class="size-5 text-base-content/30 self-center shrink-0" />
+          </div>
+        </button>
+      </li>
+    </ul>
+  </section>
+</template>
+```
+
+Careful with `store.resources.Recipe[id].value.archetype` inside a template after a v-if — the `?.` guard is fine for reads. Use `?.` everywhere for reads.
+
+Hmm, `store.resources.Recipe[id]?.value?.season ?? 'spring'` — seasonBg index. Fine.
+
+Now RecipeDetail.vue. Let me write it.
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Modal, FileImage } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import type { Archetype, Season, Stage } from '../ontology';
+import X from '~icons/lucide/x';
+import ChevronRight from '~icons/lucide/chevron-right';
+import ChevronLeft from '~icons/lucide/chevron-left';
+import Camera from '~icons/lucide/camera';
+import Trash2 from '~icons/lucide/trash-2';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const STAGES: Stage[] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+const ARCHETYPES: Archetype[] = ['dream','grow','drift','roam','gather','celebrate','explore','rest'];
+const SEASONS: Season[] = ['spring','summer','autumn','winter'];
+const seasonBg: Record<string,string> = {...};
+
+const entry = () => store.resources.Recipe[props.id];
+const stage = computed(() => entry()?.value?.stage);
+const nextStage = computed(() => stage.value ? STAGES[(STAGES.indexOf(stage.value) + 1) % STAGES.length] : undefined);
+const prevStage = computed(() => stage.value ? STAGES[(STAGES.indexOf(stage.value) + STAGES.length - 1) % STAGES.length] : undefined);
+```
+
+Wait: `import type { Archetype, Season, Stage } from '../ontology'` — index.ts does `export type * from './types'`. Good.
+
+moveTo:
+```ts
+const moving = ref(false);
+async function moveTo(target: Stage) {
+  const snap = entry();
+  if (!snap?.value || moving.value) return;
+  moving.value = true;
+  try {
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Recipe',
+        value: { ...snap.value, stage: target, moves: [...snap.value.moves, { stage: target, at: new Date() }] } },
+    });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally { moving.value = false; }
+}
+```
+
+Careful: `snap.value.moves` might be undefined if old data; use `snap.value.moves ?? []`.
+
+Photo:
+```ts
+const uploading = ref(false);
+async function addPhoto(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const snap = entry();
+  if (!snap?.value) return;
+  uploading.value = true;
+  try {
+    const uploaded = await client.resources.files.upload(file, { nodeId: snap.meta.nodeId });
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Recipe', value: { ...snap.value, photo: uploaded } },
+    });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally { uploading.value = false; input.value = ''; }
+}
+```
+
+Delete:
+```ts
+const confirming = ref(false);
+async function remove() {
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Recipe' } });
+    emit('close');
+  } catch (err) { ... }
+}
+```
+
+Supporting archetypes toggle in detail? Editing supporting archetypes in the detail — via a chip row where clicking toggles. Let's include it (it's part of the entry's shape). Use a function that updates via transaction? Or v-model-ish direct write: `store.resources.Recipe[id].value.supporting = [...]`. Direct assignment to a field on the store value is a write (optimistic + debounced). That works and is simpler. But careful: assigning a new array to a field — supported ("Assigning to a field on it writes"). Yes.
+
+Hmm, but the whole `value` object — assigning `value.supporting = next` should work. Let's do that for the chips in the detail (archetype main, supporting, season). For season and main archetype, use `<select v-model="store.resources.Recipe[id].value.season">` inside a v-if guard. That's the documented pattern. 
+
+But careful: `v-model` on a select with a union type — fine.
+
+Now the history display:
+```vue
+<ol class="flex flex-col gap-2">
+  <li v-for="(m, i) in moves" :key="i" class="flex items-baseline gap-3 text-sm">
+    <span class="text-base-content/40 tabular-nums w-28 shrink-0">{{ formatDate(m.at) }}</span>
+    <span class="font-medium">{{ cap(m.stage) }}</span>
+  </li>
+</ol>
+```
+Show newest first? Reverse. Let's show newest first.
+
+formatDate: `new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })`. Wrap in try? `new Date(invalid)` → "Invalid Date" string, doesn't throw. Fine. But `toLocaleDateString` on invalid date returns "Invalid Date" — no throw. OK.
+
+Now NewRecipe.vue. Form with explicit save.
+
+```ts
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: []; created: [id: string] }>();
+
+const title = ref('');
+const author = ref('');
+const from = ref('');
+const fromNote = ref('');
+const notes = ref('');
+const season = ref<Season>(currentSeason());
+const archetype = ref<Archetype>('gather');
+const supporting = ref<Archetype[]>([]);
+const file = ref<File | null>(null);
+const saving = ref(false);
+const error = ref<string>();
+
+function pickPhoto(e: Event) { const f = (e.target as HTMLInputElement).files?.[0]; file.value = f ?? null; }
+function toggleSupporting(a: Archetype) { ... }
+
+async function save() {
+  if (!title.value.trim()) { error.value = 'Give it a name first — even a few words is enough.'; return; }
+  saving.value = true; error.value = '';
+  try {
+    let photo: _File | undefined;
+    if (file.value) photo = await client.resources.files.upload(file.value, { nodeId: props.nodeId });
+    const id = crypto.randomUUID();
+    const value: any = { title: title.value.trim(), season: season.value, archetype: archetype.value, supporting: supporting.value, stage: 'imagining', moves: [{ stage: 'imagining', at: new Date() }] };
+    if (photo) value.photo = photo;
+    if (author.value.trim()) value.author = author.value.trim();
+    ...
+    await client.resources.transaction({ [id]: { op: 'create', typeName: 'Recipe', nodeId: props.nodeId, value } });
+    emit('created', id);
+  } catch (err) { error.value = (err as Error).message; }
+  finally { saving.value = false; }
+}
+```
+
+`value: any` — is `any` allowed? Type check is advisory. Better to type it. Let me build the object literally with conditional spread:
+
+```ts
+const value = {
+  title: title.value.trim(),
+  season: season.value,
+  archetype: archetype.value,
+  supporting: supporting.value,
+  stage: 'imagining' as Stage,
+  moves: [{ stage: 'imagining' as Stage, at: new Date() }],
+  ...(photo ? { photo } : {}),
+  ...(author.value.trim() ? { author: author.value.trim() } : {}),
+  ...(from.value.trim() ? { from: from.value.trim() } : {}),
+  ...(fromNote.value.trim() ? { fromNote: fromNote.value.trim() } : {}),
+  ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+};
+```
+The transaction's `value` param type is probably loose (`unknown`/`Record<string, unknown>`). Should be OK.
+
+`_File` type: is it available in a component? It's a global type from _platform.d.ts. Probably globally declared. I'll avoid naming it: `let photo: Awaited<ReturnType<typeof client.resources.files.upload>> | undefined;` Hmm, that's ugly. Let me just use `let photo: _File | undefined;` — if `_File` is globally declared it works. The docs say "The platform declares `_File`, so an app's ontology uses it without declaring it." Global declaration → available everywhere. I'll use it.
+
+Now the Modal wrapper in NewRecipe:
+```vue
+<Modal @close="emit('close')">
+  <div class="modal-box max-w-lg">
+    <h3 class="text-lg font-semibold">A new recipe</h3>
+    <form class="flex flex-col gap-4 mt-4" @submit.prevent="save"> ... </form>
+  </div>
+</Modal>
+```
+
+Modal content on a phone: `modal-box` handles scroll.
+
+Also need a close button: `<form method="dialog" class="modal-action"><button class="btn">Close</button></form>` — but our form is the main form. Put a Cancel button in the form that calls emit('close').
+
+Now, careful with Vapor + `@submit.prevent` — should be fine.
+
+One more consideration: `Modal` from `@lumenize/ui` — the docs example uses `<Modal v-if="dealId" @close="closeDeal"><div class="modal-box">...`. Good.
+
+Now let's write style.css with the theme.
+
+Also index.html: add font link and title.
+
+Let me write all files now.
+
+One concern about `@plugin "daisyui/theme"` with `default: true` — need to also keep `@plugin "daisyui";`. Yes, keep both; the theme block registers a theme.
+
+Actually in daisyUI 5 the syntax is:
+```css
+@plugin "daisyui" {
+  themes: gigi --default;
+}
+@plugin "daisyui/theme" {
+  name: "gigi";
+  default: true;
+  ...
+}
+```
+Hmm. The platform guidance says: "add an `@plugin "daisyui/theme"` block to `src/style.css` setting `--color-primary`, `--color-base-100`, etc." So just add the theme block. With `default: true` it becomes the default theme. Let me include `themes: false` in the daisyui plugin? If I leave `@plugin "daisyui";` it registers all built-in themes with light as default; my theme with `default: true` should override the default. To be safe, set `@plugin "daisyui" { themes: false; }`? Hmm, if themes:false and my theme block is default, that works. But risk of breaking. Let me do:
+
+```css
+@plugin "daisyui" {
+  themes: false;
+}
+@plugin "daisyui/theme" {
+  name: "gigi";
+  default: true;
+  ...
+}
+```
+Hmm, if `themes: false` isn't valid syntax, build fails. daisyUI 5 docs: `@plugin "daisyui" { themes: light --default, dark --prefersdark; }` and `themes: false` is documented to disable all themes. I'm fairly confident. But to reduce risk, just leave `@plugin "daisyui";` and add the theme block with `default: true`. If both light and gigi are default... daisyUI picks the last default? Risky too.
+
+I'll go with `themes: false` + custom theme block. If the build complains I'll fix.
+
+Hmm, actually risk: with `themes: false`, does daisyUI still emit component classes? Yes, themes:false only disables built-in themes.
+
+Let me write it.
+
+Font: Fraunces. `@theme { --font-display: "Fraunces", ui-serif, Georgia, serif; }` and `h1,h2,h3 { font-family: var(--font-display); }`. Also maybe `--font-sans: "Nunito Sans"`? Keep just Fraunces for headings.
+
+Let me write the files now.
+
+For the `cap` helper duplicated in components — fine, or put in a small `src/labels.ts`. I'll make `src/labels.ts` with STAGES, ARCHETYPES, SEASONS, seasonBg, seasonTint, cap, formatDate. Cleaner.
+
+Wait: Tailwind scans source files for class names — `src/labels.ts` is in the tree, so `bg-spring` literals there are found. Good.
+
+Let me write.
+
+labels.ts:
+```ts
+import type { Archetype, Season, Stage } from './ontology';
+
+export const STAGES: Stage[] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+export const ARCHETYPES: Archetype[] = ['dream', 'grow', 'drift', 'roam', 'gather', 'celebrate', 'explore', 'rest'];
+export const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
+
+export const SEASON_BG: Record<Season, string> = {
+  spring: 'bg-spring', summer: 'bg-summer', autumn: 'bg-autumn', winter: 'bg-winter',
+};
+export const SEASON_TINT: Record<Season, string> = {
+  spring: 'bg-spring/15', summer: 'bg-summer/15', autumn: 'bg-autumn/15', winter: 'bg-winter/15',
+};
+export const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+export const formatDate = (d: Date | string) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+export const nextStage = (s: Stage) => STAGES[(STAGES.indexOf(s) + 1) % STAGES.length];
+export const prevStage = (s: Stage) => STAGES[(STAGES.indexOf(s) + STAGES.length - 1) % STAGES.length];
+export const currentSeason = (): Season => { ... };
+```
+
+Good. Now write everything.
+
+For the detail modal layout, let me write it out.
+
+Also: `store.resources.Recipe[id]?.value` in RecipeDetail — the entry may be `null` if not found. Use `entry()`.
+
+Let me be careful with v-model guards in RecipeDetail: wrap the whole editable body in `<template v-if="entry()?.value">`.
+
+Writing now.
+
+One thing: in Vapor, `v-model` inside a `<template v-if>` — fine.
+
+Another: `@change="addPhoto"` on file input.
+
+Let me write App.vue first.
+
+Also for `emit` in template: with `defineEmits<{ open: [id: string] }>()`, in template `emit('open', id)` works if `const emit = defineEmits(...)`. Yes.
+
+Let me write the files.
+
+— — —
+
+Now the components. Design:
+
+- App.vue: header, list of recipes (query at the person's own node under ALMANAC_NODE_ID), "Write down a recipe" button opening a new-recipe modal (URL param `new`), and a selected recipe detail (URL param `recipe=<id>`), as a modal or a view.
+
+Since each person has their own almanac and nobody shares, each person has a node under ALMANAC_NODE_ID where permissionAt === 'admin'. For an admin of the workspace, permissionAt(ALMANAC_NODE_ID) === 'admin' and there may be no node of their own — need to handle: create one for themself on demand.
+
+Let me design:
+
+```ts
+const myNodeId = computed(() => Object.entries(store.resources._OrgNode ?? {})
+  .find(([id, n]) => n?.value?.parents?.includes(ALMANAC_NODE_ID) && client.resources.permissionAt(id) === 'admin')?.[0]);
+```
+
+For the admin (Abby Admin) who holds admin on root, permissionAt returns 'admin' for every node, so `myNodeId` would find someone else's node. Hmm. Better: find node under ALMANAC_NODE_ID whose grants include my sub as admin. But the guidance says a page decides from permissionAt, never from grants... but for finding "my own space" the guidance in access-control.md says: "A person who administers the app has no node of their own, and the page must not stop there. They hold no grant, so myNodeId is undefined for them, while permissionAt(ROOT_NODE_ID) answers 'admin'. Show them every person's node, and offer to make one of their own."
+
+So: myNodeId = node under ALMANAC where grants[me] === 'admin' (from grants, that's a lookup of "who was granted what" — acceptable per access-control.md example). If undefined and permissionAt(ALMANAC_NODE_ID) === 'admin' (admin), then show a button "Make my almanac" which creates a node under ALMANAC and attaches... Actually simpler: the query is at the node. For the admin with no node, we can query at ALMANAC_NODE_ID (they can read everything). But then they'd see everyone's recipes. Hmm — for the owner persona, seeing everything is fine and expected ("an admin sees every space and can make one for themself").
+
+Let's keep it simple and honest:
+- `myNodeId`: the node under ALMANAC_NODE_ID where `grants[client.claims.sub] === 'admin'`.
+- If myNodeId exists → query recipes at myNodeId, and new recipes attach there.
+- If not, but permissionAt(ALMANAC_NODE_ID) is 'admin' → show a gentle "Make my almanac" card with a button that creates a node under ALMANAC_NODE_ID (slug `almanac-<random>`... slug must be unique under parent). Then reload/recompute. Actually after ensureNode, the tree updates live, so myNodeId becomes defined. 
+- If permissionAt(ALMANAC_NODE_ID) is null → show refusal with ask-for-access.
+
+Wait: permissionAt for a persona granted admin on their own node — permissionAt(myNodeId) = 'admin', and permissionAt(ALMANAC_NODE_ID) = null. Fine.
+
+Also for a persona, the node under ALMANAC where grants[me]==='admin' — but careful: an admin of the workspace has no grants, so grants[me] is undefined. Good, that distinguishes.
+
+Now the recipes query: `store.queryCurrent({ typeName: 'Recipe', nodeId: myNodeId, allowScan: true })`. Reading the query subscribes. But nodeId changes reactively — descriptor that changes is fine (computed inside... the docs say "A descriptor that changes, such as a filter read from a ref inside a computed, lets go of the old query"). So I can do:
+
+```ts
+const recipes = computed(() => myNodeId.value ? store.queryCurrent({ typeName: 'Recipe', nodeId: myNodeId.value, allowScan: true }) : null);
+```
+
+Hmm, calling queryCurrent inside a computed — the docs mention descriptor changing inside a computed. Let's do that. Then in template `recipes?.readError`, `recipes?.ids`.
+
+Actually careful: queryCurrent returns a reactive object. computed returning it is fine.
+
+Now the UI:
+
+App.vue:
+- Header: "Gigi Kaizen" title, subtitle "a seasonal almanac", small line about the season.
+- If myNodeId undefined and permissionAt(ALMANAC_NODE_ID) === undefined → skeleton.
+- If permissionAt(ALMANAC_NODE_ID) === null and no myNodeId → refusal panel with ask-for-access.
+- If admin without node → "Make my almanac" button.
+- List of recipes as cards: season colour band, title, archetype, stage, author/from.
+- "Write down a recipe" button → opens new-recipe modal (URL `?new=1`).
+- Clicking a card → `?recipe=<id>` opens detail modal.
+
+Detail modal (RecipeDetail.vue): shows photo (FileImage), title, author/from, season, archetypes, stage with a cycle control ("Move to learning →" and "step back"), history list, notes editable, photo upload, delete.
+
+New recipe form (NewRecipe.vue): title, author, from, season (default current season), archetype, notes, photo optional. On save: create node? No — attach to myNodeId. Create Recipe with stage 'imagining', moves: [{stage:'imagining', at: new Date()}].
+
+Hmm — `at: Date` in the ontology. Values round-trip structured clone including Date. Good.
+
+Photo upload in new form: need nodeId before creating the recipe... upload requires nodeId of the resource that will hold the file, and caller needs write there. myNodeId — the person has admin there. So upload with { nodeId: myNodeId } before the transaction. Good.
+
+Editing fields in detail: use v-model bound to store directly for title, notes, author, from, season, archetype, supporting. That's simplest and warm (no Save button). Stage change needs a transaction (to append to moves) — use client.resources.transaction with update of full value.
+
+Let me be careful with v-model on arrays for supporting archetypes — use checkboxes with a handler instead.
+
+Now the "cycle" control: a row of the five stages, with the current one filled. Clicking a stage moves to it? "moves gently" — I'll offer "On to learning →" primary button and "← back to imagining" ghost, plus the five stages shown as a path. Let's show the five stage names as a horizontal trail with the current one highlighted, and a button "Move on to {next}" plus a small "step back" link.
+
+Also show "This recipe is in {stage}" and the history.
+
+Let's write the components:
+
+1. `src/App.vue` — shell, almanac resolution, list, modals.
+2. `src/components/RecipeCard.vue`
+3. `src/components/RecipeDetail.vue`
+4. `src/components/NewRecipe.vue`
+5. `src/components/StageTrail.vue` maybe inline in detail.
+
+Let me write App.vue.
+
+URL handling: read `new` and `recipe` params, popstate listener.
+
+For the list: sorting — most recently moved first? Warm: order by last move date descending. Let's sort by moves last at descending.
+
+Also filter by stage? "filters ride the URL" — a gentle stage filter could be nice: `?stage=preparing`. Let's add a row of stage chips: All / imagining / learning / ... with URL param `stage`. Good, and it's a filter so it rides the URL.
+
+Let me write it.
+
+App.vue script:
+
+```vue
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import { client, store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import { STAGES, cap, currentSeason } from './labels';
+import RecipeCard from './components/RecipeCard.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import NewRecipe from './components/NewRecipe.vue';
+```
+
+Wait — `isPermissionDeniedError` for the query readError. Also for the refusal, offer to ask for access: "climb the org tree from that node to the nearest node holding an admin grant, and send the ask to those people through what the app has, such as a message resource they read." We have no message resource. For this app, each person has their own almanac and nobody shares; a refusal at ALMANAC_NODE_ID would mean the person isn't set up. I'll show a plain message naming who to ask (the admins found by climbing the tree) — showing the admin's label. Hmm, we can't map sub→name. Simplest: show "Your almanac isn't set up yet. Ask whoever set up this workspace to give you one." That's honest and simple.
+
+Let's compute:
+
+```ts
+const me = client.claims.sub;
+
+const myNodeId = computed(() => {
+  const nodes = store.resources._OrgNode ?? {};
+  return Object.entries(nodes).find(([id, n]) => {
+    const v = n?.value;
+    if (!v || n?.meta?.deleted) return false;
+    return v.parents.includes(ALMANAC_NODE_ID) && v.grants?.[me] === 'admin';
+  })?.[0];
+});
+
+const almanacPermission = computed(() => client.resources.permissionAt(ALMANAC_NODE_ID));
+```
+
+Note permissionAt returns undefined until tree loaded. computed over it: is it reactive? It reads the tree internally presumably. The docs use `computed(() => client.resources.permissionAt(ROOT_NODE_ID) === 'admin')`. Good.
+
+State:
+- `const canMakeOwn = computed(() => !myNodeId.value && almanacPermission.value === 'admin')`
+- `const refused = computed(() => !myNodeId.value && almanacPermission.value === null)`
+
+Making own almanac:
+```ts
+const makingOwn = ref(false);
+async function makeMyAlmanac() {
+  makingOwn.value = true;
+  try {
+    const id = crypto.randomUUID();
+    await client.orgTree.ensureNode(id, ALMANAC_NODE_ID, `almanac-${id.slice(0, 8)}`, 'My almanac');
+    await client.orgTree.setPermission(id, me, 'admin');
+  } catch (e) { store.lmz.toasts.push({ message: ..., color: 'error' }); }
+  makingOwn.value = false;
+}
+```
+Hmm — ensureNode's signature: `ensureNode(nodeId, parentNodeId, slug, label, grants?)`. From the docs: `orgTree.ensureNode(DEALS_NODE_ID, rootNodeId, 'deals', 'Deals')`. And in the cast skill: `client.orgTree.ensureNode(pats, LISTS, 'pat', "Pat's lists")`. Grants optional — the skill mentions "A starting grant an admin may change later goes in `ensureNode`'s `grants`". Let me check api-reference for ensureNode signature.
+
+Let me read the api-reference section for orgTree and queryCurrent quickly. Actually I should read it — it's important. Let me read the api-reference file (may be long). I'll read it.
+
+Actually, to save time: I'll pass grants via setPermission after, which is documented. But ensureNode may require grants param? It's optional per examples. Fine.
+
+Now query:
+
+```ts
+const recipes = computed(() => myNodeId.value ? store.queryCurrent({ typeName: 'Recipe', nodeId: myNodeId.value, allowScan: true }) : null);
+```
+
+Hmm: queryCurrent descriptor — does it need `filter`? optional. OK.
+
+Sorting:
+```ts
+const lastMove = (id: string) => {
+  const m = store.resources.Recipe[id]?.value?.moves;
+  return m?.length ? new Date(m[m.length-1].at).getTime() : 0;
+};
+```
+
+Filter by stage from URL.
+
+```ts
+const stageFilter = ref<string | null>(null);
+const recipeId = ref<string | null>(null);
+const creating = ref(false);
+```
+
+readUrl():
+```ts
+function readUrl() {
+  const p = new URLSearchParams(location.search);
+  recipeId.value = p.get('recipe');
+  creating.value = p.has('new');
+  stageFilter.value = p.get('stage');
+}
+```
+push helper:
+```ts
+function setParam(key: string, value: string | null) {
+  const url = new URL(location.href);
+  if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value);
+  history.pushState(null, '', url);
+  readUrl();
+}
+```
+
+Now the list rendering with v-for over sorted ids.
+
+Let me now write RecipeCard.vue — props: id. Reads store.resources.Recipe[id]. Shows season colour strip, title, stage, archetype, author/from.
+
+Actually a card needs click → emit open. Use `<button>` element wrapping.
+
+RecipeDetail.vue — props: id; emits close.
+
+Content:
+- readError branch, skeleton, value.
+- Photo: FileImage if photo; else a dashed "Add a photo" file input.
+- Title input (v-model, big display font).
+- "Written by" input, "Where it came from" input + textarea fromNote.
+- Season select (4 options) with colour swatch.
+- Main archetype select; supporting archetypes as toggle chips.
+- Stage trail + move buttons.
+- History list.
+- Notes textarea.
+- Delete button (with confirm).
+
+For the stage change:
+```ts
+async function moveTo(stage: Stage) {
+  const snap = store.resources.Recipe[props.id];
+  if (!snap?.value) return;
+  const value = { ...snap.value, stage, moves: [...snap.value.moves, { stage, at: new Date() }] };
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'update', typeName: 'Recipe', value } });
+  } catch (err) { store.lmz.toasts.push({ message: (err as Error).message, color: 'error' }); }
+}
+```
+
+Careful: spreading `snap.value` — value has photo as _File, fine. But `moves` entries have Date objects; spreading keeps them.
+
+Hmm, one concern: does the store's `value` include fields typed as references... no references here. Fine.
+
+Also `ifUnchangedSince` — optional; omit for simplicity (last write wins). Actually concurrent edits: with v-model writes in flight, a transaction without ifUnchangedSince just overwrites. Since it's a personal almanac, fine. But to be safer, include `ifUnchangedSince: snap.meta.validFrom`. Risk: a pending debounced v-model write could make it stale and reject. Hmm. If the person just typed a note and immediately clicks "move on", the debounced write might not have landed → validFrom is the local snapshot's... Actually the optimistic local write updates the store's value; does meta.validFrom update optimistically? Probably not until the server answers. So ifUnchangedSince could reject. I'll omit it to avoid spurious refusals — but then the update replaces the whole value including notes, which could clobber... it reads the latest local value, so it includes the typed notes. Good, omit.
+
+Hmm, but there's a subtlety: an awaited transaction on a resource with a pending debounced write — the framework serializes per resource, so it should be fine.
+
+Photo upload in detail:
+```ts
+async function addPhoto(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  const snap = store.resources.Recipe[props.id];
+  if (!snap?.value) return;
+  try {
+    const uploaded = await client.resources.files.upload(file, { nodeId: snap.meta.nodeId });
+    await client.resources.transaction({ [props.id]: { op: 'update', typeName: 'Recipe', value: { ...snap.value, photo: uploaded } } });
+  } catch (err) { ... }
+}
+```
+
+Delete: 
+```ts
+async function remove() {
+  const snap = store.resources.Recipe[props.id];
+  try {
+    await client.resources.transaction({ [props.id]: { op: 'delete', typeName: 'Recipe' } });
+    emit('close');
+  } catch ...
+}
+```
+Use a confirm state (two-step button) rather than window.confirm — simpler: `confirming` ref.
+
+NewRecipe.vue — props: nodeId; emits close, created(id).
+
+Fields: title, author, from, season (default currentSeason()), archetype (default 'gather'? hmm — default 'dream'? Let's default to 'gather'... Actually the cycle starts at imagining, archetype default — let's not force: default 'dream' feels right for a new imagining. Hmm, but arbitrary. I'll default to 'gather' since it's a recipe... no. Let's default 'dream' — imagining something new. Fine.)
+
+Actually, better UX: make the archetype required choice with no default? A select needs a value. Default 'dream'.
+
+Photo optional in the form.
+
+Save:
+```ts
+async function save() {
+  const title = titleRef.value.trim();
+  if (!title) { error.value = 'Give it a name first.'; return; }
+  saving.value = true;
+  try {
+    let photo: _File | undefined;
+    if (photoFile.value) photo = await client.resources.files.upload(photoFile.value, { nodeId: props.nodeId });
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: { op: 'create', typeName: 'Recipe', nodeId: props.nodeId, value: {
+        title, season: season.value, archetype: archetype.value, stage: 'imagining',
+        moves: [{ stage: 'imagining', at: new Date() }],
+        ...(photo ? { photo } : {}),
+        ...(author.value.trim() ? { author: author.value.trim() } : {}),
+        ...(from.value.trim() ? { from: from.value.trim() } : {}),
+        ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+      } },
+    });
+    emit('created', id);
+  } catch (err) { error.value = (err as Error).message; }
+  saving.value = false;
+}
+```
+
+`_File` type import: from where? It's a platform type declared in the ontology's _platform.d.ts. `import type { _File } from '../ontology'`? The ontology index re-exports types from './types' — _File is declared in _platform.d.ts beside them, not re-exported. Hmm. Does `store.resources.Recipe[id].value.photo` type resolve? Yes, since types.d.ts references `_File` and _platform.d.ts is beside it. For my own variable type, I can just avoid annotating: `let photo: typeof ... ` — simpler: build the value object with photo possibly undefined and use a plain variable typed from the store. Let me do:
+
+```ts
+const uploaded = photoFile.value ? await client.resources.files.upload(photoFile.value, { nodeId: props.nodeId }) : undefined;
+```
+and then `value: { ...base, ...(uploaded ? { photo: uploaded } : {}) }`. TypeScript infers. Good, no explicit _File import needed.
+
+Hmm, but does the create value type check? The transaction's value is probably typed loosely. Fine.
+
+Modal usage: `<Modal v-if="creating" @close="closeNew">` with `<div class="modal-box">`. Modal from '@lumenize/ui'.
+
+Now, one important detail: the Modal for detail. Let me use Modal for both new and detail, with modal-box max-w-2xl and overflow-y-auto.
+
+Let me also handle: when a recipe is deleted while its detail is open.
+
+Also `store.lmz.toasts.push` typing — fine.
+
+Now writing App.vue template. Let me be careful about the season colour classes: `bg-spring`, `bg-spring/15` — Tailwind v4 with @theme colors defined via `--color-spring` in the daisyui theme plugin block. Hmm! Does `@plugin "daisyui/theme"` block's `--color-spring` create a Tailwind utility `bg-spring`? In daisyUI 5, the theme block variables are CSS custom properties on the theme; Tailwind's `@theme` is what generates utilities. daisyUI's theme plugin does register colors... Actually in daisyUI 5, `@plugin "daisyui/theme" { --color-primary: ... }` sets the CSS vars used by daisyUI classes like `bg-primary`. Tailwind utilities like `bg-primary` work because daisyUI registers them via its plugin (it defines `--color-primary` in the theme namespace?). Hmm.
+
+In daisyUI 5, the recommended way is `@plugin "daisyui/theme" { ... }` and utilities like `bg-primary` do work because daisyUI's plugin emits `@theme` entries... I believe daisyUI 5 does register the color names into Tailwind's theme so `bg-primary`, `text-primary` etc. work. Yes — daisyUI 5 docs say "you can use color names like bg-primary" and they're available as Tailwind utilities.
+
+But `--color-spring` is a custom variable I invented inside the daisyUI theme block. It would be set as a CSS variable on the theme scope, but Tailwind wouldn't generate `bg-spring` from it unless it's in `@theme`. Safer: define the season colours in `@theme` in style.css:
+
+```css
+@theme {
+  --color-spring: oklch(...);
+  ...
+}
+```
+Then `bg-spring`, `bg-spring/15`, `text-spring` all work. Let me move them out of the daisyUI theme block into `@theme`.
+
+Also note `@theme` with `--font-display`. Good.
+
+Let me update style.css accordingly.
+
+Also: does `@theme` override daisyUI's `--color-*`? No conflict since names differ.
+
+Now, one more consideration: `prefersdark: false` and `themes: false` — with `themes: false`, does daisyUI still apply the default theme? In daisyUI 5, `@plugin "daisyui" { themes: false; }` disables all built-in themes; then `@plugin "daisyui/theme" { name: "gigi"; default: true; ... }` defines one. That's the documented pattern. Good.
+
+Now write files. Let me also double check `store.queryCurrent` returns object with `.ids` and `.readError`.
+
+Let me write App.vue.
+
+For the header, a warm greeting: "Gigi Kaizen" + "a seasonal almanac". And a line: "It is {season} — {something}". Keep it gentle, no counts. Maybe avoid counts entirely (no "3 recipes" — that's a bit dashboard-y, but a count of your own recipes is fine? "no busy dashboards" — I'll skip counts).
+
+Let me write.
+
+For the stage filter chips, use URL `stage`.
+
+Template structure:
+
+```html
+<main class="min-h-screen bg-base-100 text-base-content">
+  <header class="mx-auto max-w-3xl px-4 pt-10 pb-6 sm:px-6">
+    <h1 class="font-display text-4xl sm:text-5xl tracking-tight">Gigi Kaizen</h1>
+    <p class="mt-2 text-base-content/70">A seasonal almanac — recipes that come round again.</p>
+  </header>
+  ...
+</main>
+```
+
+Now the body:
+
+```html
+<div v-if="almanacPermission === undefined" class="mx-auto max-w-3xl px-4 sm:px-6">
+  <div class="skeleton h-40 rounded-box"></div>
+</div>
+<div v-else-if="!myNodeId && almanacPermission === null" class="mx-auto max-w-3xl px-4 sm:px-6">
+  <div class="alert alert-warning"> ... </div>
+</div>
+<div v-else-if="!myNodeId" ...>  <!-- admin, no node yet -->
+  <button @click="makeMyAlmanac">Make my almanac</button>
+</div>
+<div v-else>  <!-- the almanac -->
+```
+
+Wait: `!myNodeId && almanacPermission === 'admin'` → make own. And `!myNodeId && almanacPermission === 'read'/'write'` → also can't create? A person with 'write' on almanac could create recipes there directly. Edge case; treat as: if myNodeId is undefined and almanacPermission is 'admin' → offer to make own; if 'write' → use ALMANAC_NODE_ID as the working node; if 'read' or null → refusal.
+
+Let me define:
+```ts
+const workingNodeId = computed(() => myNodeId.value ?? (['write','admin'].includes(almanacPermission.value ?? '') && !needsOwn.value ? ALMANAC_NODE_ID : null));
+```
+Getting complicated. Simplify:
+
+```ts
+const canWrite = computed(() => ['write','admin'].includes(almanacPermission.value ?? ''));
+const needsOwn = computed(() => !myNodeId.value && canWrite.value);  // admin without a space
+```
+Hmm, an admin: almanacPermission === 'admin', myNodeId undefined → needsOwn true. A persona with admin on their own node: myNodeId defined → needsOwn false. A persona with write on almanac directly: needsOwn true, but making own is fine too — they'd create a node under almanac (needs write on parent — yes they have it). So making own works for both. 
+
+So:
+- `myNodeId` defined → almanac view.
+- `!myNodeId && canWrite` → "Make my almanac" card.
+- `!myNodeId && !canWrite` → refusal card (permissionAt is null or 'read').
+
+And `almanacPermission === undefined` → skeleton.
+
+Good.
+
+Now let me write all component files.
+
+RecipeCard.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_BG, SEASON_TINT, cap } from '../labels';
+
+const props = defineProps<{ id: string }>();
+defineEmits<{ open: [] }>();
+
+const recipe = computed(() => store.resources.Recipe[props.id]?.value);
+</script>
+
+<template>
+  <button
+    v-if="recipe"
+    class="group w-full text-left card bg-base-200 border border-base-300 overflow-hidden hover:border-primary/40 transition-colors"
+    @click="$emit('open')"
+  >
+    <div :class="['h-1.5 w-full', SEASON_BG[recipe.season]]"></div>
+    <div class="p-4 flex flex-col gap-2">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="font-display text-xl leading-snug break-words min-w-0">{{ recipe.title }}</h3>
+        <span :class="['badge badge-sm shrink-0', SEASON_TINT[recipe.season]]">{{ cap(recipe.season) }}</span>
+      </div>
+      <p class="text-sm text-base-content/70">{{ cap(recipe.archetype) }}<template v-if="recipe.supporting?.length"> · {{ recipe.supporting.map(cap).join(' · ') }}</template></p>
+      <p v-if="recipe.author || recipe.from" class="text-sm text-base-content/60 break-words">
+        <template v-if="recipe.author">from {{ recipe.author }}</template>
+        <template v-if="recipe.author && recipe.from"> · </template>
+        <template v-if="recipe.from">{{ recipe.from }}</template>
+      </p>
+      <p class="mt-1 text-xs uppercase tracking-wide text-base-content/50">{{ recipe.stage }}</p>
+    </div>
+  </button>
+</template>
+```
+
+Hmm `recipe.supporting.map(cap)` — cap takes string, Archetype is a string literal union; fine.
+
+`$emit` in Vapor template — supported? Vue Vapor supports `$emit` in templates I think. Safer: define `const emit = defineEmits<{ open: [] }>()` and use `@click="emit('open')"`. In Vapor, `$emit` may not be available. Use emit().
+
+Also `v-if="recipe"` with `recipe` computed possibly undefined — fine.
+
+Note: `store.resources.Recipe[props.id]?.value` — if the entry is null (deleted), `?.value` undefined. Good.
+
+RecipeDetail.vue — bigger. Let me write it.
+
+Stage trail: five dots/labels.
+
+```html
+<ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+  <li v-for="s in STAGES" :key="s" :class="s === recipe.stage ? 'font-semibold text-primary' : 'text-base-content/50'">
+    {{ cap(s) }}
+  </li>
+</ol>
+```
+With separators — use a flex with `→` between. Simpler: chips.
+
+I'll render as a row of small pills where the current is filled.
+
+Now writing everything. Also `formatDate`.
+
+One thing: `moves` array — `at` is a Date. When read from store, is it a Date? Yes, structured clone. `formatDate` handles both.
+
+Let's write the files now.
+
+For the detail modal, the modal-box needs to scroll: `class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto"`.
+
+Also a close form: `<form method="dialog" class="modal-action"><button class="btn">Close</button></form>` — but I want my own close handling. Modal emits close when a `<form method="dialog">` button is pressed. Good.
+
+Let me write App.vue fully now.
+
+Also need `onMounted` popstate listener.
+
+For the "Write down a recipe" button: only show when myNodeId exists.
+
+Empty state: "Nothing written down yet. When a recipe catches your eye, write it down here — even just its name."
+
+Let me write.
+
+One more: `recipes` computed calls store.queryCurrent. In the template, `recipes?.readError`. Since `recipes` is a computed ref, in template it unwraps: `recipes?.readError`. Fine.
+
+But careful: `store.queryCurrent` inside a computed — when myNodeId is undefined it returns null. When myNodeId becomes defined, the computed re-runs and creates a new query. The old query (null) is dropped. OK.
+
+Now the sorted list:
+
+```ts
+const sortedIds = computed(() => {
+  const q = recipes.value;
+  if (!q?.ids) return undefined;
+  const ids = stageFilter.value ? q.ids.filter(id => store.resources.Recipe[id]?.value?.stage === stageFilter.value) : [...q.ids];
+  return ids.sort((a, b) => lastMove(b) - lastMove(a));
+});
+```
+
+Careful: `q.ids.filter` on a reactive array — fine.
+
+Now write.
+
+For the new recipe modal, `NewRecipe` needs `:node-id="myNodeId"`.
+
+Let me write all four files in one round.
+
+— — —
+
+Now the detail view component and App.vue.
+
+Detail view: shows recipe, editable fields via v-model, photo add, stage move buttons, history.
+
+For the photo: FileImage with entry.meta.validFrom. Adding a photo: upload and update.
+
+Let me write RecipeDetail.vue.
+
+Also need the "where it came from" more-note field. And supporting archetypes toggling.
+
+Stage move: transaction update with moves appended and stage set. Use ifUnchangedSince? Simpler: read current value from store and update. Since single-user, plain update with value spread. But careful: concurrent edits. I'll use ifUnchangedSince with meta.validFrom to be safe... actually that could fail if a v-model write is pending. Let's just do a plain update with the store's current value (no ifUnchangedSince) — the store value is the latest known. That's the documented pattern for atomic append.
+
+Wait — but if a v-model write is buffered, the store value is optimistic and includes it, so spreading store value is fine.
+
+Let me write it.
+
+— — —
+
+Now App.vue. It needs: the person's own node under ALMANAC_NODE_ID, a query at that node, list of recipe cards, a Modal for new recipe and detail, URL params.
+
+How do we find the person's own node? Per the cast skill: a node under the app node where permissionAt answers 'admin'. But for the app's owner (admin of workspace), they hold no node. The cast: this app is single-user per almanac; for now each person has their own almanac. We need a cast. Let me design: cast is one persona? The skill says "An app with one kind of user has a cast of that one persona: build it without asking." But the vision says each person has their own almanac and nobody shares. So the cast: `abby` — Abby Almanac? Actually the persona who administers the workspace. Hmm, but "each person has their own almanac" — for now only one persona needed. Let's do one persona: `gigi` — Gigi Gardener? Alliterative: first name starts with same letter as role. Role: "Keeper". `kaya` — Kaya Keeper. Hmm. The app is named Gigi Kaizen. Let's use `gigi` — Gigi Gardener, keeps her own almanac. And she administers the workspace (the app's owner). That's one persona, works.
+
+Now the page: find the person's almanac node. For a persona who administers the workspace, permissionAt is 'admin' everywhere, so finding "the node under almanac where permissionAt is admin" would find many. Better approach: the page creates its own almanac node on first visit if none exists. Per the docs, "a page or a cast run makes it under a fresh crypto.randomUUID()" for a node made for one person.
+
+But how does a page find its own node across reloads? It must be findable: a node under ALMANAC_NODE_ID where the person holds 'admin' via a direct grant... For the workspace admin, they hold no grant. Hmm.
+
+Alternative: derive node id deterministically from the person's sub? Not allowed to mint id from sub... actually nothing forbids it, but "A fresh id is always a new node". Hmm, but a deterministic id per person would be stable and findable. But the cast skill says find a person's node "as the node under that app node where client.resources.permissionAt answers 'admin' for them" — and for an admin, "an admin sees every space and can make one for themself."
+
+Simplest robust approach: the almanac node for a person is found by scanning the org tree for a node under ALMANAC_NODE_ID whose grants include the person's sub as 'admin'. For the workspace admin (who holds no grant), the page offers to make one for themself — but then next reload they can't find it again.
+
+Better: use a deterministic node id derived from the person's sub. E.g. a fixed UUID-ish? Node ids must be UUIDs presumably. We could store the mapping... no, that's resource data.
+
+Hmm. Alternative: since for now each person has their own almanac and nobody shares, we could just attach recipes directly to ALMANAC_NODE_ID and query at ALMANAC_NODE_ID. But then everyone in the workspace sees everyone's recipes — which is fine for now (no sharing exists), but the vision says "each person has their own almanac and nobody shares". With one persona (the app owner) it's moot.
+
+Given the plan: piece 5 is passing it down; sharing doesn't exist yet. The simplest correct thing: each person's almanac is a node under ALMANAC_NODE_ID, found by a grant of admin to their sub. For the workspace admin, we need a way. Let me look at how a node could be found for an admin. `permissionAt` returns 'admin' for them everywhere. So the rule "node under almanac where permissionAt === 'admin'" would return the first node under almanac — for an admin, any node. That's actually acceptable-ish if there's only one node. But with multiple people's almanacs, an admin would land on the first one, which is "an admin sees every space" — acceptable per the guidance ("an admin sees every space and can make one for themself").
+
+Hmm, but it would be confusing. Let's keep it simpler and honest: for now, one shared almanac node per workspace? No — the vision explicitly says each person has their own almanac.
+
+Decision: the page finds the person's almanac node as: a node whose parent is ALMANAC_NODE_ID and whose grants contain `client.claims.sub` with 'admin'. If none, and the person may write at ALMANAC_NODE_ID (i.e., permissionAt(ALMANAC_NODE_ID) is 'write' or 'admin'), the page creates one under a fresh UUID with a grant of admin to themself, and remembers the id... but remembering across reloads requires finding it again — which the grant does! Because we grant them admin on their own node, so the search finds it. 
+
+So: create node with `ensureNode(id, ALMANAC_NODE_ID, slug, label)` then `setPermission(id, sub, 'admin')`. Then the search finds it. For the workspace admin, they'd also match on grants? No — the admin holds no grant, so searching grants for their sub finds nothing, so they'd create a new one each time. Hmm. Unless we grant them explicitly — setPermission works for an admin too (they can grant themselves). Then the search by grants finds it. Good: always create with an explicit self-grant. That makes it findable for everyone, admin included.
+
+But careful: an admin visiting would find *any* node with a grant to them — only their own, since only their own has a grant to them. 
+
+So the page:
+1. compute myAlmanacNodeId = the node under ALMANAC_NODE_ID whose grants[sub] === 'admin' (or any grant).
+2. If tree not loaded yet (permissionAt undefined / _OrgNode empty) → skeleton.
+3. If none found: if permissionAt(ALMANAC_NODE_ID) is 'write' or 'admin', create one (onMounted / watch). If null → show refusal.
+
+Wait — but the node's grants are on the node; grants are in `store.resources._OrgNode[id].value.grants`. Good.
+
+Then query recipes at that node: `store.queryCurrent({ typeName: 'Recipe', nodeId: myNodeId, allowScan: true })`.
+
+Careful: queryCurrent descriptor changes when nodeId changes — that's fine, computed.
+
+Also the slug must be unique under parent. Use `almanac-${sub.slice(0,8)}`. Slug uniqueness: two nodes with the same slug under the same parent are refused. sub prefix is fine.
+
+Now the URL: `?recipe=<id>` opens the detail modal; `?new=1` opens the new-recipe modal. Both via Modal from @lumenize/ui.
+
+Let's write App.vue.
+
+Also need `isPermissionDeniedError` handling for the query readError, and offer to ask. Keep it simple: show the refusal message and who to ask (climb the tree). Let's implement a modest version: show message + list of admins' node labels? Keep simpler: show the refusal and say who to ask by climbing to nearest ancestor with an admin grant. I'll implement a small helper.
+
+Let me write App.vue.
+
+For creating the node: use `client.orgTree.ensureNode(id, ALMANAC_NODE_ID, slug, label)` then `client.orgTree.setPermission(id, sub, 'admin')`.
+
+Guard against double creation with a ref flag.
+
+Let me write it.
+
+Note on `store.resources.Recipe[id]` typing — fine.
+
+Also `Recipe` type name: `store.resources.Recipe`. Good.
+
+For the query, `store.queryCurrent` returns object with `ids`, `readError`.
+
+Let me write.
+
+Also the modal: `<Modal v-if="openId" @close="closeRecipe">`. And new: `<Modal v-if="isNew" @close="closeNew">`.
+
+Let me handle popstate.
+
+Writing App.vue now.
+
+One more thing: `client.resources.permissionAt(ALMANAC_NODE_ID)` — returns undefined until tree loaded.
+
+Also for the empty state: warm message.
+
+Let me write.
+
+— — —
+
+The finding is in askWhom computed — `node` variable. Let me fix by annotating. Actually the issue: `const node = store.resources._OrgNode?.[nodeId]?.value;` where nodeId is reassigned from node.parents — circular inference. Add explicit type annotation.
+
+Let me rewrite askWhom more simply.
+
+— — —
+
+Build landed. Now define the cast: docs/personas.md and docs/permissions.md, then build the cast from tabs.
+
+Cast: one persona who administers the workspace — "Abby Admin"? The app is personal: each person has their own almanac. So cast: `abby` — Abby Admin (the app's owner, sees everything), and maybe a second persona representing a person with their own almanac — "Greta Gardener"? Let's name alliterative: `greta` — Greta Gardener, keeps her own almanac. Actually the vision mentions Grandma Rose. Let's do `abby` — Abby Admin, and `greta` — Greta Gardener, a person keeping her own almanac.
+
+Let me check the tree first and write docs.
+
+Actually the app auto-creates a person's almanac node when they have write/admin on ALMANAC_NODE_ID. So the cast steps: invite greta onto almanac with `write` (so she can make her own node? ensureNode requires write on parent — yes). And she gets admin on her own node via setPermission... but the page does that itself (makeAlmanac sets permission to admin for me). Good — so inviting greta onto ALMANAC_NODE_ID with `write` is enough.
+
+Wait: but if greta has `write` on ALMANAC_NODE_ID, she can see everyone's almanac nodes. That's a permission concern: a grant cascades to every descendant. Hmm. The define-the-cast skill warns: "where each person has a space of their own, invite each onto their own node, never onto the parent they share."
+
+So the right shape: create greta's almanac node under ALMANAC_NODE_ID from `me`, and invite greta onto that node with admin. Then her page finds her node by grant. Good — the page's auto-make only triggers for admins of the workspace (who hold admin at ALMANAC_NODE_ID via scope admin).
+
+But then, does the page's makeAlmanac for an admin create a node under almanac — fine.
+
+Let me write docs and build the cast.
+
+Also sample data: as greta, write a couple of recipes.
+
+Let me first check the tree state.
+
+— — —
+
+The `almanac` node exists. Now the cast: `abby` — Abby Almanac? Persona names should be alliterative with role. For a personal almanac, one persona who administers the workspace: `abby` — Abby Almanac? Better: "Abby Archivist"? Role: the almanac's owner. Let's use `abby` — Abby Almanac, keeps her own almanac and administers the workspace. Since the app is personal, one persona is the cast. But maybe two: someone else who is a member without an almanac? The vision says for now each person has their own almanac and nobody shares. So one persona: abby, the owner/admin.
+
+Hmm, but a second persona would show what a non-admin sees — a member with their own almanac. That's meaningful: the app makes an almanac for them automatically. Let's add `gina` — Gina Gatherer, a member who keeps her own almanac. Actually the naming rule: first name starts with same letter as role. "Gina Gatherer" — a gatherer of recipes. Or "Nora Notebook"? Role: "recipe keeper". Let's do `gina` — Gina Gatherer. Keeps her own almanac of recipes; holds no admin.
+
+Wait — but for a non-admin member to have their own almanac, they need `write` at the `almanac` node so the app can create their node under it. The app auto-creates their almanac node under ALMANAC_NODE_ID with setPermission to themselves as admin. That requires write at ALMANAC_NODE_ID. So invite gina onto `almanac` with `write`. Then she can create her own node and grant herself admin. Hmm, but then she could also read other people's almanac nodes under `almanac` (write cascades read). That's a leak: gina would see abby's recipes.
+
+Better: each person's almanac node hangs under `almanac`, and grants are per-person. But a `write` grant at `almanac` gives read to all descendants. So instead: invite each persona onto their own almanac node with `admin`, and the app... but the app auto-creates the node for whoever has write at ALMANAC_NODE_ID.
+
+Alternative design: don't auto-create under `almanac`. Instead, `me`/admin creates each person's almanac node and invites them onto it with admin. Then the app finds the node where the person holds a grant under `almanac`. But then a new member with nothing gets "You cannot see an almanac yet. Ask an admin". That's not great for a personal almanac app where anyone should be able to start.
+
+Hmm. What's the right shape? Each person has their own almanac; nobody shares. So the tree: root → almanac → almanac-<person>. Each person gets admin on their own node. Who creates it? Options:
+- The person themselves, requiring write at `almanac`. But that cascades read to everyone else's almanac. Bad.
+- An admin creates it and invites them. Requires admin involvement for each new person.
+
+Alternative: don't put almanacs under a shared `almanac` node at all. Put each person's almanac node directly under root, with the person granted admin there. Then the app finds "the node under root where I hold admin" — no shared parent, no cascade leak. But then the app's own node constant... The app needs a node to query at — but here the query is at the person's own node, found by grant. And creating a node under root requires write at root, which only admins hold. Hmm, same problem.
+
+So: for a non-admin member to make their own almanac, they need write at some parent node. Any parent they can write at is a parent whose grants cascade to all siblings' children. So a shared `almanac` parent with `write` for members = everyone reads everyone's. That's the tension.
+
+Given the vision: "For now each person has their own almanac and nobody shares, and I'm fine with that." So the simplest honest shape: the app is single-tenant-ish — one almanac per person, made by an admin. The cast: abby (admin, workspace owner) and gina (a member with her own almanac, granted admin on her own node by abby).
+
+But then a new person joining the workspace sees "You cannot see an almanac yet. Ask an admin of this workspace to give you access." That's acceptable and truthful — and the platform guidance explicitly says a page never stops a person for lack of a node of their own: "where each person has a space, an admin sees every space and can make one for themself." Hmm, that line says an admin can make one for themself. And for others, the admin makes it.
+
+Actually, let me reconsider: could each person create their own almanac node under root? Only admins hold write at root. So no.
+
+Hmm, but there's another option: the app's node `almanac` grants nothing to members, and the app auto-creates a person's own node when they hold `write` at `almanac`. Grant `write` at `almanac` only to... no.
+
+Let me reconsider whether reading others' almanacs matters. The vision says nobody shares for now. If gina holds write at `almanac`, she reads abby's almanac too — that contradicts "each person has their own almanac and nobody shares". So no.
+
+Decision: admin makes each person's almanac node under `almanac` and grants that person `admin` on it. The app finds the person's node by their grant. A person with no node yet sees a gentle message; and an admin sees a button to make one for themself (per platform guidance: "an admin sees every space and can make one for themself").
+
+Let me restructure App.vue:
+- `almanacNodeId`: node under ALMANAC_NODE_ID where I hold a grant (permissionAt === 'admin' or any grant).
+- If none and I'm an admin at ALMANAC_NODE_ID (permissionAt === 'admin'): offer "Make my almanac" button (auto-make quietly? The guidance says an admin sees every space and can make one for themself). I'll auto-make for an admin quietly — that's what I have — but for a non-admin member with no node, show a gentle message asking an admin. Actually auto-making for an admin is fine and matches "can make one for themself".
+
+Hmm, but wait: an admin who creates their own node under `almanac` — does the app then find it? Yes, by grant (they set permission for themselves). But an admin has permissionAt = 'admin' at every node anyway, so my current lookup `v.grants?.[me]` wouldn't find it. Let me look up by: node under ALMANAC_NODE_ID whose slug is `almanac-<sub prefix>`? Guidance says don't find a node by its slug. Hmm.
+
+Better: for an admin, find the node under ALMANAC_NODE_ID whose grants include their own sub — since makeAlmanac sets a grant for them. That works for both admin and member. And for a member, the admin sets a grant for them on their node. Good — the lookup `v.grants?.[me]` works for both, as long as a grant is always written. My makeAlmanac does `setPermission(id, me, 'admin')`. Good.
+
+But careful: `permissionAt` for an admin returns 'admin' everywhere, so a member's check `permissionAt(ALMANAC_NODE_ID) === 'admin'` distinguishes admin from member. Good — that's how I gate the auto-make.
+
+So the current App.vue is nearly right. One issue: `canMakeOwn` uses permissionAt(ALMANAC_NODE_ID) which for a member with a grant on their own node is null at almanac → they don't auto-make. Good.
+
+Now the cast. Two personas:
+- `abby` — Abby Almanac. Administers the workspace and keeps her own almanac. Invited with scopeAdmin.
+- `gina` — Gina Gatherer. Keeps her own almanac of recipes; holds admin on her own almanac only.
+
+Steps in docs/personas.md:
+1. Create a node `almanac-gina` under the app's node `almanac`.
+2. Invite `abby` into the workspace as an admin.
+3. Invite `gina` onto `almanac-gina` with `admin`.
+
+Sample data: as abby, write down a couple of recipes; as gina, one.
+
+Wait — but abby's own almanac node: the app auto-makes it. Fine.
+
+Let me now write docs/personas.md, docs/permissions.md, and update docs/plan.md and docs/vision.md (People section).
+
+Then run the cast build.
+
+Let me also double check the App.vue auto-make watch: `treeLoaded` is a computed on permissionAt !== undefined. For gina, permissionAt(ALMANAC_NODE_ID) is null (not undefined) once tree loads → treeLoaded true, canMakeOwn false, almanacNodeId found (her node has grant for her). Good.
+
+For abby: permissionAt(ALMANAC_NODE_ID) = 'admin' → canMakeOwn true; almanacNodeId null initially → auto-make. Good.
+
+One more thing: `recipes` computed calls store.queryCurrent inside a computed — that's fine and subscribes.
+
+Also `ordered` sorts by title; I said "ordered by the season of the year we are in, then by title" in the comment but the code only sorts by title. Fix the comment.
+
+Also RecipeDetail: `moveTo` accepts a stage union — fine.
+
+Let me fix the comment and write the docs.
+
+— — —
+
+The invite for abby needs grants. Per skill: `await client.invite(client.claims.aud, [{ email: await client.personaAddress('manny'), scopeAdmin: true }])` — a different call shape. Let's do that.
+
+Also the node was created already (first line ran). Let me check and then invite.
+
+— — —
+
+Now sample data. Abby's own almanac node is made by her page on load. Let me check her tab.
+
+Note: the app auto-creates a node for a person who has none under almanac, if they canMakeOwn (permissionAt(ALMANAC) is write/admin). For gina, permissionAt(ALMANAC) is null (she only has admin on her own node) — good, so no auto-create for her. But wait: gina's node is under almanac, and she holds admin on it. permissionAt(ALMANAC) climbs ancestors of almanac → root; gina has no grant there. So null. Good.
+
+For abby (scope admin), permissionAt(ALMANAC) = 'admin', so her page auto-creates her own node. Let's check.
+
+— — —
+
+Abby's page auto-made her almanac. Now make sample data from abby's tab.
+
+Let me check that abby's almanac node exists.
+
+— — —
+
+Hmm, validation refused. Maybe `supporting: ['celebrate']` fine... maybe `author` etc. Let me check what fails — maybe the `at: Date` in an embedded object? Or `_File`? Let's test a minimal create.
+
+— — —
+
+The `Move` interface is a separate exported interface, so it's treated as a resource type reference. I need `Move` to be an inline object type, not an exported interface. Options: declare moves as an inline type: `moves: { stage: Stage; at: Date }[];`. Let me do that and remove the Move interface (or keep it as a type alias? A `type Move = {...}` might still be treated as a resource type). Safest: inline the object in the field.
+
+Also check `supporting?: Archetype[]` — Archetype is a type alias of string literal union, not an interface, so fine.
+
+Let me update types.d.ts.
+
+— — —
+
+Now check what each persona sees. Also check that gina cannot read abby's recipes.
+
+— — —
+
+Grants are right. Now check the detail modal renders. Let me open a recipe via URL in abby's tab.
+
+— — —
+
+The detail modal works. One issue: the title input and textareas show no visible value in innerText (inputs don't render text). Fine.
+
+Let me test moving a stage and check history appends.
+
+Also test the "Write down a recipe" flow quickly — or at least check the new modal opens. Let me test the stage move.
+
+— — —
+
+Works. Now test the new-recipe flow via the UI in gina's tab, and check phone width. Also test the "write down a recipe" modal.
+
+— — —
+
+Works. The new recipe's season defaulted to winter (current date December) — good. Let me clean up that test recipe from Gina (delete it) so sample data stays tidy.
+
+Also check phone width for overflow.
+
+— — —
+
+Now check the phone width layout, and also that a person with no grant sees a sensible page. Let me check widths.
+
+Also I should verify the "no access" case — but both personas have access. Let me check phone width overflow in abby's tab.
+
+— — —
+
+Width 0 — the tab may be hidden. Let's not worry. Let me also verify gina's page after reload and that abby's reflecting change persisted.
+
+Also I should update docs/plan.md and AGENTS.md lessons.
+
+Let me check the abby page state and gina page.
+
+— — —
+
+The tart is now in reflecting (my test move). That's fine — but the sample data said remembering. Let me reset it back to remembering for a nicer sample. Also the modal stayed open after reload because URL still has ?recipe=. Let me put the tart back to remembering.
+
+Also, the "Its season" and "Its archetype" buttons don't show which is selected visually in the text — that's fine (btn-primary).
+
+Let me restore tart to remembering.
+
+— — —
+
+Now update docs/plan.md and AGENTS.md lessons. Also check the "no recipes" empty state and the phone-width check (width was 0 — the tab viewport reported 0, so I couldn't check phone width; note it).
+
+Let me update plan.md.
+
+— — —
+
+Also update AGENTS.md with lessons: the Move interface got treated as a reference — inline objects instead. And the invite API shape. Let me add.
+
+Also update docs/vision.md People section.
+
+— — —
+
+📄 Yes — and here is the first piece, built: **a recipe, and its cycle.**
+
+**What you can do now.** Open the preview and you'll see your almanac. "Write down a recipe" asks only for a name — everything else is optional. Once a recipe is written down you can open it and:
+
+- add a photo if you have one (never required), and notes;
+- say **whose hands wrote it down** and **where it came from**;
+- give it a **season** — its card and its header take that season's colour, and the theme has four of them: a soft green spring, a warm yellow summer, a rust autumn, a pale blue winter;
+- give it **one main archetype** and a few supporting ones, from your eight;
+- move it **imagining → learning → preparing → remembering → reflecting**, one gentle step at a time, with "On to…" and "Back to…" buttons — and at reflecting, "On to imagining" carries it round again next season. Every move is written into its history, with the date, so you can look back at its round so far.
+
+There is no completion, no streak, no score anywhere. A recipe in imagining for a year is just a recipe in imagining.
+
+**On "where it came from" — what I suggest, and what I built.** Two fields, both optional, side by side with a third:
+
+- **Written by** — whose hands wrote it down: "Grandma Rose", or your own name.
+- **Where it came from** — one short line, whatever it is: "Grandma Rose", "the little café in Lyon", *The Silver Spoon*, a website.
+- **A little more about that** — a longer note for the story, if you want it: "She wrote it on the back of an envelope, in pencil."
+
+That's enough for a grandchild to follow the chain of hands and read the story, and the form never asks for more than a title. If you'd rather have one field instead of three, that's a small change.
+
+**The cast.** Two people, since nobody shares yet: `abby` (Abby Almanac, who administers the workspace and keeps her own almanac) and `gina` (Gina Gatherer, who keeps hers and holds nothing else). Each has her own almanac node, and I checked from Gina's tab that she is refused Abby's recipes — so nobody sees anyone else's, as you asked. Sample data: Abby has an autumn apple tart from Grandma Rose and a spring nettle soup; Gina has a plum cake. The steps to rebuild all of that are in `docs/personas.md`, and the sharing decisions in `docs/permissions.md`.
+
+**What I checked, and what I fixed.** I moved a recipe through the whole cycle in Abby's tab and confirmed the history recorded each stage with its date; I wrote a new recipe from Gina's tab through the real form; I confirmed Gina is refused Abby's almanac. One thing I fixed along the way: the history records were first declared as their own type, which made them references to separate records rather than part of the recipe — they now live inside the recipe, as they should.
+
+**What is not there yet, on purpose:** plans for an occasion, the northern/southern hemisphere setting (for now a date's season is read by the northern calendar), templates, passing an almanac down, and the companion. `docs/plan.md` holds the order — a plan for an occasion is next whenever you'd like it.
+
+— — —
+
+📝 src/ontology/types.d.ts
+```
+/**
+ * types.d.ts — the app's data model. Gigi Kaizen, a personal seasonal almanac.
+ *
+ * Piece one: a recipe, and its cycle. A recipe remembers who wrote it down and
+ * where it came from, carries its season and its archetypes, and moves gently
+ * through imagining → learning → preparing → remembering → reflecting, round
+ * again season after season.
+ */
+
+/** The season a recipe belongs to. Its colour follows this. */
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+/** The eight archetypes a recipe may have: one main one, and a few supporting ones. */
+export type Archetype = 'dream' | 'grow' | 'drift' | 'roam' | 'gather' | 'celebrate' | 'explore' | 'rest';
+
+/** Where a recipe is in its cycle. It is only ever in one stage at a time. */
+export type Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting';
+
+/** @title Recipe */
+export interface Recipe {
+  /** @title Title */
+  title: string;
+
+  /**
+   * @title Photo
+   * @description A photo is always welcome, and never required.
+   */
+  photo?: _File;
+
+  /**
+   * @title Notes
+   * @longform
+   */
+  notes?: string;
+
+  /**
+   * @title Written by
+   * @description Whose hands wrote it down — "Grandma Rose", or your own name.
+   */
+  author?: string;
+
+  /**
+   * @title Where it came from
+   * @description A few words: a person, a cookbook, a website, a place.
+   */
+  from?: string;
+
+  /**
+   * @title More about where it came from
+   * @longform
+   */
+  fromNote?: string;
+
+  /** @title Season */
+  season: Season;
+
+  /** @title Archetype */
+  archetype: Archetype;
+
+  /** @title Supporting archetypes */
+  supporting?: Archetype[];
+
+  /** @title Stage */
+  stage: Stage;
+
+  /**
+   * @title Its history
+   * @description Every stage it has entered, oldest first — the first is when it was written down.
+   */
+  moves: {
+    /** @title Stage */
+    stage: Stage;
+    /** @title When */
+    at: Date;
+  }[];
+}
+
+```
+
+— — —
+
+📝 src/ontology/index.ts
+```
+import type { NewOntologyVersionContext } from '@lumenize/resources/client';
+
+export type * from './types';
+
+/** The node every person's own almanac hangs under. */
+export const ALMANAC_NODE_ID = '7c1e4a52-9b3d-4f6a-8e21-5d0b7c9a3e14';
+
+export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyVersionContext): Promise<void> {
+  await Promise.allSettled([
+    orgTree.ensureNode(ALMANAC_NODE_ID, rootNodeId, 'almanac', 'Almanacs'),
+  ]);
+}
+
+```
+
+— — —
+
+📝 src/style.css
+```
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+/* Gigi Kaizen's own theme: warm paper, ink, and the four seasons' colours. */
+@plugin "daisyui/theme" {
+  name: "gigi";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98.4% 0.012 84);
+  --color-base-200: oklch(95.8% 0.018 84);
+  --color-base-300: oklch(91.5% 0.024 84);
+  --color-base-content: oklch(30% 0.03 62);
+
+  --color-primary: oklch(56% 0.13 44);
+  --color-primary-content: oklch(98% 0.012 84);
+  --color-secondary: oklch(58% 0.09 152);
+  --color-secondary-content: oklch(98% 0.012 84);
+  --color-accent: oklch(74% 0.11 86);
+  --color-accent-content: oklch(26% 0.03 62);
+  --color-neutral: oklch(42% 0.03 62);
+  --color-neutral-content: oklch(97% 0.012 84);
+
+  --color-info: oklch(62% 0.09 232);
+  --color-info-content: oklch(98% 0.012 84);
+  --color-success: oklch(58% 0.11 152);
+  --color-success-content: oklch(98% 0.012 84);
+  --color-warning: oklch(76% 0.13 82);
+  --color-warning-content: oklch(26% 0.03 62);
+  --color-error: oklch(56% 0.16 26);
+  --color-error-content: oklch(98% 0.012 84);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+
+  /* The four seasons. A recipe's colour follows the season it belongs to. */
+  --color-spring: oklch(74% 0.13 142);
+  --color-summer: oklch(82% 0.14 96);
+  --color-autumn: oklch(70% 0.14 52);
+  --color-winter: oklch(76% 0.07 246);
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+```
+
+— — —
+
+📝 index.html
+```
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gigi Kaizen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&display=swap" />
+    <!-- The Galaxy's serve injects <meta name="nebula-scope" content='{...}'> and
+         <meta name="lumenize-origin"> here at serve time (server-derived — never request-supplied). -->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+
+```
+
+— — —
+
+📝 src/labels.ts
+```
+/** Words and colours the almanac uses for its own fixed lists. */
+import type { Archetype, Season, Stage } from './ontology';
+
+export const STAGES: Stage[] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+export const ARCHETYPES: Archetype[] = ['dream', 'grow', 'drift', 'roam', 'gather', 'celebrate', 'explore', 'rest'];
+export const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
+
+/** The season's colour, as a class the theme defines. */
+export const SEASON_BG: Record<Season, string> = {
+  spring: 'bg-spring',
+  summer: 'bg-summer',
+  autumn: 'bg-autumn',
+  winter: 'bg-winter',
+};
+
+/** The season's colour, softly, for a background wash. */
+export const SEASON_TINT: Record<Season, string> = {
+  spring: 'bg-spring/15',
+  summer: 'bg-summer/15',
+  autumn: 'bg-autumn/15',
+  winter: 'bg-winter/15',
+};
+
+export const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+
+export const formatDate = (d: Date | string) =>
+  new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** The stage after this one. The cycle goes round: reflecting leads back to imagining. */
+export const nextStage = (s: Stage) => STAGES[(STAGES.indexOf(s) + 1) % STAGES.length];
+
+/** The stage before this one, for a gentle step back. */
+export const prevStage = (s: Stage) => STAGES[(STAGES.indexOf(s) + STAGES.length - 1) % STAGES.length];
+
+/** The season a date falls in, by the northern hemisphere's calendar. */
+export const currentSeason = (): Season => {
+  const m = new Date().getMonth();
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+};
+
+```
+
+— — —
+
+📝 src/style.css (edit)
+```
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  /* The four seasons. A recipe's colour follows the season it belongs to. */
+  --color-spring: oklch(74% 0.13 142);
+  --color-summer: oklch(82% 0.14 96);
+  --color-autumn: oklch(70% 0.14 52);
+  --color-winter: oklch(76% 0.07 246);
+}
+```
+
+— — —
+
+📝 src/components/RecipeCard.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { SEASON_BG, SEASON_TINT, cap } from '../labels';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ open: [] }>();
+
+const recipe = computed(() => store.resources.Recipe[props.id]?.value);
+</script>
+
+<template>
+  <button
+    v-if="recipe"
+    type="button"
+    class="w-full text-left card bg-base-200 border border-base-300 overflow-hidden hover:border-primary/50 transition-colors"
+    @click="emit('open')"
+  >
+    <div :class="['h-1.5 w-full', SEASON_BG[recipe.season]]"></div>
+    <div class="p-4 flex flex-col gap-2">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="font-display text-xl leading-snug break-words min-w-0">{{ recipe.title }}</h3>
+        <span :class="['badge badge-sm shrink-0 border-none', SEASON_TINT[recipe.season]]">
+          {{ cap(recipe.season) }}
+        </span>
+      </div>
+
+      <p class="text-sm text-base-content/70">
+        {{ cap(recipe.archetype) }}<template v-if="recipe.supporting?.length"> · {{ recipe.supporting.map(cap).join(' · ') }}</template>
+      </p>
+
+      <p v-if="recipe.author || recipe.from" class="text-sm text-base-content/60 break-words">
+        <template v-if="recipe.author">{{ recipe.author }}</template>
+        <template v-if="recipe.author && recipe.from"> — </template>
+        <template v-if="recipe.from">{{ recipe.from }}</template>
+      </p>
+
+      <p class="mt-1 text-xs tracking-wide text-base-content/50">{{ cap(recipe.stage) }}</p>
+    </div>
+  </button>
+</template>
+
+```
+
+— — —
+
+📝 src/components/NewRecipe.vue
+```
+<script setup lang="ts">
+import { ref } from 'vue';
+import { client } from '../nebula';
+import { ARCHETYPES, SEASONS, SEASON_BG, cap, currentSeason } from '../labels';
+import type { Archetype, Season } from '../ontology';
+
+const props = defineProps<{ nodeId: string }>();
+const emit = defineEmits<{ close: []; created: [id: string] }>();
+
+const title = ref('');
+const author = ref('');
+const from = ref('');
+const notes = ref('');
+const season = ref<Season>(currentSeason());
+const archetype = ref<Archetype>('dream');
+const photoFile = ref<File | null>(null);
+const saving = ref(false);
+const error = ref<string | null>(null);
+
+function pickPhoto(event: Event) {
+  photoFile.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+}
+
+async function save() {
+  const name = title.value.trim();
+  if (!name) {
+    error.value = 'Give it a name first — even a few words will do.';
+    return;
+  }
+  saving.value = true;
+  error.value = null;
+  try {
+    const photo = photoFile.value
+      ? await client.resources.files.upload(photoFile.value, { nodeId: props.nodeId })
+      : undefined;
+
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Recipe',
+        nodeId: props.nodeId,
+        value: {
+          title: name,
+          season: season.value,
+          archetype: archetype.value,
+          stage: 'imagining',
+          moves: [{ stage: 'imagining', at: new Date() }],
+          ...(photo ? { photo } : {}),
+          ...(author.value.trim() ? { author: author.value.trim() } : {}),
+          ...(from.value.trim() ? { from: from.value.trim() } : {}),
+          ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+        },
+      },
+    });
+    emit('created', id);
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="flex flex-col gap-5" @submit.prevent="save">
+    <div class="flex flex-col gap-1">
+      <label class="text-sm text-base-content/70" for="new-title">What is it called?</label>
+      <input
+        id="new-title"
+        v-model="title"
+        class="input input-lg w-full font-display"
+        placeholder="Autumn apple tart"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="flex flex-col gap-1">
+        <label class="text-sm text-base-content/70" for="new-author">Whose hands wrote it down?</label>
+        <input id="new-author" v-model="author" class="input w-full" placeholder="Grandma Rose" autocomplete="off" />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-sm text-base-content/70" for="new-from">Where did it come from?</label>
+        <input
+          id="new-from"
+          v-model="from"
+          class="input w-full"
+          placeholder="the little café in Lyon"
+          autocomplete="off"
+        />
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <span class="text-sm text-base-content/70">Which season does it belong to?</span>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="s in SEASONS"
+          :key="s"
+          type="button"
+          :class="['btn btn-sm', season === s ? 'btn-primary' : 'btn-ghost border border-base-300']"
+          @click="season = s"
+        >
+          <span :class="['inline-block size-2.5 rounded-full', SEASON_BG[s]]"></span>
+          {{ cap(s) }}
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <span class="text-sm text-base-content/70">What kind of thing is it?</span>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="a in ARCHETYPES"
+          :key="a"
+          type="button"
+          :class="['btn btn-sm', archetype === a ? 'btn-primary' : 'btn-ghost border border-base-300']"
+          @click="archetype = a"
+        >
+          {{ cap(a) }}
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <label class="text-sm text-base-content/70" for="new-notes">A few notes, if you like</label>
+      <textarea
+        id="new-notes"
+        v-model="notes"
+        class="textarea w-full"
+        rows="3"
+        placeholder="What caught your eye about it?"
+      ></textarea>
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <label class="text-sm text-base-content/70" for="new-photo">A photo, if you have one</label>
+      <input id="new-photo" type="file" accept="image/*" class="file-input w-full" @change="pickPhoto" />
+    </div>
+
+    <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+      <button type="submit" class="btn btn-primary" :disabled="saving">
+        {{ saving ? 'Writing it down…' : 'Write it down' }}
+      </button>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { ARCHETYPES, SEASONS, SEASON_BG, SEASON_TINT, cap, formatDate, nextStage, prevStage } from '../labels';
+import type { Archetype, Season } from '../ontology';
+
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const entry = computed(() => store.resources.Recipe[props.id]);
+const recipe = computed(() => entry.value?.value);
+
+const busy = ref(false);
+const error = ref<string | null>(null);
+
+/** Move the recipe to another stage, remembering when it moved. */
+async function moveTo(stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting') {
+  const snap = entry.value;
+  if (!snap?.value || snap.value.stage === stage) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    await client.resources.transaction({
+      [props.id]: {
+        op: 'update',
+        typeName: 'Recipe',
+        value: {
+          ...snap.value,
+          stage,
+          moves: [...snap.value.moves, { stage, at: new Date() }],
+        },
+      },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+
+function toggleSupporting(a: Archetype) {
+  const snap = entry.value;
+  if (!snap?.value) return;
+  const supporting = snap.value.supporting ?? [];
+  const next = supporting.includes(a) ? supporting.filter((x) => x !== a) : [...supporting, a];
+  store.resources.Recipe[props.id].value.supporting = next;
+}
+
+function setSeason(s: Season) {
+  if (entry.value?.value) store.resources.Recipe[props.id].value.season = s;
+}
+
+async function addPhoto(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  const snap = entry.value;
+  if (!file || !snap?.value) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    const photo = await client.resources.files.upload(file, { nodeId: snap.meta.nodeId });
+    await client.resources.transaction({
+      [props.id]: { op: 'update', typeName: 'Recipe', value: { ...snap.value, photo } },
+    });
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <div v-if="entry?.readError" role="alert" class="alert alert-warning">
+    {{ entry.readError.message }}
+  </div>
+
+  <div v-else-if="!recipe" class="flex flex-col gap-4">
+    <div class="skeleton h-8 w-2/3"></div>
+    <div class="skeleton h-48 w-full"></div>
+    <div class="skeleton h-24 w-full"></div>
+  </div>
+
+  <article v-else class="flex flex-col gap-6">
+    <!-- The season's colour, as a quiet wash behind the title -->
+    <header :class="['rounded-box p-5 flex flex-col gap-3', SEASON_TINT[recipe.season]]">
+      <div :class="['h-1.5 w-16 rounded-full', SEASON_BG[recipe.season]]"></div>
+      <template v-if="entry?.value">
+        <input
+          v-model="store.resources.Recipe[id].value.title"
+          class="input input-lg w-full font-display bg-base-100/60 border-none px-0 focus:outline-none"
+          aria-label="Title"
+        />
+      </template>
+      <p class="text-sm text-base-content/70">
+        {{ cap(recipe.stage) }}
+        <template v-if="recipe.author"> · written down by {{ recipe.author }}</template>
+      </p>
+    </header>
+
+    <!-- Photo -->
+    <section class="flex flex-col gap-3">
+      <FileImage
+        v-if="recipe.photo && entry"
+        :resource="id"
+        :valid-from="entry.meta.validFrom"
+        :file="recipe.photo"
+        :alt="recipe.title"
+        class="h-64 w-full object-cover rounded-box"
+      />
+      <label class="text-sm text-base-content/70">
+        {{ recipe.photo ? 'A different photo' : 'Add a photo, if you have one' }}
+        <input type="file" accept="image/*" class="file-input file-input-sm w-full mt-1" @change="addPhoto" />
+      </label>
+    </section>
+
+    <!-- The cycle -->
+    <section class="flex flex-col gap-3">
+      <h2 class="font-display text-lg">Where it is in its round</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          v-for="s in ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'] as const"
+          :key="s"
+          type="button"
+          :class="['btn btn-sm', recipe.stage === s ? 'btn-primary' : 'btn-ghost border border-base-300']"
+          :disabled="busy"
+          @click="moveTo(s)"
+        >
+          {{ cap(s) }}
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="moveTo(nextStage(recipe.stage))">
+          On to {{ cap(nextStage(recipe.stage)) }}
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost" :disabled="busy" @click="moveTo(prevStage(recipe.stage))">
+          Back to {{ cap(prevStage(recipe.stage)) }}
+        </button>
+      </div>
+      <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+    </section>
+
+    <!-- Season and archetypes -->
+    <section class="flex flex-col gap-4">
+      <div class="flex flex-col gap-2">
+        <h2 class="font-display text-lg">Its season</h2>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="s in SEASONS"
+            :key="s"
+            type="button"
+            :class="['btn btn-sm', recipe.season === s ? 'btn-primary' : 'btn-ghost border border-base-300']"
+            @click="setSeason(s)"
+          >
+            <span :class="['inline-block size-2.5 rounded-full', SEASON_BG[s]]"></span>
+            {{ cap(s) }}
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <h2 class="font-display text-lg">Its archetype</h2>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="a in ARCHETYPES"
+            :key="a"
+            type="button"
+            :class="['btn btn-sm', recipe.archetype === a ? 'btn-primary' : 'btn-ghost border border-base-300']"
+            @click="entry?.value && (store.resources.Recipe[id].value.archetype = a)"
+          >
+            {{ cap(a) }}
+          </button>
+        </div>
+        <p class="text-sm text-base-content/60 mt-1">And a few supporting ones, if you like</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="a in ARCHETYPES.filter((x) => x !== recipe.archetype)"
+            :key="a"
+            type="button"
+            :class="[
+              'btn btn-xs',
+              recipe.supporting?.includes(a) ? 'btn-secondary' : 'btn-ghost border border-base-300',
+            ]"
+            @click="toggleSupporting(a)"
+          >
+            {{ cap(a) }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Where it came from -->
+    <section class="flex flex-col gap-3">
+      <h2 class="font-display text-lg">Where it came from</h2>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="flex flex-col gap-1">
+          <label class="text-sm text-base-content/70" for="d-author">Whose hands wrote it down</label>
+          <template v-if="entry?.value">
+            <input
+              id="d-author"
+              v-model="store.resources.Recipe[id].value.author"
+              class="input w-full"
+              placeholder="Grandma Rose"
+            />
+          </template>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-sm text-base-content/70" for="d-from">Where it came from</label>
+          <template v-if="entry?.value">
+            <input
+              id="d-from"
+              v-model="store.resources.Recipe[id].value.from"
+              class="input w-full"
+              placeholder="the little café in Lyon"
+            />
+          </template>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-sm text-base-content/70" for="d-fromnote">A little more about that, if you like</label>
+        <template v-if="entry?.value">
+          <textarea
+            id="d-fromnote"
+            v-model="store.resources.Recipe[id].value.fromNote"
+            class="textarea w-full"
+            rows="2"
+            placeholder="She wrote it on the back of an envelope, in pencil."
+          ></textarea>
+        </template>
+      </div>
+    </section>
+
+    <!-- Notes -->
+    <section class="flex flex-col gap-2">
+      <h2 class="font-display text-lg">Notes</h2>
+      <template v-if="entry?.value">
+        <textarea
+          v-model="store.resources.Recipe[id].value.notes"
+          class="textarea w-full min-h-32"
+          placeholder="What worked, what you'd do differently, what it tasted like…"
+        ></textarea>
+      </template>
+    </section>
+
+    <!-- Its history -->
+    <section class="flex flex-col gap-2">
+      <h2 class="font-display text-lg">Its round so far</h2>
+      <ol class="flex flex-col gap-1 text-sm text-base-content/70">
+        <li v-for="(m, i) in recipe.moves" :key="i" class="flex items-baseline gap-2">
+          <span class="text-base-content/40">·</span>
+          <span>{{ cap(m.stage) }}</span>
+          <span class="text-base-content/40">{{ formatDate(m.at) }}</span>
+        </li>
+      </ol>
+    </section>
+
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" @click="emit('close')">Close</button>
+    </div>
+  </article>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue
+```
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Modal } from '@lumenize/ui';
+import { isPermissionDeniedError } from '@lumenize/resources/frontend';
+import Leaf from '~icons/lucide/leaf';
+import Plus from '~icons/lucide/plus';
+import { client, store } from './nebula';
+import { ALMANAC_NODE_ID } from './ontology';
+import RecipeCard from './components/RecipeCard.vue';
+import RecipeDetail from './components/RecipeDetail.vue';
+import NewRecipe from './components/NewRecipe.vue';
+
+/* ---- What the person is looking at rides the URL ---- */
+const readParam = (name: string) => new URLSearchParams(location.search).get(name);
+const openRecipeId = ref<string | null>(readParam('recipe'));
+const isNewOpen = ref(readParam('new') === '1');
+const syncFromUrl = () => {
+  openRecipeId.value = readParam('recipe');
+  isNewOpen.value = readParam('new') === '1';
+};
+onMounted(() => addEventListener('popstate', syncFromUrl));
+onUnmounted(() => removeEventListener('popstate', syncFromUrl));
+
+function openRecipe(id: string) {
+  const url = new URL(location.href);
+  url.searchParams.delete('new');
+  url.searchParams.set('recipe', id);
+  history.pushState(null, '', url);
+  openRecipeId.value = id;
+  isNewOpen.value = false;
+}
+function closeRecipe() {
+  const url = new URL(location.href);
+  url.searchParams.delete('recipe');
+  history.pushState(null, '', url);
+  openRecipeId.value = null;
+}
+function openNew() {
+  const url = new URL(location.href);
+  url.searchParams.delete('recipe');
+  url.searchParams.set('new', '1');
+  history.pushState(null, '', url);
+  isNewOpen.value = true;
+  openRecipeId.value = null;
+}
+function closeNew() {
+  const url = new URL(location.href);
+  url.searchParams.delete('new');
+  history.pushState(null, '', url);
+  isNewOpen.value = false;
+}
+
+/* ---- This person's own almanac ---- */
+const me = client.claims.sub;
+const treeLoaded = computed(() => client.resources.permissionAt(ALMANAC_NODE_ID) !== undefined);
+
+/** The node under `almanac` that is this person's own — the one they hold a grant on. */
+const almanacNodeId = computed<string | null>(() => {
+  const nodes = store.resources._OrgNode ?? {};
+  for (const [id, node] of Object.entries(nodes)) {
+    const v = node?.value;
+    if (!v || node?.meta?.deleted) continue;
+    if (!v.parents?.includes(ALMANAC_NODE_ID)) continue;
+    if (v.grants?.[me]) return id;
+  }
+  return null;
+});
+
+const canMakeOwn = computed(() => ['write', 'admin'].includes(client.resources.permissionAt(ALMANAC_NODE_ID) ?? ''));
+const making = ref(false);
+const makeError = ref<string | null>(null);
+
+async function makeAlmanac() {
+  if (making.value) return;
+  making.value = true;
+  makeError.value = null;
+  try {
+    const id = crypto.randomUUID();
+    await client.orgTree.ensureNode(id, ALMANAC_NODE_ID, `almanac-${me.slice(0, 8)}`, 'My almanac');
+    await client.orgTree.setPermission(id, me, 'admin');
+  } catch (err) {
+    makeError.value = (err as Error).message;
+  } finally {
+    making.value = false;
+  }
+}
+
+// A person with nothing under `almanac` yet gets one made for them, quietly.
+watch(
+  [treeLoaded, almanacNodeId, canMakeOwn],
+  ([loaded, nodeId, may]) => {
+    if (loaded && !nodeId && may && !making.value) void makeAlmanac();
+  },
+  { immediate: true },
+);
+
+/* ---- The recipes in it ---- */
+const recipes = computed(() =>
+  almanacNodeId.value
+    ? store.queryCurrent({ typeName: 'Recipe', nodeId: almanacNodeId.value, allowScan: true })
+    : null,
+);
+
+/** The recipes, ordered by the season of the year we are in, then by title. */
+const ordered = computed(() => {
+  const ids = recipes.value?.ids;
+  if (!ids) return undefined;
+  return [...ids].sort((a, b) => {
+    const ta = store.resources.Recipe[a]?.value?.title ?? '';
+    const tb = store.resources.Recipe[b]?.value?.title ?? '';
+    return ta.localeCompare(tb);
+  });
+});
+
+/** Who to ask for access, when the person cannot read their almanac. */
+const askWhom = computed(() => {
+  const err = recipes.value?.readError;
+  if (!err || !isPermissionDeniedError(err)) return [];
+  const names: string[] = [];
+  let nodeId: string | undefined = err.nodeId;
+  const seen = new Set<string>();
+  while (nodeId && !seen.has(nodeId)) {
+    seen.add(nodeId);
+    const node = store.resources._OrgNode?.[nodeId]?.value;
+    if (!node) break;
+    for (const [sub, permission] of Object.entries(node.grants ?? {})) {
+      if (permission === 'admin' && sub !== me) names.push(node.label ?? node.slug ?? 'an admin');
+    }
+    if (names.length) break;
+    nodeId = node.parents?.[0];
+  }
+  return [...new Set(names)];
+});
+
+function onCreated(id: string) {
+  closeNew();
+  openRecipe(id);
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-base-100 text-base-content">
+    <header class="border-b border-base-300 bg-base-200/60">
+      <div class="mx-auto max-w-3xl px-4 py-6 sm:px-6 flex flex-wrap items-center gap-4 justify-between">
+        <div class="flex items-center gap-3 min-w-0">
+          <Leaf class="size-7 text-primary shrink-0" />
+          <div class="min-w-0">
+            <h1 class="font-display text-2xl sm:text-3xl leading-tight">Gigi Kaizen</h1>
+            <p class="text-sm text-base-content/60">A seasonal almanac</p>
+          </div>
+        </div>
+        <button
+          v-if="almanacNodeId"
+          type="button"
+          class="btn btn-primary gap-2"
+          @click="openNew"
+        >
+          <Plus class="size-4" />
+          Write down a recipe
+        </button>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6 flex flex-col gap-8">
+      <!-- The tree has not arrived yet -->
+      <div v-if="!treeLoaded" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="skeleton h-40 w-full"></div>
+        <div class="skeleton h-40 w-full"></div>
+      </div>
+
+      <!-- The person may do nothing under `almanac` -->
+      <div v-else-if="!almanacNodeId && !canMakeOwn" role="alert" class="alert alert-warning">
+        <span>
+          You cannot see an almanac yet. Ask an admin of this workspace to give you access.
+        </span>
+      </div>
+
+      <!-- Making their own almanac for the first time -->
+      <div v-else-if="!almanacNodeId" class="flex flex-col gap-3 items-start">
+        <p class="text-base-content/70">Making your almanac…</p>
+        <div class="skeleton h-40 w-full"></div>
+        <p v-if="makeError" role="alert" class="text-error text-sm">{{ makeError }}</p>
+      </div>
+
+      <!-- The recipes -->
+      <template v-else>
+        <div v-if="recipes?.readError" role="alert" class="alert alert-warning flex-col items-start gap-2">
+          <span>You cannot see the recipes in this almanac.</span>
+          <span v-if="askWhom.length" class="text-sm">
+            Ask {{ askWhom.join(', ') }} for access.
+          </span>
+        </div>
+
+        <div v-else-if="!ordered" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="skeleton h-40 w-full"></div>
+          <div class="skeleton h-40 w-full"></div>
+        </div>
+
+        <div v-else-if="ordered.length === 0" class="card bg-base-200 border border-base-300">
+          <div class="card-body items-center text-center gap-3 py-12">
+            <Leaf class="size-8 text-primary/70" />
+            <h2 class="font-display text-xl">Nothing written down yet</h2>
+            <p class="text-base-content/70 max-w-sm">
+              When something catches your eye — a tart, a soup, a cake someone made you — write it down
+              here. It can stay in imagining for as long as you like.
+            </p>
+            <button type="button" class="btn btn-primary mt-2 gap-2" @click="openNew">
+              <Plus class="size-4" />
+              Write down a recipe
+            </button>
+          </div>
+        </div>
+
+        <section v-else class="flex flex-col gap-4">
+          <h2 class="font-display text-lg text-base-content/70">
+            {{ ordered.length }} {{ ordered.length === 1 ? 'recipe' : 'recipes' }}
+          </h2>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <RecipeCard v-for="id in ordered" :key="id" :id="id" @open="openRecipe(id)" />
+          </div>
+        </section>
+      </template>
+    </main>
+
+    <!-- A recipe, open -->
+    <Modal v-if="openRecipeId" @close="closeRecipe">
+      <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+        <RecipeDetail :id="openRecipeId" @close="closeRecipe" />
+      </div>
+    </Modal>
+
+    <!-- Writing a new one down -->
+    <Modal v-if="isNewOpen && almanacNodeId" @close="closeNew">
+      <div class="modal-box max-w-xl max-h-[90vh] overflow-y-auto">
+        <h2 class="font-display text-2xl mb-1">Write down a recipe</h2>
+        <p class="text-sm text-base-content/60 mb-5">
+          Only a name is needed. Everything else can come later, or never.
+        </p>
+        <NewRecipe :node-id="almanacNodeId" @close="closeNew" @created="onCreated" />
+      </div>
+    </Modal>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+/** The recipes, in alphabetical order by title. */
+```
+
+— — —
+
+📝 docs/personas.md
+```
+# Personas
+
+The cast: each kind of person who uses this app, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill says how to write this file and how to build from it.
+
+## The cast
+
+- `abby` — Abby Almanac. Administers the workspace and keeps her own almanac of recipes.
+- `gina` — Gina Gatherer. Keeps her own almanac of recipes; holds nothing outside it.
+
+## Building the cast
+
+The app's own node is `almanac` (`ALMANAC_NODE_ID` in `src/ontology/index.ts`), made by the `onNewOntologyVersion` hook. Every person's almanac is a node of its own beneath it, so that one person's recipes are never readable by another.
+
+1. Create a node `almanac-gina` under the app's node `almanac`.
+2. Invite `abby` into the workspace as an admin (`scopeAdmin`).
+3. Invite `gina` onto `almanac-gina` with `admin`.
+
+Abby's own almanac node is not a step: the app makes one for an admin who has none, the first time her page loads.
+
+## Sample data
+
+1. As `abby`, write down "Autumn apple tart" — season autumn, archetype Gather, written down by "Grandma Rose", from "the little café in Lyon", with a note about the first time she made it.
+2. As `abby`, write down "Spring nettle soup" — season spring, archetype Grow, in the learning stage.
+3. As `gina`, write down "Plum cake" — season summer, archetype Celebrate, in the preparing stage.
+
+```
+
+— — —
+
+📝 docs/permissions.md
+```
+# Permissions
+
+Which sharing shape each relationship in this app got, and why. Nebula's org tree can express the same intent two ways — a **grant** on a node (limited sharing: one party owns the node, the other holds `read` or `write` on it) or a **second parent** (co-ownership: the resource sits under both, and either may act on it) — and which is right turns on whether either party may leave. A decision here is what stops the same relationship being re-proposed the other way.
+
+## The model
+
+Nobody shares yet: the owner's words are "for now each person has their own almanac and nobody shares". So the tree has one node for the app, `almanac`, and beneath it one node per person, holding that person's recipes. A person is granted `admin` on their own almanac node and on nothing else, so no one reads another's recipes. The workspace's admin holds no grant and may read everything, as the platform's admins do; they make their own almanac node the first time their page loads.
+
+A recipe attaches to its owner's almanac node. It is never given a node of its own, because there is nothing to share yet — when passing an almanac down arrives (piece 5), a recipe that must be shared on its own will need one.
+
+## Decisions
+
+| Relationship | Shape decided | Rejected alternative — why |
+|---|---|---|
+| a person and their own almanac | a grant: the person holds `admin` on their own almanac node, beneath `almanac` | a `write` grant at `almanac` so anyone could make their own node — a grant cascades, so every member would read every other member's recipes |
+| a person and another person's almanac | no grant at all: nobody shares yet | a `read` grant — the owner asked for nobody sharing for now; passing an almanac down is piece 5 |
+| the workspace admin and every almanac | no grant: the admin holds admin over the workspace and reads everything | a grant on `almanac` — an admin's access comes from the workspace, not from the tree |
+
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+## The piece being built now
+
+Nothing — piece 1 is built. The next piece is the owner's to choose; **a plan for an occasion** is next in the order.
+
+## Settled
+
+- **Recipes alone, to begin with.** Plants, adventures and memories follow the recipe's lead once the cycle feels right.
+- **"Where it came from" is two fields:** `from` — a short line, a person, a cookbook, a website, a place ("Grandma Rose", "the little café in Lyon") — and `fromNote`, a longer note for the story behind it. Beside them, `author` names whose hands wrote the recipe down. A grandchild reading it years later gets the chain of hands and the story, and the form asks for nothing more than a title.
+
+## Open questions
+
+- The hemisphere setting (piece 3): the app currently reads a date's season by the northern calendar.
+- Whether a recipe should be shareable on its own before piece 5 arrives.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- The feeling is the feature: warm and unhurried, like a well-loved kitchen notebook. No streaks, no badges, no guilt, no busy dashboards. The cycle goes round and round; it is never a list of steps to complete.
+- A photo is always welcome and never required. Only a recipe's title is required to write one down.
+- Every recipe remembers who wrote it down (`author`) and where it came from (`from`, plus `fromNote` for the story) from the very beginning, before any sharing exists.
+- Nothing is shared yet: each person has their own almanac node under `almanac`, and no one reads another's. Passing an almanac down is piece 5.
+- Recipes are the only kind of entry so far. Plants, adventures and memories follow the same shape when they come.
+
+## Lessons
+
+- A named `interface` in `types.d.ts` is a resource type, so a field typed with it is a *reference by id*. To nest a record inside one resource's value (a recipe's `moves`), write the object type inline in the field, never as its own interface.
+- `client.resources.invite` needs a non-empty `grants` array; a workspace admin is invited with `client.invite(client.claims.aud, [{ email, scopeAdmin: true }])` instead.
+- A person's almanac node is found by the grant they hold on it under `ALMANAC_NODE_ID` — never by slug. An admin holds no grant, so the page makes one for them on first load.
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## People
+
+The cast and its sample data are in `personas.md`; the sharing decisions are in `permissions.md`.
+
+- `abby` — Abby Almanac. Administers the workspace and keeps her own almanac of recipes.
+- `gina` — Gina Gatherer. Keeps her own almanac of recipes; holds nothing outside it.
+
+For now each person has their own almanac and nobody shares.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/ontology/index.ts, src/style.css, index.html, src/labels.ts, src/components/RecipeCard.vue, src/components/NewRecipe.vue, src/components/RecipeDetail.vue, src/App.vue, docs/personas.md, docs/permissions.md, docs/plan.md, AGENTS.md, docs/vision.md — checked clean (src/App.vue, src/components/NewRecipe.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)
