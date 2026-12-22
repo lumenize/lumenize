@@ -132,7 +132,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 **Why: content that belongs to an app rather than to one tenant ships with the app** (Larry, 2026-12-09). Jennifer's Gigi Kaizen has curated templates and editorial inspiration photos that every person's almanac shows. Its spec, as of 2026-08-02, is in [the Gigi Kaizen folder](https://drive.google.com/drive/folders/1hDlLs-dY6OLMp9o0q0YGoLzVGD4lwRib): chapter 8 on photography, chapter 12 on the product and chapter 13 on what it asks of us. Keeping that content in a store above the Stars would need new mechanism, because a call from a Star to another mesh node carries no version and is answered only in platform types ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). Shipped with the app, it needs none:
 
 - **A template is a typed constant in the app's source**, which the agent already writes, and the build's type check covers it.
-- **An image is the part with no way in.** The agent's `write_file` takes text, and Studio has no way to take a file.
+- **An image is the part with no way into the source.** Studio's chat takes a picture as an attachment, and the model sees it. But `keep_attachment` copies only a text, Markdown or SVG file into the workspace, and `write_file` takes text.
 - **Adding one is a new build**, and RM5's publish ships it to every tenant Star. Jennifer's docs place curation outside the end user's workflow, and the content changes about once a season, so a release per change suits it.
 - **The release is the provenance.** RM5's publish commits the source and points a shipped ref at that commit, so each image is tied to the build that shipped it. An entry a person starts from a template records the template's id and that build, so a later release never overwrites a personal entry.
 
@@ -142,12 +142,13 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 - **`serve.ts` already serves images.** It gives `jpg`, `png` and `webp` files their image content types, as it does `gif` and `svg`. It reads each file from the Galaxy's SQLite file system.
 - **Vite gives an image imported from `src/` a hashed name**, such as `assets/hero-3f2a9c.webp`, and `serve.ts` answers a hashed file as immutable.
+- **RM321 starts from a stored attachment.** A post's files are `_File` values, kept in R2 under the Galaxy's `files/{scope}/`. A picture longer than 1600 px on a side also has a display copy, which the upload drew in the browser. `keep_attachment` refuses a picture today, so the step this item adds is a picture's copy into `src/assets/` ([archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) § *In Studio's chat*).
 - **Profile pictures have an upload path that checks the bytes** (`apps/nebula/src/profile-pictures.ts`). It writes to the `BLOBS` bucket, not to an app's source.
 
 **The shape, not yet designed:**
 
 - **The file lands under `src/assets/` in `/workspace`**, so git commits it and RM5's publish carries it with the code.
-- **Studio shrinks an image in the browser before sending it**, to about 1600 px on its long side. Git keeps every image that is replaced, so each one's size sets how fast the repo grows. The original is not kept, since editorial content needs a copy for the web, not an archive.
+- **The copy kept is the attachment's display copy**, which the upload already drew at 1600 px on its long side. Git keeps every image that is replaced, so each one's size sets how fast the repo grows. The original is not kept, since editorial content needs a copy for the web, not an archive.
 - **The turn tells the model the file's path**, so the code it writes can import it. A model that can see images can also draft the caption and alt text from the picture.
 - **No reader check.** `serve.ts`'s header says the route is deliberately ungated, and a published app's end users load the same files. A file meant for some readers only belongs in pre-alpha's RM1.
 

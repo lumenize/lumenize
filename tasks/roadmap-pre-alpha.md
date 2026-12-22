@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362, RM364 and RM365 are there too.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362, RM364 and RM365 are there too, and so are RM1, RM359 and RM363.
 
 ## What remains
 
@@ -23,9 +23,7 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM1 | **Media storage** — a generated app accepts, stores and serves the photos its end users upload | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
-| RM359 | **Studio takes text files the model reads** — a user-developer gives Studio a Markdown or text file, and the model reads it on that turn and can open it on any later one. A `.docx` or a PDF is stored and not converted | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
-| RM363 | **The model sees a picture a user-developer gives it** — in the chat | [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | Reviewed, ready to build | deploy |
+| RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
 | RM376 | **Studio clones and pulls an external git repo** — a user-developer names a repo in the chat, such as one that holds a spec, and the model clones it, reads it, and pulls it when asked | [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md) | Pass 2 written; Stage 2 next | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | Needed | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | § *RM29: Every app includes an agent* | Needed | Not decided |
@@ -52,18 +50,6 @@
 - **`pre-alpha` becomes `alpha`:** a PR from `pre-alpha` to `main`, a release, then a branch `alpha` off `main`. An open draft PR from `pre-alpha` to `main` gives continuous CI until then.
 
 ---
-
-## RM1: User-app media storage (photos/blobs)
-
-**Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
-
-## RM359: Studio takes text files the model reads
-
-**Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
-
-## RM363: The model sees a picture a user-developer gives it
-
-**Its design is in [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md).**
 
 ## RM376: Studio clones and pulls an external git repo
 
@@ -141,7 +127,7 @@ Where each line of the Doc is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 - **An AI that speaks first**, such as one that brings a memory back at the right season: no row yet. RM29's agent answers when asked, and it is in this round.
-- **Trying the app at phone size:** RM365, which shipped 2026-12-20. A real phone's camera is checked by hand with RM1.
+- **Trying the app at phone size:** RM365, which shipped 2026-12-20. A photo from a real phone's camera is checked by hand, as RM388.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
 - **A link to an entry that opens without a login:** RM24, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after RM5.
 - **An entry two Stars both edit, export, and more about each photo:** no row yet.
@@ -235,6 +221,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-21 — RM1, RM359 and RM363, an app stores files and Studio takes them. A `_File` value names bytes kept in R2 under `files/{scope}/`, and a page stores and reads them with tickets its mesh node signs. A read ticket names the version the page shows. `FileImage` and `FileLink` in `@lumenize/ui` show a picture and save a file. Studio's chat takes files: the model sees a picture, reads a text or Markdown file, and copies one into the workspace with `keep_attachment`. A `.docx` or a PDF is stored and not read. C9, a photo from a real iPhone, waits on a hand check, as RM388 → [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)
 - 2026-12-20 — RM364, every page answers with a strict Content-Security-Policy. `pageContentSecurityPolicy` in `packages/mesh/src/auth/page-policy.ts` builds the header for each kind of page, and its JSDoc is the record of what each may load. A refused load is an error in the page's log. A few things differ from the plan. Every Star's page may build a function from a string, not only a `.dev` Star's, so an app is published under the policy it was tested under. `blob:` and `data:` pictures are allowed already. Every page may load Cloudflare's Web Analytics script, which Cloudflare's edge adds to each page of the deployed zone (Larry, 2026-12-20). `hosts-and-frames` reads the header on every kind of page, and `toasts-in-an-app` builds an app under it. A local stack serves Studio and the sign-in pages from vite, without the policy, so those pages meet it only deployed. No task file
 - 2026-12-20 — RM365, a persona's preview switches to phone and tablet size. A control on the preview's bar sets the frame to a tablet's or a phone's width, and `?size` in Studio's URL holds it. The guidance tells the model to build for a phone first, in `coding-your-ui.md` § *Screen sizes*. `persona-tabs` drives the control, and `shared-lists-turn` reports what is wider than the frame at phone size. No task file. The app built after the guidance had nothing wider than a 388-pixel frame, and so did the one built before it
 - 2026-12-20 — RM362, a generated app loads a web font. One turn on a local stack was asked for Playfair Display headings. Its headings computed to that font, the font loaded from Google Fonts, and the policy refused nothing. Before any guidance the model named the family once, in a rule in `src/style.css`, not on each heading. The guidance now shows it as a theme variable, in `coding-your-ui.md` § *Fonts, and what a page may load*, and the next turn wrote it that way. No task file

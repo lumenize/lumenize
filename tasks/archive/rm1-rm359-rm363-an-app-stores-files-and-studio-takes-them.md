@@ -7,7 +7,7 @@ vocabulary:            # the key is the name this file uses; the list holds the 
 
 # An app stores files, and Studio's chat takes them
 
-**Status:** Ready to build. Larry read Pass 1 on 2026-12-20 and 2026-12-21, and the reviews of Stage 1 and Stage 2 are applied. It builds rows RM1, RM359 and RM363 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. The rows name things that are not built: converting a `.docx` or a PDF (D9), and so a picture inside one (D3). Larry joined the three on 2026-12-19: a file given to Studio's chat is an attachment on its post, stored the way an app's own files are. § *Relationships* says what it follows and what waits for it.
+**Status:** Built and archived on 2026-12-21. Larry read Pass 1 on 2026-12-20 and 2026-12-21, and the reviews of Stage 1 and Stage 2 were applied. `/build-task` built every phase on 2026-12-21, and § *Build notes* records each, the hand-off and the close-out. It built rows RM1, RM359 and RM363 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md), which are now in its § *Shipped*. C9, a photo from a real iPhone, is that file's row RM388. The rows named things this task did not build: converting a `.docx` or a PDF (D9), and so a picture inside one (D3).
 
 ## Conventions
 
@@ -44,7 +44,7 @@ Jennifer's app, and the way she works, need files:
 These things in today's code stand in the way:
 
 - **B1. The only file route serves in public.** `handlePictureUpload` and `servePicture` in `apps/nebula/src/profile-pictures.ts` store a profile picture under a random key, and whoever holds the key reads it. That is right for a public field and wrong for a photo with readers.
-- **B2. An `<img>` carries no credential.** It sends no bearer token, and a scope host holds no cookie ([ADR-022](../docs/adr/022-every-session-lives-on-the-platform-host.md)). So a plain `src` cannot load a file that only some people may read.
+- **B2. An `<img>` carries no credential.** It sends no bearer token, and a scope host holds no cookie ([ADR-022](../../docs/adr/022-every-session-lives-on-the-platform-host.md)). So a plain `src` cannot load a file that only some people may read.
 - **B3. No resource names bytes.** A resource's value lives in its mesh node's SQLite, where a row holds 2 MB at most. No platform type says "these bytes belong here".
 - **B4. Studio's chat takes typed text only.** Its text box is a `<textarea>` in `apps/nebula-studio-ui/src/App.vue`, and `postUserMessage(content)` writes `{ chat, content }`.
 - **B5. The loop sends the model text only.** `ChatMessage.content` in `apps/nebula/src/codegen-loop.ts` is a `string`, and `assembleCodegenPrompt` and `renderHistoryBundle` build strings.
@@ -65,12 +65,12 @@ These things in today's code stand in the way:
 
 ## Relationships
 
-A row cited by number alone is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
+A row cited by number alone is in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md).
 
 - **After RM364**, the strict Content-Security-Policy. It shipped on 2026-12-20. A page shows a file through a `blob:` address, and the policy's `img-src` already allows `blob:` on every page, so this task changes nothing in it.
-- **After [rm54-generated-apps-are-pure-vapor.md](archive/rm54-generated-apps-are-pure-vapor.md), built 2026-12-20.** The docs this task adds teach a Vapor page.
+- **After [rm54-generated-apps-are-pure-vapor.md](rm54-generated-apps-are-pure-vapor.md), built 2026-12-20.** The docs this task adds teach a Vapor page.
 - **Before RM360**, whose plan of stages is written from an app's spec: RM376's repo folder, or the files under `docs/spec/`, whichever the app has.
-- **Before RM321**, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md). It puts a picture into an app's source, and it can start from the attachment this task stores.
+- **Before RM321**, in [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](../rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md). It puts a picture into an app's source, and it can start from the attachment this task stores.
 - **Before RM376.** Its repo folder shows the model a picture through the function DI17 writes. DI19 says which of the two homes of a spec is whose.
 - **Before RM29.** Its chat is the second caller of `MessageInput` (DI22).
 - **`tasks/roadmap-backlog.md`, row RM209,** calls the picture upload the last authenticated route outside `/auth/`. `/files/{id}` is another, so that wording is updated when this builds. The row's subject, profile pictures, is unchanged.
@@ -81,7 +81,7 @@ A row cited by number alone is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
 Built already:
 
 - **The platform bucket and its binding**, `BLOBS` in `apps/nebula/wrangler.jsonc`. Carried over. Files get a prefix of their own beside `profile-pictures/`.
-- **The profile-picture routes.** Left as they are: a profile picture is public by design ([ADR-012](../docs/adr/012-global-profile-visibility.md)). The code in `App.vue` that draws a smaller picture before the upload moves into the client, where `upload` and the profile picture both call it.
+- **The profile-picture routes.** Left as they are: a profile picture is public by design ([ADR-012](../../docs/adr/012-global-profile-visibility.md)). The code in `App.vue` that draws a smaller picture before the upload moves into the client, where `upload` and the profile picture both call it.
 - **The platform types**, in `packages/resources/src/platform-types.ts`, with the ops a client may send for each in `PLATFORM_RESOURCE_TYPES`. Adapted: one declaration is added, `_File`, which is a value and no resource type.
 - **The `AI` binding's `toMarkdown`.** Left unused. It converts a `.docx` or a PDF to Markdown, and it was run on 2026-12-19 through the REST API. D9 says why this task does not call it.
 - **The default model reads pictures.** Cloudflare's page for DeepSeek V4.1 Flash 1214 lists vision, and Opus 5.5 on the alternate lane reads them too. Nothing here has sent either one a picture yet.
@@ -94,9 +94,9 @@ Missing: what § *Objective* describes, and the blockers § *Context* names stan
 
 ### What a file is
 
-- **DI1. A file is a value inside the resource that holds it.** The platform declares `_File`. Example: `{ id: '3f6c…', name: 'cobbler.jpg', type: 'image/jpeg', size: 4812207 }`. A resource composes with it. Example: `Entry: { text: string, photos: _File[] }`. The page mints the id ([ADR-010](../docs/adr/010-random-opaque-keys.md)). The type is a mime type. A picture's `_File` may also name a display copy, which is stored under an id of its own. Example: `display: { id: '9b21…', type: 'image/jpeg', size: 412300 }` (DI11). `_File` is a value and no resource type, so the field holds the file whole (C6).
-- **DI2. A file's permissions are the permissions of the orgTree node for the resource.** The orgTree's `read` at that resource's orgTree node decides who gets the bytes, and `write` at an orgTree node decides who may store bytes for a resource there ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
-- **DI4. A file's bytes are written once, at a key the Worker builds.** The key is `files/{scope}/{fileId}`, such as `files/gigi.kaizen.dana/3f6c…`. The Worker builds it from the host's scope and the id in the request, so a request names only an id. The Worker refuses a `PUT` for an id that already holds bytes. R2 itself would take the second write, and the refusal is ours, for these reasons. A person who may `write` anywhere in the scope could otherwise replace a file in an entry they cannot write. An earlier version of the resource that holds the file has the same id, and its picture would change too, which [ADR-004](../docs/adr/004-snodgrass-temporal-resources.md) rules out. A browser that cached the bytes would go on showing the old ones (DI8). A changed file is a new `_File` with a new id.
+- **DI1. A file is a value inside the resource that holds it.** The platform declares `_File`. Example: `{ id: '3f6c…', name: 'cobbler.jpg', type: 'image/jpeg', size: 4812207 }`. A resource composes with it. Example: `Entry: { text: string, photos: _File[] }`. The page mints the id ([ADR-010](../../docs/adr/010-random-opaque-keys.md)). The type is a mime type. A picture's `_File` may also name a display copy, which is stored under an id of its own. Example: `display: { id: '9b21…', type: 'image/jpeg', size: 412300 }` (DI11). `_File` is a value and no resource type, so the field holds the file whole (C6).
+- **DI2. A file's permissions are the permissions of the orgTree node for the resource.** The orgTree's `read` at that resource's orgTree node decides who gets the bytes, and `write` at an orgTree node decides who may store bytes for a resource there ([ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
+- **DI4. A file's bytes are written once, at a key the Worker builds.** The key is `files/{scope}/{fileId}`, such as `files/gigi.kaizen.dana/3f6c…`. The Worker builds it from the host's scope and the id in the request, so a request names only an id. The Worker refuses a `PUT` for an id that already holds bytes. R2 itself would take the second write, and the refusal is ours, for these reasons. A person who may `write` anywhere in the scope could otherwise replace a file in an entry they cannot write. An earlier version of the resource that holds the file has the same id, and its picture would change too, which [ADR-004](../../docs/adr/004-snodgrass-temporal-resources.md) rules out. A browser that cached the bytes would go on showing the old ones (DI8). A changed file is a new `_File` with a new id.
 - **DI25. A file's id is a v4 UUID, and a retry of a stored upload succeeds.** The id has the shape `org-ops.ts` already checks for an orgTree node, and the mesh node and the Worker each refuse any other. A retry whose first `PUT` stored the bytes but lost its `201` meets DI4's refusal. So the refusal answers `409` with the stored object's size, and `upload` resolves when that size is the one its ticket named.
 - **C2. Nothing this task adds changes a stored shape,** so its gate is `deploy`. `_File` is new and `Message.attachments` is optional. A ticket and the route `/files/{id}` store nothing that a mesh node reads back. Each app's ontology version moves at its next build, since the version covers the platform's declarations.
 - **C6. A resource type can hold a value of another declared type whole.** A field typed as an `interface` is a reference to a resource, and stores an id. A field typed as a `type` alias of an object stores the object itself, as `_ActLink` in `platform-types.ts` is stored today. So `_File` is declared as a `type` alias. Read in `extractTypeMetadata` in `packages/ts-runtime-parser-validator/src/extract-type-metadata.ts` on 2026-12-20, and not run. An array such as `_File[]` reads the same way there: it is no reference, so it is stored whole. A query compares on no array field of any type, so no query filters on `photos`. If it is false, the fix is general: the extractor learns to store a field of any declared `type` alias whole, for every app's types, and `_File` uses that. **Run 2026-12-21: true.** `file-value.test.ts` commits an `Entry` with two `_File` values and reads both back whole, `display` included, and declaring `_File` as an `interface` reds it.
@@ -109,7 +109,7 @@ Missing: what § *Objective* describes, and the blockers § *Context* names stan
 
   A ticket carries the claim `typ: 'file-ticket'`, and both checks read it. `verifyAccessToken` refuses any token that carries a `typ` claim, and the ticket check refuses any token whose `typ` is not `'file-ticket'`. Without that claim, a ticket and an access token differ only in which claims each happens to carry: a ticket has no `aud`, and an access token has no `op`. That would end the day either kind gained the other's claim, such as an `aud` for RM24's visitor.
 
-  A resource holds a file when a field its type declares as `_File` or `_File[]` holds a value whose `id` or `display.id` is the id asked for. A string field that happens to hold the id does not count. Like every member of `Resources.requests`, the request names the page's ontology version first ([ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md)). A read is gated on its resource's current type, and a store, which names no type, on none.
+  A resource holds a file when a field its type declares as `_File` or `_File[]` holds a value whose `id` or `display.id` is the id asked for. A string field that happens to hold the id does not count. Like every member of `Resources.requests`, the request names the page's ontology version first ([ADR-024](../../docs/adr/024-two-versions-keep-an-app-in-step.md)). A read is gated on its resource's current type, and a store, which names no type, on none.
 
   Reading, for a page that shows 40 photos:
 
@@ -154,12 +154,12 @@ Missing: what § *Objective* describes, and the blockers § *Context* names stan
 - **DI7. The `PUT` takes only what its ticket declared.** The Worker refuses a body whose length differs from the ticket's `size`, and the mesh node signs no ticket for a size over 25 MiB (D4).
 - **DI8. A served file cannot run as a page.** Every `GET` answers with `Content-Type: application/octet-stream`, `X-Content-Type-Options: nosniff`, a `Content-Security-Policy` of `sandbox`, and `Cache-Control: private, max-age=31536000, immutable`. The Worker stores no type the uploader sent, since the type lives in the `_File` value. An uploaded HTML or SVG file fetched at its address therefore runs no script on a Star's host.
 - **DI9. A page shows a file through a `blob:` address.** An `<img>` cannot send the ticket's header (B2). So the platform's client fetches the bytes with a ticket and hands the page an object URL for `src`. A `blob:` address carries none of DI8's headers and has the page's own origin, so the client sets a blob's type itself. It gives the value's `type` only to a picture type on a short list: JPEG, PNG, WebP, GIF and SVG. It shows such a blob only through an `<img>`, where an SVG runs no script. Any other file is an `application/octet-stream` blob behind `<a download>`, so it saves and never opens as a page. The browser's own cache keeps the bytes, since they never change under an id (DI4), so a second visit downloads nothing.
-- **DI10. A scope's files go when the scope is deleted.** Its teardown removes everything under `files/{scope}/`, with the trailing slash. Scope names extend one another, so `files/gigi.kaizen` without the slash would also take `files/gigi.kaizen.dana/`. Each scope's own teardown takes only its own prefix. A Galaxy's deletion tears down each of its Stars too, so each Star's own teardown takes the Star's files. A file taken out of the resource that holds it keeps its bytes while the scope lives, and so does a file whose resource is deleted. An earlier version still holds the file, so a page that names that version still gets a ticket for it (DI23). Restoring the earlier version, or undeleting the resource, also makes the latest version hold the file again ([ADR-004](../docs/adr/004-snodgrass-temporal-resources.md)). Deleting a scope is built: `ScopedMeshDO.teardownScope` wipes a mesh node's storage, after `beforeScopeTeardown` in `packages/mesh/src/scoped-mesh-do.ts`, its hook for what the mesh node holds outside its storage. The files go in that hook. It also runs when a creation writes a scope, so a new owner starts with no files.
+- **DI10. A scope's files go when the scope is deleted.** Its teardown removes everything under `files/{scope}/`, with the trailing slash. Scope names extend one another, so `files/gigi.kaizen` without the slash would also take `files/gigi.kaizen.dana/`. Each scope's own teardown takes only its own prefix. A Galaxy's deletion tears down each of its Stars too, so each Star's own teardown takes the Star's files. A file taken out of the resource that holds it keeps its bytes while the scope lives, and so does a file whose resource is deleted. An earlier version still holds the file, so a page that names that version still gets a ticket for it (DI23). Restoring the earlier version, or undeleting the resource, also makes the latest version hold the file again ([ADR-004](../../docs/adr/004-snodgrass-temporal-resources.md)). Deleting a scope is built: `ScopedMeshDO.teardownScope` wipes a mesh node's storage, after `beforeScopeTeardown` in `packages/mesh/src/scoped-mesh-do.ts`, its hook for what the mesh node holds outside its storage. The files go in that hook. It also runs when a creation writes a scope, so a new owner starts with no files.
 - **DI26. The teardown's removal of files never stops the wipe.** R2 lists 1000 keys at a time, so the hook follows the listing's cursor to its end. The wipe waits on the hook, so a failure there is logged and tolerated, as the Galaxy's hook tolerates every failure today. Bytes it leaves are D7's unheld bytes.
 
 ### In a generated app
 
-- **DI11. One call stores a file.** `resources.files.upload(file, { nodeId })` stores the bytes and resolves with the `_File` value, which the page writes into its entry. `nodeId` is an orgTree node, and decides only whether the caller may store the bytes (C8). The value is plain data and exists only once the bytes are stored. So the page writes it either way a page writes anything: in a `transaction`, or by assigning it into the store, whose own debounced write carries it. Example: `entry.photos.push(await resources.files.upload(file, { nodeId }))`. When the file is a picture wider or taller than about 1600 pixels, `upload` also draws a copy at that size in the browser, as Studio does for a profile picture today. It stores the copy's bytes under a second id, which the value's `display` holds. It rejects with a typed Error when it stored nothing ([ADR-026](../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md)).
+- **DI11. One call stores a file.** `resources.files.upload(file, { nodeId })` stores the bytes and resolves with the `_File` value, which the page writes into its entry. `nodeId` is an orgTree node, and decides only whether the caller may store the bytes (C8). The value is plain data and exists only once the bytes are stored. So the page writes it either way a page writes anything: in a `transaction`, or by assigning it into the store, whose own debounced write carries it. Example: `entry.photos.push(await resources.files.upload(file, { nodeId }))`. When the file is a picture wider or taller than about 1600 pixels, `upload` also draws a copy at that size in the browser, as Studio does for a profile picture today. It stores the copy's bytes under a second id, which the value's `display` holds. It rejects with a typed Error when it stored nothing ([ADR-026](../../docs/adr/026-a-client-method-resolves-its-outcome-or-rejects.md)).
 - **DI24. One call gives a file's address.** `resources.files.url(resourceId, file)` resolves with the address DI9 describes, for the display copy when there is one, and for the original when the page asks for it. Calls to `url` made in the same tick share one request for tickets, so a list of forty photos asks its mesh node once. It rejects with a typed Error when the caller may not read the file.
 - **DI12. The docs teach the model the whole path once,** in a page under `website/docs/nebula`. The page declares a `_File[]` field and takes a file from an `<input type="file">`. It uploads the file, writes the value it gets back into the entry in a transaction, and shows it with `FileImage` (DI21). It also says which picture is which: a profile picture or an `_About` picture is a public address for a plain `<img src>`, and every other picture is a `_File` shown with `FileImage`. Its example is checked by `@check-example`.
 - **DI21. A component shows a picture, so no app writes that code.** `@lumenize/ui` gains `FileImage`, beside `Modal` and `ToastList`: `<FileImage :resource="entryId" :valid-from="entry.meta.validFrom" :file="photo" alt="Cobbler" />`. It binds its file's address to an `<img>`. It asks for its ticket and fetches the bytes only once it is near the viewport, since a `blob:` address gets none of the browser's own lazy loading. The components that come near together share one request for their tickets (DI24), and a ticket asked for just before its bytes cannot expire while it waits (Larry, 2026-12-21). It releases the address when it leaves the page, which frees memory and leaves the browser's cache as it was. Studio's chat shows a post's attachments with the same component, a picture as a small image.
@@ -181,11 +181,11 @@ Missing: what § *Objective* describes, and the blockers § *Context* names stan
 
 ## Constraints
 
-- [ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md): the orgTree is a mesh node's one fine-grained control, so DI2 adds no check beside it.
-- [ADR-023](../docs/adr/023-the-mesh-boundary-is-crossed-at-a-bridge.md): what a caller does on its own authority goes over the mesh with its claims, so the page asks its mesh node for a ticket there.
-- [ADR-006](../docs/adr/006-resources-reference-by-id.md): a field typed as an `interface` is rewritten to an id, so `_File` is declared as a `type` alias (C6).
+- [ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md): the orgTree is a mesh node's one fine-grained control, so DI2 adds no check beside it.
+- [ADR-023](../../docs/adr/023-the-mesh-boundary-is-crossed-at-a-bridge.md): what a caller does on its own authority goes over the mesh with its claims, so the page asks its mesh node for a ticket there.
+- [ADR-006](../../docs/adr/006-resources-reference-by-id.md): a field typed as an `interface` is rewritten to an id, so `_File` is declared as a `type` alias (C6).
 - `docs/vision/auth.md` § *Routes outside both sequences*, an accepted page, lists the paths that answer outside the mesh and the Registry. This task adds `/files/{id}`, checked by a ticket and not an access token, and the last phase that changes the route updates that section. `/pictures` stays as it is: D1's reasons are about a file with readers, and a profile picture is public.
-- [ADR-024](../docs/adr/024-two-versions-keep-an-app-in-step.md): a platform type's fields are added only as optional, so `_File` starts with the fields it will keep.
+- [ADR-024](../../docs/adr/024-two-versions-keep-an-app-in-step.md): a platform type's fields are added only as optional, so `_File` starts with the fields it will keep.
 - `critical.md`: no log line carries a token or a request's full URL, which covers a ticket.
 - `security.md`: whose file it is comes from verified claims, never from the body or a header.
 - `live.md`: each half gets a `/live` scenario with a real file, a real picture and the real model.
@@ -596,3 +596,49 @@ The panel read each phase against its criteria. Phases 4 and 7 did not conform, 
 - **The `.docx` limb reads the turn's `attachments` log line, and the criterion now says so** (Larry, 2026-12-21). The prompt a turn was sent lives in the Galaxy's storage, which no Client reads. The line is written from the output of `promptAttachments`, which also builds the prompt, so it says what the model was sent, and it carries no content of a file. A read of the stored turn would be a Galaxy surface with no product use.
 - **RM376 writes the guidance line for which spec wins** (Larry, 2026-12-21). DI19 here left the line to RM376's build, and DI10 of `tasks/rm376-studio-clones-and-pulls-an-external-git-repo.md` left it to DI19, so neither wrote it. The line describes RM376's mount, which RM376's D3 names `.references/` and calls a reference, where DI19 says "repo folder". This build writes no guidance for it, and its report tells RM376's session.
 
+
+### Close-out
+
+- **Closing suites, after the last edit, on `d0b70bd`:**
+  - `resources`: 433 tests passed in 23 files, 1 skipped.
+  - `apps/nebula` `npm test`: 1863 tests passed in 182 files, 2 skipped.
+  - `mesh` `npm test` passed.
+  - The `chromium` and `ui-smoke` projects: 61 tests passed in 21 files.
+- **The closing sweep** ran `drive.ts all --rerun` and passed 106 of 106, with the two redeploy scenarios parked. `links-sign-in-once` failed once and passed on the rerun with nothing changed, so it is a flake. Its limb 3 waited 120 s for a login email that Resend had accepted and never delivered.
+- **The deployed pass.** `deploy-test.sh` deployed `d0b70bd`, and its self-check matched `HEAD`. This task's scenarios then passed against it in 17.2 min, and the run ordered 4 certificate packs:
+  - `file-roundtrip`, its teardown limb included
+  - `file-image-shows` and `chat-takes-files`
+  - `model-sees-a-file` and `studio-builds-photo-journal`
+- **Workers Issues on `test-nebula` since 00:43:28Z** are all recurring and first seen before this build: `scope-deleted`, `galaxy-reset`, the old-schema errors such as `no such column: latest`, and scanner traffic. Nothing is new.
+- **C9 waits** on a photo taken on a real iPhone, by Larry or Jennifer. It is row RM388 of `tasks/roadmap-pre-alpha.md`.
+- **What the close-out changed:**
+  - RM1, RM359 and RM363 moved to § *Shipped* in `roadmap-pre-alpha.md`, and its line on a real phone's camera points at C9.
+  - RM321's section in `roadmap-pre-alpha-fast-follow.md` starts from a stored attachment, and keeps the display copy in place of a second shrink.
+  - Rows RM381 to RM387 in `tasks/roadmap-backlog.md` hold the panel's and `/simplify`'s candidates, and RM311's link points at the archived file.
+
+## Phase Retro
+
+1. **What did we learn?**
+   - The default model reads a picture sent as an `image_url` part over the `env.AI` binding, and a picture of 480×200 costs about 200 prompt tokens (C5, C6).
+   - A read ticket has to name the version the page shows. A scan of every version cost one row per version for each ticket, and the version is already in the page's hands as `meta.validFrom`.
+   - R2's conditional put is what stops a store ticket from writing twice. No mesh node keeps a record of the ids it signed.
+   - Deployed, a deleted app's `.dev` host has no certificate, so no request reaches it. The teardown limb reads the test bucket with `wrangler r2 object get` there instead.
+   - Asking for a ticket only near the viewport costs a list of 500 a few tickets, where asking at mount cost 500, and a ticket asked for just before its `GET` cannot lapse.
+2. **What did we struggle with?**
+   - Ordering the messages of a round on both lanes. A picture read put a user message among a round's tool results, which both providers refuse, and only the verifier panel saw it.
+   - Assertion helpers shared by many limbs. `claimsOf` and `errorOf` checked something of their own with no label, so three mutations failed there and came back REFUSED. The helpers now take the caller's label.
+   - Playwright's own `waitForFunction` timeout fired before `within` did, and its message named no subject, so two caught mutations read as runs with no verdict.
+   - A mutation table read its `from` strings from the generated embed it mutated, so its restore could not find them.
+3. **Did any tests fail unexpectedly?**
+   - Four tests that inventory the plane's door went red when `files` joined it, as an inventory should.
+   - `audit:do-http` failed on `#fetchFile`, a Client's own `fetch` in a page, which its tables had no row for.
+   - In the closing sweep, `links-sign-in-once` waited 120 s for an email Resend had accepted. It passed on the rerun with nothing changed, so it is a flake, and none of this build's code is on its path.
+4. **Impact on follow-on work?**
+   - RM321 starts from a stored attachment, and its section in `roadmap-pre-alpha-fast-follow.md` now says so.
+   - RM376 writes the guidance line for which spec wins. Its file links this one, which moved to `tasks/archive/`.
+   - RM29's chat is `MessageInput`'s second caller.
+   - Rows RM381 to RM387 in `tasks/roadmap-backlog.md`.
+   - C9 waits on a real iPhone, in Larry's hands or Jennifer's, as row RM388 of `tasks/roadmap-pre-alpha.md`.
+5. **Process changes?**
+   - `testing.md` § *Tests must be capable of failing* now says that an assertion helper shared by several tests takes its caller's label into every message it throws. `scripts/mutate.mjs` matches `expect` against that message, so an unlabelled helper cannot say which call failed.
+   - `live-scenarios.md` § *Timing a limb against the code it drives* now says that a Playwright wait inside `within` passes `{ timeout: 0 }`. Playwright's own timeout otherwise ends the wait first, with a message that names nothing.
