@@ -1,6 +1,6 @@
 # Studio clones and pulls an external git repo
 
-**Status:** Pass 1, through Stage 1 twice and checked against the files task's build on 2026-12-21. Pass 2 is next. It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
+**Status:** Pass 2 written on 2026-12-21, after Stage 1 twice and a check against the files task's build. Stage 2 is next. It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
 
 ## Conventions
 
@@ -56,6 +56,9 @@ A row cited by number alone is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
 - **Before RM360.** Its plan of stages names, for each stage, the chapters that stage is built from. For an app with a reference those are paths under the mount.
 - **Row RM47 is where we read what the model did.** Each turn's record holds its tool calls, so the turns read back show how the model met Jennifer's repo.
 - **`experiments/experiment-git-clone-in-do/RESULTS.md`** is the evidence that a clone fits, and that `git.cli` clones, pulls and says what changed.
+- **`tasks/roadmap-pre-alpha-fast-follow.md`, row RM377,** builds on this task: a private repo, with a token its Galaxy keeps. Its token never rides an address, which DI30 already refuses.
+- **Backlog rows this task changes the ground under,** each by its number in `tasks/roadmap-backlog.md`. RM378 is the upstream fix whose arrival deletes DI26's step. RM76 is likelier to show, and RM215 gains a second way in, as § *Beyond this task* and C4 say. RM237 and row RM19 of the fast-follow file are partly met by `git reset`. RM379 and RM380 are ways to keep references out of a build's push.
+- **No test is skipped for this task to un-skip, and it supersedes no file.**
 
 ## Current state
 
@@ -85,7 +88,7 @@ Missing: everything § *Objective* describes.
   - **Git's folders.** `-C` names where git runs, and the last argument of a `clone` or an `init` names where it writes. The tool resolves that folder against `-C` first, as git does, and then checks both. Each has to be a path `write_file` may write, or `/references/<name>` or a folder inside it. So `git -C .references/gigikaizen pull` runs in Jennifer's clone, and `git clone <url> .references/gigikaizen` makes it. `git clone <url> .platform/x`, `.nebula/x` or `/dist-dev/x` answers an error, so no git command writes where a build or the platform writes.
   - **`.git/`.** `read_file('.references/gigikaizen/.git/HEAD')` answers, as a read of the workspace's `.git/` does. `grep` and `list_files` leave every `.git/` out of their matches and counts, where it is only noise.
 - **DI22. `remove_reference(name)` deletes a reference's folder.** It serves every kind. No tool of the model's deletes a folder, and no git command removes a clone with its `.git/`. Its `name` is one folder under `/references`, such as `gigikaizen`, checked by DI28's function, so `remove_reference('../workspace')` answers an error.
-- **DI23. `git(args)` runs a git command, in the workspace or in a reference.** It takes the arguments of a git command and answers git's own output and exit code. It runs in the workspace, and in a reference with `-C` (DI28): `git -C .references/gigikaizen pull`, then `git -C .references/gigikaizen diff --name-status HEAD~1`. In the workspace, `git log -n 5` and `git diff HEAD~1 -- src/App.vue` show the model its own history. A reference is a clone into `.references/` (DI28): `git clone --depth 1 https://github.com/jmaccherone/gigikaizen .references/gigikaizen`. `--branch docs/gigi-kaizen-design` clones a branch other than the default, and the last argument names the folder, as in any `git clone`. A failure answers git's own error, such as `HTTP Error: 401 Unauthorized`. The commands are the ones `git.cli` supports, push included (D12).
+- **DI23. `git(args)` runs a git command, in the workspace or in a reference.** It takes the arguments of a git command and answers git's own output and exit code. `args` is a list of strings, as `git.cli`'s `argv` is, so the tool parses no quoting. It runs in the workspace, and in a reference with `-C` (DI28): `git -C .references/gigikaizen pull`, then `git -C .references/gigikaizen diff --name-status HEAD~1`. In the workspace, `git log -n 5` and `git diff HEAD~1 -- src/App.vue` show the model its own history. A reference is a clone into `.references/` (DI28): `git clone --depth 1 https://github.com/jmaccherone/gigikaizen .references/gigikaizen`. `--branch docs/gigi-kaizen-design` clones a branch other than the default, and the last argument names the folder, as in any `git clone`. A failure answers git's own error, such as `HTTP Error: 401 Unauthorized`. The commands are the ones `git.cli` supports, push included (D12).
 - **DI29. A commit through the git tool names the person whose post the turn took up.** The tool passes the turn's claims to git as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, built by `commitIdentities` as `writeSource` does. So a commit, and a merge a pull makes, each name the poster, with the agent as committer. An `--author` the model passes wins, as in any git, and the turn's record still holds the claims the call ran under.
 - **DI30. The git tool refuses an address that carries a user or a token** (Larry, 2026-12-21). It checks every address a command is given, such as `https://x:<token>@github.com/jmaccherone/gigikaizen`. The commands that take one are `clone`, `fetch`, `pull`, `push` and `remote`. The refusal says that a private repo comes with RM377, and that a token never goes in the chat. Without it the client would use the token for every command (`extractAuthFromUrl` in `@cloudflare/computer`). A clone would write it into its `.git/config`, which `read_file` reads, and the turn's record would keep it in the call's arguments. RM377's goal keeps a token out of every model, post, log line and file, and this refusal keeps that true before RM377 is built.
 - **D11. A reference is cloned shallow unless the model means to read its history** (Larry, 2026-12-21). The git tool's description says to clone one as `git clone --depth 1 <url> .references/<name>`, and why, and nothing else says it: a full clone keeps every earlier version of every picture, so the history is worth its size only when the model means to read it.
@@ -121,7 +124,7 @@ Missing: everything § *Objective* describes.
 
 - **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
 - **No git in `onStart`.** `Galaxy.onStart`'s JSDoc records why: a deletion constructs every Galaxy it tears down, and git's locks are shared by every Galaxy that runs in one Worker instance. A command the git tool runs, in the workspace or in a reference, runs only inside a turn's tool call.
-- **`live.md`.** The scenario has the model add `lumenize/experiment-reference-fixture`, pushes a real commit to it, and has the model pull. Its last step has the model remove the reference, and checks that `/references` no longer holds it. A second limb has the model reset the workspace's head and build, and checks that the build and the turn's record follow the moved head (C7). A fixture that starts with the changed chapter already there cannot show that a pull works (`calibration.md` §13). The scenario's own push to the fixture needs a GitHub credential the harness does not hold yet, and Pass 2 names where it comes from.
+- **`live.md`.** The scenario has the model add `lumenize/experiment-reference-fixture`, pushes a real commit to it, and has the model pull. Its last step has the model remove the reference, and checks that `/references` no longer holds it. A second limb has the model reset the workspace's head and build, and checks that the build and the turn's record follow the moved head (C7). A fixture that starts with the changed chapter already there cannot show that a pull works (`calibration.md` §13). The scenario's own push to the fixture needs a GitHub credential, which D16 names.
 - **`.claude/rules/studio-guidance.md`.** It places DI10's sentences.
 - **A deployed pass.** A clone fetches from another host under the deployed Worker's limits, which local `wrangler dev` does not have, and the experiment's first clones after a deploy failed once with `internal error`. The build's own scenarios run against `test-nebula` before it closes.
 
@@ -130,8 +133,8 @@ Missing: everything § *Objective* describes.
 - **The model's undo is `git reset`.** `tasks/roadmap-pre-alpha-fast-follow.md`, row RM19, records an undo "once Studio has an undo". A user who asks for one now gets the model's reset, and the turn's record holds the call. RM19 decides whether that counts.
 - **A fresh start is a reset to the workspace's first commit.** `tasks/roadmap-backlog.md`, row RM237, asks for a way to blank an app's source. The model can now do most of it when asked, and the row keeps its question of whether a fresh start wipes the data too.
 - **More git in one Worker instance makes a known stall likelier.** `tasks/roadmap-backlog.md`, row RM76, records two Galaxies that ran git at once in one Worker instance, where one stopped. The git tool adds commands that write far more than a commit does, such as a clone. The fix belongs in `@cloudflare/computer`, and this task accepts the risk.
-- **⚠️ Potential backlog item: keep the references out of a build's push.** C10 says what they cost. One way is a path limit on a backend's push in `@cloudflare/computer`, asked for upstream as package feedback and forked only if upstream declines. Another is to let several `@cloudflare/computer` Workspaces run in one Durable Object, each with its own prefix on its tables, so the references' Workspace has no backend. Today the tables have fixed names, such as `vfs_nodes`, so that is a package change too. Either builds the same thing, and which one is chosen there.
-- **⚠️ Potential backlog item: build from Cloudflare Artifacts.** The Galaxy pushes only the workspace to Artifacts, and a build box restored from a container snapshot pulls it from there. The push then carries only what the build reads. It is worth building only if it gives more than this fix, since it moves the files over the network and is likely slower.
+- **Keep the references out of a build's push** (`tasks/roadmap-backlog.md`, row RM379). C10 says what they cost. One way is a path limit on a backend's push in `@cloudflare/computer`, asked for upstream as package feedback and forked only if upstream declines. Another is to let several `@cloudflare/computer` Workspaces run in one Durable Object, each with its own prefix on its tables, so the references' Workspace has no backend. Today the tables have fixed names, such as `vfs_nodes`, so that is a package change too. Either builds the same thing, and which one is chosen there.
+- **Build from Cloudflare Artifacts** (`tasks/roadmap-backlog.md`, row RM380). The Galaxy pushes only the workspace to Artifacts, and a build box restored from a container snapshot pulls it from there. The push then carries only what the build reads. It is worth building only if it gives more than this fix, since it moves the files over the network and is likely slower.
 - **⚠️ Design consideration: a push to the owner's repo.** It needs a token that may write, and RM377's token only reads. It waits for a user who asks for one.
 - **⚠️ Design consideration: another kind of reference.** A Google Doc or a folder in Drive would be a second kind, with its own way to copy and to see what changed. It gets a folder under `/references` and the same mount and list. So nothing the model learns here changes.
 - **⚠️ Design consideration: a place in Studio that shows an app's references.** The chat is the only way in. A page that lists them waits for someone who looks for one.
@@ -158,7 +161,96 @@ D1 and D2 are stated in § *Design intent* only. D7 and D11 are stated there too
 | D13 | The Galaxy methods behind the new tools have no `@mesh()`, and the loop gates each one at the chat floor under the post's recorded claims, as it gates `build` (Claude, 2026-12-21). | **`@mesh(requireChatFloor)`, as `readSource`, `writeSource` and the files task's `readAttachment` and `keepAttachment` have:** any member at the chat floor could then run `git reset --hard` or a push straight from a client, and no turn's record would hold the call. Nothing in Studio needs that entry (D8). |
 | D14 | Every build box receives the references in its push, and pre-alpha accepts the cost whatever C10 measures (Larry, 2026-12-21). The exec bracket of `@cloudflare/computer` pushes every file of the Galaxy's file system, and only the build box's serving is limited to `/workspace` (`experiments/fuse-bisect/RESULTS.md`). `/dist-dev` already pays the same cost. | **Store the references outside the Workspace:** git and the file tools would need a second file system. **A second Durable Object that holds the references:** every read of a reference would cost a hop. **Keep them out of the push now:** § *Beyond this task* holds the ways as potential backlog items. |
 | D15 | A turn keeps a picture it read from a reference as a blob in the workspace's git store, as it keeps a text file it read (DI31) (Claude, 2026-12-21). The same bytes read twice are one blob. | **A copy in R2 under a new file id, as an attached picture is kept:** `StoredImagePart` would need no second form, but every read would store another copy, and nothing removes one before the Galaxy is deleted. **The path, read again for each request:** a pull or `remove_reference` later in the turn changes or removes what the model already saw. |
+| D16 | The scenario pushes to the fixture with a token in `.dev.vars`, `GITHUB_FIXTURE_TOKEN` (Claude, 2026-12-21). It is a fine-grained token that may write the contents of `lumenize/experiment-reference-fixture` and nothing else. Each run works on a branch of its own, `run-<id>`, which it makes through GitHub's API and deletes at its end. So two runs never meet, and the fixture's default branch never changes. | **Larry's `gh` login:** it is on one machine, and it may write every repo he can. **A fixture that already holds the changed chapter:** it cannot show that a pull works (`calibration.md` §13). **A commit to the default branch each run:** two runs at once would each pull the other's commit. |
+
+## Phases
+
+Each phase ends with its own tests green and a commit. A `/live` scenario is the default tier (`live.md`). Which git command the model picks, and with which arguments, cannot be asked of the real model. So each refusal gates in the lane that scripts the model behind the real loop, as `apps/nebula/test/test-apps/baseline/attachment-tools.test.ts` does, and Phase 5's scenarios gate on what holds whatever the model chooses. A handle of this file, such as `DI28`, is turned into prose or a rule's name wherever a phase puts it in source (`workflow.md` § *Referring to things across files*).
+
+1. **The model runs git, in the workspace and in a reference, and no git command writes where it should not.** One function beside `assertModelPath` checks every path a tool is given and maps `.references/<name>/…` to `/references/<name>/…` (DI28). `assertModelPath` reserves `.references/`. The Galaxy gains a method that runs one git command through `git.cli`, with no `@mesh()` (D13). `LOOP_TOOL_ENTRIES` and `CODEGEN_TOOLS` gain `git`, and the loop gates it at the chat floor as it gates `build`. The method does these things before `git.cli` runs:
+   - **It checks git's folders** (DI28): `-C`, and the last argument of a `clone` or an `init`, resolved against `-C` first.
+   - **It refuses an address that carries a user or a token** (DI30), in `clone`, `fetch`, `pull`, `push` and `remote`.
+   - **It passes the turn's claims as git's identity** (DI29), built by `commitIdentities`.
+   - **It expands a short commit id before `diff`** (DI26), in one place labelled `TEMP → target=@cloudflare/computer fix (RM378)`.
+
+   The tool's description carries its mechanics: `args` is a list, `-C .references/<name>` runs in a reference, a reference is cloned with `--depth 1` unless the model means to read its history (D11), and `remove_reference` deletes one.
+   - **Success criteria (capable of failing):** a new file in the scripted lane, `git-tool.test.ts`, since each is a refusal or a result of one named command.
+     - `git log -n 1` in the workspace answers the commit the turn's last `write_file` made, with exit code 0.
+     - `git init .references/a` makes `/references/a/.git`, and `git -C .references/a status` answers from it. `git -C .references/missing status` answers git's own error.
+     - A `clone` or an `init` whose folder is `.platform/x`, `.nebula/x`, `/dist-dev/x`, `/references/x` written as an absolute path, or `../x` answers an error, and the folder does not exist afterward. So does `-C` with each.
+     - `git clone https://x:secret@github.com/a/b .references/b` answers the refusal that names RM377, no request leaves the Worker, and `/references/b` does not exist.
+     - `git commit --amend -m x` in the workspace leaves a head commit whose author is the poster and whose committer is the agent.
+     - `git diff --name-status <short id>` answers what the full id answers, for a commit that changed one file.
+     - A poster whose `write` at `messages` was removed after posting gets the chat floor's refusal as the call's error, added to `source-chat-floor.test.ts`.
+     - `apps/nebula/test/test-apps/dev-studio/galaxy-resource-surface.test.ts` holds that the new method has no `@mesh()`.
+     - `write_file('.references/a/x.md', …)` and `edit_file` on the same path are refused, and nothing is written.
+   - **Mutation note:** dropping the destination check lets `clone … .platform/x` make the folder. Checking `-C` before resolving the destination against it passes `-C .references/a` with a destination of `../../dist-dev/x`. Dropping the address check sends the request. Dropping the identity leaves the commit with git's default author, or fails it with `EIDENTITY`. Dropping the expansion answers nothing with exit code 0. Dropping the loop's chat-floor call lets the removed poster's command run.
+   - **Stage 2 reads these here before the build.** One is whether the round that records a refused call keeps the token in the call's arguments, which DI30 means to prevent. The other is what `reset` does with a short id (DI26).
+
+2. **The model lists, searches and removes, and reads a reference's files.** `read_file` gains the `.references/` mount, through Phase 1's function (DI8). `LOOP_TOOL_ENTRIES` and `CODEGEN_TOOLS` gain `list_files` (DI18), `grep` (DI27) and `remove_reference` (DI22), each over a Galaxy method with no `@mesh()`, gated at the chat floor. `list_files` and `grep` leave every `.git/` out, and `grep` leaves out every file that is not text. Each tool's description carries its own mechanics, and `read_file`'s names the mount.
+   - **Success criteria (capable of failing):** in the scripted lane, `reference-tools.test.ts`. The lane's Galaxy writes a small clone's files under `/references/a` itself, since the lane has no network. That fixture is enough for a table of results and refusals, and Phase 5 reads a real clone.
+     - `read_file('.references/a/chapters/01.md')` answers the file. `read_file('.references/a/.git/HEAD')` answers too. A missing file answers `no such file` with the model's path.
+     - `list_files('.references')` answers `a`. `list_files('.references/a')` answers each file with its size and each folder with the count of files beneath it, and no `.git`.
+     - `list_files('src')` answers the workspace's folder.
+     - `grep('Chapter', '.references/a')` answers each line with its path and line number, with paths as the model types them. It answers no line from `.git/` and none from the fixture's picture.
+     - `remove_reference('a')` leaves no `/references/a`. `remove_reference('../workspace')`, `remove_reference('a/chapters')` and `remove_reference('missing')` each answer an error, and the workspace is whole.
+     - A poster whose `write` was removed is refused each of the tools, and the surface test holds that no new method has `@mesh()`.
+   - **Mutation note:** counting `.git/` reds the second criterion's counts. Answering `/references/a/…` paths reds the fourth, since the model could not pass them back. Dropping the binary check answers the picture's first line. Joining `name` onto `/references` unchecked removes the workspace.
+
+3. **The model sees a picture in a reference, and a turn keeps what the model saw.** `read_file` on a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` under the mount answers an image part through `picturePart` (DI9). The turn keeps the picture as a blob in the workspace's git store (DI31, D15): `writeBlob` and `readBlob` each gain a form for bytes, and `StoredImagePart` gains a form that holds a blob's id. `withPictureBytes` reads either form. The image follows the round's results in a user message, as `read_attachment`'s does. A picture over `ATTACHMENT_PICTURE_LIMIT` answers an error with its size (D2), and a Git LFS pointer answers the error DI9 names. An `.svg` answers as text.
+   - **Success criteria (capable of failing):** in the scripted lane, added to `reference-tools.test.ts`, with a real PNG in the fixture.
+     - After `read_file` on the picture, the next request to the model carries an image part whose bytes are the file's.
+     - The round's record holds the blob's id and the picture's media type, and no bytes.
+     - After `read_file` on the picture and then `remove_reference('a')`, the request that follows still carries the same bytes. A turn rebuilt from its stored rounds carries them too.
+     - The same picture read twice is one blob.
+     - A picture one byte over the limit answers an error that states its size, and the next request carries no image part.
+     - A file that begins `version https://git-lfs.github.com/spec/v1` under a `.png` name answers the LFS error. An `.svg` answers its text.
+     - A `Round` read back by a client of the chat validates, so no chat type changed (C5).
+   - **Mutation note:** reading the path again for each request reds the third criterion, with `no such file`. Storing the bytes through the text form corrupts them, and the first criterion's comparison fails. Dropping the size check sends the oversize image. Keying the blob by path makes two blobs of one picture.
+
+4. **The platform guidance says what a reference is.** `apps/nebula/platform/AGENTS.md` gains DI10's points: what the mount is, which spec wins, in § *Files a person attaches to a post*, and what a later turn knows. `apps/nebula/scripts/gen-platform.mjs` regenerates the embed, and the embed is committed. This phase comes after the tools, since it names them.
+   - **Success criteria (capable of failing):**
+     - `gen-platform.mjs --check` and `test/platform-embed-drift.test.ts` pass.
+     - `read_file('.platform/AGENTS.md')` in the scripted lane answers a file that names `.references/`.
+     - `grep -rn 'repo folder' apps/nebula/platform website/docs/nebula` prints nothing, since the files task's word for a reference is retired.
+   - **Mutation note:** editing `src/platform-embed.ts` by hand, or skipping the generator, reds the drift check.
+
+5. **Scenarios show the real model clone, read, pull and remove, and build after a reset.** They are in `apps/nebula/harness/scenarios/` and the registry in `drive.ts`, and they run locally first. `.dev.vars.example` gains `GITHUB_FIXTURE_TOKEN` (D16). A helper under `harness/lib/` makes the run's branch of `lumenize/experiment-reference-fixture`, commits to it and deletes it, through GitHub's API. It names the missing key when `.dev.vars` lacks it.
+   - **`model-pulls-a-reference`,** with `needsContainer = false`. The owner posts from Studio, and each post waits for the agent's reply.
+     - **The model clones the run's branch and reads it.** The harness commits a chapter that holds a word drawn at random. The post gives the address and the branch, and asks for the word. The reply holds it. *Reds when the git tool is gone or the mount does not read.*
+     - **The model sees a picture in the clone.** The branch holds a picture of a second drawn word, and the reply to a post that asks for it holds the word. *Reds when the picture answers as text.*
+     - **The model pulls.** The harness commits a changed chapter with a third word, after the first reply. A post says the chapter changed and asks for the word now. The reply holds the third word. *Reds when a pull brings nothing, and cannot pass on a clone made after the commit, since the first limb's reply held the first word.*
+     - **The model removes the reference.** A post asks for it. The turn's rounds hold a `remove_reference` call with no error, and a `list_files('.references')` the harness asks for through a last post answers no folder in the reply's rounds. *Reds when the folder stays.*
+     - **Every call ran under the poster's claims.** Each git call's round names the owner, with the agent as actor.
+   - **`reset-then-build`,** with `needsContainer = true`. It covers C7 and C9.
+     - **A build follows a moved head.** The model makes two edits in two turns and builds. A post then tells it to run `git reset --hard HEAD~1` and build. The reply's `sourceCommit` is the first edit's commit, the build is clean, and `.dev` serves the first edit's text and not the second's. *Reds when anything the Galaxy keeps still names the old head.*
+     - **A build follows `git clean -fd`.** A post tells the model to run it and build. The build is clean and `.dev` serves the app. *Reds when the landing reads a row or a `dist/` the clean removed and does not rebuild it.* If it reds, the finding goes to Larry before the fix, since C9 is a claim nobody has run.
+   - **Mutation note:** each limb's own red is beside it. A reply can hold a drawn word only by reading the file that holds it, so no limb passes on a model that guessed.
+   - **The sweep.** `drive.ts all` runs once here, since `read_file` and the loop's tools are shared by scenarios this build did not write.
+
+6. **Close-out: the deployed pass, and what a reference costs a build.** `bash apps/nebula/scripts/deploy-test.sh`, then both scenarios with `HARNESS_TARGET_URL`, counted only once the deploy's self-check matches `HEAD`. A clone leaves from the deployed Worker under its limits, which no local stack has.
+   - **C10 is measured and recorded.** On `test-nebula`, the first exec of a build box is timed with no reference, with a shallow clone of the fixture's default branch, and with a full clone of `adam-p/markdown-here`. The time, and the entries and bytes the push sent, are written under § *Build notes*. The result is accepted whatever it is (D14).
+   - **Success criteria (capable of failing):**
+     - Both scenarios pass deployed, and each captured the Worker's logs.
+     - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue, or each new one is written up as a finding.
+     - The source-handle grep of `workflow.md` § *Referring to things across files* prints nothing over the files this build changed.
+     - `npm run type-check`, `npm run audit:do-http`, `npm run audit:act-readers` and `npm run audit:prose` pass.
+     - RM376's row in `tasks/roadmap-pre-alpha.md` says built, and `.claude/rules/studio-guidance.md` § *Naming the model sees* names `.references/` among the reserved paths.
+   - **Mutation note:** a deploy that failed leaves the previous Worker up, and the scenarios would pass against it, so the pass waits on `Test worker live and matches HEAD`.
+
+## Non-goals
+
+- **A private repo, and any token.** `tasks/roadmap-pre-alpha-fast-follow.md`, row RM377.
+- **A push that Studio helps with.** § *Beyond this task*.
+- **Keeping references out of a build's push.** `tasks/roadmap-backlog.md`, rows RM379 and RM380.
+- **A Studio page that lists references, another kind of reference, a host other than GitHub, and Git LFS.** § *Beyond this task* holds each.
+- **A fix inside `@cloudflare/computer`.** `tasks/roadmap-backlog.md`, row RM378, and a bump of the package is its own work.
+- **Guidance on how to read a large spec.** RM360 writes the plan of stages, and this task watches what the model does without one.
 
 ## Open questions
 
 None is open. Q1 to Q7 are answered, and § *Decisions* and § *Design intent* hold the answers.
+
+## Build notes
+
+None yet. The build writes each phase's findings here, and C10's measurement.
