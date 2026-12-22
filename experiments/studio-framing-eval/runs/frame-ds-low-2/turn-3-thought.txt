@@ -1,0 +1,182 @@
+🧠 Reasoning
+
+The user is answering my questions. This is still the framing conversation — they asked "what do you suggest?" about per-kind fields. I should read the current docs (vision.md, plan.md, AGENTS.md) and the frame-the-app skill, then propose a shape and probably write the plan. Let me read files.
+
+Let me read: docs/vision.md, docs/plan.md, AGENTS.md, .platform/skills/frame-the-app/SKILL.md, .platform/skills/define-ontology/SKILL.md.
+
+The user asked a question ("What do you suggest?") — so this turn is likely a proposal, not a build. Let me read the skill to see whether to write plan.md and propose.
+
+Also should I read .platform/docs/ontology.md? Probably useful. Let's do a batch read.
+
+— — —
+
+The person answered my two questions. Per frame-the-app: I should now say how big it is, propose the first piece, and wait for a yes. Also I should write the plan. They asked "What do you suggest?" for what each kind holds — I should propose a shape in prose (not build yet).
+
+Let me also read src/ontology/index.ts to know current state. Actually no build this turn — frame-the-app says do not build in the turn that first hears a new idea. But we've now heard the whole idea. Step 5: propose the first piece and wait for a yes. Step 6: write docs/plan.md. So I write plan.md and ask for the yes.
+
+Let me read index.ts and ontology.md briefly to be accurate? Not strictly needed for a plan. But reading index.ts is cheap.
+
+Let me write plan.md with the pieces, and answer the question about what each kind holds in prose.
+
+I'll propose shapes in plain words:
+
+- Every entry shares the same bones: a name, the kind (recipe, plant, adventure, memory), the stage it's in, the season it belongs to, who wrote it, where it came from, a photo invited, and the history of when it moved.
+- On top of that, each kind holds its own: a recipe its ingredients and method; a plant where it's planted and when it flowers; an adventure where it went and when; a memory its story.
+- Templates: a template is a ready-made starting point; an entry remembers which template it began as, but is the person's own copy.
+
+Then propose the first piece: one recipe, taken all the way round the circle. And ask for the yes.
+
+Also update docs/vision.md with what was settled (where it came from, templates, per-kind contents, photo invited). Yes — vision.md is the master declaration. Let me add a section.
+
+Let me read index.ts too.
+
+— — —
+
+We're still in frame-the-app: the person answered the two questions. Now I should: say back, write the plan, propose the first piece and wait for a yes. The skill says: propose the first piece, and wait for a yes. But also they asked "What do you suggest?" about what each kind holds — I should answer in prose, not build.
+
+So this turn: update docs/vision.md with the answers (each kind holds different things; photo always invited; provenance; templates; handed down feel), update docs/plan.md with the pieces in order and the proposed first piece, and ask the remaining open question(s) + wait for yes.
+
+Open question remaining: what does a season mean for an entry. Also whether templates are something I offer (a small set of ready-made starting points).
+
+Let me write vision.md and plan.md, then reply with the proposal and ask for a yes.
+
+Let me keep to two questions max. The plan's open question about seasons is the one that would change the most. And the yes on the first piece.
+
+Write vision.md now.
+
+— — —
+
+Now update plan.md with the pieces and a proposed first piece, and ask the last questions. The person asked "What do you suggest?" about what each kind holds. Per skill: propose the first piece and wait for a yes. I should also answer their question about what each holds — propose a shape in prose, ask at most two questions.
+
+I think I have enough: I can list the parts, propose the first piece (one entry taken round the cycle), and ask the two remaining questions. Let me write plan.md.
+
+What do I suggest for what each holds? Suggest: shared core (title, stage, history, photo, where it came from, who wrote it, season) plus a few of its own for each kind. And ask: does a season belong to the entry (the season it belongs to) or the season it's in now? That's an open question already in plan. And maybe: for the first piece, should we start with recipes?
+
+Two questions max. Let me ask: (1) the season question, (2) confirm the first piece (recipes first) — actually the first piece proposal is a question itself. So: propose first piece and ask for yes, plus the season question. That's two.
+
+Let me write plan.md.
+
+— — —
+
+Now reply: answer question 1 with a suggestion, note question 2 written down, propose first piece, ask for a yes. At most two questions.
+
+— — —
+
+📄 I've written both answers down — the shape of an entry and what "where it came from" means are now in `docs/vision.md`, and the order of work is in `docs/plan.md`.
+
+**On what each kind holds** — here's what I'd suggest, and it's easy to change:
+
+- **Shared by all four:** its title, which stage of the circle it's in now, the history of when it moved, who wrote it, where it came from, a photo if you feel like one, and its season.
+- **A recipe:** its ingredients and its method.
+- **A plant:** where it's planted, and when it flowers.
+- **An adventure** and **a memory:** a place and a date, and room for notes.
+
+The shared part is the heart, so it's built once and every kind sits in it. Only the recipe's own part is needed for the first piece — the others can be settled when their turn comes, and I've noted that in the plan.
+
+**On where it came from** — I've kept it as just words, so a person, a cookbook, a website or a café on a trip all fit without the app needing to know which. And an entry that starts from a ready-made template will remember which template it began as, as its own copy. Grandma's plum cake keeping her name, her notes and her photos is written into the vision as the thing to aim for.
+
+**This is more than one go can build well, so I'd build it in pieces.** The first piece I suggest is **one entry, taken all the way round the circle**: you write a recipe down in your own almanac, say who wrote it and where it came from, add a photo if you want one, move it from imagining to learning to preparing to remembering to reflecting and round again, and see the history of when it moved. No streaks, no counters, nothing finished. Seasons, the other three kinds, the gathering's plan, copying last year's, templates and handing it down all wait their turn.
+
+Two things before I start:
+
+1. Does that first piece sound right — and is a recipe the right kind to begin with, or would a plant or a memory be a better first one?
+2. When you picture a season on an entry: is it the season the thing belongs to (plums are late summer), or the season it's in right now?
+
+Say yes and I'll begin.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac. Someone keeps the things that matter to them in it — recipes, plants, adventures and memories — and each one moves gently through a cycle: imagining it, learning about it, preparing for it, remembering it, and reflecting on it, season by season.
+
+It is a place to keep, not a place to chase. Nothing in it is ever finished or overdue; a thing simply sits in the season of the cycle it is in, and comes round again next year.
+
+## People
+
+Each person keeps their own almanac, and nothing is shared between people for now.
+
+Handing an almanac down is wanted later: picture all the grandchildren each receiving Grandma's recipes into their own almanacs. So from the very start, every entry remembers who wrote it and where it came from.
+
+When a grandchild opens Grandma's plum cake, they should see that it was hers — in her name, with her notes and photos still there. "Like finding her handwriting in the margin."
+
+## The cycle, as the person describes it
+
+- One entry is only ever in one of the five stages at a time, and the history of when it moved is kept.
+- It is a circle, not a staircase: nothing is ever "finished".
+- A worked example: a plum cake spotted in late summer is first *imagined*, then *learned about* (reading, notes gathered), then *prepared* for a gathering — almost a little project plan, with the recipes plus a shopping list, invitations and decorating — then *remembered* with photos and notes on what to do differently, then *reflected* on.
+- A year later, when plums come round again, the person pulls up last year's plan, copies it and tweaks it.
+
+## What an entry holds
+
+- All four kinds go round the same circle, and each can have a photo — always invited, never required.
+- Inside, they hold different things: a recipe has its ingredients and method; a plant has where it is planted and when it flowers. What each kind needs is not settled yet.
+- **Where it came from** can be almost anything: a person, a cookbook, a website, a little café on a trip.
+- Some entries begin from a **ready-made template** the app offers. The entry is then the person's own copy, but it remembers which template it began as.
+
+## Tone and values
+
+- Warm and unhurried — "more like a well-loved notebook on the kitchen table than a productivity tool".
+- No pressure, no ticking boxes: no streaks, no counters, no "done" tallies, no nagging.
+- The cycle is a slow turning (imagining → learning → preparing → remembering → reflecting), not a checklist with an end.
+- Seasons are the rhythm of the whole app; the year's turning is what the person browses by.
+
+```
+
+— — —
+
+📝 docs/plan.md
+```
+# Plan
+
+The order of work for this app: the pieces of the idea, which one is being built now, and what waits. The `frame-the-app` skill says how to write this file.
+
+## The pieces, in order
+
+In the person's words:
+
+1. `next` — **One entry, taken all the way round the cycle.** A person writes an entry down (a recipe, to start), says who wrote it and where it came from, moves it from one stage to the next, and sees the history of when it moved.
+2. `later` — **Browsing by season** — the year's turning is how the almanac is read.
+3. `later` — **Plants, adventures and memories**, each going round the same circle, each holding its own kind of thing inside.
+4. `later` — **A gathering's little project plan**: the recipes plus a shopping list, invitations and decorating, attached to an entry that is preparing.
+5. `later` — **Last year's plan, copied and tweaked** when the season comes round again.
+6. `later` — **Ready-made templates**: an entry may begin from one the app offers, and remembers which template it began as.
+7. `later` — **Handing an almanac down**: Grandma's recipes arriving in each grandchild's own almanac, with who wrote each one and where it came from kept, and her notes and photos still there.
+
+## The piece being built now
+
+Proposed, waiting for a yes: **one entry, taken all the way round the cycle.**
+
+What a person can do when it is done: write a recipe down in their own almanac, say who wrote it and where it came from (a person, a cookbook, a website, a café on a trip — just words), add a photo if they feel like it, move it from imagining to learning to preparing to remembering to reflecting and round again, and see the history of when it moved. No streaks, no counters, nothing finished.
+
+Left for later: seasons and browsing by season, the other three kinds of entry, the gathering's project plan, copying last year's plan, templates, handing an almanac down.
+
+## What an entry holds — what I suggest
+
+A shared heart for every kind of entry, and a few of its own inside each kind:
+
+- **Shared by all four**: its title, which stage of the cycle it is in now, the history of when it moved, who wrote it, where it came from, a photo (invited, never required), and its season.
+- **A recipe**: its ingredients and its method.
+- **A plant**: where it is planted, and when it flowers.
+- **An adventure** and **a memory**: a place and a date, and room for notes.
+
+Only the recipe's part is needed for the first piece; the rest is written down here so the shared heart is built to hold them.
+
+## Open questions
+
+- What does a season mean for an entry: the season it belongs to (plums are late summer), or the season it is in now?
+- Is a recipe the right kind to build first, or would a plant or a memory be a better first one?
+- When a grandchild receives Grandma's plum cake, does it arrive as a copy they can tweak (like last year's plan), or as hers, read-only? (For later, but it shapes how an entry remembers who wrote it.)
+
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md, docs/plan.md — no build this turn

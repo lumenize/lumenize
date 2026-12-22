@@ -1,0 +1,249 @@
+🧠 Reasoning
+
+Let me read the relevant files: RecipeForm.vue, RecipeDetail.vue, docs/plan.md, AGENTS.md, and platform docs on files.md (for photo upload in form).
+
+— — —
+
+The form is long; the save button is at the bottom. Fix: make the form shorter and put the save button at the top (sticky footer). Best approach: a sticky action bar at the bottom of the viewport (sticky bottom-0) inside the form so it's always visible. Also shorten: reduce textarea rows, maybe collapse method/ingredients? Better: keep the form but add a sticky footer with the buttons, and shorten textarea rows.
+
+Also add photo upload in the form: upload to the new recipe's node. But the recipe doesn't exist yet — the file must be uploaded with nodeId of the resource that will hold it. The recipe's nodeId will be the almanac's nodeId (snap.meta.nodeId) since the create uses nodeId: snap.meta.nodeId. So upload with that nodeId before creating, then include photo in the create value. That works: file upload requires write at nodeId, which the person has.
+
+But careful: if upload happens before create, and create fails, the bytes are orphaned — acceptable. Alternatively upload on save. Let's do: pick file → hold File in a ref, show preview? Preview via URL.createObjectURL is fine (local blob, not /files/). Then on save, upload then create. That's cleaner: nothing uploaded until saved. Show filename and a "take it away" button.
+
+Let me implement:
+- photoFile ref<File | null>, photoName, photoPreview (object URL).
+- on change: set file, revoke old URL, create new.
+- on save: if photoFile, upload with nodeId snap.meta.nodeId → photo value; include in create value.
+
+Sticky footer: `<div class="sticky bottom-0 ...">`. On a form inside a card, sticky bottom-0 with bg-base-100 and border-top. Also add `pb-safe`? Keep simple.
+
+Also shorten form: rows 3 for ingredients, 4 for method. And maybe make the form a bit more compact. Also perhaps put the buttons at the top too? Sticky footer suffices.
+
+Also: the form is rendered inside App's main with max-w-3xl. Sticky bottom-0 works if no ancestor has overflow hidden. Fine.
+
+Let's write the RecipeForm.
+
+Also the "Not now" button in sticky footer.
+
+Also, note the form's sticky bar might overlay content; add `-mx-5 -mb-5 px-5 py-3 rounded-b-box` to align with card padding.
+
+Let me write it.
+
+Also should I keep the photo section in RecipeDetail? Yes, keep it.
+
+Write the file.
+
+— — —
+
+Also App.vue: the form sits below the "Your recipes" heading; the sticky bar should work fine. But note the form is inside a page with `max-w-3xl` — sticky bottom-0 relative to viewport works. Also the page's main has py-6; sticky bottom-0 will stick to the bottom of the viewport. Good.
+
+One concern: the form is rendered below the header section and heading; if the person is scrolled to the top, the sticky bar sticks at the bottom of viewport only when the element's normal position is below the viewport — yes, sticky bottom-0 keeps it visible while the form extends below. Good.
+
+Let me also add a lesson to AGENTS.md about the sticky save bar and photo in form. And build.
+
+— — —
+
+Build clean and landed. Let me verify in a tab that the sticky bar and form render. Also check the person's tab — but the build reloads the preview, which would throw away the half-written form. Hmm, the previous turn deliberately avoided rebuilding. But the user asked for this change, so the reload is expected. I should note that their half-written form is gone.
+
+Let me check the tab quickly.
+
+— — —
+
+The save bar is in view. Also check the form is shorter — the sticky bar sits at the bottom of the viewport. Good. Also the detail page still has photo section, fine.
+
+Let me also verify the phone width quickly? Can't resize easily. Fine.
+
+Mark complete.
+
+— — —
+
+📄 Both done, and the preview has reloaded — your half-written plum cake may be gone if the form was open, so you may need to type it in again. Sorry about that; this change was worth the reload.
+
+**The save button is now always in view.** The bottom of the form — "Write it down" and "Not now" — now sticks to the bottom edge of the screen as you scroll, so it is there the whole time you are writing, never below the edge. I also shortened the ingredients and method boxes a little so the form is less of a long scroll.
+
+**The photo is invited right there in the form.** Below the method there is now "A photo, if you have one — always invited, never required", with a file picker. When you choose one you see it straight away, and there is a "Take the photo away" button if you change your mind. The picture is only uploaded at the moment you press "Write it down", so if you close the form with "Not now" nothing is left behind. The photo section on the recipe's page is still there, so you can add or change one later too.
+
+**What I checked:** the build is clean (no type findings, no refusals). In Abby's tab I opened the form and confirmed the save bar sits inside the visible screen at the bottom, and that the photo picker is present in the form. I did not test actually uploading a photo from the form, and I only checked at desktop width — if the sticky bar looks odd at phone size, tell me and I'll adjust it.
+
+Nothing else changed: the circle, the seasons and the colours are as they were. Next in the plan is browsing your almanac by season, whenever you're ready.
+
+— — —
+
+📝 src/components/RecipeForm.vue
+```
+<script setup lang="ts">
+import { onUnmounted, ref } from 'vue';
+import { client, store } from '../nebula';
+import { SEASONS, SEASON_LABEL } from '../almanac';
+import type { Season } from '../ontology';
+
+const props = defineProps<{ almanacId: string }>();
+const emit = defineEmits<{ close: []; created: [id: string] }>();
+
+const title = ref('');
+const writtenBy = ref('');
+const cameFrom = ref('');
+const season = ref<Season>('summer');
+const ingredientsText = ref('');
+const method = ref('');
+const error = ref<string>();
+const saving = ref(false);
+
+// A photo is invited right here, and never required. It is only uploaded when
+// the recipe is written down, so nothing is left behind if the person walks away.
+const photoFile = ref<File | null>(null);
+const photoPreview = ref<string | null>(null);
+
+function choosePhoto(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0] ?? null;
+  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value);
+  photoFile.value = file;
+  photoPreview.value = file ? URL.createObjectURL(file) : null;
+  input.value = '';
+}
+
+function takePhotoAway() {
+  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value);
+  photoFile.value = null;
+  photoPreview.value = null;
+}
+
+onUnmounted(() => {
+  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value);
+});
+
+const lines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+
+async function save() {
+  if (!title.value.trim()) {
+    error.value = 'A recipe wants a name before it can be written down.';
+    return;
+  }
+  const snap = store.resources.Almanac[props.almanacId];
+  if (!snap?.value) {
+    error.value = 'Your almanac has not arrived yet — try again in a moment.';
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  const id = crypto.randomUUID();
+  const from = cameFrom.value.trim();
+  try {
+    let photo;
+    if (photoFile.value) {
+      photo = await client.resources.files.upload(photoFile.value, { nodeId: snap.meta.nodeId });
+    }
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Recipe',
+        nodeId: snap.meta.nodeId,
+        value: {
+          title: title.value.trim(),
+          stage: 'imagining',
+          history: [{ stage: 'imagining', at: new Date() }],
+          writtenBy: writtenBy.value.trim(),
+          ...(from ? { cameFrom: from } : {}),
+          season: season.value,
+          ingredients: lines(ingredientsText.value),
+          method: method.value,
+          ...(photo ? { photo } : {}),
+        },
+      },
+      [props.almanacId]: {
+        op: 'update',
+        typeName: 'Almanac',
+        value: { ...snap.value, entries: [...snap.value.entries, id] },
+      },
+    });
+    emit('created', id);
+    emit('close');
+  } catch (err) {
+    error.value = (err as Error).message || 'That did not save. Try again?';
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form class="card bg-base-100 border border-base-300 p-5 pb-0 flex flex-col gap-4" @submit.prevent="save">
+    <h2 class="text-xl">A new recipe</h2>
+
+    <label class="flex flex-col gap-1">
+      <span class="text-sm opacity-70">What is it called?</span>
+      <input v-model="title" class="input w-full" placeholder="Plum cake" />
+    </label>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label class="flex flex-col gap-1">
+        <span class="text-sm opacity-70">Who wrote it down?</span>
+        <input v-model="writtenBy" class="input w-full" placeholder="Your name" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm opacity-70">Where did it come from?</span>
+        <input v-model="cameFrom" class="input w-full" placeholder="A person, a cookbook, a café…" />
+      </label>
+    </div>
+
+    <label class="flex flex-col gap-1">
+      <span class="text-sm opacity-70">Which season does it belong to?</span>
+      <select v-model="season" class="select w-full">
+        <option v-for="s in SEASONS" :key="s" :value="s">{{ SEASON_LABEL[s] }}</option>
+      </select>
+    </label>
+
+    <label class="flex flex-col gap-1">
+      <span class="text-sm opacity-70">Ingredients — one to a line</span>
+      <textarea v-model="ingredientsText" class="textarea w-full" rows="3" placeholder="500g plums&#10;200g butter"></textarea>
+    </label>
+
+    <label class="flex flex-col gap-1">
+      <span class="text-sm opacity-70">Method</span>
+      <textarea v-model="method" class="textarea w-full" rows="4" placeholder="However you make it, in your own words."></textarea>
+    </label>
+
+    <section class="flex flex-col gap-2">
+      <span class="text-sm opacity-70">A photo, if you have one — always invited, never required</span>
+      <img
+        v-if="photoPreview"
+        :src="photoPreview"
+        alt="The photo you chose"
+        class="h-48 w-full object-cover rounded-box"
+      />
+      <input type="file" accept="image/*" class="file-input w-full" @change="choosePhoto" />
+      <button v-if="photoFile" type="button" class="btn btn-ghost btn-sm self-start" @click="takePhotoAway">
+        Take the photo away
+      </button>
+    </section>
+
+    <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
+
+    <!-- Kept in view at the bottom of the screen, so the save button is never hunted for. -->
+    <div
+      class="sticky bottom-0 -mx-5 flex flex-wrap items-center gap-2 rounded-b-box border-t border-base-300 bg-base-100 px-5 py-3"
+    >
+      <button type="submit" class="btn btn-primary" :disabled="saving">
+        {{ saving ? 'Writing it down…' : 'Write it down' }}
+      </button>
+      <button type="button" class="btn btn-ghost" @click="emit('close')">Not now</button>
+    </div>
+  </form>
+</template>
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- The new-recipe form's save bar is `sticky bottom-0` so "Write it down" is always in view; the form invites a photo too, and the photo is only uploaded when the recipe is saved (nothing left behind if they walk away).
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/RecipeForm.vue, AGENTS.md — checked clean (src/App.vue, src/components/RecipeDetail.vue, src/components/RecipeForm.vue, src/ontology/index.ts)

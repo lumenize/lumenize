@@ -1,0 +1,38 @@
+{
+ "run": "frame-ds-low-2",
+ "cell": "frame-ds-low",
+ "galaxy": "test-1222-gigiejg8ha.gigi-kaizen",
+ "endedBy": "the simulator was done for today",
+ "posts": 8,
+ "cost": 0.1389,
+ "minutes": 7.9,
+ "filesWritten": [
+  "AGENTS.md",
+  "docs/permissions.md",
+  "docs/personas.md",
+  "docs/plan.md",
+  "docs/vision.md",
+  "index.html",
+  "src/App.vue",
+  "src/almanac.ts",
+  "src/components/RecipeDetail.vue",
+  "src/components/RecipeForm.vue",
+  "src/ontology/index.ts",
+  "src/ontology/types.d.ts",
+  "src/style.css"
+ ],
+ "endState": {
+  "AGENTS.md": 2225,
+  "docs/vision.md": 3207,
+  "docs/plan.md": 3296,
+  "docs/personas.md": 1115,
+  "docs/permissions.md": 1450,
+  "src/ontology/types.d.ts": 2006,
+  "src/App.vue": 6098,
+  "src/ontology/index.ts": 463,
+  "src/almanac.ts": 2023,
+  "src/style.css": 1954,
+  "src/components/RecipeForm.vue": 5767,
+  "src/components/RecipeDetail.vue": 7627
+ }
+}

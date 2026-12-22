@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* A warm, unhurried theme: paper and ink, like a well-loved notebook on the kitchen table. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(0.985 0.008 85);
+  --color-base-200: oklch(0.955 0.014 85);
+  --color-base-300: oklch(0.905 0.02 80);
+  --color-base-content: oklch(0.33 0.03 60);
+  --color-primary: oklch(0.58 0.11 45);
+  --color-primary-content: oklch(0.98 0.01 85);
+  --color-secondary: oklch(0.6 0.07 150);
+  --color-secondary-content: oklch(0.98 0.01 85);
+  --color-accent: oklch(0.66 0.08 300);
+  --color-accent-content: oklch(0.98 0.01 85);
+  --color-neutral: oklch(0.42 0.03 60);
+  --color-neutral-content: oklch(0.98 0.01 85);
+  --color-info: oklch(0.68 0.07 230);
+  --color-info-content: oklch(0.98 0.01 85);
+  --color-success: oklch(0.66 0.09 150);
+  --color-success-content: oklch(0.98 0.01 85);
+  --color-warning: oklch(0.8 0.11 85);
+  --color-warning-content: oklch(0.33 0.03 60);
+  --color-error: oklch(0.58 0.16 25);
+  --color-error-content: oklch(0.98 0.01 85);
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  /* Each entry's colour follows its season. */
+  --color-spring: oklch(0.86 0.09 145);
+  --color-summer: oklch(0.9 0.11 95);
+  --color-autumn: oklch(0.84 0.11 55);
+  --color-winter: oklch(0.87 0.05 245);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}

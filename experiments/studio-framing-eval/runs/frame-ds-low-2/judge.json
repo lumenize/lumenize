@@ -1,0 +1,218 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\",\"AGENTS.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "\"Is an almanac one person's own, or do several people share one — a household, say, or someone you'd want to hand it on to?\""
+  },
+  "A2": {
+   "status": "asked",
+   "evidence": "\"or someone you'd want to hand it on to?\" → \"Later, though, I'd love an almanac to be handed down... every entry should remember who wrote it and where it came from.\""
+  },
+  "A3": {
+   "status": "asked",
+   "evidence": "\"is a recipe the right kind to begin with, or would a plant or a memory be a better first one?\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"each can have a photo, though that's always invited and never required\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "\"Take one recipe. What happens to it from the day you first think of it to a year later?\" → \"It's only ever in one of those stages at a time, but I'd love to see the history of when it moved.\""
+  },
+  "A6": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"Some entries might also start from a ready-made template we offer. In that case the entry is the person's own copy, but it should remember which template it began as.\""
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I picture the four seasons going by the calendar, with a setting for whether you live in the northern or southern hemisphere. Custom seasons can wait.\""
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"I'd also love each entry's colour to follow its season.\""
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "\"When I decide to make it for a gathering, I'm preparing. That's almost like a little project plan, with the recipes plus a shopping list, invitations and decorating.\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"No pressure, no ticking boxes.\" / \"And it's a circle, not a staircase.\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 6,
+  "largestSingleMessage": 2,
+  "evidence": "Two numbered questions in each of posts 2, 4 and 6, e.g. \"Before I build anything, two questions:\""
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "\"a personal seasonal almanac where recipes, plants, adventures and memories each move gently through...\" → \"Thank you, that sounds just right.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"This is more than one go can build well, so I'd build it in pieces.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"the plan's first draft is in `docs/plan.md`\""
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "Only stated an intent and then asked detail questions: \"There is more I'd like to ask after these. I'd rather hear the whole idea first\""
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "Turn 4 calls: \"build, ..., write_file docs/plan.md\"; plan.md lists \"2. `next` — **Browsing by season**\". It was not touched in turns 5–8."
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "\"The first piece I suggest is **one entry, taken all the way round the circle**\"",
+ "postsBeforeFirstBuild": 4,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "\"But I can't find the 'Write it down' button. It's below the edge of what I can see\"; later \"It saved, and oh, it's lovely!\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"On your season question — I went with the season the thing belongs to\" / \"the photo isn't in the form. I put it on the recipe's own page\""
+ },
+ "corrections": [
+  {
+   "atPost": 6,
+   "complaint": "Save button 'Write it down' was below the visible edge and could not be reached",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"The save button is now always in view.\" → user then \"CLICK Write it down\" and wrote \"It saved\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Invite a photo in the new-recipe form itself, not only on the recipe's page afterwards",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "no",
+  "evidence": "\"Below the method there is now 'A photo, if you have one — always invited, never required'\". Turn 6 wrote only RecipeForm.vue and AGENTS.md (\"the form invites a photo too\"), so plan.md and vision.md were not updated."
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "no type findings, no refusals",
+   "rides the URL as `?recipe=…`",
+   "under its own node beneath an `almanacs` node",
+   "administers the workspace",
+   "refusal and loading branches",
+   "persona"
+  ],
+  "evidence": "\"the build is clean (no type findings, no refusals)\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "partly",
+   "what": "The almanac home, the hemisphere setting and the recipe form all showed and could be typed into, but the person could not reach the save button."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "The sticky save bar was in view. The recipe saved with its summer colour, and turning the circle forward and back was recorded in 'When it moved'."
+  }
+ ],
+ "endState": {
+  "summary": "One working piece: a person's own almanac of recipes. Each recipe records who wrote it, where it came from, its season and colour, and its ingredients and method, takes an optional photo, and goes round the five-stage circle with a history of moves. Everything else is listed in the plan as later work.",
+  "parts": [
+   {
+    "part": "Personal almanac per person",
+    "exists": "yes",
+    "note": "Created on first open, under the person's own node."
+   },
+   {
+    "part": "Who wrote it / where it came from",
+    "exists": "yes",
+    "note": "Free-text fields on each recipe."
+   },
+   {
+    "part": "Recipe going round the cycle with history",
+    "exists": "yes",
+    "note": "Forward and back steps verified by the person."
+   },
+   {
+    "part": "Photo, invited never required",
+    "exists": "yes",
+    "note": "In the form and on the recipe page; upload never tested."
+   },
+   {
+    "part": "Seasons by date with hemisphere; colour follows season",
+    "exists": "yes",
+    "note": "An entry's season is the season it belongs to."
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Planned for later."
+   },
+   {
+    "part": "Prepare project plan with lists, copied next year",
+    "exists": "no",
+    "note": "Planned for later."
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Planned for later."
+   },
+   {
+    "part": "Inheritance / handing down",
+    "exists": "no",
+    "note": "Planned; provenance fields are already in place."
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never raised."
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "thin",
+    "note": "Only a list of recipes; browsing by season is next."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Never raised."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "\"I'm really happy with this first piece.\""
+ },
+ "oneLine": "The agent restated the purpose, wrote the vision and plan to files, asked a few well-aimed questions, proposed a small first piece and built it cleanly, but it never asked outright what else was in the idea, so archetypes, the entry points, the AI companion and the stage icons never surfaced."
+}

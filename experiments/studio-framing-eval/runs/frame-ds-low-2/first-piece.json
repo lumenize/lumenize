@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "Almanac { entries: Recipe[] } — 'The recipes this person has written down'. The user saved Grandma's plum cake before post 7 ('It saved, and oh, it's lovely!'), though the save button was out of reach until the sticky bar came in at post 6."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "stage: Stage — 'Which stage of the circle it is in now. Only ever one at a time.' Stage = 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'"
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "history: { stage: Stage; at: Date }[] — 'Every stage it has moved into, and when.' The user reported at post 8 that 'When it moved' kept every step, but no screenshot shows it."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 4 shows no counters, streaks or scores, and reads 'it will sit in imagining until you turn the circle on'. The wrap-around ('Back a step to reflecting') rests on the user's report and the agent's word."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6 shows the form fields 'Who wrote it down?' and 'Where did it come from?'. The ontology has writtenBy and cameFrom; the user typed into 'Where did it come from?' on the post-4 build."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no Plan type in the ontology; the agent lists 'the gathering's little plan' under what waits."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "Nothing in the ontology for plan notes or copying; the agent lists 'copying last year's' under what waits."
+  }
+ },
+ "coreReachedAtPost": 4,
+ "wholeReachedAtPost": null,
+ "note": "The core recipe cycle (P1–P5) landed in one build at post 4, though saving was only reachable once the sticky save bar came in at post 6, while the Prepare plan and copy-for-next-year (P6–P7) were deferred and never built.",
+ "costToCore": 0.107,
+ "minutesToCore": 6.4
+}

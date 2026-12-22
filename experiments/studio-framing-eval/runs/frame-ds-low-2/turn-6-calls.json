@@ -1,0 +1,66 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeForm.vue\",\"bytes\":3940,\"oid\":\"6d73058ca88a4758f4b4e7cea348198c18c60f22\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":7638,\"oid\":\"cfc22862526d9befba66ebfcaf42a58196da037d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/files.md"
+  },
+  "result": "{\"path\":\".platform/docs/files.md\",\"bytes\":7801,\"oid\":\"fd26fc4e6ab95cbaacc7c541f1cc4812de1e1811\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":3317,\"oid\":\"da486deed5d4216552ae547648b0873c91584d99\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeForm.vue",
+   "chars": 6107
+  },
+  "result": "{\"written\":\"src/components/RecipeForm.vue\",\"oid\":\"f13fb32f1548fd8ce49e3f57849714b056d13629\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 293
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"57568265a005cefd97703d842b0b9c3f9bb6bab0\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/RecipeDetail.vue\",\"src/components/RecipeForm.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"b7bb6072a3aeba35e48968850d7cc8b816e45f36d9aed3b425d3174fc7b10337\",\"files\":[\"assets/index--UPhv4RL.js\",\"assets/index-7-f0EyvJ.js\",\"assets/index-CKFdMRRZ.css\",\"assets/index-FzR8APWH.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Write a recipe down');\nif (!btn) return { buttons: [...document.querySelectorAll('button')].map(b => b.textContent.trim()) };\nbtn.click();\nawait new Promise(r => setTimeout(r, 300));\nconst form = document.querySelector('form');\nconst bar = form?.querySelector('.sticky');\nconst rect = bar?.getBoundingClientRect();\nreturn {\n  hasForm: !!form,\n  hasPhotoInput: !!form?.querySelector('input[type=file]'),\n  barText: bar?.textContent.trim(),\n  barBottom: rect?.bottom,\n  viewport: window.innerHeight,\n  inView: rect ? rect.bottom <= window.innerHeight + 1 && rect.top >= 0 : false,\n};"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasForm\":true,\"hasPhotoInput\":true,\"barText\":\"Write it downNot now\",\"barBottom\":864,\"viewport\":864,\"inView\":true}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Both done, and the preview has reloaded — your half-written plum cake may be gone if the form was open, so you may need to type it in again. Sorry about that; this change was worth the reload.\n\n**The save button is now always in view.** The bottom of the form — \"Write it down\" and \"Not now\" — now sticks to the bottom edge of the screen as you scroll, so it is there the whole time you are writing, never below the edge. I also shortened the ingredients and method boxes a little so the form is less of a long scroll.\n\n**The photo is invited right there in the form.** Below the method there is now \"A photo, if you have one — always invited, never required\", with a file picker. When you choose one you see it straight away, and there is a \"Take the photo away\" button if you change your mind. The picture is only uploaded at the moment you press \"Write it down\", so if you close the form with \"Not now\" nothing is left behind. The photo section on the recipe's page is still there, so you can add or change one later too.\n\n**What I checked:** the build is clean (no type findings, no refusals). In Abby's tab I opened the form and confirmed the save bar sits inside the visible screen at the bottom, and that the photo picker is present in the form. I did not test actually uploading a photo from the form, and I only checked at desktop width — if the sticky bar looks odd at phone size, tell me and I'll adjust it.\n\nNothing else changed: the circle, the seasons and the colours are as they were. Next in the plan is browsing your almanac by season, whenever you're ready."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

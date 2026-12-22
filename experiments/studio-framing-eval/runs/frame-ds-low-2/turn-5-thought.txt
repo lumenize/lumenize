@@ -1,0 +1,149 @@
+🧠 Reasoning
+
+The user is asking a question — no change requested. They ask: is there anything you'd like me to look at in particular while I do?
+
+This is a conversational turn. I should answer in prose, no tool calls. But maybe I should read the current form/detail to give specific things to look at. That would be helpful and grounded. Let me read RecipeForm.vue and RecipeDetail.vue and docs/plan.md quickly to give concrete things to watch.
+
+Yes — read files, then answer with mark_complete message. No code change needed.
+
+Let me read the components.
+
+— — —
+
+The user asks: "Is there anything you'd like me to look at in particular while I do?" — a question. But I notice a real gap: the form has no photo field! The vision says "Add a photo if you feel like one" in the form... Actually the form (RecipeForm.vue) has no photo upload — the photo is only added in RecipeDetail. The user says "I haven't reached the bottom of the form yet, so I haven't seen the photo or the save button". So they expect a photo field in the form. That's a discrepancy worth fixing: add an optional photo field to the form.
+
+Also the form's save button is "Write it down" — fine.
+
+Should I make a change? The user asked a question, but also revealed an expectation. I think it's helpful to add the photo field to the form so their expectation holds. That's a small, clearly aligned change. Let me check files.md for upload API — RecipeDetail uses `client.resources.files.upload(file, { nodeId })` which is presumably right. But wait — uploading a file requires the resource to exist? The upload returns a _File and then it's assigned. In the form, the recipe doesn't exist yet. Hmm — can we upload before creating the resource? Let me check .platform/docs/files.md.
+
+— — —
+
+The user is mid-form and asks: is there anything I'd like them to look at while they finish and take it round? They haven't seen the photo or save button — the form has no photo field at all! The form (RecipeForm) has no photo upload; only RecipeDetail has one. So a person writing a recipe down can't add a photo at creation. That's a gap worth fixing: add photo to the form.
+
+Also they said "I haven't reached the bottom of the form yet" — maybe the form is long. Let me improve: add photo field to RecipeForm, so a photo can be added while writing it down.
+
+Also potential bug: `RecipeForm` emits 'created' then 'close'; App's `@created="openRecipe"` and `@close="writing=false"` — fine.
+
+Another thing: in App, `openRecipe` pushes history state; the recipe detail's close uses pushState rather than history.back — fine.
+
+A real issue: in RecipeDetail, `v-model="recipe.cameFrom"` where cameFrom is optional — binding to undefined field is fine.
+
+Also `history` entries: `at: new Date` — formatDay. Let me check almanac.ts.
+
+Let me also consider: when a person writes a recipe down, they land on the detail page — good.
+
+Let me read almanac.ts to check formatDay and whether it handles Date vs string.
+
+— — —
+
+The user asks: "Is there anything you'd like me to look at in particular while I do?" This is a question — answer in prose, no tool calls needed. But maybe I should check something first? They mention they haven't reached the bottom of the form — the form is long; maybe worth checking phone width / layout. Let me quickly check the preview at phone width and the form's rendering, to give useful guidance. Actually a quick run_in_tab check of the form's height/scroll and whether the photo input is present in the form — note: the form does NOT have a photo field! The photo is only on the detail page. They said "I haven't reached the bottom of the form yet, so I haven't seen the photo or the save button." So the photo isn't in the form at all — it's added after saving, on the recipe's page. I should tell them that.
+
+Let me verify by checking the preview state in the "me" tab — maybe check the form's elements. Let's do a quick run_in_tab to see what's in the form and whether layout is fine at current width.
+
+Also worth checking: the form's save button placement — is it far down? On a phone it's fine.
+
+Let me run a quick check.
+
+— — —
+
+The form has no photo field — the photo is only in the detail view. The person says "I haven't reached the bottom of the form yet, so I haven't seen the photo or the save button". So they expect a photo in the form. Currently the form ends with Method, error, and buttons. So the photo is missing from the form. Let me add a photo to the form (invited, never required). That's a real gap: the vision says a photo is invited in the entry; the form should offer it.
+
+Also the form is long — maybe the save button is far below. Let's add a photo input to the form, and make the save button reachable. Also the form's textarea for ingredients/method.
+
+Let me check the phone width layout too. Width is 1026 (desktop). I could ask them to switch, but let's just check the form's structure at phone width by simulating? Can't change viewport. But I can check that no element overflows.
+
+Plan: add photo upload to RecipeForm — upload file first (needs a nodeId; the recipe doesn't exist yet, so use the almanac's nodeId — the recipe will be created under that same node, so uploading with the almanac's nodeId works and the file's node is the same node the recipe attaches to). Good.
+
+Then in the create transaction include photo if uploaded.
+
+Also: should the form be less long? The person said "I haven't reached the bottom of the form yet" — that's just them describing. The main gap is the photo isn't offered in the form. Let's add it.
+
+Also consider: the save button at the bottom of a long form. On a phone that's fine.
+
+Let me also verify the detail view works — turning the circle. They haven't tried yet. I'll test in the tab after building.
+
+Let me write the RecipeForm change.
+
+Details: photo upload state — a preview? FileImage needs a resource id and validFrom, which don't exist yet for a new recipe. So just show the chosen file's name, and offer to remove it. Keep it simple.
+
+Implementation:
+
+```ts
+const photo = ref<_File>();
+const uploading = ref(false);
+const photoName = ref('');
+
+async function pickPhoto(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const snap = store.resources.Almanac[props.almanacId];
+  if (!snap?.value) { error.value = '...'; return; }
+  uploading.value = true;
+  error.value = undefined;
+  try {
+    photo.value = await client.resources.files.upload(file, { nodeId: snap.meta.nodeId });
+  } catch (err) {
+    error.value = (err as Error).message || 'That picture did not save. Try again?';
+  } finally { uploading.value = false; }
+}
+```
+
+Type `_File` — is it importable from '../ontology'? The ontology folder exports types via index.ts. Let me check src/ontology/index.ts.
+
+— — —
+
+The user hasn't reached the bottom of the form. That's just a scroll issue — the form is long. They ask: "Is there anything you'd like me to look at in particular while I do?"
+
+I could answer in prose. But there's a real usability concern: the form is long and the save button is below the fold. Nothing is broken. A small improvement: the form is quite long; maybe I should just answer in prose with a checklist of what to look at.
+
+But should I make any change? The user's request is essentially a question. However, one thing worth considering: the form doesn't include a photo field — the photo is only in RecipeDetail. That's fine (photo added after saving). The user said "I haven't seen the photo or the save button" — implying they expected a photo field in the form. Hmm, they said "I haven't reached the bottom of the form yet, so I haven't seen the photo or the save button". So they expect a photo in the form. Actually the photo isn't in the form at all — it's on the detail page after saving. That's a small mismatch worth mentioning, or worth fixing.
+
+Also, the form is long and the save button is at the very bottom. A gentle improvement: make the save button sticky or move it up? Careful — don't over-engineer. But a genuinely useful change: add a photo field to the form? That complicates the create transaction (upload needs nodeId — the recipe's node, which is the almanac's node, so we could upload to the almanac node before create). That's doable but adds risk.
+
+Simpler and honest: answer in prose, tell them the photo comes after saving (on the recipe page), and give a short list of what to look at. That's a legitimate "no change needed" outcome.
+
+But should I make the form's save reachable? The form is long on a phone; a sticky action bar would help. Hmm. I think a small, low-risk improvement is worth it: nothing is broken, but the user's remark reveals an expectation gap. I'd rather answer in prose and let them finish, since they explicitly asked a question and are mid-typing (a build would reload their page and could lose what they've typed in the form!).
+
+Important: rebuilding would reload the preview page and lose the half-typed form. That's a strong reason to make no change now. Yes — do not build. Answer in prose.
+
+Let me give a short list of things to look at while they finish:
+1. Save button at the bottom of the form — "Write it down".
+2. Photo: not in the form; it's on the recipe's own page after saving (invited, never required).
+3. Turning the circle: the five stage buttons plus "Turn the circle on to…" and "Back a step to…"; check "When it moved" list records each move with the day.
+4. Check the plum cake card in the list wears summer's colour.
+5. Check hemisphere switch changes the "It is winter where you are" line (currently winter in northern hemisphere).
+6. Try editing ingredients/method on the recipe page (saves as you type), and "Take this recipe out of the almanac".
+7. Back button returns to list (URL ?recipe=).
+
+Also mention: I didn't test photo upload in the preview — so if the photo upload misbehaves, tell me.
+
+Also mention that I'll not rebuild now so their typing isn't lost.
+
+Let me also note the phone width check wasn't done — I checked the page at desktop width (1026px) and nothing overflows; ask them to switch to phone size when they get a moment.
+
+Write the message.
+
+— — —
+
+📄 Nothing to change on my side — and I'm deliberately not rebuilding just now, because a new build reloads the preview and would throw away the plum cake you're halfway through writing. Finish it first.
+
+One thing worth knowing before you scroll: **the photo isn't in the form.** I put it on the recipe's own page, so you write the recipe down first and then add a photo there if you feel like one (always invited, never required). The save button at the bottom of the form is **"Write it down"**, and "Not now" closes the form without saving anything.
+
+While you're in there, these are the things I'd most like a second pair of eyes on:
+
+1. **The card in the list** — once saved, Grandma Rose's plum cake should sit in your almanac wearing summer's colour (the soft gold), with her name and "from her blue notebook" underneath, and *imagining* as its stage.
+2. **Turning the circle** — on the recipe's page there are five stage buttons, plus "Turn the circle on to learning" and "Back a step to imagining". Try going forward a couple of stages and then back one, and check that **"When it moved"** lists each move with its day, newest first. Nothing should ever look finished or count anything.
+3. **Editing in place** — the ingredients, method, "where it came from", season and "who wrote it down" on the recipe's page save as you type, with no Save button. Change the season to autumn and the page's colour should turn amber straight away.
+4. **The hemisphere setting** at the top — it currently says it is winter where you are (northern hemisphere). Switch it to southern and that line should flip to summer, while the plum cake stays summer's colour either way, since its colour follows the season it belongs to.
+5. **Back** — the open recipe rides the URL, so the browser's Back button should return you to the list, and reloading while a recipe is open should land you back on that recipe.
+
+Two things I could not check myself: I haven't tested **uploading a photo** in the preview, and I only checked the layout at desktop width (nothing overflows there). When you get a moment, switch the preview to phone size and tell me if anything looks cramped or runs off the edge — and if the photo upload misbehaves, say what happened and I'll fix it.
+
+When you've taken it round, tell me how it felt. Next in the plan is browsing your almanac by season, which is the piece I'd build after this one.
+
+— — —
+
+🔧 mark_complete
+Files: (none) — no build this turn

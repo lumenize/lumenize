@@ -1,0 +1,74 @@
+🧠 Reasoning
+
+This is a new app, and the request is more than one turn can build well. The `frame-the-app` skill comes first. Let me read it.
+
+Let me read the skill and the app's docs files.
+
+— — —
+
+The frame-the-app skill: this is the first message, new app. I should write vision.md with what I heard, ask at most two questions, no build. Also record the tone convention in AGENTS.md ("warm and unhurried, like a well-loved notebook; no pressure, no ticking boxes").
+
+Let me write vision.md and AGENTS.md convention line, then reply with two questions.
+
+Note: "Change no file under src/ in this turn." Fine.
+
+Questions: whose is it (one person's or shared)? And walk through one recipe over a year / what the five stages mean.
+
+I'll write vision.md.
+
+— — —
+
+Now reply with the two questions. No build this turn.
+
+— — —
+
+📄 What a lovely thing to build. I've written down what Gigi Kaizen is for and how it should feel — a personal seasonal almanac where recipes, plants, adventures and memories each move gently through imagining, learning, preparing, remembering and reflecting, season by season; warm and unhurried, no pressure and no ticking boxes. That's in `docs/vision.md`, and the tone is noted in the app's guidance so it holds for every later turn.
+
+Before I build anything, two questions:
+
+1. Is an almanac one person's own, or do several people share one — a household, say, or someone you'd want to hand it on to?
+2. Take one recipe. What happens to it from the day you first think of it to a year later?
+
+There is more I'd like to ask after these. I'd rather hear the whole idea first, then suggest a small first piece to build.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac. Someone keeps the things that matter to them in it — recipes, plants, adventures and memories — and each one moves gently through a cycle: imagining it, learning about it, preparing for it, remembering it, and reflecting on it, season by season.
+
+It is a place to keep, not a place to chase. Nothing in it is ever finished or overdue; a thing simply sits in the season of the cycle it is in, and comes round again next year.
+
+## People
+
+Not yet settled — one person's own almanac, or shared with a household, is the first open question.
+
+## Tone and values
+
+- Warm and unhurried — "more like a well-loved notebook on the kitchen table than a productivity tool".
+- No pressure, no ticking boxes: no streaks, no counters, no "done" tallies, no nagging.
+- The cycle is a slow turning (imagining → learning → preparing → remembering → reflecting), not a checklist with an end.
+- Seasons are the rhythm of the whole app; the year's turning is what the person browses by.
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Tone is warm and unhurried, like a well-loved notebook on the kitchen table: no pressure, no ticking boxes, no streaks, counters or completion tallies.
+- Every entry moves through the five-stage cycle (imagining, learning, preparing, remembering, reflecting) and is browsed by season; never treat a stage as a checkbox to finish.
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn
