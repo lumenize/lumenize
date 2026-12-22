@@ -401,7 +401,7 @@ Larry asked a new app for shopping lists that a user shares with others, read-on
 - **It kept a `members` array in each list**, a second record of who has access beside the tree's grants, and a `nodeId` field in the list's value.
 - **It built four times before any data existed,** once on an unchanged tree only to land it. Its last build landed with four type findings, by asking for the preview.
 - **Its closing message was "I couldn't finish cleanly — see the thought process"**, which says nothing of what is left to do. Not addressed.
-- **Each full `App.vue`, about 15 KB, took about two and a half minutes to write,** and nothing streams while a tool call's arguments are generated. That is the silence in T4 of [small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md). Not addressed.
+- **Each full `App.vue`, about 15 KB, took about two and a half minutes to write,** and nothing streams while a tool call's arguments are generated. That is the silence in T4 of [tweaks-from-driving.md](tweaks-from-driving.md). Not addressed.
 
 Changed the same day:
 
@@ -432,7 +432,7 @@ Changed between runs:
 
 Still open:
 
-- **Nothing streams while a file is written.** T4 of [small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md).
+- **Nothing streams while a file is written.** T4 of [tweaks-from-driving.md](tweaks-from-driving.md).
 - **A failed run is still repeated whole.** Run 5 did it despite the cast skill's line against it.
 - **One request, five different turns.** The model's choices vary run to run, so five runs show what can happen and not how often.
 
