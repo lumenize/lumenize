@@ -17,6 +17,7 @@ import { universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
+import { images, PNG, type Part } from './scripted-app';
 
 const uniqueScope = () => `att-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -28,14 +29,11 @@ const call = (name: string, args: object) => ({
 });
 
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: Record<string, unknown>; error?: string };
-type Part = { type: string; text?: string; image_url?: { url: string } };
 type Seen = Array<{ role: string; content: string | Part[] }>;
 
 // A spec with a carriage return and a character past ASCII, so a copy that re-encodes or normalises
 // the text is told apart from one that keeps the bytes.
 const SPEC = '# Spec\r\n\r\nEvery entry keeps a quokkaberry — and a date.\n';
-// A one-pixel PNG.
-const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /** An owner of a fresh app with Studio open, and the files `upload` stored for them. */
@@ -52,8 +50,6 @@ const callsOf = async (...args: Parameters<typeof turnCallsSaying>): Promise<Too
 
 const textOf = (content: string | Part[]): string =>
   typeof content === 'string' ? content : content.map((p) => p.text ?? '').join('\n');
-const images = (content: string | Part[]): string[] =>
-  typeof content === 'string' ? [] : content.flatMap((p) => (p.type === 'image_url' && p.image_url ? [p.image_url.url] : []));
 
 describe('the turn that takes up a post gets its attachments', () => {
   // Mutation: send the picture's name without its bytes → the request holds no image.

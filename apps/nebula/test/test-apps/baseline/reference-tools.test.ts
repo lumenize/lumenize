@@ -8,8 +8,9 @@
  * `model-pulls-a-reference` reads a real clone.
  */
 import { describe, it, expect } from 'vitest';
+import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { TOOL_OUTPUT_MAX_BYTES } from '../../../src/tool-output';
-import { scriptedApp, type Call, type ToolCall } from './scripted-app';
+import { images, PNG, scriptedApp, type Call, type Part, type ToolCall } from './scripted-app';
 
 const read = (path: string, offset?: number): Call => ['read_file', { path, ...(offset === undefined ? {} : { offset }) }];
 const list = (path: string): Call => ['list_files', { path }];
@@ -23,6 +24,12 @@ const CHAPTER = `# One\n\nThe ${WORD} ripens late.\n`;
 // A PNG's first bytes, then the word, as a picture's text chunk may hold one.
 const PICTURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, ...new TextEncoder().encode(`\n${WORD}\n`)]);
 
+// A byte longer: the git client takes a file of the same size, changed in the same second, as unchanged.
+const PNG_2 = new Uint8Array([...PNG, 0]);
+// A JPEG's first bytes.
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46]);
+const LFS = 'version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 12345\n';
+
 /** An app with a small clone at `/references/a`, as git would leave it. */
 async function withReference() {
   const a = await scriptedApp();
@@ -33,14 +40,24 @@ async function withReference() {
   await a.put('/references/a/.git/HEAD', 'ref: refs/heads/main\n');
   await a.put('/references/a/.git/notes', `${WORD}\n`.repeat(20));
   await a.inside((g) => g.workspaceFs().symlink('chapters/one.md', '/references/a/latest'));
+  /** A turn's calls, and the messages of each request it sent, in order. */
+  const watched = async (rounds: Call[][]) => {
+    await a.probe((g) => g.takeSeenMessagesForTest());
+    const calls = await a.turn(...rounds);
+    const seen = await a.probe((g) => g.takeSeenMessagesForTest()) as Array<Array<{ role: string; content: string | Part[] }>>;
+    return { calls, seen };
+  };
   return {
     ...a,
+    /** The pictures each request of a turn carried, and the turn's calls. */
+    pictures: async (...rounds: Call[][]): Promise<{ sent: string[][]; calls: ToolCall[] }> => {
+      const { calls, seen } = await watched(rounds);
+      return { calls, sent: seen.map((messages) => messages.flatMap((m) => images(m.content))) };
+    },
     /** What the model was sent for each read of `turn`'s, as text. */
     texts: async (...rounds: Call[][]): Promise<string[]> => {
-      await a.probe((g) => g.takeSeenMessagesForTest());
-      await a.turn(...rounds);
-      const seen = await a.probe((g) => g.takeSeenMessagesForTest()) as Array<Array<{ role: string; content: string }>>;
-      return seen.at(-1)!.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content) as { content?: string; error?: string })
+      const { seen } = await watched(rounds);
+      return seen.at(-1)!.filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content as string) as { content?: string; error?: string })
         .map((r) => r.content ?? `ERROR ${r.error}`);
     },
   };
@@ -185,6 +202,90 @@ describe('remove_reference', { timeout: 60_000 }, () => {
     expect(entriesOf(listed)).toEqual(['b/ (1 files)']);
     expect(await a.read('/references/b/x.md')).toBe('kept');
     expect(await a.exists('/workspace/.git/HEAD')).toBe(true);
+    a.dispose();
+  });
+});
+
+/** A picture as the default lane sends it. */
+const sentAs = (bytes: Uint8Array, type: string) => `data:${type};base64,${btoa(String.fromCharCode(...bytes))}`;
+type PictureResult = { path: string; bytes: number; picture: { type: string; mediaType: string; oid: string } };
+
+describe('read_file of a picture in a reference', { timeout: 60_000 }, () => {
+  // Each request is built from the turn's stored rounds, so the later ones here carry what a
+  // rebuilt turn does. Mutations: read the path again for each request → `no such file` once the
+  // reference is gone; keep the bytes through the text form → the picture sent is not the file's.
+  it('shows the picture in every later request, though the reference is gone, and records its blob and no bytes', async () => {
+    const a = await withReference();
+    await a.put('/references/a/pics/dot.png', PNG);
+    const { sent, calls } = await a.pictures([read('.references/a/pics/dot.png')], [remove('a')], [list('.references')]);
+    expect(calls.map((c) => c.error)).toEqual([undefined, undefined, undefined]);
+    expect(await a.exists('/references/a')).toBe(false);
+    const picture = sentAs(PNG, 'image/png');
+    expect(sent).toEqual([[], [picture], [picture], [picture]]);
+    const result = resultOf<PictureResult>(calls[0]);
+    expect(result).toEqual({ path: '.references/a/pics/dot.png', bytes: PNG.length, picture: { type: 'image', mediaType: 'image/png', oid: expect.stringMatching(/^[0-9a-f]{40}$/) } });
+    a.dispose();
+  });
+
+  // Mutation: key the blob by its path → one picture has two ids, and two pictures share one.
+  it('keeps one blob for the same bytes at two paths, and two for a file that changed between reads', async () => {
+    const a = await withReference();
+    await a.put('/references/a/one.png', PNG);
+    await a.put('/references/a/two.png', PNG);
+    await a.turn([['git', { args: ['init', '.references/p'] }]]);
+    const commits: string[] = [];
+    for (const bytes of [PNG, PNG_2]) {
+      await a.put('/references/p/dot.png', bytes);
+      await a.turn([['git', { args: ['-C', '.references/p', 'add', '-A'] }], ['git', { args: ['-C', '.references/p', 'commit', '-m', 'draw'] }]]);
+      commits.push((await a.raw('/references/p', 'rev-parse', 'HEAD')).stdout.trim());
+    }
+    expect(commits[0]).not.toBe(commits[1]);
+    const { sent, calls } = await a.pictures(
+      [read('.references/a/one.png'), read('.references/a/two.png'), read('.references/p/dot.png')],
+      [['git', { args: ['-C', '.references/p', 'reset', '--hard', commits[0]!] }]], [read('.references/p/dot.png')],
+    );
+    const oids = [calls[0], calls[1], calls[2], calls[4]].map((c) => resultOf<PictureResult>(c).picture.oid);
+    expect(oids[1]).toBe(oids[0]);
+    expect(oids[2]).not.toBe(oids[0]);
+    expect(oids[3]).toBe(oids[0]);
+    const [first, second] = [sentAs(PNG, 'image/png'), sentAs(PNG_2, 'image/png')];
+    expect(sent.at(-1)).toEqual([first, first, second, first]);
+    a.dispose();
+  });
+
+  // Mutations: drop the size check → the large picture is sent; take the type from the name → the
+  // JPEG goes out as image/png; drop the check of the bytes → the text file is sent as a picture.
+  it('refuses one too large, an LFS pointer and a file that is no picture, and takes the type from the bytes', async () => {
+    const a = await withReference();
+    const big = new Uint8Array(ATTACHMENT_PICTURE_LIMIT + 1);
+    big.set(PNG);
+    await a.put('/references/a/big.png', big);
+    await a.put('/references/a/lfs.png', LFS);
+    await a.put('/references/a/text.png', 'not a picture');
+    await a.put('/references/a/empty.png', '');
+    const refused = await a.pictures(['big', 'lfs', 'text', 'empty'].map((name) => read(`.references/a/${name}.png`)));
+    expect(refused.calls.map((c) => c.error)).toEqual([
+      `.references/a/big.png is ${ATTACHMENT_PICTURE_LIMIT + 1} bytes, too large to show you: a picture may have ${ATTACHMENT_PICTURE_LIMIT}. Ask for a smaller copy.`,
+      expect.stringContaining('is a Git LFS pointer: the picture is kept in LFS'),
+      '.references/a/text.png is named as a picture, and its bytes are not one you can be shown',
+      '.references/a/empty.png is named as a picture, and its bytes are not one you can be shown',
+    ]);
+    expect(refused.sent.at(-1)).toEqual([]);
+    await a.put('/references/a/photo.png', JPEG);
+    await a.put('/references/a/icon.svg', '<svg/>');
+    const shown = await a.pictures([read('.references/a/photo.png')]);
+    expect(shown.sent.at(-1)).toEqual([sentAs(JPEG, 'image/jpeg')]);
+    expect(await a.texts([read('.references/a/icon.svg')])).toEqual(['<svg/>']);
+    a.dispose();
+  });
+
+  // Mutation: leave a name out of the picture's names, or match its case → that file is `not a text file`.
+  it('shows a picture by any of its names', async () => {
+    const a = await withReference();
+    const names = ['a.jpg', 'a.jpeg', 'a.gif', 'a.webp', 'A.PNG'];
+    for (const name of names) await a.put(`/references/a/${name}`, PNG);
+    const { sent } = await a.pictures(names.map((name) => read(`.references/a/${name}`)));
+    expect(sent.at(-1)).toEqual(names.map(() => sentAs(PNG, 'image/png')));
     a.dispose();
   });
 });

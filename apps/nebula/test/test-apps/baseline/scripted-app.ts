@@ -60,3 +60,13 @@ export async function scriptedApp() {
     dispose: () => { chat[Symbol.dispose](); client[Symbol.dispose](); },
   };
 }
+
+/** A one-pixel PNG. */
+export const PNG = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+
+/** One part of a message as the default lane sends it. */
+export type Part = { type: string; text?: string; image_url?: { url: string } };
+/** The pictures a sent message holds, each as its data address. */
+export const images = (content: string | Part[]): string[] =>
+  typeof content === 'string' ? [] : content.flatMap((p) => (p.type === 'image_url' && p.image_url ? [p.image_url.url] : []));

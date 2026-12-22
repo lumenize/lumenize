@@ -7,8 +7,7 @@
 import type { Workspace } from '@cloudflare/computer';
 import { createGitClient, type GitCliResult, type GitClient, type GitIdentity } from '@cloudflare/computer/git';
 import { WS_ROOT } from './build-report';
-import { isMissing } from './file-tools';
-import { REFERENCES_DIR, resolveGitFolder } from './model-paths';
+import { isMissing, REFERENCES_DIR, resolveGitFolder } from './model-paths';
 import { clipOutput } from './tool-output';
 
 /** What a git command printed, and its exit code. */

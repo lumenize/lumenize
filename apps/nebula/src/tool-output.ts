@@ -2,6 +2,9 @@
  *  result in one row of at most 8 MB, so about thirty of full length fit. */
 export const TOOL_OUTPUT_MAX_BYTES = 256 * 1024;
 
+/** How many matches a `grep` answers when the model names no `limit`. */
+export const GREP_LIMIT = 1000;
+
 /** `bytes` as text, whole or its first `max` bytes, ending at a whole character. */
 export function firstBytes(bytes: Uint8Array, max: number): string {
   // `stream` holds back a character the cut split, where a plain decode would write U+FFFD for it.

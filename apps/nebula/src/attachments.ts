@@ -141,15 +141,15 @@ export async function promptAttachments(files: readonly _File[], read: (id: stri
 
 /**
  * `messages` with every stored picture's bytes read in, as a model call sends them. A message with
- * no picture is passed on as it is. `read` answers a file's bytes by its id.
+ * no picture is passed on as it is. `read` answers a stored picture's bytes.
  */
 export async function withPictureBytes(
-  messages: ChatMessage[], read: (fileId: string) => Promise<Uint8Array>,
+  messages: ChatMessage[], read: (picture: StoredImagePart) => Promise<Uint8Array>,
 ): Promise<SentMessage[]> {
   return Promise.all(messages.map(async ({ content, ...m }): Promise<SentMessage> => {
     if (typeof content === 'string') return { ...m, content };
     return { ...m, content: await Promise.all(content.map(async (p) =>
-      p.type === 'image' && 'fileId' in p ? picturePart(await read(p.fileId), p.mediaType) : p)) };
+      p.type === 'image' && !('data' in p) ? picturePart(await read(p), p.mediaType) : p)) };
   }));
 }
 

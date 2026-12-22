@@ -364,3 +364,23 @@ Each phase's findings are here. C10's measurement goes under Phase 6.
   - In `reference-tools.test.ts`, on the detector: `list_files` or `grep` out of the exempt tools.
   - In `tool-output.test.ts`: the limit off by one line, and by one byte.
   - In `source-chat-floor.test.ts`: no floor for each new tool. In `galaxy-resource-surface.test.ts`: `@mesh()` on each new method.
+
+### Phase 3
+
+- **A picture is one the name says is a picture.** `readReferenceFile` in `apps/nebula/src/file-tools.ts` takes the name to pick the way it reads, and the first bytes to pick the type it sends. A file named as a picture whose bytes are not one answers an error, as DI9 asks.
+- **Moved for Node.** The harness loads `codegen-loop.ts` in Node, which cannot load `cloudflare:workers`. `file-tools.ts` now imports `sniffImage`, whose module leads there. So `GREP_LIMIT` sits in `tool-output.ts` and `isMissing` in `model-paths.ts`, and `codegen-loop.ts` imports only types from `file-tools.ts`.
+- **A client fault, for RM378.** The git client compares a file by its size and by whole seconds. A change of the same size, made in the same second as the last `add`, is not staged, and the next commit is empty. Git itself reads such a file again. A probe with the same two pictures staged the change after a wait of 1.1 seconds, and staged nothing without the wait.
+- **Edits outside the diff.** `scripted-app.ts` now holds the one-pixel `PNG` and `images`, which `attachment-tools.test.ts` had to itself.
+- **`/simplify` on an untouched file** picked `apps/nebula/src/platform-types.ts`. I made no edit.
+- **Close-out candidate, not built.** A picture read twice in a turn is loaded and encoded once per read for each request, though both reads share one blob.
+- **Retro.** A review of the diff asked for one wording for both oversize errors, and I took it. It dropped the picture's size, which this phase's criteria require. Reading the criteria again after `/simplify` caught it.
+- **C5** holds through the tests' own reads. Each reads the turn's rounds back with a Client's query of the chat, at the chat's ontology version.
+- **Runs.**
+  - `npm test` in `apps/nebula`: 1914 passed, 2 skipped.
+  - `/live` ran by name: `model-sees-a-file`, `rounds-as-they-land` and `deploy-cuts-a-turn` each passed on the first run. They cover an attached picture, the stored rounds, and a turn rebuilt from them. No scenario reads a picture in a reference until Phase 5.
+- **Mutations,** each caught by the assertion it aims at, in `reference-tools.test.ts`.
+  - On what is sent: the picture answered as text, its path read again for each request, and its bytes stored through the text form.
+  - On the record: the blob's id at the result's own `oid`, and the blob keyed by its path.
+  - On the type: taken from the name, a file that is no picture let through, and a pointer to LFS not named.
+  - On which files are pictures: an `.svg` counted as one, a name left out, and the case of a name kept.
+  - On the size: the limit off by one byte.

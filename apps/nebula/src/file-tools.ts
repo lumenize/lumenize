@@ -5,8 +5,10 @@
  * back.
  */
 import type { Workspace } from '@cloudflare/computer';
-import { REFERENCES_MOUNT, resolveModelPath, resolveReference } from './model-paths';
-import { clipOutput } from './tool-output';
+import { ATTACHMENT_PICTURE_LIMIT } from './attachments';
+import { isMissing, REFERENCES_MOUNT, resolveModelPath, resolveReference } from './model-paths';
+import { sniffImage } from './profile-pictures';
+import { clipOutput, firstBytes, GREP_LIMIT } from './tool-output';
 
 type Fs = Workspace['fs'];
 
@@ -16,21 +18,13 @@ const NO_GIT = ['**/.git/**'];
 /** How much of a file git itself reads to tell text from anything else. */
 const SNIFF_BYTES = 8000;
 
-/** How many matches a `grep` answers when the model names no `limit`. */
-export const GREP_LIMIT = 1000;
-
-/** Whether a file system call failed because nothing is at its path. */
-export const isMissing = (e: unknown): boolean => (e as { code?: string }).code === 'ENOENT';
-
 /** What is at `path`, or `undefined` when nothing is. A link is followed. */
 const statIfAny = (fs: Fs, path: string) =>
   fs.stat(path).catch((e: unknown) => { if (isMissing(e)) return undefined; throw e; });
 
 /** Whether a file is text, by git's own test: no NUL byte near its start. */
-async function isText(fs: Fs, path: string): Promise<boolean> {
-  const head = await new Response(await fs.readFile(path, { byteLength: SNIFF_BYTES })).bytes();
-  return !head.includes(0);
-}
+const isText = async (fs: Fs, path: string): Promise<boolean> =>
+  !(await new Response(await fs.readFile(path, { byteLength: SNIFF_BYTES })).bytes()).includes(0);
 
 /**
  * One folder's entries, a line each: a file with its size, a folder with the number of files
@@ -100,10 +94,37 @@ export async function deleteReference(fs: Fs, name: string): Promise<{ removed: 
   return { removed: rel };
 }
 
-/** A text file inside a reference, whole. A missing one throws the file system's own error. */
-export async function readReferenceText(fs: Fs, path: string): Promise<string> {
+/** A picture as `read_file` answers one, its type taken from its bytes. */
+export interface PictureRead { bytes: Uint8Array; mediaType: string }
+
+/** The names a picture the model can be shown goes by. An `.svg` is text. */
+const PICTURE_NAME = /\.(png|jpe?g|gif|webp)$/i;
+
+/** How a Git LFS pointer begins: the small text file a clone holds in place of the file itself. */
+const LFS_POINTER = 'version https://git-lfs.github.com/spec/v1';
+
+/**
+ * A file inside a reference: a picture, or its whole text. A picture's type comes from its first
+ * bytes and never its name, since one sent under the wrong type can fail the whole request to the
+ * model, as one past the size limit does. So a file named as a picture that is not one is an error.
+ * A missing file throws the file system's own.
+ */
+export async function readReferenceFile(fs: Fs, path: string): Promise<string | PictureRead> {
   const { abs } = resolveModelPath(path);
-  if ((await fs.stat(abs)).isDirectory) throw new Error(`${path} is a folder; list_files lists it`);
-  if (!await isText(fs, abs)) throw new Error(`${path} is not a text file`);
-  return fs.readFile(abs, 'utf8');
+  const stat = await fs.stat(abs);
+  if (stat.isDirectory) throw new Error(`${path} is a folder; list_files lists it`);
+  if (!PICTURE_NAME.test(path)) {
+    if (!await isText(fs, abs)) throw new Error(`${path} is not a text file`);
+    return fs.readFile(abs, 'utf8');
+  }
+  if (stat.size > ATTACHMENT_PICTURE_LIMIT) {
+    throw new Error(`${path} is ${stat.size} bytes, too large to show you: a picture may have ${ATTACHMENT_PICTURE_LIMIT}. Ask for a smaller copy.`);
+  }
+  const bytes = await new Response(await fs.readFile(abs)).bytes();
+  const kind = sniffImage(bytes);
+  if (kind) return { bytes, mediaType: kind.mime };
+  if (firstBytes(bytes, LFS_POINTER.length) === LFS_POINTER) {
+    throw new Error(`${path} is a Git LFS pointer: the picture is kept in LFS, so the clone does not hold it. Ask for it as an ordinary file in the repo.`);
+  }
+  throw new Error(`${path} is named as a picture, and its bytes are not one you can be shown`);
 }

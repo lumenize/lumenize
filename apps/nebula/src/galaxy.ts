@@ -47,9 +47,10 @@ import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontol
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { readScopeFile, removeScopeFiles } from './files';
 import {
-  deleteReference, isMissing, listFolder, readReferenceText, searchFiles, type FileListing, type GrepAnswer, type GrepOptions,
+  deleteReference, listFolder, readReferenceFile, searchFiles,
+  type FileListing, type GrepAnswer, type GrepOptions, type PictureRead,
 } from './file-tools';
-import { assertModelPath, ONTOLOGY_TYPES_PATH, resolveModelPath } from './model-paths';
+import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } from './model-paths';
 import { readLines } from './tool-output';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
@@ -878,10 +879,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return runGitCommand(await this.#workspace(), args, commitIdentities(this.#claimsIfAny()));
   }
 
-  /** A text file of a reference, whole ({@link readReferenceText}). No `@mesh()` here or on the
+  /** A file of a reference: a picture, or its whole text. No `@mesh()` here or on the
    *  three below, as on {@link runGit}: only a turn calls them, and its round records each. */
-  async readReference(path: string): Promise<string> {
-    return readReferenceText((await this.#workspace()).fs, path);
+  async readReference(path: string): Promise<string | PictureRead> {
+    return readReferenceFile((await this.#workspace()).fs, path);
   }
 
   /** One folder's entries, in the workspace or a reference ({@link listFolder}). */
@@ -911,15 +912,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * found and written again for nothing. A blob no commit points at stays: nothing here ever
    * collects one. No `@mesh()`: only a turn's own code keeps what its model was sent.
    */
-  protected async writeBlob(content: string): Promise<string> {
+  protected async writeBlob(content: string | Uint8Array): Promise<string> {
     return (await this.#workspace()).git.hashObject({ dir: WS_ROOT, content, write: true });
   }
 
   /** The content of the blob `oid`, which {@link writeBlob} answered. Throws for an id the store
    *  does not hold. No `@mesh()`, as there. */
   protected async readBlob(oid: string): Promise<string> {
-    const { bytes } = await (await this.#workspace()).git.catFile({ dir: WS_ROOT, oid });
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder().decode(await this.#blobBytes(oid));
+  }
+
+  async #blobBytes(oid: string): Promise<Uint8Array> {
+    return (await (await this.#workspace()).git.catFile({ dir: WS_ROOT, oid })).bytes;
   }
 
   /** Local read — the LLM hot path (read relevant files into context). Chat floor;
@@ -3001,8 +3005,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       tools: tools.map((tool) => tool.function.name),
     });
     const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
-    // A turn keeps its pictures by file id, so each request reads their bytes in.
-    const sent = await withPictureBytes(messages, this.#readFile);
+    // A turn keeps its pictures by id, so each request reads their bytes in.
+    const sent = await withPictureBytes(messages, (p) => ('oid' in p ? this.#blobBytes(p.oid) : this.#readFile(p.fileId)));
     const reply = altEffort
       ? await this.#callMessagesModel(sent, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
       : await this.runModel(STUDIO_MODEL, {
@@ -3568,9 +3572,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         }
         if (rel.startsWith('.universe/')) throw new Error(UNIVERSE_RESERVED_MESSAGE);
         const entry = resolveModelPath(path).inReferences ? 'readReference' : 'readSource';
-        let content: string;
-        try { content = await via('read_file', entry)(path); } catch (e) { throw noSuchFile(path, e); }
-        return readLines(content, path, offset);
+        let read: string | PictureRead;
+        try { read = await via('read_file', entry)(path); } catch (e) { throw noSuchFile(path, e); }
+        return typeof read === 'string' ? readLines(read, path, offset) : read;
       },
       write_file: () => (path, content) => via('write_file', 'writeSource')(path, content),
       // Read, count the anchor, refuse zero or two-plus matches with nothing written,

@@ -94,3 +94,6 @@ export function resolveReference(name: string): { rel: string; abs: string } {
   }
   return { rel, abs };
 }
+
+/** Whether a file system call failed because nothing is at its path. */
+export const isMissing = (e: unknown): boolean => (e as { code?: string }).code === 'ENOENT';

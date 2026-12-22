@@ -29,7 +29,8 @@ import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
 import { attachmentLabel, type NamedFile } from './attachments';
-import { GREP_LIMIT, type FileListing, type GrepAnswer, type GrepOptions } from './file-tools';
+import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
+import { GREP_LIMIT } from './tool-output';
 import { gitSubcommand, type GitResult } from './git-tool';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
@@ -98,7 +99,8 @@ export const CODEGEN_TOOLS = [
       description:
         'Read one file. A Workspace path (src/App.vue, AGENTS.md, docs/vision.md, ' +
         'src/components/X.vue) reads the app\'s own tree. A path under .references/<name>/ reads a ' +
-        'file of a reference, a repo you cloned with git. A path under .platform/ reads the ' +
+        'file of a reference, a repo you cloned with git, and a picture there is shown to you in a ' +
+        'message after this round\'s results. A path under .platform/ reads the ' +
         'platform\'s reference and skills: .platform/docs/resources.md, ' +
         '.platform/docs/coding-your-ui.md, and every .platform/skills/<name>/SKILL.md the ' +
         'skills catalog in the platform guidance lists. Read a file before you edit it. ' +
@@ -571,9 +573,10 @@ const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file',
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
-/** A picture as a turn keeps it, in its row and on its rounds: the id of a file under the Galaxy's
- *  own prefix in R2, never its bytes. */
-export interface StoredImagePart { type: 'image'; mediaType: string; fileId: string }
+/** A picture as a turn keeps it, in its row and on its rounds, never its bytes: `fileId` names a
+ *  file under the Galaxy's own prefix in R2, and `oid` a blob in the Workspace's git store, which
+ *  holds a reference's picture as it was when it was read. */
+export type StoredImagePart = { type: 'image'; mediaType: string } & ({ fileId: string } | { oid: string });
 
 /** A picture as a model call sends it, its bytes in base64, read in just before the call. */
 export interface SentImagePart { type: 'image'; mediaType: string; data: string }
@@ -683,8 +686,9 @@ export interface LoopResult {
 export interface LoopToolDeps {
   /** Read one file from line `offset`, as `readLines` cuts it — a Workspace path through
    *  `readSource`, a reference's through `readReference`, a `.platform/` path from the embed;
-   *  throws naming the path when absent (and the reserved error for `.universe/`). */
-  read_file(path: string, offset?: number): Promise<string>;
+   *  throws naming the path when absent (and the reserved error for `.universe/`). A picture in a
+   *  reference answers its bytes. */
+  read_file(path: string, offset?: number): Promise<string | PictureRead>;
   /** Persist one file (Galaxy.writeSource → Workspace + git commit). PURE — no
    *  compile, no check; the container `build` is where checking happens. A throw
    *  (the entry's path rule, say) is captured as the call's tool error. */
@@ -1163,8 +1167,9 @@ export interface RoundStore {
 
 /** Where the content of a file the model read is kept, by its git blob id (`oid`). */
 export interface BlobStore {
-  write(content: string): Promise<string>;
-  /** Throws for an `oid` the store does not hold. */
+  write(content: string | Uint8Array): Promise<string>;
+  /** A blob's text. Throws for an `oid` the store does not hold. A picture's bytes are read only
+   *  as a request is sent. */
   read(oid: string): Promise<string>;
 }
 
@@ -1214,7 +1219,8 @@ export function memoryRoundStore(interrupted: number[] = []): RoundStore {
 export function memoryBlobs(): BlobStore {
   const byOid = new Map<string, string>();
   return {
-    write: async (content) => {
+    write: async (written) => {
+      const content = typeof written === 'string' ? written : new TextDecoder('latin1').decode(written);
       const oid = `blob-${fnv1a(content)}-${content.length}`;
       byOid.set(oid, content);
       return oid;
@@ -1351,6 +1357,11 @@ export function rebuildTurn(input: {
   // What a round adds as user messages, held until every tool result of the round is in: both
   // lanes refuse a user message between the results answering one assistant message's calls.
   const after: ChatMessage[] = [];
+  // A tool's result is text, so the picture rides a user message after the round's results.
+  const showPicture = (id: string, label: string, picture: StoredImagePart, named: object) => {
+    messages.push(toolResultMessage(id, { ...named, shown: 'as the picture in a message after the results' }));
+    after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${label}:` }, picture] });
+  };
   const flush = (): void => { messages.push(...after.splice(0)); };
 
   rounds: for (const round of loopRounds) {
@@ -1437,7 +1448,11 @@ export function rebuildTurn(input: {
         continue;
       }
       if (tc.name === 'read_file') {
-        const { path, oid } = call.result as { path: string; oid: string };
+        const { path, oid, picture } = call.result as { path: string; oid: string; picture?: StoredImagePart };
+        if (picture) {
+          showPicture(tc.id, path, picture, { path });
+          continue;
+        }
         const content = blobs.get(oid);
         if (content === undefined) throw new Error(`rebuilding the turn needs the blob ${oid}, which was not read`);
         messages.push(toolResultMessage(tc.id, { path, content }));
@@ -1446,9 +1461,7 @@ export function rebuildTurn(input: {
       if (tc.name === 'read_attachment') {
         const read = call.result as NamedFile & { oid?: string; picture?: StoredImagePart };
         if (read.picture) {
-          // A tool's result is text, so the picture rides a user message after the round's results.
-          messages.push(toolResultMessage(tc.id, { id: read.id, name: read.name, shown: 'as the picture in a message after the results' }));
-          after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${attachmentLabel(read)}:` }, read.picture] });
+          showPicture(tc.id, attachmentLabel(read), read.picture, { id: read.id, name: read.name });
           continue;
         }
         const content = blobs.get(read.oid!);
@@ -1721,6 +1734,11 @@ async function dispatch(
         const content = await deps.tools.read_file(args.path, args.offset);
         const by = acted();
         deps.onProgress?.(stepLine(`read ${args.path}`));
+        if (typeof content !== 'string') {
+          // The id sits inside `picture`, never at the result's own `oid`, which is read as text.
+          const picture: StoredImagePart = { type: 'image', mediaType: content.mediaType, oid: await deps.blobs.write(content.bytes) };
+          return record({ result: { path: args.path, bytes: content.bytes.length, picture }, ...by });
+        }
         // The model gets the content; the round records its size in UTF-8 bytes and the blob id
         // the content is kept under, never the content, which reaches every reader of the round.
         const oid = await deps.blobs.write(content);

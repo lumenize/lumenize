@@ -97,7 +97,7 @@ describe('a picture in a model request', () => {
 
   it('reads each stored picture\'s bytes in, and leaves a message with none as it is', async () => {
     const reads: string[] = [];
-    const sent = await withPictureBytes(stored, async (id) => { reads.push(id); return bytes; });
+    const sent = await withPictureBytes(stored, async (p) => { reads.push('fileId' in p ? p.fileId : p.oid); return bytes; });
     // Mutation: return the part unchanged → nothing is read.
     expect(reads, 'the bytes read').toEqual(['f1']);
     expect(sent[0]).toEqual(stored[0]);
