@@ -339,7 +339,7 @@ h1, h2, h3 { font-family: var(--font-display); }
 
 `font-display` is then a class too, for the one other place that wants the typeface. To set the body's typeface, set `--font-sans` the same way.
 
-A refused load is an error in the page's `log`, with the message `blocked by the Content-Security-Policy`. Its `data` names the `directive` and the `blocked` address. When an app needs a host that is not allowed, say so in your reply: the user-developer asks Lumenize for it, and no code in the app can add it.
+A refused load is an error in the page's `log`, with the message `blocked by the Content-Security-Policy`. Its `data` names the `directive` and the `blocked` address. When an app needs a script, a style or a font from a host that is not allowed, say so in your reply: the user-developer asks Lumenize for it, and no code in the app can add it. A `fetch` to an outside API is not such a case. It waits for apps to have server code of their own, which is not built yet, so no app can call one today.
 
 ## Current user (`client.claims`)
 
