@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* A warm, unhurried theme — a well-loved notebook on the kitchen table. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(97% 0.014 84);
+  --color-base-200: oklch(94% 0.018 84);
+  --color-base-300: oklch(89% 0.022 84);
+  --color-base-content: oklch(29% 0.028 62);
+
+  --color-primary: oklch(52% 0.11 45);
+  --color-primary-content: oklch(97% 0.014 84);
+  --color-secondary: oklch(58% 0.07 148);
+  --color-secondary-content: oklch(98% 0.01 84);
+  --color-accent: oklch(72% 0.10 85);
+  --color-accent-content: oklch(29% 0.028 62);
+  --color-neutral: oklch(38% 0.03 62);
+  --color-neutral-content: oklch(97% 0.014 84);
+
+  --color-info: oklch(62% 0.08 240);
+  --color-info-content: oklch(98% 0.01 84);
+  --color-success: oklch(60% 0.10 150);
+  --color-success-content: oklch(98% 0.01 84);
+  --color-warning: oklch(76% 0.12 78);
+  --color-warning-content: oklch(29% 0.028 62);
+  --color-error: oklch(58% 0.16 25);
+  --color-error-content: oklch(98% 0.01 84);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* The year's turning: each season has a colour of its own, and an entry wears it. */
+@theme {
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  --color-spring: oklch(70% 0.13 148);
+  --color-summer: oklch(79% 0.14 88);
+  --color-autumn: oklch(64% 0.15 52);
+  --color-winter: oklch(64% 0.09 245);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}

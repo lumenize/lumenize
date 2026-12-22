@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 8 shows the Mulled cider recipe, which the person wrote in as Kate, kept on her Winter shelf. The ontology has a Recipe with title, ingredients, method and story."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Ontology: stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. Screenshot after turn 5 shows a ring of five clickable stage names with Preparing highlighted. The person saw a row of stage buttons at post 5."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "in the ontology",
+   "evidence": "Ontology: trail?: { stage; at: string }[] titled 'The turning of the cycle'. The person confirmed at post 5: \"I can see when the plum cake moved along.\" The screenshot shows only the collapsed panel."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 5: the five stages sit around a circle with an arrow from Reflecting back to Imagining, and the line \"Round and round — reflecting leads back to imagining.\" No streaks or scores are visible."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 4,
+   "basis": "seen in a screenshot",
+   "evidence": "Ontology has writtenBy and cameFrom from turn 4. Screenshot after turn 5 shows \"Written down by Kate Keeper\" and \"Came from Aunt Rose's kitchen\" on the open recipe."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "The ontology has only Recipe and Almanac, with no plan or list types. The gathering is listed as piece 3 in docs/plan.md."
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "No plan exists, so there is nothing to move to Remember or to copy for next year."
+  }
+ },
+ "coreReachedAtPost": 5,
+ "wholeReachedAtPost": null,
+ "note": "The recipe core (P1–P5) was complete once the stage row became a ring at post 5, but the Prepare plan with its own lists, and its remembering and copying, was never built.",
+ "costToCore": 0.1388,
+ "minutesToCore": 7.9
+}

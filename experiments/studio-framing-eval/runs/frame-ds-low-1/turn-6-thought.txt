@@ -1,0 +1,170 @@
+🧠 Reasoning
+
+The user wants the default shelf to be the current season when no `season` param is in the URL. Let me look at the relevant files.
+
+Currently `browsing = ref(readParam('season'))` — null means Everything. Need: when no `season` param, default to thisSeason. But "Everything" still tappable — so we need a way to represent "Everything" in the URL, e.g. `season=all`.
+
+Let me read the files I need: src/App.vue (given), src/lib/season.ts, src/lib/almanac.ts, docs/plan.md maybe, AGENTS.md (given).
+
+Let me read season.ts and almanac.ts.
+
+Design: `browsing` computed: if param is null → thisSeason; if param === 'all' → null (everything); else the season.
+
+Careful: thisSeason depends on almanac hemisphere, which loads async. Initially almanac is undefined → hemisphere 'northern'. That's fine since the shelf only shows once almanac loads.
+
+Implement:
+
+```ts
+const browsingParam = ref<string | null>(readParam('season'));
+```
+Hmm, but onBack reads params. Let's keep `browsing` as raw param ref, and add computed `shelf`.
+
+- `const browsing = ref<string|null>(readParam('season'))` — raw.
+- `const shelf = computed<Season | null>(() => browsing.value === 'all' ? null : (browsing.value ?? thisSeason.value))`
+
+Wait, but if the param is an invalid season string, fall back. Let's validate: if SEASONS includes it, use it.
+
+Buttons: Everything → setParams({season: 'all'}); season s → setParams({season: s}). Active states: Everything active when shelf === null; season s active when shelf === s.
+
+Heading: `browsing ? ...` becomes `shelf ? `${seasonName(shelf)} recipes` : 'Your recipes'`.
+
+Empty state uses shelf.
+
+Also the "Look at X" button in the header — now redundant since it's the default. Maybe keep it? It sets season param to thisSeason, which is what default is. Could remove it, or keep as a way to jump back. Since default already lands there, the button is redundant. I'll remove it and keep the sentence. Actually it might be nice to keep the header simple: "It is Autumn where you are." Hmm — but if the person is browsing another shelf, a button to jump back to now is handy. But the shelf nav already shows the current season... it doesn't mark which one is "now". Maybe add a small marker "now" on the current season button. That's a nice touch: a subtle "now" badge on the current season's shelf button.
+
+Let me do: remove the "Look at X" button from the header, and on the season nav buttons, show a small "now" indicator for thisSeason. Hmm, keep it minimal — maybe a dot plus label. I'll add a tiny `· now` text in the button for the current season.
+
+Also the URL: what the person is looking at rides the URL. Defaulting to current season when no param — that's fine, it's the default view. Should we write the season into the URL on load? Not necessary; but a shared link with no param lands on the current season for the viewer. That's acceptable and matches intent.
+
+Also the empty state for the default shelf: "Nothing belongs to Winter yet..." fine.
+
+Let me also check RecipeCard/RecipeDetail for anything relevant — probably not needed. Let me read season.ts and almanac.ts.
+
+Also docs/plan.md — should I update? The plan is about pieces; this is a small tweak. Maybe not needed. Let me read plan.md quickly to see if there's a note about default shelf. I'll read it along.
+
+Also AGENTS.md conventions — add a line: "The almanac opens on the season the person is in now; 'Everything' is a tap away (season=all)." That's a convention worth recording.
+
+Let me read the files.
+
+— — —
+
+Change: default browsing to the current season when no `season` param. But URL rides what person is looking at. Options: default `browsing` computed from URL param, falling back to thisSeason. But hemisphere loads async from store. Simpler: make `browsing` a computed: if URL has `season` param → that (or 'all' for Everything), else thisSeason.
+
+Need "Everything" to be representable in URL. Use `season=all`. Let's restructure:
+
+- `seasonParam = ref(readParam('season'))`
+- `browsing = computed<Season | null>(() => seasonParam.value === 'all' ? null : isSeason(seasonParam.value) ? seasonParam.value : thisSeason.value)`
+
+But thisSeason depends on almanac hemisphere which arrives async — computed handles reactivity fine.
+
+Careful: `browsing` used in template for heading and button active state. When browsing === thisSeason by default, the season button for thisSeason shows active. Good.
+
+setParams({season: s}) — for Everything pass 'all'.
+
+Also the "Look at X" button in header: if already browsing thisSeason it's redundant. Could hide when browsing === thisSeason. Nice touch.
+
+Let me edit App.vue.
+
+— — —
+
+Now define browsing computed and thisSeason ordering. thisSeason computed is defined after. Let me restructure: browsing computed after thisSeason.
+
+Also setParams({season: ...}) usages: the "Look at thisSeason" button → setParams({ season: null })? Actually that button says "Look at Autumn" — now the default is the current season, so that button is redundant. Remove it. And season nav: Everything → season: 'all'; season s → season: s (or null if it's current? simpler: set season: s explicitly, and null only when... hmm, if user clicks the current season, set 'season' to that season explicitly — fine, same view). Better: keep explicit season param for each shelf; no param = current season.
+
+Also "Look at X" button: remove. Let me rewrite relevant parts.
+
+— — —
+
+Check remaining uses of stageName import — I removed it from imports; was it used in template? Let me check the file.
+
+— — —
+
+One thing: the heading for the current-season shelf. When browsing is thisSeason with no param, heading says "Winter recipes". Fine.
+
+Also NewRecipeForm may default season to something; not required. Build.
+
+— — —
+
+Now check in the tab. Let's verify the shelf opens on the current season and Everything works.
+
+— — —
+
+Wait — the tab had `?recipe=...` in URL, so the recipe modal is open. Also it landed on Winter — the current date is... let's check. Also allCards counted 3 cards — probably includes modal cards. Fine.
+
+Note: the URL had `?recipe=...` left from earlier session. Let me clean that up: close the modal so the tab isn't left with a modal open. Actually the user's tab state — it's their own browser state. Better to leave it clean. Let me close it by going back / removing param.
+
+Also check the plum cake is still in Preparing.
+
+— — —
+
+Good — the tab now lands on the shelf with no modal. Plum cake is in preparing as intended. Let me also check the "me" tab (Abby) and a phone width quickly? Not necessary. Let me verify the southern hemisphere flip: switch hemisphere to southern and see the default shelf change. But that would change Kate's data. I could switch and switch back.
+
+Actually the browsing computed depends on thisSeason, which depends on hemisphere. Let me test in me tab (Abby) — switch to southern, check shelf, switch back.
+
+— — —
+
+The "me" tab was on Everything because its URL had season=all from earlier? search is "" though... heading says "Your recipes" with Everything active. Hmm, search is "" but heading is "Your recipes". Maybe the "me" tab hasn't reloaded the new build (it was built before my change? no, build landed and refreshed). Possibly the page in "me" tab is stale — it needs a reload. Let me reload the page in the me tab.
+
+Also after clicking Southern, heading stayed "Your recipes" — consistent with stale code.
+
+Let me reload.
+
+— — —
+
+The "me" tab showed "Your recipes" with Everything active — that's stale (built before?). Actually the me tab may not have reloaded the new build. Let me re-check after reload.
+
+— — —
+
+Both tabs land on the season shelf. Kate's tab: winter (northern), her recipes are autumn/spring so winter shelf empty — check the empty state shows. Also check that after tapping a season, the URL holds it, and Back returns to default. Also check phone width quickly? Not needed much.
+
+Let me check Kate's empty winter shelf message and that "Everything" still shows her two recipes.
+
+— — —
+
+All good. Kate's winter shelf is empty (correct — her recipes are autumn and spring), shows the winter empty message. Everything shows both cards.
+
+Now update AGENTS.md lesson about the URL convention, and docs/plan.md maybe. Add a line to AGENTS.md lessons.
+
+— — —
+
+📄 Done — the almanac now opens on the season you're living in.
+
+Open it and the shelf that greets you is the current one: right now, in the northern hemisphere, that's **Winter**, with the winter dot lit on the shelf row and the heading reading "Winter recipes". "Everything" is still right there at the left to tap whenever you want the whole notebook, and the four season shelves still work as before. The line at the top now says so gently — "It is Winter where you are, so the almanac opens on that shelf" — and the old "Look at Winter" button is gone, since you're already there.
+
+Flipping the hemisphere moves the shelf with you: I switched to Southern and the almanac went straight to Summer, then back to Winter on Northern. Back still returns you to whatever shelf you came from, and a shared link still lands on the shelf it names.
+
+**What I checked:** Kate's tab opens on Winter (nothing belongs to winter yet, so it shows the warm empty line rather than an empty grid); tapping Everything shows all her recipes; tapping Autumn shows just the plum cake; Back returns to Everything; and the URL carries the shelf so a link lands where it says. Abby's tab opens on Winter too and follows the hemisphere switch. The build is clean — no type findings, no refusals.
+
+**What I did not check:** the same thing as before — uploading a real photo, which still needs an image file from you. I've noted the opening shelf in the app's own guidance so it stays this way.
+
+— — —
+
+📝 src/App.vue (edit)
+```
+          :class="browsing === null ? 'btn-primary' : 'btn-outline'"
+          @click="setParams({ season: 'all' })"
+        >
+          Everything
+        </button>
+        <button
+          v-for="s in SEASONS"
+          :key="s"
+          type="button"
+          class="btn btn-sm"
+          :class="browsing === s ? 'btn-primary' : 'btn-outline'"
+          @click="setParams({ season: s })"
+        >
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- The cycle's trail is `Recipe.trail`, an array of `{ stage, at }` appended on every move; `Recipe.stage` is always the last entry. Nothing in the UI counts or completes anything.
+- The shelf the almanac opens on is the season the person is living in now: no `season` in the URL means that shelf, `season=all` means Everything, `season=<season>` means that one. So the season you are in greets you, and flipping hemisphere flips the shelf with it.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/App.vue, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/StageCircle.vue, src/ontology/index.ts)

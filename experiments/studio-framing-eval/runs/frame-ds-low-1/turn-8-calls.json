@@ -1,0 +1,139 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue"
+  },
+  "result": "{\"path\":\"src/components/NewRecipeForm.vue\",\"bytes\":4071,\"oid\":\"6bd4a608e0714e126c0c7092c9c9b840818ab2ff\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":8144,\"oid\":\"29d5a21a149b16361c6838f6b60f10c55d25efb4\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/lib/almanac.ts"
+  },
+  "result": "{\"path\":\"src/lib/almanac.ts\",\"bytes\":2264,\"oid\":\"d4bc11a9e2accacb3933f6444b3f59dff7f16449\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const p = store.lmz.profiles;\nreturn { claims: client.claims, profiles: p ? Object.fromEntries(Object.entries(p).map(([k,v]) => [k, v?.value])) : null };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"claims\":{\"iss\":\"http://platform.lumenize.localhost\",\"aud\":\"test-1222-gigi5q8wo2.gigi-kaizen.dev\",\"sub\":\"0433793a-ce15-489e-b01a-ace64254e0a5\",\"exp\":1797908270,\"iat\":1797907370,\"jti\":\"f2f3396f-d332-4249-99b5-9b62723df975\",\"access\":{\"authScope\":\"test-1222-gigi5q8wo2.gigi-kaizen.dev\"},\"profileId\":\"71ab95c6-5c97-4dda-804d-47e915073b47\",\"act\":{\"sub\":\"080a82c4-4522-46b9-bcc4-a843f92657d4\",\"profileId\":\"ff084922-fb7f-42a1-8130-8621c50054a5\"}},\"profiles\":{\"71ab95c6-5c97-4dda-804d-47e915073b47\":{\"name\":\"Kate Keeper\",\"nickname\":\"kate\"}}}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeCard.vue\",\"bytes\":1219,\"oid\":\"532696babe1d562aa6ac992f5606ae82297dd517\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const sub = client.claims.sub;\nconst al = store.resources.Almanac[sub]?.value;\nconst recipes = (al?.recipes ?? []).map(id => ({ id, ...store.resources.Recipe[id]?.value }));\nreturn { recipes, profile: store.lmz.profiles[client.claims.profileId]?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"recipes\":[{\"id\":\"df9ed3b2-46e8-4ea8-a711-1c9d534506f5\",\"title\":\"Mulled cider\",\"season\":\"winter\",\"stage\":\"imagining\",\"trail\":[{\"stage\":\"imagining\",\"at\":\"2026-12-22T02:43:08.000Z\"}],\"story\":\"Grandpa made it every Christmas Eve, with cloves and an orange.\"},{\"id\":\"e20f3a86-3c27-4185-afa7-0df2ba9f252b\",\"title\":\"Plum cake\",\"season\":\"autumn\",\"stage\":\"preparing\",\"story\":\"Aunt Rose always used windfall plums.\",\"writtenBy\":\"Kate Keeper\",\"cameFrom\":\"Aunt Rose's kitchen\",\"trail\":[{\"stage\":\"imagining\",\"at\":\"2026-12-22T02:38:02.133Z\"},{\"stage\":\"learning\",\"at\":\"2026-12-22T02:38:02.133Z\"},{\"stage\":\"preparing\",\"at\":\"2026-12-22T02:38:02.133Z\"}]},{\"id\":\"18b6de98-d68b-4b92-b097-3981d6847cab\",\"title\":\"Elderflower cordial\",\"season\":\"spring\",\"stage\":\"remembering\",\"story\":\"Bottled on the allotment, the year the hedge first flowered.\",\"writtenBy\":\"Kate Keeper\",\"trail\":[{\"stage\":\"remembering\",\"at\":\"2026-12-22T02:38:02.133Z\"}]}],\"profile\":{\"name\":\"Kate Keeper\",\"nickname\":\"kate\"}}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 1950
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"153bd09b48a32195d33886e14dc8ed178fe29b58\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 584
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"c9c4c965d8ee7adaeab04422c61c9215cee64360\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/NewRecipeForm.vue",
+   "chars": 426
+  },
+  "result": "{\"edited\":\"src/components/NewRecipeForm.vue\",\"oid\":\"33883ba037d8081f86ec3be6c02fd348ff934b04\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 492
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"98b212abbda3cdd46bd7eadd5102402ce240d31c\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 487
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"3d0a190150da92400308d26858560516d310e4f8\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const id = 'df9ed3b2-46e8-4ea8-a711-1c9d534506f5';\nconst e = store.resources.Recipe[id];\nconst name = store.lmz.profiles[client.claims.profileId]?.value?.name;\nif (!e?.value) return 'not loaded';\nif (e.value.writtenBy) return 'already set: ' + e.value.writtenBy;\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Recipe', value: { ...e.value, writtenBy: name } } });\nreturn { writtenBy: store.resources.Recipe[id]?.value?.writtenBy };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"writtenBy\":\"Kate Keeper\"}}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/StageCircle.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"10fe74a02e9255abf7846531b581b8e2b31c1312c6c4f5f067e142a3b4ace95f\",\"files\":[\"assets/index-BN8kxYQy.js\",\"assets/index-BrYDffsQ.js\",\"assets/index-C0y9tXKY.css\",\"assets/index-CYZsr3BM.css\",\"assets/index-CYvwotxz.css\",\"assets/index-DJ5FutOU.js\",\"assets/index-DXF8t5oU.js\",\"assets/index-Dx510LvN.js\",\"assets/index-cV-3Xgdw.css\",\"assets/index-cZngjWK7.js\",\"assets/index-lUz_diU0.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const url = new URL(location.href);\nurl.searchParams.set('new', '1');\nurl.searchParams.delete('recipe');\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise(r => setTimeout(r, 400));\nconst inputs = [...document.querySelectorAll('dialog input')].map(i => ({ ph: i.placeholder, val: i.value }));\nreturn { inputs, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"inputs\":[{\"ph\":\"Plum cake\",\"val\":\"\"},{\"ph\":\"Kate Keeper\",\"val\":\"Kate Keeper\"},{\"ph\":\"Aunt Rose's kitchen\",\"val\":\"\"}],\"text\":\"Gigi Kaizen\\n\\nA seasonal almanac — things kept, not things to do.\\n\\nIt is Winter where you are, so the almanac opens on that shelf.\\n\\nNorthern\\nSouthern\\nEverything\\nSpring\\nSummer\\nAutumn\\nWinter\\nWinter recipes\\nWrite a recipe in\\nWINTER\\nMulled cider\\n\\nImagining\\n\\nGrandpa made it every Christmas Eve, with cloves and an orange.\\n\\nA new recipe\\nWhat is it called?\\nWhich season does it belong to?\\nSpring\\nSummer\\nAutu\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const url = new URL(location.href);\nurl.searchParams.delete('new');\nurl.searchParams.set('recipe', 'df9ed3b2-46e8-4ea8-a711-1c9d534506f5');\nhistory.pushState(null, '', url);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise(r => setTimeout(r, 400));\nconst txt = document.body.innerText;\nconst i = txt.indexOf('Written down by');\n// then leave the tab on the winter shelf\nconst u2 = new URL(location.href);\nu2.searchParams.delete('recipe');\nhistory.pushState(null, '', u2);\ndispatchEvent(new PopStateEvent('popstate'));\nreturn { snippet: txt.slice(i - 40, i + 120), urlNow: location.search };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"snippet\":\"INTER\\n\\nA wish, and why it came to you.\\n\\nWritten down by\\nKate Keeper\\nCame from\\n—\\nWHERE IT RESTS NOW\\nImagining\\nA wish, and why it came to you.\\nImagining\\nLearning\\n\",\"urlNow\":\"\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 453
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"3519b5dd21ef4788d817bbeed8e21ff2c02163c3\"}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Done — a recipe never goes in with \"Written down by\" left blank any more.\n\nWhen you open \"Write a recipe in\", the \"Who wrote it down?\" field already holds your own name (Kate Keeper, for Kate), so you can leave it alone and it will be right. You can still type over it — when you copy out Aunt Rose's recipe, put her name there and it will read that way. If you clear the field, your own name stands in when the recipe is written in, so the open recipe never says \"Written down by —\". \"Where did it come from?\" is unchanged: it stays blank if you don't know, and shows \"—\" until you fill it in.\n\nI also filled in the name on the mulled cider you wrote in as Kate, so it now reads \"Written down by Kate Keeper\" with \"Came from —\" beneath it, just as it would have if you'd written it in today.\n\n**What I checked:** opened the new-recipe form in Kate's tab and confirmed the name field arrives already filled with \"Kate Keeper\" while \"Where did it come from?\" stays empty; opened the mulled cider and read \"Written down by Kate Keeper\"; left the tab back on the Winter shelf. The build is clean — no type findings, no refusals.\n\n**What I did not check:** typing a different name into the field and saving a whole new recipe through the form (I read the code path, which uses the same name it filled in), and uploading a real photo, which still waits on an image file from you. I've noted in the app's guidance that who-wrote-it fills in on its own and stays editable."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

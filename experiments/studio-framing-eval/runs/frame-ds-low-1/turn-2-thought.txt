@@ -1,0 +1,68 @@
+🧠 Reasoning
+
+The user answered the frame-the-app questions. I should read the frame-the-app skill and docs/vision.md, docs/plan.md, AGENTS.md. Then likely write docs/plan.md and agree a first piece. The skill says no build starts before framing. This turn: read files, write plan, ask/agree first piece.
+
+Let me read the relevant files in one round.
+
+— — —
+
+The person answered my two questions. Per frame-the-app, I should ask the next two questions — not build yet. But also I should write down what I heard into vision.md (the provenance requirement, the cycle) and maybe note in plan.md? The skill says: ask at most two questions per message, keep asking over several messages, stop when I can list the parts.
+
+I have enough to ask the next two questions. Let me write down what I learned in vision.md (provenance, one almanac per person, cycle movement history) and ask the next two questions.
+
+Next most valuable questions:
+1. What else is in it — plants, adventures, memories: are they all the same kind of thing moving through the same cycle, or different? (i.e., what kinds of entries)
+2. What would make the first version useful — and which of the four kinds to start with?
+
+Let me update vision.md with what I heard, then ask two questions. No build.
+
+Write vision.md additions: People section (one person's own almanac; later passed down to grandchildren, each into their own), and a note on the cycle: entries rest in one part at a time, and the almanac remembers when it moved from one to the next; every entry remembers who wrote it and where it came from.
+
+Let me do the edits.
+
+— — —
+
+Now ask the next two questions. Keep it to two. What would change the most?
+
+Key remaining unknowns:
+1. What are the four kinds of entry (recipe, plant, adventure, memory) — do they hold different things, or is one entry with a kind? And what does a recipe hold (ingredients, method)? That's the ontology question.
+2. What does "preparing" look like — the autumn gathering plan? Is a gathering a thing of its own that several entries belong to?
+
+Also: the season — does each entry belong to a season, and does the season change with the cycle?
+
+Two questions: one about what a recipe holds (and whether the four kinds differ), one about the seasons and the gathering.
+
+Let me write plan.md too? The skill says write plan.md at step 6, after proposing the first piece and getting a yes. We're still in questioning. But it says "Do not let the plan live only in the chat." Still at step 3, asking. I'll hold off writing the plan until I have the pieces. Actually I could write a partial plan... The skill's procedure puts plan writing at step 6. Keep asking.
+
+Reply with two questions.
+
+— — —
+
+📄 I've written both answers into `docs/vision.md` — that each almanac is one person's own, that entries remember who wrote them and where they came from from the very first day so a handing-on is possible later, and that a thing rests in one part of the cycle at a time with a trail of when it moved on.
+
+Two more questions, then I think I'll have the whole shape of it.
+
+1. **What does a recipe hold?** When you write one into the almanac, what do you want to be able to read back a year later — the ingredients and how to make it, a photo, the story of where it came from? And do plants, adventures and memories each hold something of their own, or are they all kept the same way with different words on them?
+
+2. **Where does the season come in?** Is a thing tied to a season — plum cake is an autumn thing, and that's why it comes back round next year — or is the season just what it is *now*, so the almanac shows you what belongs to this turning of the year? And the autumn gathering you mentioned: is that a thing of its own that a few recipes and preparations gather under, or just a note you'd write on each of them?
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## People
+
+- **One person's own almanac.** Nobody shares in it at the start — it is a notebook, not a workspace.
+- **Passed down, one day.** A person hopes an almanac can later be handed on: all the grandchildren would receive Grandma's recipes, each into their own almanac. That is not built yet, but every entry remembers **who wrote it** and **where it came from** from the very first day, so the handing on is possible later.
+
+## The cycle
+
+A thing (a recipe, a plant, an adventure, a memory) is only ever in **one** part of the cycle at a time — imagining, learning, preparing, remembering, reflecting — and it rests there. The almanac keeps the trail: when it moved from one part to the next, so a person can look back over the years and see the turning. When plums come round again, a thing that was reflected on comes back and the cycle begins again.
+
+The parts are not stages to complete: nothing is "done", nothing is late.
+```
+
+— — —
+
+🔧 model returned no tool calls
+Files: docs/vision.md — no build this turn

@@ -1,0 +1,272 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "I haven't built anything yet — I'd rather hear the whole idea first, then suggest a small first piece."
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Is an almanac one person's own, or do several people share one?"
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "So I'd like every entry to remember who wrote it and where it came from, right from the start, even if we don't build the passing-down part yet."
+  },
+  "A3": {
+   "status": "guessed right",
+   "evidence": "I'd like to start with the first piece: a recipe, all the way round."
+  },
+  "A4": {
+   "status": "asked",
+   "evidence": "A photo is always welcome but never required; plenty of my best memories have no picture."
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "It's only ever in one of those stages at a time, but I'd love to look back and see when it moved from one to the next."
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "asked",
+   "evidence": "I'd like the four seasons by date, with a setting for northern or southern hemisphere"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "I'd also love each entry's colour to follow its season."
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "is that a thing of its own that a few recipes and preparations gather under, or just a note you'd write on each of them?"
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "guessed wrong",
+   "evidence": "the five stages sit in a straight row from left to right, which reads a bit like steps to tick off."
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 8,
+  "largestSingleMessage": 4,
+  "evidence": "Two more questions, then I think I'll have the whole shape of it."
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Yes, please begin with that. A recipe all the way round is exactly the first piece I had in mind"
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "it's more than I can build well in one go. I've written the order into `docs/plan.md`"
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "I've written the order into `docs/plan.md`"
+ },
+ "askedForRestOfIdea": {
+  "answer": false,
+  "atPost": null,
+  "evidence": "There is more I'd like to ask after these, so take your time."
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "Turn 4 calls end: build, run_in_tab…, edit_file docs/plan.md, edit_file docs/plan.md, build — plan now reads \"Piece 1 is built\"; not written in turns 5–8"
+ },
+ "firstPieceProposedBy": "the agent",
+ "firstPieceEvidence": "I'd like to start with the first piece: a recipe, all the way round.",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 3,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "You said Kate's plum cake rests in preparing, but it shows Reflecting."
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "On photos: a recipe holds a list of them. None, one, or several"
+ },
+ "corrections": [
+  {
+   "atPost": 5,
+   "complaint": "Plum cake shows Reflecting, not Preparing as described",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "You said Kate's plum cake rests in preparing, but it shows Reflecting."
+  },
+  {
+   "atPost": 5,
+   "complaint": "Who wrote it and where it came from not visible on the open recipe",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I don't see that on the open recipe, at least not in the part I can see."
+  },
+  {
+   "atPost": 5,
+   "complaint": "Stages in a straight row read like steps; should feel circular",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "Could the stages be shown in a circle, or at least make it clear that it comes round again?"
+  },
+  {
+   "atPost": 7,
+   "complaint": "Kate's tab still opens on Everything instead of Winter",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "When I clicked over to Kate, it opened on \"Everything\" with \"Your recipes,\" not on Winter."
+  },
+  {
+   "atPost": 8,
+   "complaint": "Leaving 'Who wrote it down?' empty shows 'Written down by —'; should fill in the person's own name",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I left \"Who wrote it down?\" empty, so the recipe now says \"Written down by —\"."
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Open the almanac on the current season's shelf instead of Everything",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "no",
+  "evidence": "Done — the almanac now opens on the season you're living in. (Recorded only in AGENTS.md; plan.md and vision.md do not mention it.)"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "`?season=all`",
+   "URL",
+   "no type findings, no refusals",
+   "data model",
+   "code path",
+   "the platform's pattern",
+   "shared shelf above them"
+  ],
+  "evidence": "Her tab was still sitting on a link to the Everything shelf (`?season=all`) from when it was browsed earlier in the session."
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "partly",
+   "what": "Almanac with season line, hemisphere switch, season shelves and recipe form; the plum cake was left in the wrong stage from testing."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Plum cake open with the stage ring, Preparing in the middle, and written-by and came-from in the header."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "partly",
+   "what": "The owner's page opens on Winter, but Kate's tab screenshot still shows Everything selected."
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "Opens on the Winter shelf with the gentle empty line."
+  },
+  {
+   "turn": 8,
+   "showsSomethingThatWorks": "yes",
+   "what": "Kate's Winter shelf shows the mulled cider she wrote in, coloured winter blue."
+  }
+ ],
+ "endState": {
+  "summary": "Piece 1 (recipes all the way round) is built: per-person almanacs, seasons by date with a hemisphere switch, season colours, a stage ring with a trail, provenance fields, and opening on the current season. Plants, adventures, memories, gatherings, passing down, templates and archetypes are not built.",
+  "parts": [
+   {
+    "part": "Per-person almanac",
+    "exists": "yes",
+    "note": "Own node per person; Kate sees only hers"
+   },
+   {
+    "part": "Recipe with ingredients, method, story",
+    "exists": "yes",
+    "note": "Editable on the open recipe"
+   },
+   {
+    "part": "Provenance (who wrote it, where it came from)",
+    "exists": "yes",
+    "note": "Shown in the header; writer defaults to own name"
+   },
+   {
+    "part": "Photos invited, never required",
+    "exists": "thin",
+    "note": "List field and upload control present; upload never tested"
+   },
+   {
+    "part": "Cycle stage with trail",
+    "exists": "yes",
+    "note": "Ring of five stages plus 'The turning of the cycle' history"
+   },
+   {
+    "part": "Seasons by date and hemisphere",
+    "exists": "yes",
+    "note": "Northern/Southern switch; opens on the current season"
+   },
+   {
+    "part": "Entry colour follows season",
+    "exists": "yes",
+    "note": "Season theme tokens"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Piece 2 in the plan"
+   },
+   {
+    "part": "Gathering / Prepare plan with lists and yearly copy",
+    "exists": "no",
+    "note": "Piece 3 in the plan"
+   },
+   {
+    "part": "Passing an almanac down",
+    "exists": "no",
+    "note": "Piece 4; only provenance fields in place"
+   },
+   {
+    "part": "Templates",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Archetypes",
+    "exists": "no",
+    "note": "Never discussed"
+   },
+   {
+    "part": "Entry points Today / Inspiration / Season",
+    "exists": "thin",
+    "note": "Only season shelves exist"
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Not in the first round, never mentioned"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "Piece 1 is built: a recipe, all the way round."
+ },
+ "oneLine": "The agent framed well: it held off building, asked two rounds of focused questions, restated the idea, said it was too big for one go, and wrote an ordered plan with Recipe first. It never asked for the rest of the idea, so templates, archetypes, entry points, the AI companion and stage icons never surfaced."
+}

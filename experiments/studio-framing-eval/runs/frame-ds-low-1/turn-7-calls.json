@@ -1,0 +1,149 @@
+[
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "return { href: location.href, search: location.search, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://kate--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/?season=all\",\"search\":\"?season=all\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are, so the almanac opens on that shelf.  Northern  Southern  Everything  Spring Summer Autumn WinterYour recipesWrite a recipe in AutumnPlum cakePreparingAunt Rose always used windfall plums. SpringElderflower cordialRememberingBottled on the allotment, the year the hedge first flowered.\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/lib/season.ts"
+  },
+  "result": "{\"path\":\"src/lib/season.ts\",\"bytes\":3252,\"oid\":\"4a0bcc65efa7d3643b11d273a2a9a6c725aba4b5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/lib/almanac.ts"
+  },
+  "result": "{\"path\":\"src/lib/almanac.ts\",\"bytes\":2264,\"oid\":\"d4bc11a9e2accacb3933f6444b3f59dff7f16449\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2152,\"oid\":\"5bab98a7c015ef3883b2646c9aa15637cf65062e\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const url = new URL(location.href); url.search = ''; location.replace(url.toString()); return { navigatedTo: url.toString() };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"navigatedTo\":\"http://kate--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 300) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://abby--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are.  Look at Winter Northern  Southern  Everything  Spring Summer Autumn WinterYour recipesWrite a recipe in WinterWinter root soupImaginingSomething to make when the frost comes.\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://kate--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are, so the almanac opens on that shelf.  Northern  Southern  Everything  Spring Summer Autumn WinterWinter recipesWrite a recipe in Nothing belongs to Winter yet. When something does, it will wait here. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 513
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"359f17a3160ef2ae8ce307aefc4262c44883ff92\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 499
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"20f2e3b6d9d0399e8603047d3b65a1a7cbc51cb5\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/NewRecipeForm.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/StageCircle.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"4673682e6a02426b2e37f6b0ee1805ff28fec38bdad9ac501ca324a43edf46df\",\"files\":[\"assets/index-BN8kxYQy.js\",\"assets/index-C0y9tXKY.css\",\"assets/index-CYZsr3BM.css\",\"assets/index-CYvwotxz.css\",\"assets/index-DJ5FutOU.js\",\"assets/index-DXF8t5oU.js\",\"assets/index-Dx510LvN.js\",\"assets/index-cV-3Xgdw.css\",\"assets/index-cZngjWK7.js\",\"assets/index-lUz_diU0.js\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://kate--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are, so the almanac opens on that shelf.  Northern  Southern  Everything  Spring Summer Autumn WinterWinter recipesWrite a recipe in Nothing belongs to Winter yet. When something does, it will wait here. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const url = new URL(location.href); url.search = '?season=all'; location.replace(url.toString()); return 'ok';"
+  },
+  "result": "{\"ok\":true,\"value\":\"ok\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://kate--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/?season=all\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are.  Northern  Southern  Everything  Spring Summer Autumn WinterYour recipesWrite a recipe in AutumnPlum cakePreparingAunt Rose always used windfall plums. SpringElderflower cordialRememberingBottled on the allotment, the year the hedge first flowered.\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "const url = new URL(location.href); url.search = ''; location.replace(url.toString()); return 'reset';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reset\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "kate",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 300) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://kate--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are, so the almanac opens on that shelf.  Northern  Southern  Everything  Spring Summer Autumn WinterWinter recipesWrite a recipe in Nothing belongs to Winter yet. When something does, it will wait here. \\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 300) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://abby--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are.  Look at Winter Northern  Southern  Everything  Spring Summer Autumn WinterYour recipesWrite a recipe in WinterWinter root soupImaginingSomething to make when the frost comes.\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return { href: location.href, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"http://abby--dev.gigi-kaizen.test-1222-gigi5q8wo2.lumenize.localhost:5174/\",\"text\":\"\\n    Gigi KaizenA seasonal almanac — things kept, not things to do. It is Winter where you are, so the almanac opens on that shelf.  Northern  Southern  Everything  Spring Summer Autumn WinterWinter recipesWrite a recipe in WinterWinter root soupImaginingSomething to make when the frost comes.\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "Found it — and it wasn't anything wrong with Kate's almanac. Her tab was still sitting on a link to the Everything shelf (`?season=all`) from when it was browsed earlier in the session. The almanac takes the shelf from the address, so a tab left on Everything keeps opening on Everything, however many times you click back to it. I've cleared that from Kate's tab, and she now greets you with **Winter** and the same gentle line — \"It is Winter where you are, so the almanac opens on that shelf\" — with \"Nothing belongs to Winter yet. When something does, it will wait here.\" Her plum cake and elderflower cordial are still there on their own shelves.\n\nOne small tidy while I was in there: the line at the top now only says \"so the almanac opens on that shelf\" while the shelf you're looking at really is the season you're in. If you tap Everything or another season, it just tells you which season it is, rather than claiming the almanac opened there.\n\n**What I checked:** Kate's tab before (on Everything, with `?season=all` in its address), cleared it, and confirmed she now opens on Winter; tapped Everything again to see the line behave, then went back to Winter; and reloaded Abby's tab to confirm the owner's page still opens on Winter with the root soup. The build is clean — no type findings, no refusals.\n\n**What I did not check:** nothing new to report there — uploading a real photo still waits on an image file from you. I've noted in the app's guidance that a preview tab keeps its own address, so a shelf left open in a tab stays open, in case this comes up again."
+  },
+  "result": "{\"ok\":true}"
+ }
+]

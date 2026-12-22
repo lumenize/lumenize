@@ -1,0 +1,67 @@
+🧠 Reasoning
+
+The user is starting a new app. Per guidance, frame-the-app skill comes first. Let me read the skill file and the app's docs.
+
+— — —
+
+This is the first message of a new app. frame-the-app applies: write vision.md, ask two questions, no build. Let me write vision.md and AGENTS.md conventions.
+
+Let me write vision.md with purpose and tone in their words, and add a convention to AGENTS.md ("never a productivity tool; no to-do lists, streaks, reminders, counts").
+
+— — —
+
+Now reply with the two questions. No build this turn.
+
+— — —
+
+📄 Hello! Gigi Kaizen sounds lovely, and I've written down what I heard so far — a personal seasonal almanac for recipes, plants, adventures and memories, each moving gently through imagining, learning, preparing, remembering and reflecting, season by season. Warm and unhurried, never a productivity tool. That's saved in `docs/vision.md`, and I've noted the "never a productivity tool" rule in the app's own guidance so it holds for everything we build.
+
+I haven't built anything yet — I'd rather hear the whole idea first, then suggest a small first piece. Two questions to start:
+
+1. Is an almanac one person's own, or do several people share one? (Could a partner, a friend or family add to it, or read it?)
+2. Take one recipe. What happens to it from the day you first think of it to a year later — what do you write down, and what changes about it as the seasons turn?
+
+There is more I'd like to ask after these, so take your time.
+
+— — —
+
+📝 docs/vision.md
+```
+# Vision
+
+What this app is for, who uses it, and how it should feel. The master of the app's declarations: `personas.md` holds the cast and `permissions.md` the sharing decisions, and this file links to them where the story needs them.
+
+## Purpose
+
+**Gigi Kaizen** is a personal seasonal almanac. Someone keeps their recipes, plants, adventures and memories in it, and moves each one through a gentle cycle — imagining, learning, preparing, remembering, reflecting — season by season.
+
+It is a place to keep things, not a place to get things done. Nothing in it is ever finished or overdue; a thing simply rests in whatever part of the cycle it is in, and the season turns.
+
+## People
+
+Write this when: the cast is named; keep one line per persona here and the full procedure in `personas.md`.
+
+## Tone and values
+
+- Warm and unhurried — "more like a well-loved notebook on the kitchen table than anything with to-do lists or reminders nagging at you."
+- **Never a productivity tool.** No to-do lists, no reminders, no streaks, no counts of what was left undone, no badges for finishing things.
+- The five parts of the cycle (imagining, learning, preparing, remembering, reflecting) are places a thing can rest, not stages to complete or a pipeline to push through.
+- Season by season: the year's turning is the clock, not the day or the hour.
+
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- Never a productivity tool: no to-do lists, reminders, streaks, overdue states, completion counts, or badges for finishing. The five parts of the cycle (imagining, learning, preparing, remembering, reflecting) are resting places, not stages to complete.
+- Warm, unhurried tone in every label and empty state — a well-loved notebook on the kitchen table, not an app that nags.
+- The year's turning (the season) is the clock, not the day or the hour.
+```
+
+— — —
+
+🔧 mark_complete
+Files: docs/vision.md, AGENTS.md — no build this turn

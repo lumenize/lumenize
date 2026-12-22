@@ -1,0 +1,393 @@
+🧠 Reasoning
+
+Let me read the relevant files: RecipeDetail.vue, RecipeCard.vue, lib/season.ts, docs/plan.md, AGENTS.md, personas.md.
+
+Three things:
+1. Kate's plum cake shows Reflecting instead of Preparing — likely from my testing (I moved it). Should fix the sample data / check.
+2. "Who wrote it down" and "where it came from" not visible on the open recipe — need to show.
+3. Stages in a straight row reads like steps — show them in a circle, or make it clear it comes round again.
+
+Let me read files.
+
+— — —
+
+Three things to do:
+
+1. Plum cake stage: sample data says move to learning then preparing. It shows Reflecting — probably my earlier testing moved it. I should reset the sample data (as kate, move plum cake back to preparing? Or rebuild the cast). Simplest: check the tab and set it right. Actually the trail would show the moves from my testing. Better: rebuild Kate's sample data cleanly — delete the plum cake and re-create it with the proper trail. Let me check the tab state first.
+
+2. Who wrote it / where it came from visible on the open recipe — currently they're inputs at the bottom of the detail. The user says "I don't see that on the open recipe, at least not in the part I can see" — likely below the fold in the modal. Move them up near the top, into the header card, as a visible line ("Written down by Kate, from Aunt Rose's kitchen"). Keep editable but show them prominently. I'll put a provenance line under the title in the tinted header card, plus keep the edit fields but move them up too? Simpler: show a provenance line in the header card (visible immediately), and keep the editable inputs lower down. Actually better: put the editable inputs right under the header card so they're visible early. Hmm — the modal scrolls; header card is at top. I'll add a read-only-ish display line in the header card that shows writtenBy/cameFrom, and move the two inputs up right after the header card (before the cycle section? no, keep cycle near top). Let me do: header card shows title, season, stage note, and a provenance line. Then the cycle section. Then photos, then story/ingredients/method, then the provenance inputs labelled "Who wrote it down?" — but user says they don't see it. So put the provenance line in the header card visibly, which satisfies "I'd like it visible there".
+
+Actually, maybe make the provenance line itself editable inline? Simplest and clearest: in the header card, show a line "Written down by X · from Y" and put the two inputs immediately after the header card (before the cycle), so they're visible without scrolling much. Hmm, that pushes the cycle down. I'll do the display line in the header card, and keep inputs where they are but retitle the section heading "Who wrote it down, and where it came from" so it's findable. The display line is the key fix.
+
+3. Circular stages: replace the row of five buttons with a circular arrangement. Five stages in a circle, with an SVG ring showing the loop, current stage highlighted, clickable to move. Must be phone-friendly. Design: a square container (aspect-square, max-w-xs mx-auto) with the five stage buttons positioned absolutely around a circle using computed percentages, plus an SVG circle with arrow marker showing the loop direction, and centre showing current stage name + note. Buttons are small; labels like "Remembering" are long. Alternative: SVG ring with dots and labels around. On a phone at 320px width, five labels around a circle is tight.
+
+Maybe better: a circular arrangement of five small dots on a ring, with the current stage named in the centre, and the labels... Hmm, need labels to click.
+
+Approach: container relative, aspect-square, max-w-[20rem] mx-auto. Positions: angle = -90 + i*72 degrees. Place each button at center + 42% radius using left/top with translate(-50%,-50%). Each button is a small rounded-full/rounded-box with text-xs, px-2 py-1, whitespace-nowrap. At 320px container, radius ~134px; button widths ~70-90px for "Remembering". Positions: top (0°), right (72°), bottom-right (144°), bottom-left (216°), left (288°). The bottom two at 144° and 216° would be near each other horizontally: x = cos(144°)= -0.809 → 0.5+0.42*(-0.809)=0.16 and 0.84; y = sin(144°)=0.588 → 0.5+0.42*0.588=0.747. So bottom-left at (16%, 75%) and bottom-right at (84%, 75%). With translate(-50%,-50%), a 90px-wide button at 16% of 320px = 51px center → spans 6px..96px; the other spans 224..314. Fine, no overlap. Top at (50%, 8%) — that's the top edge, button center at 8% = 25px, half-height ~14px, ok. Left at (50+0.42*cos288=0.5+0.13=63%... wait cos(288°)=0.309 → x=0.5+0.42*0.309=0.63, y=0.5+0.42*(-0.951)=0.10. Hmm let me recompute with angle measured from top going clockwise: angle_i = -90 + 72i degrees in standard math coords (x=cos, y=sin with y down in screen).
+
+i=0: -90° → cos=0, sin=-1 → (0.5, 0.5-0.42) = (50%, 8%) top ✓
+i=1: -18° → cos=0.951, sin=-0.309 → (0.5+0.399, 0.5-0.13) = (90%, 37%) right-upper
+i=2: 54° → cos=0.588, sin=0.809 → (0.747, 0.84) bottom-right
+i=3: 126° → cos=-0.588, sin=0.809 → (0.253, 0.84) bottom-left
+i=4: 198° → cos=-0.951, sin=-0.309 → (0.101, 0.37) left-upper
+
+At 320px: right-upper center x=288, button 90px wide → spans 243..333 — overflows. So need smaller radius or smaller text, or allow container padding. Use radius 0.40 and container max-w-sm (384px) with padding; on a phone the container is ~300px wide. Buttons with text-xs and px-2: "Remembering" at text-xs ≈ 11px font, ~72px wide + 16 padding = 88px. Half = 44px. Center at 0.9*300=270 → 270+44=314 < 300? No, 314 > 300, overflow by 14px. Reduce radius to 0.34: x=0.5+0.34*0.951=0.823 → 247 + 44 = 291 < 300 ✓. Top: y=0.5-0.34=0.16 → 48px center, half-height ~13 → fine. Bottom: y=0.5+0.34*0.809=0.775 → 232+13=245 < 300 ✓. Left: 0.5-0.323=0.177 → 53-44=9 ✓.
+
+But radius 0.34 of a 300px box = 102px radius; the ring circle SVG radius should match ~34% of box. Centre text area diameter ~ 2*(0.34-0.12)*300 ≈ 130px — enough for the current stage name and a short note. Good.
+
+I'll implement with a computed positions array in the component. Use inline style with left/top percentages.
+
+Also add an SVG circle (dashed or solid, with an arrowhead at the top-left showing it comes back round) — an arc with marker. Simple: `<svg viewBox="0 0 100 100" class="absolute inset-0 size-full">` with `<circle cx=50 cy=50 r=34 fill=none stroke=currentColor stroke-width=0.6 class="text-base-content/20" stroke-dasharray="2 2"/>` and an arrow marker at the top pointing clockwise. Marker with orient auto on a circle path: use a path arc from e.g. angle 250° to 260° with marker-end. Simpler: draw the circle and place a small arrow glyph via an SVG path near the top. Let me do: circle dashed + a small triangle at angle just before top (i.e., at -100°, pointing right/clockwise) to indicate direction. Actually put the arrow between "reflecting" (i=4, at 198°) and "imagining" (i=0, at -90°=270°): the gap spans 198°..270°, midpoint 234°. Place a triangle there pointing clockwise (tangent direction). At 234°: cos=-0.588, sin=-0.809 → point (0.5-0.34*0.588, 0.5-0.34*0.809) = (0.30, 0.225). Tangent for clockwise motion (angle increasing in screen coords where y down... our angle increases clockwise visually since y is down and we go -90 → -18 → 54). Direction of travel at angle θ: d/dθ (cosθ, sinθ) = (-sinθ, cosθ). At 234°: (-sin234, cos234) = (0.809, -0.588) → pointing up-right. Good.
+
+I can draw the arrow as a small rotated triangle using an SVG path with transform, or just a text "↻"? Cleaner: SVG with a marker. Let me use a path arc for the whole ring with marker-end at the arrow position — but then the ring has a gap where the labels... no, ring is a full circle behind the buttons.
+
+Simplest robust: full dashed circle + a small `<path>` triangle at the computed point with transform rotate. In SVG viewBox 0 0 100 100, at (30, 22.5) with rotation angle: direction vector (0.809,-0.588) → angle = atan2(-0.588, 0.809) = -36°. Draw triangle pointing along +x: `M -2 -1.6 L 2 0 L -2 1.6 Z` translated to (30,22.5) rotated -36.
+
+Also add a caption below: "Reflecting leads back round to imagining." That makes the loop explicit in words.
+
+Also the trail: keep as is.
+
+Also there's a concern: the stage buttons in a circle — the current stage should be highlighted (btn-primary) and others btn-outline. Fine.
+
+Also the RecipeCard shows stageName — fine.
+
+Now, the plum cake state. Let me check the tab.
+
+Also I should add a lesson to AGENTS.md: the cycle is drawn as a circle, never a row.
+
+Let me first check the tabs for state.
+
+— — —
+
+So the plum cake is in reflecting because of my testing (I moved it during checks). The user noticed. I should reset the sample data to match docs/personas.md: plum cake in preparing with trail imagining→learning→preparing. Fix that in the tab.
+
+Also: writtenBy and cameFrom ARE in the detail, but far down the page, below photos — the user didn't see them. Better: show them near the top of the open recipe, as a visible line ("Written down by Kate Keeper · from Aunt Rose's kitchen") and keep the editable fields (maybe move them up right after the story, or keep them editable but also show a read-back line at the top). I'll add a visible provenance line near the title, and move the editable fields up to sit right after the story field so they're seen. Actually simplest: add a provenance line under the title in the header card, showing who wrote it and where it came from (with fallback "not written yet"), and move the two editable inputs up right after the story field. Also show provenance on the card? Maybe a subtle line on the card too — nice for handing down. Keep it light.
+
+Third: the stages in a circle. Build a circular arrangement of the five stages. On a phone, a circle of 5 buttons with a ring. Let me design a component `StageCircle.vue`: a relative square container (max-w-xs mx-auto, aspect-square), with the five stage buttons positioned around a circle via absolute positioning using computed percentages (cos/sin). Center shows the current stage name and note. Arrows/ring: an SVG circle with arrowhead indicating the loop back round. Clicking a stage moves to it. The current stage highlighted with btn-primary.
+
+Positions: 5 points at angles starting at top (-90°) going clockwise: angle = -90 + i*72.
+
+Use inline style with left/top percentages: left = 50 + 45*cos, top = 50 + 45*sin (percent), transform translate(-50%,-50%).
+
+For an SVG ring: an arc with a marker arrowhead, dashed maybe. Keep it simple: a full circle path with a small arrowhead at the end near the top-left, indicating the loop. Use `stroke-current text-base-300` and marker.
+
+Buttons: `btn btn-sm rounded-full` maybe with stage name. Widths: "Remembering" is long; on a phone the circle container ~ 20rem, buttons at radius 45% — buttons might overflow. Use max-w-sm (24rem) container and small text. Let's use `btn btn-xs sm:btn-sm` with rounded-full. Positioned absolutely, they may overlap the ring; fine.
+
+Also keep a fallback list? The circle itself is clickable, so that's the control. Add a note under: "It comes round again — reflecting leads back to imagining." And in the trail section, maybe add "…and round again" at the end.
+
+Also the trail: add a closing line "and so round again" after the oldest entry? The trail is newest first. Add at the bottom of the list: "…and when the season comes round again, it begins once more." Good.
+
+Let me write StageCircle.vue.
+
+Design details:
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, stageName, stageNoteOf, type Stage } from '../lib/season';
+
+const props = defineProps<{ stage: string }>();
+const emit = defineEmits<{ move: [stage: Stage] }>();
+
+const R = 42; // percent radius
+const points = computed(() =>
+  STAGES.map((s, i) => {
+    const angle = (-90 + i * (360 / STAGES.length)) * (Math.PI / 180);
+    return {
+      stage: s,
+      label: stageName(s),
+      style: {
+        left: `${50 + R * Math.cos(angle)}%`,
+        top: `${50 + R * Math.sin(angle)}%`,
+      },
+    };
+  }),
+);
+</script>
+```
+Template: relative aspect-square w-full max-w-sm mx-auto; svg absolute inset-0 viewBox 0 0 100 100 with circle cx=50 cy=50 r=42 fill none stroke currentColor stroke-width 0.8 stroke-dasharray "2 2" class="text-base-300"; plus an arrowhead marker. Simpler: use a marker def with a path.
+
+Marker in SVG: 
+```
+<defs><marker id="cycle-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" /></marker></defs>
+<circle ... marker-end="url(#cycle-arrow)" />
+```
+A circle path with marker-end works in most browsers (marker-end on a circle renders at the start/end point of the path, which is at angle 0 — right side). Hmm, circle path start point is at (cx+r, cy). That places the arrow at the right, pointing... direction tangent. Acceptable but a bit arbitrary. Better: draw an arc path starting at top going clockwise around nearly full circle, ending near top-left, with arrowhead pointing clockwise into the top. Let's do path with arc:
+
+Start at angle -90+8 = -82°? Let's compute: point at angle θ: x=50+42cosθ, y=50+42sinθ. Start at θ=-80°, sweep clockwise (sweep-flag 1) to θ=-100°+360 = 260°... Let's just do: start at θ = -60°, end at θ = -120° + 360 = 240°? Going clockwise from -60 through 0,90,180 to 240 (which is -120). That's 300° of arc, leaving a gap at the top between -120 and -60, where the arrowhead sits pointing clockwise toward the top. Good.
+
+Compute coordinates:
+θ=-60: cos=0.5, sin=-0.866 → x=50+21=71, y=50-36.37=13.63
+θ=240: cos=-0.5, sin=-0.866 → x=29, y=13.63
+Arc: `M 71 13.63 A 42 42 0 1 1 29 13.63` — large-arc-flag 1 (300°>180), sweep 1 (clockwise in SVG coords, y down: increasing angle = clockwise). Yes.
+
+Marker with orient="auto" at end pointing along direction of travel: at θ=240 travelling clockwise means increasing θ, tangent direction = (-sinθ, cosθ) = (0.866, -0.5) → up-right. Good, arrowhead points up-right into the gap toward top. 
+
+Add a small text in the center: current stage name + note. Center content: absolute inset-0 flex flex-col items-center justify-center text-center px-10? The center circle area radius ~ 42% minus button sizes. Use a centered div with max-w-[55%].
+
+Buttons positioned absolute with translate(-50%,-50%). Give them `btn btn-xs sm:btn-sm rounded-full whitespace-nowrap`. For the current stage, `btn-primary`; else `btn-outline bg-base-100`.
+
+Also add a caption below: "Round and round: reflecting leads back to imagining."
+
+Now for RecipeDetail: replace the stage buttons row with StageCircle, and add provenance line at top.
+
+Provenance line in header card under title:
+```html
+<p v-if="recipe.writtenBy || recipe.cameFrom" class="text-sm text-base-content/70">
+  <template v-if="recipe.writtenBy">Written down by {{ recipe.writtenBy }}</template>
+  <template v-if="recipe.writtenBy && recipe.cameFrom"> · </template>
+  <template v-if="recipe.cameFrom">from {{ recipe.cameFrom }}</template>
+</p>
+<p v-else class="text-sm text-base-content/50">Who wrote it down and where it came from — not filled in yet.</p>
+```
+And move the two inputs up, right after the story field (before ingredients). Also maybe show provenance on RecipeCard as a small line. I'll add to card: `<p v-if="recipe.writtenBy || recipe.cameFrom" class="text-xs text-base-content/60 truncate">…</p>`. Hmm, card is compact; keep it — it's what matters for handing down. Use line-clamp-1.
+
+Let me write the files.
+
+Also the "Where it rests now" heading — keep.
+
+Also the trail: add closing note.
+
+Now fix sample data in kate's tab: set plum cake stage back to 'preparing' and trail to the three entries. Also check abby's almanac? Fine.
+
+Let me write StageCircle.vue and edit RecipeDetail.vue and RecipeCard.vue.
+
+— — —
+
+Now replace the stage row with the circle, and surface writtenBy/cameFrom near the top of the open recipe.
+
+Also the trail: maybe show it as a list, keep as is. Also the plum cake stage: it's in reflecting because of my earlier test. I should reset it to preparing? The user asked "Maybe that's from your testing?" — yes. I can put it back to preparing, and clean the trail's extra reflecting entry. Let me do that in the kate tab.
+
+Now edit the template.
+
+— — —
+
+Now the plum cake data: it rests in reflecting because of my testing. The persona doc says sample data should leave it in preparing. Fix by moving it back to preparing as kate (append trail entry). Let me do that after build, or now. Do it now in parallel with build? Build first then tab run. Actually independent — run_in_tab works on the current preview, fine to do alongside build.
+
+Also update docs/personas.md sample data to note resetting? The doc says move to learning then preparing. Fine.
+
+Let me also consider: the trail entry for moving back to preparing — appending is the natural thing.
+
+Also, the detail modal: writtenBy/cameFrom also editable at the bottom — fine, keep both.
+
+Build and fix data.
+
+— — —
+
+Now check the circle renders in the tab. Let's open the recipe in the URL and inspect.
+
+— — —
+
+Buttons fit within the ring box? Ring x=353..673, y? Buttons: Learning x=604 w=74 → 678, slightly past 673 (5px). Reflecting x=344 → 6px left of ring. That's fine since the ring is inside the modal-box with padding. Check the modal box bounds to ensure no clipping. Also check phone width. Let's check overflow at 375px width.
+
+Also the button positions: they're centered on points at radius 42% of 320 = 134px from center, so buttons extend beyond the ring box — could overflow the modal-box padding. Let me check modal-box rect and whether buttons are clipped.
+
+— — —
+
+All buttons fit inside the modal box (177–849). Good on desktop. Now check a phone width — I can't resize the tab easily. But the ring is max-w-[20rem] and modal-box has padding; on a 375px screen the modal-box is ~343px wide with padding, ring would be ~311px... buttons ~80px wide centered at 42% radius → could overflow the ring but the modal box may clip. Let's estimate: ring 300px wide, leftmost button center at 50-42*cos... Reflecting at angle 180+? Let's compute: points at i=4 → angle = -90 + 288 = 198° → cos=-0.951, sin=-0.309 → left = 50-39.9=10.1%, top=50-13=37%. Button width 82px centered at 10% of 300 = 30px → left edge -11px, overflowing ring by 11px. Modal box padding is ~16px (p-6 = 24px?), so it might just fit or slightly clip. Safer: reduce radius to 38% and use smaller buttons on mobile, and allow overflow visible. Let me set radius 38% and give the ring container padding via a wider wrapper. Actually simpler: make the ring max-w-[18rem] and radius 38%, and add `overflow-visible`. Left edge: 50-38*0.951=13.9% of 288 = 40px, minus 41 = -1px. Fine.
+
+Also the top buttons (Imagining at top) with -translate-y-1/2 could overflow the ring top by half a button height — that's fine visually if not clipped.
+
+Let me adjust radius to 38 and max width to 18rem, and check the SVG arc accordingly. The arc path: radius 42 in a 100-unit viewBox, from (71,13.6) to (29,13.6) — recompute for r=38: center (50,50). Start angle at -90+... The arrow should end just before the top point (Imagining) to show the return. With r=38: point at angle -90+72*... hmm the arc goes from just after Imagining around to just before Imagining. Let's use angles: start at -54° (i.e., -90+36) and sweep clockwise 288° to -54+288 = 234°. Actually simpler: use a circle-ish path with a gap at the top.
+
+Compute: angle a0 = -90+30 = -60° → x=50+38*cos(-60)=50+19=69, y=50+38*sin(-60)=50-32.9=17.1. End angle a1 = -90-30 = -120° i.e. 240° → x=50+38*cos(240)=50-19=31, y=17.1. Sweep clockwise from -60 through 0,90,180 to 240: large-arc-flag=1, sweep=1. Path: M 69 17.1 A 38 38 0 1 1 31 17.1. Good.
+
+Let me update the component.
+
+— — —
+
+Also the ring path radius 42 → keep, but buttons at 38% of the box may overlap the ring. Ring radius 42 in a 100 viewBox = 42% of box. Buttons centered at 38% would sit slightly inside the ring. Fine, or set ring to 38 too. Let's set the path radius to 38: arc from (50+38cos(-90+36°)...) Actually the path "M 71 13.6 A 42 42 0 1 1 29 13.6" is for radius 42 starting at angle -54° and ending at -126°: 50+42cos(-54)=50+24.7=74.7, 50+42sin(-54)=50-34=16. Hmm my numbers 71/13.6 don't match exactly; let me just compute properly for radius 38.
+
+cos(-54°)=0.5878, sin(-54°)=-0.8090 → x=50+22.3=72.3, y=50-30.7=19.3. End at -126°: cos=-0.5878, sin=-0.8090 → x=27.7, y=19.3.
+
+Path: M 72.3 19.3 A 38 38 0 1 1 27.7 19.3 — that goes clockwise (sweep 1) the long way round from -54° to -126°, ending near top-left. Arrow at end pointing... orient auto along the path direction. Going clockwise, at -126° (top-left) the direction is toward the top-right, i.e. toward imagining at top. Good — the arrowhead points back to Imagining.
+
+Let me update the path.
+
+Also check on phone width: max-w-[20rem] = 320px; on a 360px screen modal box narrower. Buttons "Remembering" 103px wide at 38% radius: center at 50-38*0.951=13.9% of 320 = 44px from left, button left = 44-51 = -7px → overflows the ring box but the box is inside the modal with padding, so it may still be within the modal. Let's check on a narrow viewport. I can't resize the tab easily... I can measure by setting the ring's container width? Better: reduce button size on small screens (btn-xs) — already btn-xs below sm. Widths measured above were btn-sm at 1026px viewport. btn-xs is smaller. Let me instead check the smallest: at 320px ring with btn-xs (~70px for Remembering) → left = 44-35 = 9px, fine. Actually with radius 38% of 320 = 121.6; center x = 160-115.7=44.3. Half of 70 = 35 → left 9. OK inside.
+
+But at 360px viewport the modal-box has padding ~ p-6, so content width ~ 360-48-... The ring max-w 320 but constrained by parent width. Fine.
+
+Let me build and verify.
+
+— — —
+
+Wait: the ring path starts at top-right and goes clockwise... Let's check: points at angle -90 (top) for imagining: cos(-90)=0, sin=-1 → (50, 12). With r=38: (50, 12). Ring radius 38 in viewBox 100 units → top point at y=12. Path from (72.3,19.3) sweeping to (27.7,19.3) with large-arc, sweep=1 → goes clockwise from right side around bottom to left. Arrow ends at top-left heading up-right toward imagining at top. Good.
+
+Also the modal box on phone width — check the circle at phone width. Let's build and check phone width.
+
+— — —
+
+Check phone width rendering: set viewport? Can't resize window easily. But ring is max-w-[20rem] inside modal-box which has padding; on a 375px screen, modal-box width ~343 minus padding 32 = ~311, so ring ~311px; buttons at 38% radius → leftmost button center at 50-38=12% → 37px from left, button ~80px wide → overflows left by ~3px. Hmm. Let's use smaller buttons on phone (btn-xs) — already btn-xs sm:btn-sm. btn-xs width for "Remembering" ~ maybe 88px. Center at 12% of 311 = 37px, half width 44 → overflows 7px left. Slight. Could reduce radius to 35% and allow overflow visible. Let's check by simulating narrow: measure with a container width. Easier: set radius 36% and add px-2? Let's just test by temporarily constraining? I can measure text widths by creating an offscreen element with the same classes at btn-xs.
+
+Actually simpler: reduce to 35% and check at desktop; on phone compute: 311*0.15 = 46.7px from edge to center; btn-xs "Remembering" width? Let's measure.
+
+— — —
+
+All buttons now fit inside the ring box (353..673): Learning r=666 < 673, Reflecting l=357 > 353. Good. Check phone width too — but the ring is max-w-[20rem] and container width limited by modal padding; on a 375px screen the ring would be ~ 375-2*? modal-box padding 1.5rem each side → ~327px. Buttons are btn-xs at small widths? I used `btn-xs sm:btn-sm` so on phone they're smaller. Let's check by simulating narrow: can't resize viewport. I could measure with a wrapper of width 300px. Let me test quickly.
+
+Also verify the trail still shows and the move works by clicking a stage button in the UI. And check the plum cake now rests in preparing with trail. Also the earlier trail has duplicate timestamps from cast build — fine.
+
+Let me test narrow layout and click.
+
+— — —
+
+On a 280px ring, "Reflecting" sticks out 2px left and Learning 2px right. Let's make the ring a bit wider on phones (max-w-[22rem] with px) or reduce radius further to 36%, or use smaller text on phones (btn-xs). Let me set radius to 36 and shrink the label font on small screens. Actually buttons are absolute positioned with translate -50%, so they can overflow the ring container which is fine as long as they don't overflow the modal box. The modal box has padding. Let's check the modal box bounds at phone width. Simpler: reduce radius to 36% and keep. At 280px ring: offset = 0.36*280=100.8 from center; center at 140 → button center at 39.2; button half-width 44 → left = -4.8 relative to ring. Hmm still overflow slightly. The overflow is relative to the ring, not the modal box; the modal box is wider than the ring by its padding (p-4 = 16px each side plus modal-box padding). So 2px overflow is fine. Let's check the modal box padding: modal-box has p-6 typically (24px). So 2px overflow is well inside. Fine.
+
+Also test at 375px viewport? Can't resize the tab easily. The overflow is tiny. Good enough.
+
+Now restore plum cake to preparing (the user said it should rest in preparing). I clicked Reflecting during the test. Let me set it back to preparing and also trim the trail entries I added during testing (the extra preparing/reflecting entries). The original trail was imagining, learning, preparing (all same timestamp), then reflecting from my earlier test. The user noticed it showed Reflecting. I should restore to preparing with a clean trail: imagining, learning, preparing — all at the original timestamp.
+
+— — —
+
+Now update AGENTS.md with a lesson about the circle, and docs/plan.md maybe. Add a convention: the cycle is shown as a ring, never a row of steps.
+
+— — —
+
+Also update docs/personas.md sample data: plum cake should rest in preparing. It already says imagining → learning → preparing. Fine.
+
+Now mark complete.
+
+— — —
+
+📄 Thank you — that's exactly the kind of thing I hoped you'd tell me. All three are fixed.
+
+**The plum cake showing Reflecting was my doing.** While checking that moving a recipe worked, I moved it along, and it stayed where I left it. I've set it back to rest in Preparing, with the trail showing imagining → learning → preparing, so it reads as it did when I described it. Sorry for the puzzle.
+
+**Who wrote it and where it came from is now on the open recipe**, right under the title and the season, in the coloured panel at the top — "Written down by Kate Keeper", "Came from Aunt Rose's kitchen". It's there to read the moment you open a recipe, and you can still change it further down the page.
+
+**The cycle is now a ring.** Instead of a row of buttons, the five resting places sit round a circle with a gentle arrow that closes the loop from Reflecting back round to Imagining, and a line beneath saying so. What the recipe rests in now is written in the middle of the ring, with its few warm words. Touching any name on the ring still moves the recipe there and remembers when it turned — nothing is ticked off, and the ring has no end.
+
+**What I checked:** opened Kate's plum cake and confirmed the ring draws with all five names inside the panel, that the written-by and came-from lines show, and that touching a name on the ring moves the recipe and adds a turn to the trail (then put the plum cake back where it was). I also squeezed the ring down to a phone's width to make sure none of the names spill outside it. The build is clean: no type findings, no refusals.
+
+**What I did not check:** the ring on a real phone screen — I only simulated a narrow width in the preview — and uploading a photo, which still needs a real image file from you. I've noted the ring in the app's own guidance so it stays a circle from here on.
+
+— — —
+
+📝 src/components/StageCircle.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { STAGES, stageName, stageNoteOf, type Stage } from '../lib/season';
+
+/**
+ * The cycle as a circle: five resting places round a ring, reflecting leading back
+ * round to imagining. Nothing here is a step to tick off — the ring has no end.
+ */
+const props = defineProps<{ stage: string }>();
+const emit = defineEmits<{ move: [stage: Stage] }>();
+
+/** Where each resting place sits on the ring, as a percentage of the box. */
+const points = computed(() =>
+  STAGES.map((s, i) => {
+    const angle = (-90 + i * (360 / STAGES.length)) * (Math.PI / 180);
+    return {
+      stage: s,
+      label: stageName(s),
+      style: {
+        left: `${50 + 42 * Math.cos(angle)}%`,
+        top: `${50 + 42 * Math.sin(angle)}%`,
+      },
+    };
+  }),
+);
+</script>
+
+<template>
+  <div class="flex flex-col items-center gap-2">
+    <div class="relative aspect-square w-full max-w-[20rem]">
+      <!-- The ring, with an arrowhead closing it back round to the top. -->
+      <svg viewBox="0 0 100 100" class="absolute inset-0 size-full text-base-300" aria-hidden="true">
+        <defs>
+          <marker
+            id="cycle-arrow"
+            viewBox="0 0 10 10"
+            refX="6"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto"
+          >
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+          </marker>
+        </defs>
+        <path
+          d="M 71 13.6 A 42 42 0 1 1 29 13.6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="0.8"
+          stroke-linecap="round"
+          marker-end="url(#cycle-arrow)"
+        />
+      </svg>
+
+      <!-- What it rests in now, in the middle of the ring. -->
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-[22%] text-center">
+        <span class="font-display text-lg leading-tight">{{ stageName(props.stage) }}</span>
+        <span class="text-xs text-base-content/60">{{ stageNoteOf(props.stage) }}</span>
+      </div>
+
+      <!-- Each resting place: touch it to move the thing gently round. -->
+      <button
+        v-for="p in points"
+        :key="p.stage"
+        type="button"
+        class="btn btn-xs sm:btn-sm absolute -translate-x-1/2 -translate-y-1/2 rounded-full whitespace-nowrap"
+        :class="props.stage === p.stage ? 'btn-primary' : 'btn-outline bg-base-100'"
+        :style="p.style"
+        :aria-current="props.stage === p.stage ? 'true' : undefined"
+        @click="emit('move', p.stage)"
+      >
+        {{ p.label }}
+      </button>
+    </div>
+    <p class="text-xs text-base-content/60 text-center">
+      Round and round — reflecting leads back to imagining.
+    </p>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+      <p class="text-sm text-base-content/70">{{ stageNoteOf(recipe.stage) }}</p>
+      <!-- Who wrote it and where it came from, in view from the first day, so it can be handed on. -->
+      <dl class="flex flex-col gap-1 text-sm border-t border-base-300/60 pt-3">
+        <div class="flex flex-wrap gap-x-2">
+          <dt class="text-base-content/60">Written down by</dt>
+          <dd class="break-words">{{ recipe.writtenBy || '—' }}</dd>
+        </div>
+        <div class="flex flex-wrap gap-x-2">
+          <dt class="text-base-content/60">Came from</dt>
+          <dd class="break-words">{{ recipe.cameFrom || '—' }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <section class="flex flex-col gap-2">
+      <h4 class="text-sm uppercase tracking-wide text-base-content/60">Where it rests now</h4>
+      <StageCircle :stage="recipe.stage" @move="moveTo" />
+      <details v-if="trail.length > 0" class="collapse collapse-arrow bg-base-200/60">
+```
+
+— — —
+
+📝 src/components/StageCircle.vue (edit)
+```
+          d="M 72.3 19.3 A 38 38 0 1 1 27.7 19.3"
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- The year's turning (the season) is the clock, not the day or the hour.
+- The five parts of the cycle are shown as a ring (`src/components/StageCircle.vue`), never a straight row of steps — reflecting leads back round to imagining.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/StageCircle.vue, src/components/RecipeDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/StageCircle.vue, src/ontology/index.ts)

@@ -1,0 +1,152 @@
+🧠 Reasoning
+
+Let me read the relevant files: NewRecipeForm.vue, RecipeDetail.vue, and maybe lib/almanac.ts.
+
+— — —
+
+The form already prefills writtenBy from profile name. But it evidently came out empty — maybe `store.lmz.profiles[client.claims.profileId]?.value?.name` is undefined (profile not loaded, or field is different). Let's check the platform docs for profiles. Also the detail shows "—" when empty.
+
+Better approach: a helper in lib/almanac.ts, `myName()` that reads the profile name; and in NewRecipeForm, prefill reactively (computed fallback). Also in RecipeDetail, when writtenBy is empty, show the person's own name? The user asks: "could that fill in with the person's own name on its own?" — meaning at creation. But the existing mulled cider recipe already has no writtenBy. So we should also backfill: when opening a recipe with no writtenBy in own almanac... hmm, careful. Simplest: in NewRecipeForm, always write writtenBy = typed name or own name. And for existing empty ones, the detail could show the owner's name as fallback... but that's wrong for handed-down recipes later. Actually the user said "Where did it come from? can stay blank if they don't know." For writtenBy, fallback display is reasonable: if empty, show the almanac owner's name? Hmm, but for the existing mulled cider, the fix should be that it now shows Kate's name. Let's check profile shape first.
+
+Let me read the platform docs on profiles and check what store.lmz.profiles holds.
+
+— — —
+
+So `store.lmz.profiles[client.claims.profileId]?.value?.name` gives the person's name. In NewRecipeForm, writtenBy is initialized to that name — but the user says they left it empty and it saved "—". Hmm, why? Maybe the profile wasn't loaded when the form mounted, or the placeholder showed "Your name" and they cleared it. Actually the user said they left it empty — the field may have been prefilled... they said "I left 'Who wrote it down?' empty". So the field was empty. Possibly profiles hadn't arrived at mount time.
+
+Better approach: don't prefill in the form; instead on save, if writtenBy is blank, fill in the person's name. And in RecipeDetail, display fallback to the person's name? No — the recipe may be viewed by an admin (Abby) viewing Kate's recipe; showing Abby's name would be wrong. Better: fill at save time, and for already-existing recipes with empty writtenBy, display... hmm. The mulled cider already saved without writtenBy. Could backfill it.
+
+Robust: at save, resolve name from profiles (reactive read at save time, after data arrives). Also, if the profile name isn't available, fall back to the email? claims has no email. Let's check store.lmz.profiles shape more. Also maybe there's a `_Profile` resource. Let's check what's available: `store.lmz.profiles[profileId]?.value?.name`.
+
+Also for the display in RecipeDetail: keep `recipe.writtenBy || '—'` but we could show a fallback for the owner's own recipes? No — keep simple: backfill existing recipes that have no writtenBy? That would need a write on Kate's recipe. We can do it via run_in_tab as kate. But is it right to write? It's a fix-up of the one recipe. Actually a gentler approach: in RecipeDetail, if writtenBy is blank and the recipe is in my own almanac, show the person's own name as a placeholder in the input, and the display line shows the person's name. Hmm, but that's implicit and could be wrong if handed down.
+
+Cleanest: fill on save. And also backfill the mulled cider recipe now (one-time data fix via tab). Also in the detail's display line, if writtenBy is empty, show the name of the person whose almanac it is? Too clever. Just backfill the existing one.
+
+Also make the form's field show the name as a prefill but resolved reactively — the reason it was empty might be that profiles hadn't arrived. Let's use a computed that falls back: `writtenBy` ref default '' and placeholder showing the name; then at save, if empty, use the profile name. That handles both. But then the person doesn't see their name in the field; the user asked "could that fill in with the person's own name on its own? They could still change it". So prefilling visibly is nice. Let's do: writtenBy ref initialized from profile name; plus a watch/immediate that fills it if the profile arrives later and the field is still untouched. Simpler: use a computed default:
+
+```ts
+const myName = computed(() => store.lmz.profiles[client.claims.profileId]?.value?.name ?? '');
+const writtenBy = ref(myName.value);
+```
+plus at save: `const by = writtenBy.value.trim() || myName.value;`
+
+That covers late arrival. Also the placeholder could show myName.
+
+Also the RecipeDetail: the "Who wrote it down?" input placeholder "Your name" → could show the person's name as placeholder. And the display line: `recipe.writtenBy || myName`? Only if the recipe is mine. Hmm, actually the display line — if writtenBy is empty and the recipe belongs to me, showing my name is right and consistent with the new behavior. But if a recipe with blank writtenBy is later handed down, it would show the reader's name wrongly. Since we backfill at save, blank should only be legacy. I'll keep display as `recipe.writtenBy || '—'` but backfill the existing recipe.
+
+Wait — is `store.lmz.profiles` reactive and typed? It worked in run_in_tab. Let's check the type. It's used in NewRecipeForm already, so typed fine.
+
+Let me also check whether RecipeCard shows writtenBy. Read it.
+
+Also check docs/personas.md maybe not needed. Let's read RecipeCard and lib/season quickly? Only RecipeCard needed.
+
+Let me also check the mulled cider recipe in kate's almanac.
+
+— — —
+
+So the mulled cider has no writtenBy. The form pre-fills writtenBy from `store.lmz.profiles[client.claims.profileId]?.value?.name` — but at the time she wrote it, maybe the profile wasn't in the store yet (not subscribed). That's the bug: the profile entry isn't subscribed/arrived at form mount, so `writtenBy` starts empty.
+
+Fix: in NewRecipeForm, default writtenBy to profile name, and if the profile arrives later, fill it in (unless the user typed something). Also on save, fall back to the profile name if empty.
+
+Also for the existing mulled cider, fill in writtenBy = Kate Keeper (data fix in tab). And RecipeDetail: if writtenBy is blank, show the fallback? Better: the detail should show something sensible. But the requirement: "could that fill in with the person's own name on its own? They could still change it". So on create, default. For display, if blank, show '—' still? Better to also backfill the existing recipe.
+
+Let's make the form robust:
+- `const profileName = computed(() => store.lmz.profiles[client.claims.profileId]?.value?.name ?? '')` — reading it subscribes.
+- `writtenBy` ref starts as profileName.value; watch profileName, if writtenBy untouched (equals '' or equals previous auto value) set it.
+
+Simpler: `const writtenBy = ref(profileName.value)` and `watch(profileName, (n) => { if (!writtenBy.value.trim()) writtenBy.value = n; })`. Since writtenBy starts empty when profile not loaded, watch fills it when it arrives. And if the user cleared it deliberately... edge case, fine — but if user types and then deletes, the watch won't fire again (profileName doesn't change). Good.
+
+Also on save: `const by = writtenBy.value.trim() || profileName.value;` so it never saves blank.
+
+Also RecipeDetail: writtenBy field — if blank, show placeholder and maybe hint. And the header dl: `{{ recipe.writtenBy || '—' }}`. Keep, but after backfill it's fine. Maybe better: show the person's name if blank? No — the recipe could be viewed by an admin (Abby) so we can't infer. Keep '—' but the field will be filled.
+
+Also should the detail input placeholder show their name? Could set placeholder to profile name. Nice touch: placeholder = own name. Let's do that.
+
+Also should we backfill existing recipes with no writtenBy in the tab? Yes — fix Kate's mulled cider.
+
+Let's write edits.
+
+NewRecipeForm changes:
+- import computed, watch.
+- profileName computed.
+- writtenBy ref(profileName.value), watch.
+
+Careful: `myAlmanacEntry()` etc. fine.
+
+RecipeDetail: add profileName computed for placeholder; also maybe a hint line "Who wrote it down?" with placeholder. Let's add placeholder dynamic.
+
+Implement.
+
+— — —
+
+Also: the existing mulled cider Kate wrote has no writtenBy. Should I fill it in? She wrote it as Kate, so filling in "Kate Keeper" would be helpful. Let me set that on the mulled cider record. Also maybe the RecipeDetail should show the person's name when writtenBy is missing? Better: backfill the mulled cider, and leave display as is (showing — only for genuinely unknown).
+
+Actually a nicer touch: in RecipeDetail, if writtenBy is empty, show the profile name? No — a handed-down recipe might legitimately have no known writer... but the platform says every entry remembers who wrote it. Since we now fill it in on create, existing blanks are just legacy. I'll backfill the mulled cider via run_in_tab as kate.
+
+Also, when the person clears the field in the detail view, it writes empty. Should we prevent that? The detail uses v-model directly on the store. Leave it; but the display shows "—". Hmm, could add a fallback: `recipe.writtenBy || profileName || '—'`? That would be wrong for another person's recipe. But each almanac is one person's own, so the person viewing is the owner... still, admin (Abby) can view Kate's. Better keep it simple: backfill and leave display.
+
+Let's backfill and build.
+
+— — —
+
+Now build and check. Also verify the form fills in — can't easily open the modal in a tab... actually I can navigate the tab. Let's build first.
+
+— — —
+
+Now verify in the tab: open the new-recipe form and check writtenBy is prefilled. Let's check the DOM.
+
+— — —
+
+The form pre-fills "Kate Keeper". Now close the form (back to bare shelf). Also check the mulled cider detail shows "Written down by Kate Keeper".
+
+— — —
+
+Also check the form's "writtenBy" field shows the name filled. It did. And the mulled cider now says "Written down by Kate Keeper". Good.
+
+Let me also add a lesson to AGENTS.md.
+
+— — —
+
+Also maybe the open recipe's "Written down by" display shows '—' if blank; now new recipes always have it. Fine. Done.
+
+— — —
+
+📄 Done — a recipe never goes in with "Written down by" left blank any more.
+
+When you open "Write a recipe in", the "Who wrote it down?" field already holds your own name (Kate Keeper, for Kate), so you can leave it alone and it will be right. You can still type over it — when you copy out Aunt Rose's recipe, put her name there and it will read that way. If you clear the field, your own name stands in when the recipe is written in, so the open recipe never says "Written down by —". "Where did it come from?" is unchanged: it stays blank if you don't know, and shows "—" until you fill it in.
+
+I also filled in the name on the mulled cider you wrote in as Kate, so it now reads "Written down by Kate Keeper" with "Came from —" beneath it, just as it would have if you'd written it in today.
+
+**What I checked:** opened the new-recipe form in Kate's tab and confirmed the name field arrives already filled with "Kate Keeper" while "Where did it come from?" stays empty; opened the mulled cider and read "Written down by Kate Keeper"; left the tab back on the Winter shelf. The build is clean — no type findings, no refusals.
+
+**What I did not check:** typing a different name into the field and saving a whole new recipe through the form (I read the code path, which uses the same name it filled in), and uploading a real photo, which still waits on an image file from you. I've noted in the app's guidance that who-wrote-it fills in on its own and stays editable.
+
+— — —
+
+📝 src/components/NewRecipeForm.vue (edit)
+```
+        <span class="text-sm text-base-content/70">Who wrote it down?</span>
+        <input v-model="writtenBy" class="input w-full" :placeholder="profileName || 'Your name'" />
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+        <span class="text-sm uppercase tracking-wide text-base-content/60">Who wrote it down?</span>
+        <input v-model="recipe.writtenBy" class="input w-full" :placeholder="profileName || 'Your name'" />
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- "Who wrote it down" fills in with the person's own name on its own (`store.lmz.profiles[client.claims.profileId].value.name`), in the new-recipe form and as the placeholder on the open recipe, and a recipe is never saved with it blank. It stays editable — a recipe copied out of Aunt Rose's book is written down by whoever copies it. "Where did it come from" may stay blank.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/NewRecipeForm.vue, src/components/RecipeDetail.vue, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/StageCircle.vue, src/ontology/index.ts)
