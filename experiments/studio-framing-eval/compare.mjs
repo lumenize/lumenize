@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : undefined);
 const runs = readdirSync(join(here, 'runs'))
-  .filter((d) => /^(base|frame)-/.test(d) && existsSync(join(here, 'runs', d, 'turns.json')))
+  .filter((d) => /^(base|frame|frame2)-/.test(d) && existsSync(join(here, 'runs', d, 'turns.json')))
   .sort();
 const yn = (b) => (b === true ? 'yes' : b === false ? 'no' : '?');
 const sum = (xs) => xs.reduce((a, x) => a + (x ?? 0), 0);

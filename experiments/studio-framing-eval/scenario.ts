@@ -154,9 +154,18 @@ export async function run(stack: DevStack): Promise<void> {
     const pictureOf = (file: string): Block =>
       ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: readFileSync(join(runDir, file)).toString('base64') } });
     /** One click or one typed line in the preview, as the person. Says in plain words what happened. */
-    const useThePreview = async (kind: 'CLICK' | 'TYPE', arg: string): Promise<string> => {
+    const useThePreview = async (kind: 'CLICK' | 'TYPE' | 'SCROLL', arg: string): Promise<string> => {
       const frame = o.page.frameLocator('iframe[title^="Preview"]:visible');
       try {
+        if (kind === 'SCROLL') {
+          const box = await o.page.locator('iframe[title^="Preview"]:visible').first().boundingBox();
+          if (!box) return 'the preview could not be scrolled';
+          const up = /up/i.test(arg);
+          await o.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await o.page.mouse.wheel(0, (up ? -1 : 1) * Math.round(box.height * 0.8));
+          await sleep(1_000);
+          return `scrolled ${up ? 'up' : 'down'}`;
+        }
         if (kind === 'CLICK') {
           const text = arg.replace(/^["“']|["”']$/g, '');
           const tab = o.page.getByTestId('preview-tabs').getByText(text, { exact: true });
@@ -199,9 +208,9 @@ export async function run(stack: DevStack): Promise<void> {
       const actions: string[] = [];
       let said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
       for (let a = 0; a < MAX_ACTIONS; a++) {
-        const act = /^\s*(CLICK|TYPE):\s*(.+?)\s*$/.exec(said.text.trim().split('\n')[0] ?? '');
+        const act = /^\s*(CLICK|TYPE|SCROLL):\s*(.+?)\s*$/.exec(said.text.trim().split('\n')[0] ?? '');
         if (!act || said.text.trim().split('\n').length > 1) break;
-        const outcome = everLanded ? await useThePreview(act[1] as 'CLICK' | 'TYPE', act[2]!) : 'nothing has been built yet, so the preview is empty';
+        const outcome = everLanded ? await useThePreview(act[1] as 'CLICK' | 'TYPE' | 'SCROLL', act[2]!) : 'nothing has been built yet, so the preview is empty';
         actions.push(`${act[1]} ${act[2]} → ${outcome}`);
         console.error(`[framing-eval] post ${n}: the simulator ${act[1]} ${act[2]} → ${outcome}`);
         sim.push({ role: 'assistant', content: said.text });
@@ -212,7 +221,7 @@ export async function run(stack: DevStack): Promise<void> {
         sim.push({ role: 'user', content: seen });
         said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });
       }
-      if (/^\s*(CLICK|TYPE):/.test(said.text) && said.text.trim().split('\n').length === 1) {
+      if (/^\s*(CLICK|TYPE|SCROLL):/.test(said.text) && said.text.trim().split('\n').length === 1) {
         sim.push({ role: 'assistant', content: said.text });
         sim.push({ role: 'user', content: '(You have looked enough. Write your message to the builder now.)' });
         said = await callOpus({ purpose: 'simulator', run: runName, system: PERSONA, messages: sim, maxTokens: 1500 });

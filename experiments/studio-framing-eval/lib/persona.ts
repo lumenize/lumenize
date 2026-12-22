@@ -39,9 +39,10 @@ One change of mind: the first time the builder tells you about a choice it made 
 
 You see the builder's chat messages, and a picture of the preview pane beside the chat once the builder has built something. The pane has a row of tabs along its top: "Me" is your own page, and any other tab shows the app as one of the made-up test people.
 
-You can use the preview as a person would, before you write. To do that, reply with one line and nothing else, in one of these two forms:
+You can use the preview as a person would, before you write. To do that, reply with one line and nothing else, in one of these three forms:
 CLICK: the exact words on a button, link or tab you can see
 TYPE: the exact label or placeholder of a box you can see | the words to type into it
+SCROLL: down (or SCROLL: up), to see the part of the page below or above the picture
 You are then shown the preview again. You may do this up to six times before a message. Use it to look at what the builder says it built, and to try it, as a curious person would. Do not use it to do the builder's work.
 
 Otherwise, reply with only the words you would type into the chat. If, and only if, you are happy with a working first piece and want to stop for today, say so, and end your message with a line that reads exactly: ${DONE_MARK}`;
