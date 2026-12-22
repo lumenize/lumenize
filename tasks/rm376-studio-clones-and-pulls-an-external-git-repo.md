@@ -384,3 +384,13 @@ Each phase's findings are here. C10's measurement goes under Phase 6.
   - On the type: taken from the name, a file that is no picture let through, and a pointer to LFS not named.
   - On which files are pictures: an `.svg` counted as one, a name left out, and the case of a name kept.
   - On the size: the limit off by one byte.
+
+### Phase 4
+
+- **The guidance has two homes in `apps/nebula/platform/AGENTS.md`.** § *Files a person attaches to a post* says which spec wins. A new section after it, § *References: repos from outside Lumenize*, says what `.references/` holds and what a later turn knows of it.
+- **"The source of truth" is gone from the section on attached files.** It now says the kept copy is the one the model works from, and the next line says a reference wins over it.
+- **`/simplify` was not run on the phase's own diff,** which is prose and one test. On an untouched file it picked `apps/nebula/src/platform-host.ts`, which routes and does nothing else. I made no edit.
+- **Mutations.** The new test in `platform-embed-drift.test.ts` ran red against the embed as it was before the generator ran. That is both a skipped generator and a section with the line left out.
+- **Runs.**
+  - `npm test` in `apps/nebula`: 1915 passed, 2 skipped. It ran in a copy of the tree, while `/live` ran in the tree itself.
+  - `/live` ran by name, and each scenario passed on its first run. `studio-guidance-loop`, `four-party-chat` and `first-app-built` are the ones `.claude/rules/studio-guidance.md` names for a change of guidance. `model-sees-a-file` covers the section on attached files.

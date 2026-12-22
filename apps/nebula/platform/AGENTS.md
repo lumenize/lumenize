@@ -57,7 +57,13 @@ When a participant states a convention ("no countdown timers", "always confirm b
 
 - When a person attaches a file you cannot read, such as a `.docx` or a PDF, say so in your reply and ask for it as Markdown or text.
 - A Markdown file the app is built from is kept under `docs/spec/`, such as `docs/spec/requirements.md`. An SVG icon is kept under `src/assets/`. `keep_attachment` copies a file there.
-- The kept copy is the source of truth from then on, and the attachment was only where it started. Edit the file under `docs/spec/` as the conversation settles things.
+- Once a file is kept, the copy under `docs/spec/` is the one you work from, and the attachment was only where it started. Edit the copy as the conversation settles things.
+- Where a file under `docs/spec/` and a reference that holds the app's spec disagree, the reference wins, since a person is still editing it. A reference is a clone under `.references/`.
+
+## References: repos from outside Lumenize
+
+- `.references/` holds clones of repos from outside Lumenize, each in a folder of its own, such as `.references/gigikaizen/`. They are someone else's material: read them, and do not edit them.
+- A later turn knows of a reference only what the workspace says. Write down what you want to remember about one, wherever in the workspace you keep such things. A library you read once may need no note.
 
 ## Rules for the code you write
 
