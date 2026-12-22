@@ -1,0 +1,197 @@
+🧠 Reasoning
+
+The user wants the stage names changed from "Imagining, Learning, Preparing, Remembering, Reflecting" to "Imagine, Learn, Prepare, Remember, Reflect".
+
+Key question: the stage values in the ontology are the '-ing' words. Do we change the ontology values, or just the display labels? Changing the ontology enum values would be a new ontology version and would require migrating existing data (Gigi's Pumpkin soup has history entries with 'imagining' etc.). That would break existing data.
+
+The cleanest approach: keep the stored values ('imagining' etc.) as-is — they're internal identifiers — and change the display labels in `src/seasons.ts` (where STAGE is defined). Let me read the files.
+
+Let me read src/seasons.ts, src/components/RecipeDetail.vue, RecipeCard.vue, NewRecipeForm.vue, docs/plan.md, AGENTS.md, and the ontology index.
+
+Also the vision.md mentions the stages. Let's read.
+
+Let me do the reads in one round.
+
+— — —
+
+The change is a wording change: labels in `src/seasons.ts` STAGE. The internal ids (`imagining`, etc.) stay the same — no ontology change needed. Also the blurb for imagining is "A thought, not yet made." Fine.
+
+But the notes placeholder uses `STAGE[recipe.stage].label.toLowerCase()` → "while imagine?" That reads badly. Need to fix that placeholder. Let me write something better: "What is worth writing down here?" or use the blurb. Let's make placeholder: `What is worth writing down?` — simple. Or per-stage placeholder. Simpler: "What is worth writing down at this stage?" Hmm, the previous was "What is worth writing down while imagining?" Let's just do "What is worth writing down?".
+
+Also docs/vision.md and docs/plan.md mention "-ing" words in prose. The vision prose is Gigi's own words describing the journey ("A pumpkin soup starts out as something I'm imagining. Then I learn...") — that's fine as prose, it's her narrative. But the list "imagining, learning, preparing, remembering and reflecting" in Purpose is the naming of the stages. Should I update? The stage names are now Imagine, Learn, Prepare, Remember, Reflect. I'll update the Purpose line and plan.md's piece 1 to name them as they now are, keeping the narrative prose in "The shape of a thing" as it reads naturally. Actually to avoid confusion, I could keep the narrative but note the stage names. Let me update the Purpose sentence to use the new names, and plan.md piece 1.
+
+Also AGENTS.md convention: "The five stages and the four seasons are named once in src/seasons.ts (STAGE, SEASON, STAGE_ORDER, SEASON_ORDER, nextStage)." Add a convention line: stage labels are plain verbs (Imagine, Learn, Prepare, Remember, Reflect), never "-ing" — the ids stay as they are. Let me read AGENTS.md to edit precisely. I already have its content from the prompt, but the guidance says read before edit. Let me read it.
+
+Also check the history display uses STAGE[h.stage]?.label — fine, will pick up new labels.
+
+Also the blurb for each stage: "A thought, not yet made." fine.
+
+Let's read AGENTS.md.
+
+— — —
+
+The change: labels only, in `src/seasons.ts` STAGE labels. The ids stay ('imagining' etc.) — that's the stored data, and changing them would need a migration. Labels become 'Imagine', 'Learn', 'Prepare', 'Remember', 'Reflect'.
+
+But note the notes placeholder uses `STAGE[recipe.stage].label.toLowerCase()` → "while prepare?" which reads badly. Need to fix that placeholder — it was "What is worth writing down while imagining?" Now with plain words, better: use the blurb or a fixed phrase. Let me change the placeholder to something that reads well regardless: `What is worth writing down at this stage?` Or use the blurb. Actually a nice approach: `placeholder="What is worth writing down?"`. Hmm, but the stage-specific prompt was nice. Could add a `prompt` field to StageInfo. Let's add `prompt` to STAGE: e.g. imagining: 'What are you picturing?', learning: 'What have you learned so far?', preparing: 'When, what to buy, who is coming?', remembering: 'How did it go?', reflecting: 'What would you change?'. That's warm and reads well. Use `:placeholder="STAGE[recipe.stage].prompt"`.
+
+Also check the blurb for preparing: 'When, what to buy, who is coming.' Fine.
+
+Also the "Move on to {{ STAGE[next].label }}" → "Move on to Learn". Good.
+
+Also docs/vision.md and docs/plan.md mention the -ing words. Should I update them? The vision is the user's words; the user changed their mind about the naming. I'll update vision.md and plan.md wording to the new stage names, keeping the story. Let me update vision.md's "Purpose" and "The shape of a thing" to use the new names. Careful — the shape of a thing is the user's own story. I'll adapt lightly: "A pumpkin soup starts out as something I'm imagining (Imagine)..." Hmm, simpler: change the list of five stages in Purpose to "imagine, learn, prepare, remember and reflect" and adjust the story sentence to name the stages. Let me keep the story prose but add the stage names naturally.
+
+Also AGENTS.md convention: add a line about the stage names being the plain words (Imagine, Learn, Prepare, Remember, Reflect) and the stored ids staying the -ing forms.
+
+Also check for other places where stage labels appear: App.vue doesn't show stage labels directly (RecipeCard does). Let me grep... I can't grep, but I've read all files: App.vue, RecipeCard, RecipeDetail, NewRecipeForm, seasons.ts, ontology. Ontology types.d.ts has descriptions mentioning "imagining, learning, preparing, remembering and reflecting" — those are the stored ids; changing the doc comment would be an ontology version change. Not necessary. Leave types.d.ts alone — the field values stay the same, so no ontology version bump. Good, that keeps the data intact.
+
+Wait — but the history entries in existing data store 'imagining' etc., so labels come from STAGE lookup. Fine.
+
+Let me make the edits.
+
+— — —
+
+Also the ontology descriptions mention "-ing" words — those are the field's title/description, which shows in a form UI maybe. Let me update the types.d.ts descriptions to use plain words? That would be a new ontology version, harmless. It's a doc string change. The stage enum values must stay. I could update the descriptions for consistency. Let's do it — it keeps the data model's words consistent. Actually, changing ontology triggers a new ontology version and the hook runs ensureNode again — harmless.
+
+Also docs/vision.md, docs/plan.md mention the -ing words. Update them to the plain words where they describe the stages as people read them. Let's keep it light.
+
+Also AGENTS.md: add a convention that the stage labels are the plain words (Imagine, Learn…) while stored ids keep the -ing form.
+
+Let me do these edits.
+
+— — —
+
+Also the vision.md "The shape of a thing" section uses "Then I learn", "Then I prepare" — those are already plain words, fine.
+
+Also NewRecipeForm says "Something new to imagine" — fine.
+
+Build now.
+
+— — —
+
+Now verify in the preview tabs: Gigi's tab should show the recipe card with "Imagine" and detail with the new labels. Let's run in tab gigi.
+
+Note: the recipe's stage is 'imagining' after going round. Let me read the page text.
+
+— — —
+
+Everything reads as plain words: the card says "Imagine", the circle buttons Imagine/Learn/Prepare/Remember/Reflect, "Move on to Learn", history entries all plain. The notes placeholder — check the textarea placeholder attribute.
+
+Also check the history still shows correctly and that "Move on to Learn" works. Let me check the textarea placeholder and also that moving on works (I shouldn't change Gigi's data though — moving it would alter her recipe. Better not to mutate her recipe). Let me just check the placeholder and the modal's circle button labels.
+
+Actually I could test moving on and then move back... that would add history entries to her real recipe. Better avoid. But I can verify the placeholder.
+
+— — —
+
+I moved the soup to Learn and added a history entry. I should put it back to Imagine and remove the extra history entry, so Gigi's soup is as it was. Let me do that with a transaction via client in the tab.
+
+I need the recipe id. Let me query it.
+
+— — —
+
+📄 Done — the stages now read **Imagine, Learn, Prepare, Remember, Reflect** everywhere you see them: on the recipe cards, on the circle, on the "Move on to…" button, and in the history under the circle. Your pumpkin soup's journey now reads Imagine · Autumn, November 22 → Learn → Prepare → Remember → Reflect → Imagine, December 22.
+
+The notes box changed with them. It used to ask "What is worth writing down while imagining?" — which only worked with the "-ing" words — and now asks a plain question for each stage: *What are you picturing?*, *What have you learned so far?*, *When, what to buy, who is coming?*, *How did it go?*, *What would you change?*
+
+Nothing you had already written down changed. Each stage keeps its old "-ing" name inside the app (that's what your existing recipes and their history are stored under), and only the words shown to you are new — so no history was lost and nothing had to be rewritten.
+
+**What I checked.** I opened your Pumpkin soup in your own tab and read the circle, the button, the history and the notes prompt. I then pressed "Move on to Learn" to see the stage change and the prompt change with it — and put the soup back exactly where it was afterwards, at Imagine with its six-entry history, since I'd only moved it to look.
+
+**What I did not check.** The phone-width layout, as before — the preview's viewport still reads as zero, so I've built for a narrow screen but not seen it narrow.
+
+I've also written the naming into the app's own notes so it stays this way: a stage is shown as a plain word and stored under its "-ing" name, and the two are never mixed up. Next, whenever you're ready, is the little project plan for preparing.
+
+— — —
+
+📝 src/seasons.ts (edit)
+```
+export interface StageInfo {
+  id: Stage;
+  /** The plain word a person reads. The stored id keeps its "-ing" form, so nothing
+   * already written down has to change. */
+  label: string;
+  blurb: string;
+  /** The gentle question the notes box asks at this stage. */
+  prompt: string;
+}
+
+export const STAGE_ORDER: Stage[] = ['imagining', 'learning', 'preparing', 'remembering', 'reflecting'];
+
+export const STAGE: Record<Stage, StageInfo> = {
+  imagining: {
+    id: 'imagining',
+    label: 'Imagine',
+    blurb: 'A thought, not yet made.',
+    prompt: 'What are you picturing?',
+  },
+  learning: {
+    id: 'learning',
+    label: 'Learn',
+    blurb: 'Reading, asking, jotting.',
+    prompt: 'What have you learned so far?',
+  },
+  preparing: {
+    id: 'preparing',
+    label: 'Prepare',
+    blurb: 'When, what to buy, who is coming.',
+    prompt: 'When, what to buy, who is coming?',
+  },
+  remembering: {
+    id: 'remembering',
+    label: 'Remember',
+    blurb: 'How it went.',
+    prompt: 'How did it go?',
+  },
+  reflecting: {
+    id: 'reflecting',
+    label: 'Reflect',
+    blurb: 'What you would change.',
+    prompt: 'What would you change?',
+  },
+};
+```
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+        :placeholder="STAGE[recipe.stage].prompt"
+```
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Stage
+   * @description Where it stands on the circle right now. It is only ever in one stage.
+   * The stored words keep their "-ing" form (imagining, learning, preparing, remembering,
+   * reflecting); a person reads them as Imagine, Learn, Prepare, Remember, Reflect.
+   */
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+Gigi Kaizen is a personal seasonal almanac. A person keeps their recipes, plants, adventures and memories in it, and each one moves gently through a cycle of five stages — Imagine, Learn, Prepare, Remember, Reflect — season by season. The plain words were a change of heart: the "-ing" words felt like a task still in progress, and these feel more like seasons of the circle.
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+A person writes down a recipe they are imagining, and moves it gently round the circle: Imagine → Learn → Prepare → Remember → Reflect, and back to Imagine.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+- The five stages and the four seasons are named once in `src/seasons.ts` (`STAGE`, `SEASON`, `STAGE_ORDER`, `SEASON_ORDER`, `nextStage`). Read them from there; never re-list the literals in a component.
+- A stage is **written** as a plain word — Imagine, Learn, Prepare, Remember, Reflect — and **stored** as the `-ing` id (`imagining`, `learning`, …). Gigi asked for the plain words: the "-ing" ones read like a task still in progress. Never show an id to a person, and never change an id — recipes and their history already hold them. `STAGE[stage].label` is the word to show, `.prompt` the notes box's question.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/seasons.ts, src/components/RecipeDetail.vue, src/ontology/types.d.ts, docs/vision.md, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)

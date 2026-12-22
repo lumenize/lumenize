@@ -1,0 +1,31 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/frame-the-app/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/frame-the-app/SKILL.md\",\"bytes\":5026,\"oid\":\"c73559aa20292176388e9360f679a63b3f683dc7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":634,\"oid\":\"ed237939fbe5ae0ae3f42dd732a114f9eb7f2afe\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":780,\"oid\":\"4ca7dd7ce5ce093b3908ed190b33c094ea4f0303\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "docs/vision.md",
+   "chars": 880
+  },
+  "result": "{\"written\":\"docs/vision.md\",\"oid\":\"e76b6ae74b3507160dfcfd0fd605d0eca2b4b242\"}"
+ }
+]

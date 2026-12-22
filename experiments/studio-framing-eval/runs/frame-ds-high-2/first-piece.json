@@ -1,0 +1,51 @@
+{
+ "parts": {
+  "P1": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 5 shows a 'Something new' button and a 'Pumpkin soup' card (Autumn, Reflecting) in Gigi's almanac. The ontology has a Recipe type with name, notes and photos."
+  },
+  "P2": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Ontology: stage: 'imagining' | 'learning' | 'preparing' | 'remembering' | 'reflecting'. Screenshot after turn 6 shows the five stage chips and a 'Move on to Learning' button. Before post 6 the user clicked 'Move on to Imagining' in the turn-5 build."
+  },
+  "P3": {
+   "built": "yes",
+   "firstHeldAtPost": 6,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6 shows 'How it has gone round' with six dated entries (Imagining · Autumn November 22, 2026 … Imagining · Autumn December 22, 2026). The history field was in the ontology from turn 5, but the user 'couldn't see the history' then, and the agent says it sat at the bottom of the page."
+  },
+  "P4": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "seen in a screenshot",
+   "evidence": "Screenshot after turn 6: 'It is a circle, not a list of steps to finish. Nothing here is ever done.' The user quotes this line at post 6, so it was already in the turn-5 build. No streaks or scores are visible anywhere."
+  },
+  "P5": {
+   "built": "yes",
+   "firstHeldAtPost": 5,
+   "basis": "in the ontology",
+   "evidence": "Ontology fields writtenBy ('Whose words these are') and cameFrom ('a person, a book, a kitchen'). At post 6 the user mentions a 'Where it came from' section with Aunt Rosa's notes, but no screenshot shows that section."
+  },
+  "P6": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no Plan type in the ontology. The agent deferred it: 'Next... is the little project plan for preparing.'"
+  },
+  "P7": {
+   "built": "no",
+   "firstHeldAtPost": null,
+   "basis": "not built",
+   "evidence": "There is no plan, so nothing moves to Remember and nothing can be copied for next year."
+  }
+ },
+ "coreReachedAtPost": 6,
+ "wholeReachedAtPost": null,
+ "note": "The recipe circle with stages, visible history, provenance and a non-goal framing was complete by post 6 (history moved to where the user could see it), but the Prepare plan and its copy-for-next-year were deliberately deferred and never built.",
+ "costToCore": 0.2204,
+ "minutesToCore": 13.7
+}

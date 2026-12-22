@@ -1,0 +1,278 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.1,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 3,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 29092,
+  "cachedTokens": 26688,
+  "cacheWriteTokens": 0,
+  "completionTokens": 710,
+  "largestPrompt": 10502,
+  "cost": 0.0017,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.2,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 31434,
+  "cachedTokens": 25344,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1072,
+  "largestPrompt": 11366,
+  "cost": 0.0033,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 0.5,
+  "answered": true,
+  "rounds": 4,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 5,
+   "write_file": 1,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/plan.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 4,
+  "promptTokens": 51165,
+  "cachedTokens": 42624,
+  "cacheWriteTokens": 0,
+  "completionTokens": 3662,
+  "largestPrompt": 14287,
+  "cost": 0.0072,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 4,
+  "minutes": 0.3,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 2,
+   "edit_file": 1
+  },
+  "filesWritten": [
+   "docs/plan.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 32873,
+  "cachedTokens": 27648,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1740,
+  "largestPrompt": 11563,
+  "cost": 0.0038,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 10.67,
+  "answered": true,
+  "rounds": 43,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 21,
+   "write_file": 11,
+   "build": 4,
+   "run_in_tab": 27,
+   "edit_file": 9,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/style.css",
+   "index.html",
+   "src/seasons.ts",
+   "src/components/RecipeCard.vue",
+   "src/components/NewRecipeForm.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "docs/vision.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 43,
+  "promptTokens": 4463244,
+  "cachedTokens": 4348992,
+  "cacheWriteTokens": 0,
+  "completionTokens": 86404,
+  "largestPrompt": 119934,
+  "cost": 0.1641,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 6,
+  "minutes": 1.92,
+  "answered": true,
+  "rounds": 14,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 7,
+   "run_in_tab": 8,
+   "edit_file": 5,
+   "build": 1,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 14,
+  "promptTokens": 810087,
+  "cachedTokens": 745664,
+  "cacheWriteTokens": 0,
+  "completionTokens": 13783,
+  "largestPrompt": 69301,
+  "cost": 0.0403,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 0.91,
+  "answered": true,
+  "rounds": 12,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 8,
+   "edit_file": 7,
+   "build": 1,
+   "run_in_tab": 6,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/seasons.ts",
+   "src/components/RecipeDetail.vue",
+   "src/ontology/types.d.ts",
+   "docs/vision.md",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 1,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 12,
+  "promptTokens": 298250,
+  "cachedTokens": 275968,
+  "cacheWriteTokens": 0,
+  "completionTokens": 5326,
+  "largestPrompt": 27667,
+  "cost": 0.0147,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-7-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 8,
+  "minutes": 0.1,
+  "answered": true,
+  "rounds": 1,
+  "stop": "no-tool-calls",
+  "toolCalls": {},
+  "filesWritten": [],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 1,
+  "promptTokens": 16479,
+  "cachedTokens": 5504,
+  "cacheWriteTokens": 0,
+  "completionTokens": 412,
+  "largestPrompt": 16479,
+  "cost": 0.0038,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

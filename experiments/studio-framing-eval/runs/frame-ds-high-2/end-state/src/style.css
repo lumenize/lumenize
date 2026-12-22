@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+
+/* The almanac's own theme: warm paper, ink-brown text, a soft terracotta for the one
+   thing worth pressing. Everything on the page takes its colour from here. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98.5% 0.012 85);
+  --color-base-200: oklch(96% 0.018 85);
+  --color-base-300: oklch(91% 0.022 80);
+  --color-base-content: oklch(32% 0.028 60);
+
+  --color-primary: oklch(56% 0.12 55);
+  --color-primary-content: oklch(98% 0.01 85);
+  --color-secondary: oklch(58% 0.08 155);
+  --color-secondary-content: oklch(98% 0.01 85);
+  --color-accent: oklch(72% 0.11 85);
+  --color-accent-content: oklch(30% 0.03 60);
+  --color-neutral: oklch(42% 0.03 60);
+  --color-neutral-content: oklch(97% 0.01 85);
+
+  --color-info: oklch(62% 0.09 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(60% 0.1 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(72% 0.12 75);
+  --color-warning-content: oklch(28% 0.03 75);
+  --color-error: oklch(58% 0.15 25);
+  --color-error-content: oklch(98% 0.01 25);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* The four seasons, so a recipe's colour follows its season. */
+  --color-spring: oklch(62% 0.13 145);
+  --color-summer: oklch(72% 0.14 85);
+  --color-autumn: oklch(60% 0.15 55);
+  --color-winter: oklch(58% 0.1 245);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";

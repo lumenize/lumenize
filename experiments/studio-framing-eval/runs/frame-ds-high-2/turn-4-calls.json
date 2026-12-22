@@ -1,0 +1,24 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2214,\"oid\":\"eca332a5f05f1a689a6e754868c399cf0145c981\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/vision.md"
+  },
+  "result": "{\"path\":\"docs/vision.md\",\"bytes\":2162,\"oid\":\"6eda23aa76902fb889232fcb89615b0bea0f989a\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 965
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"4cd525b8f448c73bfedec69c87918c1b27440d7d\"}"
+ }
+]

@@ -1,0 +1,514 @@
+🧠 Reasoning
+
+Let me look at the app files to understand. The user is the app owner ("Me" tab) who is a workspace admin. They see "You look after this workspace, so here is every almanac in it." — that's the admin branch. And they couldn't see the history.
+
+Let me read the relevant files: src/App.vue (given), src/components/RecipeDetail.vue, docs/personas.md, docs/permissions.md, docs/plan.md, and the define-the-cast skill maybe.
+
+Let me read files in one round.
+
+— — —
+
+The user is human 1 (the app owner / workspace admin presumably — their "Me" page shows the admin picker). Two questions:
+
+1. "You look after this workspace, so here is every almanac in it." — They're not sure what a workspace is, and it doesn't feel like their own almanac, more like peeking at Gigi's. Is that how it should be?
+
+2. They couldn't see the history of when the soup moved. Is it further down the page?
+
+Let's investigate. First, the history: the RecipeDetail has a History section at the bottom of the modal, which is scrollable (`max-h-[85vh] overflow-y-auto`). So it's further down — but maybe the history is empty for the seeded soup? Let's check the actual data in the preview. The sample data steps say to move the soup through the stages, which should record history. But maybe the seeded recipe's history is empty or the history section renders below the fold. Let me check via run_in_tab.
+
+Also the admin experience: the person posting (human 1) is the workspace admin — their "Me" tab shows the picker. They're the app owner who is building the app; they see Gigi's almanac because they're admin. That's the platform's rule: a workspace admin holds no grant and sees everything. But the user's feeling matters: they want it to feel like their own almanac. Options: for a workspace admin with no almanac of their own, offer to make one prominently — or better, make one automatically? Guidance says: "where each person has a space, an admin sees every space and can make one for themself" and "a page must never stop them for lack of a node." So we can't stop the admin. But we can improve the framing: the admin's own page could say something warmer, and offer "Make my own almanac" more prominently, and once they have one, show their own almanac first with the others tucked behind a quieter "look at another almanac" control.
+
+Also the label "almanac-xxxxxxxx" — the node label. In makeMyAlmanac, label is 'My almanac'. Fine.
+
+Let me check the actual state in the preview: what does the "me" tab show, what's the org tree, does Gigi's almanac exist, and does the soup have history? Let me run some code in the me tab.
+
+Let me also read .platform/docs/coding-your-ui.md maybe not needed. Let me first inspect.
+
+Plan for the run: get org tree nodes, recipes in the almanac, the soup's history, and the me tab's innerText.
+
+Note: the user's post is human 1 — the same person whose tab is "me"? The cast is gigi and abby. "me" is the own page of the person whose post this turn took up — human 1, who is the workspace admin (that's why they see the picker). So human 1 is effectively Abby Admin? Actually abby is a persona tab. Hmm, human 1 is the app owner, who is an admin of the workspace. Their "Me" tab shows the admin picker, and the only almanac is Gigi's — so they're peeking at Gigi's. That's the confusion.
+
+Let me inspect.
+
+— — —
+
+Interesting! The "me" tab shows: "You look after this workspace, so here is every almanac in it." and Gigi's almanac is listed, and the recipe detail is open with history. So "me" is an admin (permissionAt('almanac') returned null though... hmm, it returned null, but isWorkspaceAdmin checks `client.resources.permissionAt(ALMANAC_NODE_ID) === 'admin'`). Wait, permAtAlmanac is null in my run. But the page shows the admin section. Hmm — maybe permissionAt returned 'admin' at the time of render, or the tree hadn't arrived. Actually my run returned null — meaning the person holds nothing at 'almanac'. Yet the page displays the admin message... That's because `isWorkspaceAdmin` computed... it's computed on permissionAt which is reactive? Hmm, but the page text shows the admin section. Wait, but maybe the text is stale from earlier render? Actually the page text includes "Gigi's almanac / Make one of my own" which is the admin section. But permissionAt('almanac') is null now.
+
+Hmm, wait. Maybe `client.resources.permissionAt` returns undefined until tree arrives; null where they hold nothing. In my run it's null. So isWorkspaceAdmin is false. Then the section `v-if="!myNodeId && isWorkspaceAdmin"` would be false, and the `v-else-if="!myNodeId && permissionAt !== undefined"` would show the warning alert "Your almanac is not set up yet." But the page text shows the admin message. So the DOM text is from before? Or maybe permissionAt is not reactive in the computed, so it computed once when it was 'admin'? Hmm.
+
+Actually wait — maybe the person whose post this turn took up is the human 1, who is... the workspace owner? Let me think: the human posting is the app's user-developer. The "me" tab is the own page of the person whose post this turn took up — the human. And they said "On my own 'Me' page it says 'You look after this workspace, so here is every almanac in it.'" — so the human IS a workspace admin (they own the workspace). But permissionAt returned null?
+
+Hmm, maybe permissionAt is async or the tree read is different. Let me check api-reference for permissionAt. Also note the human said "it doesn't feel like my own almanac, more like I'm peeking at Gigi's" — right, because as workspace admin they hold no node of their own, so the page shows Gigi's almanac as the default.
+
+So two things to fix:
+1. The admin's page: instead of "You look after this workspace, so here is every almanac in it" (jargon, feels like peeking), make it feel like their own almanac. Best: give the workspace admin their own almanac automatically? Hmm, but the guidance says a page never creates nodes; only the hook does. But the app can create a node for one person (under a fresh UUID) — the hook creates the app's own nodes; a person's almanac node is made... In define-the-cast, Gigi's node was created by run_in_tab. For the human (workspace admin), we could make their almanac on their page — there's already a "Make one of my own" button. Better: auto-create their own almanac when they land and have none? That's a write on page load — maybe acceptable but slightly surprising. Alternatively make the page show their own almanac as primary: if they're an admin with no almanac, show a warm card "This is your almanac — let's set it up" with a button, and keep the list of other almanacs as a secondary, clearly-labelled "Looking in on someone else's almanac" section.
+
+Actually the deeper issue: the human's own page should be THEIR almanac. The cleanest: when the workspace admin opens the app and has no almanac node, make one for them automatically (one `ensureNode` with a fresh UUID — but then how do we find it again? By grant `grants[me] === 'admin'` beneath ALMANAC_NODE_ID — myNodeId finds it). That works: create a node under ALMANAC_NODE_ID with grant { sub: me, permission: 'admin' }, label "My almanac". Then myNodeId finds it. Idempotent-ish: guard with a ref so it runs once; if it fails, show error.
+
+But careful: the hook's ensureNode for app nodes is the hook's job; a node for one person is fine to make from the page (guidance: "It makes only a node for one person or one record, under a fresh crypto.randomUUID()"). Good.
+
+So: on mount, if permissionAt(ALMANAC_NODE_ID) === 'admin' and no myNodeId, create one automatically. Then their page shows their own almanac, with recipes they write. And the "every almanac" list becomes a secondary, gently-worded thing: e.g. "Also in this almanac-household" — hmm, tone. Maybe: a small section "Looking in on other almanacs" with buttons, only shown if there are other almanacs besides their own. Wording warm: "You keep this whole almanac-house in order, so you can look in on anyone's. Yours is your own."
+
+Hmm, but wait: is the human really a workspace admin? permissionAt returned null. Let me check permissionAt semantics and whether the human's claims include admin. Let me read the api-reference section on permissionAt. Also maybe the human's page is "me" and they are the workspace owner — the owner of the Nebula workspace typically holds admin. permissionAt returning null suggests they hold nothing at 'almanac'. But then the admin section wouldn't show... unless the computed cached 'admin' earlier. Let me just re-run and check permissionAt again plus the DOM.
+
+Actually — important: the human said the "Me" page says "You look after this workspace...". So at that moment isWorkspaceAdmin was true. My run returned null. Maybe permissionAt is a function that reads the tree and returns undefined/null... let me read api-reference.
+
+Also issue 2: history. The history IS in the modal, at the bottom ("How it has gone round"), and my text dump shows it. But the human couldn't see it — probably because the modal box is `max-h-[85vh] overflow-y-auto` and the history is far down past notes/photos; they didn't scroll. Fix: make the history more discoverable — e.g. move it up (right after the circle), or make it a collapsible/visible summary near the top, or add a compact "moved on" line under the circle. Best: put a short history right under the circle section, or move the whole "How it has gone round" section up right after the circle so it's seen. Also maybe show a compact timeline with dates.
+
+Let me read api-reference permissionAt and coding-your-ui to be sure.
+
+— — —
+
+The user (Gigi, presumably the person we work for — "me" tab is her own page) is confused by two things:
+
+1. On her own "Me" page it says "You look after this workspace, so here is every almanac in it." — she is the app owner, so she is a workspace admin. But she sees Gigi's almanac (the persona) and it feels like peeking. She asks: is that how it should be?
+
+2. She couldn't see the history of when the soup moved. In the tab text, "How it has gone round" is there — but it's at the bottom of a long modal, probably below the fold. So it's further down the page, and she didn't scroll.
+
+What should I do?
+
+For #2: the history is at the bottom of the modal, after notes, where it came from, photos. It's real, just below the fold. I could make it more discoverable — e.g., move it up, or make the modal clearly scrollable. A gentle fix: put the history nearer the circle (right after "The circle" section), or add a subtle hint. Actually a good design: place "How it has gone round" right below the circle, since it's about the circle. Or keep it at the bottom but the modal is `max-h-[85vh] overflow-y-auto` — she may not have noticed the scroll. Moving it up next to the circle makes sense and is warm.
+
+For #1: The real question. Her own page is the workspace owner's page — she holds the admin bit, so she has no almanac of her own and sees every almanac. That's how the platform works: an admin sees everything. But the wording "You look after this workspace" is technical and makes her feel like she's peeking at Gigi's almanac rather than having her own.
+
+Options:
+- Make her own almanac: she could press "Make one of my own" — then her page becomes her own almanac and the picker disappears (since myNodeId is set). Actually once she makes one, `myNodeId` is set and the admin picker section vanishes entirely, so she can't see others anymore. Hmm, that's a consequence: `v-if="!myNodeId && isWorkspaceAdmin"`. So making her own almanac hides the picker. That's a bit odd but per AGENTS.md: "Their page offers every almanac under almanac and a button to make one for them".
+- Better: reword the admin banner in warm, non-technical language, and make it clear it's the owner's view. E.g. "This is your own page. You look after Gigi Kaizen, so you can also peek at every almanac kept here." And maybe keep the picker visible even after she makes her own almanac, so she can switch back to her own.
+
+I think the right move: 
+1. Reword the admin section to warm, plain language: explain that she looks after the whole almanac (the app), so she can see everyone's, and that she doesn't have one of her own yet — offer "Make my own almanac" as the primary action, with the others listed as "also kept here".
+2. Make the picker stay available when an admin does have their own almanac (so she can go back to her own after peeking).
+3. Move the history up so it's visible without scrolling far — right under the circle.
+
+Also: should I actually make her an almanac? She's "me" — the person we work for. She asked "Is that how it should be?" — a question. I should answer it, and improve the page so it feels like her own. I think making her an almanac from her own tab would be presumptuous? Actually it's her page; she wants her own almanac. Hmm. But the sample data is Gigi's (the persona). Her tab "me" is the owner. If I make an almanac for "me", it'd be a new node with her grant. That's fine and reversible-ish. But better: reword the page and let her press the button. Actually, the confusion is "it doesn't feel like my own almanac, more like I'm peeking at Gigi's". Making her own almanac automatically would resolve it... but it's her workspace; the button is there.
+
+I think: reword so the page reads as hers, and make the button prominent ("Make my own almanac"). Don't create one for her unasked — that's a data change to her workspace. Hmm, but she says "it doesn't feel like my own almanac". A gentle approach: keep the button, make it the primary action, and explain in the reply that pressing it gives her her own almanac, and that she can then still peek at the others.
+
+Actually, let me reconsider: should I make it so an admin with their own almanac can still see others? Per AGENTS.md lesson: "A workspace admin holds no grant and so has no almanac node of their own. Their page offers every almanac under `almanac` and a button to make one for them; a page must never stop them for lack of a node." Currently once they make one, the picker disappears. That's a small flaw: an admin who makes their own almanac loses the ability to look at others. Let me fix: show the picker whenever isWorkspaceAdmin, and let them switch between their own and others.
+
+Design for App.vue:
+- `isWorkspaceAdmin` → show a small, warm section: heading like "Your own almanac" if they have one, else "You look after Gigi Kaizen" with explanation.
+- The almanac picker: a row of buttons, with the person's own almanac first labelled "My almanac" (or its label), then the others.
+
+Let me write it carefully.
+
+Current logic:
+```js
+const myNodeId = computed(...)  // node under almanac where grants[me] === 'admin'
+const viewingNodeId = ref()
+const activeNodeId = computed(() => myNodeId.value ?? viewingNodeId.value ?? almanacNodes.value[0]?.id)
+```
+Note: for an admin, myNodeId is found by grants[me]==='admin' — an admin who made their own almanac has a grant, so myNodeId is set. Good.
+
+New logic: keep activeNodeId but allow admin to switch. Let:
+```js
+const activeNodeId = computed(() => viewingNodeId.value ?? myNodeId.value ?? almanacNodes.value[0]?.id)
+```
+Wait, careful: if admin makes their own almanac, viewingNodeId is set to it in makeMyAlmanac. Fine.
+
+But for a non-admin, viewingNodeId is never set, so activeNodeId = myNodeId. Good.
+
+Hmm, but with `viewingNodeId ?? myNodeId`, an admin who has their own almanac defaults to their own (viewingNodeId undefined → myNodeId). Good.
+
+Now the picker UI: show when isWorkspaceAdmin (regardless of myNodeId). Show buttons for each almanac, with the active one highlighted, plus "Make my own" if !myNodeId.
+
+Also the label for the admin's own node: label is `almanac-<sub8>`... In makeMyAlmanac the label is 'My almanac'. Fine.
+
+Wording: warm, non-technical. Something like:
+
+If admin and has no almanac:
+"You look after Gigi Kaizen, so you can see every almanac kept here. You don't have one of your own yet." + button "Make my own almanac".
+
+If admin and has an almanac:
+"Your almanac is below. As the person who looks after Gigi Kaizen, you can also look in on the others:" + buttons.
+
+Hmm, "workspace" — the user doesn't know what a workspace is. Let's avoid the word. Say "Gigi Kaizen" (the app name) or "here".
+
+Let me write:
+
+```
+<section v-if="isWorkspaceAdmin" class="card border border-base-300 bg-base-100">
+  <div class="card-body gap-3">
+    <h2 class="font-display text-lg font-semibold">{{ myNodeId ? 'Your almanac' : 'Your almanac, and everyone else\'s' }}</h2>
+    ...
+  </div>
+</section>
+```
+
+Hmm, keep it simpler and gentle. Let me draft:
+
+```html
+<section v-if="isWorkspaceAdmin" class="flex flex-col gap-3 rounded-box border border-base-300 bg-base-100 p-4">
+  <p v-if="!myNodeId" class="text-base-content/70">
+    You look after Gigi Kaizen, so every almanac kept here is open to you. You have not made one of your own yet.
+  </p>
+  <p v-else class="text-base-content/70">
+    This is your own almanac. Because you look after Gigi Kaizen, you can also look in on the others kept here.
+  </p>
+  <div class="flex flex-wrap gap-2">
+    <button v-for="n in almanacNodes" ...>{{ n.label }}</button>
+    <button v-if="!myNodeId" class="btn btn-sm btn-primary" @click="makeMyAlmanac">Make my own almanac</button>
+  </div>
+</section>
+```
+
+Wait — for the admin who has their own almanac, the list includes their own node. That's fine; it's labelled "My almanac".
+
+Hmm, but "Make my own almanac" as btn-primary and the almanac buttons as btn-ghost — when there's no own almanac, the primary action is making one. Good.
+
+Also the non-admin branch: `v-else-if="!myNodeId && permissionAt !== undefined"` — keep.
+
+Now, the header: "Gigi Kaizen / A seasonal almanac. Take your time." Maybe for the admin, add a line under the header saying whose almanac they're looking at? Actually when viewing Gigi's almanac as admin, the page shows Gigi's recipes without saying whose they are. That's the "peeking" feeling. Let's add a small line above the recipe list naming whose almanac is shown when the viewer is an admin viewing someone else's: e.g. `{{ activeLabel }}`. Hmm — nice touch: when isWorkspaceAdmin && activeNodeId !== myNodeId, show "Looking in on Gigi's almanac." That makes it feel deliberate rather than accidental.
+
+Let me add that.
+
+Now #2: the history. Move the "How it has gone round" section up, right after "The circle" section? Or right after the header? I think right after the circle makes sense — it's the story of the circle. But then notes/where-it-came-from/photos come after. Hmm, the user liked "Where it came from" section. Order: header → circle → history → season → notes → where it came from → photos → close. Hmm, moving history between circle and season breaks the flow a bit.
+
+Alternative: keep history at the bottom but make the modal obviously scrollable and add a small hint at the top? Or make the history a collapsible? No — she wants to see it.
+
+Actually the simplest and most honest: she said "I couldn't see the history of when the soup moved. Is it further down the page?" — Yes, it was. So the fix is to make it visible without hunting. I'll move it up to just below the circle (where it belongs — it's the record of the circle), and keep the rest below.
+
+Wait — but does the modal scroll? `modal-box max-h-[85vh] w-11/12 max-w-2xl overflow-y-auto`. Yes it scrolls. So history was below the fold. Moving it up solves it.
+
+Let me also consider: on a phone the modal is tall; moving history to position 2 puts it near the top. Good.
+
+Also maybe add a subtle count/summary in the header: "Round the circle 6 times" — no, keep it simple.
+
+Let me now make the edits.
+
+Also should I update AGENTS.md with a lesson? Yes: "The history sits right under the circle, not at the bottom of the recipe page — it was below the fold and Gigi could not find it." And a convention: avoid the word "workspace" in the UI.
+
+Let me write the RecipeDetail edit: move the history section.
+
+Let me do the edits.
+
+First RecipeDetail.vue: remove the history section from the bottom and insert after the circle section.
+
+The circle section ends with:
+```
+      <p class="text-sm text-base-content/60">
+        It is a circle, not a list of steps to finish. Nothing here is ever done.
+      </p>
+    </section>
+```
+
+I'll insert the history section after that.
+
+And delete the bottom history section:
+```
+    <!-- History -->
+    <section class="flex flex-col gap-3">
+      <h3 class="font-display text-lg font-semibold">How it has gone round</h3>
+      <ol class="flex flex-col gap-2">
+        ...
+      </ol>
+    </section>
+```
+
+Let me do these edits.
+
+Also maybe rename "How it has gone round" → keep, it's lovely.
+
+Now App.vue edits. Let me write them.
+
+Edit 1: activeNodeId computed.
+Edit 2: the admin section.
+Edit 3: the "looking in on" line.
+
+Let me write the admin section replacement carefully, matching the existing block exactly.
+
+Existing:
+```html
+      <!-- A workspace admin holds no node of their own: offer the almanacs there are. -->
+      <section v-if="!myNodeId && isWorkspaceAdmin" class="flex flex-col gap-3">
+        <p class="text-base-content/70">You look after this workspace, so here is every almanac in it.</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="n in almanacNodes"
+            :key="n.id"
+            type="button"
+            class="btn btn-sm"
+            :class="activeNodeId === n.id ? 'btn-primary' : 'btn-ghost border border-base-300'"
+            @click="viewingNodeId = n.id"
+          >
+            {{ n.label }}
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" :disabled="makingOwn" @click="makeMyAlmanac">
+            Make one of my own
+          </button>
+        </div>
+      </section>
+```
+
+Replacement:
+```html
+      <!-- A workspace admin holds no grant: they look after the whole almanac, and can make one of their own. -->
+      <section
+        v-if="isWorkspaceAdmin"
+        class="flex flex-col gap-3 rounded-box border border-base-300 bg-base-100 p-4"
+      >
+        <p class="text-base-content/70">
+          <template v-if="!myNodeId">
+            You look after Gigi Kaizen, so every almanac kept here is open to you. You have not made one of your
+            own yet.
+          </template>
+          <template v-else>
+            This is your own almanac. Because you look after Gigi Kaizen, you can also look in on the others kept
+            here.
+          </template>
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="n in almanacNodes"
+            :key="n.id"
+            type="button"
+            class="btn btn-sm"
+            :class="activeNodeId === n.id ? 'btn-primary' : 'btn-ghost border border-base-300'"
+            @click="viewingNodeId = n.id"
+          >
+            {{ n.id === myNodeId ? 'My almanac' : n.label }}
+          </button>
+          <button v-if="!myNodeId" type="button" class="btn btn-sm btn-primary" :disabled="makingOwn" @click="makeMyAlmanac">
+            Make my own almanac
+          </button>
+        </div>
+      </section>
+```
+
+Hmm, careful: if admin has no own almanac, the buttons are btn-ghost except active one is btn-primary, and "Make my own almanac" is btn-primary too — two primaries. Let's make the make-button btn-outline when there are almanacs to view... Simpler: make the almanac buttons `btn-outline` style when not active and the make button `btn-primary`. Actually active one being btn-primary and make button btn-outline is fine when there are others. Let's just: almanac buttons active = btn-primary, inactive = btn-ghost border; make button = btn-outline. Hmm but when !myNodeId, making one is the main thing she'd want. 
+
+Let me restructure: when !myNodeId, the primary CTA is "Make my own almanac" (btn-primary), and the list of almanacs is secondary (btn-ghost, active = btn-outline btn-primary? ). Ugh, over-thinking.
+
+Simplest clean: almanac buttons: active → `btn-primary`, inactive → `btn-ghost border border-base-300`. Make button: `btn-outline`. That's what it was. Keep it. The text explains. Fine.
+
+Actually wait: when !myNodeId, activeNodeId falls back to almanacNodes[0].id, so the first button is btn-primary — it looks like "you're in Gigi's almanac". That's what confused her. Maybe when !myNodeId, don't highlight any as active? Hmm, but then the list below shows Gigi's recipes with nothing highlighted — confusing too.
+
+Better: when !myNodeId and isWorkspaceAdmin, don't auto-show someone else's almanac. Show the picker and let them choose... but the AGENTS.md lesson says the list must show without clicking. Hmm: "activeNodeId falling back to the first almanac (almanacNodes[0]?.id) is what lets an admin's page show a list without them clicking first."
+
+OK so keep the fallback. But then add the "Looking in on Gigi's almanac" line so it's clear. That addresses the peeking feeling: it becomes deliberate.
+
+Let me add above the recipe list, when isWorkspaceAdmin && activeNodeId && activeNodeId !== myNodeId:
+
+```html
+<p v-if="isWorkspaceAdmin && activeNodeId !== myNodeId" class="text-sm text-base-content/60">
+  You are looking in on {{ activeLabel }}. It is not your own almanac — press “Make my own almanac” above to keep
+  your own.
+</p>
+```
+
+Hmm, "press ... above" only if !myNodeId. Let me simplify:
+
+```html
+<p v-if="isWorkspaceAdmin && activeNodeId !== myNodeId" class="text-sm text-base-content/60">
+  You are looking in on {{ activeLabel }}.
+</p>
+```
+and add `activeLabel` computed. And the button text handles the rest.
+
+Actually, when myNodeId exists and admin clicks another almanac, this line shows too. Good.
+
+activeLabel computed:
+```js
+const activeLabel = computed(() => almanacNodes.value.find((n) => n.id === activeNodeId.value)?.label ?? 'this almanac');
+```
+
+Now also: for the admin who has no own almanac, the "Something new" button creates a recipe in Gigi's almanac. That's fine (admin can).
+
+Now, should I also make her an almanac? Let me reconsider. She asked "Is that how it should be?" — she's asking a question. I'll answer: it's how it works for the person who looks after the app, and I've made it clearer + she can make her own with one press. I won't create one for her without being asked... 
+
+Hmm, but actually — she IS the app's owner and this is her own page. "I'm not sure what a workspace is, and it doesn't feel like my own almanac, more like I'm peeking at Gigi's." The nicest thing: give her her own almanac. But then Gigi's recipes (Pumpkin soup) are in Gigi's almanac, not hers. She said "I'm looking forward to seeing my pumpkin soup in there!" — she identifies with Gigi's almanac. So Gigi's almanac is effectively "hers" in her mind.
+
+Hmm. So maybe the real fix is: her page should feel like her own almanac. Since she's the owner and Gigi is a persona representing her... Actually in the cast, `gigi` — Gigi Gardener is the user persona, and `abby` — Abby Admin is the workspace admin. The "me" tab is the person we work for (the app's owner). She sees Gigi's almanac because she's an admin.
+
+I think the honest answer: the person who looks after the app sees everything; that's how it works. And I've made the page say so plainly and offer her own. I'll not create one automatically — I'll offer, and mention she can press it.
+
+Hmm, but "it doesn't feel like my own almanac" — maybe I should just make her one? No. Creating a node in her workspace without asking is a data change she didn't request. She asked a question. I'll reword + offer. Good.
+
+Let me now also double check `makeMyAlmanac` sets viewingNodeId = id, and myNodeId becomes that node (since grants[me]='admin' and parent is ALMANAC_NODE_ID). Good.
+
+One more thing: after making her own almanac, `almanacNodes` includes it. Good.
+
+Now let's do the edits.
+
+Also the `v-else-if` for "Your almanac is not set up yet" — it's `v-else-if="!myNodeId && permissionAt !== undefined"`. With the admin section now `v-if="isWorkspaceAdmin"`, the else-if still works for non-admins. But careful: for an admin, `isWorkspaceAdmin` is true, so the else-if never runs. Good.
+
+Let me write the edits now.
+
+— — —
+
+Now remove the old history section at the bottom.
+
+— — —
+
+Now the "Me" page. The person posting is the workspace owner/admin (`me` tab, `permissionAt(ALMANAC_NODE_ID)` is `null`... wait, it returned `null`, not `'admin'`). Hmm — `permAtAlmanac: null`. But the page shows "You look after this workspace, so here is every almanac in it." which is gated on `isWorkspaceAdmin = permissionAt(ALMANAC_NODE_ID) === 'admin'`. So it must have been 'admin' at render time? Actually the run returned `null` for `permissionAt('almanac')` — but the page showed the admin section. Odd. Wait, the run was in tab `me`. Hmm, `client.resources.permissionAt` returns `'admin'` for scope admins. It returned null. But the page's text shows the admin message... The page's text was captured at the same time. Maybe the tree wasn't loaded at the time of the run? No — `null` means "they hold nothing there, or the tree does not hold the node". Hmm, but the tree does hold the node (id 7a3f9c21...). And `ALMANAC_NODE_ID` — let me check src/ontology/index.ts. The tree shows node with slug 'almanac' at 7a3f9c21. If ALMANAC_NODE_ID is different... no, the page found Gigi's almanac under it.
+
+Actually wait — maybe the page's text is stale from a previous render? No. Hmm, but the page rendered the admin branch, which requires permissionAt === 'admin'. And my run got null. That's contradictory unless... the run's `client.resources.permissionAt('almanac')` — I passed the literal string 'almanac' which is the SLUG, not the node id! Right. My mistake. So permissionAt('almanac') = null because no node has that id. Fine.
+
+So `me` IS a workspace admin. The question: the person is Gigi (the user-developer, human 1) — she says "On my own 'Me' page it says 'You look after this workspace, so here is every almanac in it.' I'm not sure what a workspace is, and it doesn't feel like my own almanac, more like I'm peeking at Gigi's."
+
+Hmm. So the user-developer is the app owner, who administers the workspace. In the preview, `me` is the owner's own page. Her own almanac: she has no node of her own; the picker offers Gigi's almanac and "Make one of my own".
+
+The right fix: make the owner's page feel like their own almanac. Two things:
+1. Wording: never say "workspace". Say something warm like "This almanac is Gigi's. You look after Gigi Kaizen, so you can look in on any almanac — or start one of your own."
+2. Better: if the owner has no almanac of their own, offer to make one right away, and make it theirs, so their page is their own almanac rather than a peek at Gigi's. Actually, the guidance says: "A workspace admin holds no grant and so has no almanac node of their own. Their page offers every almanac under `almanac` and a button to make one for them; a page must never stop them for lack of a node."
+
+So the pattern is right, but the presentation should be gentler and clearer. I could:
+- Change the wording to avoid "workspace" jargon: "You look after Gigi Kaizen, so you can visit any almanac here."
+- Make the "Make one of my own" button more prominent when they have no almanac of their own, and label the picker clearly: "Gigi's almanac" with a note "You are looking in on Gigi's almanac. Make one of your own to keep your own recipes."
+- Also, when they make one of their own, the label should be their name, e.g. "My almanac" — currently `makeMyAlmanac` labels it 'My almanac'. Better: use their profile name → "Gigi Gardener's almanac"? Hmm, for the owner: use their own profile name, e.g. "Your almanac". Let's label it with their profile name if known: `${name}'s almanac`, else 'My almanac'.
+
+Also the picker should show which almanac is being shown as a heading, so the page reads "Gigi's almanac" rather than feeling like a peek.
+
+Let me also check: the user says "it doesn't feel like my own almanac, more like I'm peeking at Gigi's. Is that how it should be?" — The answer: no, it's because you look after the whole app, so you can see everyone's; you can make your own in one click. I'll make the page say that plainly and put the "Make one of my own" first when they have none.
+
+Let me write the App.vue changes:
+
+- A gentle sentence: "You look after Gigi Kaizen, so you can look in on any almanac. This one is Gigi's." 
+- If `!myNodeId`: show a card: heading "Your own almanac", text "You look after Gigi Kaizen, so you can visit every almanac here. You don't have one of your own yet — make one and it will be yours." + button "Make my almanac".
+- Below: "Looking in on:" chips for each almanac.
+
+Also, when the admin views another's almanac, maybe show a small note above the recipes: "You are looking in on Gigi's almanac." That helps.
+
+Let me restructure the admin section:
+
+```html
+<section v-if="!myNodeId && isWorkspaceAdmin" class="card border border-base-300 bg-base-100">
+  <div class="card-body items-start gap-3">
+    <h2 class="font-display text-xl font-semibold">Your own almanac</h2>
+    <p class="text-base-content/70">
+      You look after Gigi Kaizen, so you can look in on anyone's almanac. You have not made one of
+      your own yet — it takes one click, and then this page is yours.
+    </p>
+    <button class="btn btn-primary" :disabled="makingOwn" @click="makeMyAlmanac">Make my almanac</button>
+  </div>
+</section>
+```
+
+Hmm, "You look after Gigi Kaizen" — what is the app name? The app is "Gigi Kaizen" (the title). Saying "You look after Gigi Kaizen" is odd. Better: "You look after this almanac app, so you can look in on everyone's almanac." Hmm, "workspace" → what's a friendly word? "You are the one who looks after this app" — that's clear and non-technical.
+
+Let me phrase:
+- "You are the one who looks after this app, so you can look in on everyone's almanac. You haven't made one of your own yet."
+- Button: "Make one of my own"
+
+And when they do have their own node (myNodeId), nothing special — their page is their own almanac. But an admin who made their own node: `activeNodeId` = myNodeId, so their page is theirs. Good. But they might also want to look in on others — offer the picker only when they have their own? Let's keep a subtle "Look in on someone else's" picker for admins always. Simpler: keep the picker row for admins, but label it.
+
+Design:
+
+```html
+<!-- A workspace admin holds no node of their own: their page is theirs once they make one. -->
+<section v-if="isWorkspaceAdmin && !myNodeId" class="card ...">
+  ... make one ...
+</section>
+
+<section v-if="isWorkspaceAdmin" class="flex flex-col gap-2">
+  <p class="text-sm text-base-content/60">
+    {{ myNodeId ? 'You look after this app, so you can also look in on anyone’s almanac.' : 'Until then, here is everyone’s almanac — you are looking in on someone else’s.' }}
+  </p>
+  <div class="flex flex-wrap gap-2">chips + (make one button when myNodeId? no)</div>
+</section>
+```
+
+Hmm, getting complex. Keep it simple and warm:
+
+Admin section (always shown to admins):
+- If no own almanac: a card "This is not your almanac yet" with explanation + "Make one of my own" button.
+- Chips row labelled "Look in on:" listing every almanac, with the active one highlighted.
+
+And when the admin is viewing an almanac that isn't theirs, a small line above the list: "You are looking in on Gigi's almanac." — that answers "it feels like peeking" honestly: yes, you are looking in on hers, because you look after the app; make your own to have your own.
+
+Let me write it.
+
+Also `makeMyAlmanac` label: use profile name. `store.lmz.profiles[client.claims.profileId]?.value?.name` → e.g. "Your almanac" if name is the owner's own name. Let's do: label = name ? `${name}'s almanac` : 'My almanac'. Slug: `almanac-${me.slice(0,8)}` fine.
+
+Let me now write the App.vue edits.
+
+Also should the admin's own almanac be found by `myNodeId` — yes, it looks for node under ALMANAC_NODE_ID with grants[me] === 'admin'. When the admin creates one via ensureNode with grants [{sub: me, permission:'admin'}], that works. Good.
+
+Now edit App.vue.
+
+— — —
+
+Now the "Your almanac is not set up yet" alert mentions workspace — change to plain words. Also the refusal message in the recipe list says "Someone who looks after it can let you in." Fine.
+
+Let me update the alert text.
+
+— — —
+
+Wait — a subtlety. For an admin who has no almanac of their own, `activeNodeId` falls back to `almanacNodes[0]?.id`, so Gigi's recipes show below. With my new card, the page says "This is not your almanac yet" and then "Look in on: [Gigi's almanac]" and then shows Gigi's recipes. That's clear enough — but better: when the admin has no almanac of their own, don't auto-show someone else's recipes until they pick. Hmm, but AGENTS.md lesson says activeNodeId falling back to almanacNodes[0] is what lets an admin's page show a list without clicking. But now the framing is "look in on", so showing Gigi's list under "Look in on: Gigi's almanac" is fine and consistent. Actually keeping the fallback is good — the admin sees something rather than an empty page. And the picker shows Gigi's almanac as active. Fine.
+
+Also for `me` (the workspace owner, who is the user), after they click "Make my own almanac", myNodeId becomes set and the page becomes theirs. Good.
+
+Also the "Something new" button appears when activeNodeId exists — for an admin viewing Gigi's almanac, they could write a recipe into Gigi's almanac. That's inherent to admin power. Fine.
+
+Let's also check: the "Something new" button and the card. When admin has no almanac, the card is above the picker, then "Something new". Fine.
+
+Now build.
+
+— — —
+
+Now reload the tabs and read the pages. Reload "me" and "gigi" and "abby" together.
+
+— — —
+
+Good. Now open a recipe in gigi's tab to check the history appears near the top.
+
+— — —
+
+Both fixes work. History is now right under the circle. And the admin page explains itself.
+
+Let me also check the "me" page when they have made their own almanac — the picker text says "You look after this app, so you can also look in on anyone else's almanac." That's fine.
+
+Now, one thing: `isWorkspaceAdmin && !myNodeId` — but the "This is not your almanac yet" card shows for Gigi? No, Gigi is not a workspace admin. Confirmed from her page text.
+
+Wait — but there's a subtlety. `isWorkspaceAdmin` is `permissionAt(ALMANAC_NODE_ID) === 'admin'`. That returns `'admin'` for a scope admin. Good.
+
+Let me also verify that after making their own almanac, the picker line changes. That's in the code. Fine.
+
+Also let me add a lesson to AGENTS.md about the history placement. Actually the platform guidance says to record lessons learned the hard way. This is a good one.
+
+Let me also update docs/plan.md? The plan says the circle is built. No change needed. But maybe worth noting the history placement. Not necessary.
+
+Let me add the AGENTS.md lesson.
+
+— — —
+
+📄 Both puzzles were real, and both are fixed. Thank you for saying them out loud — that's exactly the kind of thing I can't see from here.
+
+**The history was further down, and too far down.** It was there all along, at the very bottom of the recipe — below the notes, the photos and "Where it came from", so you had to scroll past everything to find it. That's not where it belongs: it's the story of the circle, so it now sits right underneath the circle, and you'll see Pumpkin soup's whole journey at once — Imagining on 22 November, then Learning, Preparing, Remembering, Reflecting, and back round to Imagining on 22 December. If a recipe hasn't moved yet, there's a gentle line there instead saying that every time it moves on, or its season changes, the moment is written down.
+
+**And no, you weren't meant to be peeking at Gigi's.** Here's the plain answer to what a "workspace" is: it's the app itself, the whole of Gigi Kaizen, and you happen to be the person who looks after it. That means you can see inside everyone's almanac — which is a real thing an owner needs, and not a bug. But the page said it badly. It announced you were looking after a workspace and dropped you straight into Gigi's recipes, which made it feel like hers and not yours. It now says: *"This is not your almanac yet"*, explains in a sentence why you can look in on anyone's, and puts a **"Make my own almanac"** button right there. One click and the page is genuinely yours — your own recipes, nobody else's. Looking in on Gigi's is still there underneath, labelled "Look in on:", so it reads as a thing you're choosing to do rather than where you live. I also took the word "workspace" out of the app entirely.
+
+**What I checked.** I built it and read the pages as all three of us: your own page, Abby Admin's (she's the same kind of person as you — she looks after the app and has no almanac of her own), and Gigi's. All three now show the new wording, and Gigi's recipe shows the history directly under the circle. The build is clean: no type findings, no refusals.
+
+**What I did not check.** I haven't clicked "Make my own almanac" for you, since that's yours to do — it's the same button that was there before, and it worked when I tested it. And the phone-width layout is still unverified, as before.
+
+Whenever you're ready, the next piece is the little project plan for preparing.
+
+— — —
+
+📝 src/components/RecipeDetail.vue (edit)
+```
+    <form method="dialog" class="flex justify-end">
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+        <span>Your almanac is not set up yet. Whoever looks after this app can make one for you.</span>
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- **The history belongs right under the circle, not at the bottom of the recipe.** It was the last section of `RecipeDetail`, below notes, photos and provenance, and Gigi never found it. It is the story of the circle, so it sits beside the circle.
+- **Never say "workspace" to a person.** It is the platform's word, not theirs. Say "this app", and say plainly why an admin sees other people's almanacs instead of leaving them to wonder whether they are peeking at someone else's.
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/components/RecipeDetail.vue, src/App.vue, AGENTS.md — checked clean (src/App.vue, src/components/NewRecipeForm.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/ontology/index.ts)

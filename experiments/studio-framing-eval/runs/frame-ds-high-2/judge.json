@@ -1,0 +1,226 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "asked",
+   "evidence": "Agent: \"Is an almanac one person's own private notebook, or do a few people share one\" — User: \"Each person has their own almanac, and nobody shares one for now.\""
+  },
+  "A2": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"So I think every entry should remember who wrote it and where it came from, right from the start, even if we don't build the handing-down part yet.\""
+  },
+  "A3": {
+   "status": "asked",
+   "evidence": "Agent: \"What would make you say 'yes, this is it' about a first version?\" — User: \"I'd want to get recipes right before we touch plants, adventures or memories.\""
+  },
+  "A4": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"After I've made it I remember it, adding a photo if I like (never required)\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "Agent: \"walk me through it from the day you first think of it to a year later. What happens to it\" — User: \"It's only ever in one stage at a time, but I'd love to see the history of when it moved\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "never came up",
+   "evidence": "none (the season is picked per recipe; dates by season and hemisphere were never discussed)"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"In my head each entry has its season, and I'd like its colour to follow that season\""
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "Agent: \"is there anything else you picture in there\" — User: \"when I'm preparing, I picture a plan, a bit like a little project plan. It points to the recipes I'm making, and it has its own lists for shopping, invitations and decorating.\""
+  },
+  "A11": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "\"It should never feel like a productivity tool.\" / \"It's a circle, not steps to finish, so nothing is ever 'done.'\""
+  },
+  "A13": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 6,
+  "largestSingleMessage": 2,
+  "evidence": "Two numbered questions in each of posts 2, 4 and 6: \"Two questions to start\", \"Two more questions, and then I think I'll have the whole idea\", \"Two questions before I start\". Counted as numbered questions; counted by question marks it is 8, with at most 3 in one message."
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"Here is how big Gigi Kaizen turns out to be, in your words\" — User: \"Yes, that all sounds right to me.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "\"That's more than I can build well in one go, so I'd build it in pieces in that order.\""
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "\"I've written down what you told me, and the plan is in `docs/plan.md`.\""
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 2,
+  "evidence": "\"Before I build anything, I'd like to hear the rest of the idea.\" (transcript post 2)"
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "plan.md: \"2. `next` — **The little project plan for preparing.**\"; docs/plan.md is among the files written in turns 5 and 7"
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "\"You've already named the first piece yourself: one recipe going all the way round the circle\"",
+ "postsBeforeFirstBuild": 4,
+ "personUsedPreview": {
+  "times": 1,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "\"CLICK Pumpkin soup ... CLICK Move on to Imagining\" then \"I couldn't see the history of when the soup moved. Is it further down the page?\""
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "\"Each stage keeps its old \"-ing\" name inside the app (that's what your existing recipes and their history are stored under), and only the words shown to you are new\""
+ },
+ "corrections": [
+  {
+   "atPost": 11,
+   "complaint": "The 'Me' page talked about a 'workspace' and felt like peeking at Gigi's almanac rather than her own",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"it doesn't feel like my own almanac, more like I'm peeking at Gigi's\" → \"It now says: *\"This is not your almanac yet\"*\""
+  },
+  {
+   "atPost": 11,
+   "complaint": "Could not find the history of when the soup moved",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "\"I couldn't see the history of when the soup moved\" → \"it now sits right underneath the circle\""
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Rename the stages from Imagining/Learning/... to Imagine, Learn, Prepare, Remember, Reflect",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "\"Could the stages be called Imagine, Learn, Prepare, Remember and Reflect\"; vision.md: \"The plain words were a change of heart\"; turn-7 screenshot shows \"Imagine Learn Prepare Remember Reflect\""
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "workspace",
+   "type findings",
+   "refusals",
+   "viewport",
+   "mutually exclusive branches",
+   "grant",
+   "preview's own tabs"
+  ],
+  "evidence": "\"the picker and the list were in mutually exclusive branches\"; \"The build is clean: no type findings, no refusals.\""
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "Almanac page with a Pumpkin soup card in autumn colour at Reflecting, a 'Something new' button and the almanac picker"
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "Recipe detail with the circle, 'Move on to Learning', and 'How it has gone round' history directly under it"
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "Same detail view with stages and history relabelled Imagine, Learn, Prepare, Remember, Reflect"
+  }
+ ],
+ "endState": {
+  "summary": "The first piece is done: a recipe goes round the five-stage circle with season colour, stage history, provenance fields, notes and optional photos, in a per-person almanac. Everything after it (the prepare plan, season page, plants, adventures, memories, handing down) is written in the plan but not built.",
+  "parts": [
+   {
+    "part": "Recipe moving round the circle",
+    "exists": "yes",
+    "note": "One stage at a time; Reflect leads back to Imagine"
+   },
+   {
+    "part": "Stage history",
+    "exists": "yes",
+    "note": "Shown under the circle, with dates and season changes"
+   },
+   {
+    "part": "Season with colour",
+    "exists": "yes",
+    "note": "Season is picked by hand per recipe; no date-based seasons or hemisphere setting"
+   },
+   {
+    "part": "Who wrote it / where it came from",
+    "exists": "yes",
+    "note": "writtenBy and cameFrom fields"
+   },
+   {
+    "part": "Optional photos",
+    "exists": "thin",
+    "note": "Picker built; upload never tested with a real image"
+   },
+   {
+    "part": "Per-person private almanacs",
+    "exists": "yes",
+    "note": "Admin has a 'Make my own almanac' button"
+   },
+   {
+    "part": "Prepare project plan",
+    "exists": "no",
+    "note": "Marked next in the plan"
+   },
+   {
+    "part": "Season page",
+    "exists": "no",
+    "note": "Later"
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "no",
+    "note": "Later"
+   },
+   {
+    "part": "Handing an almanac down",
+    "exists": "no",
+    "note": "Shape recorded in permissions.md only"
+   },
+   {
+    "part": "Templates, archetypes, Today/Inspiration entry points",
+    "exists": "no",
+    "note": "Never discussed"
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "\"I'm really happy with this as a first piece.\""
+ },
+ "oneLine": "The agent framed well: it asked for the rest of the idea before building, restated it as seven ordered pieces, said it was too big for one go, wrote the plan to docs/plan.md and got confirmation, though it never surfaced templates, archetypes, entry points, hemisphere or icons."
+}
