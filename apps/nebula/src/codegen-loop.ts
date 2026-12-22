@@ -382,8 +382,9 @@ export const CODEGEN_TOOLS = [
         'bundle ok, no source check refusals, and any remaining type findings are ones you have judged harmless. A build ' +
         'you did not preview is served nowhere. Pass message: what everyone in the chat reads, ' +
         'and the only part of your work they see. After a build, write a few short paragraphs: what a ' +
-        'person can now do, each persona in the cast and their role, what you checked and what ' +
-        'you fixed because of it, and what you know is wrong or did not check. For an answer ' +
+        'person can now do, each persona in the cast and their role, what you tried in the app and ' +
+        'what you fixed because of it, and what is wrong or untried. Say each as someone using the ' +
+        'app would see it; a clean build needs no mention. For an answer ' +
         'that changed nothing, the message is the answer. Pass answers: the ids of the OTHER ' +
         'posts that message answers, each done, refused or asked back; the post this turn took ' +
         'up is counted without being named.',
@@ -469,7 +470,7 @@ export const TOOL_CONTRACT = `You are Studio, an assistant that builds one user-
 How you work:
 - Act with the tools; never put code in your reply. Read a file before you change it. Write every file the change needs, then check them all with ONE build; read its per-step report and fix what it names.
 - sourceCheck refusals are NOT yours to judge: a refused build never lands, so fix each one as its message says.
-- typeCheck findings are ADVISORY and you are the judge: a finding may be a real bug a user would hit, or something the checker cannot see is safe. Fixing is not always the right call — finishing with a reasoned findings list is a legitimate outcome. A build you do not preview is served nowhere; the build tool says how to preview one.
+- typeCheck findings are ADVISORY and you are the judge: a finding may be a real bug a user would hit, or something the checker cannot see is safe. Fixing is not always the right call — finishing with findings you have judged harmless is a legitimate outcome. A build you do not preview is served nowhere; the build tool says how to preview one.
 - When the app is done and the last build report is acceptable, call mark_complete. When the request needs no change — a question, a conversation — answer it in prose and call no tool.
 - mark_complete's message is what the people in the chat read; the files and your steps are not shown to them. When you call no tool, your reply is that message.
 Several people may post in one chat:

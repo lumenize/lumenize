@@ -416,7 +416,7 @@ Larry asked a new app for shopping lists that a user shares with others, read-on
 - **It kept a `members` array in each list**, a second record of who has access beside the tree's grants, and a `nodeId` field in the list's value.
 - **It built four times before any data existed,** once on an unchanged tree only to land it. Its last build landed with four type findings, by asking for the preview.
 - **Its closing message was "I couldn't finish cleanly — see the thought process"**, which says nothing of what is left to do. Not addressed.
-- **Each full `App.vue`, about 15 KB, took about two and a half minutes to write,** and nothing streams while a tool call's arguments are generated. That is the silence in T4 of [small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md). Not addressed.
+- **Each full `App.vue`, about 15 KB, took about two and a half minutes to write,** and nothing streams while a tool call's arguments are generated. That is the silence in T4 of [tweaks-from-driving.md](tweaks-from-driving.md). Not addressed.
 
 Changed the same day:
 
@@ -447,7 +447,7 @@ Changed between runs:
 
 Still open:
 
-- **Nothing streams while a file is written.** T4 of [small-ui-tweaks-from-driving.md](small-ui-tweaks-from-driving.md).
+- **Nothing streams while a file is written.** T4 of [tweaks-from-driving.md](tweaks-from-driving.md).
 - **A failed run is still repeated whole.** Run 5 did it despite the cast skill's line against it.
 - **One request, five different turns.** The model's choices vary run to run, so five runs show what can happen and not how often.
 
@@ -530,3 +530,8 @@ One line per observation, appended and never edited: `date · limb · pass|fail 
 - 2026-12-15 · `closing-step` `rounds-as-they-land` `four-party-chat` `first-app-built` `studio-guidance-loop` · pass · the same change. `waiting-posts-answered` passed on its third run after two sign-ups answered `email_send_failed`, a flake
 - 2026-12-17 · `first-app-built` · fail · one local run on DeepSeek V4.1 Flash 1214. The turn's first build read `nodeId` from a list's `readError` after checking its `name`, as `api-reference.md` § *Show the refusal, and offer to ask* taught. `readError` is typed `Error`, so a check of `name` does not let the type check read the field. That section and `platform/AGENTS.md` now teach `isPermissionDeniedError`, which `@lumenize/resources/frontend` exports from this day
 - 2026-12-20 · `shared-lists-turn` · note · the model now runs at `reasoning_effort: 'low'`, and `TOOL_CONTRACT` ends with five lines on working efficiently (pre-alpha's § *Shipped*, RM373). On an experiment branch, 12 runs each way landed every app: $0.09 and 5.3 minutes an app against $0.20 and 12.9 at `high` without the lines. A second turn that changed the app landed 4 of 4 each way, at $0.02 and 1.3 minutes against $0.10 and 6.1
+- 2026-12-22 · `frame-the-app` · note · a new skill holds the conversation before the build: ask for the rest of the idea, say how big it is, propose a first piece, write the order to `docs/plan.md`. On the branch `experiment-studio-framing-eval` a simulated person brought one large idea to DeepSeek. All 9 finished runs with the skill said the idea was too big and wrote an ordered plan, and none of 4 without it did. The runs, their limits and their costs are in that branch's `experiments/studio-framing-eval/RESULTS.md`
+- 2026-12-22 · reporting · note · `AGENTS.md` § *What you tell the person* now decides which platform facts go in a message, and `mark_complete`, `wire-a-view` and `define-ontology` no longer ask for type findings and type names. Two replayed conversations on DeepSeek reported two first builds and two later changes with no such words. Both said the workspace's admin can read a private almanac, one before the build and one in the first build's report. Asked "how does it work underneath", the agent answered in full depth and noted the preference in the app's `AGENTS.md`
+- 2026-12-22 · (g) · pass · two local runs on both changes, the second after the merge with RM376: the build turn completed in 13 rounds each time, with 1 build and then 2, a clean landing and `docs/plan.md` written. The scenario itself exits red on the cloud machine, which cannot look up a `*.localhost` name from Node
+- 2026-12-22 · (c) · fail · the same two runs: the convention reached `AGENTS.md` and the reply did not name the file. The limb passed twice earlier that day on `frame-the-app` alone, so the reporting change is the likely cause. Four more first turns were read in full: each told the person the rule was written down and that it lasts, and two named the file. The guidance asks for that sentence and not for the file's name, so the limb is what should change (`tweaks-from-driving.md`, T15)
+- 2026-12-22 · (a) (b1) (b2) (d) (e) (f) · pass · the same two runs
