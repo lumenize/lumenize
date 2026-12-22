@@ -13,11 +13,12 @@ DIR="$HERE/runs/$RUN"
 if [ -n "${HARNESS_TARGET_URL:-}" ]; then echo "refusing: HARNESS_TARGET_URL is set" >&2; exit 2; fi
 
 # A cell may name the guidance it runs against: base-<cell> is Studio's guidance before the
-# frame-the-app change, frame-<cell> is with it as first written, and frame2-<cell> is with its
-# revision. Only base-<cell> swaps files: the others run what the tree holds.
+# frame-the-app change, frame-<cell> is with it as first written, frame2-<cell> is with its
+# revision, and frame3-<cell> is the revision with its examples moved off the idea under test. Only
+# base-<cell> swaps files: the others run what the tree holds.
 GUIDANCE_CHANGE=43e42c87
 GENERATED="apps/nebula/src/platform-embed.ts apps/nebula/src/scaffold-seed.ts"
-MODEL_CELL="${CELL#base-}"; MODEL_CELL="${MODEL_CELL#frame2-}"; MODEL_CELL="${MODEL_CELL#frame-}"
+MODEL_CELL="${CELL#base-}"; MODEL_CELL="${MODEL_CELL#frame2-}"; MODEL_CELL="${MODEL_CELL#frame3-}"; MODEL_CELL="${MODEL_CELL#frame-}"
 case "$MODEL_CELL" in
   ds-low)      BOOT="" ;;
   ds-high)     BOOT="STUDIO_MODEL_EFFORT:high" ;;

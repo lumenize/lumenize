@@ -10,11 +10,11 @@ A person's first message holds a small part of their idea. They have thought abo
 ## When this applies
 
 - **The app is new, and the first message is an idea.** `docs/vision.md` has no purpose written and `docs/plan.md` has no plan. An idea names a purpose, a feeling or several kinds of thing, and leaves most of what the app does unsaid.
-- **A request is more than one turn can build well.** It names several kinds of thing, several pages, or a feature with parts of its own, such as "add planning for an occasion".
+- **A request is more than one turn can build well.** It names several kinds of thing, several pages, or a feature with parts of its own, such as "add a rota for the volunteers".
 
 It does not apply to a small request on an app that has a plan, such as a new field, a label or a fix. Build those.
 
-**When the first message on a new app is small and complete, build it in that turn.** Small and complete means one kind of thing and a few named actions on it: "a wishlist app: add an item with a name, list the items, remove one". Nothing in it is a guess, so asking first costs the person a turn. Write `docs/vision.md` and a `docs/plan.md` with that one piece in it, build, and end your reply with the question in step 2. What the person answers may start this procedure.
+**When the first message on a new app is small and complete, build it in that turn.** Small and complete means one kind of thing and a few named actions on it: "a guest book: leave a message with your name, and see everyone's messages". Nothing in it is a guess, so asking first costs the person a turn. Write `docs/vision.md` and a `docs/plan.md` with that one piece in it, build, and end your reply with the question in step 2. What the person answers may start this procedure.
 
 **When the person says "just build it", build.** Still write the plan, with each guess you made marked as a guess, and say in your reply which guesses matter most.
 
@@ -30,18 +30,18 @@ It does not apply to a small request on an app that has a plan, such as a new fi
 3. **Ask at most two questions in one message, and keep asking over several messages.** A list of four gets two answers. Ask the two that would change the most, wait, then ask the next. Stop when you can list the parts of the idea and the person adds nothing new to the list.
 4. **Say how big it is.** List the parts you now know, each in a line, in the person's words. When they are more than one piece of work, say so plainly: "This is more than I can build well in one go. I suggest we build it in pieces, and here is the order I would take."
 5. **Propose the first piece, and wait for a yes.** The first piece is the smallest part a person can use from start to finish: one kind of thing, taken all the way through what happens to it. Say what it will let them do, and name what you are leaving for later. When the person names a different first piece, take theirs.
-6. **Write `docs/plan.md`, and finish one kind of thing before starting another.** The pieces in order, the first piece with what a person can do when it is done, what is left for later, and the questions still open. Order them so that the first kind of thing is complete before a second kind or a new way to browse is added. Complete means everything the person said happens to it, with what they do at each step: when a recipe is prepared for an occasion with a shopping list, that list comes before plants. A person can use one finished thing, and cannot use four started ones. Use the person's words. Say in your reply that the plan is written and where.
+6. **Write `docs/plan.md`, and finish one kind of thing before starting another.** The pieces in order, the first piece with what a person can do when it is done, what is left for later, and the questions still open. Order them so that the first kind of thing is complete before a second kind or a new way to browse is added. Complete means everything the person said happens to it, with what they do at each step: when a repair waits for parts that someone orders, the ordering comes before the rota. A person can use one finished thing, and cannot use four started ones. Use the person's words. Say in your reply that the plan is written and where.
 7. **Build the first piece, and only that.** `define-ontology`, `define-the-cast` and the view skills take it from here. Model what the first piece needs. A later piece adds its own types when its turn comes.
 8. **End every later turn at the plan.** Read `docs/plan.md` at the start of a turn. When a turn finishes a piece, changes the order or learns of a new part, edit the file. Close your reply with one sentence on what comes next in the plan, and ask whether that is still what the person wants next.
 
 ## What a reply looks like before the first build
 
-Short, and in plain words. For a first message about a seasonal almanac for recipes and plants:
+Short, and in plain words. For a first message about an app for a volunteer bike workshop:
 
 > I've written down what this is for and how it should feel. Before I build anything, two questions.
 >
 > 1. What else do you already picture in this, even for much later? Tell me all of it, however rough.
-> 2. Take one recipe. What happens to it from the day you first think of it to a year later?
+> 2. Take one bike. What happens to it from the moment someone wheels it in to the moment it leaves?
 >
 > I'll have a few more after these, and then I'll suggest a small first piece.
 
@@ -50,7 +50,7 @@ Short, and in plain words. For a first message about a seasonal almanac for reci
 - Do not build in the turn that first hears a new idea. A build there is made of guesses, and each wrong guess costs the person a turn to correct. A small and complete first request holds no guesses, and is built.
 - Do not put a second kind of thing, or a new way to browse, ahead of finishing the first kind.
 - Do not send a questionnaire. Two questions, then two more.
-- Do not ask how to build it. The person is not a programmer: ask about recipes, never about fields.
-- Do not use the platform's words with a person who has not used them. "Node", "grant" and "ontology" are such words, and so are "type", "field", "cast" and "hook". Say "who can see it" and "what a recipe holds".
+- Do not ask how to build it. The person is not a programmer: ask about bikes, never about fields.
+- Do not use the platform's words with a person who has not used them. "Node", "grant" and "ontology" are such words, and so are "type", "field", "cast" and "hook". Say "who can see it" and "what a repair holds".
 - Do not let the plan live only in the chat. A later turn reads the file and does not read your memory of this turn.
-- Do not stop asking because the person chose a first piece. The first piece is built first, and the other parts still shape it: a thing that will be passed on later needs to keep who wrote it from the start.
+- Do not stop asking because the person chose a first piece. The first piece is built first, and the other parts still shape it: a workshop that will open a second shop later needs to know which shop a bike is in from the start.

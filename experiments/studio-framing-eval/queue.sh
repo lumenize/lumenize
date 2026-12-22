@@ -23,7 +23,7 @@ for item in "$@"; do
   git add "$DIR" experiments/studio-framing-eval/ledger.jsonl
   git commit -q -m "framing eval: run $CELL-$N
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01NEPFd8a77MNQfq1kvt4ps9" && git push -q origin experiment-studio-framing-eval 2>&1 | tail -1
 done
 echo "queue done $(date -u +%FT%TZ)"
