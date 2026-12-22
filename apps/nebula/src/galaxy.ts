@@ -64,7 +64,7 @@ import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInvit
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
+import { modelInUse, STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -2736,7 +2736,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // The turn's summary. Its calls are its rounds', which `Round where message == id` reads.
     // `scaffold` stays absent until the scaffold store exists.
     const codegen: Record<string, unknown> = {
-      model: STUDIO_MODEL,
+      model: modelInUse(this.env.STUDIO_ALT_MODEL_EFFORT),
       ...(row.sourceCommit ? { sourceCommit: row.sourceCommit } : {}),
       rounds: result.rounds,
       stop,
@@ -3022,7 +3022,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const choice = r?.choices?.[0];
     debug('nebula.Galaxy.model').info('reply', {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', finish: choice?.finish_reason ?? null,
-      model: altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
+      model: modelInUse(altEffort),
       toolCalls: choice?.message?.tool_calls?.length ?? 0, contentChars: choice?.message?.content?.length ?? 0,
       reasoningChars: choice?.message?.reasoning_content?.length ?? 0,
       promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,

@@ -1022,6 +1022,16 @@ export class GalaxyTest extends Galaxy {
     this.ctx.storage.kv.put(KV_SCRIPT, [...script]);
   }
 
+  /** Send every model call to the alternate model at `effort`, or back to Studio's with none.
+   *  `runModel`'s script does not cover that model, and its own calls are refused here. */
+  @mesh(requireDominionHere)
+  setAltModelEffortForTest(effort?: string): void {
+    this.env.STUDIO_ALT_MODEL_EFFORT = effort ?? '';
+  }
+  protected override restFetch(): Promise<Response> {
+    return Promise.resolve(new Response('no model is called here', { status: 400 }));
+  }
+
   /** Whom the Workspace's newest commit names. */
   @mesh(requireDominionHere)
   async headCommitForTest(): Promise<{ oid: string; author: string; committer: string } | undefined> {

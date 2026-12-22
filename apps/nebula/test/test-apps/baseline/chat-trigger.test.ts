@@ -30,6 +30,7 @@ import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { universeAdminClient, createSubject, createInvitedClient } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
+import { STUDIO_ALT_MODEL, STUDIO_MODEL } from '../../../src/studio-model';
 
 const uniqueChatScope = () => `ctr-${crypto.randomUUID().slice(0, 8)}.app`;
 const chatQuery = {
@@ -406,6 +407,32 @@ describe('the commit IS the codegen trigger', () => {
     // Mutation: drop `model-refused` from `BAD_STOPS` → red.
     const logged = entries.filter((e) => e.data?.instanceName === scope && String(e.data?.detail ?? '').includes('0123abcd')).map((e) => [e.level, e.message]);
     expect(logged).toEqual([['warn', 'the turn ended on an error'], ['error', 'a turn ended badly: model-refused'], ['warn', 'the turn ended on an error']]);
+
+    client[Symbol.dispose]();
+  });
+
+  // An eval that compares models reads which one answered from the turn's record. A turn whose call
+  // failed keeps the record too, so this needs no reply from the alternate model.
+  // Mutation: record `STUDIO_MODEL` whatever the boot chose → red.
+  it("T8d: a turn's record names the model the boot chose", async () => {
+    const scope = uniqueChatScope();
+    const { client } = await devClient(scope);
+    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
+    const chooses = (effort?: string) => client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setAltModelEffortForTest(effort));
+    const modelOf = async (text: string) => {
+      // The alternate model's turn reads no script, and needs one seeded to run at all.
+      await seedScript(client, scope, [round('Hello.')]);
+      const q = await client.postUserMessage(text);
+      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
+      return ((await agentReplies(client, sub.resourceIds!)).get(q)!.value as { codegen?: { model: string } }).codegen?.model;
+    };
+    expect(await modelOf('hi')).toBe(STUDIO_MODEL);
+    await chooses('high');
+    try {
+      expect(await modelOf('hi again')).toBe(`${STUDIO_ALT_MODEL}@high`);
+    } finally {
+      await chooses(); // the Galaxies of one file share their `env`
+    }
 
     client[Symbol.dispose]();
   });

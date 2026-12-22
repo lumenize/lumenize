@@ -432,7 +432,7 @@ The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 
   - **On Studio's model, the bytes were the fault, and D22's limit fixes it.** Four pictures of 3.53 MiB each passed, and a turn that opened five ended with Workers AI's error 8006, "wrapper body size limit". Requests padded to a chosen size then found the limit: 19.9 MiB passed and 20.1 MiB was refused. That was over REST. The deployed `AI` binding has the same limit (`experiments/experiment-ai-binding-errors/RESULTS.md`).
   - **On the alternate model, a side over 8000 pixels ends the turn, and still does.** The Messages API refused a picture of 9000 by 1200 and one of 10000 by 10000. Studio's model read the word in both. The alternate model took ten pictures of 3.53 MiB in one turn.
   - **The reply to such a failure said "Try again in a moment",** though the same request fails again, and it showed the provider's error to the person. This was older than the build, and Larry had it fixed here (§ *The reply when the model call fails*).
-  - **A reply's record names Studio's model when the alternate one answered.** `codegen.model` is always `STUDIO_MODEL`, and only the `nebula.Galaxy.model` log line names the model that ran. This is older than the build too.
+  - **A reply's record named Studio's model when the alternate one answered.** `codegen.model` was always `STUDIO_MODEL`, and only the `nebula.Galaxy.model` log line named the model that ran. This was older than the build too. Fixed on 2026-12-22: the record and the log both take `modelInUse`'s answer, in `apps/nebula/src/studio-model.ts`. Two mutations, each caught: the record ignoring the boot's choice, and the name without its effort.
 - **Run after the fixes.** Both scenarios passed in the copy, `model-pulls-a-reference` against the git server on this machine. Two mutations ran live there. With a reference's text file made to answer an error, the first limb and the pull's limb failed on the missing read. With a git call recorded without claims, only the claims limb failed.
 - **Mutations,** each caught: the option check dropped, the file left on disk, `--cached` ignored, an untracked path let through, the limit's two halves, and `branch` counted as a write. `gen-platform.mjs --check` went red on an embed edited by hand, and so did the new guidance test.
 
@@ -465,7 +465,7 @@ Built on 2026-12-22 after the panel, on Larry's answer.
 - **Seen in a running stack,** in a scratch copy that called the binding. A real turn streamed its answer. A model id that does not exist gave the refused line at once. A made-up 429 gave the other line after two retries and 20 seconds. The next turn knew that the last one had stopped, and why.
 - **RM59 was most likely the row Larry remembered,** and `c582b5e` had fixed it on 2026-10-14. Its lines are deleted.
 - **`/simplify` was not run.** The change itself merged two copies of the retry and the refusal log into one.
-- **The whole suite of `apps/nebula` passes,** 1930 tests with 2 skipped. That is the count before this change and the six tests it adds.
+- **The whole suite of `apps/nebula` passes,** 1931 tests with 2 skipped. That is the count before this change, its six tests, and one for the model's name in a reply's record.
 - **Mutations,** each caught:
   - On the retry: none at all, a refused request retried, and 408, 429 and 5xx each left out.
   - On the kind of Error: a refusal thrown as an outage, an outage thrown as a refusal, and the loop ending both the same way.
@@ -487,7 +487,7 @@ Built on 2026-12-22 after the panel, on Larry's answer.
   - **The bytes are not the push's own.** Neither the push's span nor the job's report carries bytes. The sizes come from cloning the same repo with git on a Mac.
   - **A removed reference still costs entries.** The full clone holds about as many files as the shallow one, yet the push grew by about 515 more. `@cloudflare/computer` pushes a delete record for each path that was ever removed, and a new box receives all of them. A record holds a path and no content. This belongs in RM379.
 - **The deployed pass.** `deploy-test.sh` printed "Test worker live and matches HEAD" at `3f2230f`, run from the checkout `deployed-sweep.sh` keeps. `reset-then-build` and `model-sees-a-file` passed there on the first run. `model-pulls-a-reference` passed there on 2026-12-22, once the token was in, with the Worker still at `3f2230f`. A deployed run starts its capture of the Worker's logs before its first request, and keeps the file only when it fails.
-- **For the close-out: a turn that ends destroys the build box a direct `buildNow` is using.** `#asRun` has done so since 2026-11-18, so it is no fault of this build. It cut off a build in the first measuring run, where the script asked for one while a turn ran. Studio's pages never call `buildNow`.
+- **For the close-out: a turn that ends destroys the build box a direct `buildNow` is using.** `#asRun` has done so since 2026-11-18, so it is no fault of this build. It cut off a build in the first measuring run, where the script asked for one while a turn ran. Studio's pages never call `buildNow`. RM391 holds what would fix it.
 - **The closing sweep.** `drive.ts all` ran on the committed tree and took 73 minutes. It passed 104 of 108, with the two scenarios that redeploy the test Worker parked, as always. The four that failed:
   - `model-pulls-a-reference`, for want of the token.
   - `first-app-built` and `broadcast-120-subscribers`, while the Mac slept. The harness records no verdict for either.
@@ -519,7 +519,7 @@ A draft, for Larry to go through before the archive move.
    - A step of our own test had done nothing since Phase 1. It ran `git rm` on a file git did not track, and the client answered 0.
 4. **Impact on follow-on work?**
    - RM378, RM379 and RM215 say what this build found.
-   - The candidates named under each phase above need a row each, or a decision to drop them.
+   - RM391, RM392 and RM393 hold the candidates named under the phases above.
 5. **Process changes,** made on 2026-12-22.
    - `live-scenarios.md`: a limb about one tool checks that the tool was called and answered, beside what the reply says.
    - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It used to say the mutation survived, which happened twice in this build.

@@ -438,6 +438,10 @@ Small tasks and ideas for when I have time (evening coding, etc.)
   - **`query-catches-up` limb 2 counts the page's first subscribes, and read 0 of 2.** It counts after `settleForAbsence()`, which is a wait for an absent line. These lines are present ones, logged at the start of the run, and deployed the tail drops lines while Workers Logs lags up to ten minutes. The likely fix is a `waitForDebugLines` on the two subscribes before counting, as `live-scenarios.md` asks of a limb that counts.
   - **`toasts-in-an-app` failed its page check on an undeclared `Cannot read properties of undefined (reading 'error')`.** Its second limb lands an `App.vue` whose template reads `.error` on an entry that does not exist, and only records what the build reports. Deployed, a page rendered that build before the next limb landed another, and locally none did. Declaring the error would fail every run where no page renders it, so the likely fix is a limb that does not land that build, or one that opens it and asserts the throw.
 - [ ] **RM332. The deployed scenarios that only found tenant Stars still claim an app of their own (2026-12-10).** `tasks/archive/a-deployed-run-reuses-its-apps.md` moved every Galaxy-state scenario onto a leased kept app, and left these claiming: `passage-not-dominion`, `host-rule`, `collaborator-reaches-no-tenant-star`, `galaxy-builds-its-tree`, `hosts-and-frames` and `refresh-reads-the-host`. Each orders one certificate pack on a deployed run. Moving one to the run's shared app means founding its tenant Stars beneath the shared Galaxy under dated `test-` slugs, which the run-start sweep deletes after two days, and finding its owner as the shared app's owner. `passage-not-dominion` founds its Galaxy through a Star admin's claim, under an owner address derived from that admin's, so it needs its owner reworked first. Check each against D10 of that task file: a scenario reading what a lease cannot reset keeps its own app.
+- [ ] **RM393. Harness tidying that RM376's build found and left (2026-12-22).**
+  - About twenty scenarios write out the loop that `harness/lib/limbs.ts` holds.
+  - `chat-takes-files` opens Studio itself, as `openStudioChat` in `harness/lib/studio-chat.ts` does.
+  - A run of `model-pulls-a-reference` stopped by a signal leaves its branch in the fixture repo on GitHub.
 
 ## Documentation
 
@@ -715,6 +719,18 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
 ### Other Nebula backlog
 
 - [ ] **RM390. A picture over 8,000 pixels on a side ends a turn on the alternate model (2026-12-22).** The Messages API refuses the whole request for one such picture, with a 400, and a request carries every picture of its turn, so the model never learns why. Studio's own model read a word in a 9000 by 1200 picture and in a 10000 by 10000 one. The alternate model runs only when a boot sets `STUDIO_ALT_MODEL_EFFORT`, so no user meets this today. An attached picture is shown through its display copy, at most 1600 pixels on a side, so this is a picture in a reference, or an attached one with no display copy. Measured in `tasks/rm376-studio-clones-and-pulls-an-external-git-repo.md` § *Build notes*.
+- [ ] **RM391. A turn that ends destroys the build box a direct `buildNow` is using (found 2026-12-21).** Each run of a turn ends by destroying the box (`#asRun` in `apps/nebula/src/galaxy.ts`), since its first write starts one and it may never build. A build that a Client asked for with `buildNow` while the turn ran is cut off. It has been so since 2026-11-18. No page of Studio calls `buildNow`, so only a script meets it.
+  - **What would fix it: say who owns the box.** A build already destroys its own box however it ends. So a run owes a teardown only for a box it warmed that no build has taken over. One field could say so, set by the warm and cleared when a build starts.
+  - **What that changes:** a run cut at its deadline would leave its own build to finish or time out, at most 180 seconds later. Today it is destroyed at once.
+  - **Why not a guard:** skipping the run's teardown while a direct build is under way leaks the warmed box when that build fails before it starts.
+  - **Trigger:** something of Studio's calls `buildNow` while a turn can run.
+- [ ] **RM392. What Studio's file and git tools repeat or leave out (found while building RM376, 2026-12-22).** None has been felt yet.
+  - **Each page of a long file reads the whole file.** A 10 MB text file takes about 40 pages, and each reads all 10 MB.
+  - **`grep` has no limit on what it collects before it cuts the answer.** A search that matches many minified files holds each of their lines whole.
+  - **A picture read twice in one turn is loaded and encoded twice for each request,** though both reads share one stored copy.
+  - **A round's git output is stored again for each call after it.** Every update writes the whole round, and Resources keeps each version.
+  - **`list_files('.platform')` answers that there is no such folder,** though `read_file` serves its files.
+  - **Each source tool asks for the chat floor in its own wrapper.** A default floor with the exceptions named would leave no wrapper to forget.
   - **One way:** `read_file` and `read_attachment` read the picture's width and height from its first bytes and answer an error past the limit, as they do for its size in bytes.
   - **Trigger:** the alternate model is offered to users, or an experiment that runs it meets such a picture.
 
