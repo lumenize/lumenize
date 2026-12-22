@@ -1,0 +1,396 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2091,\"oid\":\"2c8467535d443579e0622b32c23a8e9fe9b75cb1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/stages.ts"
+  },
+  "result": "{\"path\":\"src/stages.ts\",\"bytes\":1615,\"oid\":\"e55664c0b9d709102b396a504692c395ed558c1b\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeCard.vue\",\"bytes\":1378,\"oid\":\"d65644db6b3928dfb537e2880a4dee6bd669ace5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/RecipeDetail.vue\",\"bytes\":9962,\"oid\":\"5f655faa866b5929e227362e0b4ab589c34fe00e\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":1791,\"oid\":\"5412b1e47e1dc86788618635ad00c3714bc02d15\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "index.html"
+  },
+  "result": "{\"path\":\"index.html\",\"bytes\":860,\"oid\":\"91482584e1234cd4c60ac0aea0d4158be7b6a6af\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/resources.md"
+  },
+  "result": "{\"path\":\".platform/docs/resources.md\",\"bytes\":29907,\"oid\":\"282686d7128cafa29299ea1f90378ede6fcb6fbd\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1312,\"oid\":\"dca69f1a14a7078ab7d0c16badeab505e582b9c7\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":569,\"oid\":\"303662ee16473da99b661088935e069bef81951c\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1669,\"oid\":\"4d5e7e9fe428d97e786dfca45a925c102a302e01\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/files.md"
+  },
+  "result": "{\"path\":\".platform/docs/files.md\",\"bytes\":7801,\"oid\":\"fd26fc4e6ab95cbaacc7c541f1cc4812de1e1811\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodes = store.resources._OrgNode ?? {};\nconst almanac = Object.entries(nodes).find(([id, n]) => n?.value?.parents?.includes('3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31'));\nconst out = { almanac: almanac?.[0], recipes: [] };\nconst q = store.queryCurrent({ typeName: 'Recipe', nodeId: almanac[0] });\nawait new Promise(r => setTimeout(r, 500));\nfor (const id of q.ids ?? []) {\n  const snap = store.resources.Recipe[id];\n  const v = snap?.value;\n  out.recipes.push({ id, title: v?.title, stage: v?.stage, validFrom: snap?.meta?.validFrom, ideaPhoto: v?.ideaPhoto, rememberPhotos: v?.rememberPhotos });\n}\nout.width = window.innerWidth;\nreturn out;\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"almanac\":\"38b31694-290a-4ff8-a6c7-fe2f0a7ae3f4\",\"recipes\":[],\"width\":1026}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodeId = '38b31694-290a-4ff8-a6c7-fe2f0a7ae3f4';\nconst q = store.queryCurrent({ typeName: 'Recipe', nodeId });\nfor (let i = 0; i < 20 && q.ids === undefined; i++) await new Promise(r => setTimeout(r, 200));\nconst out = { ids: q.ids, readError: q.readError?.message, recipes: [] };\nfor (const id of q.ids ?? []) {\n  const snap = store.resources.Recipe[id];\n  const v = snap?.value;\n  out.recipes.push({ id, title: v?.title, stage: v?.stage, validFrom: snap?.meta?.validFrom, ideaPhoto: v?.ideaPhoto, rememberPhotos: v?.rememberPhotos });\n}\nreturn out;\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"recipes\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst recipes = store.resources.Recipe ?? {};\nreturn {\n  keys: Object.keys(recipes),\n  entries: Object.entries(recipes).map(([id, s]) => ({ id, title: s?.value?.title, nodeId: s?.meta?.nodeId, stage: s?.value?.stage, validFrom: s?.meta?.validFrom, ideaPhoto: s?.value?.ideaPhoto, rememberPhotos: s?.value?.rememberPhotos })),\n  text: document.body.innerText.slice(0, 600),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"keys\":[\"1dbc7346-9911-4f4f-9a9d-0bfff3fbc339\"],\"entries\":[{\"id\":\"1dbc7346-9911-4f4f-9a9d-0bfff3fbc339\",\"title\":\"Grandma's apple cake\",\"nodeId\":\"38b31694-290a-4ff8-a6c7-fe2f0a7ae3f4\",\"stage\":\"reflecting\",\"validFrom\":\"2026-12-22T14:08:08.012Z\",\"rememberPhotos\":[{\"id\":\"3e15ad03-ee2d-4656-bd15-eb9ef42724b5\",\"name\":\"cake.png\",\"type\":\"image/png\",\"size\":33778}]}],\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nAll entries\\nwritten by\\nfrom\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nWhat you would do differently next time round.\\n\\nWhere it has been\\nImagining\\nNovember 12, 2026\\nLearning\\nNovember 20, 2026\\nPreparing\\nDecember 1, 2026\\nRemembering\\nDecember 13, 2026\\nReflecting\\nDecember 19, 2026\\nImagining\\nAdd a photo\\nLearning\\nPreparing\\nSHOPPING\\nINVITATIONS\\nDECORATING\\nRemembering\\nAdd photos\\nReflecting\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst imgs = [...document.querySelectorAll('img')].map(i => ({ src: i.src.slice(0, 40), cls: i.className, w: i.naturalWidth, h: i.naturalHeight, complete: i.complete }));\nconst snap = store.resources.Recipe['1dbc7346-9911-4f4f-9a9d-0bfff3fbc339'];\nlet url;\ntry { url = await client.resources.files.url({ id: '1dbc7346-9911-4f4f-9a9d-0bfff3fbc339', validFrom: snap.meta.validFrom }, snap.value.rememberPhotos[0]); } catch (e) { url = 'ERR ' + e.message; }\nreturn { imgs, url, log: log.slice(-5) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"imgs\":[{\"src\":\"blob:http://gwen--dev.gigi-kaizen.test-1\",\"cls\":\"h-40 w-full object-cover rounded-box\",\"w\":1200,\"h\":800,\"complete\":true}],\"url\":\"blob:http://gwen--dev.gigi-kaizen.test-1222-gigim9krdz.lumenize.localhost:5174/10376043-fbc7-41ee-9973-fb86454ea2b3\",\"log\":[]}}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/seasons.ts",
+   "chars": 2830
+  },
+  "result": "{\"written\":\"src/seasons.ts\",\"oid\":\"658ed9fb1bef555da9dda8ed2928fb23ba9fa22b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/style.css",
+   "chars": 564
+  },
+  "result": "{\"edited\":\"src/style.css\",\"oid\":\"8288ca466f2f68f41b186ebcfc69887232406fb4\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/RecipeCard.vue",
+   "chars": 1932
+  },
+  "result": "{\"written\":\"src/components/RecipeCard.vue\",\"oid\":\"c4533b98955b089fa067375ccd1e11b2d74a17fa\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 441
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"ff446f7f419e619b71379a4355258c8a60ed4e7b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 531
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"f8252f12e75be2c6f6c59d7a044fc12ab4313e90\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 734
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"3b4916ad69e27af1b94451a7e5ef28ec3a491955\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 446
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"7a358bbdfd44428a2dad8ed2cad911a191bdc544\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/RecipeDetail.vue",
+   "chars": 343
+  },
+  "result": "{\"edited\":\"src/components/RecipeDetail.vue\",\"oid\":\"6536d5edf968adc9f4d76219924155150070dfed\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 310
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"d693b42e8cdc3b690c8e48b364c2899ac175933b\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1578
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"ae52f9675d050afb68b04f66eba3a69d34dab952\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 490
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"76ccb82878e1670bf21e6b0a7a4bf4f0ed9ca6ae\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1548
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"89696509cb7fc89ea3af450f2590bcd767e95a70\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"4fd6cde6a4d8a96fecbab3abcbe5273236e818315a06e4c1fa3f413b6adde887\",\"files\":[\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CgkE29P-.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise(r => setTimeout(r, 800));\nconst url = new URL(location.href); url.searchParams.delete('recipe'); history.pushState(null,'',url); location.reload();\nreturn 'reloading';\n"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise(r => setTimeout(r, 1500));\nreturn { text: document.body.innerText, width: window.innerWidth, tooWide: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.tagName.toLowerCase() + '.' + el.className) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down an idea\\nImagining\\nPlum jam\\nWinter\\n\\nfrom The plums on the tree by the back fence\\n\\nmoved December 20, 2026\\n\\nReflecting\\nGrandma's apple cake\\nAutumn\\n\\nfrom Grandma, in her own handwriting on the back of an envelope\\n\\nmoved December 19, 2026\",\"width\":1026,\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst sel = document.querySelector('select');\nsel.value = 'south';\nsel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 300));\nconst south = document.body.innerText.split('\\n').slice(0, 12);\nconst stored = localStorage.getItem('gigi-kaizen.hemisphere');\nsel.value = 'north';\nsel.dispatchEvent(new Event('change', { bubbles: true }));\nawait new Promise(r => setTimeout(r, 300));\nreturn { south, stored, back: document.body.innerText.split('\\n').slice(0, 8), storedNow: localStorage.getItem('gigi-kaizen.hemisphere') };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"south\":[\"Gigi Kaizen\",\"Gwen Gardener's almanac\",\"Summer\",\"Hemisphere\",\"Northern hemisphere\",\"Southern hemisphere\",\"Jot down an idea\",\"Imagining\",\"Plum jam\",\"Summer\",\"\",\"from The plums on the tree by the back fence\"],\"stored\":\"south\",\"back\":[\"Gigi Kaizen\",\"Gwen Gardener's almanac\",\"Winter\",\"Hemisphere\",\"Northern hemisphere\",\"Southern hemisphere\",\"Jot down an idea\",\"Imagining\"],\"storedNow\":\"north\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst url = new URL(location.href); url.searchParams.set('recipe', '1dbc7346-9911-4f4f-9a9d-0bfff3fbc339'); history.pushState(null,'',url);\nlocation.reload();\nreturn 'ok';\n"
+  },
+  "result": "{\"ok\":true,\"value\":\"ok\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise(r => setTimeout(r, 1500));\nconst tint = document.querySelector('.rounded-box.border');\nreturn {\n  text: document.body.innerText.slice(0, 400),\n  tintClass: tint?.className,\n  bg: tint ? getComputedStyle(tint).backgroundColor : null,\n  imgs: [...document.querySelectorAll('img')].map(i => ({ w: i.naturalWidth, h: i.naturalHeight, complete: i.complete })),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nbegun in Autumn\\nwritten by\\nfrom\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nWhat you would do differently next time round.\\n\\nWhere it has been\\nImagining\\nAdd a photo\\nLearning\\nPreparing\\nSHOPPING\\nINVITATIONS\\nDECORATING\\nRemembering\\nAdd photos\\nReflecting\",\"tintClass\":\"rounded-box border p-4 sm:p-5 flex flex-col gap-6 bg-autumn/8 border-autumn/45\",\"bg\":\"oklab(0.58 0.107901 0.104199 / 0.08)\",\"imgs\":[{\"w\":0,\"h\":0,\"complete\":true}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise(r => setTimeout(r, 2000));\nreturn { imgs: [...document.querySelectorAll('img')].map(i => ({ src: i.src.slice(0,30), w: i.naturalWidth, h: i.naturalHeight, complete: i.complete })), log: log.slice(-6) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"imgs\":[{\"src\":\"\",\"w\":0,\"h\":0,\"complete\":true}],\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst img = document.querySelector('img');\nimg?.scrollIntoView();\nawait new Promise(r => setTimeout(r, 1500));\nreturn { imgs: [...document.querySelectorAll('img')].map(i => ({ src: i.src.slice(0,30), w: i.naturalWidth, h: i.naturalHeight })), log: log.slice(-4) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"imgs\":[{\"src\":\"blob:http://gwen--dev.gigi-kai\",\"w\":1200,\"h\":800}],\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "\nawait new Promise(r => setTimeout(r, 1200));\nreturn { text: document.body.innerText.slice(0, 500), tooWide: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.tagName.toLowerCase() + '.' + el.className) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenAbby Admin's almanac Jot down an idea Imagining1Sourdough starterImagining from A spoonful from the bakery on the cornermoved December 22, 2026Learning0Nothing here at the moment.Preparing0Nothing here at the moment.Remembering0Nothing here at the moment.Reflecting0Nothing here at the moment.\\n  \\n\\n\",\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "\nlocation.reload();\nreturn 'ok';\n"
+  },
+  "result": "{\"ok\":true,\"value\":\"ok\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "\nawait new Promise(r => setTimeout(r, 1800));\nreturn { text: document.body.innerText.slice(0, 500), tooWide: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.tagName.toLowerCase() + '.' + el.className) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenAbby Admin's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down an idea ImaginingSourdough starter Winter from A spoonful from the bakery on the cornermoved December 22, 2026\\n  \\n\\n\",\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "\nconst card = document.querySelector('a.card');\nreturn { cls: card?.className, chip: card?.querySelector('.badge')?.className };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"cls\":\"card border p-4 flex flex-col gap-2 min-w-0 transition-colors hover:border-primary/60 bg-winter/8 border-winter/45\",\"chip\":\"badge badge-sm shrink-0 gap-1 border bg-winter/15 text-winter border-winter/40\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 330
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"70714f0e7107d731d480340ba75198c5c26ec845\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 313
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"b752f65504d11b613498648e955596b4f31682b6\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 1407
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"64afa9da688844e3d803f1645d8344380704e37d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 496
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"d3f03f65814e932390d6f68dd439bc308a1a136d\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst id = '1dbc7346-9911-4f4f-9a9d-0bfff3fbc339';\nconst snap = store.resources.Recipe[id];\nconst canvas = document.createElement('canvas');\ncanvas.width = 900; canvas.height = 600;\nconst g = canvas.getContext('2d');\n// warm kitchen table\nconst bg = g.createLinearGradient(0, 0, 900, 600);\nbg.addColorStop(0, '#f6ead6'); bg.addColorStop(1, '#e6d3b4');\ng.fillStyle = bg; g.fillRect(0, 0, 900, 600);\n// cloth\ng.fillStyle = 'rgba(255,255,255,0.55)';\ng.beginPath(); g.ellipse(450, 400, 330, 190, 0, 0, Math.PI*2); g.fill();\n// plate\ng.fillStyle = '#fdfaf4'; g.beginPath(); g.ellipse(450, 380, 250, 140, 0, 0, Math.PI*2); g.fill();\ng.strokeStyle = '#d9c9ad'; g.lineWidth = 4; g.stroke();\n// cake\ng.fillStyle = '#b9762f'; g.beginPath(); g.ellipse(450, 350, 165, 92, 0, 0, Math.PI*2); g.fill();\ng.fillStyle = '#cf8f43'; g.beginPath(); g.ellipse(450, 322, 165, 92, 0, 0, Math.PI*2); g.fill();\n// apple slices on top\nfor (let i = 0; i < 7; i++) {\n  const a = (i / 7) * Math.PI * 2;\n  g.save(); g.translate(450 + Math.cos(a)*80, 322 + Math.sin(a)*42); g.rotate(a);\n  g.fillStyle = '#f3e0b6'; g.beginPath(); g.ellipse(0, 0, 34, 15, 0, 0, Math.PI*2); g.fill();\n  g.strokeStyle = '#c9a86a'; g.lineWidth = 2; g.stroke();\n  g.restore();\n}\ng.fillStyle = '#f3e0b6'; g.beginPath(); g.ellipse(450, 322, 30, 14, 0, 0, Math.PI*2); g.fill();\n// icing drizzle\ng.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 5;\nfor (let i = 0; i < 5; i++) {\n  g.beginPath();\n  g.moveTo(330 + i*45, 300);\n  g.bezierCurveTo(340 + i*45, 340, 360 + i*45, 360, 350 + i*45, 400);\n  g.stroke();\n}\n// steam\ng.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 6;\nfor (const x of [380, 450, 520]) {\n  g.beginPath(); g.moveTo(x, 230);\n  g.bezierCurveTo(x - 22, 190, x + 22, 160, x, 120);\n  g.stroke();\n}\nconst blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));\nconst file = new File([blob], 'apple-cake.png', { type: 'image/png' });\nconst uploaded = await client.resources.files.upload(file, { nodeId: snap.meta.nodeId });\nconst latest = store.resources.Recipe[id].value;\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Recipe', value: { ...latest, rememberPhotos: [...(latest.rememberPhotos ?? []).filter(p => p.id !== snap.value.rememberPhotos[0].id), uploaded] } } });\nreturn { uploaded, count: store.resources.Recipe[id].value.rememberPhotos.length };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"uploaded\":{\"id\":\"8870d43d-aaf6-41c8-bdc0-1f7727fa2603\",\"name\":\"apple-cake.png\",\"type\":\"image/png\",\"size\":440779},\"count\":1}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise(r => setTimeout(r, 1200));\nconst img = document.querySelector('img');\nimg?.scrollIntoView();\nawait new Promise(r => setTimeout(r, 1500));\nreturn { imgs: [...document.querySelectorAll('img')].map(i => ({ src: i.src.slice(0,30), w: i.naturalWidth, h: i.naturalHeight })), log: log.slice(-4) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"imgs\":[{\"src\":\"blob:http://gwen--dev.gigi-kai\",\"w\":900,\"h\":600}],\"log\":[]}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 319
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"bb5638f60b692cd44bd3f4b907336079d83ea89e\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 574
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"b2d8c87f13c6f6448e574a1357b49cedd06452e2\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"262fb876ad2a1696b0194eef03d8f25c21ec5d07f10f66b8b4a1103e82261111\",\"files\":[\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nlocation.href = location.origin + location.pathname;\nreturn 'ok';\n"
+  },
+  "result": "{\"ok\":true,\"value\":\"ok\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise(r => setTimeout(r, 1800));\nreturn { text: document.body.innerText.slice(0, 400), tooWide: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.tagName.toLowerCase() + '.' + el.className) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down an idea\\nImagining\\nPlum jam\\nWinter\\n\\nfrom The plums on the tree by the back fence\\n\\nmoved December 20, 2026\\n\\nReflecting\\nGrandma's apple cake\\nAutumn\\n\\nfrom Grandma, in her own handwriting on the back of an envelope\\n\\nmoved December 19, 2026\",\"tooWide\":[]}}"
+ }
+]

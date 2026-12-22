@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@plugin "daisyui";
+/* Tailwind scans only this tree, so the toast list's source is named here. The build box keeps its
+   packages at /node_modules, above /workspace. Keep this line. */
+@source "../../node_modules/@lumenize/ui/src";
+/* The last build's bundle holds every class it used, so a build that scanned it would keep them. */
+@source not "../dist";
+
+/* The almanac's own theme: warm paper, terracotta ink, soft corners. */
+@plugin "daisyui/theme" {
+  name: "almanac";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98.5% 0.014 88);
+  --color-base-200: oklch(96% 0.02 86);
+  --color-base-300: oklch(91% 0.026 84);
+  --color-base-content: oklch(32% 0.032 62);
+
+  --color-primary: oklch(52% 0.115 38);
+  --color-primary-content: oklch(98% 0.012 88);
+  --color-secondary: oklch(55% 0.085 252);
+  --color-secondary-content: oklch(98% 0.01 252);
+  --color-accent: oklch(58% 0.1 132);
+  --color-accent-content: oklch(98% 0.012 132);
+  --color-neutral: oklch(38% 0.03 62);
+  --color-neutral-content: oklch(97% 0.012 88);
+  --color-info: oklch(58% 0.085 222);
+  --color-info-content: oklch(98% 0.01 222);
+  --color-success: oklch(56% 0.1 152);
+  --color-success-content: oklch(98% 0.012 152);
+  --color-warning: oklch(74% 0.12 78);
+  --color-warning-content: oklch(28% 0.04 78);
+  --color-error: oklch(54% 0.16 26);
+  --color-error-content: oklch(98% 0.012 26);
+
+  --radius-selector: 0.75rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+
+  /* The four seasons: an entry's colour follows the season it was begun in. */
+  --color-spring: oklch(62% 0.13 148);
+  --color-summer: oklch(72% 0.15 82);
+  --color-autumn: oklch(58% 0.15 44);
+  --color-winter: oklch(58% 0.09 245);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}

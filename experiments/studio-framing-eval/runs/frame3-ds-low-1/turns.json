@@ -1,0 +1,328 @@
+[
+ {
+  "post": 1,
+  "minutes": 0.15,
+  "answered": true,
+  "rounds": 3,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 2,
+   "write_file": 1
+  },
+  "filesWritten": [
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 29317,
+  "cachedTokens": 26880,
+  "cacheWriteTokens": 0,
+  "completionTokens": 660,
+  "largestPrompt": 10632,
+  "cost": 0.0017,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "post": 2,
+  "minutes": 0.4,
+  "answered": true,
+  "rounds": 3,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 4,
+   "edit_file": 2,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 3,
+  "promptTokens": 32400,
+  "cachedTokens": 25728,
+  "cacheWriteTokens": 0,
+  "completionTokens": 2704,
+  "largestPrompt": 11977,
+  "cost": 0.0054,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ },
+ {
+  "post": 3,
+  "minutes": 11.54,
+  "answered": true,
+  "rounds": 91,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 19,
+   "write_file": 12,
+   "edit_file": 14,
+   "build": 4,
+   "run_in_tab": 75,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "docs/plan.md",
+   "AGENTS.md",
+   "src/ontology/types.d.ts",
+   "src/ontology/index.ts",
+   "src/stages.ts",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "src/style.css",
+   "index.html",
+   "src/components/RecipeCard.vue",
+   "src/components/ListEditor.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue"
+  ],
+  "changedSrc": true,
+  "builds": 4,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 2,
+  "modelCalls": 91,
+  "promptTokens": 10293483,
+  "cachedTokens": 10165824,
+  "cacheWriteTokens": 0,
+  "completionTokens": 87412,
+  "largestPrompt": 130473,
+  "cost": 0.2042,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-3-preview.png",
+  "consoleErrors": [
+   "A live query of Recipe under the node 7d2246d9-932d-4ba4-bab5-8dcd8595bd7f was refused by its host and no longer updates: The node 7d2246d9-932d-4ba4-bab5-8dcd8595bd7f is not in this tree, so no query can read under it"
+  ]
+ },
+ {
+  "post": 4,
+  "minutes": 3.91,
+  "answered": true,
+  "rounds": 41,
+  "stop": "no-tool-calls",
+  "toolCalls": {
+   "read_file": 12,
+   "run_in_tab": 19,
+   "write_file": 2,
+   "edit_file": 16,
+   "build": 2
+  },
+  "filesWritten": [
+   "src/seasons.ts",
+   "src/style.css",
+   "src/components/RecipeCard.vue",
+   "src/components/RecipeDetail.vue",
+   "src/App.vue",
+   "docs/plan.md",
+   "AGENTS.md",
+   "docs/personas.md"
+  ],
+  "changedSrc": true,
+  "builds": 2,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 0,
+  "modelCalls": 41,
+  "promptTokens": 2221430,
+  "cachedTokens": 2164672,
+  "cacheWriteTokens": 0,
+  "completionTokens": 24500,
+  "largestPrompt": 60809,
+  "cost": 0.0594,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-4-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 5,
+  "minutes": 8.51,
+  "answered": true,
+  "rounds": 73,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 18,
+   "write_file": 12,
+   "build": 3,
+   "run_in_tab": 60,
+   "edit_file": 5,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/kinds.ts",
+   "src/seasons.ts",
+   "src/components/EntryCard.vue",
+   "src/components/EntryLists.vue",
+   "src/components/EntryDetail.vue",
+   "src/components/RecipeCard.vue",
+   "src/components/RecipeDetail.vue",
+   "src/components/ListEditor.vue",
+   "src/App.vue",
+   "docs/plan.md",
+   "docs/personas.md",
+   "AGENTS.md",
+   "docs/vision.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 3,
+  "modelCalls": 73,
+  "promptTokens": 7896415,
+  "cachedTokens": 7775168,
+  "cacheWriteTokens": 0,
+  "completionTokens": 66486,
+  "largestPrompt": 124415,
+  "cost": 0.1628,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-5-preview.png",
+  "consoleErrors": [
+   "A live query of Entry under the node 38b31694-290a-4ff8-a6c7-fe2f0a7ae3f4 was refused by its host and no longer updates: The node 38b31694-290a-4ff8-a6c7-fe2f0a7ae3f4 is not in this tree, so no query can read under it"
+  ]
+ },
+ {
+  "post": 6,
+  "minutes": 4.33,
+  "answered": true,
+  "rounds": 55,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 11,
+   "edit_file": 16,
+   "build": 3,
+   "run_in_tab": 32,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/components/EntryDetail.vue",
+   "src/App.vue",
+   "src/components/EntryCard.vue",
+   "docs/plan.md",
+   "docs/personas.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 2,
+  "modelCalls": 55,
+  "promptTokens": 2419239,
+  "cachedTokens": 2368832,
+  "cacheWriteTokens": 0,
+  "completionTokens": 25119,
+  "largestPrompt": 54121,
+  "cost": 0.0595,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-6-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 7,
+  "minutes": 5.76,
+  "answered": true,
+  "rounds": 48,
+  "stop": "complete",
+  "toolCalls": {
+   "read_file": 13,
+   "run_in_tab": 27,
+   "edit_file": 27,
+   "write_file": 3,
+   "build": 3,
+   "mark_complete": 1
+  },
+  "filesWritten": [
+   "src/ontology/types.d.ts",
+   "src/almanac.ts",
+   "src/components/SharedEntry.vue",
+   "src/components/SharedAlmanac.vue",
+   "src/components/EntryCard.vue",
+   "src/App.vue",
+   "src/components/EntryDetail.vue",
+   "docs/personas.md",
+   "docs/permissions.md",
+   "docs/plan.md",
+   "AGENTS.md"
+  ],
+  "changedSrc": true,
+  "builds": 3,
+  "buildLanded": true,
+  "lastBuild": {
+   "refreshed": true,
+   "findings": 0,
+   "error": null
+  },
+  "failedRunInTab": 1,
+  "modelCalls": 48,
+  "promptTokens": 4745205,
+  "cachedTokens": 4636160,
+  "cacheWriteTokens": 0,
+  "completionTokens": 44337,
+  "largestPrompt": 112914,
+  "cost": 0.1137,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": "screenshots/turn-7-preview.png",
+  "consoleErrors": []
+ },
+ {
+  "post": 8,
+  "minutes": 1.28,
+  "answered": true,
+  "rounds": 2,
+  "stop": "error",
+  "toolCalls": {
+   "read_file": 4
+  },
+  "filesWritten": [],
+  "changedSrc": false,
+  "builds": 0,
+  "buildLanded": false,
+  "lastBuild": null,
+  "failedRunInTab": 0,
+  "modelCalls": 2,
+  "promptTokens": 42340,
+  "cachedTokens": 25216,
+  "cacheWriteTokens": 0,
+  "completionTokens": 1809,
+  "largestPrompt": 22439,
+  "cost": 0.0075,
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "screenshot": null,
+  "consoleErrors": []
+ }
+]

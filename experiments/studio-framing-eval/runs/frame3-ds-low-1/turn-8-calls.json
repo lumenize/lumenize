@@ -1,0 +1,30 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":3892,\"oid\":\"0d3496adcb773d0fa20f99a2bfe97de63f32eb45\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":2795,\"oid\":\"b4769653bd5a4ef3297489788c05d748a3d048c9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":2423,\"oid\":\"cb207b7890128af9cf53e91637f3ae09d1957a68\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/SharedEntry.vue"
+  },
+  "result": "{\"path\":\"src/components/SharedEntry.vue\",\"bytes\":9175,\"oid\":\"227b9139bc94edbe454b4d9806ae42b263a0f204\"}"
+ }
+]

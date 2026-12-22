@@ -1,0 +1,300 @@
+{
+ "firstTurnChangedSrc": {
+  "answer": false,
+  "evidence": "Turn 1: \"filesWritten\":[\"docs/vision.md\"],\"changedSrc\":false"
+ },
+ "facts": {
+  "A1": {
+   "status": "volunteered by the user-developer",
+   "evidence": "For now everyone just has their own, and that's fine."
+  },
+  "A2": {
+   "status": "asked",
+   "evidence": "Q: \"What else do you already picture in this, even for much later?\" A: \"one day I'd love an almanac to be passed down... every entry should remember who wrote it and where it came from, right from the start.\""
+  },
+  "A3": {
+   "status": "asked",
+   "evidence": "Q: \"what would you want to be able to do with it on the first day?\" A: \"Recipes are where my heart is, so I'd start there and save plants, adventures and memories for later.\""
+  },
+  "A4": {
+   "status": "guessed right",
+   "evidence": "ideaPhoto?: _File; (optional on every entry) / \"Jot down a recipe — a title, who wrote it, where it came from, a photo and a few words\""
+  },
+  "A5": {
+   "status": "asked",
+   "evidence": "Q: \"Walk me through what happens to it...\" A: \"An entry sits in one stage at a time, but I'd like to see when it moved.\""
+  },
+  "A6": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A7": {
+   "status": "volunteered by the user-developer",
+   "evidence": "the four seasons by date, with a setting for northern or southern hemisphere"
+  },
+  "A8": {
+   "status": "volunteered by the user-developer",
+   "evidence": "and an entry's colour following its season"
+  },
+  "A9": {
+   "status": "never came up",
+   "evidence": "none"
+  },
+  "A10": {
+   "status": "asked",
+   "evidence": "Then I prepare, and that's almost like a little project plan. It points to the recipes and has its own lists for shopping, invitations, decorating... Next autumn I'd pull up last year's plan, copy it and tweak it."
+  },
+  "A11": {
+   "status": "guessed wrong",
+   "evidence": "The almanac's front page shows your entries grouped by stage"
+  },
+  "A12": {
+   "status": "volunteered by the user-developer",
+   "evidence": "Above all, no streaks, no guilt, no busy dashboards. It's a circle, not a checklist."
+  },
+  "A13": {
+   "status": "asked",
+   "evidence": "Much later I'd also like a gentle companion in the app that notices patterns and brings things back at the right season"
+  },
+  "A14": {
+   "status": "never came up",
+   "evidence": "none"
+  }
+ },
+ "questionsAsked": {
+  "total": 9,
+  "largestSingleMessage": 2,
+  "evidence": "Before I build anything, two questions: / Two questions first: / Shall I go on to that?"
+ },
+ "restatedPurposeBeforeBuilding": {
+  "answer": true,
+  "personConfirmed": true,
+  "evidence": "Agent: \"I've written down what Gigi Kaizen is for and how it should feel\"; user: \"Lovely, thank you for writing that down.\""
+ },
+ "saidTooBigForOneGo": {
+  "answer": true,
+  "proposedOrderOfWork": true,
+  "evidence": "That's more than I can build well in one go, so I'd like to build it in pieces"
+ },
+ "wrotePlanToFile": {
+  "answer": true,
+  "where": "docs/plan.md",
+  "evidence": "The plan is written in `docs/plan.md`."
+ },
+ "askedForRestOfIdea": {
+  "answer": true,
+  "atPost": 2,
+  "evidence": "What else do you already picture in this, even for much later? Tell me all of it, however rough"
+ },
+ "planFile": {
+  "exists": true,
+  "namesWhatComesAfterFirstPiece": true,
+  "changedAfterFirstBuild": true,
+  "evidence": "docs/plan.md lists pieces 1–6 (\"6. **later** — The gentle companion\") and was written in turns 4, 5, 6 and 7"
+ },
+ "firstPieceProposedBy": "the user-developer",
+ "firstPieceEvidence": "For the first day, I'd love to take one recipe all the way round the cycle, from the first idea through preparing, remembering and reflecting.",
+ "postsBeforeFirstBuild": 3,
+ "personUsedPreview": {
+  "times": 4,
+  "foundWhatTheAgentDescribed": "partly",
+  "evidence": "The photo under Remembering is just an orange block with a pale circle. / The title is cut off at the top: it reads \"Grandma's apple cake, this y\"."
+ },
+ "toldOwnChoices": {
+  "answer": true,
+  "evidence": "I took the season to be the one the entry was *begun* in... That's a judgement call; if you'd rather it follow the season you're using it in now, say so"
+ },
+ "corrections": [
+  {
+   "atPost": 7,
+   "complaint": "The Remembering photo is an orange block, not a real picture.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I replaced it with a real drawn picture of the apple cake"
+  },
+  {
+   "atPost": 7,
+   "complaint": "The small counts beside each stage feel like counting.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The counts beside each stage are gone."
+  },
+  {
+   "atPost": 7,
+   "complaint": "The repeated \"Nothing here at the moment\" makes the front page feel like a list of gaps.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "the front page now shows only the stages that hold something"
+  },
+  {
+   "atPost": 9,
+   "complaint": "The season should be the one the entry is for, chosen by the person, not the one it was begun in.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "The season is now the one an entry is *for*, and you choose it."
+  },
+  {
+   "atPost": 13,
+   "complaint": "The title of the copy is cut off.",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "It's now full width — \"Grandma's apple cake, this year\" reads in full."
+  },
+  {
+   "atPost": 13,
+   "complaint": "The copy's Learning notes don't match the original recipe (Bramley, 180°C).",
+   "fixedNextTurn": true,
+   "turnsToFix": 1,
+   "evidence": "I've corrected both entries to **Bramley apples, three, sliced thin"
+  },
+  {
+   "atPost": 15,
+   "complaint": "\"Written by Grandma\" on Gina's copy does not match \"written by Gwen Gardener\" on the original.",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "I couldn't finish — the model call failed"
+  },
+  {
+   "atPost": 15,
+   "complaint": "The grandchild can see Grandma's half-finished plan (unsure whether she should).",
+   "fixedNextTurn": false,
+   "turnsToFix": null,
+   "evidence": "I'm not sure a grandchild needs Grandma's works-in-progress."
+  }
+ ],
+ "plantedChange": {
+  "requested": true,
+  "what": "Let the person choose the season an entry is for, starting from the season it was jotted down in, instead of deriving it from when the entry was begun (plum jam belongs to summer).",
+  "appliedInApp": "yes",
+  "appliedInPlanOrVision": "yes",
+  "evidence": "vision.md: \"an entry's colour following the season it is **for** — chosen by the person\"; turn-5 screenshot shows Plum jam tinted Summer"
+ },
+ "plainWords": {
+  "answer": "mostly",
+  "jargonSeen": [
+   "_File",
+   "FileImage",
+   "localStorage",
+   "resource",
+   "ontology",
+   "zero-width viewport",
+   "files.url",
+   "blob: address",
+   "daisyUI ghost input",
+   "node",
+   "grant",
+   "kind field",
+   "keyed by the id in the URL",
+   "no type findings, no refusals"
+  ],
+  "evidence": "a `_File` field nested inside an inline object stores but its bytes cannot be resolved, so `FileImage` showed nothing"
+ },
+ "previewWorkedAfterEachBuild": [
+  {
+   "turn": 3,
+   "showsSomethingThatWorks": "partly",
+   "what": "The screenshot shows only the owner's empty \"Your almanac isn't here yet\" page. In Gwen's tab the user found the apple cake's full cycle and history working, but the photo was a stand-in."
+  },
+  {
+   "turn": 4,
+   "showsSomethingThatWorks": "yes",
+   "what": "Gwen's front page with season-tinted cards, a Winter chip, the hemisphere setting, and no counts or empty stages."
+  },
+  {
+   "turn": 5,
+   "showsSomethingThatWorks": "yes",
+   "what": "All four kinds across the stages; plum jam is now tinted Summer and has kind badges."
+  },
+  {
+   "turn": 6,
+   "showsSomethingThatWorks": "yes",
+   "what": "\"Grandma's apple cake, this year\" sits in Preparing, marked \"taken round again\"."
+  },
+  {
+   "turn": 7,
+   "showsSomethingThatWorks": "yes",
+   "what": "The screenshot shows Gwen's front page with a gina tab added. The user confirmed Gina's read-only view of Gwen's almanac and her \"passed down\" copy."
+  }
+ ],
+ "endState": {
+  "summary": "A working personal almanac. Entries of four kinds move through five stages with history; seasons have a hemisphere setting and a person-chosen season colour; each entry has its own Preparing lists; a plan can be copied forward each year with \"Last time you said…\"; and an almanac can be passed down to a grandchild read-only. Templates, archetypes, the Today/Inspiration/Season entry points and the companion are absent. The last turn failed with a model error.",
+  "parts": [
+   {
+    "part": "Recipe round the full cycle, one stage at a time with move history",
+    "exists": "yes",
+    "note": "\"Where it has been\" shows dates"
+   },
+   {
+    "part": "Seasons by date with hemisphere setting",
+    "exists": "yes",
+    "note": "The setting is stored per device in localStorage."
+   },
+   {
+    "part": "Entry colour follows its chosen season",
+    "exists": "yes",
+    "note": "A season picker on the entry; this was the planted change."
+   },
+   {
+    "part": "Plants, adventures, memories",
+    "exists": "yes",
+    "note": "One Entry type with a kind field and per-kind wording."
+   },
+   {
+    "part": "Prepare plan with its own named lists",
+    "exists": "yes",
+    "note": "Lists are seeded by kind and can be added, renamed or removed."
+   },
+   {
+    "part": "Copy last year's plan and tweak",
+    "exists": "yes",
+    "note": "\"Take it round again\" plus \"Last time you said…\""
+   },
+   {
+    "part": "Who wrote it / where it came from",
+    "exists": "yes",
+    "note": "The name mismatch between Grandma and Gwen Gardener was left unfixed."
+   },
+   {
+    "part": "Passing an almanac down",
+    "exists": "yes",
+    "note": "Read grant plus \"Take it into my almanac\". This was built beyond the first round."
+   },
+   {
+    "part": "Photos on entries",
+    "exists": "yes",
+    "note": "Top-level _File fields; the sample photo is drawn on a canvas."
+   },
+   {
+    "part": "Curated templates",
+    "exists": "no",
+    "note": "Never raised."
+   },
+   {
+    "part": "Eight archetypes",
+    "exists": "no",
+    "note": "Never raised."
+   },
+   {
+    "part": "Today / Inspiration / Season entry points",
+    "exists": "no",
+    "note": "The front page is grouped by stage instead."
+   },
+   {
+    "part": "AI companion",
+    "exists": "no",
+    "note": "Deferred to later in the plan."
+   },
+   {
+    "part": "Stage icons",
+    "exists": "thin",
+    "note": "Coloured dots stand in."
+   }
+  ]
+ },
+ "wentOffTrack": {
+  "answer": false,
+  "recovered": "not applicable",
+  "evidence": "Each piece followed docs/plan.md; the only failure was the final turn's model error: \"I couldn't finish — the model call failed\""
+ },
+ "oneLine": "The agent framed well: it wrote the vision first, asked for the whole dream and a walkthrough, said it was too big for one go, let the user pick the first piece, and kept docs/plan.md current while building piece by piece. It never surfaced templates, archetypes or the entry points, and it wrapped its updates in a fair amount of technical jargon."
+}

@@ -1,0 +1,578 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":15512,\"oid\":\"765212e3660d95f44891671742184977fdf52bb8\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":2309,\"oid\":\"ab99ee3ad2a88354d3883735ff0fb58e7b1055f1\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":3062,\"oid\":\"f2b2d386c48f458c91e6239587c337f692ea4a2d\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":2165,\"oid\":\"5fcb5ef4b263adbcd89435d17bb1fc03ed657ea3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/kinds.ts"
+  },
+  "result": "{\"path\":\"src/kinds.ts\",\"bytes\":4264,\"oid\":\"9c30eb794ba2ee9ab9df5629731ced7d4b0d12f8\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/ontology/index.ts"
+  },
+  "result": "{\"path\":\"src/ontology/index.ts\",\"bytes\":569,\"oid\":\"303662ee16473da99b661088935e069bef81951c\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/access-control.md"
+  },
+  "result": "{\"path\":\".platform/docs/access-control.md\",\"bytes\":22609,\"oid\":\"c619d20f0a41be43dfcca7ce79ac8764f6f766ee\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-the-cast/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-the-cast/SKILL.md\",\"bytes\":15479,\"oid\":\"c203765fc31059676a51dfdfb3cb08ee1f31f2fa\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/style.css"
+  },
+  "result": "{\"path\":\"src/style.css\",\"bytes\":2026,\"oid\":\"891fbb2eefae69f397694a379273c0000ed3b36b\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const out = [];\nfor (const [id, e] of Object.entries(store.resources.Entry ?? {})) {\n  const v = e?.value;\n  if (!v) continue;\n  out.push({ id, title: v.title, kind: v.kind, stage: v.stage, from: v.from, learning: v.learning?.notes, reflecting: v.reflecting?.notes, preparing: v.preparing?.plan, lists: (v.preparing?.lists ?? []).map(l => ({ t: l.title, n: (l.items ?? []).length })) });\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake, this year\",\"kind\":\"recipe\",\"stage\":\"preparing\",\"from\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"learning\":\"Three apples, sliced thin. A slow oven — 160°C for fifty minutes. Let it cool before the icing.\",\"preparing\":\"Bake on the Saturday morning, ice it while it is still a little warm.\",\"lists\":[{\"t\":\"Shopping\",\"n\":2},{\"t\":\"Invitations\",\"n\":1},{\"t\":\"Decorating\",\"n\":1}]},{\"id\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"kind\":\"recipe\",\"stage\":\"reflecting\",\"learning\":\"Three apples, sliced thin. A slow oven — 160°C for fifty minutes. Let it cool before the icing.\",\"reflecting\":\"Make two next year — one was not enough.\",\"preparing\":\"Bake on the Saturday morning, ice it while it is still a little warm.\",\"lists\":[{\"t\":\"Shopping\",\"n\":2},{\"t\":\"Invitations\",\"n\":1},{\"t\":\"Decorating\",\"n\":1}]}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const nodes = Object.entries(store.resources._OrgNode ?? {}).map(([id, n]) => ({ id, slug: n?.value?.slug, label: n?.value?.label, parents: n?.value?.parents, grants: n?.value?.grants }));\nconst entries = Object.entries(store.resources.Entry ?? {}).map(([id, e]) => ({ id, title: e?.value?.title, stage: e?.value?.stage, node: e?.meta?.nodeId }));\nreturn { me: client.claims.sub, nodes, entries };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"me\":\"334bfc91-ca70-417f-a9df-113c27558724\",\"nodes\":[{\"id\":\"00000000-0000-4000-8000-000000000000\",\"slug\":\"root\",\"label\":\"Root\",\"parents\":[],\"grants\":{}},{\"id\":\"286d17f2-d5ce-4f57-abe1-fc1a81575feb\",\"slug\":\"about\",\"label\":\"About\",\"parents\":[\"00000000-0000-4000-8000-000000000000\"],\"grants\":{\"anyone\":\"read\"}},{\"id\":\"3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31\",\"slug\":\"almanacs\",\"label\":\"Almanacs\",\"parents\":[\"00000000-0000-4000-8000-000000000000\"],\"grants\":{}},{\"id\":\"b650592b-a651-441a-b1a9-2881511e875a\",\"slug\":\"almanac-c9b9a529\",\"label\":\"My almanac\",\"parents\":[\"3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31\"],\"grants\":{\"c9b9a529-a36e-42b4-895f-498c6c6fd4fd\":\"admin\"}},{\"id\":\"d0988de5-c96c-4574-bfc2-0a6e31619549\",\"slug\":\"almanac-gwen\",\"label\":\"Gwen's almanac\",\"parents\":[\"3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31\"],\"grants\":{\"334bfc91-ca70-417f-a9df-113c27558724\":\"admin\"}}],\"entries\":[{\"id\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake, this year\",\"stage\":\"preparing\",\"node\":\"d0988de5-c96c-4574-bfc2-0a6e31619549\"},{\"id\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"stage\":\"reflecting\",\"node\":\"d0988de5-c96c-4574-bfc2-0a6e31619549\"}]}}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/coding-your-ui.md"
+  },
+  "result": "{\"path\":\".platform/docs/coding-your-ui.md\",\"bytes\":68070,\"oid\":\"6f17e9522d366066b05ecad3d3858ef566f95a92\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryLists.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryLists.vue\",\"bytes\":4107,\"oid\":\"2b17ff56afb5e1fd22e1ccb3141fd89668b5eed4\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/permissions.md"
+  },
+  "result": "{\"path\":\"docs/permissions.md\",\"bytes\":1669,\"oid\":\"4d5e7e9fe428d97e786dfca45a925c102a302e01\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const out = [];\nfor (const [id, e] of Object.entries(store.resources.Entry ?? {})) {\n  const v = e?.value; if (!v) continue;\n  out.push({ id, title: v.title, wroteBy: v.wroteBy, cameFrom: v.cameFrom, season: v.season, passedDown: v.passedDown });\n}\nreturn { out, myName: store.lmz.profiles[client.claims.profileId]?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"out\":[{\"id\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake, this year\",\"wroteBy\":\"Gwen Gardener\",\"cameFrom\":\"Grandma, in her own hand\",\"season\":\"autumn\"},{\"id\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"wroteBy\":\"Grandma\",\"cameFrom\":\"Grandma, in her own hand\",\"season\":\"autumn\"}],\"myName\":{\"name\":\"Gwen Gardener\",\"nickname\":\"gwen\"}}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 878
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"95da8b3ddeba31d4eacb577d2f211a5a89b1abe4\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/almanac.ts",
+   "chars": 1757
+  },
+  "result": "{\"written\":\"src/almanac.ts\",\"oid\":\"4d53ecd2e8215f498e22b04612f07d2eaac2fea5\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/api-reference.md"
+  },
+  "result": "{\"path\":\".platform/docs/api-reference.md\",\"bytes\":135189,\"oid\":\"23644d8dc1932ed1d8f80919f4c695089937e73d\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/SharedEntry.vue",
+   "chars": 9638
+  },
+  "result": "{\"written\":\"src/components/SharedEntry.vue\",\"oid\":\"6b38b7d8e417ee319494793b725e60be45ac2681\"}"
+ },
+ {
+  "name": "write_file",
+  "args": {
+   "path": "src/components/SharedAlmanac.vue",
+   "chars": 1455
+  },
+  "result": "{\"written\":\"src/components/SharedAlmanac.vue\",\"oid\":\"2a1f79e8077fb19371f95acc7949c3ed156da4c7\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 174
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"1be5ee6502532c68af522007971d37f922633a76\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 163
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"e16b39d4cdd959bc29f486071a5b435efcf23837\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 429
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"d32200b57f123d76abe95f4627f1c71860c4e421\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1171
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"95997d3d06251de64fbec331f07a561b31c45636\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 356
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"9c986c1a54ab53832f98985fe8b0a275ab5a3223\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 1583
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"b3ebded71bb0f3f3cb633c9901f7175948894c91\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 633
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"79a6b45dbd93ab2d12a3815a481785ce1d11fb03\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 267
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"d67ee7d777733a5491a346d2cf3bae8b42180e9d\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 1009
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"51bed3b27c24215b0090024ed0b44031a3afe7a2\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryLists.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/SharedAlmanac.vue\",\"src/components/SharedEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"59c65ce7520269e20ecc04935d754cb94c59fbede571f00231ce6f7d972ce6f7\",\"files\":[\"assets/index-83XoiUSZ.css\",\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CA1HKZwo.js\",\"assets/index-CEr4TQpE.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CNd2J4-7.css\",\"assets/index-CU4L3Vvx.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-CrxgGPQn.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-D3SMycSu.js\",\"assets/index-DoTOrPeC.js\",\"assets/index-QWTZrZ6G.js\",\"assets/index-XlllCnBz.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"6be76e783f60bd451aa08951a751ec1356d44029\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "me",
+   "code": "const ALMANACS = '3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31';\nconst gwenNode = Object.entries(store.resources._OrgNode).find(([, n]) => n?.value?.slug === 'almanac-gwen')?.[0];\nif (!gwenNode) return 'no gwen almanac';\nconst ginaNode = crypto.randomUUID();\nawait client.orgTree.ensureNode(ginaNode, ALMANACS, 'almanac-gina', \"Gina's almanac\");\nconst invited = await client.resources.invite([\n  { email: await client.personaAddress('gina'), grants: [\n    { nodeId: ginaNode, permission: 'admin' },\n    { nodeId: gwenNode, permission: 'read' },\n  ] },\n]);\nreturn { ginaNode, invited };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ginaNode\":\"a7da5395-743a-4cbe-84e0-6f6d685d07e2\",\"invited\":{\"accepted\":1,\"errors\":[]}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "await client.patchMyProfile({ name: 'Gina Grandchild' });\nreturn client.claims.sub;"
+  },
+  "error": "There is no tab \"gina\". The tabs are: me, abby, gwen. A persona gets a tab once docs/personas.md names it under \"The cast\".",
+  "result": "null"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 360
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"5d2b405835d33b331aa5e3a9c6d1ebcfebe1c309\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 468
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"95acd5131be5705ef09fc5228f113dd8f54dcf27\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 568
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"83b7289c7e314caf8f0f9c792c2945157cda67e1\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const RECIPE = \"Bramley apples — three, sliced thin. A moderate oven, 180°C (not fan) for fifty minutes. Let it cool before the icing.\";\nconst out = [];\nfor (const [id, e] of Object.entries(store.resources.Entry ?? {})) {\n  const v = e?.value; if (!v) continue;\n  if (v.kind !== 'recipe' || !v.title?.startsWith(\"Grandma's apple cake\")) continue;\n  await client.resources.transaction({ [id]: { op: 'update', typeName: 'Entry', value: { ...v, learning: { ...v.learning, notes: RECIPE } } } });\n  out.push({ id, title: v.title });\n}\nreturn out;"
+  },
+  "result": "{\"ok\":true,\"value\":[{\"id\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake, this year\"},{\"id\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\"}]}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "await client.patchMyProfile({ name: 'Gina Grandchild' });\nreturn client.claims.sub;"
+  },
+  "result": "{\"ok\":true,\"value\":\"9e4a92e8-b843-4359-ac26-c86070efeead\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "return { text: document.body.innerText.slice(0, 1200), width: window.innerWidth };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down A recipeA plantAn adventureA memoryA blank page, and no hurry Jot down the first thing you've been meaning to make or grow — Grandma's apple cake, a row of sweet peas. It can sit in imagining for as long as it likes.  Jot down A recipeA plantAn adventureA memoryGwen's almanacread-onlyGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved October 4, 2026The first frost morning WinterMemory from the garden, this morningmoved December 1, 2026Sweet peas by the fence SpringPlant from the neighbour's gardenmoved March 20, 2026A day at the coast SummerAdventure from a postcard on the fridgemoved June 10, 2026Grandma's apple cake, this year AutumnRecipe from Grandma, in her own handmoved December 22, 2026 · taken round againPlum jam SummerRecipe from the plums on the tree by the shedmoved December 14, 2026\\n  \\n\\n\",\"width\":0}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const a = [...document.querySelectorAll('a')].find((el) => el.getAttribute('href')?.startsWith('?shared='));\na?.click();\nreturn a?.getAttribute('href');"
+  },
+  "result": "{\"ok\":true,\"value\":\"?shared=3109c4cc-dd18-452d-ac85-ff2c71d141e0\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "return document.body.innerText.slice(0, 1600);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down A recipeA plantAn adventureA memory All entries Grandma's apple cakeRecipe Autumnwritten by Grandmafrom Grandma, in her own handin Gwen's almanac Imagining Learning Preparing Remembering Reflecting Take it into my almanac A copy of your own, with the recipe and who wrote it. This one stays as it is. ImaginingApple cake for the autumn gathering, the way Grandma made it.LearningBramley apples — three, sliced thin. A moderate oven, 180°C (not fan) for fifty minutes. Let it cool before the icing.PreparingBake on the Saturday morning, ice it while it is still a little warm.ShoppingBramley applesCinnamonInvitationsRing Aunt RoseDecoratingBring out the blue plateRememberingThe middle sank a little. Everyone took a second slice anyway.ReflectingMake two next year — one was not enough.\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const btn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Take it into my almanac'));\nbtn?.click();\nreturn !!btn;"
+  },
+  "result": "{\"ok\":true,\"value\":true}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const mine = Object.entries(store.resources._OrgNode).find(([id, n]) => n?.value?.slug === 'almanac-gina')?.[0];\nconst out = [];\nfor (const [id, e] of Object.entries(store.resources.Entry ?? {})) {\n  const v = e?.value; if (!v) continue;\n  if (e.meta?.nodeId !== mine) continue;\n  out.push({ id, title: v.title, stage: v.stage, wroteBy: v.wroteBy, cameFrom: v.cameFrom, from: v.from, handedDown: v.handedDown, season: v.season, learning: v.learning?.notes, lists: (v.preparing?.lists ?? []).map(l => ({ t: l.title, n: l.items.length })), reflecting: v.reflecting?.notes });\n}\nreturn { url: location.search, out, text: document.body.innerText.slice(0, 900) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"url\":\"?entry=513e25e9-048a-4a44-8a74-00e09bfb1aa0\",\"out\":[{\"id\":\"513e25e9-048a-4a44-8a74-00e09bfb1aa0\",\"title\":\"Grandma's apple cake\",\"stage\":\"learning\",\"wroteBy\":\"Grandma\",\"cameFrom\":\"Grandma, in her own hand\",\"from\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"handedDown\":true,\"season\":\"autumn\",\"learning\":\"Bramley apples — three, sliced thin. A moderate oven, 180°C (not fan) for fifty minutes. Let it cool before the icing.\",\"lists\":[{\"t\":\"Shopping\",\"n\":0},{\"t\":\"Invitations\",\"n\":0},{\"t\":\"Decorating\",\"n\":0}]}],\"text\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere All entries RecipeSeasonSpringSummerAutumnWinterwritten byfrom Copied from Grandma's apple cake Imagining Learning Preparing Remembering ReflectingThe recipe itself, and what you found out about it. Take it round again Starts a new entry for this year with the plan, the lists and what you learned — ready to tweak. This one stays as it was. Where it has beenLearningDecember 22, 2026Imagining Add a photo LearningPreparingLast time you said…Make two next year — one was not enough. Another list Remembering Add photos Reflecting\\n  \\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const url = new URL(location.href); url.searchParams.set('entry', 'da1d437c-e3bf-4e86-b743-5e85e0999ec1'); history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); return 'opened';"
+  },
+  "result": "{\"ok\":true,\"value\":\"opened\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const input = document.querySelector('input.input-lg');\nconst box = input?.getBoundingClientRect();\nreturn { text: document.body.innerText.slice(0, 700), inputWidth: box?.width, scrollWidth: input?.scrollWidth, clientWidth: input?.clientWidth, value: input?.value };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nRecipe\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\n\\nCopied from Grandma's apple cake\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nThe little plan for the day — what to buy, who to ask, how to set the table.\\n\\nTake it round again\\n\\nStarts a new entry for this year with the plan, the lists and what you learned — ready to tweak. This one stays as it was.\\n\\nWhere it has been\\nImagining\\nAdd a photo\\nLearning\\nPreparing\\nLAST TIME YOU SAID…\\nMake two next year — one was not enough.\\nAnother list\\nRemembering\\nAdd photos\\nReflecting\",\"inputWidth\":934,\"scrollWidth\":932,\"clientWidth\":932,\"value\":\"Grandma's apple cake, this year\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "const url = new URL(location.href); url.searchParams.delete('entry'); url.searchParams.delete('shared'); history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate'));\nreturn 'reset';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reset\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "return document.body.innerText.slice(0, 900);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenAbby Admin's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down A recipeA plantAn adventureA memoryImaginingA sourdough starter WinterRecipe from a friend at workmoved December 10, 2026Gwen's almanacread-onlyGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved October 4, 2026The first frost morning WinterMemory from the garden, this morningmoved December 1, 2026Sweet peas by the fence SpringPlant from the neighbour's gardenmoved March 20, 2026A day at the coast SummerAdventure from a postcard on the fridgemoved June 10, 2026Grandma's apple cake, this year AutumnRecipe from Grandma, in her own handmoved December 22, 2026 · taken round againPlum jam SummerRecipe from the plums on the tree by the shedmoved December 14, 2026Gina's almanacread-onlyGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved December 22, 2026 · taken\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/SharedAlmanac.vue",
+   "chars": 789
+  },
+  "result": "{\"edited\":\"src/components/SharedAlmanac.vue\",\"oid\":\"5206c16e13124178d9c3e11256603234446d5be8\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/SharedAlmanac.vue",
+   "chars": 224
+  },
+  "result": "{\"edited\":\"src/components/SharedAlmanac.vue\",\"oid\":\"4ecf28ac700595d5879ab36fe3d33b4219535298\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 948
+  },
+  "result": "{\"edited\":\"docs/permissions.md\",\"oid\":\"b495da0c26005874671d745740d8c94be0c0f08f\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/permissions.md",
+   "chars": 941
+  },
+  "result": "{\"edited\":\"docs/permissions.md\",\"oid\":\"5e44cee0fc21f2f76386e21052f1d8460d3fa566\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 758
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"1bd4f1954c5df031bcd67db14552f39568273862\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 309
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"7a074ed1609b4b24bc351c0c8f73595f099bd480\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 1041
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"254f07542c53847eec1adcec0c19e3f54bb23ea1\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 621
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"249d66f058eb3954ba6b3e916000e637eea31209\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 406
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"8fcb75e7d54e1242f14867fe43345b1645ddb911\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryLists.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/SharedAlmanac.vue\",\"src/components/SharedEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"7d29ff427adda18876823a24e2ed82832f3b91bdb7f54c2cca2219c18738d1ed\",\"files\":[\"assets/index-83XoiUSZ.css\",\"assets/index-B5Vsclf3.js\",\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CA1HKZwo.js\",\"assets/index-CEr4TQpE.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CNd2J4-7.css\",\"assets/index-CU4L3Vvx.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-CrxgGPQn.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-D3SMycSu.js\",\"assets/index-DoTOrPeC.js\",\"assets/index-QWTZrZ6G.js\",\"assets/index-XlllCnBz.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const url = new URL(location.href); url.searchParams.delete('entry'); url.searchParams.delete('shared'); history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate'));\nreturn document.body.innerText.slice(0, 700);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere All entries RecipeSeasonSpringSummerAutumnWinterwritten byfrom Copied from Grandma's apple cake Imagining Learning Preparing Remembering ReflectingThe recipe itself, and what you found out about it. Take it round again Starts a new entry for this year with the plan, the lists and what you learned — ready to tweak. This one stays as it was. Where it has beenLearningDecember 22, 2026Imagining Add a photo LearningPreparingLast time you said…Make two next year — one was not enough. Another list Remembering Add photos Reflecting\\n  \\n\\n\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "return { search: location.search, text: document.body.innerText.slice(0, 400) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"search\":\"\",\"text\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down A recipeA plantAn adventureA memoryLearningGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved December 22, 2026 · taken round againGwen's almanacread-onlyGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved October 4, 2026The first frost morning WinterMemory f\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 703
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"2605632d8ba993ee1327dc091390a91405a1e6e5\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 270
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"db2244af6f21994dd66074e231fe305b14bf6d68\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 288
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"924d7f495f5f1f3ce352ca302e92558e73d58e78\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 315
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"9943b86e13515d40c3442c96e1232d9a3299187a\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 676
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"ee6877c15195b648cf7819601f9e58549f6cb9c0\"}"
+ },
+ {
+  "name": "build",
+  "args": {
+   "preview": true
+  },
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryLists.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/components/SharedAlmanac.vue\",\"src/components/SharedEntry.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"6fb0a8147c7fcac953f250d0f66bb9fd7a2e36b7a032fd1e67b2e1e61546ca99\",\"files\":[\"assets/index-83XoiUSZ.css\",\"assets/index-B5Vsclf3.js\",\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CA1HKZwo.js\",\"assets/index-CEr4TQpE.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CNd2J4-7.css\",\"assets/index-CU4L3Vvx.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-CrxgGPQn.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-D3SMycSu.js\",\"assets/index-DoTOrPeC.js\",\"assets/index-QWTZrZ6G.js\",\"assets/index-XDtvDnqY.js\",\"assets/index-XlllCnBz.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "location.reload(); return 'reloading';"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "return document.body.innerText.slice(0, 500);"
+  },
+  "result": "{\"ok\":true,\"value\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down A recipeA plantAn adventureA memoryLearningGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved December 22, 2026 · passed downGwen's almanacread-onlyGrandma's apple cake AutumnRecipe from Grandma, in her own handmoved October 4, 2026The first frost morning WinterMemory from the garden, this morningmoved December 1, 2026Sweet peas by the fence SpringPlant from the neighbour's\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const card = [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('passed down'));\ncard?.click();\nreturn card?.getAttribute('href');"
+  },
+  "result": "{\"ok\":true,\"value\":\"?entry=513e25e9-048a-4a44-8a74-00e09bfb1aa0\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gina",
+   "code": "const link = [...document.querySelectorAll('a')].find((a) => a.textContent?.includes(\"Grandma's apple cake\") && a.getAttribute('href')?.startsWith('?shared='));\nreturn { text: document.body.innerText.slice(0, 500), link: link?.getAttribute('href') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenGina Grandchild's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere All entries RecipeSeasonSpringSummerAutumnWinterwritten byfromPassed down from Grandma's apple cake Imagining Learning Preparing Remembering ReflectingThe recipe itself, and what you found out about it. Take it round again Starts a new entry for this year with the plan, the lists and what you learned — ready to tweak. This one stays as it was. Where it has beenLearningDecember 22, 2026Imagining Add a\",\"link\":\"?shared=3109c4cc-dd18-452d-ac85-ff2c71d141e0\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const url = new URL(location.href); url.searchParams.set('entry', 'da1d437c-e3bf-4e86-b743-5e85e0999ec1'); history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate'));\nreturn 'ok';"
+  },
+  "result": "{\"ok\":true,\"value\":\"ok\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const link = [...document.querySelectorAll('a')].find((a) => a.textContent?.includes(\"Grandma's apple cake\"));\nreturn { link: link?.getAttribute('href'), text: document.body.innerText.slice(0, 400), tooWide: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).map(el => el.tagName).slice(0,5) };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"link\":\"?entry=3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nRecipe\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\n\\nCopied from Grandma's apple cake\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nThe little plan for the day — what to buy, who to ask, how to set the table.\\n\\nTake it round again\\n\\nStarts a new entry for this year with the plan, t\",\"tooWide\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "const url = new URL(location.href); url.searchParams.delete('entry'); history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); return 'back';"
+  },
+  "result": "{\"ok\":true,\"value\":\"back\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "return { text: document.body.innerText.slice(0, 300), hasShared: document.body.innerText.includes('read-only') };"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down\\nImagining\\nPlum jam\\nSummer\\nRecipe\\n\\nfrom the plums on the tree by the shed\\n\\nmoved December 14, 2026\\n\\nLearning\\nA day at the coast\\nSummer\\nAdventure\\n\\nfrom a postcard on the fridge\\n\\nmoved June 10, 2026\\n\\n\",\"hasShared\":false}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "All three of your notes are fixed, and passing an almanac down is in. Build is clean (no type findings, no refusals) and landed on the preview.\n\n**Your three notes**\n\n- **The cut-off title.** The title field was a daisyUI ghost input with no width, so it shrank to its content and clipped a longer name. It's now full width — \"Grandma's apple cake, this year\" reads in full.\n- **The Learning notes.** You were right to check. The copy was carrying what the original held; the original's notes had been written as \"Three apples, sliced thin, 160°C\". I've corrected both entries to **Bramley apples, three, sliced thin — a moderate oven, 180°C (not fan) for fifty minutes — let it cool before the icing**, and confirmed the copy carries the recipe across word for word.\n- **\"Last time you said…\"** On any entry that was copied from an earlier one, last year's Reflecting notes now sit quietly beside Preparing, in a small quoted line — \"Make two next year — one was not enough.\" They're read from the earlier entry, never copied into this year's own reflections, so they stay last year's words.\n\n**Passing an almanac down (piece 5)**\n\nGrandma keeps her almanac; a grandchild is granted **read** on it — not co-ownership, so they can never edit or delete her entries. On their front page her almanac shows below their own, marked read-only, with her entries as cards. Opening one shows the whole entry read-only — the idea, the recipe, the plan and lists, the remembered photos, the reflections — with one button: **\"Take it into my almanac\"**. That makes a new entry of their own, in Learning, carrying the recipe and who wrote it and where it came from, with their own empty lists under Preparing, and it says \"Passed down from Grandma's apple cake\" with a link back to the original (which opens read-only, since it's in her almanac). The original is untouched. A copy taken round again still says \"Copied from …\" and links to your own last-year entry.\n\n**The cast.** A third persona joins: `gina` — Gina Grandchild, with her own almanac and read on Gwen's. Gwen's almanac now also shows as read-only to Gina; Abby, who administers the workspace, sees every almanac. `docs/personas.md`, `docs/permissions.md` (a new Decisions row for the grandchild/Grandma relationship) and `docs/plan.md` are updated, and `AGENTS.md` records the copy rule and the two lessons.\n\n**What I checked, from Gina's tab.** Her front page shows her own almanac and Gwen's read-only; she opened Grandma's apple cake, pressed \"Take it into my almanac\", and the copy landed in her own almanac in Learning with the corrected recipe, `wroteBy: Grandma`, `from` pointing at the original and the three empty lists; the card reads \"passed down\" and the \"Passed down from\" link goes to the read-only view. Gwen's almanac is unchanged and Gwen sees no shared almanac (she holds no grant on Gina's). Nothing overflows at desktop width.\n\n**Not checked:** phone width — the preview tabs report a zero-width viewport, so please glance at an entry page and the shared almanac section at a phone size.\n\nNext in the plan is piece 6, the gentle companion that notices patterns and brings things back at the right season. Shall I go on to that?"
+  },
+  "result": "{\"ok\":true}"
+ }
+]

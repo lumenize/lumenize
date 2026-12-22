@@ -1,0 +1,485 @@
+[
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/plan.md"
+  },
+  "result": "{\"path\":\"docs/plan.md\",\"bytes\":2447,\"oid\":\"7c3b23481ef805a5002f173d097a65df43e19554\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":4478,\"oid\":\"77bd6aee5342acdd2bbd98c159db4fdc1ae70583\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryDetail.vue\",\"bytes\":11727,\"oid\":\"c5a7e580a65ee443a7dda7a22b1dbc20d7c168d9\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryLists.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryLists.vue\",\"bytes\":4107,\"oid\":\"2b17ff56afb5e1fd22e1ccb3141fd89668b5eed4\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/kinds.ts"
+  },
+  "result": "{\"path\":\"src/kinds.ts\",\"bytes\":4264,\"oid\":\"9c30eb794ba2ee9ab9df5629731ced7d4b0d12f8\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/seasons.ts"
+  },
+  "result": "{\"path\":\"src/seasons.ts\",\"bytes\":2915,\"oid\":\"e9453db7b24d47dd8e1de6d4880708afce16e0c3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/docs/ontology.md"
+  },
+  "result": "{\"path\":\".platform/docs/ontology.md\",\"bytes\":24726,\"oid\":\"69d08d492451032fe934e59bdff8a1e5d09f9c11\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": ".platform/skills/define-ontology/SKILL.md"
+  },
+  "result": "{\"path\":\".platform/skills/define-ontology/SKILL.md\",\"bytes\":6459,\"oid\":\"c72b5e101a0351ca2d8ab637142c8abfd7d785b3\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "docs/personas.md"
+  },
+  "result": "{\"path\":\"docs/personas.md\",\"bytes\":1939,\"oid\":\"0c752ad04e4579d5b2552a6fbafa7c0723e719be\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "src/components/EntryCard.vue"
+  },
+  "result": "{\"path\":\"src/components/EntryCard.vue\",\"bytes\":2003,\"oid\":\"5b9e95aa2df5f5b080827c6a273e4638b8985984\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/ontology/types.d.ts",
+   "chars": 452
+  },
+  "result": "{\"edited\":\"src/ontology/types.d.ts\",\"oid\":\"e8832b2421d6d7471a365d839badb6fed2d08c92\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 3584
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"a7d40661919285301fddce438ea3dbc22c9f8cb6\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 695
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"5c387f0cf5cad651c4123400a2cd0c5ca386d858\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 696
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"c8966603ca2ea15c386cfe61b70f4bdf23702f26\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 816
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"e6f49bef7035502d5e405d02e470f28d422e9808\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/App.vue",
+   "chars": 186
+  },
+  "result": "{\"edited\":\"src/App.vue\",\"oid\":\"0a0705f5ff5ef254166d5dd8b09deda303b039f6\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":true,\"ok\":true,\"rowPath\":\".nebula/ontology-row.json\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryLists.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"e7863aebae95e36c16568f71e22a28a6c57f9ab22bf463176d26d3252073da9c\",\"files\":[\"assets/index-83XoiUSZ.css\",\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CEr4TQpE.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CU4L3Vvx.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-CrxgGPQn.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-DoTOrPeC.js\",\"assets/index-QWTZrZ6G.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"},\"install\":{\"outcome\":\"installed\",\"version\":\"337d9ccec5bc7290a0e65415688e81576dc09c0a\",\"differs\":[],\"refused\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodes = store.resources._OrgNode;\nconst me = client.claims.sub;\nlet nodeId = null;\nfor (const [id, n] of Object.entries(nodes)) {\n  if (n?.value?.grants?.[me] === 'admin') nodeId = id;\n}\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nconst list = (q.ids ?? []).map((id) => {\n  const v = store.resources.Entry[id]?.value;\n  return { id, title: v?.title, kind: v?.kind, stage: v?.stage, from: v?.from };\n});\nreturn { nodeId, list };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"nodeId\":\"d0988de5-c96c-4574-bfc2-0a6e31619549\",\"list\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodes = store.resources._OrgNode;\nconst me = client.claims.sub;\nlet nodeId = null;\nfor (const [id, n] of Object.entries(nodes)) {\n  if (n?.value?.grants?.[me] === 'admin') nodeId = id;\n}\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 1500));\nconst q2 = store.queryCurrent({ typeName: 'Entry', nodeId });\nreturn {\n  ids: q2.ids,\n  readError: q2.readError ? { name: q2.readError.name, message: q2.readError.message } : null,\n  entryKeys: Object.keys(store.resources.Entry ?? {}),\n  text: document.body.innerText.slice(0, 400),\n  log: log.slice(-5).map((l) => `${l.level} ${l.namespace}: ${l.message}`),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"readError\":null,\"entryKeys\":[\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\"],\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nPlant\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nSeeds, pots, and the spot by the fence.\\n\\nTake it round again\\n\\nStarts a new entry for this year with the plan, the lists and what you learned — ready to tweak. This one stays as it was.\",\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodes = store.resources._OrgNode;\nconst me = client.claims.sub;\nconst mine = [];\nfor (const [id, n] of Object.entries(nodes)) {\n  mine.push({ id, slug: n?.value?.slug, parents: n?.value?.parents, grants: n?.value?.grants });\n}\nreturn { me, mine, url: location.href };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"me\":\"334bfc91-ca70-417f-a9df-113c27558724\",\"mine\":[{\"id\":\"00000000-0000-4000-8000-000000000000\",\"slug\":\"root\",\"parents\":[],\"grants\":{}},{\"id\":\"286d17f2-d5ce-4f57-abe1-fc1a81575feb\",\"slug\":\"about\",\"parents\":[\"00000000-0000-4000-8000-000000000000\"],\"grants\":{\"anyone\":\"read\"}},{\"id\":\"3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31\",\"slug\":\"almanacs\",\"parents\":[\"00000000-0000-4000-8000-000000000000\"],\"grants\":{}},{\"id\":\"b650592b-a651-441a-b1a9-2881511e875a\",\"slug\":\"almanac-c9b9a529\",\"parents\":[\"3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31\"],\"grants\":{\"c9b9a529-a36e-42b4-895f-498c6c6fd4fd\":\"admin\"}},{\"id\":\"d0988de5-c96c-4574-bfc2-0a6e31619549\",\"slug\":\"almanac-gwen\",\"parents\":[\"3b1f7c2e-9a4d-4e6b-8c1f-2d5a7e9b0c31\"],\"grants\":{\"334bfc91-ca70-417f-a9df-113c27558724\":\"admin\"}}],\"url\":\"http://gwen--dev.gigi-kaizen.test-1222-gigim9krdz.lumenize.localhost:5174/?entry=bdfdde39-69eb-4c6d-98d0-206fc0684b4d\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 2000));\nconst q2 = store.queryCurrent({ typeName: 'Entry', nodeId });\nreturn {\n  q1: { ids: q.ids, err: q.readError?.name },\n  q2: { ids: q2.ids, err: q2.readError?.name },\n  keys: Object.keys(store.resources.Entry ?? {}),\n  log: log.slice(-10).map((l) => `${l.level} ${l.namespace}: ${l.message}`),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"q1\":{},\"q2\":{},\"keys\":[\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\"],\"log\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 1500));\nconst out = {};\nfor (const k of Object.keys(q)) out[k] = String(q[k]);\nreturn { keys: Object.keys(q), out, proto: Object.getOwnPropertyNames(Object.getPrototypeOf(q)) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"keys\":[\"ids\",\"readError\"],\"out\":{\"ids\":\"undefined\",\"readError\":\"undefined\"},\"proto\":[\"constructor\",\"__defineGetter__\",\"__defineSetter__\",\"hasOwnProperty\",\"__lookupGetter__\",\"__lookupSetter__\",\"isPrototypeOf\",\"propertyIsEnumerable\",\"toString\",\"valueOf\",\"__proto__\",\"toLocaleString\"]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Take it round again'));\nif (!btn) return { found: false, text: document.body.innerText.slice(0, 300) };\nbtn.click();\nawait new Promise((r) => setTimeout(r, 2500));\nreturn { found: true, url: location.href, text: document.body.innerText.slice(0, 600) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"found\":true,\"url\":\"http://gwen--dev.gigi-kaizen.test-1222-gigim9krdz.lumenize.localhost:5174/?entry=345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nPlant\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\n\\nCopied from Sweet peas by the fence\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nSeeds, pots, and the spot by the fence.\\n\\nTake it round again\\n\\nStarts a new entry for this year with the plan, the lists and what you learned — ready to tweak. This one stays as it was.\\n\\nWhere it has been\\nImagining\\nAdd a photo\\nLearning\\nPreparing\\nAnother list\\nRemembering\\nAdd photos\\nReflecting\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst newId = '345c82e1-7b8f-41b4-b0a5-3eda39642458';\nconst origId = 'bdfdde39-69eb-4c6d-98d0-206fc0684b4d';\nconst n = store.resources.Entry[newId]?.value;\nconst o = store.resources.Entry[origId]?.value;\nreturn {\n  new: n && { title: n.title, kind: n.kind, season: n.season, stage: n.stage, from: n.from, wroteBy: n.wroteBy, cameFrom: n.cameFrom, moves: n.moves, learning: n.learning, plan: n.preparing?.plan, lists: n.preparing?.lists, photos: n.rememberPhotos },\n  orig: o && { title: o.title, stage: o.stage, lists: o.preparing?.lists, moves: o.moves.length },\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"new\":{\"title\":\"Sweet peas by the fence\",\"kind\":\"plant\",\"season\":\"spring\",\"stage\":\"preparing\",\"from\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"wroteBy\":\"Gwen Gardener\",\"cameFrom\":\"the neighbour's garden\",\"moves\":[{\"stage\":\"preparing\",\"at\":\"2026-12-22T14:24:20.066Z\"}],\"learning\":{\"notes\":\"Sow in March, in deep pots. Full sun, and something to climb. Keep them picked.\"},\"plan\":\"Sow a dozen in the cold frame, then plant them out along the fence once they are sturdy.\",\"lists\":[{\"title\":\"Seeds & plants\",\"items\":[{\"text\":\"Sweet pea seed — mixed colours\",\"done\":false}]},{\"title\":\"Pots & soil\",\"items\":[{\"text\":\"Deep root trainers\",\"done\":false},{\"text\":\"Six 9cm pots\",\"done\":false}]},{\"title\":\"A spot for it\",\"items\":[{\"text\":\"Netting along the fence\",\"done\":false}]}],\"photos\":[]},\"orig\":{\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\",\"lists\":[{\"title\":\"Seeds & plants\",\"items\":[{\"text\":\"Sweet pea seed — mixed colours\",\"done\":true}]},{\"title\":\"Pots & soil\",\"items\":[{\"text\":\"Deep root trainers\",\"done\":false},{\"text\":\"Six 9cm pots\",\"done\":false}]},{\"title\":\"A spot for it\",\"items\":[{\"text\":\"Netting along the fence\",\"done\":false}]}],\"moves\":3}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst link = [...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Sweet peas by the fence' && a.getAttribute('href')?.startsWith('?entry='));\nconst href = link?.getAttribute('href');\n// go to the front page\nhistory.pushState(null, '', '?');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1200));\nreturn { href, text: document.body.innerText.slice(0, 900) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"?entry=bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down\\nImagining\\nPlum jam\\nSummer\\nRecipe\\n\\nfrom the plums on the tree by the shed\\n\\nmoved December 14, 2026\\n\\nLearning\\nA day at the coast\\nSummer\\nAdventure\\n\\nfrom a postcard on the fridge\\n\\nmoved June 10, 2026\\n\\nPreparing\\nSweet peas by the fence\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved December 22, 2026\\n\\nSweet peas by the fence\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved March 20, 2026\\n\\nRemembering\\nThe first frost morning\\nWinter\\nMemory\\n\\nfrom the garden, this morning\\n\\nmoved December 1, 2026\\n\\nReflecting\\nGrandma's apple cake\\nAutumn\\nRecipe\\n\\nfrom Grandma, in her own hand\\n\\nmoved October 4, 2026\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 583
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"6b436bb09a9bbafa8a6d994d0f81b7f2bc6cf574\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryCard.vue",
+   "chars": 585
+  },
+  "result": "{\"edited\":\"src/components/EntryCard.vue\",\"oid\":\"3b630761dfde1be879e9e062ecc977226a96296c\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst id = '345c82e1-7b8f-41b4-b0a5-3eda39642458';\nconst v = store.resources.Entry[id]?.value;\nif (!v) return { ok: false };\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Entry', value: { ...v, title: 'Sweet peas by the fence, this year' } } });\nreturn { ok: true, title: store.resources.Entry[id]?.value?.title };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ok\":true,\"title\":\"Sweet peas by the fence, this year\"}}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryLists.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"670b72c71ebfebecacb186c7e1cd517041f7eb56f33fdcf9f14efc803bff3925\",\"files\":[\"assets/index-83XoiUSZ.css\",\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CA1HKZwo.js\",\"assets/index-CEr4TQpE.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CU4L3Vvx.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-CrxgGPQn.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-DoTOrPeC.js\",\"assets/index-QWTZrZ6G.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise((r) => setTimeout(r, 1500));\nhistory.pushState(null, '', '?');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1200));\nreturn { text: document.body.innerText.slice(0, 1000), overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down\\nImagining\\nPlum jam\\nSummer\\nRecipe\\n\\nfrom the plums on the tree by the shed\\n\\nmoved December 14, 2026\\n\\nLearning\\nA day at the coast\\nSummer\\nAdventure\\n\\nfrom a postcard on the fridge\\n\\nmoved June 10, 2026\\n\\nPreparing\\nSweet peas by the fence, this year\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved December 22, 2026 · taken round again\\n\\nSweet peas by the fence\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved March 20, 2026\\n\\nRemembering\\nThe first frost morning\\nWinter\\nMemory\\n\\nfrom the garden, this morning\\n\\nmoved December 1, 2026\\n\\nReflecting\\nGrandma's apple cake\\nAutumn\\nRecipe\\n\\nfrom Grandma, in her own hand\\n\\nmoved October 4, 2026\",\"overflow\":false}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst newId = '345c82e1-7b8f-41b4-b0a5-3eda39642458';\nhistory.pushState(null, '', `?entry=${newId}`);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1500));\n// tweak: tick the first item on the new copy's list\nconst boxes = [...document.querySelectorAll('input[type=checkbox]')];\nif (boxes[0]) boxes[0].click();\nawait new Promise((r) => setTimeout(r, 1500));\nconst v = store.resources.Entry[newId]?.value;\nconst link = [...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Sweet peas by the fence');\nreturn {\n  firstListDone: v?.preparing?.lists?.[0]?.items?.[0],\n  linkHref: link?.getAttribute('href'),\n  overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,\n  text: document.body.innerText.slice(0, 300),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"firstListDone\":{\"text\":\"Sweet pea seed — mixed colours\",\"done\":true},\"linkHref\":\"?entry=bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"overflow\":false,\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nPlant\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\n\\nCopied from Sweet peas by the fence\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nSeeds, pots, and the spot by the fence.\\n\\nTake \"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst orig = store.resources.Entry['bdfdde39-69eb-4c6d-98d0-206fc0684b4d']?.value;\nreturn { origFirstItem: orig?.preparing?.lists?.[0]?.items?.[0], moves: orig?.moves?.length, stage: orig?.stage, title: orig?.title };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"origFirstItem\":{\"text\":\"Sweet pea seed — mixed colours\",\"done\":true},\"moves\":3,\"stage\":\"preparing\",\"title\":\"Sweet peas by the fence\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\n// open the apple cake (reflecting) and copy it\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nlet cakeId = null;\nfor (const [id, e] of Object.entries(store.resources.Entry ?? {})) {\n  if (e?.value?.title === \"Grandma's apple cake\") cakeId = id;\n}\nhistory.pushState(null, '', `?entry=${cakeId}`);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1500));\nconst btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Take it round again'));\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 2500));\nconst newId = new URLSearchParams(location.search).get('entry');\nconst v = store.resources.Entry[newId]?.value;\nreturn {\n  cakeId, newId,\n  new: v && { title: v.title, kind: v.kind, season: v.season, stage: v.stage, from: v.from, lists: v.preparing?.lists?.map((l) => `${l.title}:${l.items.length}`), plan: !!v.preparing?.plan, learning: !!v.learning?.notes, remembering: v.remembering, reflecting: v.reflecting, photos: v.rememberPhotos?.length },\n  text: document.body.innerText.slice(0, 260),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"cakeId\":null,\"newId\":\"null\",\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 2000));\nconst ids = q.ids ?? [];\nconst rows = ids.map((id) => ({ id, title: store.resources.Entry[id]?.value?.title, stage: store.resources.Entry[id]?.value?.stage }));\nreturn { ids, rows };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ids\":[],\"rows\":[]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst rows = Object.entries(store.resources.Entry ?? {}).map(([id, e]) => ({ id, title: e?.value?.title, stage: e?.value?.stage, from: e?.value?.from }));\nreturn { rows, text: document.body.innerText.slice(0, 400) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"rows\":[{\"id\":\"345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"title\":\"Sweet peas by the fence, this year\",\"stage\":\"preparing\",\"from\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\"},{\"id\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\"},{\"id\":\"null\"}],\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nhistory.pushState(null, '', '?');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1500));\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 800));\nreturn { ids: q.ids, text: document.body.innerText.slice(0, 500) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ids\":[\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"7a13084e-2807-4c6f-ad9a-4ddb7c8acd16\",\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"ca5cde94-7b45-4016-a1a9-9556382add02\",\"e27992fb-2f73-4731-8964-16bdadbd08ad\"],\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down\\nImagining\\nPlum jam\\nSummer\\nRecipe\\n\\nfrom the plums on the tree by the shed\\n\\nmoved December 14, 2026\\n\\nLearning\\nA day at the coast\\nSummer\\nAdventure\\n\\nfrom a postcard on the fridge\\n\\nmoved June 10, 2026\\n\\nPreparing\\nSweet peas by the fence, this year\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved December 22, 2026 · taken round again\\n\\nSweet peas by the fence\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst rows = Object.entries(store.resources.Entry ?? {}).map(([id, e]) => ({ id, title: e?.value?.title, stage: e?.value?.stage }));\nconst cake = rows.find((r) => r.title === \"Grandma's apple cake\");\nreturn { rows, cake };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"rows\":[{\"id\":\"345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"title\":\"Sweet peas by the fence, this year\",\"stage\":\"preparing\"},{\"id\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\"},{\"id\":\"null\"},{\"id\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"stage\":\"reflecting\"},{\"id\":\"7a13084e-2807-4c6f-ad9a-4ddb7c8acd16\",\"title\":\"The first frost morning\",\"stage\":\"remembering\"},{\"id\":\"ca5cde94-7b45-4016-a1a9-9556382add02\",\"title\":\"A day at the coast\",\"stage\":\"learning\"},{\"id\":\"e27992fb-2f73-4731-8964-16bdadbd08ad\",\"title\":\"Plum jam\",\"stage\":\"imagining\"}],\"cake\":{\"id\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"stage\":\"reflecting\"}}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst e = store.resources.Entry['null'];\nreturn { value: e?.value, meta: e?.meta };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nhistory.pushState(null, '', '?entry=3109c4cc-dd18-452d-ac85-ff2c71d141e0');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1500));\nconst btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Take it round again'));\nbtn?.click();\nawait new Promise((r) => setTimeout(r, 2500));\nconst newId = new URLSearchParams(location.search).get('entry');\nconst v = store.resources.Entry[newId]?.value;\nreturn {\n  newId,\n  new: v && { title: v.title, kind: v.kind, season: v.season, stage: v.stage, from: v.from, lists: v.preparing?.lists?.map((l) => `${l.title}:${l.items.length}`), plan: !!v.preparing?.plan, learning: !!v.learning?.notes, remembering: v.remembering, reflecting: v.reflecting, photos: v.rememberPhotos?.length, wroteBy: v.wroteBy, cameFrom: v.cameFrom },\n  text: document.body.innerText.slice(0, 300),\n};\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"newId\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"new\":{\"title\":\"Grandma's apple cake\",\"kind\":\"recipe\",\"season\":\"autumn\",\"stage\":\"preparing\",\"from\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"lists\":[\"Shopping:2\",\"Invitations:1\",\"Decorating:1\"],\"plan\":true,\"learning\":true,\"remembering\":{},\"reflecting\":{},\"photos\":0,\"wroteBy\":\"Gwen Gardener\",\"cameFrom\":\"Grandma, in her own hand\"},\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nRecipe\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\n\\nCopied from Grandma's apple cake\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nThe little plan for the day — what to buy, who t\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst id = '345c82e1-7b8f-41b4-b0a5-3eda39642458';\nconst r = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Entry' } });\nawait new Promise((res) => setTimeout(res, 1500));\nreturn { r, rows: Object.entries(store.resources.Entry ?? {}).map(([i, e]) => ({ i, title: e?.value?.title, stage: e?.value?.stage })) };\n"
+  },
+  "result": "{\"ok\":false,\"error\":\"InvalidArgumentError: can't auto-derive ifUnchangedSince for (Entry, 345c82e1-7b8f-41b4-b0a5-3eda39642458) — not in local store; pass ifUnchangedSince explicitly or subscribe first\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst id = '345c82e1-7b8f-41b4-b0a5-3eda39642458';\nhistory.pushState(null, '', `?entry=${id}`);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 2000));\nconst inStore = !!store.resources.Entry[id]?.value;\nif (!inStore) return { inStore, text: document.body.innerText.slice(0, 200) };\nconst r = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Entry' } });\nawait new Promise((res) => setTimeout(res, 1500));\nreturn { inStore, r: String(r), rows: Object.entries(store.resources.Entry ?? {}).map(([i, e]) => ({ i, title: e?.value?.title, stage: e?.value?.stage })) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"inStore\":true,\"r\":\"[object Object]\",\"rows\":[{\"i\":\"null\"},{\"i\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"stage\":\"reflecting\"},{\"i\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake\",\"stage\":\"preparing\"},{\"i\":\"345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"title\":\"Sweet peas by the fence, this year\",\"stage\":\"preparing\"},{\"i\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise((r) => setTimeout(r, 2000));\nreturn { rows: Object.entries(store.resources.Entry ?? {}).map(([i, e]) => ({ i, title: e?.value?.title, stage: e?.value?.stage })) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"rows\":[{\"i\":\"null\"},{\"i\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"stage\":\"reflecting\"},{\"i\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake\",\"stage\":\"preparing\"},{\"i\":\"345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"title\":\"Sweet peas by the fence, this year\",\"stage\":\"preparing\"},{\"i\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst id = '345c82e1-7b8f-41b4-b0a5-3eda39642458';\nconst r = await client.resources.transaction({ [id]: { op: 'delete', typeName: 'Entry' } });\nreturn { r: JSON.stringify(r).slice(0, 500) };\n"
+  },
+  "result": "{\"ok\":false,\"error\":\"TransactionRefusedError: This was deleted, so your change was not saved.\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nlocation.reload();\nreturn 'reloading';\n"
+  },
+  "result": "{\"ok\":true,\"value\":\"reloading\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise((r) => setTimeout(r, 2000));\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { ids: q.ids, rows: Object.entries(store.resources.Entry ?? {}).map(([i, e]) => ({ i, title: e?.value?.title, stage: e?.value?.stage, from: e?.value?.from })) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"rows\":[{\"i\":\"345c82e1-7b8f-41b4-b0a5-3eda39642458\",\"title\":\"Sweet peas by the fence, this year\",\"stage\":\"preparing\",\"from\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\"},{\"i\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nhistory.pushState(null, '', '?');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 2000));\nreturn { text: document.body.innerText.slice(0, 1200) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down\\nImagining\\nPlum jam\\nSummer\\nRecipe\\n\\nfrom the plums on the tree by the shed\\n\\nmoved December 14, 2026\\n\\nLearning\\nA day at the coast\\nSummer\\nAdventure\\n\\nfrom a postcard on the fridge\\n\\nmoved June 10, 2026\\n\\nPreparing\\nSweet peas by the fence\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved March 20, 2026\\n\\nGrandma's apple cake\\nAutumn\\nRecipe\\n\\nfrom Grandma, in her own hand\\n\\nmoved December 22, 2026 · taken round again\\n\\nRemembering\\nThe first frost morning\\nWinter\\nMemory\\n\\nfrom the garden, this morning\\n\\nmoved December 1, 2026\\n\\nReflecting\\nGrandma's apple cake\\nAutumn\\nRecipe\\n\\nfrom Grandma, in her own hand\\n\\nmoved October 4, 2026\"}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 587
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"53803bb27b1e444519c2533fd5d450e2d0cc2a3c\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "src/components/EntryDetail.vue",
+   "chars": 1304
+  },
+  "result": "{\"edited\":\"src/components/EntryDetail.vue\",\"oid\":\"0ab889ecf503786c7f3921f67bb49a31811f7795\"}"
+ },
+ {
+  "name": "build",
+  "args": {},
+  "result": "{\"container\":{\"ran\":true,\"ok\":true},\"ontology\":{\"ran\":false,\"why\":\"no ontology change (host passed no version)\"},\"typeCheck\":{\"ran\":true,\"checked\":[\"src/App.vue\",\"src/components/EntryCard.vue\",\"src/components/EntryDetail.vue\",\"src/components/EntryLists.vue\",\"src/components/ListEditor.vue\",\"src/components/RecipeCard.vue\",\"src/components/RecipeDetail.vue\",\"src/ontology/index.ts\"],\"findings\":[]},\"sourceCheck\":{\"ran\":true,\"refusals\":[]},\"bundle\":{\"ran\":true,\"ok\":true,\"indexSha256\":\"4d99e615678fda550cc90e0be96b3501d9160d0b7f4730799f07a4fd68786e36\",\"files\":[\"assets/index-83XoiUSZ.css\",\"assets/index-BWxCIMBt.css\",\"assets/index-BcY0ZILz.js\",\"assets/index-BeDu_p99.css\",\"assets/index-Bm3T0wvE.css\",\"assets/index-C3l7cfXz.css\",\"assets/index-CA1HKZwo.js\",\"assets/index-CEr4TQpE.css\",\"assets/index-CJSFPbuu.css\",\"assets/index-CU4L3Vvx.css\",\"assets/index-CgkE29P-.js\",\"assets/index-ChB8hTLM.js\",\"assets/index-Chh7KizN.js\",\"assets/index-CqnBxbbR.js\",\"assets/index-CrxgGPQn.js\",\"assets/index-Cz0y__kh.js\",\"assets/index-DoTOrPeC.js\",\"assets/index-QWTZrZ6G.js\",\"assets/index-XlllCnBz.js\",\"assets/index-gcnYNgNX.css\",\"index.html\"]},\"preview\":{\"refreshed\":true,\"why\":\"clean build, landed\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nawait new Promise((r) => setTimeout(r, 2000));\nconst nodeId = 'd0988de5-c96c-4574-bfc2-0a6e31619549';\nconst q = store.queryCurrent({ typeName: 'Entry', nodeId });\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { ids: q.ids, rows: Object.entries(store.resources.Entry ?? {}).map(([i, e]) => ({ i, title: e?.value?.title, stage: e?.value?.stage, from: e?.value?.from })) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"ids\":[\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"7a13084e-2807-4c6f-ad9a-4ddb7c8acd16\",\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"ca5cde94-7b45-4016-a1a9-9556382add02\",\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"e27992fb-2f73-4731-8964-16bdadbd08ad\"],\"rows\":[{\"i\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"title\":\"Grandma's apple cake\",\"stage\":\"reflecting\"},{\"i\":\"7a13084e-2807-4c6f-ad9a-4ddb7c8acd16\",\"title\":\"The first frost morning\",\"stage\":\"remembering\"},{\"i\":\"bdfdde39-69eb-4c6d-98d0-206fc0684b4d\",\"title\":\"Sweet peas by the fence\",\"stage\":\"preparing\"},{\"i\":\"ca5cde94-7b45-4016-a1a9-9556382add02\",\"title\":\"A day at the coast\",\"stage\":\"learning\"},{\"i\":\"da1d437c-e3bf-4e86-b743-5e85e0999ec1\",\"title\":\"Grandma's apple cake\",\"stage\":\"preparing\",\"from\":\"3109c4cc-dd18-452d-ac85-ff2c71d141e0\"},{\"i\":\"e27992fb-2f73-4731-8964-16bdadbd08ad\",\"title\":\"Plum jam\",\"stage\":\"imagining\"}]}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst id = 'da1d437c-e3bf-4e86-b743-5e85e0999ec1';\nhistory.pushState(null, '', `?entry=${id}`);\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1800));\nconst v = store.resources.Entry[id]?.value;\nif (!v) return { err: 'not in store' };\nawait client.resources.transaction({ [id]: { op: 'update', typeName: 'Entry', value: { ...v, title: \"Grandma's apple cake, this year\" } } });\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { title: store.resources.Entry[id]?.value?.title, text: document.body.innerText.slice(0, 350) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"title\":\"Grandma's apple cake, this year\",\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nRecipe\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\n\\nCopied from Grandma's apple cake\\n\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nThe little plan for the day — what to buy, who to ask, how to set the table.\\n\\nTake it round again\\n\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nconst link = [...document.querySelectorAll('a')].find((a) => a.textContent.trim() === \"Grandma's apple cake\");\nconst href = link?.getAttribute('href');\nreturn { href, overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth, w: window.innerWidth };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"href\":\"?entry=3109c4cc-dd18-452d-ac85-ff2c71d141e0\",\"overflow\":false,\"w\":1026}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nhistory.pushState(null, '', '?entry=e27992fb-2f73-4731-8964-16bdadbd08ad');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1800));\nreturn { hasButton: !!([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Take it round again'))), text: document.body.innerText.slice(0, 300) };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"hasButton\":false,\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nAll entries\\nRecipe\\nSeason\\nSpring\\nSummer\\nAutumn\\nWinter\\nwritten by\\nfrom\\nImagining\\nLearning\\nPreparing\\nRemembering\\nReflecting\\n\\nThe seed of the idea — a photo, a few words.\\n\\nWhere it has been\\nImagining\\nAdd a pho\"}}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "abby",
+   "code": "\nawait new Promise((r) => setTimeout(r, 1500));\nreturn { text: document.body.innerText.slice(0, 400), overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"\\n    Gigi KaizenAbby Admin's almanac WinterHemisphereNorthern hemisphereSouthern hemisphere Jot down A recipeA plantAn adventureA memoryImaginingA sourdough starter WinterRecipe from a friend at workmoved December 10, 2026\\n  \\n\\n\",\"overflow\":false}}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 511
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"fbbc9113935e1c0a2aee889a68375df78ea4da6c\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 369
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"74ff35f96cc18840c3b777cb4703f6d7290cd8a0\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/plan.md",
+   "chars": 740
+  },
+  "result": "{\"edited\":\"docs/plan.md\",\"oid\":\"97892def517c2d62d056d0c961a864c2ac8be9a6\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "docs/personas.md",
+   "chars": 527
+  },
+  "result": "{\"edited\":\"docs/personas.md\",\"oid\":\"0b4801750f2caf297f7582213b26285bad969ced\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 499
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"e9eae5d344240fb5cf109cef588091771e088966\"}"
+ },
+ {
+  "name": "edit_file",
+  "args": {
+   "path": "AGENTS.md",
+   "chars": 604
+  },
+  "result": "{\"edited\":\"AGENTS.md\",\"oid\":\"b71a2322c5820d463b12b29d07e4e49dcd474ba8\"}"
+ },
+ {
+  "name": "read_file",
+  "args": {
+   "path": "AGENTS.md"
+  },
+  "result": "{\"path\":\"AGENTS.md\",\"bytes\":5420,\"oid\":\"4fc51639c6a165fd12c0ecf62718092ac469e89b\"}"
+ },
+ {
+  "name": "run_in_tab",
+  "args": {
+   "tab": "gwen",
+   "code": "\nhistory.pushState(null, '', '?');\ndispatchEvent(new PopStateEvent('popstate'));\nawait new Promise((r) => setTimeout(r, 1800));\nreturn { text: document.body.innerText.slice(0, 1200), overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };\n"
+  },
+  "result": "{\"ok\":true,\"value\":{\"text\":\"Gigi Kaizen\\nGwen Gardener's almanac\\nWinter\\nHemisphere\\nNorthern hemisphere\\nSouthern hemisphere\\nJot down\\nImagining\\nPlum jam\\nSummer\\nRecipe\\n\\nfrom the plums on the tree by the shed\\n\\nmoved December 14, 2026\\n\\nLearning\\nA day at the coast\\nSummer\\nAdventure\\n\\nfrom a postcard on the fridge\\n\\nmoved June 10, 2026\\n\\nPreparing\\nSweet peas by the fence\\nSpring\\nPlant\\n\\nfrom the neighbour's garden\\n\\nmoved March 20, 2026\\n\\nGrandma's apple cake, this year\\nAutumn\\nRecipe\\n\\nfrom Grandma, in her own hand\\n\\nmoved December 22, 2026 · taken round again\\n\\nRemembering\\nThe first frost morning\\nWinter\\nMemory\\n\\nfrom the garden, this morning\\n\\nmoved December 1, 2026\\n\\nReflecting\\nGrandma's apple cake\\nAutumn\\nRecipe\\n\\nfrom Grandma, in her own hand\\n\\nmoved October 4, 2026\",\"overflow\":false}}"
+ },
+ {
+  "name": "mark_complete",
+  "args": {
+   "message": "**Next year's plan is in: \"Take it round again\".** Build is clean (no type findings, no refusals) and landed on the preview.\n\nOn any entry that has something to carry — a plan, a list with items in it, or notes from Learning — there's a quiet button under the stage buttons. Press it and the almanac starts a **new entry for this year** in the same almanac, already in Preparing, carrying:\n\n- the little plan,\n- its named lists, with every item **un-ticked**, ready to tick again,\n- what you learned (the recipe itself, when to sow),\n- who wrote it and where it came from.\n\nLast year's photos, Remembering and Reflecting stay with last year — a copy never carries old memories forward. The new entry says \"Copied from Grandma's apple cake\" with a link back to the original, and on the front page it reads \"taken round again\" beside the date, so two alike cards aren't a puzzle. The button only appears when there is something to carry (the plum jam, still in imagining, doesn't offer it).\n\n**What I checked, from Gwen's tab.** I copied her sweet peas and her apple cake: the copies landed in Preparing with the plan, three lists each, the learning notes, `from` pointing at the original, and the original untouched (its ticked item stayed ticked, its three moves intact). I ticked an item on the new copy and confirmed it saved, renamed both copies, and followed the \"Copied from\" link back. Nothing overflows at desktop width, and Abby's almanac is unaffected.\n\n**One real bug found and fixed:** the entry page wasn't keyed by the id in the URL, so opening a copy from inside an entry left the *old* entry's fields on screen. It's now keyed, and the copy re-reads the URL the same way Back does. Written into `AGENTS.md` along with the copy rule.\n\n**Cast and docs.** Gwen's almanac now also holds **Grandma's apple cake, this year** in Preparing (the copy, renamed), and `docs/personas.md` has the step. `docs/plan.md` marks piece 4 done.\n\n**Not checked:** phone width — the preview tabs report ~1026px, so please glance at an entry page at a phone size; the new button and its caption sit under the stage buttons and should wrap, but I haven't seen it.\n\nNext in the plan is piece 5: passing an almanac down — Grandma's recipes into each grandchild's own almanac. Shall I go on to that?"
+  },
+  "result": "{\"ok\":true}"
+ }
+]

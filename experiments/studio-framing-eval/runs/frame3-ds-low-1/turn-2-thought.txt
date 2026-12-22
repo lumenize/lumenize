@@ -1,0 +1,107 @@
+🧠 Reasoning
+
+The user is answering the frame-the-app questions. I should read the frame-the-app skill and docs/vision.md, then write docs/plan.md and reply with a proposed first piece and remaining questions.
+
+Let me read the skill and vision.
+
+— — —
+
+This is the second turn of framing. The person answered both questions richly. Per the skill: keep asking at most two questions per message, keep asking over several messages, then say how big it is, propose the first piece, wait for yes.
+
+Do I have enough to list the parts? Let me consider. They described the whole dream: inheritance/passing down (provenance: who wrote it, where it came from), seasons by date with hemisphere setting, entry colour follows season, no streaks/guilt/dashboards, the five-stage cycle with stage history (when it moved), prepare as a little project plan with its own lists (shopping, invitations, decorating) pointing to recipes, remembering with photos and notes, and next year pulling up last year's plan, copying and tweaking. Plus a future gentle companion that notices patterns.
+
+I could ask one more round of two questions. What would change the most? Probably:
+1. The four kinds of entry — recipes, plants, adventures, memories — do they all move through the same five stages? Or does a plant, say, have its own rhythm? That shapes the data model heavily.
+2. What does "preparing" hold for something that isn't a gathering? Or maybe: the hemisphere/season setting — where does it live (per person)? That's minor.
+
+Actually a better second question: "When you copy last year's plan for next autumn, what should come along and what should stay behind?" That's important and they partly answered ("tweak it"). Hmm.
+
+Also worth asking: is it just one person's almanac for now — no sharing between people at all yet? They said "For now everyone just has their own, and that's fine." That answers the cast question: single-user, private. Good — I don't need to ask.
+
+I think I should ask two more questions and then propose. But the skill says stop when I can list the parts and the person adds nothing new. I have a lot. Maybe I can ask two questions AND say how big it is and propose the first piece in the same message? The skill says: ask at most two questions per message, keep asking over several messages; step 4 says say how big it is; step 5 propose the first piece and wait for a yes. I think it's fine to ask two questions and propose the first piece in the same message — the person can answer both. But better: ask the two questions that would change the first piece, and propose the first piece provisionally? Risk: the first piece depends on the answers.
+
+Which questions change the first piece most? The first piece is likely: one kind of entry (a recipe) taken all the way through the five stages, with its stage history, season colour, and provenance fields. The question that changes that most: do all four kinds move through the same five stages, or do plants/adventures/memories differ? And: for a recipe, what do you write down in "learning" — is it just notes, or do you want to keep the actual recipe text/ingredients in a form you can cook from?
+
+That second one matters a lot: does a recipe entry hold the recipe itself (ingredients, steps) or just notes about where you found it? They said "I find the recipe and write notes." Hmm, ambiguous. That's a real question.
+
+I'll ask those two, and say how big it is (list the parts), and say I'll propose the first piece after these — or propose it now tentatively. The skill step 4/5 order suggests: list parts, say it's more than one go, propose first piece, wait for yes. Asking two questions in the same message is fine and efficient. I'll list the parts, say it's several pieces, and say I'll propose the first piece once these two are answered — no, better to propose it now so they can say yes or redirect, and the answers refine it.
+
+Actually I'll do: parts list, "this is more than one go", the two questions, and a provisional first piece proposal with a yes-ask. That respects the procedure and saves a turn. And write docs/plan.md? Step 6 says write plan.md when the person agrees a piece. Since I'm proposing and not yet agreed, I should not write the plan yet. But I could write the parts list... The skill says write the plan when they agree. I'll hold off writing plan.md, but I should record the settled conventions in AGENTS.md — no streaks/guilt, seasons by hemisphere, provenance from the start, circle not checklist. Those are stated conventions that must persist. Yes, add to AGENTS.md Conventions. And maybe vision.md tone additions? Vision already covers no streaks. I could add provenance and seasons to vision. Let's add a short bit to vision.md about the almanac being passed down, seasons, and the circle — that's settled purpose. Keep it brief.
+
+Let me do the two edits and then reply with mark_complete (no build this turn).
+
+Edits:
+- AGENTS.md Conventions: lines about no streaks/guilt/busy dashboards; every entry records who wrote it and where it came from from the start; seasons are the four by date with a northern/southern hemisphere setting, and an entry's colour follows its season; an entry sits in one stage at a time and its stage moves are recorded with when; the cycle is a circle, not a checklist.
+- vision.md: add to Purpose/People/Tone.
+
+Let me write.
+
+— — —
+
+Now ask the remaining questions. Per skill: at most two questions, keep asking over several messages. I have the walkthrough for a recipe. What's still unknown and would change the most?
+
+1. Preparing is "almost like a little project plan" — what does a plan hold? Actually he described it: points to recipes, own lists for shopping, invitations, decorating. That's fairly clear.
+2. Plants, adventures, memories — I have no walkthrough for those. That's the biggest gap: the first piece will probably be recipes, but the entry model must serve all four.
+3. Whose almanac / who else sees it — answered: everyone has their own for now.
+4. What would make the first version useful?
+
+Two questions: (1) walk me through a plant or an adventure the same way — do plants and adventures go through the same stages? (2) What would make the first version useful to you — what would you want to be able to do on the first day?
+
+Also I should say how big it is and propose a first piece? The skill says: ask at most two questions per message, keep asking over several messages, then say how big it is and propose the first piece. I think I can already say how big it is (list the parts) and ask the two questions, but hold the proposal until answers. Actually proposing the first piece and waiting for a yes — I could propose now, but better: give the parts list, ask two questions, and say I'll propose the first piece after. Hmm, that costs a turn. But the skill's step 4-5 come after step 3's questioning. I think it's fine to list the parts and ask the two questions, saying I'll suggest the first piece next. Actually I could propose a first piece now too — recipes taken all the way through the cycle — since that's clearly the smallest usable thing. But the plant/adventure question might change the model. Better: list parts, ask two questions, and say I'll propose the first piece once I hear those. That's honest and follows the skill.
+
+No tool calls needed beyond what I did. mark_complete with the message.
+
+— — —
+
+📄 Thank you — that's the whole shape of it now, and I've written it down: `docs/vision.md` now holds what an almanac is for (the cycle, the passing-down, the seasons, the gentle companion), and `AGENTS.md` holds the rules I'll never break — no streaks, no guilt, no busy dashboards; every entry remembers who wrote it and where it came from; an entry's colour follows its season; an entry sits in one stage at a time and the almanac remembers when it moved.
+
+Here is how big it is, in your words:
+
+1. An entry — a recipe, a plant, an adventure or a memory — moving through imagining, learning, preparing, remembering and reflecting, one stage at a time, with a memory of when it moved.
+2. Seasons: the four seasons by date, a northern/southern hemisphere setting, and an entry's colour following its season.
+3. Preparing as a little project plan — pointing to recipes, with its own lists for shopping, invitations, decorating.
+4. Pulling up last year's plan, copying it and tweaking it for this year.
+5. Who wrote it and where it came from, so an almanac can one day be handed down to the grandchildren.
+6. The gentle companion that notices patterns and brings things back at the right season.
+
+That's more than I can build well in one go, so I'd like to build it in pieces, and I'll suggest the first piece in my next message.
+
+Two questions first:
+
+1. Walk me through a plant the same way you did the apple cake — from "I'd love to grow that" to looking back on it a season later. Do plants and adventures go through the same five stages as a recipe, or does something different happen to them?
+2. What would make the first version genuinely useful to you — what would you want to be able to do with it on the first day?
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Conventions
+
+- No streaks, no guilt, no busy dashboards, no scores. The cycle is a circle, not a checklist.
+- Every entry records who wrote it and where it came from from the very start — the almanac is meant to be passed down (Grandma's recipes into each grandchild's own almanac).
+- Seasons matter: the four seasons by date, with a setting for northern or southern hemisphere; an entry's colour follows its season.
+- An entry sits in one stage at a time (imagining, learning, preparing, remembering, reflecting), and the almanac remembers when it moved between stages.
+- For now everyone keeps their own almanac; nothing is shared between people yet.
+```
+
+— — —
+
+📝 docs/vision.md (edit)
+```
+## What it holds, and what it is for
+
+An entry is a recipe, a plant, an adventure or a memory. Each one moves through the cycle — imagining it, learning about it, preparing for it, remembering it, reflecting on it — and comes back around season after season.
+
+One day the almanac is passed down: all the grandchildren receive Grandma's recipes, each into their own almanac. So every entry remembers who wrote it and where it came from, right from the start.
+
+Seasons matter enormously: the four seasons by date, with a setting for northern or southern hemisphere, and an entry's colour following its season.
+
+Much later, a gentle companion will notice patterns and bring things back at the right season — "you made plum jam last September, want to look at it?" — never as a notification or a nag.
+
+## Tone and values
+```
+
+— — —
+
+🔧 mark_complete
+Files: AGENTS.md, docs/vision.md — no build this turn

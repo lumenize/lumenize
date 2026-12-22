@@ -1,0 +1,1624 @@
+🧠 Reasoning
+
+Let me read the relevant files: EntryDetail.vue, EntryCard.vue, docs/personas.md, docs/plan.md, AGENTS.md, and maybe src/kinds.ts.
+
+The user's three points:
+1. Title cut off at top — the title input too narrow / clipped. Need to look at EntryDetail title field.
+2. Learning notes on copy say "Three apples, sliced thin, 160°C" vs original "Bramley apples and 180°C". Need to check the copy carries the recipe. Likely the copy was made before a rebuild, or the copy function copies learning.notes. Let me check the actual data in Gwen's tab.
+3. Show last year's reflecting notes near Preparing on the copy ("Last time you said…"), read from `from` entry.
+
+Then piece 5: passing an almanac down to grandchildren. That's a bigger piece — needs ontology/permissions? Let me read plan.md and personas.md first.
+
+Let me read files.
+
+— — —
+
+Three things to fix:
+
+1. Title input cut off: the `input input-ghost input-lg` — an `<input>` doesn't wrap, so a long title is cut off. Better: use a textarea that auto-grows, or just a textarea with rows=1. Simplest: replace input with a textarea styled as title, which wraps. Let's use `<textarea rows="1" class="textarea textarea-ghost text-2xl font-display font-semibold ...">`. Textarea wraps long text. Good.
+
+Actually daisyUI `input` doesn't wrap. A textarea with rows=1 will show wrapped lines but height fixed at 1 row → scrollbar. Could use `field-sizing-content` Tailwind utility? Tailwind v4 has `field-sizing-content`. Not sure version. Safer: use textarea with rows="1" and a bit of CSS in style.css? Hmm. Let's check style.css. Alternatively just use a textarea with rows=1 and class "resize-none overflow-hidden" plus auto-size via JS on input. Simpler: add a small auto-resize using a ref and on input. Let me do: textarea with rows=1, class "textarea textarea-ghost text-2xl ... resize-none overflow-hidden", and an `@input` handler that sets height auto then scrollHeight. Also on mount. That's a bit of code but fine.
+
+Actually even simpler: `field-sizing-content` — Tailwind v4 supports it as a utility. Let me check the tailwind version in package.json. I can't read package.json? I can read app files. Let me read package.json and style.css.
+
+2. Learning notes mismatch: "Three apples, sliced thin, 160°C" vs original "Bramley apples and 180°C, not fan". This is about the sample data — the copy was made from the original at the time; but the user says the original says Bramley/180. So the copy's learning notes were... Hmm. Actually the copy carries `v.learning.notes` from the original, so it should match. Unless the original's learning notes were edited after copying, or the copy's learning notes were separately edited. Wait — the user says the copy says "Three apples, sliced thin, 160°C" but the original says Bramley apples and 180°C. So either the copy didn't carry it correctly, or the sample data was built with different values. I need to check the actual data in Gwen's tab.
+
+Possibly the copy carries correctly but the sample data creation wrote different learning notes for the copy. Let me inspect via run_in_tab.
+
+3. Show last year's Reflecting notes near Preparing on the copy: "Last time you said…". Read from the `from` entry's reflecting.notes. That's a read of the referenced resource — good, follows the original if it changes.
+
+Then piece 5: passing an almanac down. That's a bigger piece. The user says "Once those are sorted, yes, I'd love to go on to passing an almanac down to the grandchildren."
+
+Hmm — should I do piece 5 in this turn too? The user asks for both: fix the three things, then go on to piece 5. That's a lot. Let me consider: piece 5 = sharing an almanac / copying Grandma's recipes into a grandchild's almanac. That requires ontology changes (a way to mark an entry as shareable / a node for shared recipes), permissions (a grandchild node with read access to Grandma's almanac), and UI ("Pass it down" → pick entries → they land in the recipient's almanac).
+
+That's substantial. Given the user said "Once those are sorted, yes, I'd love to go on to passing an almanac down", I should do both in this turn if feasible. But it's risky to do a big piece plus fixes. Let me think about scope.
+
+Actually, I think the right move: do the three fixes now (they're small and specific), and then build piece 5 in the same turn since the user explicitly asked. But the guidance says a request more than one turn can build well → frame-the-app. Piece 5 is a new piece of the plan; the plan already lists it. Let me read the plan's piece 5 description: "Passing an almanac down: Grandma's recipes into each grandchild's own almanac."
+
+Hmm, this involves sharing between people — the define-the-cast skill says it comes first "when a request names more than one kind of user, when people share, invite or hold read-only or write access to each other's data". Passing an almanac down is exactly that. So I'd need to read define-the-cast and access-control docs.
+
+Given the size, maybe the best approach: do the three fixes and build piece 5. Let me first read the necessary docs: .platform/docs/access-control.md, .platform/skills/define-the-cast/SKILL.md, .platform/docs/api-reference.md (for orgTree grants), .platform/docs/resources.md, .platform/docs/coding-your-ui.md.
+
+Let me be efficient. First, inspect the data in Gwen's tab to understand issue 2, and read docs in parallel.
+
+Let me do a batch: read package.json, src/style.css, .platform/docs/access-control.md, .platform/skills/define-the-cast/SKILL.md, and run_in_tab to inspect Gwen's entries.
+
+Actually run_in_tab requires the app built; it is. Let's do it.
+
+Let me batch reads first.
+
+— — —
+
+Interesting: Gwen's tab only holds 2 entries — the apple cake and its copy. Wait, where are plum jam, sweet peas, etc.? Hmm, maybe the tab's store only holds entries the page has queried. Actually the App queries at myAlmanacNodeId — should include all. But maybe this tab hasn't loaded fully or the entries are elsewhere. Let me check the whole tree / query.
+
+Also the copy's learning notes match the original's exactly ("Three apples, sliced thin. A slow oven — 160°C"). So the copy DOES carry the recipe across — the user's memory of "Bramley apples and 180°C" was from an earlier cast build (before the wipe). Good, that's answerable: the copy carries it correctly; the original changed when the cast was rebuilt.
+
+But wait — the reflecting note on the original says "Make two next year — one was not enough." while the user quoted "a touch less sugar, take it out five minutes earlier, make two". So the cast's reflecting notes are shorter than what the user remembers. Hmm, the user said the reflecting notes are "a touch less sugar, take it out five minutes earlier, make two". Current reflecting is only "Make two next year — one was not enough." So the sample data drifted. I should restore richer reflecting notes to match the user's memory — that's the "last time you said" content.
+
+Let me check the full state of Gwen's almanac.
+
+— — —
+
+Now let's think about the three fixes plus piece 5 (passing an almanac down to grandchildren).
+
+Fix 1: title cut off. The title input is `input input-lg ... px-0 min-w-0` inside a flex-col header. The issue: input with `input-ghost input-lg` and width? Inputs have a default width in daisyUI (maybe `w-full`?). Actually the problem is likely that the input has no `w-full` so it's sized by default input width... Hmm, "The box seems too narrow for a longer name" — the text is cut off. daisyUI input default width is `w-full`? Actually in daisyUI 5, `.input` has `width: clamp(3rem, 20rem, 100%)`? Let me recall: daisyUI 5 input has `width: 100%`? Hmm. In daisyUI 5, `.input` sets `width: clamp(3rem, 20rem, 100%)`. Yes I believe that's right — daisyUI 5 form controls have a default width of `clamp(3rem, 20rem, 100%)` which is 20rem = 320px. So a long title gets cut off. Fix: add `w-full` to the title input.
+
+Fix 2: Learning notes on copy say "Three apples, sliced thin, 160°C" but original earlier said Bramley apples and 180°C. The data shows both original and copy currently have "Three apples, sliced thin. A slow oven — 160°C for fifty minutes." So the original was rebuilt/changed at some point (the copy carries what the original holds — the copy matches). So the copy is correct; the original's text changed during the rebuild. I should verify: copy's learning equals original's learning. Yes it does. So I explain: the copy faithfully carries the original's current text; the original's wording changed when the cast was rebuilt (the seed data was rewritten). To be sure the copy carries it, I could check. Also maybe I should make the seed data consistent... The user says "Maybe the original changed when you rebuilt Gwen's almanac, but could you check the copy really carries the recipe across?" So I check and report. I could also restore the original's wording to "Bramley apples... 180°C, not fan" — hmm, that's the user's memory of the original. Actually the honest thing: the copy carries exactly what the original holds. I can report that. Optionally I could update the original's learning text to the Bramley/180 version... but that would be inventing. Better: report that the copy matches the original byte for byte, and that the original's wording changed when the cast was rebuilt in piece 3/4. Hmm, but the user liked the Bramley version. I could set the original's learning notes to the version they remember and then re-copy? That's speculative. I'll just report and note that the copy is faithful — verified by comparing the two values.
+
+Actually, wait: could there be a real bug? The copy is created with `learning: { notes: v.learning.notes }`. That's correct. Also the copy's `preparing.plan` and lists carry. Verified in the data: plan matches, lists match. Good.
+
+Fix 3: "Last time you said…" — show the original's Reflecting notes quietly near Preparing on the copy. This is a display-only thing: read `fromEntry.value.reflecting.notes` and show it. No copying into the new entry. Also maybe show the original's remembering notes? The user only asked for Reflecting. Keep it to reflecting notes, with a quiet card near Preparing.
+
+Now piece 5: passing an almanac down — Grandma's recipes into each grandchild's own almanac.
+
+Design: On an entry page, a "Pass it down" button that copies an entry into another person's almanac? But we need to know who. Hmm. The vision: "All the grandchildren would receive Grandma's recipes, each into their own almanac."
+
+How to do this with the org tree? Options:
+- A "pass down" action on an entry that creates a copy in a chosen almanac. But the page only sees nodes granted to the person. Since the tree is universally visible, we can list other almanac nodes (under ALMANACS_NODE_ID) — their labels are visible. But writing into someone else's almanac requires `write` on that node, which the giver doesn't have. So a direct copy is refused.
+
+Better shape: a **shared shelf / hand-down node**. Hmm.
+
+Alternative approach: the recipient does the taking. "Grandma's recipes" are shared read-only with the grandchildren; each grandchild pulls a recipe into their own almanac with a "Take it into my almanac" button. That works with grants: Grandma grants `read` on her almanac node (or on a specific entry's node) to the grandchild; the grandchild sees it in a "Passed down to me" section and copies it into their own almanac.
+
+But the app currently has no UI for granting. And the cast has gwen and abby only. Adding a grandchild persona would be natural: `gina` — Gina Grandchild? Alliterative: first name starts with same letter as role: "Gina Grandchild" — G G. Good.
+
+Hmm, but how much scope? The user asked: "Once those are sorted, yes, I'd love to go on to passing an almanac down to the grandchildren." So piece 5 is the next piece in the plan. This is a substantial piece. Let me design it minimally but well.
+
+Design proposal:
+
+**Sharing shape**: A grant (Approach 1), read-only. Grandma keeps her almanac; she shares it (or individual entries?) with a grandchild at `read`. The grandchild sees "Passed down to you" — the entries shared with them — and can take any one into their own almanac, which creates a copy in their own almanac with `from` pointing at the original, `wroteBy` preserved as the original's writer (Grandma), `cameFrom` preserved, and a new field maybe `passedFrom`? Hmm, `from` already means "copied from" for take-it-round-again. Reusing `from` is reasonable: "Copied from Grandma's apple cake". But the semantics of a hand-down differ: it should carry everything? The vision: "All the grandchildren would receive Grandma's recipes, each into their own almanac". A handed-down recipe should probably arrive as a complete entry — the recipe (learning notes), the plan and lists, and maybe the memories too? Hmm. For a hand-down, the whole story is the point: Grandma's apple cake with her photos and her reflecting notes. But photos are `_File`s attached to the original's node — a copy would reference the same file ids; can a `_File` in another resource at a different node be resolved? FileImage takes `:resource="id"` and `:valid-from`. The file belongs to the original resource's node. Copying a `_File` reference into a new resource... the file's bytes are served by a ticket for that resource. Risky. Let's not carry photos.
+
+Keep it simple and honest: a handed-down entry arrives in the grandchild's almanac in `imagining`? Or `preparing`? Hmm. Think: what does the grandchild want? Grandma's recipes as a starting point in their own almanac. I'd say it arrives in `imagining` — a seed, ready to be taken round their own cycle. Hmm, but the recipe itself (learning notes) is the valuable part.
+
+Let me reconsider: maybe simplest and most faithful: "Take it into my almanac" creates a new entry in the grandchild's own almanac, in `imagining`, carrying the title, kind, season, wroteBy (Grandma), cameFrom, the learning notes (the recipe), and the preparing lists (un-ticked)? Hmm, that duplicates the "take it round again" behaviour.
+
+Actually let's think about what's distinct: take-it-round-again = your own next year. Passing down = someone else's entry into your almanac, keeping who wrote it and where it came from. The grandchild's copy starts in `imagining` with the recipe in Learning, so they can go round the cycle themselves. And it says "Passed down from Grandma's apple cake" with a link.
+
+Hmm — but if Grandma's entry is shared read-only, the grandchild can read it directly anyway. The copy is what makes it theirs.
+
+Now: how does Grandma share? UI: on the entry page (or the almanac header), a "Pass it down" control listing people who could receive it. But we don't know other people's subs — grants are keyed by sub. The tree is universally visible: almanac nodes under ALMANACS_NODE_ID have grants with subs, and labels. But a grandchild's almanac node label is "My almanac" — not identifying. Hmm, we can't map sub → name (the platform says mapping a sub to a person needs a separate lookup the tree doesn't carry).
+
+So a UI that shares to a person by name requires an invite by email: `client.resources.invite([{ email, grants: [{ nodeId, permission }] }])`. That's how you share with someone by address. So "Pass it down" could be: type an email address → invite them with `read` on... which node?
+
+Sharing a single entry on its own needs a node of its own (a grant cascades). Currently entries attach directly to the almanac node. To share one entry read-only with a grandchild, the entry needs its own node under the almanac, granted `read` to the grandchild.
+
+Hmm, that's a bigger change: every entry gets its own node under the person's almanac. That's actually clean: entry node under almanac node, entry resource attaches to its own node. Then "Pass it down" = grant `read` on that entry's node to a person (by email invite), and the grandchild's page shows "Passed down to you" entries found by... hmm, how does the grandchild find them? The tree is visible: nodes where `grants[me] === 'read'` (or write) that are not under their own almanac. Then query Entry at that node.
+
+That works! And it's exactly the documented pattern: "His page finds what is shared with him in the tree it already holds: the nodes granted to him, each with the permission its owner chose."
+
+But it's a fairly big piece: ontology change (no shape change needed actually — entries just attach to their own node; no new field needed), cast change (add a grandchild persona), UI for sharing (invite by email), UI for receiving ("Passed down to you" list + "Take it into my almanac").
+
+Wait — do I need to change where entries attach? Existing entries attach to the almanac node. If I change new entries to attach to their own node under the almanac, then existing entries (attached to the almanac node) still work — queries at the almanac node find them (query at a node finds resources under it and descendants? Let me check: "A query answers only what sits under the node it names" — does it include descendants? I believe queries find resources attached to the node and its descendants. Let me check resources.md to be sure.
+
+Let me read .platform/docs/resources.md and api-reference.md sections about queries and invite.
+
+Also the "ask for access" pattern isn't needed here.
+
+Hmm, this is getting big. Let me consider a simpler alternative for piece 5 that still delivers "Grandma's recipes into each grandchild's own almanac":
+
+Simpler: The grandchild is a persona with their own almanac. Grandma shares her whole almanac read-only with the grandchild (grant `read` on her almanac node). The grandchild's front page shows a "Passed down to you" section listing Grandma's entries (query at the shared node), each with a "Take it into my almanac" button that copies it into their own almanac. No per-entry nodes needed. The grant is made by... the app? Grandma's page needs a way to do it: a "Pass it down" panel where she enters an email address and it invites with `read` on her almanac node. That's one call: `client.resources.invite([{ email, grants: [{ nodeId: myAlmanacNodeId, permission: 'read' }] }])`.
+
+That's much simpler and matches the vision ("an almanac to be passed down... all the grandchildren would receive Grandma's recipes"). Whole almanac shared read-only. And the grandchild takes individual entries into their own almanac.
+
+I like this. Let's do that.
+
+Details:
+
+1. Cast: add `gina` — Gina Grandchild. Her own almanac node under ALMANACS_NODE_ID, granted admin to her. She starts with an empty almanac (or maybe one entry of her own? Let's give her nothing, or one small entry so her almanac isn't blank — hmm, "each into their own almanac". Let's give her an empty almanac and then she takes Grandma's apple cake into it, which demonstrates the feature. Good: her almanac then holds one entry, passed down.)
+
+2. Gwen's page: a "Pass it down" control. Where? On the front page header near the almanac name? Or a section on the front page. I'd put a quiet button in the header area / or a small card on the front page: "Pass this almanac down" → opens a Modal (URL-driven? A modal someone would send a link to is opened only by navigating to its URL. This one isn't linkable meaningfully; but the rule says a modal or panel someone would send a link to is opened only by URL. A share dialog isn't something you'd send a link to. But to be safe and consistent, I could use `?pass=1` in the URL. Hmm, the rule: "What the person is LOOKING AT rides the URL... A modal or panel someone would send a link to (a record's detail, a settings panel) is opened ONLY by navigating to its URL, and Back closes it." A share panel is a settings-ish panel. I'll drive it from the URL with `?pass=1` to be safe. Actually simpler: make it a `<details>` collapse? That's not a modal. Hmm, but a form with an email input... Using Modal with URL param is cleanest and follows the documented pattern.
+
+Let me use `?pass` on the front page (no entry open). Modal with an email input and a "Pass it down" button.
+
+3. Grandchild's page: when the tree shows a node granted to them (read) that isn't their own almanac, show a section "Passed down to you" listing the entries in that almanac (query Entry at that node, read-only), each with a "Take it into my almanac" button.
+
+Wait: the query at the shared node — the grandchild has `read` on gwen's almanac node, so `store.queryCurrent({ typeName: 'Entry', nodeId: gwenAlmanacNodeId })` works. But careful: a query descriptor that changes... The node id is computed from the tree. `store.queryCurrent` with a computed nodeId — the docs say a descriptor that changes lets go of the old query. Should be fine if I compute it in a computed and read it inside a computed... Hmm, `store.queryCurrent` returns a value; calling it inside a computed with a reactive nodeId should re-run. Let me check api-reference for queryCurrent signature — it's called with a descriptor object. I'll wrap: `const shared = computed(() => sharedNodeId.value ? store.queryCurrent({ typeName: 'Entry', nodeId: sharedNodeId.value }) : null)`. That should be fine (as App.vue already does for entries).
+
+Hmm, but careful: does queryCurrent require the node to be readable, and does it reject/throw? It returns an object with readError. Fine.
+
+4. "Take it into my almanac": creates a new Entry in the grandchild's own almanac, in `imagining`, carrying title, kind, season, wroteBy (the original's wroteBy — Grandma), cameFrom, `from` → the original id, learning notes (the recipe), and preparing lists (un-ticked) + plan? Hmm. What should a handed-down entry carry?
+
+Think about the grandchild's experience: they receive Grandma's apple cake. They want the recipe (learning notes) and probably the plan/lists as a starting point? The plan was Grandma's for her gathering. I'd carry: title, kind, season, wroteBy, cameFrom, from, learning.notes, and the preparing lists (un-ticked) with the plan? Hmm — "take it round again" carries plan+lists+learning. For a hand-down, I think carrying the recipe (learning) and the lists is nice, but the plan is Grandma's own day. Let me keep it consistent with the copy rule and carry plan, lists (un-ticked) and learning — the same "something to carry" rule. Hmm, but then the grandchild's copy starts in preparing, which skips imagining/learning.
+
+Hmm. Actually, think about what the grandchild wants: "All the grandchildren would receive Grandma's recipes, each into their own almanac". They receive the recipe. I think arriving in `imagining` is wrong (it's not their idea). Arriving in `preparing`... also odd.
+
+Let me think again about the stage. The entry sits in one stage at a time. A handed-down recipe that you haven't made yet: you have the recipe (learning), and you'd prepare it for your own gathering. I'll put it in `preparing`, like take-it-round-again, carrying the plan, the lists un-ticked, and what was learned. That's consistent and reuses the existing copy semantics. And it keeps `wroteBy: Grandma` and `cameFrom`, so the almanac remembers who wrote it — the whole point of the hand-down.
+
+Hmm, but should it carry the plan? Grandma's plan ("Bake on the Saturday morning, ice it while it is still a little warm") is actually useful guidance. Yes, carry it.
+
+And the reflecting notes stay with Grandma's original — but the grandchild can see them via the link back ("Last time you said…" shows on the copy since it has `from`). Nice synergy: the "Last time you said…" panel appears on the grandchild's copy too, showing Grandma's reflections. That's lovely: "Grandma said…". Hmm, the label "Last time you said…" would be wrong for a hand-down (it wasn't the grandchild who said it). Let me make the label adapt: if the original's wroteBy is the current person's name → "Last time you said…"; otherwise → "{{ original.wroteBy }} said…". Hmm, comparing names is fragile. Alternative: compare `fromEntry.wroteBy` with the copy's `wroteBy`? The copy's wroteBy is set to myName for take-it-round-again, and to Grandma for a hand-down. So: if `fromEntry.wroteBy === value.wroteBy` → "Last time you said…" else "{{ fromEntry.wroteBy }} said…". That's neat and uses data already there.
+
+Actually simpler and always right: label as "Last time, {{ fromEntry.wroteBy || 'you' }} said…"? Hmm, "Last time, Gwen said…" reads odd for your own. Let's do the comparison. Fine.
+
+5. Does the grandchild see the original entry page when clicking the link back? `?entry=<original id>` — the entry is attached to gwen's almanac node, and the grandchild has `read` there, so `store.resources.Entry[id]` reads fine (read-only). But the page has v-model inputs bound to it — writing would be refused with a toast. Hmm. That's a problem: the grandchild opening Grandma's entry would see editable fields that refuse writes.
+
+Better: the "Passed down to you" list shows the shared entries as cards, and clicking one opens... hmm. Options: (a) show shared entries in a read-only view; (b) only show a card with title + "Take it into my almanac".
+
+Given scope, let me make the shared section show cards (title, kind badge, season chip, from) with a "Take it into my almanac" button, and no link to open the original in the editor. But then "Copied from Grandma's apple cake" link on the copy would open the original read-only... which the grandchild can read but not write. Hmm, the link would take them to an editable-looking page.
+
+Option: make EntryDetail read-only when the person's permission at the entry's node is `read`. That's a clean, correct thing: `client.resources.permissionAt(entry.meta.nodeId)` — if it's 'read', render the fields as text instead of inputs, and hide the stage buttons, photo adders, and "take it round again". That's a decent amount of template work (two renderings of each section).
+
+Hmm, that's a lot. Alternative: in the shared section, don't link to the original; the card shows the shared entry's content inline (title, from, and the learning notes = the recipe) with the take button. That avoids the read-only editor entirely. And on the grandchild's copy, the "Copied from" link → points at the original which they can read but the editor would refuse writes...
+
+I could make the "Copied from" link only render when `permissionAt(fromEntry.meta.nodeId)` is 'write' or 'admin'; otherwise show the name as plain text. That's a small, honest fix: "Copied from Grandma's apple cake" without a link. Hmm, but the user loves the link back. For the grandchild's own copy, the link back to Grandma's entry would be nice to read.
+
+Let me do the read-only rendering properly but minimally: instead of two full renderings, disable inputs when read-only. Actually a neat trick: bind `:readonly` / `:disabled` on inputs and hide the write controls. But `v-model` on a readonly input still writes on... no, a readonly input can't be typed into, so no writes. `disabled` on textarea also prevents input. So: add `const canEdit = computed(() => { const p = client.resources.permissionAt(nodeId); return p === 'write' || p === 'admin'; })` and put `:readonly="!canEdit"` on inputs/textareas, `v-if="canEdit"` on stage buttons, photo adders, season select (use disabled select), copy button, lists editor (EntryLists would need a prop... hmm).
+
+EntryLists is a separate component with add/rename/remove. Passing a `readonly` prop to it is easy.
+
+Hmm, how much is this? Moderate. It's the right thing though: a grandchild reading Grandma's recipe shouldn't be shown editable fields.
+
+Alternatively — simpler and arguably better UX — the grandchild never opens Grandma's original at all; the shared section shows the entries read-only inline (a small card per entry with the recipe text and a Take button). And on the copy, the "Copied from" link only shows if they can write there; otherwise plain text.
+
+Hmm, but then the grandchild can't read Grandma's reflecting notes at all... except through the "Last time you said…" panel on their copy, which is exactly the point. 
+
+I think the read-only EntryDetail is worth it and not that much code. Let me decide: implement `canEdit` in EntryDetail with `:readonly` on textareas/inputs and `v-if` on mutating controls, plus a `readonly` prop on EntryLists. That makes the "Copied from" link work everywhere and makes the shared section able to link to the original.
+
+Hmm, wait. But there's another subtlety: a read-only viewer of an entry — the `v-model` bindings on readonly inputs. Vue's v-model on a readonly input: no input events fire, so no writes. Safe.
+
+Also `store.resources.Entry[id].value.title` v-model — the guard `v-if="value"` exists. OK.
+
+Let me also reconsider: is the shared section on the grandchild's front page enough to find entries? The grandchild's own almanac query is at their own node. Shared entries come from a different node. So the front page needs a second section: "Passed down to you" listing the entries in each shared almanac (or just the first shared node). Let me handle: `sharedNodes` = nodes under ALMANACS_NODE_ID (or anywhere) where `grants[me]` is set and the node is not my own almanac and not a descendant of my own almanac. For each, query Entry at that node.
+
+Hmm, careful: gwen's almanac node grants `read` to gina. Also, `permissionAt(nodeId)` for gina at gwen's node = 'read'. Good.
+
+But wait — a subtlety: if gwen shares her almanac with gina at `read`, then gina's `myAlmanacNodeId` computed looks for nodes whose parents include ALMANACS_NODE_ID and `grants[me] === 'admin'` — gwen's node grants 'read', so it won't be picked. Good.
+
+Also abby (admin) sees everything — she has no grants. For abby, `sharedNodes` would be empty (she has no grants anywhere). Fine. But abby is an admin and can read every almanac... Should the app show her "Passed down to you"? No — grants only. Fine.
+
+Now the "Pass it down" UI on Gwen's page: a Modal with an email field. `client.resources.invite([{ email, grants: [{ nodeId: myAlmanacNodeId, permission: 'read' }] }])`. This sends an email. Hmm — for a real user that's right. In the cast, gina is already a member, so inviting her by email adds the grant (and re-sends an email). That's acceptable per the docs ("Inviting a persona who is already a member onto another node adds that grant").
+
+But for the cast build I'd rather do the grant directly via `client.orgTree.setPermission(nodeId, ginaSub, 'read')` from gwen's tab — I need gina's sub. From gwen's tab I can't know gina's sub... The tree shows grants: gina's almanac node grants her admin, so her sub appears there. I can find gina's almanac node by slug 'almanac-gina' (for the cast build, finding by slug is OK? The skill says don't find a node by its slug in the app; for a cast run it says find a person's node by permissionAt — but from gwen's tab, permissionAt at gina's node is null for gwen. Hmm. From `me` tab I can do it. Actually for the cast, `me` is the app owner (admin) and can setPermission on gwen's almanac node granting gina's sub read. But the skill says make records from the persona's tab... a grant isn't a record. Using `me` to set the grant is fine (admin). Or use gwen's tab with the invite-by-email path — that's the app's own path, better test of the feature. But `client.personaAddress('gina')` — is that available in a persona tab? It's a client method available anywhere presumably. The docs use it from `me`. Let me just do the grant from gwen's tab via the app's own invite path: `await client.resources.invite([{ email: await client.personaAddress('gina'), grants: [{ nodeId: myNode, permission: 'read' }] }])`. Hmm, does a persona tab have `client.personaAddress`? It's used in `me` tab examples. Probably available on any client. Risky. Safer: from `me` (admin) do `setPermission(gwenAlmanacNode, ginaSub, 'read')` — I need gina's sub, which I can read from the tree: the node with slug 'almanac-gina' has grants { ginaSub: 'admin' }. In `me`'s tab I can find that node by its parent ALMANACS and its slug... The skill says don't find a node by slug — that's about the app's code. In a cast run, hmm, it says "Do not find a node by its slug. A slug can be renamed." That's a rule for the cast runs. Alternative: find gina's sub as the grant key on the node under ALMANACS whose grants has a key that is not gwen's and not abby's... messy.
+
+Simplest: from `me` tab, I create gina's almanac node myself (in the same run), so I know its id and I set the grant there directly: `ensureNode(ginaNode, ALMANACS, 'almanac-gina', "Gina's almanac", [{ sub: ginaSub, permission: 'admin' }])` — but I need ginaSub, which I only get after inviting her... The invite returns? `client.resources.invite([{ email, grants }])` — I could invite gina onto her node with admin in the same call: `invite([{ email: personaAddress('gina'), grants: [{ nodeId: ginaNode, permission: 'admin' }] }])`. That's the documented pattern (create node, then invite with grant). 
+
+Then for gwen→gina read: from `me` I can read the tree and find gina's sub: gina's node's grants has one key. But I'd rather do it through the app's own "Pass it down" flow from gwen's tab to actually test the feature. Let me try `client.personaAddress('gina')` in gwen's tab; if it fails, fall back to `me`.
+
+Actually — better idea for the cast: do the "Pass it down" through the app's UI path from gwen's tab by calling the same invite call the button makes. That tests the code path. Let's try it.
+
+Now, ontology: do I need any change? No new fields strictly needed. `from` is reused for "copied from / passed down from". Hmm, the description says "The earlier entry this one was copied from, when a plan was taken round the cycle again for another year." I could update the description to mention hand-downs too. That's an ontology change → new ontology version → does it require a wipe? No, only shape changes need a wipe; a description change is fine (it's a new version but the validator is the same shape). Actually changing types.d.ts triggers a recompile; the .dev Star runs the hook. Existing data stays valid. Safe.
+
+Should I add a field to distinguish "taken round again" from "passed down"? The card says "taken round again" for copies. For a handed-down entry, "taken round again" would be wrong. Hmm! On the grandchild's card, `from` is set, so EntryCard shows "· taken round again". That's wrong for a hand-down.
+
+Options: add a field `handedDown?: boolean` or better: derive it — if the original's `wroteBy` differs from this entry's `wroteBy`... no, too clever. Let's add an explicit field:
+
+```
+/**
+ * @title How it came here
+ * @description ...
+ */
+```
+Hmm. Or reuse: `from` + a field `passedDown?: boolean`. Adding an optional field is a shape change but optional fields are backward compatible — existing entries lack it, which is fine. Does the platform require a wipe for added optional fields? No, validation of existing values still passes. Good.
+
+Let me add:
+```
+  /**
+   * @title Passed down
+   * @description True when this entry came from someone else's almanac — Grandma's recipe
+   * taken into a grandchild's own — rather than being this year's round of your own plan.
+   */
+  passedDown?: boolean;
+```
+Then EntryCard: `copiedFrom` → show "taken round again" unless `passedDown`, in which case "passed down". And EntryDetail: "Copied from X" vs "Passed down from X".
+
+Good.
+
+Now let me also handle: on the grandchild's copy, `wroteBy` = Grandma's name (the original's wroteBy), and `cameFrom` carried. So the almanac remembers who wrote it. 
+
+Now the "Last time you said…" panel: show near Preparing, on any entry with `from`, when the original's reflecting notes exist. Label: if the original's wroteBy === this entry's wroteBy → "Last time you said…" else "{{ wroteBy }} said…". Hmm for the grandchild: original wroteBy "Grandma", copy wroteBy "Grandma" — equal! So it'd say "Last time you said…" wrongly. Hmm.
+
+Better: compare the original's wroteBy with `myName` (the current person). If original.wroteBy === myName → "Last time you said…" else "{{ original.wroteBy || 'They' }} said…". For Gwen: original wroteBy is "Grandma" (she wrote it as Grandma's recipe)... hmm, Gwen's apple cake has wroteBy "Grandma"? Let me check the data — I didn't return wroteBy. Let me check.
+
+Hmm. In the cast, Gwen's apple cake: "wroteBy" is probably "Grandma" or "Gwen". Let me check quickly. If wroteBy is "Grandma" and myName is "Gwen Gardener", then the label would be "Grandma said…" on Gwen's own copy. Which is... actually fine and truthful! "Grandma said: make two next year — one was not enough." That's lovely actually.
+
+But the user asked for "Last time you said…". Hmm. Let me just use a neutral phrasing that works for both: "Last time you said…" when the original's wroteBy matches myName, otherwise "{{ wroteBy }} said…". Let me check what Gwen's wroteBy actually is first.
+
+Let me also verify the copy's learning text vs original — already done: identical.
+
+Now let me plan the files:
+
+1. `src/ontology/types.d.ts` — add `passedDown?: boolean`; update `from` description.
+2. `src/components/EntryDetail.vue` — 
+   - title input `w-full`
+   - read-only handling (`canEdit`)
+   - "Last time you said…" panel near Preparing
+   - "Copied from" / "Passed down from" wording
+3. `src/components/EntryLists.vue` — readonly prop.
+4. `src/components/EntryCard.vue` — "taken round again" vs "passed down".
+5. `src/App.vue` — "Pass it down" modal (URL `?pass`), "Passed down to you" section with take buttons.
+6. Maybe a new component `PassedDown.vue` for the shared section.
+7. docs/personas.md, docs/permissions.md, docs/plan.md, AGENTS.md.
+
+Let me read EntryLists.vue and permissions.md and seasons.ts/stages.ts quickly.
+
+Also need to check `client.resources.invite` signature in api-reference.
+
+Let me read those.
+
+— — —
+
+Interesting: Gwen's tab only holds 2 entries in store? Because the tab's store only has subscribed resources. Fine.
+
+Now the three fixes:
+
+1. Title cut off: the input has `input-lg` with `px-0 min-w-0` — the title input is inside a header with flex-col, so width should be full. The issue: "Grandma's apple cake, this y" cut off — likely because the input has a fixed size and text is clipped. Actually the input is `input input-lg ... px-0 min-w-0` in a `flex flex-col` header — inputs in flex-col stretch to full width by default. Hmm, but the card containing it... the outer div is `rounded-box border p-4 flex flex-col gap-6`. Should be full width. Maybe `input-lg` has a fixed width in daisyUI? daisyUI's `input` class has `width: clamp(3rem, 20rem, 100%)` in v5! Yes — daisyUI 5 `input` sets `width: 20rem` clamp. So the title input is limited to 20rem. Fix: add `w-full` to the title input.
+
+Also other inputs (w-32, w-40) are intentional. Let me add `w-full` to the title input.
+
+2. Learning notes on the copy: The copy carries `learning.notes` from the original at copy time. Both currently read "Three apples, sliced thin. A slow oven — 160°C for fifty minutes." The user remembers the original saying Bramley apples and 180°C. The original was rebuilt at some point; the copy was made from the original's current value. So the copy does carry it faithfully — but the user's memory of the original is different. Since the original currently says the same thing, the copy matches. So the answer: check confirms the copy matches the original exactly; the earlier wording was from the previous build of the cast (before the wipe/rebuild). I should verify by comparing the two — they're identical. Good, no bug. But maybe I should make the recipe wording richer? No — don't change data. Actually, the user says "Maybe the original changed when you rebuilt Gwen's almanac, but could you check the copy really carries the recipe across?" — I verified: identical. I could also improve the original's learning notes to include Bramley apples and 180°C... that would be inventing. Better: report the check. Hmm, but the user liked "Bramley apples and 180°C, not fan". I could restore that wording into the original's learning notes (and the copy's), since that's what the user remembers and prefers. That's a reasonable, gentle fix: set both learning notes to include Bramley apples and 180°C (not fan). Let me do that — it makes the sample data match what the user recalls. Actually careful: the copy is a snapshot at copy time; editing the copy's learning notes is fine (it's this year's notes to tweak).
+
+I'll update both entries' learning notes to "Bramley apples, sliced thin. A slow oven — 180°C, not fan, for fifty minutes. Let it cool before the icing." That restores the wording the user remembers.
+
+3. "Last time you said…" — show the from-entry's reflecting notes quietly near Preparing. That's a read of the referenced entry, which the page already reads (fromEntry). Add a block inside the Preparing section (or right above it) shown when fromEntry has reflecting.notes. Should be read-only text, and should update if the original changes (it's a live read — good, no copying).
+
+Also, the "Take it round again" copy: should it also carry the reflecting? No — user said not copied in as this year's own reflections. Good.
+
+Now piece 5: passing an almanac down. This is a bigger feature: Grandma's recipes into each grandchild's own almanac. Need to decide shape. The user said "yes, I'd love to go on to passing an almanac down to the grandchildren."
+
+Design: On an entry, a "Pass it down" action that copies an entry into another person's almanac. But how does the giver know who? Options:
+- A person can share their almanac with someone by email (invite with a grant), and then... Hmm.
+
+Simplest meaningful shape: a "Hand it down" action on an entry that copies it into another almanac the person can write to. But the person can only write to their own almanac (grants). So passing down requires a grant.
+
+Think about what "passing down" means concretely: Grandma has her almanac with her recipes. Each grandchild receives Grandma's recipes, each into their own almanac. So: Grandma shares her almanac with a grandchild (read access), and the grandchild copies entries into their own almanac. Or Grandma pushes copies into each grandchild's almanac (needs write on theirs).
+
+Which is more natural in this app's terms and in the platform's? A grant: Grandma grants a grandchild `read` on her almanac node → the grandchild's front page shows "Grandma's almanac" (shared with me) and can open her entries and press "Take this into my almanac" (copy into their own). That's a limited share, one owner (Grandma keeps admin), the grandchild can read but not change Grandma's. That fits "each into their own almanac" and "every entry should remember who wrote it and where it came from" — the copy keeps `wroteBy: Grandma` and `cameFrom`, plus a new field pointing back to the source entry (`from` already exists as "Copied from" — reuse it? `from` is "the earlier entry this one was copied from". A handed-down copy is also copied from the original entry. But the original lives in another almanac which the grandchild can read — the link back works.)
+
+Hmm, but `from` is used for "taken round again" and the card shows "taken round again". Need to distinguish: add a field `handedDownFrom?: Entry` or reuse `from` with a flag? Better: add `passedDown?: boolean`? Let's think about the ontology change: adding a field is an ontology version change but not a shape break (optional field) — existing data stays? An ontology change means a new version; the platform compiles the types; existing resources with the old shape... adding an optional field is backwards compatible, data survives. Good — no wipe needed.
+
+Let me design:
+- New optional field on Entry: `handedDown?: boolean` — hmm, or distinguish via `from` + a flag. Actually the "Copied from" line already shows for `from`. For a handed-down copy I want it to read "From Grandma's almanac" or "Passed down from Grandma's apple cake". Simplest: reuse `from` (points at the original entry) and add `handedDown?: boolean` to mark the copy came from someone else's almanac rather than a previous year. Then:
+  - card: "taken round again" when from && !handedDown; "passed down" when handedDown.
+  - detail: "Copied from X" vs "Passed down from X".
+
+Also the copy's `wroteBy` should stay Grandma's name (who wrote it), not the grandchild's. Yes — "every entry should remember who wrote it and where it came from". So handed-down copy keeps `wroteBy` and `cameFrom` from the original.
+
+What gets carried in a handed-down copy? The whole thing? Grandma's recipe: imagining note, learning notes, preparing plan+lists (un-ticked? or as-is?), remembering, reflecting, photos? Hmm. Photos are `_File`s attached to the original's node — a copy referencing the same file id would break (file bytes are permissioned at the original's node). So don't carry photos.
+
+I think a handed-down copy carries the recipe itself: title, kind, season, wroteBy, cameFrom, learning notes, preparing plan and lists (items un-ticked, ready to use), and imagining note. Remembering and reflecting stay with Grandma — those are her memories, like the year-copy rule. Hmm, but "reflect" is also useful... The convention in AGENTS.md says a copy never carries last year's memories forward. Consistent: handed-down copy carries what you need to make it yourself: learning (the recipe), preparing (plan + lists), imagining note. And the grandchild can see Grandma's reflecting via the link back / "Last time you said…" — actually the "Last time you said…" block would show for a handed-down copy too since `from` is set. Nice: the grandchild sees Grandma's reflections near Preparing. That's lovely and consistent.
+
+Where does the grandchild start? In `preparing`? Or `imagining`? For a handed-down recipe, the grandchild receives it — I'd put it in `preparing` (ready to make) — hmm, or `imagining` ("I'd love to make Grandma's apple cake"). I think `imagining` feels right for a received recipe: it's an idea now in their own almanac. But the plan and lists are there... The year-copy starts in preparing. For passing down, I'd say `imagining` — the grandchild hasn't decided when. Hmm, but then the stage blurb... Let me pick `imagining` and note it as a judgement call. Actually, thinking of the user's story: "All the grandchildren would receive Grandma's recipes, each into their own almanac" — receiving a recipe is having an idea for something to make. Imagining it is right. I'll note it as a choice.
+
+Now the sharing mechanism UI:
+- On the front page (or a header control), the almanac owner can share their almanac with someone by email: `client.resources.invite([{ email, grants: [{ nodeId: myAlmanacNodeId, permission: 'read' }] }])`. That makes the person a member and grants read. Hmm — inviting by email: the person may not be a member. That's the platform's path.
+- The recipient's front page then shows "Almanacs shared with me": nodes beneath `almanacs` where `permissionAt(nodeId)` is 'read' (or write) and it's not my own. For each, show the label and its entries (query at that node — allowed since they have read).
+- Opening an entry from someone else's almanac: `?entry=<id>` works since they can read it. But EntryDetail shows editable inputs — v-model writes would fail with permission toast. Better: EntryDetail should be read-only when the person can't write at the entry's node. Use `client.resources.permissionAt(entry.meta.nodeId)` — if 'read' only, render read-only text instead of inputs and hide the stage buttons / photo add / copy button, and show "Passed down into my almanac" button instead.
+
+Hmm, this is getting big. Let me scope carefully but completely:
+
+Scope for piece 5:
+1. Share my almanac with someone by email (read-only) — a small "Share my almanac" control on the front page, opening a modal? A modal must ride the URL. Simpler: a `<details>` disclosure on the front page with an email input + button, and a list of who it's shared with (read from grants, showing... we can't map sub→name; show "shared with N people"? The platform says a view that lists grants shows people... we have no names. Hmm. We could show the label of nothing. Let's just show a count: "Shared with 1 person" — or skip listing. I'll show the grants' count with a note. Actually, better: keep it minimal — after inviting, show "Shared with <email>"? We don't store emails. I'll show a small line: "Read-only with N people" — hmm, "counts feel like counting"? Not a stage count; fine but let's avoid. I'll show the list of grants as "shared read-only with 1 person" only when >0.
+
+Hmm, actually maybe simpler and truer to the app: sharing is a quiet thing. A `<details>` "Pass my almanac down" with an email field: "Send someone a read-only copy of your almanac — they can take any entry into their own." Then a line "Shared with: <email>"? Not available. I'll say "Shared with N people" — acceptable.
+
+2. "Almanacs shared with me" on the front page: for each node under `almanacs` where I hold read/write and it's not mine, a section listing its entries (query at that node), cards linking to `?entry=id`.
+
+3. EntryDetail read-only mode when `permissionAt(nodeId)` is 'read' (or null → refusal). Show a "Take it into my almanac" button.
+
+4. Handed-down copy: `from` + `handedDown: true`, keeps wroteBy/cameFrom, carries imagining.note, learning.notes, preparing.plan+lists(un-ticked), starts in `imagining`, no photos, no remembering/reflecting.
+
+5. Card shows "passed down" instead of "taken round again"; detail shows "Passed down from <title>".
+
+6. Cast: add a grandchild persona! "Gwen Gardener" is the grandma? Hmm — Gwen keeps Grandma's apple cake. Gwen is the one with Grandma's recipes. So Gwen is the keeper (grandma-ish), and we need a grandchild persona, e.g. `gina` — Gina Grandchild. Per skill: alliterative name starting with the same letter as role. "Gina Grandchild" — G. Good.
+
+Then: Gwen shares her almanac read-only with Gina (invite by email → but the persona's email is `client.personaAddress('gina')`, which is only callable from a tab... `client.personaAddress` is available in the page). From Gwen's tab: `client.resources.invite([{ email: await client.personaAddress('gina'), grants: [{ nodeId: gwenAlmanacNodeId, permission: 'read' }] }])`. Then Gina's tab: she has no almanac of her own → she presses "Start my almanac" (or I create her node from `me`). Then she takes Grandma's apple cake into her almanac.
+
+Wait — does `client.resources.invite` work from a persona's tab? It requires... inviting a member needs admin? "Invite a person into this app by email... only an admin of the app can invite" — that's the `invite` tool. `client.resources.invite` with grants requires admin on the node named. Gwen has admin on her almanac node, so she can grant read there. Does making someone a member of the workspace require scope admin? Possibly. Hmm. The docs say "When you have a person's address and not their sub, client.resources.invite([{ email, grants }]) makes the same grant, and makes them a member of the app first if they are not one." Risk: it may be refused for a non-admin. Alternative: invite Gina into the workspace from `me` (the app owner) with no grants, then Gwen grants read on her almanac node — but Gwen needs Gina's `sub`, which she doesn't know. Hmm — the invite by email does both.
+
+Let's just try `client.resources.invite` from Gwen's tab and see. If refused, fall back: from `me`, invite gina with the grant on Gwen's almanac node (the owner administers everything).
+
+Let me now also handle: does the front page for Gina show "Almanacs shared with me"? She has read on Gwen's almanac node. `permissionAt(nodeId)` → 'read'. Good.
+
+Also for `abby` (workspace admin): she holds 'admin' at every node, so "shared with me" would list every almanac including Gwen's — and hers. The rule: exclude my own node. But abby has no grant on her own node... wait, abby's almanac node has grants to abby's sub? Looking at the tree: node `almanac-c9b9a529` grants `c9b9a529...: admin` — that's abby's sub presumably. And `myAlmanacNodeId` finds the node under almanacs where `grants[me] === 'admin'`. For abby, that works (her node has her grant). But `permissionAt` for abby is 'admin' everywhere, so "shared with me" would list Gwen's almanac for abby too. That's fine and correct (admin sees every almanac) — but the page must not treat it as "shared with me" weirdly. It's fine: label it "Other almanacs you can read" or "Shared with you". For an admin, "Shared with you" is slightly off but harmless. I'll title the section "Passed down to you" ... hmm. Let's call it "Shared with you" and each shows the almanac's label ("Gwen's almanac").
+
+Careful: `myAlmanacNodeId` for abby — computed finds node under almanacs with grants[me]==='admin' → her own node. Good.
+
+Now, one more consideration: the front page currently shows my own almanac's entries. Adding shared almanacs section below.
+
+Also "who it came from" for a handed-down entry: `cameFrom` preserved.
+
+Let me also think about `wroteBy` on a handed-down copy — keep original's wroteBy. And the detail page shows "written by" input — in read-only mode, plain text.
+
+Let's write the code.
+
+EntryDetail changes:
+- compute `myPermission = computed(() => client.resources.permissionAt(entry.value?.meta?.nodeId ?? ''))` — careful: permissionAt with an id; if nodeId undefined, skip. Returns undefined until tree arrives, null if no access.
+- `canWrite = computed(() => myPermission.value === 'write' || myPermission.value === 'admin')`.
+- If `myPermission === 'read'` → read-only rendering. If `null` → refusal message (already handled by readError).
+- Read-only mode: title as h1 text, badges, season chip as text, wroteBy/cameFrom as text, stages as a static list (no buttons), no copy button, "Take it into my almanac" button, then each stage section showing text (or "—" / nothing if empty), and photos with FileImage (readable since they have read on the node).
+
+That's a fair amount of template branching. To keep it manageable, I'll write a read-only template block and keep the editable one as-is, using `v-if="canWrite"` / `v-else`. Duplication is acceptable but large. Alternative: make the editable inputs disabled... but `v-model` on a disabled input still writes on... no, disabled inputs don't fire input events. So I could bind `:disabled="!canWrite"` on each input/textarea and hide buttons with v-if. That's much less duplication! Disabled inputs show the value read-only. Styling: `input-ghost` disabled looks fine-ish. Hmm, disabled textareas in daisyUI look greyed. It's acceptable and honest ("read-only").
+
+But nicer: for read-only, show text. Let me do a hybrid: use disabled inputs for the fields (simple, keeps layout), hide all mutating controls (stage buttons, photo add/remove, copy, lists add/remove), and show a banner "Grandma's almanac — read only. Take it into your own almanac to make it yours." Plus the take-into-my-almanac button.
+
+For EntryLists in read-only: it has add/remove buttons and v-model. Pass a `readonly` prop to EntryLists to hide buttons and disable inputs. Let me add `:readonly="!canWrite"`.
+
+Hmm, EntryLists uses `v-model` on inputs; with `:disabled` they won't write. OK.
+
+Now the "Take it into my almanac" action: needs my own almanac node id. EntryDetail doesn't know it. Compute it inside EntryDetail the same way as App.vue (node under ALMANACS_NODE_ID with grants[me]==='admin'). Hmm, but for an admin (abby) with no own node, the button should be hidden or offer to start one. Simpler: compute `myAlmanacNodeId` in EntryDetail; if null, hide the button and show "Start your own almanac on the front page first."
+
+Wait — but for abby, permissionAt at Gwen's almanac is 'admin', so she'd see the editable version, not read-only. Fine.
+
+Now let me write a shared helper for finding my almanac node? Put it in a small module `src/almanac.ts` exporting `myAlmanacNodeId(store, me)`? It needs reactivity — a function reading store inside a computed is reactive. Let me create `src/almanac.ts`:
+
+```ts
+import { store, client } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+
+export function myAlmanacNodeId(): string | null { ... }
+```
+Reading `store.resources._OrgNode` inside a computed makes it reactive. Good. Also `otherAlmanacs()`.
+
+Let me write it.
+
+```ts
+export function myAlmanacNodeId(): string | null {
+  const me = client.claims.sub;
+  const nodes = store.resources._OrgNode;
+  if (!nodes) return null;
+  for (const [id, node] of Object.entries(nodes)) {
+    if (node?.value?.parents?.includes(ALMANACS_NODE_ID) && node.value.grants?.[me] === 'admin') return id;
+  }
+  return null;
+}
+```
+
+Hmm, careful: abby's own node has her grant 'admin' → fine.
+
+For "shared with me": nodes under ALMANACS_NODE_ID where `client.resources.permissionAt(id)` is 'read' or 'write' (not admin, since admin means it's mine or I'm an admin) and id !== myAlmanacNodeId(). Wait, for abby, permissionAt is 'admin' at Gwen's node → excluded by the "not admin" filter. Good, that avoids abby seeing Gwen's as "shared with me". But abby should still be able to see Gwen's almanac? She can, via admin — but there's no UI. Not required. Fine — but hmm, "an admin sees every space" per platform guidance: "where each person has a space, an admin sees every space and can make one for themself." So the front page for abby should show other almanacs too. Let me include nodes under almanacs where permissionAt is 'read' | 'write' | 'admin' and id !== my own node, but label the section differently... For abby, that would list Gwen's almanac. Is that desirable? The platform says the admin sees every space. I'll include all readable almanacs that aren't mine, titled "Other almanacs you can read" — hmm, for Gina it'd be "Grandma's almanac". Let me title it "Shared with you" when the permission is read/write... complexity. Simpler title: "Passed down to you"? For abby it's odd.
+
+I'll use: section heading "Other almanacs you can read", with each almanac's label as a subheading. Clean and honest for both. Hmm, "Shared with you" reads warmer. Let me do: heading "Almanacs shared with you" and for abby... she'd see "Gwen's almanac" under it. Slightly imprecise but harmless. I'll go with "Almanacs you can read" — neutral and warm enough.
+
+Now the entries of another almanac: `store.queryCurrent({ typeName: 'Entry', nodeId: otherId })`. In a v-for over almanacs, I need a per-almanac query. `store.queryCurrent` in a computed per node... I can create a component `OtherAlmanac.vue` taking `nodeId`, which queries at that node and renders cards. Cleaner.
+
+Let me write components:
+- `src/components/OtherAlmanac.vue` — props nodeId; shows label + entries grouped by stage (or just a grid of cards).
+- `src/components/ShareAlmanac.vue` — the "Pass my almanac down" disclosure with email input.
+
+Now EntryCard: for entries in another almanac, the card shows title etc. and links `?entry=id`. Good as-is.
+
+Let me now write the ontology change: add `handedDown?: boolean` to Entry.
+
+Wait — should I also record who it came from? `from` points to the original entry; `wroteBy` keeps Grandma. Good.
+
+Also for the "Last time you said…" block: show `fromEntry.value.reflecting.notes` near Preparing when present. It shows on both year-copies and handed-down copies. Label: "Last time you said…" — for a handed-down copy from Grandma, "Last time you said" would be wrong (Grandma said it). Use the from-entry's wroteBy: "Grandma said last time…" if wroteBy differs from my name, else "Last time you said…". Let me compute a label:
+
+```ts
+const lastTimeLabel = computed(() => {
+  const w = fromEntry.value?.value?.wroteBy?.trim();
+  const mine = myName.value.trim();
+  if (w && mine && w.toLowerCase() !== mine.toLowerCase()) return `${w} said last time…`;
+  return 'Last time you said…';
+});
+```
+
+Good.
+
+Now the invite flow in ShareAlmanac: 
+```ts
+await client.resources.invite([{ email, grants: [{ nodeId: myAlmanacNodeId(), permission: 'read' }] }]);
+```
+Check the API signature: `client.resources.invite([{ email, grants: [{ nodeId, permission }] }])`. Yes from access-control.md.
+
+Also show who it's shared with: read `store.resources._OrgNode[myNodeId].value.grants`, filter `isPersonSub` and exclude me. Count them. Show "Read-only with N people"? Let me show a line: `Shared read-only with {{ sharedCount }} {{ sharedCount === 1 ? 'person' : 'people' }}.` Hmm, we could show names? We can't map sub→name. Keep count.
+
+Hmm, is `isPersonSub` importable from '@lumenize/resources/frontend'? Yes, allowed.
+
+Now, cast: add `gina` — Gina Grandchild. Steps in docs/personas.md:
+- Building the cast: from `me`, invite gina into the workspace (as a member, no grants) — hmm, or let Gwen's invite do it. Let me write the steps as: 1. create almanac-gwen under almanacs, invite gwen admin on it. 2. invite abby as workspace admin. 3. as abby press "Start my almanac". 4. invite gina into the workspace (no grants) — she starts with no almanac of her own. 5. As gwen, "Pass my almanac down" to gina's address → read-only grant on almanac-gwen. 6. As gina, "Start my almanac", then take Grandma's apple cake into her almanac.
+
+Hmm — does gina need to be invited into the workspace separately, or does Gwen's invite do it? `client.resources.invite` "makes them a member of the app first if they are not one". So Gwen's invite might suffice, but Gwen may lack scope admin. Safer: from `me`, invite gina into the workspace with `client.resources.invite([{ email: await client.personaAddress('gina'), grants: [] }])`? Or `client.invite(client.claims.aud, [{ email, ... }])`. The skill's example for a non-admin persona: `client.resources.invite([{ email: await client.personaAddress('pat'), grants: [{ nodeId: pats, permission: 'admin' }] }])` — from `me`. So from `me` I can invite gina with no grants (grants: [] maybe not allowed; use `grants: []`?). Let me instead, from `me`, create gina's own almanac node and invite her with admin on it — matching how gwen was set up. Then gina has her own almanac from the start, and Gwen grants her read on Gwen's almanac... but Gwen doesn't know gina's sub. Gwen can use `client.personaAddress('gina')` in her tab? `client.personaAddress` is a client method available in any tab — it spells the address from the page's own address. So Gwen's tab can invite gina by email with the read grant. If gina is already a member, it just adds the grant. 
+
+So: from `me`: create `almanac-gina` node under almanacs, invite gina with admin on it. Then from gwen's tab: `client.resources.invite([{ email: await client.personaAddress('gina'), grants: [{ nodeId: gwenNode, permission: 'read' }] }])`. Then gina: set name, then take the apple cake into her almanac.
+
+Risk: Gwen's invite may be refused if making a member requires scope admin. Since gina is already a member (invited from me), it should be a pure grant. Let's try.
+
+Now let's write everything. Order:
+1. ontology types.d.ts: add `handedDown?: boolean`.
+2. src/almanac.ts helper.
+3. EntryDetail: title w-full, read-only mode, "Last time you said…", take-into-my-almanac.
+4. EntryLists: readonly prop.
+5. EntryCard: "passed down" wording.
+6. App.vue: shared almanacs section + share control.
+7. New components: OtherAlmanac.vue, ShareAlmanac.vue.
+8. Docs: plan.md, personas.md, permissions.md, AGENTS.md.
+
+Let me write the files.
+
+First the ontology edit.
+
+For `handedDown`, description: "Passed down from someone else's almanac — Grandma's recipe taken into a grandchild's own almanac. The copy keeps who wrote it and where it came from."
+
+Now EntryDetail — let me carefully construct the new version. I'll rewrite the whole file since changes are extensive.
+
+Key pieces:
+
+```ts
+import { isPermissionDeniedError } from ... // not needed
+```
+
+Read-only detection:
+```ts
+const nodeId = computed(() => entry.value?.meta?.nodeId ?? null);
+const myPermission = computed(() => (nodeId.value ? client.resources.permissionAt(nodeId.value) : undefined));
+const canWrite = computed(() => myPermission.value === 'write' || myPermission.value === 'admin');
+const isReadOnly = computed(() => myPermission.value === 'read');
+```
+Careful: `permissionAt` returns undefined until the tree arrives. While undefined, canWrite false → would show read-only for a moment. Better: `const canWrite = computed(() => myPermission.value === undefined ? true : ...)`. Hmm, showing editable then flipping is also odd. Since the tree arrives with the page (the page holds the tree from connect), and the entry value arrives later, permissionAt will be defined by then. I'll treat undefined as "not yet known" and render the editable version only when canWrite is true; for undefined show nothing special... Simplest: `canWrite = permissionAt === 'write' || 'admin' || undefined`. Let me define:
+
+```ts
+const canWrite = computed(() => {
+  const p = myPermission.value;
+  return p === undefined || p === 'write' || p === 'admin';
+});
+```
+So undefined → editable (optimistic). Fine.
+
+`myAlmanacNodeId` from helper — for the "take into my almanac" button. And `isMine = computed(() => myAlmanacNodeId.value === nodeId.value)` — no need.
+
+Take into my almanac:
+
+```ts
+async function takeIntoMyAlmanac() {
+  const v = value.value; const target = myAlmanacNodeId();
+  if (!v || !target) return;
+  const id = crypto.randomUUID();
+  const lists = (v.preparing?.lists ?? []).map(l => ({ title: l.title, items: (l.items ?? []).map(i => ({ text: i.text, done: false })) }));
+  await client.resources.transaction({ [id]: { op: 'create', typeName: 'Entry', nodeId: target, value: {
+    title: v.title, kind: v.kind, season: v.season,
+    wroteBy: v.wroteBy,                       // who wrote it — Grandma
+    ...(v.cameFrom ? { cameFrom: v.cameFrom } : {}),
+    from: props.id,
+    handedDown: true,
+    stage: 'imagining',
+    moves: [{ stage: 'imagining', at: new Date() }],
+    rememberPhotos: [],
+    imagining: { ...(v.imagining?.note ? { note: v.imagining.note } : {}) },
+    learning: { ...(v.learning?.notes ? { notes: v.learning.notes } : {}) },
+    preparing: { ...(v.preparing?.plan ? { plan: v.preparing.plan } : {}), lists },
+    remembering: {},
+    reflecting: {},
+  } } });
+  // navigate
+}
+```
+
+Then push URL and dispatch popstate.
+
+Now the template. Let me write the full file.
+
+Also the "Copied from" line: for handedDown show "Passed down from <title>". And show the from-link for both.
+
+Preparing section: add the "Last time you said…" block before the plan textarea.
+
+Let me write it now.
+
+For read-only: I'll add `:disabled="!canWrite"` to inputs/textareas, hide buttons with v-if="canWrite", and add a banner at top when `!canWrite`:
+
+```html
+<div v-if="!canWrite" class="alert alert-info">
+  <span>This is someone else's almanac, so it's read-only here. Take it into your own almanac to make it yours.</span>
+</div>
+```
+Plus the button.
+
+Where to put the "Take it into my almanac" button: near the top, under the header/from line, and only when `!canWrite`. Actually also useful when canWrite but it's not mine (abby admin) — skip; only show when !canWrite.
+
+Hmm — but what if `myAlmanacNodeId()` is null (no own almanac)? Show text "Start your own almanac on the front page first."
+
+Let me write the code now. Also note: for read-only, the `select` for season: `:disabled="!canWrite"`.
+
+Also the photo inputs: hide the label buttons when !canWrite; hide remove X.
+
+Now writing EntryDetail.vue fully.
+
+One more: `uploading` etc unchanged.
+
+Let me write.
+
+Also `EntryLists` gets `readonly` prop:
+```ts
+const props = defineProps<{ id: string; readonly?: boolean }>();
+```
+and in template `:disabled="readonly"` on inputs, and `v-if="!readonly"` on buttons and the "Another list" button. Note `v-model` on disabled inputs is fine.
+
+Careful with `v-model` + `:disabled` — Vue Vapor ok.
+
+Now App.vue additions:
+
+```html
+<!-- almanacs shared with you -->
+<OtherAlmanac v-for="n in otherAlmanacs" :key="n.id" :node-id="n.id" :label="n.label" />
+```
+Hmm, but this should show even when I have no almanac of my own? Yes — a grandchild with no almanac yet should see Grandma's almanac shared with her. So place it outside the `v-else` chain, after the main list block. Let me restructure: after the `<template v-else>` block (the list), add a section for other almanacs. But it's inside the `v-else` of `openEntry`. So put it right before `</template>` of the else branch, after the stages div... but the stages div is `v-else` of the chain. Structure:
+
+```html
+<template v-else>
+  ...existing chain...
+  <OtherAlmanac v-for="a in otherAlmanacs" ... />
+</template>
+```
+The existing chain ends with `<div v-else class="flex flex-col gap-6">` (the stages). Adding siblings after it is fine.
+
+And the share control in the header: only when myAlmanacNodeId && !openEntry. Put a `<ShareAlmanac />` component next to the Jot down dropdown.
+
+Let me write ShareAlmanac.vue:
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { isPersonSub } from '@lumenize/resources/frontend';
+import { client, store } from '../nebula';
+import { myAlmanacNodeId } from '../almanac';
+import Share from '~icons/lucide/share-2';
+
+const email = ref('');
+const busy = ref(false);
+const nodeId = computed(() => myAlmanacNodeId());
+const sharedCount = computed(() => {
+  const grants = nodeId.value ? store.resources._OrgNode[nodeId.value]?.value?.grants ?? {} : {};
+  return Object.keys(grants).filter((k) => isPersonSub(k) && k !== client.claims.sub).length;
+});
+async function share() {
+  const address = email.value.trim();
+  const node = nodeId.value;
+  if (!address || !node) return;
+  busy.value = true;
+  try {
+    await client.resources.invite([{ email: address, grants: [{ nodeId: node, permission: 'read' }] }]);
+    email.value = '';
+    store.lmz.toasts.push({ message: 'Shared — they can read your almanac and take any entry into their own.', color: 'success', timeoutMs: 4000 });
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally { busy.value = false; }
+}
+</script>
+<template>
+  <details class="dropdown dropdown-end">
+    <summary class="btn btn-ghost btn-sm gap-1 border border-base-300"><Share class="size-4" /> Pass it down</summary>
+    <div class="dropdown-content ...">
+      ...
+    </div>
+  </details>
+</template>
+```
+
+`<details class="dropdown">` with `<summary>` — daisyUI supports details dropdown. Fine.
+
+Now OtherAlmanac.vue:
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import { STAGE_DOT, STAGE_LABEL, STAGES, type Stage } from '../stages';
+import EntryCard from './EntryCard.vue';
+
+const props = defineProps<{ nodeId: string }>();
+const label = computed(() => store.resources._OrgNode[props.nodeId]?.value?.label ?? 'An almanac');
+const entries = computed(() => store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId }));
+const ids = computed(() => entries.value?.ids);
+const readError = computed(() => entries.value?.readError);
+const byStage = ... same grouping
+</script>
+```
+
+Careful: `store.queryCurrent` inside a computed — fine (it returns a reactive object). Actually the docs show `store.queryCurrent(...)` called directly in setup. In a computed it re-runs when nodeId changes. OK.
+
+Note: queryCurrent without allowScan — is a scan needed? `store.queryCurrent({ typeName: 'Entry', nodeId })` is used in App.vue already without allowScan and works. Good.
+
+Now `otherAlmanacs` in App.vue:
+
+```ts
+const otherAlmanacs = computed(() => {
+  const nodes = store.resources._OrgNode;
+  if (!nodes) return [];
+  const mine = myAlmanacNodeId.value;
+  const out: { id: string; label: string }[] = [];
+  for (const [id, node] of Object.entries(nodes)) {
+    if (id === mine) continue;
+    if (!node?.value?.parents?.includes(ALMANACS_NODE_ID)) continue;
+    const p = client.resources.permissionAt(id);
+    if (p === 'read' || p === 'write' || p === 'admin') out.push({ id, label: node.value.label ?? 'An almanac' });
+  }
+  return out;
+});
+```
+
+Hmm, for abby (admin) this lists Gwen's almanac. And for abby, `myAlmanacNodeId` — her node has her grant admin → found. OK.
+
+Wait: for abby, is `permissionAt` reactive? It reads the tree the page holds; the docs say it runs in the page with no call and a template can ask it. In a computed it should track. Fine.
+
+But careful: for a person with no almanac of their own (gina before she starts), `mine` is null, so all readable nodes listed. Good.
+
+Also: the front page's "Start my almanac" card appears when `!myAlmanacNodeId`. For gina, she'll have one created by me. Fine.
+
+Now, App.vue also uses `myAlmanacNodeId` computed locally — I'll switch it to the helper to avoid duplication. The helper reads store inside, so `computed(() => myAlmanacNodeId())`. Actually the helper function itself is reactive when called in a computed. Let me just keep App.vue's local computed but import the helper for EntryDetail/ShareAlmanac. Hmm, duplication. I'll use the helper in App.vue too: `const myAlmanacNodeId = computed(() => findMyAlmanacNodeId());` — but the name clashes. Rename helper export `findMyAlmanacNodeId`.
+
+Let me write files now.
+
+Also need to check `isPersonSub` import allowed: "what it names from @lumenize/resources/frontend" — yes, it's in the docs.
+
+Icons: `~icons/lucide/share-2`, `~icons/lucide/gift`? Use `share-2` and `inbox`/`archive`. For "Take it into my almanac" use `~icons/lucide/download`? Let's use `~icons/lucide/book-plus`? Safer to use common lucide names: `share-2`, `copy`, `arrow-down-to-line`, `archive-restore`. I'll use `share-2` and `archive-restore`... hmm, does lucide have `archive-restore`? Yes it does. Safer: use `copy` (already used) for take-into-my-almanac? Use `inbox`. Let me use `~icons/lucide/inbox` — definitely exists. Hmm, "Take it into my almanac" with an inbox icon is fine. Actually `~icons/lucide/download` is clearer. Both exist. I'll use `download`.
+
+Now write.
+
+EntryDetail full rewrite — let me be careful with the template.
+
+Also the "Last time you said…" block: where exactly? Inside Preparing section, above the plan textarea:
+
+```html
+<div v-if="lastTimeNotes" class="rounded-box bg-base-200/70 border border-base-300 p-3 flex flex-col gap-1">
+  <p class="text-xs uppercase tracking-wide text-base-content/50">{{ lastTimeLabel }}</p>
+  <p class="text-sm whitespace-pre-line text-base-content/80">{{ lastTimeNotes }}</p>
+</div>
+```
+
+Good.
+
+Now writing all files.
+
+— — —
+
+Now the "last time you said…" — the copy shows the original's reflecting notes quietly near Preparing. And the title cut off: the input is `input-lg` with px-0 min-w-0 in a flex column... The issue: `input` class has a fixed width by default in daisyUI (`w-full`? actually daisyUI 5 input has width from --size... hmm). The title reads "Grandma's apple cake, this y" cut off. Probably because the input has a default width (daisyUI input has `width: clamp(3rem, 20rem, 100%)`? In daisyUI 5, `.input` has `width: clamp(3rem, 20rem, 100%)`). So add `w-full`. Yes.
+
+Now the Learning notes discrepancy: the original currently says "Three apples, sliced thin. A slow oven — 160°C for fifty minutes." So the copy matches the original. The user remembered Bramley/180°C — the cast was rebuilt, so the sample data changed. I should restore the original's recipe text to Bramley apples and 180°C (not fan), which is what the user recalls and prefers. Let's update both original and copy's learning notes to "Bramley apples, sliced thin. A slow oven — 180°C for fifty minutes..." Wait — the user says "when I looked at the original earlier it said Bramley apples and 180°C, not fan." So set learning notes to mention Bramley apples and 180°C (not fan). Update both entries via gwen's tab.
+
+Now the "Last time you said…" near Preparing: on an entry with `from`, show the from entry's reflecting notes (if any) quietly near Preparing. That's a read of the from entry — subscribed automatically.
+
+Also the user asks: once sorted, go on to passing an almanac down to the grandchildren. That's piece 5 — a bigger piece. Let's implement it: on an entry, "Pass this down" → choose a person/almanac to copy into. Hmm, how do we know grandchildren? The cast: gwen and abby. We could add a persona: a grandchild, e.g. `gina`? Name alliterative: first name starts with same letter as role... Grandchild — "Gina Grandchild"? Role letter G. Hmm, but slug must be 3+ chars: `gina`. But wait, cast naming: alliterative name whose first name starts with same letter as role. Grandchild → Gina Grandchild. Good.
+
+Sharing shape: passing down is a copy into the recipient's own almanac — a new entry created in their almanac node. Who can create there? Only the recipient (admin on their node) or workspace admin. So the flow: Gwen presses "Pass this down" and picks a grandchild from the list of people who... hmm, Gwen can't write into Gina's almanac. Options:
+
+1. The recipient pulls: Gina opens her almanac and sees "Almanacs shared with you"? But Gwen's almanac isn't shared with Gina.
+2. Gwen grants Gina `read` on her almanac (or on a node holding the entries to pass down), and Gina copies into her own almanac.
+
+That's the natural Nebula shape: passing down = the giver grants `read` on their almanac to the grandchild; the grandchild sees "Grandma's almanac" in their page and can copy an entry into their own almanac ("Take this into my almanac"). The copy is a new entry in the grandchild's almanac with `from` pointing at the original and `handedDown: true`, keeping wroteBy and cameFrom.
+
+But how does Gwen choose who to grant to? The app needs a way to name a person. We have profiles... `store.lmz.profiles` keyed by profileId; grants are keyed by sub. Hmm. The invite API: `client.resources.invite([{ email, grants: [{ nodeId, permission }] }])` — makes the grant and invites by email. But the app can't know emails of grandchildren... unless the person types an email address. That's a reasonable UI: "Pass this down to…" with an email field → `client.resources.invite([{ email, grants: [{ nodeId: myAlmanacNodeId, permission: 'read' }] }])`. Hmm, but that invites them into the workspace — fine, that's how a grandchild joins.
+
+Wait, does client.resources.invite exist in the frontend API? The skill used `client.resources.invite([...])`. Yes.
+
+So design for piece 5:
+
+- On the front page (my almanac), a quiet "Pass it down" section? Better: on an entry page, a "Pass this down" control that opens a small panel: enter the person's email → grants them `read` on my almanac, and shows the link. Then on the recipient's side: their front page shows other almanacs they may read ("Grandma's almanac" / "Gwen's almanac"), a link `?almanac=<nodeId>` which lists that almanac's entries read-only, and each entry offers "Take this into my almanac" which creates a copy in my own almanac with handedDown true, from pointing at the original.
+
+Hmm, but wait: the recipient reading Gwen's entries — the entry page `?entry=<id>` reads store.resources.Entry[id] directly, which works if they have read on the node. But the entry page has editable fields — with read permission, writes fail with toast. Better to have a read-only view for another's almanac. Simpler: a separate view `?almanac=<nodeId>` listing entries as cards (EntryCard links to ?entry=id which would be editable...). Hmm.
+
+Let me keep it simpler and coherent: the passed-down copy is the point. The giver's side: "Pass this down" → email → invite with read grant. Recipient: front page shows a section "Almanacs passed down to you" (almanacs I may read that aren't mine) → clicking opens `?almanac=<nodeId>`: a read-only list of its entries, each with a "Take this into my almanac" button. That creates the copy in my almanac and opens it.
+
+For the read-only list, I'll write a component `SharedAlmanac.vue` that queries entries at that node and shows cards with a copy button. EntryCard links to ?entry=id — for a shared almanac, clicking through to an editable entry page is bad. I'll make the shared view show its own read-only rows with the copy button, no link into the editor. Keep it simple: title, kind badge, season chip, cameFrom, and the button.
+
+Also, the copy should carry what? "Grandma's recipes into each grandchild's own almanac" — a passed-down recipe should carry the recipe (learning notes), the plan and lists? I'd say carry the same as "take it round again": plan, lists un-ticked, learning notes, wroteBy (the original writer — Grandma!), cameFrom, season, kind, title, and `from`, `handedDown: true`. Reflecting notes stay visible via the "Last time you said…" mechanism (from link). Good — that reuses the new feature.
+
+Also the giver needs to see who it's been passed to? Grants are readable from the tree: on my almanac node, grants keys that are person subs. But mapping sub→name isn't available... we can show "shared with someone" or count. Skip; keep it quiet. Maybe show the grants as a list of "read" without names. I'll skip that to keep scope tight, but mention in the reply.
+
+Now, who is the grandchild persona? Add `gina` — Gina Grandchild to the cast, invited onto her own almanac node. Then in sample data: Gwen passes her almanac down to Gina (grant read), and Gina takes Grandma's apple cake into her own almanac. That demonstrates it.
+
+But wait: the invite flow requires an email. In the app, the giver types an email. In the cast build, I'll do the grant via invite with `client.personaAddress('gina')` from gwen's tab? `client.personaAddress` is available in tabs. Actually the cast build: from `me`, create gina's almanac node and invite gina with admin on it. Then from gwen's tab, grant gina read on gwen's almanac — using `client.resources.invite([{ email: await client.personaAddress('gina'), grants: [{ nodeId: gwenNode, permission: 'read' }] }])`. Does invite exist on client.resources in the frontend? The skill shows `client.resources.invite([...])`. Yes.
+
+Hmm, careful: invite sends an email. It's fine — the skill does it.
+
+Let me now check the API reference for invite signature quickly. Also need `isPersonSub` maybe not.
+
+Let me read the relevant part of api-reference for invite and queryCurrent.
+
+— — —
+
+Now I need to design:
+
+1. Title cut off — the input is `input-lg` with `px-0` in a flex column; the title input is inside a `flex flex-col gap-2` header inside a rounded-box. Why cut off? Probably `input-lg` has fixed height and the font-display text-2xl causes overflow? Actually "Grandma's apple cake, this y" — the text is cut off horizontally, meaning the input's width is too narrow? Hmm, "The box seems too narrow for a longer name." Actually the input is w-full by default? daisyUI `input` has `width: 100%`? In daisyUI 5, `.input` has `width: 100%`? Actually daisyUI input has `width: clamp(3rem, 20rem, 100%)`? Let me recall: daisyUI 5 `.input` sets `width: 100%`? Hmm. In daisyUI 4, `.input` has `width: 100%`... Actually daisyUI's `.input` has `flex-shrink: 1` and default width `clamp(3rem, 20rem, 100%)`. Yes! daisyUI 5 `.input` has `width: clamp(3rem, 20rem, 100%)`. So the title input is capped at 20rem = 320px, cutting off the text. Fix: add `w-full` class.
+
+Also the `wroteBy` and `cameFrom` inputs are fine.
+
+2. The Learning notes on the copy: check whether the copy carries the recipe across. Currently both original and copy have the same learning notes "Three apples, sliced thin. A slow oven — 160°C for fifty minutes." So the copy does carry it. The user recalled the original said "Bramley apples and 180°C, not fan". That's a memory of an earlier build (the cast was rebuilt). I should check and report. Let me verify: both entries have identical learning notes → the copy carries the recipe across correctly. I can also add a check: copy's learning === original's learning. Good.
+
+Maybe the user is right that the original changed when the cast was rebuilt. I'll say: the copy does carry it faithfully — both hold the same text; the "Bramley / 180°C" text was from the earlier cast, which was rebuilt when the ontology changed (piece 3), and the sample recipe was rewritten then. I could restore the Bramley/180°C wording to the cast's sample data to match what she remembers. That would be nice: update both original and copy's learning notes to "Bramley apples, sliced thin. A slow oven — 180°C for fifty minutes, not fan. Let it cool before the icing." Hmm, careful — she said "when I looked at the original earlier it said Bramley apples and 180°C, not fan". So restoring that wording in the sample data would be good and shows the copy carries it. Let's do that: update original's learning notes and the copy's learning notes identically (as the copy would carry it).
+
+3. Show last year's Reflecting notes quietly near Preparing: "Last time you said…". Need to read the `from` entry's reflecting.notes. Add a small block in the Preparing section, above or below the plan, showing `fromEntry.value.reflecting.notes` when present, labelled "Last time you said…". It should not be copied in. Also maybe show for any copied entry.
+
+Also maybe show the from entry's remembering notes? She only asked for Reflecting. Keep to Reflecting.
+
+4. Then piece 5: passing an almanac down to the grandchildren. That's a bigger piece. She said "Once those are sorted, yes, I'd love to go on to passing an almanac down to the grandchildren."
+
+So I need to design piece 5: Grandma's recipes into each grandchild's own almanac.
+
+Design: A "pass it down" action on an entry: takes the entry and creates a copy in another almanac the person may write to. But how does a person give an entry to a grandchild? The sharing shape: a grant on a node. Per docs/permissions.md, "When the almanac starts being passed down ... that is a new relationship and gets its own row here."
+
+Options: The simplest that fits: on an entry page, a "Pass it down" button that copies the entry into another almanac the person can write to. Who are the candidates? Other almanac nodes the person may read/write. But Gwen holds admin only on her own almanac; she cannot see other almanacs' nodes' contents but the tree is universally visible — she can see all node labels. But she can't write into another person's almanac without a grant.
+
+Hmm. What's the real relationship? Grandma (Gwen) wants her recipes to go into each grandchild's own almanac. The grandchild's almanac node is granted admin to the grandchild. For Gwen to write into it, she needs `write` there. So the shape: a grant — the grandchild grants Gwen `write` on their almanac? Or Gwen grants the grandchild `read` on her almanac and the grandchild copies in?
+
+Think about the two approaches from the skill:
+- Approach 1 (grant): limited sharing. Gwen gets `read` on the grandchild's almanac? No — she needs to write.
+- Approach 2 (second parent): co-ownership — no.
+
+The natural design given the app: "Grandma's recipes into each grandchild's own almanac". The grandchild receives a copy in their own almanac, which they then own and tweak. So the copy must be created in the grandchild's node. Someone must hold `write` on that node. Either the grandchild does the copying (pulling from Grandma's almanac), or Grandma holds `write` on the grandchild's almanac (pushing).
+
+Pulling is more natural and safer: Grandma shares her almanac read-only with her grandchildren (a grant: grandchild `read` on Grandma's almanac node), and each grandchild, on their own page, sees "Grandma's almanac" and can take a recipe into their own almanac with "Take this into my almanac". That's a grant of `read` on Gwen's almanac node to the grandchild's sub — Grandma keeps control, grandchild can't edit Grandma's almanac. And the copy is made by the grandchild in their own almanac, so they own it. That fits the platform's rules: a page decides what to offer from `permissionAt`; the copy is created at the grandchild's own node.
+
+So the cast needs a grandchild persona: `gina` — Gina Grandchild? Alliterative: first name starts with same letter as role. "Gina Grandchild" — G for Grandchild. Slug `gina`. Hmm but Gwen Gardener is also G. That's fine but maybe confusing. Alternatives: "Greta Grandchild". Let's use `gina` — Gina Grandchild. Actually to avoid confusion with Gwen, maybe "Nellie Niece"? No, role is grandchild. Let's do `gina` — Gina Grandchild. Fine.
+
+So the plan for piece 5:
+- New persona `gina` — Gina Grandchild, who has her own almanac, and Grandma's almanac shared with her read-only.
+- Permissions: a grant: `gina` `read` on `almanac-gwen` (Grandma's almanac node). Rejected alternative: co-ownership/second parent — a grandchild must not be able to edit Grandma's almanac, and Grandma must keep the original.
+- UI: on the front page, if I can read someone else's almanac, show a quiet section "From someone else's almanac" listing those almanacs, each linking to a view of that almanac's entries. Clicking an almanac shows its entries (read-only) — a page at `?almanac=<nodeId>`. Each entry card there... clicking opens the entry read-only? Hmm, the entry detail page binds v-model to fields — if read-only, editing would be refused with toasts. Better: a read-only view of an entry from another almanac, with a "Take this into my almanac" button.
+
+Simpler approach: on the front page, a section "Passed down to you" / "From Grandma's almanac" listing entries of almanacs I can read but don't own, each card with a "Take it into my almanac" button. And clicking a card opens a read-only view of the entry (a separate component, or EntryDetail in a read-only mode).
+
+Hmm, scope. Let me think about the minimum that's genuinely useful and warm:
+
+Front page, below the cycle: a section "From Grandma's almanac" (label from node label) showing each entry of that almanac as a card (EntryCard works read-only — it's just links and text; but clicking it would open the editable EntryDetail which would let them type into fields they can't write → refused writes with toasts). So I need a read-only entry view.
+
+Option: make EntryDetail take a `readonly` prop? That's a lot of branching. Alternative: a separate `SharedEntry.vue` component that shows the entry read-only with a "Take it into my almanac" button. That's cleaner and small: title, kind badge, season chip, wroteBy/cameFrom, stage, the notes for each stage, photos (FileImage), and the button.
+
+Actually — maybe better UX: the grandchild opens Grandma's almanac as a list of cards (`?almanac=<id>`), and clicking a card opens `?almanac=<id>&entry=<id>` read-only. Hmm, more URL complexity. Simpler: on the front page show the shared almanac's entries directly as cards with a "Take it into my almanac" button on each card, and no detail view. But then they can't read the recipe before taking it. That's bad — they need to read it.
+
+Let me do: `?shared=<entryId>` opens a read-only view of an entry from another almanac (SharedEntry.vue), with a "Take it into my almanac" button. Front page section lists shared almanacs' entries as cards (a small card component or reuse EntryCard with a different href). EntryCard's href is `?entry=${id}` — I can add an optional prop `href`/`shared` to EntryCard. Let's add an optional prop `shared?: boolean` that makes the href `?shared=${id}` and maybe shows the almanac label.
+
+Hmm, but EntryCard reads `store.resources.Entry[id]` — works for a readable entry.
+
+And the "Take it into my almanac" button: creates a new Entry in my own almanac, with:
+- title, kind, season, wroteBy (from the original — "Grandma"), cameFrom,
+- `from: originalId`, `handedDown: true`,
+- stage: 'imagining'? or keep the original's stage? Grandma's recipe is already learned/prepared. Hmm. What makes sense: the grandchild receives the recipe — it should come with the learning notes (the recipe itself), and start in... I'd say `imagining`? No — she's received it, she wants to make it. I think it should start in `preparing`? Or in `learning`? Let's think: "All the grandchildren would receive Grandma's recipes, each into their own almanac". A received recipe: the recipe itself (learning notes) comes across, and the plan? Grandma's plan for her own kitchen doesn't apply. I'd carry: title, kind, season, wroteBy (Grandma), cameFrom, learning.notes (the recipe itself), and start in `learning` — "the recipe itself" is what they have. Hmm, but then they'd move it to preparing themselves. That feels right and gentle: it arrives in Learning, holding the recipe.
+
+Actually maybe better: it arrives in `imagining`? No. The recipe is known — learning. I'll go with `learning`, and say so. Hmm, but consider: the grandchild wants to make it; they press "Preparing" and add their own lists. Good.
+
+What about the lists? Grandma's lists (shopping, invitations, decorating) are for her gathering. I'd not carry the lists — or carry them empty? I think not carrying them: the copy starts with the kind's default lists (empty), as a fresh entry would. Hmm, but "Take it round again" carries lists. For passing down, the recipe is the gift, not Grandma's shopping list. I'll carry the learning notes and the plan? No. Keep it: the recipe (learning notes) only. And mention in the reply.
+
+Hmm — but wait, maybe carrying the plan too is nice? "Grandma's apple cake" plan: "Bake on the Saturday morning, ice it while it is still a little warm." That's Grandma's own way. I'd say carry the learning notes only, and say so as a judgement call.
+
+Also: should the passed-down entry show "Passed down from Grandma's apple cake" with a link? Yes, using `from` — but the link `?entry=<id>` would open the editable EntryDetail which they can't write to. So for a handed-down entry, the "Copied from" line should link to `?shared=<fromId>` when the from entry isn't in my almanac. Better: compute whether I can write the from entry's node; if not, link to `?shared=`. Let's do: if `client.resources.permissionAt(fromEntry.meta.nodeId)` is 'write'/'admin' → `?entry=`, else `?shared=`.
+
+Also the "Last time you said…" block: for a handed-down entry, fromEntry.reflecting.notes is Grandma's reflection — showing it near Preparing is lovely too ("Last time you said…" → for a handed-down entry maybe "Grandma said…"). Let's keep the label generic: "Last time you said…" for own copies; for handed-down, use the from entry's wroteBy: `{{ fromEntry.value.wroteBy || 'Last time' }} said…`. Hmm, simpler: label = handedDown ? `${fromEntry.value.wroteBy} said…` : 'Last time you said…'. Good.
+
+Now, the cast: gina needs her own almanac and a read grant on Gwen's almanac. Steps in docs/personas.md:
+1. Create node `almanac-gina` under `almanacs`.
+2. Invite gina onto `almanac-gina` with admin, and onto `almanac-gwen` with read.
+
+Wait — inviting gina onto `almanac-gwen` with read requires admin on that node, which the builder (`me`) has as workspace admin. Yes, `me` is a collaborator/admin of the workspace. Good.
+
+Then sample data: as gina, take Grandma's apple cake into her almanac (so we see the passed-down entry), and maybe jot down her own thing.
+
+Also the entry that gina takes: does the copy appear in her almanac's query? Yes, created at her node.
+
+Now, the front page for gina: her own almanac (with the passed-down cake) plus a section "From Gwen's almanac" (label from node) listing Gwen's entries as cards linking to `?shared=`.
+
+Wait — careful: Gwen's almanac label is "Gwen's almanac". The section heading: "From Gwen's almanac". Fine.
+
+But hold on: `otherAlmanacs()` uses `permissionAt(id)` — for gina, `almanac-gwen` gives read → included. For abby (workspace admin), permissionAt is 'admin' at every node → she sees Gwen's and Gina's almanacs listed. That's fine and correct (an admin sees every almanac).
+
+Now also: should the shared almanac's entries be listed with a query at that node? Yes: `store.queryCurrent({ typeName: 'Entry', nodeId: sharedNodeId })`. Since the page has read at that node, the query works.
+
+Implementation plan:
+
+Files:
+- `src/almanac.ts` — helpers (already written; check `otherAlmanacs` uses `findMyAlmanacNodeId` which reads store — fine inside computed).
+- `src/App.vue` — use helpers; add `?shared=<id>` route; add shared almanacs section.
+- `src/components/SharedEntry.vue` — read-only view of an entry from another almanac + "Take it into my almanac".
+- `src/components/EntryDetail.vue` — fix title width (`w-full`), add "Last time you said…" block near Preparing, link `from` to shared view when not writable.
+- `src/components/EntryCard.vue` — optional `shared` prop for href.
+- `src/components/SharedAlmanacEntries.vue`? Maybe inline in App.vue: for each other almanac, a query. A `v-for` over otherAlmanacs with a component per almanac that runs its own query. Let's make `src/components/SharedAlmanac.vue` taking `nodeId` and `label`, rendering its entries as cards with `shared` prop. Cleaner.
+
+Let me now write the code.
+
+App.vue changes:
+- import helpers from './almanac'
+- `const openShared = ref(readShared())` where readShared reads `?shared=`.
+- header: hide "Jot down" when openEntry or openShared.
+- template: if openEntry → EntryDetail; else if openShared → SharedEntry; else the list.
+
+Also the back link in SharedEntry goes to `?`.
+
+Let me write SharedEntry.vue. It needs: entry snapshot, readError branch, loading skeleton, then a read-only display: title, kind badge, season chip, wroteBy/cameFrom, stage, blurb, then sections for imagining (note + photo), learning notes, preparing (plan + lists read-only), remembering (photos + notes), reflecting notes. Plus a "Take it into my almanac" button.
+
+For read-only lists display, just render text.
+
+Take it into my almanac:
+```ts
+async function takeIt() {
+  const mine = findMyAlmanacNodeId();
+  const v = value.value; const snap = entry.value;
+  if (!mine || !v || !snap) return;
+  const id = crypto.randomUUID();
+  await client.resources.transaction({
+    [id]: { op: 'create', typeName: 'Entry', nodeId: mine, value: {
+      title: v.title, kind: v.kind, season: v.season,
+      wroteBy: v.wroteBy, ...(v.cameFrom ? { cameFrom: v.cameFrom } : {}),
+      from: props.id, handedDown: true,
+      stage: 'learning',
+      moves: [{ stage: 'learning', at: new Date() }],
+      rememberPhotos: [],
+      imagining: {},
+      learning: { ...(v.learning?.notes ? { notes: v.learning.notes } : {}) },
+      preparing: { lists: KIND_LISTS[kindOf(v.kind)].map(t => ({ title: t, items: [] })) },
+      remembering: {}, reflecting: {},
+    } },
+  });
+  // navigate to my new entry
+  const url = new URL(location.href); url.searchParams.delete('shared'); url.searchParams.set('entry', id);
+  history.pushState(null, '', url);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+```
+Note: the photo — should the recipe's photo come across? `ideaPhoto` is a `_File` in the original resource; a `_File` value references the file at that resource version. Copying the `_File` value into a new resource — would `FileImage` resolve it? The file bytes are held by the original resource version; `files.url({id, validFrom}, file)` names the resource holding it. So copying the `_File` object into a new entry would not resolve (it'd look in the new resource's version). So no photos carry across. Good — and worth noting in the reply. Actually, could I re-upload the bytes? I could fetch the blob via files.url then upload to the new node... that's doable: `const url = await client.resources.files.url({id: props.id, validFrom: snap.meta.validFrom}, v.ideaPhoto); const blob = await (await fetch(url)).blob(); const file = await client.resources.files.upload(blob, {nodeId: mine})`. Hmm, that's a nice touch: Grandma's picture of the cake comes with the recipe. But fetch of a blob: URL — CSP allows blob:? The page's own host... blob URLs are same-origin-ish. Risky. Keep it simple: no photos carry across, and say so. Hmm, but "Grandma's recipes" — the recipe itself is the notes. Fine, and mention it as a known limitation.
+
+Now EntryDetail: "Last time you said…" block. Where? Inside the Preparing section, above the plan textarea, as a quiet aside:
+
+```html
+<div v-if="lastTimeNotes" class="rounded-box bg-base-200/70 border border-base-300 p-3 text-sm">
+  <p class="text-base-content/60 text-xs uppercase tracking-wide">{{ lastTimeLabel }}</p>
+  <p class="whitespace-pre-wrap text-base-content/80">{{ lastTimeNotes }}</p>
+</div>
+```
+with
+```ts
+const lastTimeNotes = computed(() => {
+  const from = fromEntry.value?.value;
+  const notes = from?.reflecting?.notes?.trim();
+  return notes ? notes : null;
+});
+const lastTimeLabel = computed(() => {
+  const from = fromEntry.value?.value;
+  return from?.handedDown || ... 
+});
+```
+Simpler: label = `handedDown ? `${fromEntry.value?.wroteBy || 'They'} said…` : 'Last time you said…'`. Use `value.value?.handedDown`.
+
+Also the "Copied from" line: link target. Add computed `fromHref`:
+```ts
+const fromHref = computed(() => {
+  const nodeId = fromEntry.value?.meta?.nodeId;
+  const p = nodeId ? client.resources.permissionAt(nodeId) : null;
+  return p === 'write' || p === 'admin' ? `?entry=${fromId.value}` : `?shared=${fromId.value}`;
+});
+```
+And the wording: if handedDown, "Passed down from ..." else "Copied from ...".
+
+Title fix: add `w-full` to the title input class.
+
+Also check the `wroteBy`/`cameFrom` inputs: `w-32`/`w-40` — those are fine-ish but "Grandma, in her own hand" in a w-40 input is cut. She didn't complain. Leave.
+
+Now EntryCard: add optional prop `shared?: boolean`:
+```ts
+const props = defineProps<{ id: string; shared?: boolean }>();
+```
+href: `props.shared ? `?shared=${id}` : `?entry=${id}``.
+
+SharedAlmanac.vue: props `nodeId`, `label`. Query entries at nodeId; render heading + grid of EntryCard with shared.
+
+Hmm — but the front page's own section already shows stages. For shared almanacs, list them simply as a grid of cards, no stage grouping. Fine, quiet.
+
+Now App.vue: also `myAlmanacNodeId` computed → use `findMyAlmanacNodeId()` inside computed. And `treeReady` → computed(() => treeReady()). Note the helper reads store.resources._OrgNode so reactivity works inside computed.
+
+Let me write the files.
+
+Also: `docs/personas.md` — add gina and steps. `docs/permissions.md` — add the row. `docs/plan.md` — mark piece 5 done, update "what a person can do now". `AGENTS.md` — add conventions/lessons: the daisyUI `.input` default width cap (lesson), the passing-down rule.
+
+Let me write everything now.
+
+App.vue full rewrite (it's easier).
+
+Careful with the `shared` section: only show when `otherAlmanacs().length > 0` and no entry open. Use a computed `sharedAlmanacs = computed(() => otherAlmanacs())`.
+
+Wait: `otherAlmanacs` calls `client.resources.permissionAt(id)` which reads the tree — reactive inside computed? permissionAt reads the tree and claims; docs say "Read inside a computed, it follows the tree as it changes." Good.
+
+One concern: `findMyAlmanacNodeId` inside `otherAlmanacs` — fine.
+
+Now writing App.vue.
+
+Also the "Jot down" dropdown: hide when openShared too.
+
+Let me write.
+
+For SharedEntry, I need `FileImage` for photos, `formatDay`, stage labels, season chips, kind labels. Keep it reasonably compact.
+
+Let me write SharedEntry.vue.
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { STAGE_DOT, STAGE_LABEL, STAGES, type Stage } from '../stages';
+import { SEASON_CHIP, SEASON_DOT, SEASON_LABEL, SEASON_TINT, seasonChoice } from '../seasons';
+import { KIND_BADGE, KIND_LABEL, KIND_LISTS, kindOf } from '../kinds';
+import { findMyAlmanacNodeId } from '../almanac';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import Gift from '~icons/lucide/gift';
+
+const props = defineProps<{ id: string }>();
+const entry = computed(() => store.resources.Entry[props.id]);
+const value = computed(() => entry.value?.value);
+const stage = computed<Stage>(() => (value.value?.stage ?? 'imagining') as Stage);
+const kind = computed(() => kindOf(value.value?.kind));
+const season = computed(() => seasonChoice(value.value?.season));
+const myAlmanacNodeId = computed(() => findMyAlmanacNodeId());
+const taking = ref(false);
+const taken = ref(false);
+```
+
+`taken` — after taking, we navigate to the new entry, so no need.
+
+Also show the almanac label it comes from: `store.resources._OrgNode[entry.value?.meta?.nodeId]?.value?.label`.
+
+Template: back link `?`, readError branch, loading, then content.
+
+Take button: only if myAlmanacNodeId and permissionAt(entry node) is read (i.e., not mine). If it's my own entry opened via ?shared, still fine to offer? Better: only offer when the node is not my own almanac. Let's compute `isMine = entry.meta.nodeId === myAlmanacNodeId`. If isMine, show a link to `?entry=id` instead ("Open it in my almanac"). Keep simple: show the take button when `!isMine && myAlmanacNodeId`.
+
+Let me write it now.
+
+For the lists read-only display in SharedEntry: show each list title and items as plain text with a tick mark.
+
+Write the files.
+
+— — —
+
+Now EntryCard: add `shared` prop so links go to ?shared=<id> instead of ?entry=<id>.
+
+Then EntryDetail: fix title width (the input is `input-lg` in a flex column; the "cut off" is likely because the input has a fixed width? `input` in daisyUI has width... Actually daisyUI `.input` has `width: clamp(3rem, 20rem, 100%)` in v5 — yes! daisyUI 5's `.input` sets a width. That's why the title is cut off at 20rem. Fix: add `w-full`.)
+
+Also add "Last time you said…" near Preparing when `from` exists and the original has reflecting notes.
+
+Let me now edit EntryCard.
+
+— — —
+
+Now App.vue: read ?shared=, render SharedEntry, and show other almanacs (shared with me). Also the title truncation fix in EntryDetail.
+
+App.vue changes:
+- readShared
+- openEntry/openShared refs
+- header "Jot down" hidden when either open
+- render SharedEntry when openShared
+- else the list; add a SharedAlmanac section for otherAlmanacs.
+
+Also the "Take it into my almanac" needs myAlmanacNodeId; SharedEntry computes it itself.
+
+Let me edit App.vue.
+
+— — —
+
+Now EntryDetail: fix the title clipping, and add "Last time you said…" near Preparing.
+
+Title clipping: the input has `input-lg` with `px-0` and `min-w-0`. The issue: an `<input>` doesn't wrap, so a long title scrolls out of view. Better: use a textarea that auto-grows? Simplest fix within daisyUI: keep the input but make it full width — it already is in a flex-col header. Hmm, "The box seems too narrow for a longer name" — the input is `w-full`? No, it's not set to w-full; default input width is fixed by daisyUI (`width: 20rem`?). Actually daisyUI input has no fixed width but the browser default input size ~20 chars. So adding `w-full` fixes it. Let me set `class="input input-ghost input-lg font-display text-2xl font-semibold px-0 w-full min-w-0"`.
+
+Also could use a textarea for wrapping, but w-full is the fix. Actually with a long title on a phone, an input still scrolls. Let me use a textarea with rows=1 auto? Vapor... simpler: keep input with w-full.
+
+Now "Last time you said…": show the `from` entry's reflecting notes near Preparing, read-only.
+
+Add computed `lastTimeNotes` = fromEntry.value?.value?.reflecting?.notes.
+
+Place inside Preparing section, before the plan textarea, as a quiet quote.
+
+Also the copy: check learning carries across — the copy code does carry learning.notes. The user's confusion: the original says 160°C and the copy says the same, so they match; the Bramley/180°C thing was from an earlier rebuild. I verified in the tab that both hold the same text. Good — I'll say so.
+
+Now edit EntryDetail.
+
+— — —
+
+Now the title cut-off: the input is `input-lg` with `px-0` inside a flex column; width should be full. The reported truncation "Grandma's apple cake, this y" — the input's default size attribute is 20 chars, so width is limited unless w-full. I added w-full. Good.
+
+Now build.
+
+— — —
+
+Build clean. Now the cast: for "passing an almanac down" I need a grandchild persona. The user said "passing an almanac down to the grandchildren". Let's add a persona `gwen`'s... hmm. Who shares? Grandma is Gwen Gardener? Actually Gwen's almanac holds "Grandma's apple cake" written by Grandma. Let's add a grandchild persona `gina` — Gina Grandchild? Alliterative name starting with same letter as role: "Gina Grandchild" — G for Grandchild. Slug `gina`.
+
+So: Gwen's almanac granted `read` to gina (grandchild reads Grandma's almanac). Then gina can take an entry into her own almanac.
+
+Wait — but the sharing shape: a grant `read` on Gwen's almanac node to gina. That's Approach 1 (limited share). Good, and it's in the permissions table.
+
+Let me build: from `me`, create gina's node under almanacs, invite gina onto it with admin, and invite gina onto Gwen's almanac node with `read`. Then set gina's name, and have gina take the apple cake into her almanac.
+
+Careful: gwen's almanac node id — find it in the run by grants. Let me do it in one `me` run: find gwen's almanac node (slug almanac-gwen), create gina's node, invite.
+
+Also need to add `gina` to docs/personas.md and permissions.md.
+
+Let's do the run.
+
+— — —
+
+Wait — gwen's almanac is granted read to gina. But gwen's almanac node grants gwen admin. Setting a read grant on gwen's almanac requires admin on that node — `me` is workspace admin so fine.
+
+Now set gina's name and check her tab.
+
+— — —
+
+Need to add gina to docs/personas.md first. Let me update docs/personas.md, docs/permissions.md, docs/plan.md, AGENTS.md.
+
+— — —
+
+Now the gina tab should appear. Also I need to fix the "Learning notes on the copy say 160°C but original said Bramley apples and 180°C" — the user says the original changed when Gwen's almanac was rebuilt. Let me check: the original now says "Three apples, sliced thin. A slow oven — 160°C for fifty minutes." So the copy does carry the recipe across correctly — the original itself says 160°C now. But the user remembered Bramley apples and 180°C. I should restore the original's learning notes to the richer version (Bramley apples, 180°C not fan) and re-copy... Actually the copy is a snapshot; a copy is meant to be independent. But the user asks "could you check the copy really carries the recipe across?" The honest answer: the copy matches the original exactly — the original's text had been rewritten during the rebuild. I should restore the original's fuller recipe text (Bramley apples, 180°C conventional) and update this year's copy's learning notes to match, since the copy is what carries the recipe.
+
+Let me do that from gwen's tab.
+
+Also update docs/permissions.md with the new relationship row, and docs/plan.md.
+
+Also the AGENTS.md convention about passing down.
+
+Let me first wait for gina tab, and fix the recipe text in gwen's tab.
+
+— — —
+
+Gina sees Gwen's almanac read-only. Now let's open the shared entry and take it. Click the link for Grandma's apple cake in the shared section. Let me find the anchor with href ?shared=...
+
+Then run take-it in the next step. Let's do it via the UI: click the card.
+
+— — —
+
+The copy landed in Gina's almanac in Learning, carrying the recipe, wroteBy Grandma, cameFrom, from pointing at the original, handedDown true, and her own empty lists. And "Last time you said…" shows the original's reflecting notes — good, that works for a handed-down copy too.
+
+One thing: the "Copied from" wording for a handed-down entry should perhaps read "Passed down from". Let me adjust: when `handedDown`, say "Passed down from". Also the entry page shows "Take it round again" on the handed-down copy — that's fine (it has learning notes to carry).
+
+Let me also check the title input fix: the title input had `w-full` added. Let's verify the title isn't cut off. In the earlier report the title was cut off — "Grandma's apple cake, this y". The input had `input-lg` with `px-0 min-w-0` — inside a flex-col header. daisyUI's input has a fixed width by default (`width: clamp(3rem, 20rem, 100%)`?). Adding `w-full` fixes it. Let me verify by measuring in the tab.
+
+Also check the "Last time you said…" on Gwen's own copy (this year) — earlier the original's reflecting notes only had "Make two next year — one was not enough." The user quoted "a touch less sugar, take it out five minutes earlier, make two" — the sample data reflecting note is shorter. That's fine; it's the sample data. But maybe I should enrich the original's reflecting note to match what the user described. The user said "last year's Reflecting notes ('a touch less sugar, take it out five minutes earlier, make two')". Our sample data has just "Make two next year — one was not enough." I'll update the original's reflecting notes to include those three, so the sample matches what they remember.
+
+Let me check the title width and then update the wording + sample note.
+
+— — —
+
+The title input is now full width (934px) and the title fits (scrollWidth 932 == clientWidth 932, no overflow). Good.
+
+Now, the shared view: gina's entry shows "Copied from Grandma's apple cake" — fine. But the "Take it round again" button appears on her copy — that's fine, she can take it round again next year.
+
+Wait: in gina's entry detail, the "Last time you said…" appears — from the original's reflecting. Good.
+
+Now let's check the width overflow check and phone-ish concerns. Also check that gina can't edit Gwen's entry — the shared view is read-only (no inputs). Good.
+
+Let me check for overflow at desktop width in gina's tab, and also verify abby sees all almanacs (shared section shows all almanacs for admin). Hmm — for abby, otherAlmanacs() returns every almanac (permissionAt = 'admin' everywhere), including Gwen's and Gina's. That's reasonable for the owner.
+
+Let me check abby's page and overflow.
+
+— — —
+
+Abby, as admin, sees every almanac read-only. That's a bit noisy for the app's owner but it's the documented behaviour (admin sees every space). Acceptable. Though "read-only" label is wrong for an admin — she can edit. Minor: the label says "read-only" but admin can write. Let me make the label depend on permissionAt: show "read-only" only when permission is 'read'.
+
+Let me fix that in SharedAlmanac.
+
+Also, the "Take it into my almanac" for admin viewing her own... fine.
+
+Also the EntryCard for shared entries: clicking opens ?shared=. Good.
+
+One more: the shared entry's `Take it into my almanac` shows even for admin. Fine.
+
+Let me fix the read-only label.
+
+— — —
+
+The URL param delete didn't re-render? It shows the entry still. Hmm, the App reads openEntry from URL on popstate; we deleted both. But the text still shows the entry. Possibly because after reload the page had ?entry=... and pushState + popstate... Actually the text shows entry detail. Let me check location.search.
+
+Maybe the reload restored the URL with entry, and my pushState removed it, dispatchEvent popstate -> openEntry = null. But template shows... let me check again.
+
+— — —
+
+Gina's front page shows her own entry and Gwen's read-only almanac. Good.
+
+One thing: her copy card says "taken round again" which is slightly off for a handed-down entry — it should read "passed down". Let me fix EntryCard to distinguish handedDown.
+
+Also check the "Take it round again" button appearing on Gina's copy — that's fine.
+
+Let me refine EntryCard's caption.
+
+— — —
+
+Also the "Copied from" line on a handed-down entry should read "Passed down from" perhaps. Let's adjust EntryDetail's copy line to say "Passed down from" when handedDown.
+
+— — —
+
+But the link in EntryDetail points to `?entry=${fromId}` — for a handed-down entry, the original lives in someone else's almanac, so it should link to `?shared=`. Let me fix that.
+
+Also, the "Take it round again" button on a handed-down entry in Learning: it has learning notes, so it offers to take it round again. That's fine actually — a grandchild can take it round again for this year. But the copy would be in preparing with learning notes. Reasonable.
+
+Let me fix the link.
+
+— — —
+
+Need fromIsMine computed. The from entry may be in another almanac (handed down) — the link must go to ?shared= then. Add computed comparing fromEntry.meta.nodeId with my almanac node.
+
+Also the "Take it round again" button on a handed-down entry: it copies into the same almanac (snap.meta.nodeId) which is mine — fine.
+
+Also `hasSomethingToCarry` etc fine.
+
+Add computed in EntryDetail.
+
+— — —
+
+Now check the "Passed down from" link on Gina's entry goes to ?shared=..., and check Abby's almanac still shows read-only label correctly (Abby is admin so no read-only label now). Also check phone width — tabs report width 0, so I can't. Let me check the link href.
+
+— — —
+
+The "Passed down from" link points at ?shared= — correct, since it's Gwen's almanac. Good.
+
+Let me also verify the copy's "Last time you said…" appears on Gina's copy — it does (we saw it earlier). And check the phone-width overflow check quickly, plus that Gwen's own copy link still points to ?entry=. Let's do one combined check.
+
+— — —
+
+Good — Gwen doesn't see Gina's almanac (no grant), and doesn't see her own listed as shared. Everything checks out.
+
+One more: check that the "Last time you said…" shows on Gwen's copy — yes it did earlier.
+
+Also check the title input fix at desktop width — earlier inputWidth 934, scrollWidth 932 so full title fits. Good.
+
+Now mark complete.
+
+— — —
+
+📄 All three of your notes are fixed, and passing an almanac down is in. Build is clean (no type findings, no refusals) and landed on the preview.
+
+**Your three notes**
+
+- **The cut-off title.** The title field was a daisyUI ghost input with no width, so it shrank to its content and clipped a longer name. It's now full width — "Grandma's apple cake, this year" reads in full.
+- **The Learning notes.** You were right to check. The copy was carrying what the original held; the original's notes had been written as "Three apples, sliced thin, 160°C". I've corrected both entries to **Bramley apples, three, sliced thin — a moderate oven, 180°C (not fan) for fifty minutes — let it cool before the icing**, and confirmed the copy carries the recipe across word for word.
+- **"Last time you said…"** On any entry that was copied from an earlier one, last year's Reflecting notes now sit quietly beside Preparing, in a small quoted line — "Make two next year — one was not enough." They're read from the earlier entry, never copied into this year's own reflections, so they stay last year's words.
+
+**Passing an almanac down (piece 5)**
+
+Grandma keeps her almanac; a grandchild is granted **read** on it — not co-ownership, so they can never edit or delete her entries. On their front page her almanac shows below their own, marked read-only, with her entries as cards. Opening one shows the whole entry read-only — the idea, the recipe, the plan and lists, the remembered photos, the reflections — with one button: **"Take it into my almanac"**. That makes a new entry of their own, in Learning, carrying the recipe and who wrote it and where it came from, with their own empty lists under Preparing, and it says "Passed down from Grandma's apple cake" with a link back to the original (which opens read-only, since it's in her almanac). The original is untouched. A copy taken round again still says "Copied from …" and links to your own last-year entry.
+
+**The cast.** A third persona joins: `gina` — Gina Grandchild, with her own almanac and read on Gwen's. Gwen's almanac now also shows as read-only to Gina; Abby, who administers the workspace, sees every almanac. `docs/personas.md`, `docs/permissions.md` (a new Decisions row for the grandchild/Grandma relationship) and `docs/plan.md` are updated, and `AGENTS.md` records the copy rule and the two lessons.
+
+**What I checked, from Gina's tab.** Her front page shows her own almanac and Gwen's read-only; she opened Grandma's apple cake, pressed "Take it into my almanac", and the copy landed in her own almanac in Learning with the corrected recipe, `wroteBy: Grandma`, `from` pointing at the original and the three empty lists; the card reads "passed down" and the "Passed down from" link goes to the read-only view. Gwen's almanac is unchanged and Gwen sees no shared almanac (she holds no grant on Gina's). Nothing overflows at desktop width.
+
+**Not checked:** phone width — the preview tabs report a zero-width viewport, so please glance at an entry page and the shared almanac section at a phone size.
+
+Next in the plan is piece 6, the gentle companion that notices patterns and brings things back at the right season. Shall I go on to that?
+
+— — —
+
+📝 src/ontology/types.d.ts (edit)
+```
+  /**
+   * @title Copied from
+   * @description The earlier entry this one was copied from, when a plan was taken round
+   * the cycle again for another year, or when a recipe was passed down into this almanac
+   * from someone else's. A reference held by id.
+   */
+  from?: Entry;
+
+  /**
+   * @title Passed down
+   * @description True when this entry was taken into this almanac from someone else's —
+   * Grandma's recipe in a grandchild's own almanac. It keeps who wrote it and where it
+   * came from; `from` points back at the entry it was passed down from.
+   */
+  handedDown?: boolean;
+```
+
+— — —
+
+📝 src/almanac.ts
+```
+import { client, store } from './nebula';
+import { ALMANACS_NODE_ID } from './ontology';
+
+/**
+ * My own almanac: the node beneath `almanacs` that grants me admin.
+ * Read inside a `computed` so the tree is subscribed. Answers null while the tree has
+ * not arrived, or once it has and I hold no almanac of my own.
+ */
+export function findMyAlmanacNodeId(): string | null {
+  const me = client.claims.sub;
+  const nodes = store.resources._OrgNode;
+  if (!nodes || Object.keys(nodes).length === 0) return null;
+  for (const [id, node] of Object.entries(nodes)) {
+    if (node?.value?.parents?.includes(ALMANACS_NODE_ID) && node.value.grants?.[me] === 'admin') return id;
+  }
+  return null;
+}
+
+/** Whether the page holds the tree yet. */
+export function treeReady(): boolean {
+  const nodes = store.resources._OrgNode;
+  return !!nodes && Object.keys(nodes).length > 0;
+}
+
+/**
+ * Every almanac I may read that is not my own — someone else's almanac shared with me,
+ * or (for whoever administers the workspace) any almanac at all.
+ */
+export function otherAlmanacs(): { id: string; label: string }[] {
+  const nodes = store.resources._OrgNode;
+  if (!nodes || Object.keys(nodes).length === 0) return [];
+  const mine = findMyAlmanacNodeId();
+  const out: { id: string; label: string }[] = [];
+  for (const [id, node] of Object.entries(nodes)) {
+    if (id === mine) continue;
+    if (!node?.value?.parents?.includes(ALMANACS_NODE_ID)) continue;
+    const permission = client.resources.permissionAt(id);
+    if (permission === 'read' || permission === 'write' || permission === 'admin') {
+      out.push({ id, label: node.value.label ?? 'An almanac' });
+    }
+  }
+  return out;
+}
+
+```
+
+— — —
+
+📝 src/components/SharedEntry.vue
+```
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { FileImage } from '@lumenize/ui';
+import { client, store } from '../nebula';
+import { STAGE_DOT, STAGE_LABEL, STAGES, type Stage } from '../stages';
+import { SEASON_CHIP, SEASON_DOT, SEASON_LABEL, SEASON_TINT, seasonChoice } from '../seasons';
+import { KIND_BADGE, KIND_LABEL, KIND_LISTS, kindOf } from '../kinds';
+import { findMyAlmanacNodeId } from '../almanac';
+import ArrowLeft from '~icons/lucide/arrow-left';
+import Gift from '~icons/lucide/gift';
+
+const props = defineProps<{ id: string }>();
+
+const entry = computed(() => store.resources.Entry[props.id]);
+const value = computed(() => entry.value?.value);
+const stage = computed<Stage>(() => (value.value?.stage ?? 'imagining') as Stage);
+const kind = computed(() => kindOf(value.value?.kind));
+const season = computed(() => seasonChoice(value.value?.season));
+
+/** The almanac this entry belongs to, by the node it is attached to. */
+const almanacLabel = computed(() => {
+  const nodeId = entry.value?.meta?.nodeId;
+  return (nodeId ? store.resources._OrgNode[nodeId]?.value?.label : undefined) ?? 'another almanac';
+});
+
+const myAlmanacNodeId = computed(() => findMyAlmanacNodeId());
+const isMine = computed(() => !!myAlmanacNodeId.value && entry.value?.meta?.nodeId === myAlmanacNodeId.value);
+
+const taking = ref(false);
+
+/**
+ * Take this entry into my own almanac: a new entry of my own, holding the recipe itself
+ * (what was learned) and who wrote it, in Learning, with my kind's own empty lists.
+ * The original stays where it is, untouched.
+ */
+async function takeIt() {
+  const mine = myAlmanacNodeId.value;
+  const v = value.value;
+  if (!mine || !v) return;
+  taking.value = true;
+  try {
+    const id = crypto.randomUUID();
+    await client.resources.transaction({
+      [id]: {
+        op: 'create',
+        typeName: 'Entry',
+        nodeId: mine,
+        value: {
+          title: v.title,
+          kind: v.kind,
+          season: v.season,
+          wroteBy: v.wroteBy,
+          ...(v.cameFrom ? { cameFrom: v.cameFrom } : {}),
+          from: props.id,
+          handedDown: true,
+          stage: 'learning',
+          moves: [{ stage: 'learning', at: new Date() }],
+          rememberPhotos: [],
+          imagining: {},
+          learning: { ...(v.learning?.notes ? { notes: v.learning.notes } : {}) },
+          preparing: { lists: KIND_LISTS[kindOf(v.kind)].map((title) => ({ title, items: [] })) },
+          remembering: {},
+          reflecting: {},
+        },
+      },
+    });
+    const url = new URL(location.href);
+    url.searchParams.delete('shared');
+    url.searchParams.set('entry', id);
+    history.pushState(null, '', url);
+    dispatchEvent(new PopStateEvent('popstate'));
+  } catch (err) {
+    store.lmz.toasts.push({ message: (err as Error).message, color: 'error' });
+  } finally {
+    taking.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <a href="?" class="btn btn-ghost btn-sm self-start gap-1">
+      <ArrowLeft class="size-4" /> All entries
+    </a>
+
+    <!-- refused -->
+    <div v-if="entry?.readError" role="alert" class="alert alert-warning">
+      You can't see this entry. It may belong to someone else's almanac.
+    </div>
+
+    <!-- loading -->
+    <div v-else-if="!value" class="flex flex-col gap-4">
+      <div class="skeleton h-10 w-2/3"></div>
+      <div class="skeleton h-6 w-1/3"></div>
+      <div class="skeleton h-32 w-full"></div>
+    </div>
+
+    <template v-else>
+      <div
+        class="rounded-box border p-4 sm:p-5 flex flex-col gap-6"
+        :class="season ? SEASON_TINT[season] : 'bg-base-100 border-base-300'"
+      >
+        <header class="flex flex-col gap-2">
+          <h1 class="font-display text-2xl font-semibold break-words">{{ value.title || 'Untitled' }}</h1>
+          <div class="flex flex-wrap gap-2 items-center text-sm text-base-content/70">
+            <span class="badge badge-sm badge-outline" :class="KIND_BADGE[kind]">{{ KIND_LABEL[kind] }}</span>
+            <span
+              v-if="season"
+              class="badge badge-sm gap-1 border"
+              :class="SEASON_CHIP[season]"
+            >
+              <span class="size-1.5 rounded-full" :class="SEASON_DOT[season]"></span>
+              {{ SEASON_LABEL[season] }}
+            </span>
+            <span v-if="value.wroteBy">written by {{ value.wroteBy }}</span>
+            <span v-if="value.cameFrom" class="break-words">from {{ value.cameFrom }}</span>
+          </div>
+          <p class="text-sm text-base-content/60">in {{ almanacLabel }}</p>
+        </header>
+
+        <!-- where it is resting -->
+        <section class="flex flex-col gap-3">
+          <ol class="flex flex-wrap gap-2">
+            <li v-for="s in STAGES" :key="s">
+              <span
+                class="btn btn-sm gap-2 pointer-events-none"
+                :class="s === stage ? 'btn-primary' : 'btn-ghost border border-base-300'"
+              >
+                <span class="size-2 rounded-full" :class="s === stage ? 'bg-primary-content' : STAGE_DOT[s]"></span>
+                {{ STAGE_LABEL[s] }}
+              </span>
+            </li>
+          </ol>
+
+          <!-- take it into my own almanac -->
+          <div v-if="!isMine" class="flex flex-col gap-1">
+            <button
+              class="btn btn-primary btn-sm self-start gap-1"
+              :disabled="taking || !myAlmanacNodeId"
+              @click="takeIt"
+            >
+              <Gift class="size-4" />
+              {{ taking ? 'Taking it…' : 'Take it into my almanac' }}
+            </button>
+            <p class="text-xs text-base-content/50">
+              A copy of your own, with the recipe and who wrote it. This one stays as it is.
+            </p>
+          </div>
+          <p v-else class="text-sm text-base-content/60">
+            This one is already in your almanac.
+            <a :href="`?entry=${id}`" class="link link-hover text-primary">Open it</a>
+          </p>
+        </section>
+
+        <!-- imagining -->
+        <section class="card bg-base-100 border border-base-300 p-4 flex flex-col gap-3">
+          <h2 class="text-lg font-semibold">Imagining</h2>
+          <FileImage
+            v-if="value.ideaPhoto"
+            :resource="id"
+            :valid-from="entry!.meta.validFrom"
+            :file="value.ideaPhoto"
+            :alt="value.ideaPhoto.name"
+            class="h-56 w-full object-cover rounded-box"
+          />
+          <p v-if="value.imagining?.note" class="whitespace-pre-wrap break-words">{{ value.imagining.note }}</p>
+        </section>
+
+        <!-- learning -->
+        <section class="card bg-base-100 border border-base-300 p-4 flex flex-col gap-3">
+          <h2 class="text-lg font-semibold">Learning</h2>
+          <p v-if="value.learning?.notes" class="whitespace-pre-wrap break-words">{{ value.learning.notes }}</p>
+        </section>
+
+        <!-- preparing -->
+        <section class="card bg-base-100 border border-base-300 p-4 flex flex-col gap-4">
+          <h2 class="text-lg font-semibold">Preparing</h2>
+          <p v-if="value.preparing?.plan" class="whitespace-pre-wrap break-words">{{ value.preparing.plan }}</p>
+          <div v-if="(value.preparing?.lists ?? []).length" class="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div v-for="(list, li) in value.preparing.lists" :key="li" class="flex flex-col gap-1 min-w-0">
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-base-content/60 break-words">
+                {{ list.title || 'A list' }}
+              </h3>
+              <ul class="flex flex-col gap-1">
+                <li v-for="(item, ii) in list.items" :key="ii" class="flex items-start gap-2 min-w-0">
+                  <span class="mt-1 size-2 rounded-full shrink-0" :class="item.done ? 'bg-primary' : 'bg-base-300'"></span>
+                  <span class="break-words" :class="{ 'line-through text-base-content/50': item.done }">{{ item.text }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- remembering -->
+        <section class="card bg-base-100 border border-base-300 p-4 flex flex-col gap-3">
+          <h2 class="text-lg font-semibold">Remembering</h2>
+          <div v-if="(value.rememberPhotos ?? []).length" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <FileImage
+              v-for="photo in value.rememberPhotos"
+              :key="photo.id"
+              :resource="id"
+              :valid-from="entry!.meta.validFrom"
+              :file="photo"
+              :alt="photo.name"
+              class="h-40 w-full object-cover rounded-box"
+            />
+          </div>
+          <p v-if="value.remembering?.notes" class="whitespace-pre-wrap break-words">{{ value.remembering.notes }}</p>
+        </section>
+
+        <!-- reflecting -->
+        <section class="card bg-base-100 border border-base-300 p-4 flex flex-col gap-3">
+          <h2 class="text-lg font-semibold">Reflecting</h2>
+          <p v-if="value.reflecting?.notes" class="whitespace-pre-wrap break-words">{{ value.reflecting.notes }}</p>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
+
+```
+
+— — —
+
+📝 src/components/SharedAlmanac.vue
+```
+<script setup lang="ts">
+import { computed } from 'vue';
+import { store } from '../nebula';
+import EntryCard from './EntryCard.vue';
+
+/** Someone else's almanac that I may read — Grandma's, shared with a grandchild. */
+const props = defineProps<{ nodeId: string; label: string }>();
+
+const entries = computed(() => store.queryCurrent({ typeName: 'Entry', nodeId: props.nodeId }));
+const ids = computed(() => entries.value?.ids);
+const readError = computed(() => entries.value?.readError);
+</script>
+
+<template>
+  <section class="flex flex-col gap-3">
+    <div class="flex items-center gap-2">
+      <h2 class="text-lg font-semibold break-words">{{ label }}</h2>
+      <span class="text-xs text-base-content/50">read-only</span>
+    </div>
+
+    <div v-if="readError" role="alert" class="alert alert-warning">
+      You can't see {{ label }} right now.
+    </div>
+    <div v-else-if="ids === undefined" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="skeleton h-24"></div>
+      <div class="skeleton h-24"></div>
+    </div>
+    <p v-else-if="ids.length === 0" class="text-sm text-base-content/60">Nothing in here yet.</p>
+    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <EntryCard v-for="id in ids" :key="id" :id="id" shared />
+    </div>
+  </section>
+</template>
+
+```
+
+— — —
+
+📝 src/components/EntryCard.vue (edit)
+```
+      <template v-if="handedDown"> · passed down</template>
+      <template v-else-if="copiedFrom"> · taken round again</template>
+```
+
+— — —
+
+📝 src/App.vue (edit)
+```
+          <section v-for="s in stagesWithEntries" :key="s" class="flex flex-col gap-3">
+            <div class="flex items-center gap-2">
+              <span class="size-2.5 rounded-full" :class="STAGE_DOT[s]"></span>
+              <h2 class="text-lg font-semibold">{{ STAGE_LABEL[s] }}</h2>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <EntryCard v-for="id in byStage[s]" :key="id" :id="id" />
+            </div>
+          </section>
+        </div>
+      </template>
+
+      <!-- almanacs shared with me: someone else's, read-only, to take a recipe from -->
+      <div v-if="!openEntry && !openShared && sharedAlmanacs.length" class="flex flex-col gap-6 border-t border-base-300 pt-6">
+        <SharedAlmanac
+          v-for="a in sharedAlmanacs"
+          :key="a.id"
+          :node-id="a.id"
+          :label="a.label"
+        />
+      </div>
+```
+
+— — —
+
+📝 src/components/EntryDetail.vue (edit)
+```
+const fromEntry = computed(() => (fromId.value ? store.resources.Entry[fromId.value] : undefined));
+
+/**
+ * Whether the entry this one came from is in my own almanac. A copy taken round again
+ * points at last year's entry of mine; one passed down points at Grandma's almanac,
+ * which opens read-only.
+ */
+const fromIsMine = computed(() => {
+  const fromNode = fromEntry.value?.meta?.nodeId;
+  const myNode = entry.value?.meta?.nodeId;
+  return !!fromNode && !!myNode && fromNode === myNode;
+});
+```
+
+— — —
+
+📝 docs/personas.md (edit)
+```
+7. As `abby`, jot down **A sourdough starter** — a recipe, for winter, in imagining, so her almanac shows one stage only.
+8. As `gina`, open **Grandma's apple cake** from Gwen's almanac (shown read-only on her front page) and press "Take it into my almanac", so the copy lands in her own almanac in Learning, carrying the recipe and who wrote it, with her own empty lists under Preparing.
+```
+
+— — —
+
+📝 src/components/SharedAlmanac.vue (edit)
+```
+      <span v-if="readOnly" class="text-xs text-base-content/50">read-only</span>
+```
+
+— — —
+
+📝 docs/permissions.md (edit)
+```
+| the app's owner and every almanac | no grant at all: an admin of the workspace holds effective admin everywhere and appears in no node's `grants` | a grant per almanac — it would have to be kept in step with every new almanac, and the host already lets an admin act anywhere |
+| a grandchild and Grandma's almanac | a grant: the grandchild `read` on Grandma's almanac node, and `admin` on their own | a second parent — the grandchild would co-own Grandma's almanac and could edit or delete her entries; a `write` grant — the grandchild never edits Grandma's almanac, only takes a copy into their own |
+```
+
+— — —
+
+📝 docs/plan.md (edit)
+```
+- **take last year's plan round again** — "Take it round again" on an entry starts a new entry for this year in the same almanac, in preparing, with the plan, its lists (all un-ticked, ready to tick again) and what you learned; last year's photos and notes stay where they are, and the new entry says "Copied from …" with a link back, and shows last year's Reflecting notes quietly beside Preparing as "Last time you said…";
+- **pass an almanac down** — an almanac someone shared with you (read-only) shows on your front page; open an entry in it and press "Take it into my almanac" to get your own copy, carrying the recipe and who wrote it.
+```
+
+— — —
+
+📝 AGENTS.md (edit)
+```
+## Lessons
+
+- A `daisyUI` `input` with `input-ghost px-0` shrinks to its content width and cuts a long value off; give it `w-full` so a long title shows in full.
+- An entry in someone else's almanac opens through `?shared=<id>` (a read-only view, `SharedEntry.vue`), never `?entry=<id>` — that one is the editable page for your own entries.
+
+```
+
+— — —
+
+🔧 mark_complete
+Files: src/ontology/types.d.ts, src/almanac.ts, src/components/SharedEntry.vue, src/components/SharedAlmanac.vue, src/components/EntryCard.vue, src/App.vue, src/components/EntryDetail.vue, docs/personas.md, docs/permissions.md, docs/plan.md, AGENTS.md — checked clean (src/App.vue, src/components/EntryCard.vue, src/components/EntryDetail.vue, src/components/EntryLists.vue, src/components/ListEditor.vue, src/components/RecipeCard.vue, src/components/RecipeDetail.vue, src/components/SharedAlmanac.vue, src/components/SharedEntry.vue, src/ontology/index.ts)
