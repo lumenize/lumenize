@@ -373,7 +373,7 @@ Report cost per app landed, minutes, and how many apps landed, for the first bui
 
 **Needs:** RM367's vault, and a place in Studio to type a secret.
 
-**Starting point:** [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md) § *Beyond this task*, which says why a token belongs to its address. A clone with a token is unchecked (`experiments/experiment-git-clone-in-do/RESULTS.md`).
+**Starting point:** [archive/rm376-studio-clones-and-pulls-an-external-git-repo.md](archive/rm376-studio-clones-and-pulls-an-external-git-repo.md) § *Beyond this task*, which says why a token belongs to its address. A clone with a token is unchecked (`experiments/experiment-git-clone-in-do/RESULTS.md`).
 
 ## RM20: Data-bound generation
 

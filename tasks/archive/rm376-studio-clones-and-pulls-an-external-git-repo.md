@@ -1,6 +1,13 @@
 # Studio clones and pulls an external git repo
 
-**Status:** Built, and its last scenario passed on 2026-12-22. The retro and the archive move wait for Larry. One criterion is unmet for a reason older than this build, `audit:prose` (§ *Phase 6* of the build notes). It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
+**Status:** Built and archived on 2026-12-22. It built row RM376 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). One criterion is unmet for a reason older than this build, `audit:prose` (§ *Phase 6* of the build notes).
+
+**Where the build departs from the text below (2026-12-22).** § *Build notes* has each reason.
+
+- **`grep` searches file by file.** The Phase 2 text has it use `fs.grep`'s own `exclude`.
+- **A second `-C` is refused,** and a command in a reference runs on a git client of its own.
+- **`git rm` deletes the file itself,** and `clone` and `init` take only the options the client documents.
+- **When a model call fails, the reply is one of two lines of ours,** and a busy model is asked twice more on a deployed Worker too. No phase below planned this.
 
 ## Conventions
 
@@ -23,7 +30,7 @@ In Studio:
 
 ## Context
 
-**Jennifer's repo is a test case for Studio, and a large one.** She is a test automation engineer. She has put Gigi Kaizen's whole spec in a GitHub repo for us (Larry, 2026-12-20). The spec is 39 files in folders, each chapter a Markdown file, with pictures the chapters name by path. We do not expect most user-developers to arrive with a repo. Most will type what they want, or attach a document through the files task ([rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)). What her repo tests is whether Studio's model can take in a body of material that large, find its way around it, and build from it.
+**Jennifer's repo is a test case for Studio, and a large one.** She is a test automation engineer. She has put Gigi Kaizen's whole spec in a GitHub repo for us (Larry, 2026-12-20). The spec is 39 files in folders, each chapter a Markdown file, with pictures the chapters name by path. We do not expect most user-developers to arrive with a repo. Most will type what they want, or attach a document through the files task ([rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)). What her repo tests is whether Studio's model can take in a body of material that large, find its way around it, and build from it.
 
 **So this task gives the model a capability and little instruction.** The model can run git on an outside repo and read what it cloned. A spec is one use. Another is a library's source the model wants to read once, to see how a component is built, as Larry has Claude Code read the MCP repo and a few others. What a repo is for, when to read it, when to pull it and what to remember about it are the model's calls. We watch what it does with hers.
 
@@ -50,9 +57,9 @@ These things in today's code stand in the way:
 
 ## Relationships
 
-A row cited by number alone is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
+A row cited by number alone is in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md).
 
-- **After the files task,** [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md). Its § *Design intent* writes the function that hands the model a picture (DI17 there), and this task calls it. It also decides whose each home of a spec is (D8 there): a document under `docs/spec/` is the workspace's and the model edits it, and the repo is the user-developer's and wins where they disagree. That file says "repo folder" for what this task calls a reference, and it leaves the guidance line on which spec wins to this task (DI10).
+- **After the files task,** [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md). Its § *Design intent* writes the function that hands the model a picture (DI17 there), and this task calls it. It also decides whose each home of a spec is (D8 there): a document under `docs/spec/` is the workspace's and the model edits it, and the repo is the user-developer's and wins where they disagree. That file says "repo folder" for what this task calls a reference, and it leaves the guidance line on which spec wins to this task (DI10).
 - **Before RM360.** Its plan of stages names, for each stage, the chapters that stage is built from. For an app with a reference those are paths under the mount.
 - **Row RM47 is where we read what the model did.** Each turn's record holds its tool calls, so the turns read back show how the model met Jennifer's repo.
 - **`experiments/experiment-git-clone-in-do/RESULTS.md`** is the evidence that a clone fits, and that `git.cli` clones, pulls and says what changed.
@@ -93,7 +100,7 @@ Missing: everything § *Objective* describes.
 - **DI23. `git(args)` runs a git command, in the workspace or in a reference.** It takes the arguments of a git command and answers git's own output and exit code. `args` is a list of strings, as `git.cli`'s `argv` is, so the tool parses no quoting. It runs in the workspace, and in a reference with `-C` (DI28): `git -C .references/gigikaizen pull`, then `git -C .references/gigikaizen diff --name-status HEAD~1`. In the workspace, `git log -n 5` and `git diff HEAD~1 -- src/App.vue` show the model its own history. A reference is a clone into `.references/` (DI28): `git clone --depth 1 https://github.com/jmaccherone/gigikaizen .references/gigikaizen`. `--branch docs/gigi-kaizen-design` clones a branch other than the default, and the argument after the address names the folder, as in any `git clone`. A failure answers git's own error, such as `HTTP Error: 401 Unauthorized`. The commands are the ones `git.cli` supports, push included (D12).
 - **DI29. A commit through the git tool names the person whose post the turn took up.** The tool passes the turn's claims to git as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, built by `commitIdentities` as `writeSource` does. So a commit, and a merge a pull makes, each name the poster, with the agent as committer. An `--author` the model passes wins, as in any git, and the turn's record still holds the claims the call ran under. `git.cli` takes the names in its `env`, and `commit`, `merge` and `pull` each use them (run in Node on 2026-12-21). `stash` does not, and fails with git's own error for want of a name.
   - **The platform's own commit names itself.** `git config user.name` is open to the model, and git prefers it over the client's default. So `#readOntology` passes `GIT_AUTHOR` when it commits the platform's types, and no person's name lands on that commit.
-  - **A call an eviction cuts off records its claims too.** Today such a call is recorded with an error alone, though it may have run. The loop records the claims on the turn's row beside that error, for every tool ([ADR-016](../docs/adr/016-record-the-acting-principal.md)).
+  - **A call an eviction cuts off records its claims too.** Today such a call is recorded with an error alone, though it may have run. The loop records the claims on the turn's row beside that error, for every tool ([ADR-016](../../docs/adr/016-record-the-acting-principal.md)).
 - **DI30. The git tool refuses an address that carries a user or a token** (Larry, 2026-12-21). It checks every argument of every command, and refuses one that is an address with a user in it, such as `https://x:<token>@github.com/jmaccherone/gigikaizen`. A list of the commands that take an address would miss one: `git config remote.origin.url <address>` stores it as `git remote add` does. The refusal says that a private repo comes with RM377, that a token never goes in the chat, and that the person should revoke this one. It does not repeat the address. Without it the client would use the token for every command (`extractAuthFromUrl` in `@cloudflare/computer`), and a clone would write it into its `.git/config`, which `read_file` reads. The refusal keeps the token off the network and out of that file. It does not keep it out of the chat: the token is already in the person's post, and in the call's arguments, which a round stores before the call runs. It stays there, and revoking it is the fix (D21).
 - **DI32. A clone into a folder that holds anything is refused, as git refuses it** (Claude, 2026-12-21). The error is git's own: `destination path '.references/gigikaizen' already exists and is not an empty directory`. The client has no such check, and a clone that fails deletes the `.git/` of the folder it was given. Run in Node on 2026-12-21, `git clone <private address> ./` answered `401 Unauthorized` and deleted the workspace's whole history. So this check is what makes DI25's "every commit stays in the store" true. It goes when a version of `@cloudflare/computer` we run has it.
 - **DI33. The scaffold gains a `.gitignore` that names `dist/` and `.nebula/`** (Claude, 2026-12-21). Without one, `git status` lists every built file, `git add -A` commits them, and `git clean -fd` removes them. With one, this client's `status`, `add -A` and `clean -fd` each leave both folders alone (run in Node on 2026-12-21). An app made before this build has no such file until the wipe, and C9 says that costs it nothing but noise.
@@ -108,7 +115,7 @@ Missing: everything § *Objective* describes.
   - **`reset` with a commit and no `--hard`.** The client leaves the head where it was and answers exit code 0, whether the id is short or full. So the tool answers an error that says this git moves the head only with `--hard`. `git reset` and `git reset -- <path>` still unstage.
   - **A command that says why it failed needs no correction.** `reset --hard`, `log`, `show` and `checkout` each answer `Could not find 76a6478` for a short id and change nothing, and `rev-parse` gives the model the full one (run in Node on 2026-12-21). Our own prompt prints a short id of each turn's commit (`renderHistoryBundle` in `codegen-loop.ts`), so it prints the full one instead.
 - **D7. The model pulls whenever it sees fit, such as when the user-developer says the repo has been updated** (Larry, 2026-12-21). It reads a reference when a request bears on it, as it decides about any other file. So the Galaxy pulls nothing on its own, and no prompt lists a reference's files.
-- **D1. Whoever passes the chat floor, `write` at the `messages` node (`requireChatFloor`), may have the model run the tools this task adds** (was Q1; Larry, 2026-12-21). Each tool runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates them through the same check as a post ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
+- **D1. Whoever passes the chat floor, `write` at the `messages` node (`requireChatFloor`), may have the model run the tools this task adds** (was Q1; Larry, 2026-12-21). Each tool runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates them through the same check as a post ([ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
 - **C4. A reference's folder is written by these tools, one call at a time.** One turn runs at a time, behind `#turnInFlight`, and the loop runs a round's tool calls one after another. So no read of a reference overlaps a clone or a pull of it within a turn. This task accepts the gaps below.
   - **A host that never answers.** The client's `fetch` has no timeout, so such a clone holds its turn until the turn's 14-minute deadline. The next turn may then start while the old clone still writes. A `remove_reference` and a fresh clone repair it.
   - **A direct write beside a `git reset --hard`.** A `writeSource` or `keepAttachment` from a client does not wait on `#turnInFlight`, and each awaits between its write and its commit. So a reset that lands in between drops the write, though the call answered that it succeeded. Studio's own pages call neither, and only tests and scenarios do. It sits beside `tasks/roadmap-backlog.md`, row RM215, which records the same race between a direct write and a build's commit.
@@ -138,7 +145,7 @@ Missing: everything § *Objective* describes.
 
 ## Constraints
 
-- **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
+- **[ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
 - **No git in `onStart`.** `Galaxy.onStart`'s JSDoc records why: a deletion constructs every Galaxy it tears down, and git's locks are shared by every Galaxy that runs in one Worker instance. A command the git tool runs, in the workspace or in a reference, runs only inside a turn's tool call.
 - **`live.md`.** The scenario has the model add `lumenize/experiment-reference-fixture`, pushes a real commit to it, and has the model pull. Its last step has the model remove the reference, and checks that `/references` no longer holds it. A second scenario has the model reset the workspace's head and build, and checks that the build follows it, and that the next turn's record names the moved head (C7). A fixture that starts with the changed chapter already there cannot show that a pull works (`calibration.md` §13). The scenario's own push to the fixture needs a GitHub credential, which D16 names.
 - **`.claude/rules/studio-guidance.md`.** It places DI10's sentences.
@@ -507,7 +514,7 @@ Built on 2026-12-22 after the panel, on Larry's answer.
 
 ## Phase Retro
 
-A draft, for Larry to go through before the archive move.
+Larry went through it on 2026-12-22.
 
 1. **What did we learn?**
    - The git client in `@cloudflare/computer` often answers exit code 0 for a command it did not carry out. `diff` with a short id, `reset` without `--hard`, `rm`, and a commit after a same-second change each do. RM378 holds the list.

@@ -23,7 +23,6 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM376 | **Studio clones and pulls an external git repo** — a user-developer names a repo in the chat, such as one that holds a spec, and the model clones it, reads it, and pulls it when asked | [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md) | Built (2026-12-22); the retro and the archive move remain | deploy |
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Objective and goals drafted; Pass 1 next | data |
 | RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
@@ -52,10 +51,6 @@
 
 ---
 
-## RM376: Studio clones and pulls an external git repo
-
-**Its design is in [rm376-studio-clones-and-pulls-an-external-git-repo.md](rm376-studio-clones-and-pulls-an-external-git-repo.md).** RM360's plan is written from this repo, so it builds before RM360.
-
 ## RM360: A build too big for one turn is planned in stages
 
 **Goal:** a user-developer asks for an app too big for one turn. Studio writes a plan of stages into the workspace, and each later turn builds one stage and leaves a preview that works.
@@ -72,7 +67,7 @@
 
 A run stops at 256 rounds or 14 minutes, and a model asked for all of that at once builds a thin copy of each part.
 
-**Before the first invite** (Claude, 2026-12-19), after RM359 and RM376. The plan is written from an app's spec, which is a repo RM376 clones or the files RM359 brings in.
+**Before the first invite** (Claude, 2026-12-19). RM359 and RM376 came first, and both are built. The plan is written from an app's spec, which is a repo RM376 clones or the files RM359 brings in.
 
 **What exists:**
 
@@ -270,6 +265,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-22 — RM376, Studio clones and pulls an external git repo. The model runs git itself, with a `git` tool that takes git's own arguments, in the workspace or in a clone under `.references/`. It lists with `list_files`, searches with `grep`, and deletes a clone with `remove_reference`. `read_file` reads text and pictures there, and no file tool writes there. A turn is shown at most 12 MiB of pictures. A model call that fails now ends in a plain line, and the provider's error stays in our logs. `model-pulls-a-reference` and `reset-then-build` drive it. Task file: [archive/rm376-studio-clones-and-pulls-an-external-git-repo.md](archive/rm376-studio-clones-and-pulls-an-external-git-repo.md).
 - 2026-12-21 — RM1, RM359 and RM363, an app stores files and Studio takes them. A `_File` value names bytes kept in R2 under `files/{scope}/`, and a page stores and reads them with tickets its mesh node signs. A read ticket names the version the page shows. `FileImage` and `FileLink` in `@lumenize/ui` show a picture and save a file. Studio's chat takes files: the model sees a picture, reads a text or Markdown file, and copies one into the workspace with `keep_attachment`. A `.docx` or a PDF is stored and not read. C9, a photo from a real iPhone, waits on a hand check, as RM388 → [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)
 - 2026-12-20 — RM364, every page answers with a strict Content-Security-Policy. `pageContentSecurityPolicy` in `packages/mesh/src/auth/page-policy.ts` builds the header for each kind of page, and its JSDoc is the record of what each may load. A refused load is an error in the page's log. A few things differ from the plan. Every Star's page may build a function from a string, not only a `.dev` Star's, so an app is published under the policy it was tested under. `blob:` and `data:` pictures are allowed already. Every page may load Cloudflare's Web Analytics script, which Cloudflare's edge adds to each page of the deployed zone (Larry, 2026-12-20). `hosts-and-frames` reads the header on every kind of page, and `toasts-in-an-app` builds an app under it. A local stack serves Studio and the sign-in pages from vite, without the policy, so those pages meet it only deployed. No task file
 - 2026-12-20 — RM365, a persona's preview switches to phone and tablet size. A control on the preview's bar sets the frame to a tablet's or a phone's width, and `?size` in Studio's URL holds it. The guidance tells the model to build for a phone first, in `coding-your-ui.md` § *Screen sizes*. `persona-tabs` drives the control, and `shared-lists-turn` reports what is wider than the frame at phone size. No task file. The app built after the guidance had nothing wider than a 388-pixel frame, and so did the one built before it
