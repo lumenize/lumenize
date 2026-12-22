@@ -113,6 +113,8 @@
 
 ## RM2: App-branded AI persona
 
+**Built with RM29:** [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md) covers all of this row. Where the two differ, the task file is right. Its D4 keeps the agent's tone in the guidance on the Galaxy, in place of `docs/vision.md`.
+
 **Goal:** the chat an app's end users see presents as the app's own assistant, with its own name, tone and limits, while staying the same orgTree-governed chat underneath. It still never reads what the asking user cannot, and nothing about the persona can change that.
 
 **Why:** Jennifer named her app's assistant, "Gigi Kaizen", unprompted in her first spec, and gave it values: always gentle, never interruptive, no urgency language, no gamification. User-developers think of the embedded assistant as part of their product, not as Nebula's chat.
@@ -211,7 +213,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Goal:** an app's agent starts a conversation at a time it chose, such as when a memory's season comes round (Larry, 2026-12-22). The person finds the post when they next open the page.
 
-**What RM29 does first.** Its agent speaks first when a person comes back to the page, where the user-developer asked for that ([rm29-every-app-includes-an-agent.md](rm29-every-app-includes-an-agent.md), D23).
+**What RM29 does first.** Its agent speaks first when a person comes back to the page, where the user-developer asked for that ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), D23).
 
 **What is open:**
 
