@@ -18,7 +18,7 @@ import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from
 import type { Snapshot, TransactionResult } from '@lumenize/resources';
 import { Star } from '../../../src/star';
 import { requireDominionHere } from '@lumenize/mesh';
-import { DEFAULT_LOOP_CONFIG } from '../../../src/codegen-loop';
+import { DEFAULT_LOOP_CONFIG, ModelRefusedError } from '../../../src/codegen-loop';
 import { TOOL_ARGS_BUNDLE_ID } from '../../../src/tool-args-constants';
 import { TOOL_ARGS_VALIDATOR_MODULE } from '../../../src/validator-seeds';
 import { wsPath } from '../../../src/build-report';
@@ -196,46 +196,50 @@ export class GalaxyLoopProbe extends Galaxy {
   }
   protected override aiBinding() {
     return {
-      run: async (model: string, body: unknown, options?: unknown) => {
+      run: async (model: string, body: unknown, options: unknown) => {
         this.#capturedRun = { model, body, options };
-        return { response: 'stub' };
+        // The binding's raw response holds the bare value, with no envelope.
+        return this.#nextAnswer({ response: 'stub' });
       },
     };
   }
   #capturedRestHeaders?: Record<string, string>;
-  /** Answers the fake transport gives, in order (200 after the queue empties): a bare status
+  /** Answers the fake transports give, in order (200 after the queue empties): a bare status
    *  answers `refused`, or a status with the body the provider would send. A refusal carries
-   *  `retry-after: 0` so the lane's backoff costs the test nothing. */
-  #restStatuses: Array<number | { status: number; body: string }> = [];
-  #restCalls = 0;
+   *  `retry-after: 0` so the backoff costs the test nothing. */
+  #answers: Array<number | { status: number; body: string }> = [];
+  #calls = 0;
+  #nextAnswer(good: unknown): Response {
+    this.#calls++;
+    const next = this.#answers.shift() ?? 200;
+    const { status, body } = typeof next === 'number' ? { status: next, body: 'refused' } : next;
+    if (status !== 200) return new Response(body, { status, headers: { 'retry-after': '0' } });
+    return Response.json(good);
+  }
   protected override restFetch(_url: string, init: RequestInit): Promise<Response> {
     this.#capturedRestHeaders = { ...(init.headers as Record<string, string>) };
-    this.#restCalls++;
-    const next = this.#restStatuses.shift() ?? 200;
-    const { status, body } = typeof next === 'number' ? { status: next, body: 'refused' } : next;
-    if (status !== 200) return Promise.resolve(new Response(body, { status, headers: { 'retry-after': '0' } }));
-    return Promise.resolve(new Response(JSON.stringify({ success: true, result: { response: 'stub' } }),
-      { headers: { 'content-type': 'application/json' } }));
+    return Promise.resolve(this.#nextAnswer({ success: true, result: { response: 'stub' } }));
   }
-  /** Drive the REST lane through a sequence of answers; returns how many calls the lane made
-   *  and whether it threw — the retry-on-429 contract. `token` is the `WORKERS_AI_TOKEN` the
-   *  lane sends, so a test can look for it where it must not appear. */
-  async runRestStatusesForTest(
-    statuses: Array<number | { status: number; body: string }>, opts: { token?: string } = {},
-  ): Promise<{ calls: number; error?: string }> {
-    this.#lane = 'rest';
+  /** Drive one lane through a sequence of answers; returns what it answered or threw, whether the
+   *  throw was a {@link ModelRefusedError}, and how many calls it made — the retry contract.
+   *  `token` is the `WORKERS_AI_TOKEN` the REST lane sends, so a test can look for it where it
+   *  must not appear. */
+  async runModelAnswersForTest(
+    lane: 'rest' | 'binding', answers: Array<number | { status: number; body: string }>, opts: { token?: string } = {},
+  ): Promise<{ calls: number; reply?: unknown; error?: string; refused?: boolean }> {
+    this.#lane = lane;
     const env = this.env as { CLOUDFLARE_ACCOUNT_ID?: string; WORKERS_AI_TOKEN?: string };
     const had = env.CLOUDFLARE_ACCOUNT_ID;
     const hadToken = env.WORKERS_AI_TOKEN;
     env.CLOUDFLARE_ACCOUNT_ID ??= 'account-for-test';
     if (opts.token !== undefined) env.WORKERS_AI_TOKEN = opts.token;
-    this.#restStatuses = [...statuses];
-    this.#restCalls = 0;
+    this.#answers = [...answers];
+    this.#calls = 0;
     try {
-      await this.runModel('@cf/test/model', { messages: [{ role: 'user', content: 'hi' }] });
-      return { calls: this.#restCalls };
+      const reply = await this.runModel('@cf/test/model', { messages: [{ role: 'user', content: 'hi' }] });
+      return { calls: this.#calls, reply };
     } catch (e) {
-      return { calls: this.#restCalls, error: e instanceof Error ? e.message : String(e) };
+      return { calls: this.#calls, error: e instanceof Error ? e.message : String(e), refused: e instanceof ModelRefusedError };
     } finally {
       this.#lane = undefined;
       if (had === undefined) delete env.CLOUDFLARE_ACCOUNT_ID;

@@ -64,7 +64,8 @@
 
 - **Asked how it works underneath, the agent went to full depth.** It explained the tree, the grants and the server's check, and wrote in the app's `AGENTS.md` that this person wants the reasons.
 - **The next report went back to plain words,** for a small change to a recipe.
-- **`first-app-built` built and wrote its plan file, `four-party-chat` passed, and `studio-guidance-loop` passed 5 limbs of 6.** Limb (c) wants the reply to name the file a convention was written to, and the new rule leaves file names out.
+- **`first-app-built` built and wrote its plan file, `four-party-chat` passed, and `studio-guidance-loop` passed 5 limbs of 6.** Limb (c) wants the reply to name the file a convention was written to. It failed again on a second run, so the new rule is the likely cause. In four more first turns the reply always said the rule was written down, and twice named the file.
+- **The same three were run again on the commit prepared for `pre-alpha`,** after a merge with 27 newer commits, with the same outcomes.
 
 The two replays cost $0.30, which brings the total to $67.11.
 

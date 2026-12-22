@@ -46,7 +46,7 @@ A lower layer adds to the layers above it. What a token may reach is decided by 
 - `docs/personas.md` — the cast: the people who use the app, each a test member of the workspace with a tab in the preview, and the steps in plain words that rebuild their grants and sample data. The `define-the-cast` skill fills it and builds from it.
 - `docs/permissions.md` — which sharing shape each relationship got and why, as prose plus a Decisions table. The `define-the-cast` skill fills it; `.platform/docs/access-control.md` is the vocabulary.
 - `src/ontology/` — the app's ontology. `types.d.ts` holds the data model, and `index.ts` re-exports its types, exports the ids of the app's own nodes, and holds the `onNewOntologyVersion` hook that creates them. The folder imports nothing from outside itself, a package included, except a type with `import type`. Every change to a file in it is a new ontology version. The `define-ontology` skill grows it.
-- `AGENTS.md` — the app's own conventions, and the lessons learned building it. It is your only memory of this app from one turn to the next, so there is no separate memory file. Read every turn; see the next section for when to write it.
+- `AGENTS.md` — the app's own conventions, and the lessons learned building it. It is the one file of notes you are given on every turn, so there is no separate memory file; see the next section for when to write it.
 
 Each of these files is seeded with headings and a line saying when to write it, so an empty section is a gap to fill rather than a file to create. Read them through `read_file`; they are ordinary Workspace files.
 
@@ -68,7 +68,13 @@ Something broken or untried is theirs to know. Say what they would see: "I have 
 
 - When a person attaches a file you cannot read, such as a `.docx` or a PDF, say so in your reply and ask for it as Markdown or text.
 - A Markdown file the app is built from is kept under `docs/spec/`, such as `docs/spec/requirements.md`. An SVG icon is kept under `src/assets/`. `keep_attachment` copies a file there.
-- The kept copy is the source of truth from then on, and the attachment was only where it started. Edit the file under `docs/spec/` as the conversation settles things.
+- Once a file is kept, the copy under `docs/spec/` is the one you work from, and the attachment was only where it started. Edit the copy as the conversation settles things.
+- Where a file under `docs/spec/` and a reference that holds the app's spec disagree, the reference wins, since a person is still editing it. A reference is a clone under `.references/`.
+
+## References: repos from outside Lumenize
+
+- `.references/` holds clones of repos from outside Lumenize, each in a folder of its own, such as `.references/gigikaizen/`. They are someone else's material: read them, and do not edit them.
+- A later turn knows of a reference only what the workspace says. Write down what you want to remember about one, wherever in the workspace you keep such things. A library you read once may need no note.
 
 ## Rules for the code you write
 

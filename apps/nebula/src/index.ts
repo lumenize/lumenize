@@ -4,7 +4,8 @@
 
 // DO classes
 export { Universe } from './universe';
-export { Galaxy, requireChatFloor, assertModelPath, LOOP_TOOL_ENTRIES } from './galaxy';
+export { Galaxy, requireChatFloor, LOOP_TOOL_ENTRIES } from './galaxy';
+export { assertModelPath } from './model-paths';
 export type { MessageSnapshot } from './chat-constants';
 export { Star } from './star';
 // The session entry, with the hooks that wipe this Worker's Durable Objects on a deletion or creation.

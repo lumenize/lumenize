@@ -12,9 +12,11 @@ import { SCAFFOLD_FILES } from '../src/scaffold-seed';
 import { parseCast } from '../src/cast';
 
 describe('scaffold-seed embed invariants', () => {
-  it('carries the whole 13-file scaffold, with the load-bearing members present, and none of the files the image owns', () => {
+  it('carries the whole scaffold, with the load-bearing members present, and none of the files the image owns', () => {
     const paths = Object.keys(SCAFFOLD_FILES).sort();
     expect(paths).toEqual([
+      // What a build writes, which git would otherwise list, commit and clean.
+      '.gitignore',
       // The Galaxy layer of the guidance tree — seeded into every new Workspace.
       'AGENTS.md',
       'CLAUDE.md',
@@ -30,6 +32,7 @@ describe('scaffold-seed embed invariants', () => {
       'src/ontology/types.d.ts',
       'src/style.css',
     ]);
+    expect(SCAFFOLD_FILES['.gitignore']).toBe('dist/\n.nebula/\n');
     // The ontology folder's index exports the types alone, which bundles to a module exporting
     // nothing: an app's hook is the model's to add.
     expect(SCAFFOLD_FILES['src/ontology/index.ts']).toBe("export type * from './types';\n");

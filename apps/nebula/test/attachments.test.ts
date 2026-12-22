@@ -8,7 +8,7 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import type { _File } from '@lumenize/resources';
 import {
-  ATTACHMENT_PICTURE_LIMIT, ATTACHMENT_TEXT_LIMIT, attachmentKind, attachmentText, chatCompletionsMessages, picturePart, promptAttachments, withPictureBytes,
+  ATTACHMENT_PICTURE_LIMIT, ATTACHMENT_TEXT_LIMIT, attachmentKind, attachmentText, chatCompletionsMessages, picturePart, promptAttachments, TURN_PICTURE_LIMIT, withPictureBytes,
 } from '../src/attachments';
 import { toMessagesRequest } from '../src/messages-api';
 import { DEFAULT_LOOP_CONFIG, rebuildTurn } from '../src/codegen-loop';
@@ -54,7 +54,7 @@ describe('a post\'s files in its turn\'s prompt', () => {
       `- Attached notes.docx (${DOCX}, id f-notes): you cannot read this kind of file. Ask for it as Markdown or text.`,
     ].join('\n'));
     // Mutation: make `shownPicture` ignore `display` → the original is sent.
-    expect(out.pictures, 'the pictures sent').toEqual([{ type: 'image', fileId: 'f-photo-d', mediaType: 'image/webp' }]);
+    expect(out.pictures, 'the pictures sent').toEqual([{ type: 'image', fileId: 'f-photo-d', mediaType: 'image/webp', bytes: 1 }]);
     expect(out.lines, 'the logged lines').toEqual([
       'spec.md (text/markdown, id f-spec): text',
       'photo.png (image/png, id f-photo): picture',
@@ -74,7 +74,16 @@ describe('a picture past the bound', () => {
       'photo.jpg (image/jpeg, id f-photo): picture',
     ]);
     // Mutation: measure the original in place of what is shown → the photo becomes a line.
-    expect(built.pictures, 'the display copy shown').toEqual([{ type: 'image', mediaType: 'image/jpeg', fileId: 'f-small' }]);
+    expect(built.pictures, 'the display copy shown').toEqual([{ type: 'image', mediaType: 'image/jpeg', fileId: 'f-small', bytes: 300_000 }]);
+  });
+
+  it('is a line once the post\'s pictures before it leave no room in the turn, and one that fits is still shown', async () => {
+    const pictures = [1, 2, 3, 4].map((n) => file({ id: `f${n}`, name: `${n}.png`, type: 'image/png', size: ATTACHMENT_PICTURE_LIMIT }));
+    // Mutation: never add a shown picture's bytes → the fourth is sent, and the request is refused.
+    const built = await promptAttachments([...pictures, file({ id: 'f5', name: '5.png', type: 'image/png' })], async () => new Uint8Array());
+    expect(built.pictures.map((p) => 'fileId' in p && p.fileId), 'the pictures sent').toEqual(['f1', 'f2', 'f3', 'f5']);
+    expect(built.lines[3], 'the fourth\'s line').toBe(`Attached 4.png (image/png, id f4): this picture is ${ATTACHMENT_PICTURE_LIMIT} bytes, and the pictures of this turn already come to ${3 * ATTACHMENT_PICTURE_LIMIT} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown. Work from those you have seen, and say which you have not: a later turn can open them.`);
+    expect(built.text).toContain('- 5.png (image/png, id f5): picture 4 after this text');
   });
 });
 
@@ -92,12 +101,12 @@ describe('a picture in a model request', () => {
   const bytes = new Uint8Array([137, 80, 78, 71]);
   const stored: ChatMessage[] = [
     { role: 'system', content: 'You are Studio.' },
-    { role: 'user', content: [{ type: 'text', text: 'What is drawn?' }, { type: 'image', mediaType: 'image/png', fileId: 'f1' }] },
+    { role: 'user', content: [{ type: 'text', text: 'What is drawn?' }, { type: 'image', mediaType: 'image/png', fileId: 'f1', bytes: 4 }] },
   ];
 
   it('reads each stored picture\'s bytes in, and leaves a message with none as it is', async () => {
     const reads: string[] = [];
-    const sent = await withPictureBytes(stored, async (id) => { reads.push(id); return bytes; });
+    const sent = await withPictureBytes(stored, async (p) => { reads.push('fileId' in p ? p.fileId : p.oid); return bytes; });
     // Mutation: return the part unchanged → nothing is read.
     expect(reads, 'the bytes read').toEqual(['f1']);
     expect(sent[0]).toEqual(stored[0]);
@@ -132,7 +141,7 @@ describe('a picture read in a round of several calls', () => {
   // message between the results answering one assistant message, so the picture comes after them.
   const call = (id: string, name: string, args: unknown) => ({ raw: { id, type: 'function', function: { name, arguments: JSON.stringify(args) } } });
   const round: StoredRound = { index: 1, text: '', calls: [
-    { ...call('c1', 'read_attachment', { id: 'f1' }), result: { id: 'f1', name: 'dot.png', type: 'image/png', picture: { type: 'image', mediaType: 'image/png', fileId: 'f1' } } },
+    { ...call('c1', 'read_attachment', { id: 'f1' }), result: { id: 'f1', name: 'dot.png', type: 'image/png', picture: { type: 'image', mediaType: 'image/png', fileId: 'f1', bytes: 1 } } },
     { ...call('c2', 'read_file', { path: 'src/App.vue' }), result: { path: 'src/App.vue', oid: 'o1' } },
   ] };
 

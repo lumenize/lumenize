@@ -70,7 +70,7 @@ import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOp
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
 import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
-import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
+import { ModelRefusedError, runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
 import { removeScopeFiles } from '../../../src/files';
 import type { TurnRow } from '../../../src/galaxy';
@@ -639,7 +639,7 @@ export class GalaxyTest extends Galaxy {
   // shared `runModel` router — the loop's every round rides it) + an always-ok build, so the
   // trigger pipeline is drivable in-lane. A `{ __delayMs }`
   // entry sleeps then falls through — the lever for spanning a generation across
-  // commits (the single-flight tests). The REAL container drive is the build-box /live
+  // commits (the single-flight tests). A `{ __throws }` entry fails the call, as a transport does. The REAL container drive is the build-box /live
   // scenario; nothing here reaches ctx.container (absent under vitest-plugin anyway).
   //
   // The script, the build faults, the deadline, the holds and the write faults live in
@@ -674,6 +674,8 @@ export class GalaxyTest extends Galaxy {
         await new Promise((r) => setTimeout(r, delay));
         continue;
       }
+      const failure = (next as { __throws?: { refused: boolean; message: string } }).__throws;
+      if (failure) throw failure.refused ? new ModelRefusedError(failure.message) : new Error(failure.message);
       return next;
     }
   }
@@ -892,7 +894,7 @@ export class GalaxyTest extends Galaxy {
     const entries = this.loopToolDeps();
     const under = <T>(run: () => T): T => this.actUnder(post, run);
     const tools: LoopToolDeps = {
-      read_file: (path) => under(() => entries.read_file(path)),
+      read_file: (path, offset) => under(() => entries.read_file(path, offset)),
       write_file: (path, content) => under(() => entries.write_file(path, content)),
       edit_file: (path, anchor, replacement) => under(() => entries.edit_file(path, anchor, replacement)),
       build: (opts) => under(async () => ({ report: (await entries.build(opts)).report })),
@@ -900,6 +902,10 @@ export class GalaxyTest extends Galaxy {
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
       read_attachment: (id) => under(() => entries.read_attachment(id)),
       keep_attachment: (id, path) => under(() => entries.keep_attachment(id, path)),
+      git: (args) => under(() => entries.git(args)),
+      list_files: (path) => under(() => entries.list_files(path)),
+      grep: (pattern, path, options) => under(() => entries.grep(pattern, path, options)),
+      remove_reference: (name) => under(() => entries.remove_reference(name)),
     };
     const params: unknown[] = [];
     for (let invocations = 1; ; invocations++) {
@@ -1014,6 +1020,16 @@ export class GalaxyTest extends Galaxy {
   @mesh(requireDominionHere)
   seedChatScriptForTest(script: unknown[]): void {
     this.ctx.storage.kv.put(KV_SCRIPT, [...script]);
+  }
+
+  /** Send every model call to the alternate model at `effort`, or back to Studio's with none.
+   *  `runModel`'s script does not cover that model, and its own calls are refused here. */
+  @mesh(requireDominionHere)
+  setAltModelEffortForTest(effort?: string): void {
+    this.env.STUDIO_ALT_MODEL_EFFORT = effort ?? '';
+  }
+  protected override restFetch(): Promise<Response> {
+    return Promise.resolve(new Response('no model is called here', { status: 400 }));
   }
 
   /** Whom the Workspace's newest commit names. */

@@ -17,7 +17,7 @@
  * an autonomous tool reads, writes and builds. A build that lands changes the types the `.dev`
  * Star runs, which touches only test data. Only a person wipes. Nothing a build compiles reaches
  * a Star with real users (ADR-024). Path safety is the ENTRY's rule (`assertModelPath`, in
- * `galaxy.ts`), so a refused path reaches the loop as a thrown tool dep and is captured like any
+ * `model-paths.ts`), so a refused path reaches the loop as a thrown tool dep and is captured like any
  * other tool error.
  *
  * @see tasks/archive/nebula-codegen-loop.md
@@ -28,7 +28,10 @@ import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
-import { attachmentLabel, type NamedFile } from './attachments';
+import { attachmentLabel, pastTurnLimit, type NamedFile } from './attachments';
+import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
+import { GREP_LIMIT } from './tool-output';
+import { gitSubcommand, type GitResult } from './git-tool';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
 // Re-exported for the loop's consumers (tests, the Galaxy record) — the shapes live in
@@ -37,9 +40,9 @@ export { stepFailed } from './build-report';
 export type { BuildReport, Finding, StepResult } from './build-report';
 
 /** One model tool call as the loop's result lists it, worked out from the turn's rounds: the
- *  call, and its result or error. A `read_file` records `{ path, bytes, oid }`, never the
- *  content, which is kept in the Workspace's git store under `oid`: the record reaches every
- *  subscribed client. */
+ *  call, and its result or error. A `read_file` records `{ path, bytes, oid }`, or for a picture
+ *  `{ path, bytes, picture: { type, mediaType, bytes, oid } }`, never the content, which is kept in
+ *  the Workspace's git store under `oid`: the record reaches every subscribed client. */
 export interface ToolCall {
   name: string;
   args: unknown;
@@ -72,6 +75,10 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   run_in_tab: 'RunInTabArgs',
   read_attachment: 'ReadAttachmentArgs',
   keep_attachment: 'KeepAttachmentArgs',
+  git: 'GitArgs',
+  list_files: 'ListFilesArgs',
+  grep: 'GrepArgs',
+  remove_reference: 'RemoveReferenceArgs',
 };
 
 /**
@@ -90,11 +97,14 @@ export const CODEGEN_TOOLS = [
     function: {
       name: 'read_file',
       description:
-        'Read one file, whole. A Workspace path (src/App.vue, AGENTS.md, docs/vision.md, ' +
-        'src/components/X.vue) reads the app\'s own tree. A path under .platform/ reads the ' +
+        'Read one file. A Workspace path (src/App.vue, AGENTS.md, docs/vision.md, ' +
+        'src/components/X.vue) reads the app\'s own tree. A path under .references/<name>/ reads a ' +
+        'file of a reference, a repo you cloned with git, and a picture there is shown to you in a ' +
+        'message after this round\'s results. A path under .platform/ reads the ' +
         'platform\'s reference and skills: .platform/docs/resources.md, ' +
         '.platform/docs/coding-your-ui.md, and every .platform/skills/<name>/SKILL.md the ' +
         'skills catalog in the platform guidance lists. Read a file before you edit it. ' +
+        'A long file answers its first lines, and a last line that says which offset to read on from. ' +
         'An absent path is an error naming it.',
       parameters: {
         type: 'object',
@@ -102,6 +112,7 @@ export const CODEGEN_TOOLS = [
         required: ['path'],
         properties: {
           path: { type: 'string', description: 'Relative path, e.g. "src/App.vue" or ".platform/docs/resources.md".' },
+          offset: { type: 'integer', description: 'The line to start from, counted from 1, such as one grep answered. Left out, the start.' },
         },
       },
     },
@@ -284,6 +295,87 @@ export const CODEGEN_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'git',
+      description:
+        'Run one git command and get back what it printed and its exit code. args is a list, one ' +
+        'argument each, with no quoting: ["log", "-n", "5"]. It runs in the workspace, whose every ' +
+        'write_file and edit_file is already a commit. To go back, find the commit with log and run ' +
+        '["reset", "--hard", "<commit>"]. ' +
+        'To read a repo from outside Lumenize, clone it as a reference, into a folder of its own ' +
+        'under .references/: ["clone", "--depth", "1", "<url>", ".references/<name>"]. Leave ' +
+        '--depth out only when you mean to read its history, since a full clone keeps every earlier ' +
+        'version of every file. Then run git in it with -C: ["-C", ".references/<name>", "pull"]. ' +
+        'remove_reference deletes a reference. An address that carries a user or a token is ' +
+        'refused. Run ["help"] for the commands and options this git has.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['args'],
+        properties: {
+          args: { type: 'array', items: { type: 'string' }, description: 'The command and its arguments, without the word git, e.g. ["status", "--short"].' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_files',
+      description:
+        'List one folder: each file with its size, and each folder with the number of files beneath ' +
+        'it. "." is the workspace, and ".references" lists the references. .git is left out, and a ' +
+        'symbolic link shows its target.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['path'],
+        properties: {
+          path: { type: 'string', description: 'The folder, e.g. "src" or ".references/<name>/docs".' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'grep',
+      description:
+        'Search the text files under a folder, or one file. Each matching line answers as ' +
+        'path:line:text, and read_file takes the path, and the line as its offset. .git and files ' +
+        'that are not text are left out.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['pattern', 'path'],
+        properties: {
+          pattern: { type: 'string', description: 'The text to find, taken literally unless regex is true.' },
+          path: { type: 'string', description: 'A folder or a file, e.g. "src" or ".references/<name>".' },
+          regex: { type: 'boolean', description: 'Read pattern as a JavaScript regular expression.' },
+          ignoreCase: { type: 'boolean', description: 'Match upper and lower case alike.' },
+          limit: { type: 'integer', description: `The most matches to answer. Left out, ${GREP_LIMIT}.` },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remove_reference',
+      description:
+        'Delete a reference, its history included. To have it again, clone it again.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name'],
+        properties: {
+          name: { type: 'string', description: 'The reference\'s folder under .references/, by its name alone.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'mark_complete',
       description:
         'Call when the app is finished and the last build report is acceptable — ' +
@@ -329,7 +421,7 @@ export function markCompleteMessage(args: unknown): string | undefined {
 }
 
 /** `mark_complete`'s definition, the one tool every step is offered. */
-const MARK_COMPLETE_TOOL = CODEGEN_TOOLS[CODEGEN_TOOLS.length - 1]!;
+const MARK_COMPLETE_TOOL = CODEGEN_TOOLS.find((tool) => tool.function.name === 'mark_complete')!;
 
 /**
  * A decision's pick. It reaches no Galaxy entry, as `mark_complete` reaches none, so it is no
@@ -475,14 +567,18 @@ export function modelText(value: unknown): string {
  *  read → edit → read would otherwise end the turn `loop-detected`. `mark_complete`
  *  ends the turn before the detector runs. `run_in_tab` because the same code is rightly
  *  run again: a persona's tab opens a few seconds after its invite, and a read of a page is
- *  worth repeating after a change. `read_attachment` for the reason `read_file` is. */
-const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab']);
+ *  worth repeating after a change. `read_attachment`, `list_files` and `grep` for the reason
+ *  `read_file` is, and `git` because a second `git status` is how a model sees what changed since
+ *  the first. */
+const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab', 'git', 'list_files', 'grep']);
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
-/** A picture as a turn keeps it, in its row and on its rounds: the id of a file under the Galaxy's
- *  own prefix in R2, never its bytes. */
-export interface StoredImagePart { type: 'image'; mediaType: string; fileId: string }
+/** A picture as a turn keeps it, in its row and on its rounds, never its bytes: `fileId` names a
+ *  file under the Galaxy's own prefix in R2, and `oid` a blob in the Workspace's git store, which
+ *  holds a reference's picture as it was when it was read. `bytes` is its size, which counts
+ *  toward what one turn is shown. */
+export type StoredImagePart = { type: 'image'; mediaType: string; bytes: number } & ({ fileId: string } | { oid: string });
 
 /** A picture as a model call sends it, its bytes in base64, read in just before the call. */
 export interface SentImagePart { type: 'image'; mediaType: string; data: string }
@@ -550,7 +646,15 @@ export type StopReason =
   | 'conflict'        // another writer changed a round of this turn
   | 'interrupted'     // a wake found the same model call cut off twice
   | 'deadline'        // the run passed the generation deadline, and our own code ended the turn
-  | 'error';          // a controlled loop error, or a run that threw (never an uncaught crash)
+  | 'model-refused'   // the model service refused the request itself, and would refuse it again
+  | 'error';          // the model service did not answer, or a run threw (never an uncaught crash)
+
+/** What {@link CodegenLoopDeps.callModel} throws when the service refused the request itself, such
+ *  as one past its size limit, so the same request would be refused again. Any other throw means
+ *  the service did not answer, which may pass. */
+export class ModelRefusedError extends Error {
+  override name = 'ModelRefusedError';
+}
 
 export interface LoopResult {
   /** How the turn stopped, or how this invocation paused: `waiting` for a call that left the
@@ -572,7 +676,8 @@ export interface LoopResult {
   output: string;
   /** Accumulated chain-of-thought across rounds (the recorder's `reasoning`). */
   reasoning: string;
-  /** Human-readable stop detail. */
+  /** What stopped the turn, for our logs. It may quote the model service's own error, so a stop
+   *  with a line of ours shows a person that line instead. */
   detail?: string;
   /** The posts `mark_complete` named as answered by the final message, as the model wrote them. */
   answers?: string[];
@@ -590,10 +695,11 @@ export interface LoopResult {
  * `ResourceMovedOnError`, which means the post itself changed and ends the loop `post-moved`.
  */
 export interface LoopToolDeps {
-  /** Read one file whole — a Workspace path through `readSource`, a `.platform/` path
-   *  from the embed; throws naming the path when absent (and the reserved error for
-   *  `.universe/`). */
-  read_file(path: string): Promise<string>;
+  /** Read one file from line `offset`, as `readLines` cuts it — a Workspace path through
+   *  `readSource`, a reference's through `readReference`, a `.platform/` path from the embed;
+   *  throws naming the path when absent (and the reserved error for `.universe/`). A picture in a
+   *  reference answers its bytes. */
+  read_file(path: string, offset?: number): Promise<string | PictureRead>;
   /** Persist one file (Galaxy.writeSource → Workspace + git commit). PURE — no
    *  compile, no check; the container `build` is where checking happens. A throw
    *  (the entry's path rule, say) is captured as the call's tool error. */
@@ -632,6 +738,16 @@ export interface LoopToolDeps {
   /** Copy a text file a post in this chat holds into the Workspace at `path`, its bytes unchanged.
    *  Throws for a picture, a file the model cannot read, and a path the write rule refuses. */
   keep_attachment(id: string, path: string): Promise<{ oid: string; path: string }>;
+  /** Run one git command, in the workspace or in a reference. What git answers is the result, a
+   *  failure included. Throws for a folder it may not run in or write, and for an address that
+   *  carries a user or a token. */
+  git(args: string[]): Promise<GitResult>;
+  /** One folder's entries, in the workspace or a reference. Throws naming the path when absent. */
+  list_files(path: string): Promise<FileListing>;
+  /** The lines under `path` that hold `pattern`. Throws naming the path when absent. */
+  grep(pattern: string, path: string, options: GrepOptions): Promise<GrepAnswer>;
+  /** Delete the reference `name`. Throws for a name that is not one folder under the mount. */
+  remove_reference(name: string): Promise<{ removed: string }>;
 }
 
 /** What `read_attachment` answers: the file, and its text or the picture the model is shown. */
@@ -663,7 +779,8 @@ export type BuildCallResult = BuildReport & { install?: InstallOutcome };
 export type LoopToolName = keyof LoopToolDeps;
 
 export interface CodegenLoopDeps {
-  /** Abstracts `env.AI.run(STUDIO_MODEL, …)` — fake (script) in tests. */
+  /** One model call. It throws {@link ModelRefusedError} for a request the service refuses, and
+   *  any other Error when the service does not answer. Fake (a script) in tests. */
   callModel(messages: ChatMessage[], params: ModelParams): Promise<unknown>;
   /** Where the turn's rounds are kept: read before every step, written as each reply and each
    *  call's outcome arrives ({@link RoundStore}). */
@@ -694,6 +811,8 @@ export interface CodegenLoopDeps {
    * `undefined` when it ran under none. Asked after the call, whether it returned or threw, and
    * written on the call's record. The turn copied both when it took the message up, and the call
    * ran only once its block found that message still current, so they are what it ran under.
+   * Before the first call it is what the turn's row holds: a call an eviction cut off is recorded
+   * first, and it may have run under those (ADR-016).
    */
   attribution?: () => { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined;
   /** typia shape validation of tool args (+ the unknown-key refusal). Async — the validator is a facet. */
@@ -823,7 +942,7 @@ export function renderHistoryBundle(entries: HistoryEntry[]): string {
           `stop=${m.stop}`,
           `rounds=${m.rounds}`,
           m.appliedPaths.length > 0 ? `applied=${m.appliedPaths.join(',')}` : '',
-          m.sourceCommit ? `sourceCommit=${m.sourceCommit.slice(0, 7)}` : '',
+          m.sourceCommit ? `sourceCommit=${m.sourceCommit}` : '',
           formatProblemsInline(problemsOfRecord(m)),
         ].filter(Boolean).join(' ')}]`
       : '';
@@ -1060,15 +1179,17 @@ export interface RoundStore {
 
 /** Where the content of a file the model read is kept, by its git blob id (`oid`). */
 export interface BlobStore {
-  write(content: string): Promise<string>;
-  /** Throws for an `oid` the store does not hold. */
+  write(content: string | Uint8Array): Promise<string>;
+  /** A blob's text. Throws for an `oid` the store does not hold. A picture's bytes are read only
+   *  as a request is sent. */
   read(oid: string): Promise<string>;
 }
 
 /** The error a call a wake found in flight is answered with, in place of running it again. */
 export const INTERRUPTED_CALL_ERROR =
   'This call was cut off when the server restarted, and it was not run again. It may have run, so ' +
-  'files may have changed: read what you need before you rely on it.';
+  'files may have changed: read what you need before you rely on it. A git command may have moved ' +
+  'the head, so read git log -n 1 before you repeat one.';
 
 /** The note a rebuild puts after the round before one whose model call was cut off. */
 export const INTERRUPTED_ROUND_NOTE =
@@ -1110,7 +1231,8 @@ export function memoryRoundStore(interrupted: number[] = []): RoundStore {
 export function memoryBlobs(): BlobStore {
   const byOid = new Map<string, string>();
   return {
-    write: async (content) => {
+    write: async (written) => {
+      const content = typeof written === 'string' ? written : new TextDecoder('latin1').decode(written);
       const oid = `blob-${fnv1a(content)}-${content.length}`;
       byOid.set(oid, content);
       return oid;
@@ -1145,6 +1267,8 @@ export interface TurnState {
   /** The repeated-text detector's memory. */
   textHashes: Set<string>;
   containerFailures: number;
+  /** The bytes of pictures the next request carries, its post's included. */
+  pictureBytes: number;
   /** The model calls the loop has made, the closing step's excluded. */
   rounds: number;
   toolCalls: ToolCall[];
@@ -1191,8 +1315,9 @@ const detected = (tc: ParsedToolCall): boolean =>
 
 /**
  * Work out from the opening prompt and a turn's rounds what the loop's locals held, and what is
- * next. Pure: a call's result becomes the model's text through {@link modelText}, a `read_file`'s
- * content comes from `blobs` by its `oid`, and build feedback is computed from the report and the
+ * next. Pure: a call's result becomes the model's text through {@link modelText}, a text file's
+ * content comes from `blobs` by its `oid`, a picture stays a reference to its blob until a request
+ * is sent, and build feedback is computed from the report and the
  * files written before it, so the same rounds always give the same `messages`.
  *
  * What is next, in this order: a stop recorded in a round ends the turn (a `mark_complete`, the
@@ -1221,6 +1346,8 @@ export function rebuildTurn(input: {
   const reasoningParts: string[] = [];
   let lastBuild: BuildReport | undefined;
   let containerFailures = 0;
+  let pictureBytes = input.prompt.flatMap((m) => (typeof m.content === 'string' ? [] : m.content))
+    .reduce((sum, p) => sum + ('bytes' in p ? p.bytes : 0), 0);
   let output = '';
   let sawError = false;
   let answers: string[] | undefined;
@@ -1231,7 +1358,7 @@ export function rebuildTurn(input: {
   const loopRounds = closing ? sorted.slice(0, -1) : sorted;
   const state = (): TurnState => ({
     messages, params: sawError ? config.fixParams : config.generateParams, appliedPaths, lastBuild,
-    callHashes, textHashes, containerFailures, rounds: loopRounds.length, toolCalls, output,
+    callHashes, textHashes, containerFailures, pictureBytes, rounds: loopRounds.length, toolCalls, output,
     reasoning: reasoningParts.join('\n\n— — —\n\n'), ...(answers ? { answers } : {}),
     ...(closing ? { closing } : {}), next: next!,
   });
@@ -1247,6 +1374,12 @@ export function rebuildTurn(input: {
   // What a round adds as user messages, held until every tool result of the round is in: both
   // lanes refuse a user message between the results answering one assistant message's calls.
   const after: ChatMessage[] = [];
+  // A tool's result is text, so the picture rides a user message after the round's results.
+  const showPicture = (id: string, label: string, picture: StoredImagePart, named: object) => {
+    pictureBytes += picture.bytes;
+    messages.push(toolResultMessage(id, { ...named, shown: 'as the picture in a message after the results' }));
+    after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${label}:` }, picture] });
+  };
   const flush = (): void => { messages.push(...after.splice(0)); };
 
   rounds: for (const round of loopRounds) {
@@ -1333,7 +1466,11 @@ export function rebuildTurn(input: {
         continue;
       }
       if (tc.name === 'read_file') {
-        const { path, oid } = call.result as { path: string; oid: string };
+        const { path, oid, picture } = call.result as { path: string; oid: string; picture?: StoredImagePart };
+        if (picture) {
+          showPicture(tc.id, path, picture, { path });
+          continue;
+        }
         const content = blobs.get(oid);
         if (content === undefined) throw new Error(`rebuilding the turn needs the blob ${oid}, which was not read`);
         messages.push(toolResultMessage(tc.id, { path, content }));
@@ -1342,9 +1479,7 @@ export function rebuildTurn(input: {
       if (tc.name === 'read_attachment') {
         const read = call.result as NamedFile & { oid?: string; picture?: StoredImagePart };
         if (read.picture) {
-          // A tool's result is text, so the picture rides a user message after the round's results.
-          messages.push(toolResultMessage(tc.id, { id: read.id, name: read.name, shown: 'as the picture in a message after the results' }));
-          after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${attachmentLabel(read)}:` }, read.picture] });
+          showPicture(tc.id, attachmentLabel(read), read.picture, { id: read.id, name: read.name });
           continue;
         }
         const content = blobs.get(read.oid!);
@@ -1369,6 +1504,9 @@ export function rebuildTurn(input: {
   }
   return state();
 }
+
+/** The file tools that write the workspace. A git command may too (`gitWroteWorkspace`). */
+export const WRITE_TOOLS: ReadonlySet<string> = new Set(['write_file', 'edit_file', 'keep_attachment']);
 
 /** The `oid` of every `read_file` and `read_attachment` result in `rounds`, which a rebuild reads back. */
 const READS_A_BLOB: ReadonlySet<string> = new Set(['read_file', 'read_attachment']);
@@ -1473,10 +1611,10 @@ export async function runCodegenLoop(
         raw = await deps.callModel(state.messages, state.params);
       } catch (e) {
         // A refused or broken model call is a CONTROLLED end, never an uncaught throw: the
-        // turn still commits a reply that names the cause, so nobody waits on a turn that
-        // already died (2026-09-06: a Workers AI 429 threw out of the turn and no reply landed).
+        // turn still commits a reply, so nobody waits on a turn that already died (2026-09-06: a
+        // Workers AI 429 threw out of the turn and no reply landed).
         // `rounds` stays the count of the turn's stored rounds: a failed call left none.
-        return resultOf(state, 'error', `the model call failed: ${e instanceof Error ? e.message : String(e)}`);
+        return resultOf(state, e instanceof ModelRefusedError ? 'model-refused' : 'error', `the model call failed: ${e instanceof Error ? e.message : String(e)}`);
       }
       const turn = parseModelTurn(raw);
       // Emit this round's thinking as a progress step (coarse, not tokens) — unless it
@@ -1526,8 +1664,22 @@ async function dispatch(
   const failed = (e: unknown): Promise<RoundWriteOutcome> => postMoved(e)
     ? record({ error: POST_MOVED_DETAIL })
     : record({ error: e instanceof Error ? e.message : String(e), ...acted() });
+  /** Throw when a picture would take the turn past what it may be shown. */
+  const requireRoom = (label: string, bytes: number): void => {
+    const refused = pastTurnLimit(bytes, state.pictureBytes);
+    if (refused !== undefined) throw new Error(`${label}: ${refused}`);
+  };
+  /** Record what `call` answers as it is, and show `step`. */
+  const answered = async <T>(call: () => Promise<T>, step: (result: T) => string) => {
+    try {
+      const result = await call();
+      const by = acted();
+      deps.onProgress?.(stepLine(step(result)));
+      return record({ result, ...by });
+    } catch (e) { return failed(e); }
+  };
 
-  if (cut) return record({ error: INTERRUPTED_CALL_ERROR });
+  if (cut) return record({ error: INTERRUPTED_CALL_ERROR, ...acted() });
   if (tc.args === undefined) {
     // A reply that reaches its length limit ends mid-string, which is what this most often is.
     return record({ error: `malformed tool arguments: ${tc.argsParseError ?? 'not JSON'}. If they were cut off, your reply reached its length limit: write a smaller file, moving part of it into \`src/components/*.vue\`, and add the rest with edit_file.` });
@@ -1592,12 +1744,7 @@ async function dispatch(
       return 'ok';
     }
     case 'invite':
-      try {
-        const result = await deps.tools.invite(args.email, args.scopeAdmin);
-        const by = acted();
-        deps.onProgress?.(stepLine(`invited ${args.email}`));
-        return record({ result, ...by });
-      } catch (e) { return failed(e); }
+      return answered(() => deps.tools.invite(args.email, args.scopeAdmin), () => `invited ${args.email}`);
     case 'run_in_tab':
       // The call leaves the host, and its answer continues the turn, so this invocation ends.
       try {
@@ -1607,9 +1754,15 @@ async function dispatch(
       return 'waiting';
     case 'read_file':
       try {
-        const content = await deps.tools.read_file(args.path);
+        const content = await deps.tools.read_file(args.path, args.offset);
+        if (typeof content !== 'string') requireRoom(args.path, content.bytes.length);
         const by = acted();
         deps.onProgress?.(stepLine(`read ${args.path}`));
+        if (typeof content !== 'string') {
+          // The id sits inside `picture`, never at the result's own `oid`, which is read as text.
+          const picture: StoredImagePart = { type: 'image', mediaType: content.mediaType, bytes: content.bytes.length, oid: await deps.blobs.write(content.bytes) };
+          return record({ result: { path: args.path, bytes: content.bytes.length, picture }, ...by });
+        }
         // The model gets the content; the round records its size in UTF-8 bytes and the blob id
         // the content is kept under, never the content, which reaches every reader of the round.
         const oid = await deps.blobs.write(content);
@@ -1619,6 +1772,7 @@ async function dispatch(
     case 'read_attachment':
       try {
         const read = await deps.tools.read_attachment(args.id);
+        if ('picture' in read) requireRoom(attachmentLabel(read.file), read.picture.bytes);
         const by = acted();
         deps.onProgress?.(stepLine(`opened ${read.file.name}`));
         if ('picture' in read) return record({ result: { ...read.file, picture: read.picture }, ...by });
@@ -1641,8 +1795,19 @@ async function dispatch(
         deps.onProgress?.(stepLine(`edited ${written.path}`));
         return record({ result: { edited: written.path, oid: written.oid }, ...by });
       } catch (e) { return failed(e); }
-    default: {
-      // write_file: a PURE write. The path rule is the entry's, so a refused path arrives here as
+    case 'git':
+      // The step names the subcommand alone: an argument can be anything a person typed.
+      return answered(() => deps.tools.git(args.args), () => `git ${gitSubcommand(args.args)}`.trimEnd());
+    case 'list_files':
+      return answered(() => deps.tools.list_files(args.path), () => `listed ${args.path}`);
+    case 'grep': {
+      const { pattern, path, ...options } = args;
+      return answered(() => deps.tools.grep(pattern, path, options), () => `searched ${path}`);
+    }
+    case 'remove_reference':
+      return answered(() => deps.tools.remove_reference(args.name), ({ removed }) => `removed ${removed}`);
+    case 'write_file': {
+      // A PURE write. The path rule is the entry's, so a refused path arrives here as
       // a throw and is recorded as the call's error.
       try {
         const written = await deps.tools.write_file(args.path, args.content);
@@ -1651,5 +1816,7 @@ async function dispatch(
         return record({ result: { written: written.path, oid: written.oid }, ...by });
       } catch (e) { return failed(e); }
     }
+    default:
+      return record({ error: `no code runs the tool '${tc.name}'` });
   }
 }

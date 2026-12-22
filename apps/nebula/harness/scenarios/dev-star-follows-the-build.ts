@@ -93,7 +93,7 @@ import type { NodeInviteAck } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
-import { servedOntologyVersion } from '../lib/own-app';
+import { servedOntologyVersion, servedScript } from '../lib/own-app';
 import { clientIdIn, debugLines, loggedAfter, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
 import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
@@ -304,10 +304,6 @@ export async function run(stack: DevStack): Promise<void> {
     const build = (opts: { preview?: boolean } = {}) =>
       galaxyCall<BuildReport>(studio.client.ctn<Galaxy>().buildNow(opts), BUILD_TIMEOUT_MS);
     const servedHtml = async (): Promise<string> => (await fetch(`${scopeUrlOf(stack, dev)}/`)).text();
-    const servedScript = async (html: string): Promise<string> => {
-      const asset = /(assets\/[^"']+\.js)/.exec(html)?.[1];
-      return asset ? (await fetch(`${scopeUrlOf(stack, dev)}/${asset}`)).text() : '';
-    };
     /** The `buildVersion` the served page's `nebula-scope` meta carries. */
     const servedBuildVersion = (html: string): string | undefined => {
       const content = /<meta name="nebula-scope" content='([^']*)'>/.exec(html)?.[1];
@@ -418,7 +414,7 @@ export async function run(stack: DevStack): Promise<void> {
     await write('src/ontology/types.d.ts', seed + DEAL_STAGE);
     const fixed = await build();
     const v3 = await servedOntologyVersion(stack, dev);
-    const shipped = (await servedScript(await servedHtml())).includes(MARK);
+    const shipped = (await servedScript(stack, dev, await servedHtml())).includes(MARK);
     record('limb 2 — the fixed build lands its types and its page together',
       stepOk(fixed.ontology) && stepOk(fixed.bundle) && v3 !== undefined && v3 !== v2 && shipped,
       `version ${v3 === v2 ? 'did not move' : `moved to ${v3}`}; the page ${shipped ? 'ships' : 'does NOT ship'} the new string`);
@@ -773,7 +769,7 @@ export async function run(stack: DevStack): Promise<void> {
     await sleep(3_000); // a row the held-back build wrongly recorded would arrive within this
     const servedHeld = await newestServed();
     const heldHtml = await servedHtml();
-    const heldScript = await servedScript(heldHtml);
+    const heldScript = await servedScript(stack, dev, heldHtml);
     record('limb 10 — a build with a type finding is held back, and .dev serves the last landing',
       problemsOf(held).findings.length > 0 && stepOk(held.bundle) && held.preview.refreshed === false
         && heldScript.includes(MARK_LANDED) && !heldScript.includes(MARK_HELD)
@@ -784,7 +780,7 @@ export async function run(stack: DevStack): Promise<void> {
     const previewed = await build({ preview: true });
     const servedPreviewed = await servedAfter(previewed.bundle.indexSha256);
     const previewedHtml = await servedHtml();
-    const previewedScript = await servedScript(previewedHtml);
+    const previewedScript = await servedScript(stack, dev, previewedHtml);
     record('limb 10 — building again with { "preview": true } serves the new string under the new digest',
       previewed.preview.refreshed === true && previewedScript.includes(MARK_HELD)
         && previewed.bundle.indexSha256 !== clean.bundle.indexSha256 && servedBuildVersion(previewedHtml) === previewed.bundle.indexSha256,

@@ -5,6 +5,12 @@
 # match theirs: every email waiter and the fetch suites present it.
 TEST_TOKEN=your-test-token-here
 
+# GITHUB_FIXTURE_TOKEN: the `/live` scenario `model-pulls-a-reference` makes a branch of the public
+# repo `lumenize/experiment-reference-fixture`, commits to it and deletes it with this. A fine-grained
+# token, owned by the `lumenize` organization, with *Contents: read and write* on that one repo and
+# nothing else: github.com/settings/personal-access-tokens/new. Only that scenario reads it.
+GITHUB_FIXTURE_TOKEN=
+
 # Test endpoints URL
 # Default: https://test-endpoints.transformation.workers.dev
 # For your own deployment: https://your-test-endpoints.workers.dev

@@ -105,7 +105,7 @@ describe('the chat history in the prompt', () => {
     // speaker by its sub → the agent reads `human 2` and the second line reds.
     expect(history).toContain(`- human 1 (post ${m1}): Build me a wishlist app.`);
     expect(history).toContain(`- agent (answers ${m1}): Wrote the wishlist. [stop=complete rounds=2 applied=src/App.vue sourceCommit=`);
-    expect(history).toMatch(/sourceCommit=[0-9a-f]{7}\]$/);
+    expect(history).toMatch(/sourceCommit=[0-9a-f]{40}\]$/);
     // The history is the system layer's LAST bundle: nothing lists which posts can be acted on,
     // since every waiting post can. Mutation: append a block of held posts after the history →
     // the layer no longer ends with the history's last line.
@@ -177,7 +177,7 @@ describe('the chat history in the prompt', () => {
     const lines = history.split('\n').slice(1); // drop the header
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe(`- human 1 (post ${m1}): first`);
-    expect(lines[1]).toMatch(/^- agent \(answers [0-9a-f-]{36}\): reply to the first \[stop=no-tool-calls rounds=1 sourceCommit=[0-9a-f]{7}\]$/);
+    expect(lines[1]).toMatch(/^- agent \(answers [0-9a-f-]{36}\): reply to the first \[stop=no-tool-calls rounds=1 sourceCommit=[0-9a-f]{40}\]$/);
     expect(lines[2]).toBe(`- human 1 (post ${m2}): second, during the generation`);
 
     client[Symbol.dispose]();

@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import type { Snapshot, QueryPage } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
@@ -207,6 +208,10 @@ describe('a turn cut off while one of its calls ran', { timeout: 120_000 }, () =
     expect((await a.row())!.interrupted).toEqual([]);
     const round2 = (await a.rounds(message))[1]!;
     expect(round2.calls.map((c) => [c.error, c.result === undefined])).toEqual([[undefined, false], [INTERRUPTED_CALL_ERROR, true]]);
+    // The call may have run before the cut, so its record names whose authority it ran under.
+    // MUTATION: record the error alone → the claims are missing.
+    const poster = a.admin.claims!.sub;
+    expect([round2.calls[1]!.claims?.sub, round2.calls[1]!.claims?.act?.sub, round2.calls[1]!.messageSnapshot?.id]).toEqual([poster, NEBULA_SUB, posted]);
     expect(await a.calls()).toBe(3);
 
     await a.probe((g) => g.releaseForTest());

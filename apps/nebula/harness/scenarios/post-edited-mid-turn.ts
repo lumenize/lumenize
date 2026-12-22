@@ -37,7 +37,7 @@ import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
 import { waitForDebugLines, LOG_WAIT_MS, type DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
-import { turnCallsOf } from '../lib/turn-calls';
+import { LOOP_TOOLS, turnCallsOf } from '../lib/turn-calls';
 
 /** Chat and auth only: the requests ask for a file to be read and for a word, never for code. */
 export const needsContainer = false;
@@ -49,7 +49,6 @@ let SCOPE: string;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
 const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-const LOOP_TOOLS = ['read_file', 'write_file', 'edit_file', 'build', 'invite'];
 const MOVED = 'The post I was working on was changed while I worked';
 
 type ToolCall = { name: string; error?: string; messageSnapshot?: { id: string; validFrom: string }; claims?: { sub?: string; act?: { sub?: string } } };

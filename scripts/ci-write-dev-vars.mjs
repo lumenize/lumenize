@@ -63,6 +63,8 @@ optional('CLOUDFLARE_ACCOUNT_ID');
 // of its own, since it goes through AI Gateway with WORKERS_AI_TOKEN above. A secret, passed
 // through only when present and never logged (critical.md).
 optional('OPENAI_API_KEY');
+// Optional: the fixture repo's token, which only `/live`'s `model-pulls-a-reference` uses.
+optional('GITHUB_FIXTURE_TOKEN');
 
 writeFileSync('.dev.vars', lines.join('\n') + '\n');
 console.log(`ci-write-dev-vars: wrote .dev.vars (${lines.length} entries; values not shown).`);

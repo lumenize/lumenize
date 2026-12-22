@@ -1,6 +1,13 @@
 # Studio clones and pulls an external git repo
 
-**Status:** Stage 2 ran on 2026-12-21 and its findings are applied. No question is open. It builds row RM376 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), before the first invite. § *Relationships* says what it follows and what waits for it.
+**Status:** Built and archived on 2026-12-22. It built row RM376 of [roadmap-pre-alpha.md](../roadmap-pre-alpha.md). One criterion is unmet for a reason older than this build, `audit:prose` (§ *Phase 6* of the build notes).
+
+**Where the build departs from the text below (2026-12-22).** § *Build notes* has each reason.
+
+- **`grep` searches file by file.** The Phase 2 text has it use `fs.grep`'s own `exclude`.
+- **A second `-C` is refused,** and a command in a reference runs on a git client of its own.
+- **`git rm` deletes the file itself,** and `clone` and `init` take only the options the client documents.
+- **When a model call fails, the reply is one of two lines of ours,** and a busy model is asked twice more on a deployed Worker too. No phase below planned this.
 
 ## Conventions
 
@@ -50,7 +57,7 @@ These things in today's code stand in the way:
 
 ## Relationships
 
-A row cited by number alone is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
+A row cited by number alone is in [roadmap-pre-alpha.md](../roadmap-pre-alpha.md).
 
 - **After the files task,** [rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md). Its § *Design intent* writes the function that hands the model a picture (DI17 there), and this task calls it. It also decides whose each home of a spec is (D8 there): a document under `docs/spec/` is the workspace's and the model edits it, and the repo is the user-developer's and wins where they disagree. That file says "repo folder" for what this task calls a reference, and it leaves the guidance line on which spec wins to this task (DI10).
 - **Before RM360.** Its plan of stages names, for each stage, the chapters that stage is built from. For an app with a reference those are paths under the mount.
@@ -93,7 +100,7 @@ Missing: everything § *Objective* describes.
 - **DI23. `git(args)` runs a git command, in the workspace or in a reference.** It takes the arguments of a git command and answers git's own output and exit code. `args` is a list of strings, as `git.cli`'s `argv` is, so the tool parses no quoting. It runs in the workspace, and in a reference with `-C` (DI28): `git -C .references/gigikaizen pull`, then `git -C .references/gigikaizen diff --name-status HEAD~1`. In the workspace, `git log -n 5` and `git diff HEAD~1 -- src/App.vue` show the model its own history. A reference is a clone into `.references/` (DI28): `git clone --depth 1 https://github.com/jmaccherone/gigikaizen .references/gigikaizen`. `--branch docs/gigi-kaizen-design` clones a branch other than the default, and the argument after the address names the folder, as in any `git clone`. A failure answers git's own error, such as `HTTP Error: 401 Unauthorized`. The commands are the ones `git.cli` supports, push included (D12).
 - **DI29. A commit through the git tool names the person whose post the turn took up.** The tool passes the turn's claims to git as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, built by `commitIdentities` as `writeSource` does. So a commit, and a merge a pull makes, each name the poster, with the agent as committer. An `--author` the model passes wins, as in any git, and the turn's record still holds the claims the call ran under. `git.cli` takes the names in its `env`, and `commit`, `merge` and `pull` each use them (run in Node on 2026-12-21). `stash` does not, and fails with git's own error for want of a name.
   - **The platform's own commit names itself.** `git config user.name` is open to the model, and git prefers it over the client's default. So `#readOntology` passes `GIT_AUTHOR` when it commits the platform's types, and no person's name lands on that commit.
-  - **A call an eviction cuts off records its claims too.** Today such a call is recorded with an error alone, though it may have run. The loop records the claims on the turn's row beside that error, for every tool ([ADR-016](../docs/adr/016-record-the-acting-principal.md)).
+  - **A call an eviction cuts off records its claims too.** Today such a call is recorded with an error alone, though it may have run. The loop records the claims on the turn's row beside that error, for every tool ([ADR-016](../../docs/adr/016-record-the-acting-principal.md)).
 - **DI30. The git tool refuses an address that carries a user or a token** (Larry, 2026-12-21). It checks every argument of every command, and refuses one that is an address with a user in it, such as `https://x:<token>@github.com/jmaccherone/gigikaizen`. A list of the commands that take an address would miss one: `git config remote.origin.url <address>` stores it as `git remote add` does. The refusal says that a private repo comes with RM377, that a token never goes in the chat, and that the person should revoke this one. It does not repeat the address. Without it the client would use the token for every command (`extractAuthFromUrl` in `@cloudflare/computer`), and a clone would write it into its `.git/config`, which `read_file` reads. The refusal keeps the token off the network and out of that file. It does not keep it out of the chat: the token is already in the person's post, and in the call's arguments, which a round stores before the call runs. It stays there, and revoking it is the fix (D21).
 - **DI32. A clone into a folder that holds anything is refused, as git refuses it** (Claude, 2026-12-21). The error is git's own: `destination path '.references/gigikaizen' already exists and is not an empty directory`. The client has no such check, and a clone that fails deletes the `.git/` of the folder it was given. Run in Node on 2026-12-21, `git clone <private address> ./` answered `401 Unauthorized` and deleted the workspace's whole history. So this check is what makes DI25's "every commit stays in the store" true. It goes when a version of `@cloudflare/computer` we run has it.
 - **DI33. The scaffold gains a `.gitignore` that names `dist/` and `.nebula/`** (Claude, 2026-12-21). Without one, `git status` lists every built file, `git add -A` commits them, and `git clean -fd` removes them. With one, this client's `status`, `add -A` and `clean -fd` each leave both folders alone (run in Node on 2026-12-21). An app made before this build has no such file until the wipe, and C9 says that costs it nothing but noise.
@@ -108,7 +115,7 @@ Missing: everything § *Objective* describes.
   - **`reset` with a commit and no `--hard`.** The client leaves the head where it was and answers exit code 0, whether the id is short or full. So the tool answers an error that says this git moves the head only with `--hard`. `git reset` and `git reset -- <path>` still unstage.
   - **A command that says why it failed needs no correction.** `reset --hard`, `log`, `show` and `checkout` each answer `Could not find 76a6478` for a short id and change nothing, and `rev-parse` gives the model the full one (run in Node on 2026-12-21). Our own prompt prints a short id of each turn's commit (`renderHistoryBundle` in `codegen-loop.ts`), so it prints the full one instead.
 - **D7. The model pulls whenever it sees fit, such as when the user-developer says the repo has been updated** (Larry, 2026-12-21). It reads a reference when a request bears on it, as it decides about any other file. So the Galaxy pulls nothing on its own, and no prompt lists a reference's files.
-- **D1. Whoever passes the chat floor, `write` at the `messages` node (`requireChatFloor`), may have the model run the tools this task adds** (was Q1; Larry, 2026-12-21). Each tool runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates them through the same check as a post ([ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
+- **D1. Whoever passes the chat floor, `write` at the `messages` node (`requireChatFloor`), may have the model run the tools this task adds** (was Q1; Larry, 2026-12-21). Each tool runs under the claims of the post its turn took up, as every loop tool does. So the Galaxy's orgTree gates them through the same check as a post ([ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md)).
 - **C4. A reference's folder is written by these tools, one call at a time.** One turn runs at a time, behind `#turnInFlight`, and the loop runs a round's tool calls one after another. So no read of a reference overlaps a clone or a pull of it within a turn. This task accepts the gaps below.
   - **A host that never answers.** The client's `fetch` has no timeout, so such a clone holds its turn until the turn's 14-minute deadline. The next turn may then start while the old clone still writes. A `remove_reference` and a fresh clone repair it.
   - **A direct write beside a `git reset --hard`.** A `writeSource` or `keepAttachment` from a client does not wait on `#turnInFlight`, and each awaits between its write and its commit. So a reset that lands in between drops the write, though the call answered that it succeeded. Studio's own pages call neither, and only tests and scenarios do. It sits beside `tasks/roadmap-backlog.md`, row RM215, which records the same race between a direct write and a build's commit.
@@ -122,7 +129,7 @@ Missing: everything § *Objective* describes.
 - **C8. `fs.grep` searches a clone that sits outside `/workspace`.** Run deployed on 2026-12-21 (`experiments/experiment-git-clone-in-do/RESULTS.md`). A plain string found 23 lines in a clone of `adam-p/markdown-here`, 457 files, each with its path and line number. A regular expression, `^#+ `, found the heading of each chapter in the fixture. A search for `chapter` also answered the raw bytes of `.git/index`, and a search for `PNG` answered the first line of a picture.
 - **DI9. A picture answers as an image.** `read_file` on a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` under the mount hands the bytes to the files task's `picturePart`, which returns an image part. An `.svg` answers as text. The picture's type comes from its first bytes, through `sniffImage` in `profile-pictures.ts`, and not from its name. A picture sent under the wrong type can fail the whole request to the model, as D2 says of one too large. A file whose bytes are no picture's answers an error that says so. A Git LFS pointer is one of these, and its error says the picture is kept in LFS and has to be an ordinary file, since the bytes never arrived.
 - **DI31. A turn keeps a picture it read from a reference as a blob in the workspace's git store.** `read_file` keeps a text file's content that way today, and the round records the blob's id. A later request of the same turn sends the picture again, and by then a pull may have changed the file or `remove_reference` deleted it. So the turn reads the blob, never the path. `StoredImagePart` holds a file's id in R2 today, and it gains a second form that holds a blob's id. `writeBlob` and `readBlob` take and answer text, so each gains a form for bytes, which the git client's `hashObject` and `catFile` already handle. As with an attached picture, the image follows the round's results in a user message, since a tool's result is text.
-- **D2. A clone takes every file whatever its size, and a picture too large for the model is refused when the model opens it** (was Q3; Larry, 2026-12-21). The bound is the files task's `ATTACHMENT_PICTURE_LIMIT`, 3.75 MiB. `read_file` answers an error with the picture's size, and the model deals with it then, such as by asking for a smaller copy. The tool has to refuse it there: a picture sent past a lane's limit fails the whole request to the model, and the model would never see why.
+- **D2. A clone takes every file whatever its size, and a picture too large for the model is refused when the model opens it** (was Q3; Larry, 2026-12-21). The bound is the files task's `ATTACHMENT_PICTURE_LIMIT`, 3.75 MiB. `read_file` answers an error with the picture's size, and the model deals with it then, such as by asking for a smaller copy. The tool has to refuse it there: a picture sent past a lane's limit fails the whole request to the model, and the model would never see why. The pictures of one turn together have a limit as well (D22).
 - **DI35. `read_file` cuts a long text file, and takes an `offset` to read on from** (D20). It answers at most 256 KiB, the limit DI34 sets, which is about 65,000 tokens. The limit is a constant of its own, and an attached text file keeps `ATTACHMENT_TEXT_LIMIT`. Without a cut, a file longer than the model can hold fails its request, and the model never learns why.
   - **The offset is a line number, counted from 1.** `grep` answers a line number, so `read_file('.references/gigikaizen/data/log.csv', 4200)` opens the file at a line `grep` found. An offset past the end answers an error that gives the number of lines.
   - **The answer ends at a whole line, and says where it stopped.** Its last line reads `[lines 1 to 812 of 4200; read on with offset 813]`. A line that is longer than the limit by itself, as in a minified script, is cut inside the line, and the answer says that too.
@@ -138,7 +145,7 @@ Missing: everything § *Objective* describes.
 
 ## Constraints
 
-- **[ADR-025](../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
+- **[ADR-025](../../docs/adr/025-fine-grained-access-is-the-orgtree.md).** D1 is its case.
 - **No git in `onStart`.** `Galaxy.onStart`'s JSDoc records why: a deletion constructs every Galaxy it tears down, and git's locks are shared by every Galaxy that runs in one Worker instance. A command the git tool runs, in the workspace or in a reference, runs only inside a turn's tool call.
 - **`live.md`.** The scenario has the model add `lumenize/experiment-reference-fixture`, pushes a real commit to it, and has the model pull. Its last step has the model remove the reference, and checks that `/references` no longer holds it. A second scenario has the model reset the workspace's head and build, and checks that the build follows it, and that the next turn's record names the moved head (C7). A fixture that starts with the changed chapter already there cannot show that a pull works (`calibration.md` §13). The scenario's own push to the fixture needs a GitHub credential, which D16 names.
 - **`.claude/rules/studio-guidance.md`.** It places DI10's sentences.
@@ -183,6 +190,7 @@ D1 and D2 are stated in § *Design intent* only. D7 and D11 are stated there too
 | D19 | `git`, `grep` and `list_files` results are cut at 256 KiB and kept in the round (DI34) (Larry, 2026-12-21). | **20,000 characters, as `run_in_tab`'s value is cut:** the first draft. `git show` of 117 of the Lumenize repo's last 300 commits prints more, and 8 print more than 256 KiB. **1 MiB, with each output kept as a blob and its id in the round:** about seven outputs of 1 MiB would fill the round's row, so the limit needs the blob, and 256 KiB does without it. **No limit:** one `git log` of a long history ends the turn with an error the model never reads. |
 | D20 | `read_file` cuts a text file at 256 KiB, the same limit as D19's, and takes an optional `offset` (DI35) (was Q8; Larry, 2026-12-21). The offset counts lines (Claude, 2026-12-21). | **64 KiB, as an attached text file is cut:** the first draft. Two of our own files under `.platform/` are longer, and the model reads them whole today. **No limit:** a file of several megabytes ends the turn, and the model never learns why, so it may open the file again. **A cut with no `offset`:** the rest of a long file could be read only through `grep`. **An offset in characters:** it could read on inside one very long line, but `grep` answers line numbers, and the model could not turn one into the other. |
 | D21 | A refused token stays in the turn's record (was Q9; Larry, 2026-12-21). The refusal tells the person to revoke it (DI30), and RM377 gives a token a proper place. | **Strip it from the call before the round is stored:** the person's post and the turn's prompt still hold it, so the person has to revoke it anyway. **Strip it from the post too:** it means scanning every post for secrets and rewriting what a person wrote, which is a task of its own. |
+| D22 | One turn is shown at most 12 MiB of pictures, those of its post and those it opens together (Larry, 2026-12-22). A picture past that answers an error, which tells the model to work from what it has seen and to name what it has not. A later turn can open the rest, since a request carries only its own turn's pictures. The number is Claude's. Workers AI refuses a request past 20 MiB, and 12 MiB of pictures is 16 once encoded, which leaves 4 for the conversation. | **No limit, as first built:** a turn that opened five large pictures ended on Workers AI's error, and the model never learned why. **14 MiB:** it leaves 1.3 MiB for the conversation, which a long turn can pass. **Leave out the oldest pictures of the turn to make room:** the model would answer from a picture its next request no longer holds, with nothing to say so. |
 
 ## Phases
 
@@ -297,4 +305,236 @@ None. Q1 to Q9 are answered, and § *Decisions* and § *Design intent* hold the 
 
 ## Build notes
 
-None yet. The build writes each phase's findings here, and C10's measurement.
+Each phase's findings are here. C10's measurement goes under Phase 6.
+
+### Phase 1
+
+- **Changed from the file: a command in a reference runs on a git client of its own.** The workspace's client lives as long as the Galaxy does, and it keeps every pack it has read. A clone's history is one pack, so several references could fill the 128 MB a Durable Object has. The client made for a reference ends with its command.
+- **Changed from the file: a second `-C` is refused.** Git joins several. The client would run in the second one, which the tool had not checked.
+- **Changed from the file: a git command warms the build box.** The first write of a turn wakes the box, so that a build that follows finds it up. A git command that wrote the workspace now does the same.
+- **`attachmentText` shares the cut.** `firstBytes` in `apps/nebula/src/tool-output.ts` ends a cut at a whole character. `attachmentText` used to answer a U+FFFD where its cut split one. Its limit and its wording are as they were.
+- **Edits outside the diff.**
+  - `turnCallsSaying` in `apps/nebula/test/test-helpers.ts` replaces the same polling loop in `attachment-tools.test.ts` and `run-in-tab.test.ts`.
+  - `WRITE_TOOLS` in `codegen-loop.ts` is the one list of the file tools that write.
+- **`/simplify` on an untouched file** picked `apps/nebula/src/cast.ts`. It is 45 lines. I read it without the review agents, saw nothing to change, and made no edit.
+- **Close-out candidates, not built.**
+  - Each update of a round rewrites the whole round, and Resources keeps every version. A round of several long git outputs therefore stores each one again for every call after it. Keeping the output in the round was decided (D19), so this is a cost to know and no defect.
+  - The chat floor is asked for by each source tool's wrapper in `#runFromRow`. A map with the floor as the default, and the few exceptions named, would leave no wrapper to forget.
+- **Retro.**
+  - Two tests outside the files the phase touched list the loop's tools by name, `waiting-posts.test.ts` and `chat-trigger.test.ts`. A grep for `run_in_tab', 'mark_complete'` finds them.
+  - The client answers exit code 1 where git answers 128, both for a missing `-C` folder and for a clone that fails.
+  - The client's `status --short` prints an untracked file as ` ? name`, where git prints `?? name`.
+- **Runs.**
+  - `npm test` in `apps/nebula` passed: 1900 tests, with 2 skipped.
+  - `/live` ran by name, and each scenario passed on its first run. `rounds-as-they-land`, `deploy-cuts-a-turn` and `refusal-reaches-the-model` cover what a turn records of a call. `model-sees-a-file` covers `attachmentText`. `build-box` covers the scaffold's new `.gitignore`.
+- **Mutations.** Each was caught by the assertion it aims at.
+  - In `git-tool.test.ts`, on the folders:
+    - every command run at the root, and no folder check at all
+    - the last argument read as the folder, `--depth`'s value read as one, and what follows `--` ignored
+    - no name taken from the address, and the folder not joined onto `-C`
+    - a second `-C` let through, and the mount itself let through
+    - no check for a folder that holds anything, and `.references/` not reserved for `write_file`
+  - In `git-tool.test.ts`, on what a command carries and answers:
+    - the address check skipped for `config`, blind to a user that holds a space, blind to an address inside a longer argument, and widened to any `@`
+    - the author dropped, the committer dropped, and the platform commit's identity dropped
+    - `diff` left to the client, `reset` left to the client, and `reset --hard` refused
+    - the output uncut, and `git` out of the detector's exemptions
+  - In `tool-output.test.ts`: a cut that splits a character, and a length counted in characters.
+  - In `ontology-landing.test.ts`: git never counted as a write, a reading command counted, a failed one counted, and one in a reference counted.
+  - One each in `source-chat-floor.test.ts` (no floor for git), `turn-wake.test.ts` (no claims on a cut call), `history-bundle.test.ts` (a short commit id) and `galaxy-resource-surface.test.ts` (`@mesh()` on `runGit`).
+
+### Phase 2
+
+- **Changed from the file: `grep` searches file by file.** The file asked for `fs.grep`'s own `exclude`. `searchFiles` in `apps/nebula/src/file-tools.ts` lists the files first, with `.git/` excluded. It then checks that each one is text, and calls `fs.grep` on that file alone. `fs.grep` has no filter for a file that is not text, so one search over a folder would let a picture spend the limit.
+- **Changed from the file: `grep` says when it stopped at its limit.** It answers 1000 matches when the model names no `limit`, and a last line says that there are more.
+- **A text file is one with no NUL byte in its first 8000,** which is the test git itself makes. `read_file` refuses any other file under the mount, with an error that says so.
+- **`file-tools.ts` is a new source file** and joins the `paths:` of `.claude/rules/studio-guidance.md` in Phase 6, with the ones Phase 1 made.
+- **A bug the tests found.** The file system's error for a missing path reads `no such path`, which `noSuchFile` did not match, so the model would have read `/references/a/none.md`. `noSuchFile` and `readCast` now ask for the error's code.
+- **Edits outside the diff.**
+  - `LOOP_TOOLS` in `apps/nebula/harness/lib/turn-calls.ts` replaces a list written by hand in each of `waiting-posts-answered`, `post-edited-mid-turn` and `rounds-as-they-land`. Those lists lacked the new tools. `waiting-posts-answered` compares its count with Studio's marks, so a turn that called `git` would have failed it.
+  - `answered` in `codegen-loop.ts` records a result as the tool answered it. `invite` uses it too.
+- **`/simplify` on an untouched file** picked `apps/nebula/src/cast.ts` again, which Phase 1 had read. The next pick was `apps/nebula/src/index.ts`, a list of exports. I made no edit.
+- **Close-out candidates, not built.**
+  - Each page of a long file reads and splits the whole file. A 10 MB text file takes about 40 pages, and each reads all 10 MB.
+  - `grep` has no limit on the bytes it collects before the cut. A search that matches many minified files holds each of their lines whole. DI34 keeps a matching line whole.
+  - `list_files('.platform')` answers that there is no such folder, though `read_file` serves its files.
+- **Retro.**
+  - A mutation's test filter that matches no test passes, and `mutate.mjs` then calls the mutation a survivor. Check that the filter names a test before reading a survivor as a weak test.
+  - Mutations ran in two copies of the tree at once, each made with `cp -c`, which shares the disk blocks. Each copy is a git repo of its own, so `mutate.mjs` keeps its state apart. This left the tree free for the suite.
+- **Runs.**
+  - `npm test` in `apps/nebula`: 1909 passed, 2 skipped, and one failed. The failure is in `query-holds-its-result.test.ts`, which this phase does not touch. It waits on one of two subscriptions and then compares both. Run alone, the file passed whole, so this is a flake under load.
+  - `/live` ran by name, and each scenario passed on its first run. `waiting-posts-answered`, `post-edited-mid-turn` and `rounds-as-they-land` read `LOOP_TOOLS`. `studio-guidance-loop` and `closing-step` cover `read_file` and the longer list of tools.
+- **Mutations.** Each was caught by the assertion it aims at.
+  - In `reference-tools.test.ts`, on `read_file`: the mount read in the workspace, the error's code ignored, the offset named one line late, the offset not passed on, no check past the end, no check below 1, and no cut inside a line longer than the limit.
+  - In `reference-tools.test.ts`, on `list_files`: `.git/` counted, `.git` listed, folders counted as files, a link followed, and an absent mount refused.
+  - In `reference-tools.test.ts`, on `grep`: the file system's path answered, either filter dropped, the options dropped, a missing path answered with nothing, the answer uncut, and no line that says there are more.
+  - In `reference-tools.test.ts`, on `remove_reference`: the name unchecked, a slash let through, and a missing one answered as removed.
+  - In `reference-tools.test.ts`, on the detector: `list_files` or `grep` out of the exempt tools.
+  - In `tool-output.test.ts`: the limit off by one line, and by one byte.
+  - In `source-chat-floor.test.ts`: no floor for each new tool. In `galaxy-resource-surface.test.ts`: `@mesh()` on each new method.
+
+### Phase 3
+
+- **A picture is one the name says is a picture.** `readReferenceFile` in `apps/nebula/src/file-tools.ts` takes the name to pick the way it reads, and the first bytes to pick the type it sends. A file named as a picture whose bytes are not one answers an error, as DI9 asks.
+- **Moved for Node.** The harness loads `codegen-loop.ts` in Node, which cannot load `cloudflare:workers`. `file-tools.ts` now imports `sniffImage`, whose module leads there. So `GREP_LIMIT` sits in `tool-output.ts` and `isMissing` in `model-paths.ts`, and `codegen-loop.ts` imports only types from `file-tools.ts`.
+- **A client fault, for RM378.** The git client compares a file by its size and by whole seconds. A change of the same size, made in the same second as the last `add`, is not staged, and the next commit is empty. Git itself reads such a file again. A probe with the same two pictures staged the change after a wait of 1.1 seconds, and staged nothing without the wait.
+- **Edits outside the diff.** `scripted-app.ts` now holds the one-pixel `PNG` and `images`, which `attachment-tools.test.ts` had to itself.
+- **`/simplify` on an untouched file** picked `apps/nebula/src/platform-types.ts`. I made no edit.
+- **Close-out candidate, not built.** A picture read twice in a turn is loaded and encoded once per read for each request, though both reads share one blob.
+- **Retro.** A review of the diff asked for one wording for both oversize errors, and I took it. It dropped the picture's size, which this phase's criteria require. Reading the criteria again after `/simplify` caught it.
+- **C5** holds through the tests' own reads. Each reads the turn's rounds back with a Client's query of the chat, at the chat's ontology version.
+- **Runs.**
+  - `npm test` in `apps/nebula`: 1914 passed, 2 skipped.
+  - `/live` ran by name: `model-sees-a-file`, `rounds-as-they-land` and `deploy-cuts-a-turn` each passed on the first run. They cover an attached picture, the stored rounds, and a turn rebuilt from them. No scenario reads a picture in a reference until Phase 5.
+- **Mutations,** each caught by the assertion it aims at, in `reference-tools.test.ts`.
+  - On what is sent: the picture answered as text, its path read again for each request, and its bytes stored through the text form.
+  - On the record: the blob's id at the result's own `oid`, and the blob keyed by its path.
+  - On the type: taken from the name, a file that is no picture let through, and a pointer to LFS not named.
+  - On which files are pictures: an `.svg` counted as one, a name left out, and the case of a name kept.
+  - On the size: the limit off by one byte.
+
+### Phase 4
+
+- **The guidance has two homes in `apps/nebula/platform/AGENTS.md`.** § *Files a person attaches to a post* says which spec wins. A new section after it, § *References: repos from outside Lumenize*, says what `.references/` holds and what a later turn knows of it.
+- **"The source of truth" is gone from the section on attached files.** It now says the kept copy is the one the model works from, and the next line says a reference wins over it.
+- **`/simplify` was not run on the phase's own diff,** which is prose and one test. On an untouched file it picked `apps/nebula/src/platform-host.ts`, which routes and does nothing else. I made no edit.
+- **Mutations.** The new test in `platform-embed-drift.test.ts` ran red against the embed as it was before the generator ran. That is both a skipped generator and a section with the line left out.
+- **Runs.**
+  - `npm test` in `apps/nebula`: 1915 passed, 2 skipped. It ran in a copy of the tree, while `/live` ran in the tree itself.
+  - `/live` ran by name, and each scenario passed on its first run. `studio-guidance-loop`, `four-party-chat` and `first-app-built` are the ones `.claude/rules/studio-guidance.md` names for a change of guidance. `model-sees-a-file` covers the section on attached files.
+
+### Phase 5
+
+- **`model-pulls-a-reference` first ran against a git server on this machine.** `GITHUB_FIXTURE_TOKEN` was absent until 2026-12-22, so a stand-in took the place of `reference-fixture.ts` in a scratch copy. All its limbs passed on the first run there. Its runs against GitHub are under § *Phase 6*.
+- **`reset-then-build` uses no browser.** It posts through a Client, since no limb looks at a page.
+- **Shared by several scenarios now.**
+  - `harness/lib/studio-chat.ts` opens an app's Studio and posts from it. `model-sees-a-file` moved onto it.
+  - `harness/lib/limbs.ts` runs each limb and fails at the end with every one that failed.
+  - `servedScript` in `harness/lib/own-app.ts` was a copy inside `dev-star-follows-the-build`.
+- **The generated `worker-configuration.d.ts` files changed,** since `npm run types` reads its keys from `.dev.vars.example`. One of them also gained `BLOBS`, which an earlier task had left out.
+- **The untouched file was `harness/scenarios/anyone-reads.ts`.** It held a copy of the loop in `limbs.ts`, and now uses that one.
+- **Close-out candidates, not built.** About twenty scenarios write out the loop that `limbs.ts` holds. `chat-takes-files` opens Studio as `studio-chat.ts` does. A run stopped by a signal leaves its branch in the fixture repo.
+- **Mutations,** each run live in the copy, and each caught by the limb it aims at.
+  - In `model-pulls-a-reference`: every clone refused, a picture answered as an error, a pull run at the workspace's root, a removal that deletes nothing, and a git call recorded with no claims. I stopped the first of these once its limb had failed, since the model went on trying to clone.
+  - In `reset-then-build`: a reset that answers 0 and moves nothing, and a `sourceCommit` kept from an earlier turn.
+
+### The verifier panel's findings
+
+The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 1 to 4 with small findings, and failed Phase 5 on its first limb.
+
+- **Fixed.**
+  - **Phase 5's first limb could pass with the mount broken,** since the model can print a file through git itself. The post now asks for `read_file`, and the limb needs a read of the chapter under `.references/` that answered. The pull's limb needs the same.
+  - **An option such as `--constructor` hid the folder from the check.** The client finds that name on its option table's prototype and takes the next argument as its value. So `git init --constructor foo .platform/x` made the folder, and a failed clone written that way deleted the workspace's `.git/`. The tool now refuses any option of `clone` or `init` that the client does not document.
+  - **`git rm` answered exit code 0 and left the file on disk,** so the next build still read it. The tool now deletes the file, and answers an error for a path git does not track. This belongs in RM378's list too.
+  - **A turn that only ran `git branch`, `remote`, `tag`, `config` or `fetch` said its changes were saved.** They leave every file as it was, and now count as reading.
+  - **`grep` took a limit of 0 or -1** and answered that it had stopped with more to find. It is an error now.
+  - **The platform guidance called the app's `AGENTS.md` "your only memory",** which works against DI10. It now says the file is the one given on every turn. A test covers both bullets of the section on references.
+  - Comments that described a picture's record or its size limit wrongly, the count in a mutation comment, and the list of what `/live` needs in `.dev.vars`.
+- **A test step had done nothing.** The test of whom a commit names ran `git rm` on the platform's types, which git does not track there before the first build. The client answered 0. The step now lists the tracked files instead.
+- **Recorded, not changed.**
+  - The criterion on a git call cut off by an eviction is met with a cut `build` call. The loop handles a cut call before it looks at the tool's name.
+  - A commit message that starts with an address and holds a later `@` is refused as a credential. The client reads such an argument as an address with a user in it.
+  - A `grep` fails when a build deletes a `dist/` file between the listing and the read. A repeat succeeds.
+- **For the close-out: too many bytes of pictures ended a turn, and one picture with too many pixels still ends one on the alternate model.** Measured on 2026-12-22 on a local stack, with pictures in a reference, each under the 3.75 MiB limit.
+  - **On Studio's model, the bytes were the fault, and D22's limit fixes it.** Four pictures of 3.53 MiB each passed, and a turn that opened five ended with Workers AI's error 8006, "wrapper body size limit". Requests padded to a chosen size then found the limit: 19.9 MiB passed and 20.1 MiB was refused. That was over REST. The deployed `AI` binding has the same limit (`experiments/experiment-ai-binding-errors/RESULTS.md`).
+  - **On the alternate model, a side over 8000 pixels ends the turn, and still does.** The Messages API refused a picture of 9000 by 1200 and one of 10000 by 10000. Studio's model read the word in both. The alternate model took ten pictures of 3.53 MiB in one turn.
+  - **The reply to such a failure said "Try again in a moment",** though the same request fails again, and it showed the provider's error to the person. This was older than the build, and Larry had it fixed here (§ *The reply when the model call fails*).
+  - **A reply's record named Studio's model when the alternate one answered.** `codegen.model` was always `STUDIO_MODEL`, and only the `nebula.Galaxy.model` log line named the model that ran. This was older than the build too. Fixed on 2026-12-22: the record and the log both take `modelInUse`'s answer, in `apps/nebula/src/studio-model.ts`. Two mutations, each caught: the record ignoring the boot's choice, and the name without its effort.
+- **Run after the fixes.** Both scenarios passed in the copy, `model-pulls-a-reference` against the git server on this machine. Two mutations ran live there. With a reference's text file made to answer an error, the first limb and the pull's limb failed on the missing read. With a git call recorded without claims, only the claims limb failed.
+- **Mutations,** each caught: the option check dropped, the file left on disk, `--cached` ignored, an untracked path let through, the limit's two halves, and `branch` counted as a write. `gen-platform.mjs --check` went red on an embed edited by hand, and so did the new guidance test.
+
+### The limit on a turn's pictures
+
+Built on 2026-12-22 after the panel, from D22.
+
+- **The count is worked out from the turn's stored rounds,** as the rest of a turn's state is. So a turn that a restart rebuilt has the same count. Each stored picture now holds its size in `bytes`. A picture stored before this has none, and its turn goes on with no limit, as it did.
+- **Both tools and the post share one check,** `pastTurnLimit` in `apps/nebula/src/attachments.ts`. A smaller picture that still fits is shown after a larger one was refused.
+- **With the real model, in a copy on a local stack.** The post asked for six pictures of 3.53 MiB in one go. The model saw three and got the error for the other three. Its reply described the three, named the rest, and said a later turn could open them. The next post asked for those, and the model saw all three.
+- **A test that ran four pictures of 3.75 MiB through the test Galaxy was dropped.** The scripted model keeps each request it is sent in the Durable Object's key-value store, which refuses a value that large. The same case runs in `codegen-loop.test.ts`, against the loop itself.
+- **The whole suite of `apps/nebula` passes,** 1924 tests with 2 skipped. That is the count before this change and the two tests it adds.
+- **`/simplify` was not run,** since the change is one function and its three callers. I read the diff for the same things.
+- **Mutations,** each caught:
+  - On the count: a post's picture left out while its prompt is built, a post's pictures left out of the turn, and an opened picture left out.
+  - On the check: dropped from `read_file`, dropped from `read_attachment`, and refusing a picture that fills the limit exactly.
+  - On the size: the original measured in place of its display copy.
+
+### The reply when the model call fails
+
+Built on 2026-12-22 after the panel, on Larry's answer.
+
+- **What a person saw.** The reply was *"I couldn't finish — the model call failed: Workers AI REST 400 at /client/v4/accounts/…. Try again in a moment."* The thought process showed the same error. When the model had written something before the call failed, the reply was that text alone, and nothing said the turn had stopped.
+- **What a person sees now.** A line of ours follows whatever the model wrote, and no error text is shown. When the service did not answer, the line says to ask again in a moment. When it refused the request, the line says the same request may end the same way, and suggests asking for a smaller part of it. The error stays in our logs.
+- **A deployed Worker calls the model through the `AI` binding, and only a local stack with a token uses REST.** I had this wrong when I put the question to Larry. So the account id was shown only on local stacks, and a person on a deployed Studio saw the binding's error, such as `8006: Invalid data for body`.
+- **The two paths now share one handler,** `#modelResponse` in `apps/nebula/src/galaxy.ts`. The binding is asked for its raw response, which carries the HTTP status its Error leaves out.
+- **So a deployed turn is now retried, which it was not.** A model that is out of capacity is asked twice more, as REST already did. A refused call on the binding is now logged with its whole body as well.
+- **A refusal ends the turn as `model-refused`,** a stop of its own. It logs at error, so it raises a Workers Issue. A 408, a 429 or a 5xx still ends it as `error`.
+- **Every other 4xx counts as a refusal,** a bad token included. The line's advice does not help there, and our own set-up is at fault.
+- **Seen in a running stack,** in a scratch copy that called the binding. A real turn streamed its answer. A model id that does not exist gave the refused line at once. A made-up 429 gave the other line after two retries and 20 seconds. The next turn knew that the last one had stopped, and why.
+- **RM59 was most likely the row Larry remembered,** and `c582b5e` had fixed it on 2026-10-14. Its lines are deleted.
+- **`/simplify` was not run.** The change itself merged two copies of the retry and the refusal log into one.
+- **The whole suite of `apps/nebula` passes,** 1931 tests with 2 skipped. That is the count before this change, its six tests, and one for the model's name in a reply's record.
+- **Mutations,** each caught:
+  - On the retry: none at all, a refused request retried, and 408, 429 and 5xx each left out.
+  - On the kind of Error: a refusal thrown as an outage, an outage thrown as a refusal, and the loop ending both the same way.
+  - On the log: the body cut short, the line dropped to debug, and the refusal kept out of the stops that raise an issue.
+  - On the reply: one line for both, no line for an outage, and the raw error back in the thought process.
+  - On the binding: the raw response not asked for.
+
+### Phase 6
+
+- **C10, measured on `test-nebula` on 2026-12-21,** at `3f2230f`. Every build gets a new build box, so each build below is that box's first exec. The time is the whole `buildNow` call, as a Client sees it. Each case ran three builds in a row, in one app, in the order of the table. The repo is `adam-p/markdown-here`.
+
+  | What `/references` held | Files on disk | Build time | Entries pushed |
+  |---|---|---|---|
+  | Nothing | none | 7.6, 7.3, 7.4 s | 123, 133, 142 |
+  | A shallow clone | 15.0 MB, and 4.1 MB in `.git/` | 8.0, 8.5, 8.9 s | 659, 668, 678 |
+  | A full clone, the shallow one removed | 15.0 MB, and 18.1 MB in `.git/` | 9.4, 8.9, 9.4 s | 1193, 1203, 1212 |
+
+  - **A shallow clone adds about 1 second to a build, and a full one about 2.** An earlier run that stopped before the full clone gave the same first two rows, within half a second.
+  - **The bytes are not the push's own.** Neither the push's span nor the job's report carries bytes. The sizes come from cloning the same repo with git on a Mac.
+  - **A removed reference still costs entries.** The full clone holds about as many files as the shallow one, yet the push grew by about 515 more. `@cloudflare/computer` pushes a delete record for each path that was ever removed, and a new box receives all of them. A record holds a path and no content. This belongs in RM379.
+- **The deployed pass.** `deploy-test.sh` printed "Test worker live and matches HEAD" at `3f2230f`, run from the checkout `deployed-sweep.sh` keeps. `reset-then-build` and `model-sees-a-file` passed there on the first run. `model-pulls-a-reference` passed there on 2026-12-22, once the token was in, with the Worker still at `3f2230f`. A deployed run starts its capture of the Worker's logs before its first request, and keeps the file only when it fails.
+- **For the close-out: a turn that ends destroys the build box a direct `buildNow` is using.** `#asRun` has done so since 2026-11-18, so it is no fault of this build. It cut off a build in the first measuring run, where the script asked for one while a turn ran. Studio's pages never call `buildNow`. RM391 holds what would fix it.
+- **The closing sweep.** `drive.ts all` ran on the committed tree and took 73 minutes. It passed 104 of 108, with the two scenarios that redeploy the test Worker parked, as always. The four that failed:
+  - `model-pulls-a-reference`, for want of the token.
+  - `first-app-built` and `broadcast-120-subscribers`, while the Mac slept. The harness records no verdict for either.
+  - `persona-tabs`, which never started. Cloudflare answered "Could not create remote preview session on your account" to the local server it boots.
+- **The rerun of those four,** with nothing changed. `first-app-built`, `broadcast-120-subscribers` and `persona-tabs` passed. `persona-tabs` is a flake, since the harness had recorded its failure on this tree. `model-pulls-a-reference` failed again for want of the token.
+- **`model-pulls-a-reference` against GitHub, on 2026-12-22.** It passed on its first run in each venue, 26 seconds locally and 46 deployed. The model cloned from `github.com`, and pulled a commit made through GitHub's API. Both runs deleted their branch, and no log holds the token. The harness calls the local pass a flake, since it had recorded a failure on this tree. It is none: the missing token was the cause. With it, 108 of the 108 scenarios a sweep runs have passed.
+- **The phase's other criteria.**
+  - `npm run type-check`, `audit:do-http` and `audit:act-readers` pass.
+  - `npm run audit:prose` exits 1, since 20 files of the repo are over budget. None of them is a file this build changed, and that gate is judged by the diff (`.claude/rules/prose-voice.md` § *The budgets*).
+  - The source-handle grep found one old handle, in the header and the title of `chat-trigger.test.ts`. Both are reworded, and the file passed again.
+- **Workers Issues on `test-nebula` since the deploy:** no new kind. Those seen again date from 2026-12-17 or before. The run of 2026-12-22 raised only `galaxy-reset`, which every lease of a kept app raises.
+- **The last closing sweep, on 2026-12-22 at `e56988a`.** `drive.ts all` passed 108 of 108 in one run of 69 minutes, with no rerun. The two scenarios that redeploy the test Worker were parked, as always. No file the sweep covers has changed since.
+- **The last deployed pass, on 2026-12-22 at `e56988a`,** which holds every source change of the build. `deploy-test.sh` printed "Test worker live and matches HEAD". `model-pulls-a-reference`, `reset-then-build` and `model-sees-a-file` each passed on the first run, and no certificate was ordered.
+  - **It ran the binding's raw response for real.** `test-nebula` has no `WORKERS_AI_TOKEN`, and its log holds 23 replies from the model.
+  - **No model call failed there,** so the two lines a person reads after a failure have been seen only on a local stack.
+  - **Workers Issues:** `galaxy-reset`, and the errors of old test apps whose tables predate the `latest` column. Each app the log names for them dates from October or November. `scripts/issues.mjs` lists those errors as standing, and now names `no such column: latest` too.
+
+## Phase Retro
+
+Larry went through it on 2026-12-22.
+
+1. **What did we learn?**
+   - The git client in `@cloudflare/computer` often answers exit code 0 for a command it did not carry out. `diff` with a short id, `reset` without `--hard`, `rm`, and a commit after a same-second change each do. RM378 holds the list.
+   - The client looks an option up on a plain object, so a name from the object's prototype passes as an option. A check that reads arguments as the client does has to refuse what the client does not document.
+   - A push to a build box carries a delete record for every path ever removed, so removing a reference does not shrink it.
+2. **What did we struggle with?**
+   - A model told to do one thing finds another way. With clones refused, it built the repo by hand from `remote add`, `fetch` and `cat-file`. A limb that read only the reply would have passed.
+   - `drive.ts --list` loads the loop in Node, so a new import that leads to `cloudflare:workers` fails far from the line that added it.
+   - The build waited on a token that only Larry could make.
+   - Nobody had measured how large a request Studio's model takes. The first turn to open five large pictures found the limit, after the panel had passed the build.
+   - Claude took the local stack's path to the model for the deployed one, and told Larry what users see from that. The secrets each Worker holds said otherwise, and listing their names is one command.
+3. **Did any tests fail unexpectedly?**
+   - `query-holds-its-result.test.ts` failed once under load and passed alone. It is a flake, and this build does not touch it.
+   - A step of our own test had done nothing since Phase 1. It ran `git rm` on a file git did not track, and the client answered 0.
+4. **Impact on follow-on work?**
+   - RM378, RM379 and RM215 say what this build found.
+   - RM391, RM392 and RM393 hold the candidates named under the phases above.
+   - RM394 has local Studio call its model as deployed Studio does. Today a local sweep never runs the path users are on.
+5. **Process changes,** made on 2026-12-22.
+   - **One rule,** in `live-scenarios.md`: a limb about one tool checks that the tool was called and answered, beside what the reply says.
+   - **Two code changes, which need no rule,** since each fails on its own and says why:
+     - `scripts/mutate.mjs`: a run whose test filter matches no test gives no verdict. It used to say the mutation survived, which happened twice in this build.
+     - `harness/lib/studio-chat.ts`: `post` refuses a text already posted. It finds a post by its text, so a repeated one returned the first one's reply in the measuring script.

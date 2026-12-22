@@ -35,7 +35,7 @@ const malformed = (name: string, id: string) => ({ id, type: 'function', functio
 const resp = (calls: unknown[], content = '', reasoning = '') =>
   ({ choices: [{ message: { content, reasoning_content: reasoning, tool_calls: calls } }] });
 /** A script entry that makes the model call throw. */
-const THROWS = { throws: 'Workers AI REST 429 at /ai/run/x' };
+const THROWS = { throws: 'Workers AI REST 429: busy' };
 
 const report = (over: Partial<BuildReport> = {}): BuildReport => ({
   container: { ran: true, ok: true },
@@ -93,6 +93,10 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
       run_in_tab: () => {},
       read_attachment: async () => { throw new Error('no attachments here'); },
       keep_attachment: async () => { throw new Error('no attachments here'); },
+      git: async () => { throw new Error('no git here'); },
+      list_files: async () => { throw new Error('no folders here'); },
+      grep: async () => { throw new Error('no search here'); },
+      remove_reference: async () => { throw new Error('no references here'); },
     },
   };
 }

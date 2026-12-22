@@ -7,6 +7,22 @@
 import assert from 'node:assert/strict';
 import type { OrgNodes, QueryDescriptor, QueryReadResult } from '@lumenize/resources';
 import { roundsOf, turnCalls, type TurnCall } from '@lumenize/nebula/client';
+import { CODEGEN_TOOLS } from '../../src/codegen-loop';
+import { gitSubcommand } from '../../src/git-tool';
+
+/** The tools whose calls run under the post's claims: each one a turn is offered but `mark_complete`,
+ *  which ends the turn and calls nothing. */
+export const LOOP_TOOLS: readonly string[] = CODEGEN_TOOLS.map((tool) => tool.function.name).filter((name) => name !== 'mark_complete');
+
+/** The `git` calls among `calls` whose subcommand is `command`. */
+export const gitCalls = (calls: TurnCall[], command: string): TurnCall[] =>
+  calls.filter((c) => c.name === 'git' && gitSubcommand(gitArgs(c)) === command);
+
+/** The arguments a `git` call was given, `[]` when the model wrote none. */
+export const gitArgs = (call: TurnCall): string[] => (call.args as { args?: string[] } | undefined)?.args ?? [];
+
+/** What a `git` call's command exited with, `undefined` when none ran. */
+export const exitCode = (call: TurnCall): number | undefined => (call.result as { exitCode?: number } | undefined)?.exitCode;
 
 export async function turnCallsOf(
   client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },

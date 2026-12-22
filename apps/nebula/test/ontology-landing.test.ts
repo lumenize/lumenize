@@ -137,14 +137,26 @@ describe('stepLimitFallback', () => {
   // What a turn stopped at the step limit says when the model wrote nothing. Pure, so it needs no
   // running system. Mutations: drop the unbuilt arm and its row claims the preview is current.
   const landed = report({ preview: { refreshed: true, why: 'clean build, landed' } });
+  const WRITE = { name: 'write_file' };
+  const BUILD = { name: 'build' };
+  const git = (args: string[], exitCode = 0) => ({ name: 'git', args: { args }, result: { stdout: '', stderr: '', exitCode } });
   it.each([
-    { name: 'nothing written', applied: 0, r: undefined, unbuilt: false, state: 'I changed no files.' },
-    { name: 'files written and never built', applied: 2, r: undefined, unbuilt: true, state: 'My changes are saved and not yet built, so the preview is unchanged.' },
-    { name: 'a write after the last build', applied: 3, r: landed, unbuilt: true, state: 'My last changes are saved and not yet built, so the preview shows the build before them.' },
-    { name: 'a landed build with nothing after it', applied: 3, r: landed, unbuilt: false, state: 'The preview shows my last build.' },
-    { name: 'a held-back build, whose own line says why', applied: 1, r: report({ preview: { refreshed: false, why: HELD_FOR_FINDINGS } }), unbuilt: false, state: 'My changes are saved.' },
-  ])('$name', ({ applied, r, unbuilt, state }) => {
-    expect(stepLimitFallback(applied, r, unbuilt)).toBe(`I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`);
+    { name: 'nothing written', calls: [], r: undefined, state: 'I changed no files.' },
+    { name: 'files written and never built', calls: [WRITE, WRITE], r: undefined, state: 'My changes are saved and not yet built, so the preview is unchanged.' },
+    { name: 'a write after the last build', calls: [WRITE, BUILD, WRITE], r: landed, state: 'My last changes are saved and not yet built, so the preview shows the build before them.' },
+    { name: 'a landed build with nothing after it', calls: [WRITE, BUILD], r: landed, state: 'The preview shows my last build.' },
+    { name: 'a held-back build, whose own line says why', calls: [WRITE, BUILD], r: report({ preview: { refreshed: false, why: HELD_FOR_FINDINGS } }), state: 'My changes are saved.' },
+    // Mutation: count no git command as a write → each of the next two says it changed no files.
+    { name: 'only a git command that moved the head', calls: [git(['reset', '--hard', 'abc1234'])], r: undefined, state: 'My changes are saved and not yet built, so the preview is unchanged.' },
+    { name: 'a git command in a folder of the workspace', calls: [git(['-C', 'src', 'commit', '-m', 'x'])], r: undefined, state: 'My changes are saved and not yet built, so the preview is unchanged.' },
+    // Mutation: count every git command → each of these claims a change.
+    { name: 'a git command that only reads', calls: [git(['log', '-n', '1'])], r: undefined, state: 'I changed no files.' },
+    { name: 'git commands that list, and leave every file as it was', calls: [git(['branch']), git(['remote', '-v']), git(['config', 'user.name'])], r: undefined, state: 'I changed no files.' },
+    { name: 'a git command that failed', calls: [git(['reset', '--hard', 'nosuch'], 128)], r: undefined, state: 'I changed no files.' },
+    { name: 'a clone into a reference', calls: [git(['clone', 'https://host.invalid/a', '.references/a'])], r: undefined, state: 'I changed no files.' },
+    { name: 'a pull in a reference', calls: [git(['-C', '.references/a', 'pull'])], r: undefined, state: 'I changed no files.' },
+  ])('$name', ({ calls, r, state }) => {
+    expect(stepLimitFallback(calls, r)).toBe(`I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`);
   });
 
   it('a write counts as unbuilt only when it follows the last build and did not fail', () => {

@@ -32,6 +32,7 @@ import type { Galaxy, Star } from '@lumenize/nebula';
 import type { NodeInviteAck, QueryDescriptor } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
+import { limbs } from '../lib/limbs';
 import { ownApp, servedOntologyVersion } from '../lib/own-app';
 import { acceptInviteAndLogin } from '../../test/lib/email-login';
 import { pageMomentOf, recordingSocket } from '../lib/socket-stand-in';
@@ -74,16 +75,7 @@ export async function run(stack: DevStack): Promise<void> {
   const app = await ownApp(stack, 'any', testToken);
   const star = app.dev;
   const closers: Array<() => void | Promise<void>> = [];
-  const failures: string[] = [];
-  const limb = async (name: string, checks: () => Promise<void>) => {
-    try {
-      await checks();
-      console.error(`  ✓ ${name}`);
-    } catch (e) {
-      failures.push(`${name}: ${(e as Error).message}`);
-      console.error(`  ✗ ${name}: ${(e as Error).message}`);
-    }
-  };
+  const { limb, finish } = limbs();
   let admin: Driver | undefined;
   try {
     admin = await connectDriver(stack, { scope: star, session: { accessToken: app.devToken.accessToken, sub: app.devToken.sub } });
@@ -238,7 +230,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal((read?.value as { title?: string } | undefined)?.title, 'for Ann', 'Ann must still read at inner through her own grant');
     });
 
-    if (failures.length > 0) throw new Error(`${failures.length} limb(s) failed:\n  ${failures.join('\n  ')}`);
+    finish();
   } finally {
     for (const close of closers.reverse()) { try { await close(); } catch { /* best effort */ } }
     admin?.dispose();

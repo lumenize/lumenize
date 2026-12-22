@@ -8,16 +8,16 @@
  * (`GalaxyTest.seedChatScriptForTest`). `model-sees-a-file` runs the scene with the real model.
  * workerd has no `createImageBitmap`, so the picture here has no display copy.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, messagesOf } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot, _File } from '@lumenize/resources';
-import { universeAdminClient, turnCallsOf } from '../../test-helpers';
+import type { _File } from '@lumenize/resources';
+import { universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
+import { images, PNG, type Part } from './scripted-app';
 
 const uniqueScope = () => `att-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -29,14 +29,11 @@ const call = (name: string, args: object) => ({
 });
 
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: Record<string, unknown>; error?: string };
-type Part = { type: string; text?: string; image_url?: { url: string } };
 type Seen = Array<{ role: string; content: string | Part[] }>;
 
 // A spec with a carriage return and a character past ASCII, so a copy that re-encodes or normalises
 // the text is told apart from one that keeps the bytes.
 const SPEC = '# Spec\r\n\r\nEvery entry keeps a quokkaberry — and a date.\n';
-// A one-pixel PNG.
-const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /** An owner of a fresh app with Studio open, and the files `upload` stored for them. */
@@ -49,23 +46,10 @@ async function owner(scope: string) {
   return { client, upload };
 }
 
-/** The calls of the agent message whose content is `content`, once it has landed. */
-async function callsOf(client: StudioClientTest, scope: string, ids: () => readonly string[], content: string): Promise<ToolCall[]> {
-  let found: string | undefined;
-  await vi.waitFor(async () => {
-    for (const id of ids()) {
-      const snap = await client.resources.read('Message', id) as Snapshot | null;
-      if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as { content: string }).content === content) found = id;
-    }
-    expect(found).toBeDefined();
-  }, { timeout: 20_000, interval: 250 });
-  return await turnCallsOf(client, scope, found!) as ToolCall[];
-}
+const callsOf = async (...args: Parameters<typeof turnCallsSaying>): Promise<ToolCall[]> => await turnCallsSaying(...args) as ToolCall[];
 
 const textOf = (content: string | Part[]): string =>
   typeof content === 'string' ? content : content.map((p) => p.text ?? '').join('\n');
-const images = (content: string | Part[]): string[] =>
-  typeof content === 'string' ? [] : content.flatMap((p) => (p.type === 'image_url' && p.image_url ? [p.image_url.url] : []));
 
 describe('the turn that takes up a post gets its attachments', () => {
   // Mutation: send the picture's name without its bytes → the request holds no image.

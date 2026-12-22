@@ -21,8 +21,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { asCaller } from './as-caller';
+import type { GalaxyLoopProbe } from './index';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import {
+  ModelRefusedError,
   runCodegenLoop,
   memoryRoundStore,
   memoryBlobs,
@@ -39,6 +41,7 @@ import {
   type ChatMessage,
   type ModelParams,
 } from '../../../src/codegen-loop';
+import { TURN_PICTURE_LIMIT } from '../../../src/attachments';
 import { unwrapWorkersAiRest, workersAiRestHeaders, Galaxy, UNIVERSE_RESERVED_MESSAGE } from '../../../src/galaxy';
 import { PLATFORM_FILES } from '../../../src/platform-embed';
 
@@ -143,6 +146,10 @@ function harness(
       run_in_tab: run_in_tab ?? (() => {}),
       read_attachment: async () => { throw new Error('no attachments here'); },
       keep_attachment: async () => { throw new Error('no attachments here'); },
+      git: async () => { throw new Error('no git here'); },
+      list_files: async () => { throw new Error('no folders here'); },
+      grep: async () => { throw new Error('no search here'); },
+      remove_reference: async () => { throw new Error('no references here'); },
     },
     validateToolArgs: async () => ({ ok: true }),
     rounds: memoryRoundStore(),
@@ -184,7 +191,7 @@ describe('loop driver: stop conditions', () => {
     // waited on nothing for its whole budget. Mutation: drop the try/catch around
     // `deps.callModel` → the loop rejects → red.
     const h = harness([resp([toolCall('mark_complete', { message: 'Done.' })])], {
-      callModel: async () => { throw new Error('Workers AI REST 429 at /ai/run/x'); },
+      callModel: async () => { throw new Error('Workers AI REST 429: busy'); },
     });
     const r = await runCodegenLoop(INITIAL, h.deps);
     expect(r.stop).toBe('error');
@@ -194,49 +201,65 @@ describe('loop driver: stop conditions', () => {
     expect(r.toolCalls).toEqual([]);
   });
 
-  it('the REST lane retries a 429 twice with backoff, then fails into the loop', async () => {
-    // Mutation: drop the retry loop in `#callModelRest` → one call and a throw on the first 429.
-    const dev = uniqueGalaxyScope();
-    const once = (await inDO(env.GALAXY, dev, (s) => s.runRestStatusesForTest([429, 200]))) as { calls: number; error?: string };
-    expect(once).toEqual({ calls: 2 });
-    const always = (await inDO(env.GALAXY, dev, (s) => s.runRestStatusesForTest([429, 503, 429, 429]))) as { calls: number; error?: string };
-    expect(always.calls).toBe(3);
-    expect(always.error).toMatch(/Workers AI REST 429/);
-    const plain = (await inDO(env.GALAXY, dev, (s) => s.runRestStatusesForTest([400]))) as { calls: number; error?: string };
-    expect(plain).toEqual({ calls: 1, error: expect.stringMatching(/400/) });
+  it('a model call the service REFUSED ends the turn `model-refused`, so the reply can say so', async () => {
+    // Mutation: end every failed call on `error` → red.
+    const h = harness([], { callModel: async () => { throw new ModelRefusedError('Workers AI 400: too large'); } });
+    const r = await runCodegenLoop(INITIAL, h.deps);
+    expect([r.stop, r.detail]).toEqual(['model-refused', 'the model call failed: Workers AI 400: too large']);
   });
 
-  it('a refused model call logs the provider\'s WHOLE body at warn, and never the token', async () => {
-    // In-lane because no scenario can make Workers AI answer a long nested AiError on demand.
-    // 2026-10-12: two sweeps' build turns ended on a 400 whose cause was cut at 300 characters.
-    // Mutations: bound the logged body → red; drop the log → red; log `headers` → red.
-    const dev = uniqueGalaxyScope();
-    const token = `token-${crypto.randomUUID()}`;
-    const inner = JSON.stringify({ error: { message: `${'x'.repeat(400)} — the cause is at the end`, code: 'invalid' } });
-    const body = JSON.stringify({ errors: [{ message: `AiError: AiError: ${inner}`, code: 3030 }], success: false, result: {}, messages: [] });
-    const entries: DebugLogOutput[] = [];
-    setDebugSink((e) => entries.push(e));
-    let out: { calls: number; error?: string };
-    try {
-      out = (await inDO(env.GALAXY, dev, (s) => s.runRestStatusesForTest([{ status: 400, body }], { token }))) as typeof out;
-    } finally {
-      clearDebugSink();
-    }
-    // The reply stays bounded; only the log carries the whole body.
-    expect(out.error).toMatch(/^Workers AI REST 400 at /);
-    expect(out.error).not.toContain('the cause is at the end');
-    const refused = entries.filter((e) => e.namespace === 'nebula.Galaxy.model' && e.level === 'warn');
-    expect(refused).toHaveLength(1);
-    expect(refused[0]!.data).toEqual({
-      instanceName: dev,
-      status: 400,
-      path: expect.stringMatching(/^\/client\/v4\/accounts\/[^/]+\/ai\/run\/@cf\/test\/model$/),
-      attempts: 1,
-      requestBytes: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }).length,
-      messages: 1,
-      body,
+  // A deployed Worker calls the model through the binding and a local stack over REST, so each
+  // contract is asked of both.
+  describe.each([['rest', 'Workers AI REST'], ['binding', 'Workers AI']] as const)('the %s lane', (lane, api) => {
+    type Answered = Awaited<ReturnType<GalaxyLoopProbe['runModelAnswersForTest']>>;
+    const answered = (dev: string, answers: Parameters<GalaxyLoopProbe['runModelAnswersForTest']>[1], opts?: { token?: string }) =>
+      inDO(env.GALAXY, dev, (s) => s.runModelAnswersForTest(lane, answers, opts)) as Promise<Answered>;
+
+    it('retries a failure that may pass twice with backoff, then throws it as one', async () => {
+      // Mutation: never retry → one call and a throw on the first 429.
+      const dev = uniqueGalaxyScope();
+      expect(await answered(dev, [429, 200])).toEqual({ calls: 2, reply: { response: 'stub' } });
+      expect(await answered(dev, [429, 503, 408, 200])).toEqual({ calls: 3, error: `${api} 408: refused`, refused: false });
     });
-    expect(JSON.stringify(entries)).not.toContain(token);
+
+    it('never retries a request the service refused, and throws a ModelRefusedError', async () => {
+      // Mutation: throw a plain Error for it → `refused` is false → red.
+      const dev = uniqueGalaxyScope();
+      expect(await answered(dev, [400, 200])).toEqual({ calls: 1, error: `${api} 400: refused`, refused: true });
+    });
+
+    it('logs the provider\'s WHOLE body at warn, and never the token', async () => {
+      // In-lane because no scenario can make Workers AI answer a long nested AiError on demand.
+      // 2026-10-12: two sweeps' build turns ended on a 400 whose cause was cut at 300 characters.
+      // Mutations: bound the logged body → red; drop the log → red; log `headers` → red.
+      const dev = uniqueGalaxyScope();
+      const token = `token-${crypto.randomUUID()}`;
+      const inner = JSON.stringify({ error: { message: `${'x'.repeat(400)} — the cause is at the end`, code: 'invalid' } });
+      const body = JSON.stringify({ errors: [{ message: `AiError: AiError: ${inner}`, code: 3030 }], success: false, result: {}, messages: [] });
+      const entries: DebugLogOutput[] = [];
+      setDebugSink((e) => entries.push(e));
+      let out: Answered;
+      try {
+        out = await answered(dev, [{ status: 400, body }], { token });
+      } finally {
+        clearDebugSink();
+      }
+      // The Error stays bounded; only the log carries the whole body.
+      expect(out.error).toMatch(new RegExp(`^${api} 400: `));
+      expect(out.error).not.toContain('the cause is at the end');
+      const refused = entries.filter((e) => e.namespace === 'nebula.Galaxy.model' && e.level === 'warn');
+      expect(refused).toHaveLength(1);
+      expect(refused[0]!.data).toEqual({
+        instanceName: dev,
+        status: 400,
+        ...(lane === 'rest' ? { path: expect.stringMatching(/^\/client\/v4\/accounts\/[^/]+\/ai\/run\/@cf\/test\/model$/) } : {}),
+        attempts: 1,
+        requestBytes: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }).length,
+        messages: 1,
+        body,
+      });
+      expect(JSON.stringify(entries)).not.toContain(token);
+    });
   });
 
   it('a build whose CONTAINER step failed is told once, and a second one ends the turn build-unavailable', async () => {
@@ -562,6 +585,32 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
     expect(r.toolCalls[0].error).toContain('anchor matches 2 times');
     expect(r.appliedPaths).toEqual([]);
   });
+
+  // Mutations: start the count at zero → the post's picture is not counted, and `f3.png` is shown;
+  // drop the check from `read_file` or from `read_attachment` → that tool shows one past the limit;
+  // refuse one that fills the limit exactly → `f2.png` is refused.
+  it('counts the post\'s pictures, and each one either tool opens, toward what the turn may be shown', async () => {
+    const third = TURN_PICTURE_LIMIT / 3;
+    const picture = (fileId: string) => ({ type: 'image' as const, mediaType: 'image/png', fileId, bytes: third });
+    const h = harness([
+      resp([
+        toolCall('read_file', { path: '.references/a/1.png' }, 'c1'), toolCall('read_attachment', { id: 'f2' }, 'c2'),
+        toolCall('read_attachment', { id: 'f3' }, 'c3'),
+      ]),
+      resp([toolCall('read_file', { path: '.references/a/2.png' })]),
+      resp([toolCall('mark_complete', { message: 'Done.' })]),
+    ], { read_file: async () => ({ bytes: new Uint8Array(third), mediaType: 'image/png' }) });
+    h.deps.tools.read_attachment = async (id) => ({ file: { id, name: `${id}.png`, type: 'image/png' }, picture: picture(id) });
+    const r = await runCodegenLoop(assembleCodegenPrompt({
+      systemBundles: ['sys'], userRequest: 'look at these', attached: { text: '', pictures: [picture('f1')] },
+    }), h.deps);
+    const full = `this picture is ${third} bytes, and the pictures of this turn already come to ${TURN_PICTURE_LIMIT} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown.`;
+    expect(r.toolCalls.map((c) => c.error)).toEqual([
+      undefined, undefined, expect.stringContaining(`f3.png (image/png, id f3): ${full}`), expect.stringContaining(`.references/a/2.png: ${full}`), undefined,
+    ]);
+    const parts = h.messagesSeen.at(-1)!.flatMap((m) => (typeof m.content === 'string' ? [] : m.content));
+    expect(parts.filter((p) => p.type === 'image')).toHaveLength(3);
+  });
 });
 
 describe('unknownToolArgKeys — the excess-key refusal the typia facet cannot make', () => {
@@ -660,11 +709,14 @@ describe('prompt assembly (re-derived for the cache) + per-call params', () => {
   it('(c) the session-affinity header rides BOTH lanes, keyed {u}.{g}:main', async () => {
     const dev = uniqueGalaxyScope();
     const { options, headers } = (await inDO(env.GALAXY, dev, (s) => s.runModelViaBindingForTest())) as {
-      options: { extraHeaders?: Record<string, string> }; headers: Record<string, string>;
+      options: { extraHeaders?: Record<string, string>; returnRawResponse?: boolean }; headers: Record<string, string>;
     };
     // The binding lane: the options `runModel` passes to `env.AI.run` — mutation: drop
     // `extraHeaders` from the binding call → `options` is undefined → red.
     expect(options?.extraHeaders?.['x-session-affinity']).toBe(`${dev}:main`);
+    // The status that tells a refusal from an outage is only on the raw response. Mutation: drop
+    // the option → red. The stub answers a Response either way, so nothing else here would see it.
+    expect(options?.returnRawResponse).toBe(true);
     // The REST lane: the header map is a pure function of the token, the gateway and the
     // same headers — mutation: drop `...opts.extra` from `workersAiRestHeaders` → red.
     const rest = workersAiRestHeaders({ token: 't', gateway: 'g1', extra: headers });

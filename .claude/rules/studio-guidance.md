@@ -3,6 +3,10 @@ paths:
   - "apps/nebula/platform/**"
   - "apps/nebula/src/codegen-loop.ts"
   - "apps/nebula/src/galaxy.ts"
+  - "apps/nebula/src/git-tool.ts"
+  - "apps/nebula/src/file-tools.ts"
+  - "apps/nebula/src/model-paths.ts"
+  - "apps/nebula/src/tool-output.ts"
   - "apps/nebula/container/app/**"
   - "website/docs/nebula/**"
 ---
@@ -42,7 +46,7 @@ The self-correction message after a failed build says "Fix and call build again.
 ## Naming the model sees
 
 - `preview` is the build tool's flag and report step — whether the build landed on `.dev`, where every Studio on the app sees it; a build the model does not preview is served nowhere. `publish` is the product's shipped tag served to tenant Stars, which is not built; the two words MUST NOT be swapped in the tool path.
-- Reserved paths: a `.platform/` or `.universe/` path is a mount, `.nebula/` is machine-owned, and the write rule in `assertModelPath` refuses every leading-dot first segment except `.agents/`. A new reserved prefix MUST be added there, not in a tool.
+- Reserved paths: a `.platform/`, `.universe/` or `.references/` path is a mount, `.nebula/` is machine-owned, and the write rule in `assertModelPath` refuses every leading-dot first segment except `.agents/`. A new reserved prefix MUST be added there, not in a tool.
 
 ## Changing what the model is told
 

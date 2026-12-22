@@ -30,3 +30,8 @@ export const STUDIO_MODEL_OPTIONS = { reasoning_effort: 'low' } as const;
  * `claude-opus-5-5`.
  */
 export const STUDIO_ALT_MODEL = 'anthropic/claude-opus-5.5';
+
+/** The model a boot's calls go to, as a turn's record and the logs name it. `altEffort` is the
+ *  boot's `STUDIO_ALT_MODEL_EFFORT`, and the alternate model's name carries it. */
+export const modelInUse = (altEffort: string | undefined): string =>
+  altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL;

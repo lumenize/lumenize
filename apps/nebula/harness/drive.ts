@@ -157,6 +157,8 @@ import * as fileRoundtrip from './scenarios/file-roundtrip';
 import * as fileImageShows from './scenarios/file-image-shows';
 import * as chatTakesFiles from './scenarios/chat-takes-files';
 import * as modelSeesAFile from './scenarios/model-sees-a-file';
+import * as modelPullsAReference from './scenarios/model-pulls-a-reference';
+import * as resetThenBuild from './scenarios/reset-then-build';
 import * as studioBuildsPhotoJournal from './scenarios/studio-builds-photo-journal';
 import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
@@ -224,6 +226,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'file-image-shows': fileImageShows, // forty FileImages: one tickets call at mount, nothing fetched below the fold, a lapsed ticket asked again, an empty frame without read (Docker)
   'chat-takes-files': chatTakesFiles, // Studio's chat: +, drop and paste each add a file; a reader sees them; 25 MiB refused; the PUT lands before the turn; an attached page runs no script
   'model-sees-a-file': modelSeesAFile, // the real model reads a drawn word, a Markdown file's word, names a .docx unreadable, and keeps the spec under docs/spec/
+  'model-pulls-a-reference': modelPullsAReference, // the real model clones a repo, reads a chapter and a picture in it, pulls a change and removes it
+  'reset-then-build': resetThenBuild, // a build after `git reset --hard` serves the earlier edit, and the next turn's record names the moved head
   'studio-builds-photo-journal': studioBuildsPhotoJournal, // the real model, asked for a photo journal, declares _File[] and shows the photos with FileImage (Docker, model)
   'downward-dominion': downwardDominion,        // real-login covering admin acts in a Star beneath; non-admin denied
   'superuser-end-to-end': superuserEndToEnd,    // real bootstrap login: verify → refresh → enumerate → Profile gate

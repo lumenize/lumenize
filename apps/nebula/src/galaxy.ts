@@ -29,7 +29,7 @@ import { debug } from '@lumenize/debug';
 import { Workspace } from '@cloudflare/computer';
 import { ContainerBackend, WorkspaceContainerAPI } from '@cloudflare/computer/backends/container';
 import type { ContainerLaunchSpec } from '@cloudflare/computer/backends/container';
-import { createGitClient } from '@cloudflare/computer/git';
+import { createGitClient, type GitIdentity } from '@cloudflare/computer/git';
 import {
   getParserValidatorFacet,
   type ParserValidator,
@@ -46,6 +46,13 @@ import type { OntologyVersionRow } from './ontology-compile';
 import { ontologyVersionOf, readOntologyFolder } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPES_DTS, PLATFORM_TYPES_PATH } from './platform-types';
 import { readScopeFile, removeScopeFiles } from './files';
+import {
+  deleteReference, listFolder, readReferenceFile, searchFiles,
+  type FileListing, type GrepAnswer, type GrepOptions, type PictureRead,
+} from './file-tools';
+import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } from './model-paths';
+import { readLines } from './tool-output';
+import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
@@ -57,7 +64,7 @@ import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInvit
 import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
+import { modelInUse, STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -107,11 +114,14 @@ import {
   type ModelParams,
   type LoopResult,
   type CallClaims,
+  type ToolCall,
+  WRITE_TOOLS,
   type RoundStore,
   type RoundWriteOutcome,
   type StoredRound,
   type StoredCall,
   type StopReason,
+  ModelRefusedError,
   type CallPlace,
   type BuildOutcome,
   type BuildCallResult,
@@ -134,10 +144,6 @@ export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-compi
  * nothing runs is never read again.
  */
 const DEV_ONTOLOGY_ROW_KEY = 'galaxy:devOntologyRow';
-
-/** The app's types, in its ontology folder: compiled to the runtime validator (the ontology is
- *  just source files in the Workspace). */
-const ONTOLOGY_TYPES_PATH = `${ONTOLOGY_PATH}/${ONTOLOGY_TYPES_FILE}`;
 
 const GIT_AUTHOR = { name: 'Lumenize', email: 'noreply@lumenize.io' };
 const GIT_INITED_KEY = 'galaxy:gitInited';
@@ -258,25 +264,37 @@ export function heldBackLine(lastBuild: BuildReport | undefined): string | undef
 /**
  * What a turn says when it reached the loop's step limit with no words of its own. It says where
  * the work stands, since "see the thought process" leaves the person to work that out, and that
- * asking again continues it. `unbuiltWrites` is whether a file was written after the last build.
+ * asking again continues it.
  */
-export function stepLimitFallback(appliedPaths: number, lastBuild: BuildReport | undefined, unbuiltWrites: boolean): string {
-  const state = appliedPaths === 0 ? 'I changed no files.'
+export function stepLimitFallback(toolCalls: ReadonlyArray<RanCall>, lastBuild: BuildReport | undefined): string {
+  const state = !toolCalls.some(writesWorkspace) ? 'I changed no files.'
     : lastBuild === undefined ? 'My changes are saved and not yet built, so the preview is unchanged.'
-    : unbuiltWrites ? 'My last changes are saved and not yet built, so the preview shows the build before them.'
+    : unbuiltWrites(toolCalls) ? 'My last changes are saved and not yet built, so the preview shows the build before them.'
     : lastBuild.preview.refreshed ? 'The preview shows my last build.'
     : 'My changes are saved.';
   return `I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`;
 }
 
-/** Whether a file was written after the turn's last build, so the preview lacks it. */
-export function unbuiltWrites(toolCalls: ReadonlyArray<{ name: string; error?: string }>): boolean {
+/** A tool call a turn made, with what came of it. */
+type RanCall = Pick<ToolCall, 'name' | 'result' | 'error'> & { args?: unknown };
+
+/** Whether a call changed the workspace: a file tool's write, or a git command there that succeeded
+ *  and does more than read. */
+function writesWorkspace(call: RanCall): boolean {
+  if (call.error !== undefined) return false;
+  if (call.name === 'git') {
+    return gitWroteWorkspace((call.args as { args: string[] }).args, call.result as GitResult);
+  }
+  return WRITE_TOOLS.has(call.name);
+}
+
+/** Whether the workspace changed after the turn's last build, so the preview lacks it. */
+export function unbuiltWrites(toolCalls: ReadonlyArray<RanCall>): boolean {
   let lastWrite = -1;
   let lastBuild = -1;
   toolCalls.forEach((tc, i) => {
-    if (tc.error !== undefined) return;
-    if (tc.name === 'write_file' || tc.name === 'edit_file') lastWrite = i;
-    if (tc.name === 'build') lastBuild = i;
+    if (writesWorkspace(tc)) lastWrite = i;
+    if (tc.name === 'build' && tc.error === undefined) lastBuild = i;
   });
   return lastWrite > lastBuild;
 }
@@ -335,9 +353,9 @@ const BUILD_ENV = {
  * keeps doing so when the call is gateway-routed, since that is the same endpoint plus
  * a header. The bare-value branch is kept anyway: it costs one `in` check and it is what
  * absorbs a response shape changing under us rather than letting it reach
- * `parseModelTurn`. Throws on `success: false`. Exported so the cheap shape probe can
- * assert the unwrap feeds `parseModelTurn` unchanged (the binding path needs no unwrap,
- * so only REST exercises this).
+ * `parseModelTurn`. The binding's raw response takes that branch too, since its body is the bare
+ * value. Throws on `success: false`. Exported so the cheap shape probe can assert the unwrap
+ * feeds `parseModelTurn` unchanged.
  */
 export function unwrapWorkersAiRest(json: unknown): unknown {
   if (json && typeof json === 'object' && 'success' in json) {
@@ -409,45 +427,6 @@ export function requireChatFloor(instance: Galaxy): void {
   instance.resources.orgTree().requirePermission(MESSAGES_NODE_ID, 'write');
 }
 
-/**
- * The path rule for a model- or client-chosen Workspace path, enforced IN THE ENTRIES
- * (`readSource` / `writeSource`) so a direct call and a loop tool agree. Normalises a
- * leading `./`, then refuses an absolute path and any `..` segment; for a WRITE, also
- * refuses every path whose first segment starts with `.` other than `.agents` —
- * `.platform/` and `.universe/` are mounts, `.nebula/` is machine-owned (the build writes its
- * compiled row there), `.git/` is git's, `.env` is where
- * a secret would go. Reads of a dot path stay allowed (the build box reads `.git/index`
- * and the compiled row). A WRITE to `src/ontology/_platform.d.ts` is refused too, however the path
- * spells it: the Galaxy writes that file from the platform's own types before each build, so an edit
- * there would be overwritten. That refusal is a courtesy to the model; what holds the line is the
- * rewrite before each hash and the landing's own hash of the row's files. Returns the normalised
- * relative path. Pure; throws on reject.
- */
-export function assertModelPath(path: string, opts: { write: boolean }): string {
-  if (typeof path !== 'string' || path.length === 0) {
-    throw new Error(`Invalid source path: ${String(path)}`);
-  }
-  const rel = path.replace(/^(\.\/)+/, '');
-  if (rel.startsWith('/') || rel.startsWith('\\')) {
-    throw new Error(`Absolute source path rejected: ${path}`);
-  }
-  const segments = rel.split(/[/\\]/);
-  if (segments.includes('..')) {
-    throw new Error(`'..' segment rejected in source path: ${path}`);
-  }
-  if (opts.write && segments.filter((segment) => segment !== '.' && segment !== '').join('/') === PLATFORM_TYPES_PATH) {
-    throw new Error(
-      `Reserved path rejected for write: ${path} — ${PLATFORM_TYPES_PATH} holds the platform's own types, which Lumenize writes before each build; declare the app's types in ${ONTOLOGY_TYPES_PATH}`,
-    );
-  }
-  if (opts.write && segments[0]!.startsWith('.') && segments[0] !== '.agents') {
-    throw new Error(
-      `Reserved path rejected for write: ${path} — a path whose first segment starts with a dot (a file like .env, or a directory like .git/ or .nebula/) is not writable, except under .agents/`,
-    );
-  }
-  return rel;
-}
-
 /** The chat's own nodes: the ones this Galaxy creates at its start and never leaves deleted. */
 const OWN_NODE_IDS: readonly string[] = [CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID];
 
@@ -457,12 +436,13 @@ const CHAT_MESSAGES_STORED = storedFormOf('current', messagesOf(DEFAULT_CHAT_ID)
 
 /** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
  *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
- *  not name, and the resource-surface test reads it to assert every `@mesh()`-decorated entry
- *  it names sits at the chat floor, and that `buildForTurn`, `invite` and `runInTab` have no
- *  `@mesh()` at all.
+ *  not name. An entry only a turn may run has no `@mesh()`, since a call straight from a client
+ *  would leave no record on a turn's round, and the loop checks the chat floor before it. Every
+ *  `@mesh()`-decorated entry here sits at the chat floor. The resource-surface test holds both,
+ *  and lists the names.
  *  `mark_complete` reaches nothing and is not listed. */
 export const LOOP_TOOL_ENTRIES = {
-  read_file: ['readSource'],
+  read_file: ['readSource', 'readReference'],
   write_file: ['writeSource'],
   edit_file: ['readSource', 'writeSource'],
   build: ['buildForTurn'],
@@ -470,6 +450,10 @@ export const LOOP_TOOL_ENTRIES = {
   run_in_tab: ['runInTab'],
   read_attachment: ['readAttachment'],
   keep_attachment: ['keepAttachment'],
+  git: ['runGit'],
+  list_files: ['listFiles'],
+  grep: ['grepFiles'],
+  remove_reference: ['removeReference'],
 } as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
 
 /** The reserved mounts a `read_file` path may name, and what answers each: `.platform/`
@@ -483,10 +467,7 @@ const CAST_FILE = 'docs/personas.md';
 /** A Workspace read that found no file, as the model should see it: the path, not a
  *  VFS error code. Any other read failure passes through unchanged. */
 function noSuchFile(path: string, e: unknown): Error {
-  const msg = e instanceof Error ? e.message : String(e);
-  return /ENOENT|no such file|not found|does not exist|NotFound/i.test(msg)
-    ? new Error(`no such file: ${path}`)
-    : (e instanceof Error ? e : new Error(msg));
+  return isMissing(e) ? new Error(`no such file: ${path}`) : e instanceof Error ? e : new Error(String(e));
 }
 
 /** What `run_in_tab` tells the model when the person its turn works for has no Studio tab to ask. */
@@ -512,7 +493,8 @@ function runAnswerOf(answer: unknown): RunAnswer {
 }
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment';
+type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit'
+  | 'readReference' | 'listFiles' | 'grepFiles' | 'removeReference';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -888,6 +870,37 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     throw new InvalidArgumentError(`no post in this chat holds the file ${id}`);
   }
 
+  /**
+   * Run one git command for the model's `git` tool, in the workspace or in a reference
+   * (`git-tool.ts`). A commit it makes names the person it acts for, with the agent as committer
+   * ({@link commitIdentities}). No `@mesh()`: a member at the chat floor could otherwise move the
+   * head or push straight from a client, and no turn's round would hold the call.
+   */
+  async runGit(args: string[]): Promise<GitResult> {
+    return runGitCommand(await this.#workspace(), args, commitIdentities(this.#claimsIfAny()));
+  }
+
+  /** A file of a reference: a picture, or its whole text. No `@mesh()` here or on the
+   *  three below, as on {@link runGit}: only a turn calls them, and its round records each. */
+  async readReference(path: string): Promise<string | PictureRead> {
+    return readReferenceFile((await this.#workspace()).fs, path);
+  }
+
+  /** One folder's entries, in the workspace or a reference ({@link listFolder}). */
+  async listFiles(path: string): Promise<FileListing> {
+    return listFolder((await this.#workspace()).fs, path);
+  }
+
+  /** The lines that hold `pattern`, in the workspace or a reference ({@link searchFiles}). */
+  async grepFiles(pattern: string, path: string, options: GrepOptions): Promise<GrepAnswer> {
+    return searchFiles((await this.#workspace()).fs, pattern, path, options);
+  }
+
+  /** Delete a reference ({@link deleteReference}). */
+  async removeReference(name: string): Promise<{ removed: string }> {
+    return deleteReference((await this.#workspace()).fs, name);
+  }
+
   /** The Workspace's newest commit, or `undefined` in a repo with none. `protected` so a test
    *  probe can read whom a commit names. */
   protected async headCommit(): Promise<{ oid: string; author: { name: string; email: string }; committer: { name: string; email: string } } | undefined> {
@@ -900,15 +913,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * found and written again for nothing. A blob no commit points at stays: nothing here ever
    * collects one. No `@mesh()`: only a turn's own code keeps what its model was sent.
    */
-  protected async writeBlob(content: string): Promise<string> {
+  protected async writeBlob(content: string | Uint8Array): Promise<string> {
     return (await this.#workspace()).git.hashObject({ dir: WS_ROOT, content, write: true });
   }
 
   /** The content of the blob `oid`, which {@link writeBlob} answered. Throws for an id the store
    *  does not hold. No `@mesh()`, as there. */
   protected async readBlob(oid: string): Promise<string> {
-    const { bytes } = await (await this.#workspace()).git.catFile({ dir: WS_ROOT, oid });
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder().decode(await this.#blobBytes(oid));
+  }
+
+  async #blobBytes(oid: string): Promise<Uint8Array> {
+    return (await (await this.#workspace()).git.catFile({ dir: WS_ROOT, oid })).bytes;
   }
 
   /** Local read — the LLM hot path (read relevant files into context). Chat floor;
@@ -934,7 +950,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     } catch (e) {
       // Only a missing file is an empty cast. Studio takes an empty answer as the cast, and drops
       // the tabs it holds, so any other failure is thrown for it to log.
-      if (noSuchFile(CAST_FILE, e).message === `no such file: ${CAST_FILE}`) return [];
+      if (isMissing(e)) return [];
       throw e;
     }
     return parseCast(text);
@@ -960,10 +976,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * The Workspace's ontology version: the tree id of its `src/ontology/` folder (ADR-024), so
    * `git rev-parse HEAD:src/ontology` prints it once the folder is committed. It first writes
    * `src/ontology/_platform.d.ts` from the types this deploy carries whenever the file differs,
-   * and commits that one path under git's default identity, naming no person, as the scaffold's
-   * commit does. So a build hashes the declarations it compiles with, whatever a box or a chat
-   * write left there. A build that finds the file unchanged commits nothing. The SINGLE source of the version a build lands with, so a Star's lazy-pull and the
-   * client's pinned version agree by construction. `undefined` when the folder holds no
+   * and commits that one path as Lumenize, naming no person ({@link commitIdentities}). So a build hashes the declarations it compiles with, whatever a box or a chat write
+   * left there. A build that finds the file unchanged commits nothing. The SINGLE source of the
+   * version a build lands with, so a Star's lazy-pull and the client's pinned version agree by
+   * construction. `undefined` when the folder holds no
    * `types.d.ts`; a failed write or commit throws, so no build lands on a version git never recorded.
    */
   async #readOntology(): Promise<{ version: string } | undefined> {
@@ -976,7 +992,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (files[PLATFORM_TYPES_FILE] !== PLATFORM_TYPES_DTS) {
       await ws.fs.writeFile(wsPath(PLATFORM_TYPES_PATH), PLATFORM_TYPES_DTS);
       await ws.git.add({ dir: WS_ROOT, paths: [PLATFORM_TYPES_PATH] });
-      await ws.git.commit({ dir: WS_ROOT, message: `update ${PLATFORM_TYPES_PATH}` });
+      await ws.git.commit({ dir: WS_ROOT, message: `update ${PLATFORM_TYPES_PATH}`, ...commitIdentities(undefined) });
       files[PLATFORM_TYPES_FILE] = PLATFORM_TYPES_DTS;
     }
     return { version: await ontologyVersionOf(files) };
@@ -2647,7 +2663,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       instanceName: this.lmz.instanceName, stop: result.stop,
       rounds: result.rounds, applied: result.appliedPaths.length,
     });
-    // A failed model call's cause otherwise reaches only the reply the turn commits.
+    // The reply says only that the model did not answer, so the cause is logged here.
     if (result.stop === 'error') debug('nebula.Galaxy.chat').warn('the turn ended on an error', { instanceName: this.lmz.instanceName, detail: result.detail ?? null });
     const row = this.turnRow();
     if (result.stop === 'waiting') return;
@@ -2686,11 +2702,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           ? 'Your changes are saved, but the build box could not run just now, so the preview is unchanged. Ask me to build again in a moment.'
           : stop === 'post-moved'
             ? POST_MOVED_LINE
-          : stop === 'error'
-            ? `I couldn't finish — ${result.detail}. Try again in a moment.`
-            : stop === 'max-depth'
-              ? stepLimitFallback(result.appliedPaths.length, result.lastBuild, unbuiltWrites(result.toolCalls))
-              : "I couldn't finish cleanly — see the thought process.";
+          : stop === 'max-depth'
+            ? stepLimitFallback(result.toolCalls, result.lastBuild)
+            : "I couldn't finish cleanly — see the thought process.";
     const reply = [text || (cutShort ? undefined : fallback), cutShort, heldBack].filter(Boolean).join('\n\n');
 
     // The tool-calling loop carries the generated code in `write_file` *args*, not the
@@ -2717,12 +2731,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     if (result.reasoning) parts.push(`🧠 Reasoning\n\n${result.reasoning}`);
     if (result.output) parts.push(`📄 ${result.output}`);
     for (const [path, content] of written) parts.push(`📝 ${path}\n\`\`\`\n${content}\n\`\`\``);
-    parts.push(`🔧 ${result.detail ?? stop}\nFiles: ${files.join(', ') || '(none)'} — ${check}`);
+    parts.push(`🔧 ${cutShort ?? result.detail ?? stop}\nFiles: ${files.join(', ') || '(none)'} — ${check}`);
     const thought = parts.join('\n\n— — —\n\n');
     // The turn's summary. Its calls are its rounds', which `Round where message == id` reads.
     // `scaffold` stays absent until the scaffold store exists.
     const codegen: Record<string, unknown> = {
-      model: STUDIO_MODEL,
+      model: modelInUse(this.env.STUDIO_ALT_MODEL_EFFORT),
       ...(row.sourceCommit ? { sourceCommit: row.sourceCommit } : {}),
       rounds: result.rounds,
       stop,
@@ -2968,12 +2982,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * so the test harness replays a synthetic script with no AI binding.
    *
    * Two shipping transports, selected by `WORKERS_AI_TOKEN` presence:
-   * - **token present → Workers-AI REST** ({@link Galaxy.#callModelRest}). The hosted lane
-   *   has no CF account creds, so the `env.AI` binding can't authenticate there; a scoped
-   *   plaintext token + REST works in every lane (and powers the nightly replay loop).
-   * - **token absent → the `env.AI` binding** — GHA/local, where account creds are
-   *   present. So a token-less hosted lane fails (the binding can't auth without creds),
-   *   which is the point: a green hosted turn proves it went through REST.
+   * - **token present → Workers-AI REST** ({@link Galaxy.#callModelRest}): a stack run with a
+   *   `.dev.vars` that sets one. A lane with no Cloudflare login can only take this one, since the
+   *   binding can't authenticate there.
+   * - **token absent → the `env.AI` binding**: every deployed Worker, and a local stack without a
+   *   token, whose binding `wrangler login` authenticates.
    *
    * The model id stays isolated to `STUDIO_MODEL` and is never surfaced. A boot that sets
    * `STUDIO_ALT_MODEL_EFFORT` sends every call to `STUDIO_ALT_MODEL` instead
@@ -2990,8 +3003,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       tools: tools.map((tool) => tool.function.name),
     });
     const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
-    // A turn keeps its pictures by file id, so each request reads their bytes in.
-    const sent = await withPictureBytes(messages, this.#readFile);
+    // A turn keeps its pictures by id, so each request reads their bytes in.
+    const sent = await withPictureBytes(messages, (p) => ('oid' in p ? this.#blobBytes(p.oid) : this.#readFile(p.fileId)));
     const reply = altEffort
       ? await this.#callMessagesModel(sent, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
       : await this.runModel(STUDIO_MODEL, {
@@ -3011,7 +3024,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const choice = r?.choices?.[0];
     debug('nebula.Galaxy.model').info('reply', {
       instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', finish: choice?.finish_reason ?? null,
-      model: altEffort ? `${STUDIO_ALT_MODEL}@${altEffort}` : STUDIO_MODEL,
+      model: modelInUse(altEffort),
       toolCalls: choice?.message?.tool_calls?.length ?? 0, contentChars: choice?.message?.content?.length ?? 0,
       reasoningChars: choice?.message?.reasoning_content?.length ?? 0,
       promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,
@@ -3033,28 +3046,27 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // — and `assembleStream` hands the text out live while rebuilding the whole-response shape the
     // caller parses. Without one nothing changes: the call stays a whole response.
     if (onDelta) body = { ...body, stream: true };
-    // WORKERS_AI_TOKEN / CLOUDFLARE_ACCOUNT_ID / CF_AI_GATEWAY come from `.dev.vars`, and
-    // `.dev.vars.example` types them on `Env` as strings; a deployed Worker sets none of them,
-    // so each read here treats missing and empty alike.
-    const env = this.env;
-    if (this.modelLane() === 'rest') return this.#callModelRest(env, env.WORKERS_AI_TOKEN, model, body, onDelta);
-    // The model-catalog types don't cover every @cf id; run() is treated loosely. The
-    // options carry the session-affinity header (`extraHeaders` is the binding's own knob).
-    const out = await this.aiBinding().run(model, body, { extraHeaders: this.modelCallHeaders() });
-    if (onDelta && out instanceof ReadableStream) return assembleStream(out, onDelta);
-    return out;
+    const resp = this.modelLane() === 'rest'
+      ? await this.#callModelRest(model, body)
+      // The raw response carries the HTTP status, which the Error the binding throws leaves out.
+      : await this.#modelResponse('Workers AI', body, () => this.aiBinding().run(
+        model, body, { extraHeaders: this.modelCallHeaders(), returnRawResponse: true },
+      ));
+    if (onDelta && resp.body) return assembleStream(resp.body, onDelta);
+    return unwrapWorkersAiRest(await resp.json());
   }
 
-  /** Which transport {@link runModel} takes — REST when a `WORKERS_AI_TOKEN` is present
-   *  (the hosted lane), else the `env.AI` binding. `protected` so a probe can pin either
-   *  lane and assert what it sends. */
+  /** Which transport {@link runModel} takes — REST when a `WORKERS_AI_TOKEN` is present, else the
+   *  `env.AI` binding, as on every deployed Worker. `protected` so a probe can pin either lane and
+   *  assert what it sends. */
   protected modelLane(): 'rest' | 'binding' {
     return this.env.WORKERS_AI_TOKEN ? 'rest' : 'binding';
   }
 
   /** The `env.AI` binding — a seam so a probe can capture the options the binding lane
-   *  passes without a real inference. */
-  protected aiBinding(): { run(model: string, body: unknown, options?: unknown): Promise<unknown> } {
+   *  passes, and script its response, without a real inference. The model-catalog types don't cover
+   *  every @cf id, so `run()` is typed here, and only as this lane calls it. */
+  protected aiBinding(): { run(model: string, body: unknown, options: { returnRawResponse: true; extraHeaders: Record<string, string> }): Promise<Response> } {
     return this.env.AI as any;
   }
 
@@ -3071,13 +3083,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Workers AI over REST — the hosted-lane AI path (no `env.AI` binding there). **One URL,
+   * Workers AI over REST, for a stack whose `.dev.vars` sets a `WORKERS_AI_TOKEN`. **One URL,
    * always**: gateway routing is a `cf-aig-gateway-id` header on the ordinary `/ai/run`
    * endpoint, not a different origin. `CF_AI_GATEWAY` therefore selects *observability*,
    * never the transport — so a gateway typo can no longer change which API answers.
    * The `/ai/run` response wraps the binding's result in `{ result, success, errors }` —
    * {@link unwrapWorkersAiRest} unwraps `.result` so `parseModelTurn` reads the same
-   * shape the binding returns.
+   * shape the binding's response holds.
    *
    * ⚠️ **An unset `CF_AI_GATEWAY` is a deliberate default, not an oversight.** Naming a
    * gateway turns on full request+response payload logging account-side (prompts and
@@ -3085,65 +3097,56 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * objects instead. Adding a gateway id here is a data-handling decision — make it
    * on purpose, and see `tasks/on-hold/tenant-ai-billing.md` first.
    *
-   * **Never log the token or the `Authorization` header** (critical.md); errors carry the
-   * URL `pathname` + status only (the token rides the header, never the URL). A refused call
-   * logs the provider's whole body at warn, beside identifiers and nothing from `headers`.
+   * **Never log the token or the `Authorization` header** (critical.md). The token rides the
+   * header and never the URL, whose path a refusal logs.
    */
-  async #callModelRest(
-    env: { CLOUDFLARE_ACCOUNT_ID?: string; CF_AI_GATEWAY?: string },
-    token: string,
-    model: string,
-    body: Record<string, unknown>,
-    onDelta?: (text: string) => void,
-  ): Promise<unknown> {
-    const accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  async #callModelRest(model: string, body: Record<string, unknown>): Promise<Response> {
+    // WORKERS_AI_TOKEN / CLOUDFLARE_ACCOUNT_ID / CF_AI_GATEWAY come from `.dev.vars`, and
+    // `.dev.vars.example` types them on `Env` as strings; a deployed Worker sets none of them,
+    // so a read treats missing and empty alike.
+    const { WORKERS_AI_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, CF_AI_GATEWAY: gateway } = this.env;
     if (!accountId) throw new Error('Workers AI REST path needs CLOUDFLARE_ACCOUNT_ID');
     const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
-    const headers = workersAiRestHeaders({ token, gateway: env.CF_AI_GATEWAY, extra: this.modelCallHeaders() });
+    const headers = workersAiRestHeaders({ token, gateway, extra: this.modelCallHeaders() });
     const payload = JSON.stringify(body);
-    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
-    if (!resp.ok) {
-      // A 400 is not retried and only its body says why. The error, which becomes the reply,
-      // carries it bounded; the log carries it whole, because a nested `AiError` runs past
-      // any bound a reply can hold (2026-10-12: two sweeps' build turns ended on a 400 whose
-      // cause was cut at 300 characters, and nothing else recorded it).
-      const text = await resp.text().catch(() => '');
-      const path = new URL(url).pathname;
-      debug('nebula.Galaxy.model').warn('model call refused', {
-        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
-        status: resp.status,
-        path,
-        attempts: attempt + 1,
-        requestBytes: payload.length,
-        messages: Array.isArray(body.messages) ? body.messages.length : undefined,
-        body: text,
-      });
-      throw new Error(`Workers AI REST ${resp.status} at ${path}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
-    }
-    if (onDelta && resp.body) return assembleStream(resp.body, onDelta);
-    return unwrapWorkersAiRest(await resp.json());
+    return this.#modelResponse('Workers AI REST', body, () => this.restFetch(url, { method: 'POST', headers, body: payload }), url);
   }
 
   /**
-   * POST one model call, retrying a refusal the service may lift: a refused call is retried twice
-   * with backoff (`Retry-After` when the service says, else 5 s then 15 s). Workers AI answers 429
-   * under the sweep's call volume, and on 2026-09-06 one 429 ended a turn with no reply while the
-   * client waited on nothing; the Messages API answers 529 when overloaded. Past the retries the
-   * last response comes back, and the caller fails it into the loop's controlled error, which
-   * still replies.
+   * Send one model call on any lane, and answer the provider's response once it is a good one. A
+   * failure that may pass is retried twice with backoff (`Retry-After` when the service says, else
+   * 5 s then 15 s): Workers AI answers 429 when it is out of capacity, and the Messages API 529.
+   *
+   * A call that still failed is logged and thrown. The log holds the provider's whole body, beside
+   * identifiers and nothing from the request's headers, because a nested `AiError` runs past any
+   * bound an Error should carry (2026-10-12: two sweeps' build turns ended on a 400 whose cause
+   * was cut at 300 characters, and nothing else recorded it).
    */
-  async #postModelCall(url: string, headers: Record<string, string>, payload: string): Promise<{ resp: Response; attempt: number }> {
-    let resp: Response;
-    let attempt = 0;
-    for (; ; attempt++) {
-      resp = await this.restFetch(url, { method: 'POST', headers, body: payload });
-      if (resp.ok || attempt >= 2 || !(resp.status === 429 || resp.status >= 500)) break;
-      await resp.body?.cancel().catch(() => { /* nothing to free */ });
-      const retryAfter = Number(resp.headers.get('retry-after'));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
-      await new Promise((r) => setTimeout(r, waitMs));
+  async #modelResponse(api: string, body: { messages?: unknown }, send: () => Promise<Response>, url?: string): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const resp = await send();
+      if (resp.ok) return resp;
+      const mayPass = resp.status === 408 || resp.status === 429 || resp.status >= 500;
+      if (mayPass && attempt < 2) {
+        await resp.body?.cancel().catch(() => { /* nothing to free */ });
+        const retryAfter = Number(resp.headers.get('retry-after') ?? NaN);
+        const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
+        await new Promise((r) => setTimeout(r, waitMs));
+        continue;
+      }
+      const text = await resp.text().catch(() => '');
+      debug('nebula.Galaxy.model').warn('model call refused', {
+        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
+        status: resp.status,
+        ...(url ? { path: new URL(url).pathname } : {}),
+        attempts: attempt + 1,
+        requestBytes: JSON.stringify(body).length,
+        messages: Array.isArray(body.messages) ? body.messages.length : undefined,
+        body: text,
+      });
+      const detail = `${api} ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`;
+      throw mayPass ? new Error(detail) : new ModelRefusedError(detail);
     }
-    return { resp, attempt };
   }
 
   /**
@@ -3175,35 +3178,23 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and WORKERS_AI_TOKEN or CLOUDFLARE_ACCOUNT_ID is not');
     }
     const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/messages`;
-    const request = toMessagesRequest(messages, tools);
-    const payload = JSON.stringify({
+    const body = {
       model: STUDIO_ALT_MODEL,
       max_tokens: params.max_tokens,
       stream: true,
       thinking: { type: 'adaptive', display: 'summarized' },
       output_config: { effort },
       cache_control: { type: 'ephemeral' },
-      ...request,
-    });
+      ...toMessagesRequest(messages, tools),
+    };
+    const payload = JSON.stringify(body);
     const headers = {
       ...workersAiRestHeaders({ token, gateway: this.env.CF_AI_GATEWAY, extra: {} }),
       'anthropic-version': '2023-06-01',
       'cf-aig-collect-log-payload': 'false',
     };
-    const { resp, attempt } = await this.#postModelCall(url, headers, payload);
-    if (!resp.ok || !resp.body) {
-      const text = await resp.text().catch(() => '');
-      debug('nebula.Galaxy.model').warn('model call refused', {
-        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
-        status: resp.status,
-        path: new URL(url).pathname,
-        attempts: attempt + 1,
-        requestBytes: payload.length,
-        messages: request.messages.length,
-        body: text,
-      });
-      throw new Error(`Messages API ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
-    }
+    const resp = await this.#modelResponse('Messages API', body, () => this.restFetch(url, { method: 'POST', headers, body: payload }), url);
+    if (!resp.body) throw new Error('Messages API answered with no body');
     const out = await assembleStream(resp.body, onDelta, reduceMessagesEvent);
     return { ...out, usage: chatUsageOf(out.usage as MessagesUsage | undefined) };
   }
@@ -3317,7 +3308,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     const entries = this.loopToolDeps();
     // What the latest call ran under, kept from inside the same block the tool ran in, so the
     // record of a call and the call itself can never name two snapshots.
-    let acted: { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined;
+    // It starts as the row's own: a call an eviction cut off may have run, and under those.
+    let acted: { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined =
+      row.claims && { messageSnapshot: row.messageSnapshot, claims: row.claims };
     const under = <T>(run: () => T): T => {
       acted = undefined;
       const snapshot = row.messageSnapshot;
@@ -3331,11 +3324,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // meets on its decorator, which an in-process call skips. A poster whose `write` on the chat
     // node is gone is refused here, and the model reads why.
     const atChatFloor = <T>(run: () => T): T => under(() => { requireChatFloor(this); return run(); });
-    // The write deps fire the warm before they write — the latch makes the second and later
-    // calls no-ops, so firing from both is what "the first write" means.
+    // The write deps fire the warm before they write, and git once a command is known to have
+    // written. The latch makes the second and later calls no-ops, so firing from each is what
+    // "the first write" means.
     const fire = onFirstWrite ?? ((): void => {});
     const tools: LoopToolDeps = {
-      read_file: (path) => atChatFloor(() => entries.read_file(path)),
+      read_file: (path, offset) => atChatFloor(() => entries.read_file(path, offset)),
       write_file: (path, content) => atChatFloor(() => { fire(); return entries.write_file(path, content); }),
       edit_file: (path, anchor, replacement) => atChatFloor(() => { fire(); return entries.edit_file(path, anchor, replacement); }),
       build: (buildOpts) => atChatFloor(() => entries.build(buildOpts)),
@@ -3347,6 +3341,14 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
       read_attachment: (id) => atChatFloor(() => entries.read_attachment(id)),
       keep_attachment: (id, path) => atChatFloor(() => { fire(); return entries.keep_attachment(id, path); }),
+      git: (args) => atChatFloor(async () => {
+        const result = await entries.git(args);
+        if (gitWroteWorkspace(args, result)) fire();
+        return result;
+      }),
+      list_files: (path) => atChatFloor(() => entries.list_files(path)),
+      grep: (pattern, path, options) => atChatFloor(() => entries.grep(pattern, path, options)),
+      remove_reference: (name) => atChatFloor(() => entries.remove_reference(name)),
     };
     const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
     // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
@@ -3535,18 +3537,22 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       (this[entry] as (...a: unknown[]) => unknown).bind(this) as Galaxy[E];
     const factories: { [K in LoopToolName]: () => LoopToolDeps[K] } = {
       // Resolves in ONE order: a `.platform/` path answers from the embed (or names the
-      // missing file), `.universe/` answers the reserved error, anything else passes the
-      // entry's path rule and reads the Workspace. An absent Workspace file is a tool
-      // error naming the path, never a thrown turn.
-      read_file: () => async (path) => {
+      // missing file), `.universe/` answers the reserved error, `.references/` reads a clone, and
+      // anything else passes the entry's path rule and reads the Workspace. An absent file is a
+      // tool error naming the path, never a thrown turn. The cut is made here, on what every
+      // branch answers, and never in `readSource`, which `edit_file` reads through whole.
+      read_file: () => async (path, offset) => {
         const rel = path.replace(/^(\.\/)+/, '');
         if (rel.startsWith('.platform/')) {
           const content = PLATFORM_FILES[rel];
           if (content === undefined) throw new Error(`no such platform file: ${rel}`);
-          return content;
+          return readLines(content, path, offset);
         }
         if (rel.startsWith('.universe/')) throw new Error(UNIVERSE_RESERVED_MESSAGE);
-        try { return await via('read_file', 'readSource')(path); } catch (e) { throw noSuchFile(path, e); }
+        const entry = resolveModelPath(path).inReferences ? 'readReference' : 'readSource';
+        let read: string | PictureRead;
+        try { read = await via('read_file', entry)(path); } catch (e) { throw noSuchFile(path, e); }
+        return typeof read === 'string' ? readLines(read, path, offset) : read;
       },
       write_file: () => (path, content) => via('write_file', 'writeSource')(path, content),
       // Read, count the anchor, refuse zero or two-plus matches with nothing written,
@@ -3567,6 +3573,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       run_in_tab: () => (tab, code, at) => via('run_in_tab', 'runInTab')(tab, code, at),
       read_attachment: () => (id) => via('read_attachment', 'readAttachment')(id),
       keep_attachment: () => (id, path) => via('keep_attachment', 'keepAttachment')(id, path),
+      git: () => (args) => via('git', 'runGit')(args),
+      list_files: () => (path) => via('list_files', 'listFiles')(path),
+      grep: () => (pattern, path, options) => via('grep', 'grepFiles')(pattern, path, options),
+      remove_reference: () => (name) => via('remove_reference', 'removeReference')(name),
     };
     return Object.fromEntries(
       (Object.keys(LOOP_TOOL_ENTRIES) as LoopToolName[]).map((tool) => [tool, factories[tool]()]),
@@ -3768,7 +3778,7 @@ export interface TurnRow {
  * The stops that end a turn through its own commit with the work undone, and that nothing else
  * logs at error. A deadline and a throw log there already.
  */
-const BAD_STOPS: ReadonlySet<StopReason> = new Set<StopReason>(['max-depth', 'loop-detected', 'build-unavailable']);
+const BAD_STOPS: ReadonlySet<StopReason> = new Set<StopReason>(['max-depth', 'loop-detected', 'build-unavailable', 'model-refused']);
 
 /** What a turn's message says when another writer changed one of its rounds while it ran. */
 const ROUND_CONFLICT_LINE = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';
@@ -3778,9 +3788,14 @@ const INTERRUPTED_LINE = 'I was interrupted twice at the same step, so I stopped
 const DEADLINE_LINE = 'This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.';
 /** What a turn's message says when its run threw. */
 const TURN_FAILED_LINE = 'Something went wrong on my side, so I stopped. What I saved is kept: ask again and I will carry on from it.';
+/** What a turn's message says when the model service did not answer, which may pass. */
+const MODEL_SILENT_LINE = 'The AI model did not answer, so I stopped. What I saved is kept: ask again in a moment and I will carry on from it.';
+/** What a turn's message says when the model service refused the request itself. */
+const MODEL_REFUSED_LINE = 'The AI model refused what I sent it, so I stopped. What I saved is kept. Asking for the same thing may end the same way, so try asking for a smaller part of it.';
 /** The line each stop that cuts a turn short ends in, after whatever the model last wrote. */
 const CUT_SHORT_LINES: Partial<Record<StopReason, string>> = {
   conflict: ROUND_CONFLICT_LINE, interrupted: INTERRUPTED_LINE, deadline: DEADLINE_LINE,
+  error: MODEL_SILENT_LINE, 'model-refused': MODEL_REFUSED_LINE,
 };
 
 /**
@@ -3818,15 +3833,16 @@ function withClosing(result: LoopResult, closing: StoredRound): LoopResult {
  * authority the write used, at an address built from their `profileId`: the display stamp a
  * write pins (ADR-013), on a domain that can never receive mail. The committer is the agent
  * when the agent made the write for them, and the person again for their own direct call. A
- * write with no claims, which only an in-process probe makes, leaves git's default identity.
+ * write with no claims is the platform's own and names Lumenize. A commit names both every time,
+ * since git prefers the repo's own `user.name`, which the model's `git config` can set, over the
+ * client's default.
  */
-function commitIdentities(claims: AuthClaims | undefined): { author?: GitIdentity; committer?: GitIdentity } {
-  if (!claims) return {};
+function commitIdentities(claims: AuthClaims | undefined): { author: GitIdentity; committer: GitIdentity } {
+  if (!claims) return { author: GIT_AUTHOR, committer: GIT_AUTHOR };
   const person = { name: claims.profileId, email: `${claims.profileId}@profiles.lumenize.invalid` };
   const byAgent = (claims.act as { sub?: string } | undefined)?.sub === NEBULA_SUB;
   return { author: person, committer: byAgent ? { name: 'Lumenize', email: 'agent@lumenize.invalid' } : person };
 }
-type GitIdentity = { name: string; email: string };
 
 /** A set of tool definitions one model request offers. */
 type OfferedTools = ReadonlyArray<{ function: { name: string } }>;

@@ -54,4 +54,4 @@ Jennifer adds `dueDate?: string` to `Deal` in `.dev` and publishes. Her tenant S
 - [roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *RM1: User-app media storage (photos/blobs)* — an end user's own photos, which are not this file's.
 - [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) — what a visitor who never logs in reads on a published tenant Star.
 
-**Jennifer's spec:** [the Gigi Kaizen folder](https://drive.google.com/drive/folders/1hDlLs-dY6OLMp9o0q0YGoLzVGD4lwRib), chapter 8 on photography, chapter 12 on the product and chapter 13 on what it asks of us.
+**Jennifer's spec:** her private repo `jmaccherone/gigikaizen`, under `docs/gigi-kaizen/vision/`: chapter 8 on photography, chapter 12 on the product and chapter 13 on what it asks of us.
