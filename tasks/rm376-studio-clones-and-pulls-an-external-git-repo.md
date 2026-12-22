@@ -430,3 +430,19 @@ The panel read Phases 1 to 5 on 2026-12-21, one verifier each. It passed Phases 
 - **For the close-out: a picture's size in pixels, and the pictures of one turn together, have no limit.** The verifier's recollection is that the Messages API refuses a picture over 8000 pixels on a side. Nobody has run it here.
 - **Run after the fixes.** Both scenarios passed in the copy, `model-pulls-a-reference` against the git server on this machine. Two mutations ran live there. With a reference's text file made to answer an error, the first limb and the pull's limb failed on the missing read. With a git call recorded without claims, only the claims limb failed.
 - **Mutations,** each caught: the option check dropped, the file left on disk, `--cached` ignored, an untracked path let through, the limit's two halves, and `branch` counted as a write. `gen-platform.mjs --check` went red on an embed edited by hand, and so did the new guidance test.
+
+### Phase 6
+
+- **C10, measured on `test-nebula` on 2026-12-21,** at `3f2230f`. Every build gets a new build box, so each build below is that box's first exec. The time is the whole `buildNow` call, as a Client sees it. Each case ran three builds in a row, in one app, in the order of the table. The repo is `adam-p/markdown-here`.
+
+  | What `/references` held | Files on disk | Build time | Entries pushed |
+  |---|---|---|---|
+  | Nothing | none | 7.6, 7.3, 7.4 s | 123, 133, 142 |
+  | A shallow clone | 15.0 MB, and 4.1 MB in `.git/` | 8.0, 8.5, 8.9 s | 659, 668, 678 |
+  | A full clone, the shallow one removed | 15.0 MB, and 18.1 MB in `.git/` | 9.4, 8.9, 9.4 s | 1193, 1203, 1212 |
+
+  - **A shallow clone adds about 1 second to a build, and a full one about 2.** An earlier run that stopped before the full clone gave the same first two rows, within half a second.
+  - **The bytes are not the push's own.** Neither the push's span nor the job's report carries bytes. The sizes come from cloning the same repo with git on a Mac.
+  - **A removed reference still costs entries.** The full clone holds about as many files as the shallow one, yet the push grew by about 515 more. `@cloudflare/computer` pushes a delete record for each path that was ever removed, and a new box receives all of them. A record holds a path and no content. This belongs in RM379.
+- **The deployed pass.** `deploy-test.sh` printed "Test worker live and matches HEAD" at `3f2230f`, run from the checkout `deployed-sweep.sh` keeps. `reset-then-build` and `model-sees-a-file` passed there on the first run. `model-pulls-a-reference` waits for `GITHUB_FIXTURE_TOKEN`.
+- **For the close-out: a turn that ends destroys the build box a direct `buildNow` is using.** `#asRun` has done so since 2026-11-18, so it is no fault of this build. It cut off a build in the first measuring run, where the script asked for one while a turn ran. Studio's pages never call `buildNow`.
