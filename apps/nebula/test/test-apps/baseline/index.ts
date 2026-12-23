@@ -21,7 +21,8 @@ export {
 
 // Re-export auth classes (defined in Mesh's auth layer, but wrangler needs them here)
 export { AuthRegistry, AuthEmailSender } from '@lumenize/mesh/auth';
-import { Profile, type ProfilePublicFields } from '@lumenize/mesh/auth/profile';
+import { Profile, type ProfilePublicFields, type ProfileSnapshot } from '@lumenize/mesh/auth/profile';
+import type { ModelLanes } from '../../../src/model-call';
 
 /** A profileId that forces `Profile`'s scoped-admin registry read to throw — the fail-closed probe. */
 export const FAIL_CLOSED_PROFILE_ID = '__fail_closed_probe__';
@@ -32,6 +33,15 @@ export const FAIL_CLOSED_PROFILE_ID = '__fail_closed_probe__';
  * fail-closed path (`#requireOwnerOrAdmin` must catch the throw and DENY). Otherwise transparent.
  */
 export class ProfileTest extends Profile {
+  /** Test-only: whether `read` never answers, as a Profile that restarts after it takes a call. */
+  #silent = false;
+  setSilentForTest(silent: boolean): void { this.#silent = silent; }
+
+  @mesh()
+  override read(): ProfileSnapshot {
+    return this.#silent ? new Promise(() => {}) as never : super.read();
+  }
+
   protected override async lookupProfileScopes(profileId: string): Promise<string[]> {
     if (profileId === FAIL_CLOSED_PROFILE_ID) throw new Error('injected registry failure (test)');
     return super.lookupProfileScopes(profileId);
@@ -77,7 +87,8 @@ import type { ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lume
 import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QuerySubscriberRow, PushMessage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
-import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
+import type { ChatMessage, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
+import type { ModelParams } from '../../../src/model-reply';
 import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
 import { ModelRefusedError } from '../../../src/model-stream';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
@@ -154,7 +165,102 @@ export const KV_SYNC_PAGE = 'test:syncPage';
 /** The Stars whose teardown is handed a bucket that refuses every `delete`, by name. */
 export const failingFileBuckets = new Set<string>();
 
+/** One thing the scripted model of an app's agent does: send a piece of its reasoning, of its text
+ *  or a whole tool call, stay silent, wait until the test says, or refuse the request. */
+export type ModelStep =
+  | { reasoning: string } | { text: string } | { tool: string; args: unknown }
+  | { waitMs: number } | { hold: true } | { status: number };
+
+const KV_STAR_SCRIPT = 'test:starScript';
+const KV_STAR_REQUEST = 'test:starRequest:';
+const KV_STAR_DEADLINE = 'test:starDeadline';
+const KV_TOOL_RUNS = 'test:toolRuns';
+
 export class StarTest extends Star {
+  /** What each held step or tool waits on. In memory, so a restart ends the wait and what it held. */
+  #held: Array<() => void> = [];
+  #hold(): Promise<void> {
+    debug('nebula.StarTest.hold').info('held', { instanceName: this.lmz.instanceName });
+    return new Promise((resolve) => this.#held.push(resolve));
+  }
+
+  /** Test-only: what the model does with each of its next requests, one list to a request. */
+  scriptModelForTest(...replies: ModelStep[][]): void { this.ctx.storage.kv.put(KV_STAR_SCRIPT, replies); }
+  releaseForTest(): void { for (const release of this.#held.splice(0)) release(); }
+  setTurnDeadlineForTest(ms: number): void { this.ctx.storage.kv.put(KV_STAR_DEADLINE, ms); }
+  /** Test-only: the messages of each request the model was sent, oldest first. */
+  modelRequestsForTest(): Array<Array<{ role: string; content: string }>> {
+    return [...this.ctx.storage.kv.list<Array<{ role: string; content: string }>>({ prefix: KV_STAR_REQUEST })].map(([, messages]) => messages);
+  }
+
+  /** The agent's own parts, but for a scripted model, the deadline a test sets, and one tool more,
+   *  which counts its runs in storage and waits to be released: a restart during it leaves a call
+   *  that took effect and has no outcome. */
+  protected override turnParts(): ReturnType<Star['turnParts']> {
+    const parts = super.turnParts();
+    const { kv } = this.ctx.storage;
+    const [read] = parts.tools;
+    return {
+      ...parts,
+      get deadlineMs() { return kv.get<number>(KV_STAR_DEADLINE) ?? parts.deadlineMs; },
+      model: (chat) => ({ ...parts.model(chat), lanes: this.#scriptedLanes(chat) }),
+      tools: [...parts.tools, {
+        ...read!, line: 'Waiting for the test',
+        definition: { ...read!.definition, function: { ...read!.definition.function, name: 'wait_for_test' } },
+        run: async () => {
+          kv.put(KV_TOOL_RUNS, this.toolRunsForTest() + 1);
+          await this.#hold();
+          return 'released';
+        },
+      }],
+    };
+  }
+  toolRunsForTest(): number { return this.ctx.storage.kv.get<number>(KV_TOOL_RUNS) ?? 0; }
+
+  /** The model, answered from the script as the service streams a reply: one event for each step,
+   *  sent when the step comes. The call to it, its retries and its reader are the real ones. */
+  #scriptedLanes(cacheKey: string): ModelLanes {
+    const run = async (_model: string, body: unknown): Promise<Response> => {
+      const { kv } = this.ctx.storage;
+      const requests = [...kv.list({ prefix: KV_STAR_REQUEST })].length;
+      kv.put(`${KV_STAR_REQUEST}${String(requests).padStart(4, '0')}`, (body as { messages: unknown }).messages);
+      const [steps, ...rest] = kv.get<ModelStep[][]>(KV_STAR_SCRIPT) ?? [];
+      kv.put(KV_STAR_SCRIPT, rest);
+      if (!steps) return new Response('the script is over', { status: 400 });
+      const refusal = steps.find((step) => 'status' in step);
+      if (refusal) return new Response('refused by the script', { status: (refusal as { status: number }).status });
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const writer = writable.getWriter();
+      const send = (event: object | '[DONE]') => writer.write(new TextEncoder().encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`));
+      const delta = (part: object, finish_reason: string | null = null) => send({ choices: [{ index: 0, delta: part, finish_reason }] });
+      const stream = async () => {
+        let calls = 0;
+        for (const step of steps) {
+          if ('waitMs' in step) await new Promise((r) => setTimeout(r, step.waitMs));
+          else if ('hold' in step) await this.#hold();
+          else if ('reasoning' in step) await delta({ reasoning_content: step.reasoning });
+          else if ('text' in step) await delta({ content: step.text });
+          else if ('tool' in step) {
+            const args = typeof step.args === 'string' ? step.args : JSON.stringify(step.args);
+            const index = calls++;
+            await delta({ tool_calls: [{ index, id: `call-${crypto.randomUUID()}`, type: 'function', function: { name: step.tool, arguments: '' } }] });
+            await delta({ tool_calls: [{ index, function: { arguments: args.slice(0, 5) } }] });
+            await delta({ tool_calls: [{ index, function: { arguments: args.slice(5) } }] });
+          }
+        }
+        await delta({}, calls > 0 ? 'tool_calls' : 'stop');
+        await send('[DONE]');
+        await writer.close();
+      };
+      stream().catch(() => { /* the reader gave up on the stream */ });
+      return new Response(readable, { headers: { 'content-type': 'text/event-stream' } });
+    };
+    return {
+      lane: 'binding', headers: { 'x-session-affinity': cacheKey }, ai: { run },
+      fetch: () => Promise.reject(new Error('the scripted model takes the binding lane')),
+    };
+  }
+
   /** The figures {@link KV_SYNC_PAGE} holds, or none, and the plane's own serve. */
   protected override syncPageFigures(): SyncPageFigures | undefined {
     return this.ctx.storage.kv.get(KV_SYNC_PAGE);

@@ -1,0 +1,111 @@
+/**
+ * An app whose agent runs a scripted model on its `.dev` Star, for a test that needs a model that
+ * does what a script says, a call kept open, or a restart on demand. The people, their Clients, the
+ * posts, the commit hook and the turns are real.
+ */
+import { env, runInDurableObject } from 'cloudflare:test';
+import { expect, vi } from 'vitest';
+import { Browser } from '@lumenize/testing';
+import { APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
+import type { SnapshotMeta } from '@lumenize/resources';
+import type { StoredRound } from '../../../src/model-reply';
+import type { ChatRecord } from '../../../src/agent-turn';
+import { createInvitedClient, createSubject, uniqueGalaxyScope, universeAdminClient } from '../../test-helpers';
+import { NebulaClientTest } from './index';
+import type { ModelStep, StarTest } from './index';
+
+export interface Person { client: NebulaClientTest; sub: string; profileId: string }
+export interface StoredPost { id: string; value: { content: string; answers?: string[] }; meta: SnapshotMeta }
+export type AskedModel = Array<{ role: string; content: string }>;
+
+const TYPES = 'interface Item { name: string; bought: boolean; }';
+
+/** One piece of a stream, as a page heard it. */
+export interface Piece { stream: string; text: string; at: number; replyTo?: string }
+
+/** Every piece `person`'s page is sent for the chat, from now on. */
+export async function hear(person: Person, chat: string): Promise<Piece[]> {
+  const pieces: Piece[] = [];
+  const before = new Map<string, number>();
+  person.client.setOnStreamChunk((stream, whole, replyTo) => {
+    pieces.push({ stream, text: whole.slice(before.get(stream) ?? 0), at: Date.now(), ...(replyTo ? { replyTo } : {}) });
+    before.set(stream, whole.length);
+  });
+  await person.client.resources.subscribeCurrent(postsOf(chat)).ready;
+  return pieces;
+}
+
+/**
+ * Jennifer's app, with Sally and Sam in it. `lists` is an orgTree node both may write, and `sams`
+ * one that Sam alone may. Each holds an `Item` when the test creates one.
+ */
+export async function scriptedStar() {
+  const { galaxy, dev } = uniqueGalaxyScope();
+  const { client, accessToken, payload } = await universeAdminClient(NebulaClientTest, new Browser(), galaxy, dev, 'jennifer@example.com');
+  const jennifer: Person = { client, sub: payload.sub, profileId: payload.profileId };
+  // A fresh stub for each call, since a restart breaks the ones made before it.
+  const star = () => env.STAR.getByName(dev) as unknown as DurableObjectStub<StarTest>;
+  client.callStarInstallOntology(dev, { version: 'v1', types: TYPES });
+  await vi.waitFor(() => { expect(client.callCompleted).toBe(true); });
+  expect(client.lastError).toBeUndefined();
+
+  const join = async (name: string): Promise<Person> => {
+    const browser = new Browser();
+    const email = `${name.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}@example.com`;
+    await createSubject(browser, dev, accessToken, email);
+    const { client: theirs, payload: claims } = await createInvitedClient(NebulaClientTest, browser, dev, dev, email);
+    return { client: theirs, sub: claims.sub, profileId: claims.profileId };
+  };
+  const sally = await join('Sally');
+  const sam = await join('Sam');
+  const node = async (slug: string, ...writers: Person[]): Promise<string> => {
+    const id = crypto.randomUUID();
+    await client.orgTree.ensureNode(id, ROOT_NODE_ID, slug, slug);
+    for (const { sub } of writers) await client.orgTree.setPermission(id, sub, 'write');
+    return id;
+  };
+
+  const inside = <T>(fn: (ctx: DurableObjectState) => T): Promise<T> =>
+    (runInDurableObject as any)(star(), (_: unknown, ctx: DurableObjectState) => fn(ctx));
+
+  const postsOn = async (chat: string, by: Person = jennifer): Promise<StoredPost[]> =>
+    (await by.client.resources.queryCurrent(postsOf(chat))).snapshots
+      .map(({ resourceId, value, meta }) => ({ id: resourceId, value: value as StoredPost['value'], meta }));
+
+  return {
+    dev, agent: `agent:${galaxy}`, jennifer, sally, sam, star, inside, postsOn,
+    lists: await node('lists', sally, sam),
+    sams: await node('sams', sam),
+    /** What the model does with each of its next requests, one list to a request. */
+    script: (...replies: ModelStep[][]): Promise<void> => star().scriptModelForTest(...replies) as unknown as Promise<void>,
+    requests: (): Promise<AskedModel[]> => star().modelRequestsForTest() as unknown as Promise<AskedModel[]>,
+    record: (chat: string): Promise<ChatRecord | undefined> => inside((ctx) => ctx.storage.kv.get<ChatRecord>(`chat:${chat}`)),
+    post: async (person: Person, chat: string, content: string, answers?: string[]): Promise<string> => {
+      const id = crypto.randomUUID();
+      await person.client.resources.transaction({
+        [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content, ...(answers ? { answers } : {}) } },
+      });
+      return id;
+    },
+    /** The agent's post that answers `post`, once it is there. */
+    reply: (chat: string, post: string): Promise<StoredPost> => vi.waitFor(async () => {
+      const found = (await postsOn(chat)).find(({ meta, value }) => writtenByAgent(meta) && value.answers?.includes(post));
+      expect(found, `a reply to ${post}`).toBeDefined();
+      return found!;
+    }, { timeout: 20_000, interval: 50 }),
+    /** Every round of the app's turns, by its index, for a test whose app has run one turn. */
+    rounds: async (): Promise<Array<StoredRound & { message: string }>> =>
+      (await client.resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: {} })).snapshots
+        .map(({ value }) => value as unknown as StoredRound & { message: string })
+        .sort((a, b) => a.index - b.index),
+    items: async (nodeId: string): Promise<Array<{ id: string; name: string }>> =>
+      (await client.resources.queryCurrent({ typeName: 'Item', nodeId, filter: {} })).snapshots
+        .map(({ resourceId, value }) => ({ id: resourceId, name: (value as { name: string }).name })),
+    /** Restart the Star, as an eviction would, and wake it: storage stays, and nothing else. */
+    restart: async (): Promise<void> => {
+      await inside((ctx) => { ctx.abort('an eviction, in a test'); }).catch(() => { /* the abort rejects the call that made it */ });
+      await vi.waitFor(() => star().toolRunsForTest());
+    },
+    dispose: (): void => { for (const person of [jennifer, sally, sam]) person.client[Symbol.dispose](); },
+  };
+}

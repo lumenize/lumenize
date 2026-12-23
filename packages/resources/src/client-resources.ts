@@ -825,7 +825,7 @@ class MeshNodeResources {
    * (dropped) when the durable Message lands in `applyResourceUpdate` — so the UI
    * renders the durable content, never a duplicate. No pending-Promise dependency.
    */
-  #streamingMessages = new Map<string, string>();
+  #streamingMessages = new Map<string, { text: string; replyTo?: string }>();
   /** `replyTo` is the id of the USER message whose turn is streaming — the chunk rides a
    *  broadcast to the whole chat, so a consumer must compare it against its own last post
    *  before reading the chunk as liveness for its own turn. */
@@ -2752,15 +2752,21 @@ class MeshNodeResources {
    * `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
    */
   handleStreamChunk(messageId: string, progress: string, replyTo?: string): void {
-    const accumulated = (this.#streamingMessages.get(messageId) ?? '') + progress;
-    this.#streamingMessages.set(messageId, accumulated);
+    const accumulated = (this.#streamingMessages.get(messageId)?.text ?? '') + progress;
+    this.#streamingMessages.set(messageId, { text: accumulated, ...(replyTo ? { replyTo } : {}) });
     this.#onStreamChunk?.(messageId, accumulated, replyTo);
   }
 
   /** The accumulated ephemeral progress for an in-flight assistant `messageId`, or
    *  `undefined` once the durable Message superseded it (or nothing streamed). */
   streamingProgress(messageId: string): string | undefined {
-    return this.#streamingMessages.get(messageId);
+    return this.#streamingMessages.get(messageId)?.text;
+  }
+
+  /** Forget each stream of the turn that answers `replyTo`, for a page that knows the turn is over
+   *  some other way than by the arrival of a resource with a stream's own id. */
+  dropStreams(replyTo: string): void {
+    for (const [id, stream] of this.#streamingMessages) if (stream.replyTo === replyTo) this.#streamingMessages.delete(id);
   }
 
   /** Register the live-progress hook (the UI renders each accumulated chunk). The
@@ -3079,6 +3085,7 @@ export class ClientResources {
 
   handleStreamChunk(messageId: string, progress: string, replyTo?: string): void { this.#own.handleStreamChunk(messageId, progress, replyTo); }
   streamingProgress(messageId: string): string | undefined { return this.#own.streamingProgress(messageId); }
+  dropStreams(replyTo: string): void { this.#own.dropStreams(replyTo); }
   setOnStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): void { this.#own.setOnStreamChunk(hook); }
 }
 

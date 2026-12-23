@@ -286,6 +286,15 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return this.#resources.streamingProgress(messageId);
   }
 
+  /**
+   * Forget what the turn that answers the post `replyTo` has streamed. A turn of an app's agent
+   * streams under an id made for each run, and its reply is stored under another, so no resource
+   * with a stream's id ever arrives to end it: the page calls this once it holds the agent's reply.
+   */
+  dropStreams(replyTo: string): void {
+    this.#resources.dropStreams(replyTo);
+  }
+
   /** Register the live-progress hook (the UI renders each accumulated chunk). */
   setOnStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): void {
     this.#resources.setOnStreamChunk(hook);

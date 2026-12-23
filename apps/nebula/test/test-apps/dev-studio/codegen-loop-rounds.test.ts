@@ -22,10 +22,9 @@ import {
   type CodegenLoopConfig,
   type CodegenLoopDeps,
   type ChatMessage,
-  type ModelParams,
   type RoundStore,
-  type StoredRound,
 } from '../../../src/codegen-loop';
+import type { ModelParams, StoredRound } from '../../../src/model-reply';
 
 const INITIAL = assembleCodegenPrompt({ systemBundles: ['sys'], userRequest: 'build a todo app' });
 const PROMPT = [INITIAL.system, INITIAL.user];

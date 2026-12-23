@@ -38,6 +38,7 @@ export type {
   SubscriptionKind, SubscriberRow, QuerySubscriberRow, AddressRow,
 } from './subscriptions';
 export { canonicalQueryHash, CLAUSES, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
+export { isAgentPrincipal, postsOf, writtenByAgent } from './app-chats';
 export type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, ReadCall, SubscriberEntry, SubscriberRosterPayload, SyncPage, SyncPageFigures, SyncQueryEntry, SyncRequest, SyncResourceEntry, SyncSubscription } from './query-hash';
 
 // Errors

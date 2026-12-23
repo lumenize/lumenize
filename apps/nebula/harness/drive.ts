@@ -69,6 +69,7 @@ import * as galaxyBuildsItsTree from './scenarios/galaxy-builds-its-tree';
 import * as grantsNamePeople from './scenarios/grants-name-people';
 import * as appAgentProfile from './scenarios/app-agent-profile';
 import * as agentsFilesAreData from './scenarios/agents-files-are-data';
+import * as appAgentAnswers from './scenarios/app-agent-answers';
 import * as appChatsOpen from './scenarios/app-chats-open';
 import * as collaboratorReachesNoTenantStar from './scenarios/collaborator-reaches-no-tenant-star';
 import * as devStarFollowsTheBuild from './scenarios/dev-star-follows-the-build';
@@ -249,6 +250,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'galaxy-builds-its-tree': galaxyBuildsItsTree,  // a Galaxy builds its chat nodes at its start, and writes the agent's grant back when an admin has revoked it (no Docker)
   'app-agent-profile': appAgentProfile,  // an app's agent is called "Agent" until its admin names it, nobody else can, and a deletion clears it (no Docker)
   'app-chats-open': appChatsOpen,  // a chat is an orgTree node that grants the people in it, opened from a page, and everything about it is refused to anyone else (Docker: one build)
+  'app-agent-answers': appAgentAnswers,  // the app's own agent does what a post in a chat asks, under the claims of the person who posted it, with the real model (Docker: one build)
   'agents-files-are-data': agentsFilesAreData,  // an app's AGENTS.md and agent settings: a collaborator writes them on the Galaxy, a .dev member reads them, another app's member is refused (no Docker)
   'grants-name-people': grantsNamePeople,  // every grant holds its person's profileId, from an invite, a starting grant or a later one, and a page shows the name (no Docker)
   'collaborator-reaches-no-tenant-star': collaboratorReachesNoTenantStar,  // a collaborator's two memberships reach nothing in a tenant's Star, from .dev's host, the app's page or the Star's own (no Docker)

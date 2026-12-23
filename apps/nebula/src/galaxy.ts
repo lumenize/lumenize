@@ -57,6 +57,7 @@ import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import { attachmentKind, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
+import { toolArgsError } from './tool-args';
 import { callModel, modelLanes, runModel, type AiBinding, type ModelCaller, type ModelLanes } from './model-call';
 import { TURN_HEARTBEAT_MS } from '@lumenize/resources/turn-liveness';
 import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
@@ -89,7 +90,6 @@ import {
   stoppedTurn,
   stableStringify,
   POST_MOVED_DETAIL,
-  parseModelTurn,
   assembleCodegenPrompt,
   renderHistoryBundle,
   renderDecisionRequest,
@@ -100,7 +100,7 @@ import {
   DECISION_TOOLS,
   MESSAGE_ONLY_TOOLS,
   TOOL_ARG_TYPE,
-  unknownToolArgKeys,
+  toolProperties,
   DEFAULT_LOOP_CONFIG,
   type HistoryEntry,
   type CodegenLoopConfig,
@@ -109,15 +109,11 @@ import {
   type AttachmentRead,
   type LoopToolName,
   type ChatMessage,
-  type ModelParams,
   type LoopResult,
-  type CallClaims,
   type ToolCall,
   WRITE_TOOLS,
   type RoundStore,
   type RoundWriteOutcome,
-  type StoredRound,
-  type StoredCall,
   type StopReason,
   type CallPlace,
   type BuildOutcome,
@@ -125,6 +121,7 @@ import {
   type InstallOutcome,
   markCompleteMessage,
 } from './codegen-loop';
+import { parseModelTurn, type ModelParams, type CallClaims, type StoredRound, type StoredCall } from './model-reply';
 
 // Type-only re-exports survive (erased — no value edge to the compile half); a VALUE re-export of
 // `compileOntologyVersion` is the barrel edge that kept tsc in every consumer's bundle — import it
@@ -2942,29 +2939,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return this.#toolArgsFacet;
   }
 
-  /** Trust boundary: typia-validate the untrusted model's tool-call args (shape
-   *  only — path *safety* is {@link assertModelPath}, enforced in the entries), then
-   *  refuse any key the tool does not declare, BY NAME. The typia facet is
-   *  `createValidate`, which ignores excess keys, so without this a stale
-   *  `{ "publish": true }` would be silently dropped — the shape the `preview` rename
-   *  exists to prevent (parser-validator feedback: the tool-args facet wants a mode
-   *  that refuses excess keys; tracked in the backlog). */
+  /** Trust boundary: the untrusted model's tool-call args, checked for shape alone
+   *  ({@link toolArgsError}). Path *safety* is {@link assertModelPath}, enforced in the entries. */
   async #validateToolArgs(
     toolName: string,
     args: unknown,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const typeName = TOOL_ARG_TYPE[toolName];
-    if (!typeName) return { ok: false, error: `unknown tool '${toolName}'` };
-    const res = await this.#ensureToolArgsFacet().parse(args, typeName);
-    if (!res.valid) {
-      const detail = res.errors.map((e) => `${e.path}: expected ${e.expected}`).join('; ');
-      return { ok: false, error: `invalid ${toolName} args — ${detail}` };
-    }
-    const unknown = unknownToolArgKeys(toolName, args);
-    if (unknown.length > 0) {
-      return { ok: false, error: `unknown key${unknown.length > 1 ? 's' : ''} on ${toolName} args: ${unknown.map((k) => `'${k}'`).join(', ')}` };
-    }
-    return { ok: true };
+    const argsType = TOOL_ARG_TYPE[toolName];
+    if (!argsType) return { ok: false, error: `unknown tool '${toolName}'` };
+    const error = await toolArgsError(this.#ensureToolArgsFacet(), { name: toolName, argsType, properties: toolProperties(toolName) }, args);
+    return error === undefined ? { ok: true } : { ok: false, error };
   }
 
   /** What the shared model call (`model-call.ts`) needs from this Galaxy. Studio's calls set no

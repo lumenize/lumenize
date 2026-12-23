@@ -20,7 +20,7 @@ import type { QueryPage, Snapshot } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import { roundsOf } from '../../../src/participants';
-import type { StoredRound } from '../../../src/codegen-loop';
+import type { StoredRound } from '../../../src/model-reply';
 import { INSTALL_STAYED_SILENT } from '../../../src/galaxy';
 import { scaffoldVersionWith } from '../fake-build';
 import { universeAdminClient } from '../../test-helpers';

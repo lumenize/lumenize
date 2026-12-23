@@ -37,9 +37,9 @@ import { debugLines, waitForDebugLines, LOG_WAIT_MS } from '../lib/stdio';
 import type { DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
 import {
-  rebuildTurn, assembleCodegenPrompt, parseModelTurn, TOOL_CONTRACT, CODEGEN_TOOLS, DEFAULT_LOOP_CONFIG,
-  INTERRUPTED_CALL_ERROR, type StoredRound,
+  rebuildTurn, assembleCodegenPrompt, TOOL_CONTRACT, CODEGEN_TOOLS, DEFAULT_LOOP_CONFIG, INTERRUPTED_CALL_ERROR,
 } from '../../src/codegen-loop';
+import { parseModelTurn, type StoredRound } from '../../src/model-reply';
 import { LOOP_TOOLS } from '../lib/turn-calls';
 import { STUDIO_MODEL } from '../../src/studio-model';
 

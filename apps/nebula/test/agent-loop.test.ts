@@ -9,7 +9,8 @@ import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { messageByline, toolCallMarks, turnCalls, roundsOf, waitingPosts } from '../src/participants';
 import type { ParticipantRef } from '../src/participants';
 import { ROUNDS_NODE_ID } from '../src/chat-constants';
-import { CODEGEN_TOOLS, DECISION_TOOLS, MESSAGE_ONLY_TOOLS, TOOL_CONTRACT, unknownToolArgKeys } from '../src/codegen-loop';
+import { CODEGEN_TOOLS, DECISION_TOOLS, MESSAGE_ONLY_TOOLS, TOOL_CONTRACT, toolProperties } from '../src/codegen-loop';
+import { unknownKeys } from '../src/tool-args';
 import type { LoopToolDeps } from '../src/codegen-loop';
 import {
   agentMessageValue, renderClosingRequest, renderDecisionRequest,
@@ -172,7 +173,7 @@ describe('the invite tool names no post', () => {
     const invite = CODEGEN_TOOLS.find((tool) => tool.function.name === 'invite')!;
     expect(Object.keys(invite.function.parameters.properties).sort()).toEqual(['email', 'scopeAdmin']);
     expect((invite.function.parameters as { required?: readonly string[] }).required).toEqual(['email']);
-    expect(unknownToolArgKeys('invite', { email: 'a@example.com', postId: 'j1' })).toEqual(['postId']);
+    expect(unknownKeys(toolProperties('invite'), { email: 'a@example.com', postId: 'j1' })).toEqual(['postId']);
   });
 
   it('the dep the loop calls takes no post either', () => {

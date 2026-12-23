@@ -26,7 +26,8 @@ import { wsPath } from '../../../src/build-report';
 import type { BuildReport } from '../../../src/build-report';
 import { fakeBuildJob } from '../fake-build';
 import type { BuildFaults } from '../fake-build';
-import type { BuildOutcome, ChatMessage, ModelParams, CodegenLoopConfig, LoopResult } from '../../../src/codegen-loop';
+import type { BuildOutcome, ChatMessage, CodegenLoopConfig, LoopResult } from '../../../src/codegen-loop';
+import type { ModelParams } from '../../../src/model-reply';
 import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { ParseResult } from '@lumenize/ts-runtime-parser-validator/runtime';
 

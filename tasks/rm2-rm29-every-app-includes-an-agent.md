@@ -316,7 +316,7 @@ sequenceDiagram
 
 ```ts
 {
-  settledThrough: '2026-12-22T18:01:37.000Z',   // the last post answered or passed over
+  settledThrough: { id: '9c0d…', validFrom: '2026-12-22T18:01:37.000Z' },   // the last post answered or passed over
   turn: {                                       // only while one is in progress
     message: 'e07a…',                           // the id the agent's post will have
     post: { id: '41bc…', validFrom: '2026-12-22T18:04:11.000Z' },   // none where the agent speaks first
@@ -398,17 +398,18 @@ sequenceDiagram
 - **C17. An idea meant for a quiet chat never turns up in an ordinary reply.** Every turn is sent the whole of `AGENTS.md`. So each suggestion in it says when it applies, such as "when you speak first in a quiet chat".
 - **With neither, the agent suggests nothing.** It is told to make no suggestion that the app's guidance does not ask for (DI29).
 
-**DI22. The Star's turns run on code written so that Studio's agent can use it too.** It is a module of its own, `apps/nebula/src/agent-turn.ts`, and it starts from Studio's. What differs between the two agents is an argument. A call from the Star looks roughly like this:
+**DI22. The Star's turns run on code written so that Studio's agent can use it too.** It is a module of its own, `apps/nebula/src/agent-turn.ts`, and it starts from Studio's. What differs between the two agents is an argument. What the Star makes as it starts looks roughly like this:
 
 ```ts
-runTurn({
-  agent: 'agent:acme.groceries',     // who writes the reply and the rounds
-  postsOn: 'chat-7f3a9c21',          // the orgTree node of this chat
-  roundsOn: APP_CHATS_NODE_ID,       // where no person holds a grant
-  tools: APP_AGENT_TOOLS,            // DI11
-  firstMessages: () => [/* the list in DI9 */],
+const turns = new AgentTurns({
+  agent: () => 'agent:acme.groceries',   // who writes the reply and the rounds
+  roundsOn: APP_CHATS_NODE_ID,           // where no person holds a grant
+  tools: APP_AGENT_TOOLS,                // DI11
+  firstMessages: ({ chat, post }) => [/* the list in DI9 */],
   // and a function for each other row below
 });
+turns.resume();                          // the turns a restart cut off
+turns.start('chat-7f3a9c21');            // after a post commits on that chat's orgTree node
 ```
 
 This is what the Star hands in, and where Studio's version of each part is today:
@@ -867,6 +868,10 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D95 | **The app's agent runs on Studio's model, with the same options** (Larry, 2026-12-23). Nine replies were timed on it that day. A short one took about 0.1 seconds from its first word to its last, and five dinners for the week took up to 1.4. So D93 costs people who share a chat about a second. A slower model would cost them more, and D93 is then worth another look. | A model of its own — nothing yet says that an app's agent needs a different one, and one model is one thing to measure. |
 | D96 | **One method clears the Profile of an app's agent and names it: `Profile.reset(fields)`** (Claude, 2026-12-23). Given no fields, it leaves a Profile that nobody has written. Only our own code can call it, since it is `@rawRpc()`-decorated. | A method for each, `clear` and `name` — a creation would make two calls, and one could fail between them. A write through the Profile's `update` — no caller holds dominion over an app that is being deleted. |
 | D97 | **The model reads on in what a tool cut: `read_resource` takes an `offset`, and `query_resources` a `cursor`** (Claude, 2026-12-23). A whole recipe with its steps can run past what one result keeps. The cursor is the one a page's own query gets. | A note that says to ask for less, alone — a filter can't narrow one long resource, and the model would never see its end. |
+| D98 | **A chat's record names the last post taken up by its id and its `validFrom`, and the next post is the first after it by both** (Claude, 2026-12-23). One transaction can write two posts, and they share a moment. | The moment alone — the second of two such posts would never get a turn. |
+| D99 | **A model call that a restart cuts off is made once more, and a second cut ends the turn with a post that says so** (Claude, 2026-12-23). The call itself may be what stops the Star, by the size of its answer. | A retry each time — the Star would stop, start and pay for the same call again, with no end. |
+| D100 | **A turn may take 50 rounds and 14 minutes** (Claude, 2026-12-23). The time is what Studio's turn has, inside the 15 minutes that `ctx.waitUntil` allows. | Studio's 256 rounds — a build needs those, and nothing an app's agent does comes near 50. |
+| D101 | **The query for a chat's posts names the chat's orgTree node in its filter, and scans** (Claude, 2026-12-23). A query reads beneath its node too, and Sally may make a node beneath her chat's and put a post there. The scan is of one chat's posts. | A check in each reader — the Star, `AppChat` and every page that reads a chat would each need it, and one that forgot would show the post. |
 
 ## Phases
 
@@ -1320,6 +1325,67 @@ Limb 4 checks Mesh's own passage check, and its first half is the same call answ
 **The live run** was every scenario the phase names, and each passed. They took 3.9 minutes, with the real model. `packages/resources` passed, 449 tests, as did Nebula's unit, offline and frontend tests. In the baseline and dev-studio lanes, the files about a turn's stream, the loop and the Galaxy ran, 155 tests. The rest of those lanes waits for phase 6, which changes the plane under them.
 
 **The random file** was `apps/nebula/src/file-tools.ts`. It needed no edit.
+
+### Phase 6
+
+**For the human:** nothing new. The edits to `mesh.md` and `studio-guidance.md` wait on the same yes as the earlier ones.
+
+**What the phase settled beyond its text:**
+
+- **One check now decides whether a post is answered, for Studio and for every app.** `waitingPosts` counted only `agent:lumenize`, and now counts any agent. So `packages/resources` exports `isAgentPrincipal` as well as the check of who wrote a post.
+- **What both agents share moved out of `codegen-loop.ts` and the Galaxy.** `model-reply.ts` reads a model's reply and says what a round holds. `tool-args.ts` checks a call's arguments. Studio's loop imports both.
+- **The wait of DI9 is `first-calls.ts`.** It holds the calls, their answers and the last answer kept. It knows nothing of names, so phases 7 and 11 add their calls to it.
+- **The Star has one method that says what its agent's turns are made of.** A test's Star replaces the model there, and nothing else.
+- **A page drops a stream by the post it answers, with `client.dropStreams(replyTo)`.** Each run of a turn has a stream id of its own, so a page that dropped by id would have to remember every one.
+- **The description of `query_resources` told the app's agent something false.** It said that a query at the root looks through all the data a person may read. Such a query is refused to anyone with no `read` at the root, and the first live run spent a call on it. It now says so, and points to the grants on the `_OrgNode` resources.
+
+**Close-out notes:**
+
+- Candidate row: a turn reads every post of its chat, and sends the newest 60,000 characters. A chat with thousands of posts makes that read slow, and the Star answers nobody during it. The chat's record could keep the moment of the oldest post sent.
+- Candidate row: a round is stored again after each of its calls, and history keeps every version. A round whose calls only read could be stored once.
+
+**Mutations run, each caught by the assertion it was aimed at,** but for the one below. In the baseline lane:
+
+- **Which posts get a turn:**
+  - a turn started without the chat's record, or for a post on any orgTree node
+  - an `answers` believed from anyone, or from `agent:lumenize` alone
+  - the agent's own replies left unread, and posts read from beneath the chat
+  - a later post sent to the model
+- **What stops a turn:**
+  - the record read only as the turn starts
+  - a late round written, and a late model's words sent to the page
+  - no deadline, and no post after a failure
+- **What a restart leaves:**
+  - the reply's id chosen as the reply is written
+  - no rounds read back, and the first messages made again
+  - a tool cut off and run again, and a model call tried again with no end
+- **What a tool may do:**
+  - run as the agent, or as the Star's system principal
+  - take an argument of the wrong type, or a key it does not have
+- **What a page is sent:**
+  - the model's reasoning, or its words where two people are in the chat
+  - the reply's own id, or a line made from the arguments
+  - a signal on a timer, one for each piece, or none
+  - `dropStreams` that drops nothing, or everything
+- **The rest:** no end to the wait for a name, no name kept, a page's call to where a Profile answers, and no `sub` in the log.
+
+One survives: a first call that fails, and does not end the wait. No Profile fails on demand. Phase 7's failed call to the Galaxy covers it.
+
+**What the mutations removed.** Two checks went because nothing could fail without them. A tool runs under the claims on the post, and a wipe takes the post, so no second look at the chat's record is needed before it. The agent reads the chat's node ahead of its posts, so a query it may not make is refused there first.
+
+**The live run** was these scenarios, with the real model. Each passed, in 2.2 minutes.
+
+- `app-agent-answers`, `four-party-chat` and `app-chats-open`
+- `waiting-posts-answered` and `rounds-as-they-land`, since the check of an answered post and Studio's own parsing moved
+
+Each limb of `app-agent-answers` failed when its own part was broken:
+
+- a reply that names no post, and tools run as the agent
+- a stream sent to another query, and `chats` readable by anyone
+
+**The suites run** were the 20 tests of `app-agent.test.ts`, the 841 of Nebula's unit, offline and frontend projects, and the 449 of `packages/resources`. Twelve files of the baseline and dev-studio lanes ran too, those whose code moved. The rest of both lanes waits for the close-out, and so do the browser projects.
+
+**The random file** was `apps/nebula/harness/scenarios/studio-overlays-by-url.ts`. It needed no edit.
 
 ## Non-goals
 

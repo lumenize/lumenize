@@ -50,6 +50,7 @@ import { Subscriptions } from './subscriptions';
 import type { QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
+import { isAgentPrincipal } from './app-chats';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 import type { ReadCall } from './query-hash';
 import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SyncPage, SyncPageFigures, SyncQueryEntry, SyncRequest, SyncResourceEntry } from './query-hash';
@@ -113,6 +114,8 @@ export interface InstalledOntology {
   /** Each field's kind, which a write's value check and a query's filter read. Absent on a row
    *  compiled before queries took a filter. */
   fields?: OntologyVersionRow['fields'];
+  /** The files of the app's ontology folder, each by its path, `types.d.ts` and `index.ts` among them. */
+  files: OntologyVersionRow['files'];
 }
 
 /**
@@ -870,7 +873,7 @@ export class Resources {
    * by its `sub`. `undefined` for `anyone`, and for a `sub` this host has not met.
    */
   #profileIdOf(sub: string, view: OrgTreeView): string | undefined {
-    if (sub.startsWith('agent:')) return sub;
+    if (isAgentPrincipal(sub)) return sub;
     const inHand = this.#profilesInHand.get(sub);
     if (inHand !== undefined) return inHand;
     const claims = this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined;
@@ -1342,7 +1345,7 @@ export class Resources {
       if (stale) throw stale;
     }
     const { row, facet } = this.#ensureFacet();
-    return { version: row.version, facet, relationships: row.relationships, fields: row.fields };
+    return { version: row.version, facet, relationships: row.relationships, fields: row.fields, files: row.files };
   }
 
   /**
@@ -2181,13 +2184,14 @@ export class Resources {
   /**
    * Server-internal **create-if-absent**: write a resource only host code composes, with NO
    * client-facing result delivery. A live snapshot already present → no-op. A create's moment
-   * goes to each tab with a row that covers it, as {@link doTransaction}'s does. Its callers are a
-   * Galaxy's agent reply and the `ServedBuild` a landing records.
+   * goes to each tab with a row that covers it, as {@link doTransaction}'s does. Host code calls it
+   * for what an agent writes as itself, such as its reply in a chat, and for the `ServedBuild` a
+   * landing records.
    *
    * It runs under the `callContext` it is called in, which stamps the subject, and takes the
    * ordinary path, with no special-casing: `Snapshots.transaction` →
-   * `OrgTree.requirePermission`. So the Galaxy calls it as its agent principal, whose grant on
-   * the `messages` node admits the write. A write the transaction refuses throws, for want of the
+   * `OrgTree.requirePermission`. So a host calls it as its agent principal, whose grant on
+   * the chat's node, or on one above it, admits the write. A write the transaction refuses throws, for want of the
    * permission or for a value its type rejects: nothing waits on this call's answer, so a
    * refusal returned as a value would be dropped unseen.
    */

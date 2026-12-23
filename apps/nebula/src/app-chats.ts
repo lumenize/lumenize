@@ -9,7 +9,7 @@ import type { RecordedClaims } from '@lumenize/mesh/client';
 import type { LmzApi } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
 import { APP_CHATS_NODE_ID } from '@lumenize/resources';
-import type { Resources } from '@lumenize/resources';
+import type { OrgNodeValue, Resources } from '@lumenize/resources';
 
 /** The app a Star belongs to: `acme.groceries` for `acme.groceries.dev`. */
 export function appOfStar(star: string): string {
@@ -28,6 +28,12 @@ export function chatsNodeOf(star: string) {
     nodeId: APP_CHATS_NODE_ID, slug: 'chats', label: 'Chats',
     grants: [{ sub: agentOfStar(star), permission: 'admin' as const }],
   };
+}
+
+/** The people in a chat: each `sub` its orgTree node grants, with the `profileId` beside it. */
+export function peopleIn(plane: Resources, chat: string): Array<{ sub: string; profileId?: string }> {
+  const grants = (plane.doRead(chat)?.value as OrgNodeValue | undefined)?.grants ?? {};
+  return Object.entries(grants).filter(([sub]) => isPersonSub(sub)).map(([sub, { profileId }]) => ({ sub, ...(profileId ? { profileId } : {}) }));
 }
 
 /**

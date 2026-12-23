@@ -21,7 +21,7 @@
 
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
-import type { QueryDescriptor } from '@lumenize/resources/client';
+import { isAgentPrincipal, type QueryDescriptor } from '@lumenize/resources/client';
 import { MESSAGES_NODE_ID, ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
 
 /** A message participant's kind: `agent` when the agent wrote the message, else `human`. */
@@ -82,14 +82,15 @@ export interface ThreadMessage {
  * `answers`. A person's message naming a post answers nothing, and neither does an agent
  * message a person has since edited, whose current snapshot records that person, so nobody can
  * silence someone else's post. A later agent message that does not name a post leaves it
- * waiting: *Done, Jennifer* follows Austen's post and does not answer it.
+ * waiting: *Done, Jennifer* follows Austen's post and does not answer it. The turns of an app's
+ * agent ask it too, so any agent's reply answers.
  */
 export function waitingPosts(thread: readonly ThreadMessage[]): string[] {
   const answered = new Set<string>();
   for (const m of thread) {
-    if (m.sub === NEBULA_SUB) for (const id of m.answers ?? []) answered.add(id);
+    if (isAgentPrincipal(m.sub)) for (const id of m.answers ?? []) answered.add(id);
   }
-  return thread.filter((m) => m.sub !== NEBULA_SUB && !answered.has(m.id)).map((m) => m.id);
+  return thread.filter((m) => !isAgentPrincipal(m.sub) && !answered.has(m.id)).map((m) => m.id);
 }
 
 /** What Studio marks one tool call with: the id of the person's message it acted for, and whose

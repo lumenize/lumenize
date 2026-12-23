@@ -11,27 +11,123 @@
  * **Two doors.** `@mesh() get resources` returns the plane's request surface, whose
  * members derive the caller's own address and check each op; the Star has no per-op
  * entries of its own. `@mesh() get chats` opens a chat of the app's.
+ *
+ * **It runs the app's agent.** Each post in a chat is answered by a turn of the agent's, which the
+ * Star starts as the post commits (`agent-turn.ts`, `app-agent.ts`).
  */
 
 import { mesh, toRecordedClaims } from '@lumenize/mesh';
 import type { AuthClaims } from '@lumenize/mesh/auth';
+import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
 import { debug } from '@lumenize/debug';
 import { ScopedMeshDO } from '@lumenize/mesh';
-import { Resources } from '@lumenize/resources';
-import type { OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
+import { getParserValidatorFacet, type ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
+import { APP_CHATS_NODE_ID, Resources } from '@lumenize/resources';
+import type { Snapshot, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
-import { appOfStar, chatsNodeOf, openChat } from './app-chats';
+import { AgentTurns, type TurnParts } from './agent-turn';
+import { APP_AGENT_TOOLS, appAgentMessages, knownProfile, profileCall, type AppAgentHost } from './app-agent';
+import { agentOfStar, appOfStar, chatsNodeOf, openChat, peopleIn } from './app-chats';
 import { removeScopeFiles } from './files';
+import { FirstCalls } from './first-calls';
+import { modelLanes } from './model-call';
+import { STEP_PARAMS } from './model-reply';
+import { APP_AGENT_TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
+import { APP_AGENT_TOOL_ARGS_VALIDATOR_MODULE } from './validator-seeds';
+
+/** How long a turn may run: inside the 15 minutes `ctx.waitUntil` keeps a Durable Object for. */
+const TURN_DEADLINE_MS = 840_000;
+
+/** How long the model may send nothing before its call has failed. */
+const MODEL_SILENT_MS = 60_000;
+
+/** How long a turn waits for the answers to its first calls. */
+const FIRST_CALLS_MS = 5_000;
+
+/** The most rounds a turn may take. One that needs more is going in circles. */
+const MAX_ROUNDS = 50;
 
 export class Star extends ScopedMeshDO implements ResourcesHost {
   #resources!: Resources
+  #turns!: AgentTurns<AppAgentHost>
+  #firstCalls!: FirstCalls
+  #toolArgs?: ParserValidator
 
   onStart() {
     // Construction is observable: `ctx.id.name`, since `onStart` runs before any identity is
     // stamped. A route that refuses a binding before routing proves itself by this never appearing.
     debug('nebula.Star.onStart').debug('started', { name: this.ctx.id.name })
-    this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), undefined,
+    this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), (mutations) => this.#takeUpPosts(mutations),
       { syncPage: () => this.syncPageFigures(), hostNode: chatsNodeOf(this.ctx.id.name!) })
+    this.#firstCalls = new FirstCalls(this.ctx.storage.kv, 'nebula.Star.firstCalls', FIRST_CALLS_MS)
+    this.#turns = new AgentTurns(this.turnParts())
+    this.#turns.resume()
+  }
+
+  // ─── The app's agent ───────────────────────────────────────────────
+
+  /** What the turns of this app's agent have of their own. `protected`, so a test's Star can hand in
+   *  a scripted model. */
+  protected turnParts(): TurnParts<AppAgentHost> {
+    const plane = this.#resources
+    const agent = () => agentOfStar(this.lmz.instanceName!)
+    return {
+      ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Star', agent,
+      // No person holds a grant on `chats` itself, so nobody in a chat reads what the agent looked up.
+      roundsOn: APP_CHATS_NODE_ID,
+      tools: APP_AGENT_TOOLS, host: { plane }, toolArgs: () => this.#toolArgsFacet(),
+      firstMessages: (turn) => appAgentMessages({
+        ...turn, plane, agent: agent(), calls: this.#firstCalls, askProfile: (profileId) => this.#askProfile(profileId),
+      }),
+      // With two people in a chat, the words may say what the agent read for one of them, and until
+      // a tool call follows them nothing tells them from the reply.
+      sendsWords: (chat) => peopleIn(plane, chat).length === 1,
+      model: (chat) => ({
+        env: this.env, lanes: modelLanes(this.env, `${this.lmz.instanceName}:${chat}`), silentMs: MODEL_SILENT_MS, params: STEP_PARAMS,
+      }),
+      maxRounds: MAX_ROUNDS, deadlineMs: TURN_DEADLINE_MS,
+    }
+  }
+
+  #askProfile(profileId: string): void {
+    this.lmz.call('PROFILE', profileId, this.ctn<Profile>().read(), this.ctn<Star>().agentResults.onProfileRead(profileId))
+  }
+
+  /** After each commit: a new post in one of the app's chats gets a turn. A page may create a post
+   *  on any orgTree node its person may write, and one on a node that is no chat gets none. */
+  #takeUpPosts(mutations: Map<string, Snapshot>): void {
+    const nodes = new Set([...mutations.values()]
+      .filter(({ meta }) => meta.typeName === '_ChatMessage' && !meta.deleted).map(({ meta }) => meta.nodeId));
+    for (const nodeId of nodes) {
+      try {
+        if (this.#isChat(nodeId)) this.#turns.start(nodeId);
+      } catch (error) {
+        debug('nebula.Star.turn').error('a post was not taken up', { instanceName: this.lmz.instanceName, chat: nodeId, error });
+      }
+    }
+  }
+
+  #isChat(nodeId: string): boolean {
+    return this.lmz.asAgentPrincipal(agentOfStar(this.lmz.instanceName!), () => {
+      const node = this.#resources.doRead(nodeId)?.value as { parents: string[] } | undefined;
+      return node?.parents.includes(APP_CHATS_NODE_ID) ?? false;
+    });
+  }
+
+  #toolArgsFacet(): ParserValidator {
+    return this.#toolArgs ??= getParserValidatorFacet(this.ctx, this.env.LOADER, APP_AGENT_TOOL_ARGS_BUNDLE_ID, () => APP_AGENT_TOOL_ARGS_VALIDATOR_MODULE);
+  }
+
+  /**
+   * Where the answers to the agent's own calls land. No `@mesh()`, as {@link resourcesResults} has
+   * none and for its reason: a page that could call `onProfileRead` would choose the names the agent
+   * knows people by.
+   */
+  get agentResults(): { onProfileRead(profileId: string, answer?: ProfileSnapshot | Error): void } {
+    return {
+      onProfileRead: (profileId, answer) =>
+        this.#firstCalls.answered(profileCall(profileId), answer instanceof Error ? answer : knownProfile(answer!)),
+    }
   }
 
   /**

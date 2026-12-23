@@ -8,7 +8,8 @@
  */
 import { debug } from '@lumenize/debug';
 import { chatCompletionsMessages } from './attachments';
-import type { ModelParams, SentMessage } from './codegen-loop';
+import type { SentMessage } from './codegen-loop';
+import type { ModelParams } from './model-reply';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { assembleStream, ModelRefusedError, type AssembledCompletion, type ModelPiece, type StreamReading } from './model-stream';
 import { modelInUse, STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';

@@ -41,7 +41,8 @@ import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
 import { scenarioApp } from '../lib/kept-apps';
 import { debugLines, loggedAfter, waitForDebugLines, LOG_WAIT_MS, type DebugLine } from '../lib/stdio';
-import { INTERRUPTED_CALL_ERROR, type StoredRound } from '../../src/codegen-loop';
+import { INTERRUPTED_CALL_ERROR } from '../../src/codegen-loop';
+import type { StoredRound } from '../../src/model-reply';
 
 export const needsContainer = true;
 /** Its subject is one Galaxy's turn, so on a deployed target it leases a kept app. */

@@ -75,6 +75,7 @@ export type {
 // A query, and what a one-time read of one answers (`client.resources.query`).
 export type { QueryDescriptor, QueryPage, QueryReadResult, SyncPage, SyncQueryEntry, SyncRequest, SyncResourceEntry, SyncSubscription } from './query-hash';
 export { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
+export { isAgentPrincipal, postsOf, writtenByAgent } from './app-chats';
 
 // Ontology config types — the shape contract for a test lane's Star install initiators.
 export type { OntologyVersionConfig, OntologyVersionRow } from './ontology-version';

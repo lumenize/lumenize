@@ -117,10 +117,16 @@ export const STEP_MARK = '▸ ';
 /** Starts the line saying the model has begun writing a tool call. Not counted: its step line follows. */
 export const PENDING_MARK = '◦ ';
 
+/** Starts the line saying the model is writing text, sent where the words themselves are not. */
+export const WRITING_MARK = '✎ ';
+
 /** A step's line in the stream, on a line of its own whatever came before it. */
 export function stepLine(step: string): string { return `\n${STEP_MARK}${step}\n`; }
 /** The line saying the model has begun writing a call to `tool`, whose arguments stream in silence. */
 export function pendingLine(tool: string): string { return `\n${PENDING_MARK}preparing ${tool}…\n`; }
+
+/** The line saying the model has begun writing text that the page is not sent. */
+export function writingLine(): string { return `\n${WRITING_MARK}writing…\n`; }
 
 /** The steps a stream's text records so far, and the latest thing it says the turn is doing. */
 export function streamSteps(text: string): { count: number; latest?: string } {

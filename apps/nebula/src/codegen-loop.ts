@@ -22,11 +22,14 @@
  *
  * @see tasks/archive/nebula-codegen-loop.md
  */
-import type { RecordedClaims } from '@lumenize/mesh/auth';
 import { isOntologyHookError } from '@lumenize/resources/errors';
 import { ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources/client';
 import type { InstallOntologyVersionAnswer, WireOperationDescriptor } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
+import {
+  parseModelTurn, parseToolCall, ran, roundOf, sentBack, STEP_PARAMS,
+  type CallClaims, type ModelParams, type ParsedModelTurn, type ParsedToolCall, type StoredCall, type StoredRound,
+} from './model-reply';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from '@lumenize/resources/turn-liveness';
 import { attachmentLabel, pastTurnLimit, type NamedFile } from './attachments';
@@ -57,10 +60,6 @@ export interface ToolCall {
   /** The claims that call ran under, whole. */
   claims?: CallClaims;
 }
-
-/** The claims a tool call ran under, whole, as a snapshot's `meta.recordedClaims` holds them
- *  (ADR-016). Every subscriber of the chat reads them. */
-export type CallClaims = RecordedClaims;
 
 // ─── Tool surface (read_file + write_file + edit_file + build + mark_complete) ───
 // The tool-args TYPES + bundle id live in the Node-safe leaf `./tool-args-constants`,
@@ -93,7 +92,7 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
  * the model). This is a **prompt artifact**, not the
  * validation authority — typia (derived from `tool-args-constants.ts`'s
  * `TOOL_ARGS_TYPES`) is — but its `parameters.properties` ARE the authority for
- * {@link unknownToolArgKeys}. Kept in sync with those types by hand (the surface is
+ * {@link toolProperties}. Kept in sync with those types by hand (the surface is
  * tiny + frozen). Tool MECHANICS live here, in each description — what a tool does and
  * when to pick it over its sibling — never in the prompt's prose (`.claude/rules/
  * studio-guidance.md` places each kind of guidance).
@@ -503,19 +502,9 @@ Working efficiently. The person waits while you think, and every token of reason
 - When several files are ready, write them in one round.
 - To add a line to AGENTS.md, call edit_file with the anchor "## Conventions" or "## Lessons" alone, and a replacement that is that heading followed by your line. Do not quote the file's sentences as the anchor.`;
 
-/**
- * The keys of `args` that `toolName` does not declare in its `parameters.properties`,
- * or `[]` — pure, so the refusal is testable without a facet. The typia facet is
- * `createValidate`, which ignores excess keys, so a stale `{ "publish": true }` would
- * otherwise be silently dropped and the build would run WITHOUT the override the model
- * asked for. An unknown tool has no declared keys and reports every key. Non-object
- * args have no keys to judge (the typia shape check owns that refusal).
- */
-export function unknownToolArgKeys(toolName: string, args: unknown): string[] {
-  if (args === null || typeof args !== 'object' || Array.isArray(args)) return [];
-  const tool = ALL_TOOLS.find((t) => t.function.name === toolName);
-  const declared = new Set(Object.keys(tool?.function.parameters.properties ?? {}));
-  return Object.keys(args as Record<string, unknown>).filter((k) => !declared.has(k)).sort();
+/** The arguments `toolName` declares, each by its name, and none for a tool that does not exist. */
+export function toolProperties(toolName: string): object {
+  return ALL_TOOLS.find((t) => t.function.name === toolName)?.function.parameters.properties ?? {};
 }
 
 /** Tools EXEMPT from the identical-call loop detector: `build` because fix-then-rebuild
@@ -559,30 +548,6 @@ export interface ChatMessage {
 
 /** A message as a model call sends it: every picture's bytes read in, so neither lane meets an id. */
 export type SentMessage = Omit<ChatMessage, 'content'> & { content: string | (TextPart | SentImagePart)[] };
-
-export interface ParsedToolCall {
-  id: string;
-  name: string;
-  /** Raw JSON arguments string from the model. */
-  rawArgs: string;
-  /** Parsed args, or `undefined` when `rawArgs` was not valid JSON (m2a). */
-  args?: unknown;
-  argsParseError?: string;
-}
-
-export interface ParsedModelTurn {
-  toolCalls: ParsedToolCall[];
-  /** The raw OpenAI tool_calls array (echoed back on the assistant message). */
-  rawToolCalls: unknown;
-  /** Assistant text content (chain-of-thought stripped into `reasoning`). */
-  text: string;
-  reasoning: string;
-}
-
-export interface ModelParams {
-  temperature: number;
-  max_tokens: number;
-}
 
 /** A tool's throw that means the post the turn took up changed under it: told by `name`, as the
  *  Resources plane's errors are. Nothing ran, and nothing more may run under the old snapshot. */
@@ -814,12 +779,7 @@ export const DEFAULT_LOOP_CONFIG: CodegenLoopConfig = {
   // from the repeat detector, and the generation deadline starts again at each tab's answer. The
   // prompt was 112,623 tokens at round 64, so 256 rounds fit the model's 1,048,576-token window.
   maxToolDepth: 256,
-  // 32768, raised from 8192 on 2026-11-20: reasoning counts against the budget, and GLM-5.3 spent
-  // all 8192 thinking before the round that writes `App.vue`, which then ended `length` with no tool
-  // call. 8192 had been raised from 4096 on 2026-11-16, when a 15 KB `App.vue` (about 4,000 tokens)
-  // was cut off mid-string. It is a cap, so a round pays only for what it uses. The model since
-  // 2026-12-14 used about 20,000 in its largest round, so the cap stays.
-  generateParams: { temperature: 0.7, max_tokens: 32768 },
+  generateParams: STEP_PARAMS,
   fixParams: { temperature: 0.2, max_tokens: 32768 },
 };
 
@@ -1028,31 +988,6 @@ export function installFeedback(install: InstallOutcome): string | undefined {
   );
 }
 
-// ─── Model-response parsing ──────────────────────────────────────────────
-
-/**
- * Extract tool_calls + text from a raw `env.AI.run` response, defensively (m2):
- * handles the OpenAI shape (`choices[0].message.tool_calls`), the `{ response }`
- * shape (no tool_calls → empty), and malformed per-call `arguments` JSON (the
- * call survives with `args: undefined` so the loop reports it rather than crashing).
- */
-export function parseModelTurn(raw: unknown): ParsedModelTurn {
-  const out = (raw ?? {}) as any;
-  const msg = out?.choices?.[0]?.message ?? {};
-  const text: string =
-    typeof msg.content === 'string'
-      ? msg.content
-      : typeof out?.response === 'string'
-        ? out.response
-        : typeof out === 'string'
-          ? out
-          : '';
-  const reasoning: string = typeof msg.reasoning_content === 'string' ? msg.reasoning_content : '';
-  const rawToolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-  const toolCalls: ParsedToolCall[] = rawToolCalls.map((tc: any, i: number) => parseToolCall(tc, i));
-  return { toolCalls, rawToolCalls, text, reasoning };
-}
-
 /** A value's canonical text, its object keys sorted, so logically identical values give the same
  *  text: the identical-call detector hashes it with FNV-1a, and the Galaxy compares a tab's answer
  *  with what its round already holds. */
@@ -1081,31 +1016,6 @@ function toolResultMessage(id: string, payload: unknown): ChatMessage {
 }
 
 // ─── A turn's stored rounds ──────────────────────────────────────────────
-
-/** One tool call as a round stores it: the provider's call whole, and once it has run, what it
- *  came to. `post`, `claims`, `result` and `error` are all absent until then. */
-export interface StoredCall {
-  /** The call as the provider returned it, `{ id, type, function: { name, arguments } }`, with
-   *  the argument text as the model wrote it. The arguments are stored here once and parsed when read. */
-  raw: unknown;
-  /** The person's message the call acted for, the one its turn took up, by its whole key. */
-  messageSnapshot?: MessageSnapshot;
-  /** The claims the call ran under, whole. */
-  claims?: CallClaims;
-  result?: unknown;
-  error?: string;
-}
-
-/** One round of a turn as it is stored: what the model returned, and what each call came to. */
-export interface StoredRound {
-  /** 1 for the turn's first model call, one more for each after it. */
-  index: number;
-  text: string;
-  reasoning?: string;
-  calls: StoredCall[];
-  /** The closing step's round only: each post it was shown, with the `validFrom` it read. */
-  closing?: Array<{ id: string; validFrom: string }>;
-}
 
 /** What a round write answers: written, or a repeat of a write already made; refused because
  *  another writer changed the round; or refused because the turn's row names another turn. */
@@ -1237,28 +1147,6 @@ export interface TurnState {
   next: NextStep;
 }
 
-/** One stored call parsed as {@link parseModelTurn} parses a fresh one. */
-function parseToolCall(tc: any, i: number): ParsedToolCall {
-  const fn = tc?.function ?? tc ?? {};
-  const name = String(fn?.name ?? tc?.name ?? '');
-  const rawArgs = typeof fn?.arguments === 'string'
-    ? fn.arguments
-    : fn?.arguments !== undefined
-      ? JSON.stringify(fn.arguments)
-      : '{}';
-  let args: unknown;
-  let argsParseError: string | undefined;
-  try {
-    args = JSON.parse(rawArgs);
-  } catch (e) {
-    argsParseError = e instanceof Error ? e.message : String(e);
-  }
-  return { id: String(tc?.id ?? `call_${i}`), name, rawArgs, args, argsParseError };
-}
-
-/** Whether a call's outcome is on record. */
-const ran = (call: StoredCall): boolean => call.result !== undefined || call.error !== undefined;
-
 /** The identical-call detector's key for a call. */
 const callHash = (tc: ParsedToolCall): string => `${tc.name}:${fnv1a(stableStringify(tc.args))}`;
 
@@ -1355,13 +1243,7 @@ export function rebuildTurn(input: {
       break;
     }
     const parsed = round.calls.map((c, i) => parseToolCall(c.raw, i));
-    // A call whose arguments did not parse goes back with `{}` in their place: the provider parses
-    // every tool call in the history it is sent, and refuses the whole next request with a 400 over
-    // one it cannot. The tool message that answers it still quotes what the model wrote.
-    const echoed = round.calls.map((c, i) => {
-      const raw = c.raw as any;
-      return parsed[i]!.args === undefined ? { ...raw, function: { ...(raw?.function ?? {}), arguments: '{}' } } : raw;
-    });
+    const echoed = round.calls.map((c, i) => sentBack(c.raw, parsed[i]!));
     messages.push({ role: 'assistant', content: round.text, tool_calls: echoed });
     sawError = false;
 
@@ -1578,11 +1460,7 @@ export async function runCodegenLoop(
       // already streamed live through `onDelta`, in which case only a line break separates rounds.
       const step = turn.reasoning.trim() || turn.text.trim();
       if (step.length > 0) deps.onProgress?.(deps.onDelta ? '\n' : step);
-      const written = await deps.rounds.create({
-        index: next.index, text: turn.text,
-        ...(turn.reasoning.trim().length > 0 ? { reasoning: turn.reasoning } : {}),
-        calls: (turn.rawToolCalls as unknown[]).map((raw) => ({ raw })),
-      });
+      const written = await deps.rounds.create(roundOf(next.index, turn));
       if (written !== 'ok') return resultOf(state, written, `the round's write answered ${written}`);
       continue;
     }

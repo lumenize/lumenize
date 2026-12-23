@@ -29,8 +29,7 @@ import {
   memoryRoundStore,
   memoryBlobs,
   assembleCodegenPrompt,
-  parseModelTurn,
-  unknownToolArgKeys,
+  toolProperties,
   EMPTY_MESSAGE,
   DEFAULT_LOOP_CONFIG,
   type BuildReport,
@@ -39,8 +38,9 @@ import {
   type CallPlace,
   type CodegenLoopConfig,
   type ChatMessage,
-  type ModelParams,
 } from '../../../src/codegen-loop';
+import { parseModelTurn, type ModelParams } from '../../../src/model-reply';
+import { unknownKeys } from '../../../src/tool-args';
 import { TURN_PICTURE_LIMIT } from '../../../src/attachments';
 import { Galaxy, UNIVERSE_RESERVED_MESSAGE } from '../../../src/galaxy';
 import { unwrapWorkersAiRest, workersAiRestHeaders } from '../../../src/model-call';
@@ -364,7 +364,7 @@ describe('malformed envelopes + tool errors, captured not crashed', () => {
       resp([toolCall('mark_complete', { reason: 'done' }, 'c0')]),
       resp([toolCall('mark_complete', { message: 'Done.' }, 'c1')]),
     ], { validateToolArgs: async (name, a) => {
-      const unknown = unknownToolArgKeys(name, a);
+      const unknown = unknownKeys(toolProperties(name), a);
       return unknown.length > 0 ? { ok: false, error: `unknown key on ${name} args: '${unknown[0]}'` } : { ok: true };
     } });
     const r = await runCodegenLoop(INITIAL, h.deps);
@@ -617,18 +617,18 @@ describe('the read and edit tools (loop-level; the real deps are the Galaxy laye
   });
 });
 
-describe('unknownToolArgKeys — the excess-key refusal the typia facet cannot make', () => {
+describe('unknownKeys — the excess-key refusal the typia facet cannot make', () => {
   it('names the keys a tool does not declare, sorted; declared keys pass', () => {
-    expect(unknownToolArgKeys('build', { preview: true })).toEqual([]);
-    expect(unknownToolArgKeys('build', { publish: true })).toEqual(['publish']);
-    expect(unknownToolArgKeys('write_file', { path: 'a', content: 'b', mode: 'x', zeta: 1 })).toEqual(['mode', 'zeta']);
-    expect(unknownToolArgKeys('mark_complete', { reason: 'done' })).toEqual(['reason']);
-    expect(unknownToolArgKeys('edit_file', { path: 'a', anchor: 'b', replacement: 'c' })).toEqual([]);
+    expect(unknownKeys(toolProperties('build'), { preview: true })).toEqual([]);
+    expect(unknownKeys(toolProperties('build'), { publish: true })).toEqual(['publish']);
+    expect(unknownKeys(toolProperties('write_file'), { path: 'a', content: 'b', mode: 'x', zeta: 1 })).toEqual(['mode', 'zeta']);
+    expect(unknownKeys(toolProperties('mark_complete'), { reason: 'done' })).toEqual(['reason']);
+    expect(unknownKeys(toolProperties('edit_file'), { path: 'a', anchor: 'b', replacement: 'c' })).toEqual([]);
   });
   it('an unknown tool declares nothing, so every key is unknown; non-object args have no keys to judge', () => {
-    expect(unknownToolArgKeys('frobnicate', { x: 1 })).toEqual(['x']);
-    expect(unknownToolArgKeys('build', 'not an object')).toEqual([]);
-    expect(unknownToolArgKeys('build', null)).toEqual([]);
+    expect(unknownKeys(toolProperties('frobnicate'), { x: 1 })).toEqual(['x']);
+    expect(unknownKeys(toolProperties('build'), 'not an object')).toEqual([]);
+    expect(unknownKeys(toolProperties('build'), null)).toEqual([]);
   });
 });
 

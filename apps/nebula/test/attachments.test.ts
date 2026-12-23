@@ -12,7 +12,8 @@ import {
 } from '../src/attachments';
 import { toMessagesRequest } from '../src/messages-api';
 import { DEFAULT_LOOP_CONFIG, rebuildTurn } from '../src/codegen-loop';
-import type { ChatMessage, SentMessage, StoredRound } from '../src/codegen-loop';
+import type { ChatMessage, SentMessage } from '../src/codegen-loop';
+import type { StoredRound } from '../src/model-reply';
 
 const file = (over: Partial<_File>): _File => ({ id: 'f1', name: 'x', type: '', size: 1, ...over });
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

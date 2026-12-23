@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const platformRoot = join(here, '..', 'platform');
+/** What every app's agent is told, on every turn: a file of its own, since none of it is Studio's. */
+const appAgentPath = join(here, '..', 'app-agent', 'AGENTS.md');
 const docsRoot = join(here, '..', '..', '..', 'website', 'docs', 'nebula');
 const target = join(here, '..', 'src', 'platform-embed.ts');
 
@@ -139,6 +141,9 @@ ${entries.join('\n')}
 
 /** The always-on platform layer — the system bundle every turn carries. */
 export const PLATFORM_AGENTS_MD: string = PLATFORM_FILES[${JSON.stringify(agentsKey)}]!;
+
+/** What every app's agent is told, on every turn: apps/nebula/app-agent/AGENTS.md. */
+export const APP_AGENT_MD: string = ${JSON.stringify(readFileSync(appAgentPath, 'utf8'))};
 `;
 
 if (process.argv.includes('--check')) {

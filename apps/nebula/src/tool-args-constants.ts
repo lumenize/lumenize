@@ -1,10 +1,22 @@
 /**
- * The codegen tool-args validator's SOURCE + bundle id — a Node-safe LEAF (no imports
- * at all), shared by `codegen-loop.ts` (the tool surface) and
+ * The SOURCE + bundle id of each agent's tool-args validator, Studio's and an app's — a Node-safe
+ * LEAF (no imports at all), shared by `codegen-loop.ts` and `app-agent.ts` (the tool surfaces) and
  * `scripts/gen-validator-seeds.ts` (which compiles them to the committed validator
  * literal under tsx) without either dragging the other's graph. The
  * `chat-constants.ts` / `chat-ontology.ts` split is the precedent.
  */
+
+/** The arguments of the tools both agents have (`resource-tools.ts`). */
+const RESOURCE_TOOL_ARGS_TYPES = `interface ReadResourceArgs { id: string; offset?: number; }
+interface QueryResourcesArgs { typeName: string; nodeId: string; filter?: Record<string, any>; allowScan?: boolean; deleted?: boolean; cursor?: string; }
+type ResourceOp =
+  | { op: 'create'; typeName: string; nodeId: string; value: Record<string, any> }
+  | { op: 'update'; ifUnchangedSince: string; value: Record<string, any> }
+  | { op: 'move'; ifUnchangedSince: string; nodeId: string }
+  | { op: 'delete'; ifUnchangedSince: string }
+  | { op: 'undelete'; ifUnchangedSince: string; value?: Record<string, any> };
+interface WriteResourcesArgs { ops: Record<string, ResourceOp>; }
+`;
 
 /** Tool-arg TS types — the ADR-001 source of truth for runtime validation. Compiled to
  *  a typia validator by `scripts/gen-validator-seeds.ts` and committed as
@@ -18,7 +30,7 @@
  *  `TakeUpArgs` is a decision's pick. `MarkCompleteArgs.message` is the message everyone in the
  *  chat reads, an argument because a model fills a required argument and may leave out text beside
  *  a call, and `answers` the posts that message answers. ⚠️ The facet is `createValidate`,
- *  which IGNORES excess keys — `Galaxy.#validateToolArgs` refuses them by name against
+ *  which IGNORES excess keys — `toolArgsError` refuses them by name against
  *  the tool's declared properties, so a stale `publish` key cannot be silently dropped. */
 export const TOOL_ARGS_TYPES = `
 interface WriteFileArgs { path: string; content: string; }
@@ -35,16 +47,7 @@ interface GitArgs { args: string[]; }
 interface ListFilesArgs { path: string; }
 interface GrepArgs { pattern: string; path: string; regex?: boolean; ignoreCase?: boolean; limit?: number; }
 interface RemoveReferenceArgs { name: string; }
-interface ReadResourceArgs { id: string; offset?: number; }
-interface QueryResourcesArgs { typeName: string; nodeId: string; filter?: Record<string, any>; allowScan?: boolean; deleted?: boolean; cursor?: string; }
-type ResourceOp =
-  | { op: 'create'; typeName: string; nodeId: string; value: Record<string, any> }
-  | { op: 'update'; ifUnchangedSince: string; value: Record<string, any> }
-  | { op: 'move'; ifUnchangedSince: string; nodeId: string }
-  | { op: 'delete'; ifUnchangedSince: string }
-  | { op: 'undelete'; ifUnchangedSince: string; value?: Record<string, any> };
-interface WriteResourcesArgs { ops: Record<string, ResourceOp>; }
-`;
+${RESOURCE_TOOL_ARGS_TYPES}`;
 
 /**
  * Stable Worker-Loader bundle id for the tool-args validator facet. The tool surface is
@@ -63,3 +66,12 @@ interface WriteResourcesArgs { ops: Record<string, ResourceOp>; }
  * v13: `read_resource`, `query_resources` and `write_resources` joined (2026-12-23).
  */
 export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v13';
+
+/** The arguments of the tools an app's agent has (`APP_AGENT_TOOLS`), compiled as
+ *  {@link TOOL_ARGS_TYPES} is, to a module of its own. */
+export const APP_AGENT_TOOL_ARGS_TYPES = `
+${RESOURCE_TOOL_ARGS_TYPES}`;
+
+/** The bundle id of the validator made from {@link APP_AGENT_TOOL_ARGS_TYPES}, which MUST bump
+ *  with it, as {@link TOOL_ARGS_BUNDLE_ID} must with Studio's. */
+export const APP_AGENT_TOOL_ARGS_BUNDLE_ID = 'nebula-app-agent-tool-args-v1';
