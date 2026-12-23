@@ -1,0 +1,10 @@
+{
+  "name": "experiment-clef-in-a-chat",
+  "private": true,
+  "type": "module",
+  "//": "Whether Cloudflare's Clef 2 can tell a post meant for an app's agent from one between people. See RESULTS.md. Deploys with the repo root wrangler, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../../node_modules/.bin/wrangler deploy",
+    "measure": "node run.mjs"
+  }
+}
