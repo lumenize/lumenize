@@ -1,48 +1,49 @@
-# Studio's chat moves to the shared post types
+# Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1, written on 2026-12-23. It was DI25 of [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md) until Larry moved it out that day. It has had no review of its own, and no question is open. It has no phases yet. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It lands before the wipe (RM50) and before RM29.
+**Status:** Pass 1, written on 2026-12-23. It began as DI25 of [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and Larry moved it out that day. It has had no review of its own, and no question is open. It has no phases yet. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It is built right after RM29, and before the wipe (RM50).
 
 ## Conventions
 
-Each list item carries an ID: `G` for a goal, `B` for something in today's code that stands in the way, `DI` for an item of design intent, `C` for a claim that can be checked and `D` for a decision. Each series is numbered in the order its items were raised, and a number is never reused. So D3 is the third decision made, wherever its row sits, and a gap is an item removed. These are this file's own series. RM29's file has a D3 of its own.
+Each list item carries an ID: `G` for a goal, `B` for something in today's code that stands in the way, `DI` for an item of design intent, `C` for a claim that can be checked and `D` for a decision. Each series is numbered in the order its items were raised, and a number is never reused. So D2 is the second decision made, wherever its row sits, and a gap is an item removed. These are this file's own series. RM29's file has a D2 of its own.
 
 ## Objective
 
-**A post in Studio's chat, and each step of the agent's work on it, is stored as a type that an app's chat can use too.**
+**Studio's chat stores its posts, runs its turns and draws its page with the parts that RM29 builds for an app's chat.**
 
 In Studio's chat:
 
 - **G1. Nobody can change or delete a post.** Jennifer invites Austen to help build her app. Today Austen could rewrite Jennifer's post, or the agent's reply, with a call from the browser's console. After this the Galaxy refuses it.
 - **G2. The chat loads far less.** A page that opens it is sent what people and the agent said, and nothing of how the agent got there.
 - **G3. What the model thought is still kept, and so is why a turn stopped.** We read both to learn where the model went wrong.
+- **G7. A post shows as Markdown,** as it does in an app's chat, and Studio's agent is told to write it.
 - **G4. What a person sees is otherwise the same.** The bylines, the pictures and the thought process all look as they do today. The thought process loads when someone opens it.
 
-For what comes next:
+In the code:
 
-- **G5. RM29 can give an app's chat the same two types,** with no change to either.
+- **G6. Both agents run their turns on the same code, for as long as that holds.** So a fix to how a turn goes on after a restart is made once.
 
 ## Context
 
-RM29 gives every app a chat with an agent in it. That chat holds the same things as Studio's: posts, and the steps an agent took to answer one. RM29 needs types for both. Studio has some, written when Studio's chat was the only one.
+RM29 gives every app a chat with an agent in it, and leaves Studio's chat as it is. So once RM29 lands, we have two of each part of a chat: the types of a post and a round, the code that runs a turn, and the page. This task moves Studio onto the ones RM29 built, and deletes its own.
 
-A few things in today's code stand in the way:
+A few things in today's code are the reason:
 
-- **B1. Studio's posts and rounds are types of the Galaxy's own,** `Message` and `Round`. With an app's chat on other types, the turn code that both agents are to share would write two types for one thing.
+- **B1. Studio's posts and rounds are types of the Galaxy's own,** `Message` and `Round`. The code RM29 writes stores `_ChatMessage` and `_ChatRound`, so Studio can't run on it until its chat does too.
 - **B2. Anyone who can post in Studio's chat can also overwrite another person's message there.** Only the lack of an edit button stands in the way.
 - **B3. An agent's `Message` holds everything the turn did, in one string named `thought`.** Every page that opens the chat is sent it for every reply, and the Galaxy reads it into memory at every turn.
-- **B4. Some code exists only because a post can change while a turn works on it.** It would have to move into the shared turn code with everything else.
+- **B4. Some code exists only because a post can change while a turn works on it.** The shared code has none of it, since a `_ChatMessage` never changes.
 
-This has to land before the wipe, because it changes how the chat is stored. The rest of RM29 only adds. So this is a task of its own, and the wipe doesn't have to wait for an app's agent. The design begins with the two types, then says where each field of today's goes, and ends with the code that is no longer needed.
+It comes right after RM29, because until then each fix to one agent's turns may be needed in the other's. It comes before the wipe, because it changes how the chat is stored. The design begins with the types and where each field of today's goes. Then come what the page loads, the code that is no longer needed, the turn code, and the page.
 
 ## Relationships
 
-- **RM29, an agent in every app,** is built on this. Its DI8 has an app's chat use the two types, and its DI22 shares the turn code between the two agents.
+- **RM29, an agent in every app,** is built first, in [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18 and DI19 the parts of the page.
 - **RM50, the wipe,** waits for this one. Both are in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
-- **RM360, stages for a big build,** in the same file, has experiments running on Studio's agent. So this lands between two rounds of them. It changes nothing the agent is told or does (C3). A script of theirs that reads a turn's summary has to read it from its new type.
+- **RM360, stages for a big build,** in the same file, has experiments running on Studio's agent. So this lands between two rounds of them. It changes nothing the agent is told, except to write Markdown (C4). A script of theirs that reads a turn's summary has to read it from its new type.
 - **RM47, reading turns back from production,** is in the same file. Its tool, `prod.ts turns`, reads a turn by the types this replaces, so it changes with them.
 - **RM57** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) asks that nobody can change another person's message in Studio's chat. This does that. The row keeps `ServedBuild`, the record of a build that `.dev` serves, which anyone who can post can still overwrite.
-- **RM16** in the same file lets a person reply to one post. That will be an optional field on `_ChatMessage`, so an app's chat can have it too.
-- **RM398** in [roadmap-backlog.md](roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. DI2 uses the list that our platform types have today.
+- **RM16** in the same file lets a person reply to one post. That will be an optional field on `_ChatMessage`, so both chats can have it.
+- **RM398** in [roadmap-backlog.md](roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. `ServedBuild` and `TurnSummary` could then have such a list.
 
 ## Current state
 
@@ -51,11 +52,12 @@ What this task starts from, and what becomes of each part:
 | Part | Where | What becomes of it |
 |---|---|---|
 | The types | `CHAT_MESSAGE_TYPES`, in `chat-constants.ts` | **Replaced:** `Message` by `_ChatMessage` and `TurnSummary`, and `Round` by `_ChatRound`. `Chat` and `ServedBuild` are **carried over**. |
-| The platform's list of types, and the check it drives | `PLATFORM_RESOURCE_TYPES`, in `packages/resources/src/platform-types.ts`, and `#refusePlatformTypes` | **Carried over.** The list gains the two types, and the check is unchanged. |
-| The commit of a reply | `#commitTurn`, `#commitAnswering`, `commitAgentMessage` and `agentMessageValue` | **Adapted.** It writes the reply and its `TurnSummary` together, and no longer looks for an edited post (DI6). |
+| The code that starts, runs and ends a turn | `runCodegenLoop` in `codegen-loop.ts`, and `#takeUpPosts`, `#wake`, `#endTurn` and their neighbours in `galaxy.ts` | **Left behind,** for the code RM29 wrote, wherever sharing holds (DI9). What is Studio's alone stays, and the Galaxy hands it in. |
+| The commit of a reply | `#commitTurn`, `#commitAnswering`, `commitAgentMessage` and `agentMessageValue` | **Adapted** to what the shared code hands it. It writes the reply and its `TurnSummary` together, and no longer looks for an edited post (DI6). |
 | What the model is sent of the chat so far | `#historyBundle`, in `galaxy.ts` | **Adapted.** It reads each turn's summary from its `TurnSummary`, and writes the same text (C3). |
 | The thought process on the page | `App.vue`, in `apps/nebula-studio-ui` | **Adapted.** It is put together from the turn's rounds as someone opens it (DI5). |
-| The queries for posts and rounds | `messagesOf` and `roundsOf`, in `participants.ts` | **Adapted** to the new names. |
+| The rest of the chat page | `App.vue` | **Adapted.** It draws a post, and a reply as it streams, with the components in `@lumenize/ui` (DI10). |
+| Who wrote a post, and the queries for posts and rounds | `participants.ts` | **Left behind,** for the version RM29 wrote in `packages/resources`. |
 | The tools that read a turn back | `prod.ts turns`, `turn-corpus.ts` and `turn-calls.ts`, in `apps/nebula/harness` | **Adapted** to the new names. |
 | The tests and the scenarios | about 75 files | **Adapted.** Most need only the new name. `post-edited-mid-turn` is **deleted**. |
 
@@ -63,37 +65,10 @@ What this task starts from, and what becomes of each part:
 
 ### The types
 
-**DI1. A post and a round are platform types, so every ontology has them.**
+**DI1. Studio's posts and rounds are stored as `_ChatMessage` and `_ChatRound`.** RM29 made both platform types, so the Galaxy has them already. The fields of each are in DI8 of [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md). A `_ChatRound` has the fields of today's `Round`, by the same names, without `chat`.
 
-```ts
-/** One post in a chat, a person's or the agent's. The chat is the node it sits on. */
-interface _ChatMessage {
-  content: string;
-  attachments?: _File[];       // a photo of a receipt
-  answers?: _ChatMessage[];    // on the agent's, each post it answers
-}
-```
+**DI2. A page may create a post in Studio's chat, and may do nothing else to one.** That comes with the types. The Galaxy refuses any other op on a post, and any op at all on a round, whatever grant or dominion the caller has. Today a collaborator can even write a `Round` on the `messages` node, though no turn reads it.
 
-```ts
-/** One step of a turn: what the model said, and each tool call with what came back. */
-interface _ChatRound {
-  /** @index */
-  message: _ChatMessage;   // the post this turn will write, whose id is chosen first
-  index: number;           // 1, 2, 3, … within the turn
-  text: string;
-  reasoning?: string;
-  calls: Array<{ /* as today's Round has them */ }>;
-  closing?: Array<{ id: string; validFrom: string }>;  // posts read as the turn ended
-}
-```
-
-- **A `_ChatRound` has the fields of today's `Round`,** by the same names, without `chat`.
-- **Who wrote a post is read from the claims the server recorded with it,** as today.
-- **An app's Star has both types from its next build,** since every ontology takes in the platform's. Nothing there uses them until RM29.
-
-**DI2. A page may create a post, and may do nothing else to one.** Each platform type lists the ops a page may send for it. The mesh node refuses any other, whatever grant or dominion the caller has. For a `_ChatMessage` that list is `create` alone, and for a `_ChatRound` it is empty.
-
-- **So a page can't write a `_ChatRound` at all.** Today a collaborator can write a `Round` on the `messages` node, though no turn reads it.
 - **C1. Nothing changes or deletes a post in Studio's chat.** A page may only create one, and the Galaxy writes each reply once. If someone deletes the `messages` node, the posts on it stay as they were, and the Galaxy brings the node back.
 
 ### What becomes of a `Message`
@@ -150,34 +125,59 @@ interface TurnSummary {
 
 **DI7. No stored chat is carried over,** because this lands before the wipe (D5). A `Message` that is already stored stays where it is, and nothing reads it.
 
+### The turn code
+
+**DI9. Studio's turns move onto the code that RM29 wrote for the app's agent, for as long as sharing holds.** That code takes what differs between the two as arguments. This is what the Galaxy hands in, and where each part is today:
+
+| Part | In Studio's code today | The Galaxy hands in |
+|---|---|---|
+| The build | `buildReportFeedback`, `lastBuild`, the stop `build-unavailable`, the build box in `#asRun`, `heldBackLine` | what the model is told after a build, one more reason to stop, what to do as a turn starts and ends, a line for the reply |
+| The tools | `CODEGEN_TOOLS`, `TOOL_CONTRACT`, `LOOP_DETECTOR_EXEMPT`, `dispatch`, the tool names in `rebuildTurn` | Studio's tools, and the resource tools RM29 gave its agent |
+| What the model is sent first | `#guidanceBundles`, `#historyBundle` | Studio's guidance, the app's files, the chat |
+| The next post | `#decisionFor` | the model picks one of those waiting |
+| The turn in progress | `TURN_ROW_KEY`, `#turnInFlight` | one record |
+| An answer that comes later | `onTabAnswer`, `onInstallAnswer`, `#waitingOn` | a tab's, and an install's |
+| What a tool read | `writeBlob`, `readBlob` | a blob in the Workspace's git store |
+| The reply | `#commitTurn` | a `TurnSummary`, to commit beside the `_ChatMessage` |
+| The key for the model's cache | `x-session-affinity` | the Galaxy's, as today |
+
+- **The build is the hard part.** A Star has none, so RM29 has no argument for it, and this task adds one.
+- **A part is split when sharing it costs more than it saves.** One sign is a line such as `if (sub === 'agent:lumenize')` in the shared code. Another is a fix for one agent that breaks the other. Studio then keeps its own copy of that part, and the rest is shared. Whoever builds this decides it, at any point up to the last test, and records which part and why.
+- **C4. The model is sent what it is sent today,** the same tools included, with one line added that asks for Markdown. So a round of RM360's experiments from before this can be compared with one from after.
+
+### The page
+
+**DI10. Studio's page draws its chat with the components in `@lumenize/ui`.** They are a post with its picture and byline, the Markdown view, and a reply as it streams. Studio's page puts them together its own way, and keeps what only it has, such as the thought process and the preview.
+
+### Other pages
+
 **DI8. A page of the app can still post in Studio's chat, as whoever has it open.** A call written by hand can do that today. The person needs a grant of `write` on `messages`. The app's founder has none, since they post there by dominion, which a page of the app doesn't have over the Galaxy. The post shows in the chat like any other, and its record names the Star it came from.
 
 ## Constraints
 
 - **ADR-001:** each type is a TypeScript declaration, and the Galaxy checks every write against it.
 - **ADR-016:** a round keeps the claims each call ran under, whole, as today.
-- **ADR-024:** once an app is built with a platform type, that type gains a field only as an optional one. So the two types have to suit an app's chat now (G5).
-- **ADR-025:** who may read a post or a round is still the orgTree's to say. DI2's list decides only which ops exist for a page.
+- **ADR-024:** apps are built with the two types by then, so either gains a field only as an optional one.
+- **ADR-025:** who may read a post or a round is still the orgTree's to say. The type's own list decides only which ops exist for a page.
 - **What this changes elsewhere:**
   - **`docs/vision/_ai-security.md`:** what it says is recorded of a turn names `Message` and its `codegen`.
   - **`security.md`:** the places that name a `Message` create as what admits a post.
-  - **`website/docs/nebula`:** `coding-your-ui.md` says a page can write no platform type but `_About`.
+  - **`studio-guidance.md`:** where Studio's agent is told to write Markdown.
 
 ## Beyond this task
 
-- **An app's chat,** which is RM29.
-- **Editing your own post.** The list in DI2 would gain `update`. The mesh node would then also have to check that the post is the caller's own, since everyone in the chat holds `write` at its node.
-- **The same list for `ServedBuild` and `TurnSummary`,** which are in the Galaxy's own ontology. RM398 would let them have one.
+- **Editing your own post,** in both chats. DI8 of RM29's file says what it would take.
+- **A list of ops for `ServedBuild` and `TurnSummary`,** which are in the Galaxy's own ontology. RM398 would let them have one.
 
 ## Decisions
 
 | ID | Decision | Rejected alternative — why |
 |---|---|---|
-| D1 | **Studio's chat and an app's chat store posts and rounds as the same types, `_ChatMessage` and `_ChatRound`** (Larry, 2026-12-23). That they are platform types is Claude's (2026-12-22). | Studio keeps `Message` and `Round` (Claude) — there would be two types for one thing for good, and the code for an edited post would stay. The two types in each app's ontology — an app may well have a `Message` of its own, and a model that writes the ontology could change ours. |
+| D1 | **Studio's chat stores posts and rounds as the types an app's chat uses** (Larry, 2026-12-23). | Studio keeps `Message` and `Round` (Claude) — there would be two types for one thing for good, and the code for an edited post would stay. The list of ops that RM398 would let any type have, on today's `Message` (Claude) — it would refuse the edit, and leave the two types. |
 | D2 | **What a turn came to is a type of its own, `TurnSummary`** (Claude, 2026-12-23). Larry agreed to the name the same day. | A build's fields on `_ChatMessage` (Claude) — every app's posts would have them, and no app's agent builds. |
-| D3 | **A page may create a post, and never change or delete one, because the post's type lists `create` alone** (Claude, 2026-12-23). `PLATFORM_RESOURCE_TYPES` already holds such a list for each platform type, and the plane already checks it. | A `write-once` permission in the orgTree (Larry) — people may want to edit their own posts some day. A node for each post, as row RM57 had it — the tree that every page loads would grow with every post. The list that RM398 would let any type have, on today's `Message` (Claude) — it would refuse the edit, and leave the two types. |
 | D4 | **`thought` is not stored** (Claude, 2026-12-23). The rounds hold the same reasoning, always and in more detail. | A setting for whether it is kept, on for now (Larry, if losing it would cost us the analysis) — it doesn't. |
 | D5 | **The row's Gate is `data`, and no stored chat is migrated** (Claude, 2026-12-23). | A migration of the stored chats (Claude) — until the first invite, production holds only Larry's test data. |
-| D6 | **This is a task of its own, built before RM29** (Larry, 2026-12-23). Studio's own tests and scenarios check it, while nothing else depends on it. | The first part of RM29's build (Claude) — the wipe would wait for all of RM29, and that task does enough already. The shared turn code in here too (Claude) — whether sharing holds shows only once a Star uses it, so it stays in RM29. |
+| D6 | **This is built right after RM29, and holds all of Studio's move onto the shared parts** (Larry, 2026-12-23). RM29 then changes none of the code that runs Studio's turns. What sharing asks for also shows only once a Star runs on it. | Ahead of RM29, with only the types in it (Claude, earlier that day) — RM29 would still have rebuilt Studio's turn code and page, while RM360's experiments run on them. A part of RM29 (Claude, 2026-12-22) — that task does enough already. Never (Claude) — each fix to a restart or a deadline would be made twice for good. |
 | D7 | **The page reads a turn's rounds as someone opens its thought process** (Claude, 2026-12-23). | As the chat opens, as today — they hold the reasoning too, so most of what G2 saves would still be sent. |
 | D8 | **The model service's own error stays in the log** (Claude, 2026-12-23). A test holds that today: nobody in the chat reads it. | In `detail`, as RM29's draft had it — a collaborator could read our account's id. |
+| D9 | **A part of the turn code is split wherever sharing does not hold** (Larry, 2026-12-22). The build is a fundamental part of Studio's agent, and an app's agent has none. So he expects that some of it may have to split, in the build, in testing or later. | Sharing at any cost (Claude) — the shared code would fill with tests for which agent it is running. |
