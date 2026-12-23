@@ -21,6 +21,7 @@
 | Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
+| Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When users ask, or a problem shows | RM25 The build checks templates | Needed |
 | | RM403 An app has tests that run by themselves | Needed |
@@ -32,7 +33,7 @@
 | | RM377 Studio reads a private repo, with a token its Galaxy keeps, after RM367 | Needed |
 | When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
-**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
 
 ## Items in other files
 
@@ -214,6 +215,72 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Export may be the same mechanism.** A file that holds resources, their photos and their authors can be read into another Star or kept on a disk.
 
 **Done when:** a `/live` scenario copies a resource with a photo from one tenant Star into two others, and each copy names its first author.
+
+## RM397: An app leans on its chat, and has fewer views
+
+**Goal:** know how much of an app should be screens and how much should be chat, and have Studio's agent build that way. We start from the belief in `docs/vision/agent-first-ui.md`. A view is worth building for what a person does many times, such as checking off a grocery item, and the app's agent does the rest. When people keep asking the chat for the same thing, Studio's agent offers them a button for that.
+
+**Why:** that document puts chat over components. RM29 gives every app the chat, and its guidance does not say to build less because of it. So Studio's agent would go on building every view it builds today, with a chat beside them.
+
+**After RM5, and not before the first invite** (Larry, 2026-12-23). It was in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) until that day. A few things make this the better place:
+
+- **The people who would try it are the ones that invite brings in.**
+- **Each household needs data of its own.** RM5 gives each one its own tenant Star. Before that, every household would share the app's one `.dev` Star.
+- **Condition 3 below takes new work in the chat,** and the first invite no longer waits for it.
+
+What it costs is that every app built until then gets all its views, with the chat beside them.
+
+**One app is built once for each condition below, and people try every build** (Larry, 2026-12-23). What we want to know is which one people would rather work with, and only people can say. Larry would like Austen, who is a UX designer, to lead it. She has not been asked.
+
+| Condition | How a person changes something | How a person sees what is there |
+|---|---|---|
+| 1. Screens only, the control | forms and buttons, as before AI | screens |
+| 2. Chat for input | asks in the chat | screens |
+| 3. Chat for everything | asks in the chat | asks in the chat, which shows it there |
+
+**In condition 3, what someone asked to see can stay in view** (Larry, 2026-12-23). Sally says "show me the list for my trip to the store". The list appears in the chat and is pinned there, with a checkbox beside each item. She checks things off as she shops. Once she is done she unpins it, and it scrolls away as the chat moves on. On her next trip she asks again.
+
+**Printed output is the same in every condition** (Larry, 2026-12-23). What changes is how a person asks for it. Condition 1 has a button for a PDF or a printout. Condition 3 has none, and the person asks in the chat. Condition 2 may go either way.
+
+**The app: a household's weekly meals and shopping** (proposed by Claude and agreed by Larry, 2026-12-23). The shopping list alone is too simple, since it has one input screen. This keeps that list and adds two more:
+
+- **A recipe:** its name and how many it serves, then its ingredients with amounts, its steps and a photo.
+- **The week's plan:** which recipe is for which evening, how many will eat, and who cooks.
+- **The shopping list:** filled from the plan, with anything else a person adds, sorted by store and department.
+
+Why it fits:
+
+- **Each condition should win somewhere.** A week seen at a glance suits a screen. "Move Thursday's dinner to Saturday, and make it for six" suits the chat. A new recipe could go either way, since a person can fill in a form, or paste the text or a photo into the chat.
+- **It has two moments for a pinned view.** One is the list in the store. The other is the recipe while someone cooks it.
+- **It has something to print:** the week's plan for the fridge, and a recipe card.
+- **Two people share it,** and nobody needs to be taught what it is for. A household uses it every week, so people can get past the novelty of the chat.
+- **RM29's examples are already this app.** Its agent, Basil, plans a week's meals and adds bananas to the list.
+
+What was passed over:
+
+- **A group trip,** with an itinerary, a packing list and shared costs. It has enough screens and a good moment at the airport. But people would test it on a trip they are not taking.
+- **A team's or volunteers' schedule.** It takes a whole team to try it.
+- **Secret santa,** Sydney's first app. It has few screens, and its season is once a year.
+
+**What each condition needs beyond RM29:**
+
+- **Condition 1 needs nothing.** Studio's agent removes the chat when it is asked to.
+- **Condition 2 needs guidance alone,** which tells Studio's agent to build screens with no forms.
+- **Condition 3 is the one with new work,** and this item builds it:
+  - **A post that shows live data, with a checkbox that works.** RM405 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) is about charts and layouts a person only reads. This is a first slice of it.
+  - **A post that can be pinned and unpinned.**
+  - **A PDF or a printout from a request in the chat.** The PDF itself is RM389's in [roadmap-pre-alpha.md](roadmap-pre-alpha.md), where a page shows a print view and the browser saves it. What is new here is getting there from the chat. The agent could answer with a link to that view (Claude).
+
+**The screens in condition 2 keep the checkbox** (Claude). Condition 3's pinned list has one. If condition 2 had none, people might prefer 3 for the checkbox and not for where the list is shown.
+
+**We run every build ourselves first** (Claude), as RM360's experiments did. A build whose agent cannot do what its missing views did is not worth anyone's time to compare.
+
+**Gigi Kaizen gets a different test** (Jennifer's suggestion, Larry, 2026-12-23). She wants every screen she designed, so none is left out. The chat is there beside them, and we see which one people use for what. The record already tells them apart. A write the agent makes for a person carries the agent in its `act`, and a write from a screen does not (ADR-016). So counting them needs nothing new. Which screens people open just to look is not recorded.
+
+**Not settled:**
+
+- **One sitting, or a week with each.** A week shows what people do once the novelty is gone, and it takes three weeks. Either way, people should start with different conditions, since whatever comes first is where they learn the app.
+- **An app for each condition, or one app with a switch.** With a switch, a household keeps its recipes as it moves from one condition to the next. Separate apps are what Studio's agent would really build.
 
 ## RM12: `cf` and `cloudflare.config.ts` replace `wrangler` and `wrangler.jsonc`
 
