@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run three times, the last on 2026-12-23, over everything that had changed since the second. One question is open (Q27). It has no phases yet. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Pass 1, written on 2026-12-22. Its framing review has run three times, the last on 2026-12-23, over everything that had changed since the second. No question is open. It has no phases yet. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -31,7 +31,7 @@ In the app:
 
 - **G1. The agent does what a person asks in the chat, under that person's claims.** Sally types "add bananas to this week's list", and they are on it. Each tool call that touches the app's data runs under the claims recorded on her post. So it reads, queries and writes what Sally can, and nothing more. Its answer streams in as Studio's does.
 - **G11. The agent has the app's own name for it.** `@agent` works in every app. Jennifer names hers "Basil" and gives it a picture, so people can tag it as `@basil` too, or by a misspelling she lists, such as `@bazil`. An agent nobody has named is called "Agent". Its name and picture show beside its posts as a person's do.
-- **G3. A chat is the people in it.** Sally's first post creates her chat, and nothing is stored for a person who never posts. Then Sally adds Sam and posts. That opens the chat of Sally and Sam, which is a different chat, and Sam sees nothing Sally said before. The agent is in every chat. A chat's orgTree node grants exactly the people in it, and the agent holds its grant on the node above every chat.
+- **G3. A chat is the people in it.** Sally's first post creates her chat, and nothing is stored for a person who never posts. Before it, her page shows an opening line, such as "I'm Basil. Want to plan this week's meals?" Then Sally adds Sam and posts. That opens the chat of Sally and Sam, which is a different chat, and Sam sees nothing Sally said before. The agent is in every chat. A chat's orgTree node grants exactly the people in it, and the agent holds its grant on the node above every chat.
 - **G15. A person finds every chat they are in.** The page lists them, each by the names of its people. When Sally opens the chat with Sam, it is in Sam's list too.
 - **G12. The agent answers the posts meant for it.** It always answers a post that tags it, and every post in a chat with one person. With more people in the chat, it judges each of the others. It usually ignores Sally's "@sam can you stop for milk?", but it may offer to help, such as adding milk to a list Sam sees.
 - **G2. A refusal comes with a way forward.** Sally asks what is on Sam's private list. The agent tells her she cannot read it, and quotes nothing from it. It can see that Sam holds the grant there, since every member may read who holds one (ADR-008). So it offers to ask him, and she says yes. It opens the chat of Sally and Sam, and its first post there repeats her request and asks for his approval. Sam answers yes. The agent then reads the list under the claims on Sam's post, and tells Sally what is on it. That yes shares the list once. The agent may also offer Sam to give Sally the permission from now on, such as `write` on a shopping list they both use so Sally can add items later (D22).
@@ -243,7 +243,7 @@ sequenceDiagram
     S->>G: read the _AgentSettings, and query every _AgentsFile
     S->>A: read the agent's name
     S->>F: read her name, and the notes about her
-    G-->>S: the tags, the chance, the quiet days, AGENTS.md and the skills
+    G-->>S: the settings, AGENTS.md and the skills
     A-->>S: "Basil"
     F-->>S: "Sally", "Allergic to peanuts."
     Note over S: One person is in this chat, so the agent answers.
@@ -267,7 +267,7 @@ sequenceDiagram
   - the agent's own name, its `AGENTS.md`, and the name and description of each skill
   - the app's `types.d.ts` and `index.ts`, from the ontology version the Star runs
   - who is in the chat, by name, and the notes about the person who posted
-  - the newest posts that fit, each with its time
+  - the newest posts that fit, each with its time, and in a chat with one person the opening line ahead of the first (DI18)
 - **A Profile is a Durable Object, and each person has one of their own.** It is the class `Profile` in Mesh, and each object is named by a `profileId`. The app's agent has one too (DI16). So the diagram shows Basil's and Sally's, and a chat with Sam in it would ask his as well.
 - **Asking a Profile is cheap, and none of these calls goes to the Registry.** A Profile gives its public fields to any caller. Under the claims on Sally's post, it also gives the Star this app's notes about her. It reads both from its own storage. A call from one Durable Object to another takes about 5 to 12 ms, plus the distance if the two are far apart. A turn's calls to the model take seconds.
 - **The Star keeps each person's name beside the `profileId` it came from.** A turn asks again for the people in its chat, so a changed name is right on their next turn. `find_people` looks through every grant in the Star, and asks for each name the Star lacks or has held for more than a day. It waits for them as a turn waits for its first calls. The first search of the day in a Star of 100 people makes up to 100 calls, and the next makes few or none.
@@ -576,10 +576,11 @@ interface _AgentSettings {
   tags?: string[];              // ['basil', 'bazil', 'basel'], beside @agent
   suggestionChance?: number;    // 0.2 is one reply in five
   speaksFirstAfterDays?: number;  // 3, of a quiet chat
+  openingLine?: string;         // "Want to plan this week's meals?"
 }
 ```
 
-- **An absent field adds nothing:** no tag but `@agent`, no suggestion by chance, and no speaking first. So an app that says nothing has an agent that never interrupts (D20, D23).
+- **An absent field adds nothing:** no tag but `@agent`, no suggestion by chance, and no speaking first. So an app that says nothing has an agent that never interrupts (D20, D23). A chat with no `openingLine` opens with one of ours (DI18).
 - **The Star copies it from the Galaxy too.** It asks for it together with the files, as each turn starts. It keeps the last answer, and uses that when a call fails (DI9).
 
 **DI28. Studio's agent sets the app's agent up from a script, one question to a message.** Here is how it goes for the grocery app, once Jennifer has seen her first preview:
@@ -606,12 +607,18 @@ interface _AgentSettings {
 >
 > > When you speak first in a quiet chat, suggest one of these: planning the week's meals, or a recipe for something that's in season.
 >
+> Until someone first writes to Basil, they see "I'm Basil. Want to plan this week's meals, or find a recipe for something in season?"
+>
 > It can also add a suggestion to a reply now and then, if you ever want that. Basil is in the chat beside your lists. Try asking it to add bananas.
 
 That leaves one line more in the agent's `AGENTS.md`, and these settings:
 
 ```ts
-{ tags: ['basil', 'bazil', 'basel'], speaksFirstAfterDays: 7 }
+{
+  tags: ['basil', 'bazil', 'basel'],
+  speaksFirstAfterDays: 7,
+  openingLine: "Want to plan this week's meals, or find a recipe for something in season?",
+}
 ```
 
 - **The script is a skill of its own,** `set-up-the-agent`, among those Studio's agent reads. Its guidance says to open it on the first reply after an app's first preview. If Jennifer asks for something else first, that is built, and the question ends the reply.
@@ -621,7 +628,7 @@ That leaves one line more in the agent's `AGENTS.md`, and these settings:
 - **It keeps the order and what each question tells her,** and puts them in its own words.
 - **The ideas come from the app's own design:** its `docs/vision.md`, its `docs/plan.md` and its ontology.
 - **Each idea is one Basil can bring up without having looked at anything of Sally's,** since it has no claims of hers when it speaks first (DI13). "You're out of milk" is not such an idea. "Want me to check what you need for Sunday?" is, because it offers to look.
-- **The name goes to the agent's Profile and its tags** (DI16), and what else it answers to goes to its tags alone. How often goes to `speaksFirstAfterDays`, which is 7 here. The ideas go into the agent's `AGENTS.md`, with when they apply (C17).
+- **The name goes to the agent's Profile and its tags** (DI16), and what else it answers to goes to its tags alone. How often goes to `speaksFirstAfterDays`, which is 7 here. The ideas go into the agent's `AGENTS.md`, with when they apply (C17). Studio's agent also writes `openingLine` from them. If she wants no ideas, it leaves that out.
 - **A question she passes over sets nothing.** The agent is then "Agent", or never speaks first. The script isn't run again, and she can bring up any part of it at any time.
 - **A no is written down.** It is one line in the Workspace's `AGENTS.md`, which Studio's agent reads on every turn, such as "Basil never speaks first. Jennifer asked for that." So she isn't offered it again.
 - **Studio's agent makes suggestions too, and what it suggests is what Basil could suggest** (D80). Jennifer adds a pantry to her app. The reply that says it is built ends with "Basil could now suggest cooking from what's in the pantry. Shall I add that?" If she passed over the question about suggestions, it offers to set them up. It does this only when the app has gained something that gives a new idea. The same skill says how.
@@ -663,6 +670,10 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 - **Its parts are components that Studio's page can use too.** They are a post with its picture and byline, the Markdown view, and the reply as it streams. `MessageInput` is one as well, and Studio has it already.
 - **It shows the list of chats and the open one.** Which one is open is a prop with an event, so the page can carry it in its URL (ADR-017).
 - **A person starts a chat with others by picking them from a list.** The list is everyone who holds a grant in the Star, with the name and picture on each one's Profile. The page then shows the chat of those people, or an empty one until the first post (DI21). Someone who is not on the list comes in through the agent, which can invite them (G6). That covers an admin who holds no grant. The list serves a Star of a few dozen people. A larger one wants a box to type a name into, which is RM404 of [roadmap-backlog.md](roadmap-backlog.md).
+- **A chat with one person begins with an opening line** (D83). It shows Basil's picture and "I'm Basil. Want to plan this week's meals, or find a recipe for something in season?" So Sue sees what Basil is for on her first visit, and again on every visit until she writes. It costs no turn, and nothing is stored for her.
+  - **The name comes from the agent's Profile, and the rest is `openingLine`** (DI14). The page reads that once from the Galaxy, with `client.at('galaxy').resources.read`. So a new line shows the next time a page loads, with no build.
+  - **An app that sets none gets ours:** "I'm Basil. What can I do for you?"
+  - **C18. Sue's first post is "the second one", and Basil suggests a recipe.** The line is no post, so the Star puts it ahead of hers in what the model is sent. The page keeps it at the top of the chat once she has written, so her post still reads as an answer.
 - **It subscribes to the Profile of each person in the chat, and to the agent's** (D21). It shows "Invited" for a person whose Profile has no name yet.
 
 **DI19. A post is drawn from Markdown, token by token.** `marked` splits the text into tokens, and the component draws each as an element of its own.
@@ -740,13 +751,6 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 - **An agent that speaks at a time it chose,** such as when a memory's season comes round. DI13's alarm is what would wake it. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **A long chat compacted.** It is RM26 in the same file.
 
-## Open questions
-
-**Q27. Does someone who has never posted hear from the agent?** As designed, no. A chat exists from its first post, and DI13 looks only at chats that exist. Say Sue was invited, opens the app every day and never types. Her page shows an empty chat, and Basil never writes there.
-
-- **No, and the empty chat opens with a line from the app** (recommended). It shows Basil's picture and "I'm Basil. Want to plan this week's meals, or find a recipe for something in season?" Studio's agent writes that line as it runs the script. It is there from Sue's first visit, costs no turn and stores nothing. It stays the same until the app is built again.
-- **Yes.** The daily run also opens a chat for each person who holds a grant and has none, and Basil writes up to three times. Each is a new idea. It also writes to someone who was invited and never came. G3 then no longer says that nothing is stored for a person who never posts.
-
 ## Decisions
 
 | ID | Decision | Rejected alternative — why |
@@ -818,10 +822,11 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D73 | **What the daily run sends goes out as the Star's own system principal** (Claude, 2026-12-23). No person asked for it. On the Galaxy that principal has passage and no dominion, so it reads what `anyone` may. | A call with no claims, which is what an alarm starts — the Galaxy's plane refuses a query with none. The claims on Sally's last post — she did not ask for this. |
 | D74 | **The Star waits for its own calls, and `lmz.callAll` is row RM400 of [roadmap-backlog.md](roadmap-backlog.md)** (Larry, 2026-12-23) (was Q25). | `lmz.callAll` built here, or in a task before this one (Larry) — the Star's wait is one small function, so nothing here is held up without it. One call after another (Larry) — it needs the same timer, and `find_people` could take a second or more in a Star of 100 people. |
 | D75 | **Studio's agent sets the app's agent up from a script: its name, what else it answers to, then what it should suggest and how often** (Larry, 2026-12-23). An app too young to give an idea is asked nothing yet (Larry). It proposes once a day, and offers ideas of its own from the app's design. The rest of DI28 is Claude's. | Guidance that says to ask, with no script (Claude) — what to ask would be left to the model, and Jennifer would have nothing to choose from. |
-| D76 | **The agent makes up to three suggestions in a row, and then waits until the person posts** (Larry, 2026-12-23) (was Q26). Each comes after the number of days Jennifer set. Someone who opens the app each day and never types in the chat then gets more than one. The limit is ours, and no setting changes it (Claude). | One, until the person posts (Claude) — someone who uses the app and doesn't chat would get one suggestion for good. No limit (Claude) — someone who has left would cost a turn each time, and come back to a pile of suggestions. |
+| D76 | **The agent makes up to three suggestions in a row, and then waits until the person posts** (Larry, 2026-12-23) (was Q26). Each comes after the number of days Jennifer set. Someone who posted once, and now opens the app each day without typing in the chat, then gets more than one. The limit is ours, and no setting changes it (Claude). | One, until the person posts (Claude) — someone who uses the app and doesn't chat would get one suggestion for good. No limit (Claude) — someone who has left would cost a turn each time, and come back to a pile of suggestions. |
 | D77 | **Each app's agent keeps one Markdown text about a person, and is sent no other agent's** (Larry, 2026-12-23). What an app's code planted then misleads that app's agent alone. ADR-012 names a split by scope as its answer to an admin of one scope who reads what concerns another, and this is that split (Claude). | An entry for each note, all of them sent to every app's agent (Claude) — each agent would have to judge what the others noted, and one app could plant a line for another's. One text for every app, as the field is today — two apps would overwrite each other. |
 | D78 | **The model changes the notes with an edit** (Claude, 2026-12-23). The Star makes the edit in the text it read, and writes the whole text to the Profile. | The model writes the whole text (Claude) — a line it left out would be gone, and nobody would know. The turn's round would also hold everything noted about the person, where an admin of the Star can read it. |
 | D79 | **A grant is an object that holds the permission and the `profileId`** (Claude, 2026-12-23). With one entry for each person, the two can't disagree. A stored shape may change freely until the first invite (Larry). | A second field on the node that gives the `profileId` for each `sub` (Claude) — every write of a grant would have to change both. |
 | D80 | **Studio's agent suggests what the app's agent could suggest, at the end of a reply** (Larry's idea, 2026-12-23). That it does so in a reply, when the app has gained something new, is Claude's. It takes guidance and no code. | Speaking first in Studio's quiet chat, as the app's agent does in an app's (Claude) — it needs an alarm on the Galaxy and a turn with no post to answer. Studio's turn code has neither until RM401 replaces it, so RM402 has it. |
 | D81 | **A skill's name and description are read from its `SKILL.md`** (Claude, 2026-12-23). Studio's own skills are listed for its agent the same way. | A list of skills in `AGENTS.md`, or fields of their own on `_AgentsFile` (Claude) — each is a second copy, which would be wrong after someone changed the skill and forgot it. |
 | D82 | **The Star's copy of the files is kept by a function that knows nothing of agents** (Larry, 2026-12-23). | A helper for any two mesh nodes now (Larry) — it has one caller. A function that knows about agents (Claude) — it would cost as much to write, and have to be taken apart for the next use. |
+| D83 | **Someone who has never posted sees an opening line, and the agent writes only to people who have** (Larry, 2026-12-23) (was Q27). The line is a field of `_AgentSettings`, which the page and the Star can both read (Claude). | The daily run opens a chat for each such person too (Claude) — it would cost turns for people who never came, and Sue would hear nothing until a quiet week had passed. The line in the app's `App.vue` (Claude) — the agent would not know what she was answering, and a new line would need a build. |
