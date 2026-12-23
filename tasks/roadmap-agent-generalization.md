@@ -248,7 +248,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **HTML is allowed in Markdown, and is not the way here** (Claude). RM29 shows it as text. Put into the page, HTML that a model or another person wrote would sit beside the reader's own session. An app's `Content-Security-Policy` would also refuse its inline scripts and styles.
 
-**Trigger:** people ask an app's agent for a view it can only describe in words. RM397's two builds may show that first.
+**Trigger:** people ask an app's agent for a view it can only describe in words. RM397's third condition needs a slice of this sooner: a list with a checkbox that works, pinned in the chat. Whether that slice moves to pre-alpha with it is open ([roadmap-pre-alpha.md](roadmap-pre-alpha.md), RM397).
 
 **What it has to answer:**
 
