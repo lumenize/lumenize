@@ -590,11 +590,12 @@ onNames(chatId: string, results?: Array<ProfileSnapshot | Error>): void { … }
 
 - **Each entry is an ordinary `lmz.call`,** to any mesh node, with a remote continuation of its own. So nothing new crosses the wire, and the node that is called can't tell the difference.
 - **The node stores each answer as it comes.** Each arrives by itself, and the node may be evicted between two of them. When the last one is in, the node removes what it stored and runs the handler.
-- **An alarm ends the wait.** A call with no answer by then gets a `TimeoutError` in its place in the list. An answer that comes later is dropped. The wait is 30 seconds unless the caller says otherwise, as it is for a page's `lmz.callAsync`.
+- **An alarm ends the wait,** set with Mesh's own `this.svc.alarms.schedule`, and cancelled with `cancelSchedule` once the last answer is in. Nothing here calls `ctx.storage.setAlarm`. A call with no answer by then gets a `TimeoutError` in its place in the list. An answer that comes later is dropped. The wait is 30 seconds unless the caller says otherwise, as it is for a page's `lmz.callAsync`.
 - **C12. The handler runs once,** whatever order the answers and the alarm come in, and even if the node was evicted while it waited.
 - **The handler is given no claims, and takes what it needs as arguments** (D71). The alarm may be what runs it, and an alarm carries none. Reading `callContext` there throws either way, so a handler that needs it fails in its first test. A turn needs none, because it acts from the claims on its post.
 - **A list that names a binding the Worker lacks throws at the call,** before anything is sent. An empty list runs the handler with an empty list.
 - **Only a Durable Object has it,** a `ScopedMeshDO` or an `UnscopedMeshDO`, because it needs storage and an alarm (ADR-007). A page can use `Promise.all` over `lmz.callAsync`.
+- **One test involves the alarm, and it waits for none** (Larry asked for few, 2026-12-23). The alarm runs the same method that the last answer runs, so every other test leaves it out. That one test has a call that never answers. It runs the stored job with `triggerAlarms(1)`, and checks the `TimeoutError` and that a late answer is dropped. `alarms.test.ts` already shows that Cloudflare delivers a job set through `svc.alarms`. The turn needs no such test either, since a `TimeoutError` is to it one more ask that failed.
 - **It is documented with Mesh's other calls,** in `website/docs/mesh/calls.mdx` and `mesh-api.mdx`.
 
 ### The order of the build
