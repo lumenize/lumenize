@@ -147,7 +147,7 @@ root
 - **Studio's agent checks the result through the personas' tabs.** The `define-the-cast` skill already has it compare what each persona sees with what was decided. It now also asks each tab for `client.resources.permissionAt(ROOT_NODE_ID)`. Anyone who does not administer the workspace should get `null`, unless `docs/permissions.md` says why they hold the root.
 - **C10. Asked for one list that a whole family shares, Studio's agent grants nobody the root.** None of the 78 orgTrees saved from our live runs of the agent has a grant there. But every run asked for lists shared one at a time, so none tried this case. The build runs it.
 
-**DI8. A post and a round are platform types, so every Star has them and no app declares them.**
+**DI8. A post (aka "message") and a round are platform types, so every Star has them and no app declares them.**
 
 ```ts
 /** One post in a chat, a person's or the agent's. The chat is the node it sits on. */
