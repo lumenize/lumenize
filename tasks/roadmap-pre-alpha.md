@@ -109,7 +109,7 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 **What it waits for, and what waits for it:**
 
 - **It is checked in a `.dev` Star, as a persona.** A tenant Star serves nothing until fast-follow's RM5. The design holds for a tenant Star too, and Jennifer is to include the agent in her app's first publish (Larry, 2026-12-05).
-- **An agent that speaks with nobody there comes later,** as RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). So do code mode (RM30) and compaction (RM26), which are in that file too.
+- **An agent that speaks at a time it chose comes later,** as RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). So do code mode (RM30) and compaction (RM26), which are in that file too.
 - **RM397, the row after it, waits for it.**
 
 ## RM397: An app leans on its chat, and has fewer views
@@ -170,7 +170,7 @@ What follows is the check as first proposed.
 Where each thing that waits is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
-- **An AI that speaks first**, such as one that brings a memory back at the right season: RM29's agent, in this round, may speak first when a person comes back to the page. One that wakes with nobody there is RM396 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
+- **An AI that speaks first**, such as one that brings a memory back at the right season: RM29's agent, in this round, may speak first in a chat that has gone quiet. One that speaks at a time it chose is RM396 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **Her first release has the app's agent** (Larry, 2026-12-22), so RM29 stays before the first invite. Her decision log of 2026-12-20 defers all AI, because Larry had suggested that when he expected the agent to take too long. She would rather have it, and Studio's own agent has settled much of the design.
 - **Trying the app at phone size:** RM365, which shipped 2026-12-20. A photo from a real phone's camera is checked by hand, as RM388.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).

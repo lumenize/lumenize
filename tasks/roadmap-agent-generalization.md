@@ -150,7 +150,7 @@
 
 1. **The agent is tagged → respond.** A tag is `@` and a participant's display name, matched case-insensitively against the chat's participants; no mention syntax exists yet. The agent's display name stays "Lumenize", and for the agent alone the matcher also accepts `luminize`, the common misspelling, and `agent` (Larry, 2026-10-07). The display name is configuration the app supplies, so it is Nebula's choice, not Mesh's.
 2. **Someone else is tagged and the agent is not → do not respond.**
-3. **Only the poster is present and nothing is tagged → respond.** "Present" is the chat query's live subscriber roster, which the Galaxy already holds, keyed by `sub` so a person with two tabs counts once. Personas never appear: they sign in to the preview, not to Studio's chat.
+3. **Only the poster is present and nothing is tagged → respond.** "Present" is the chat query's live subscriber roster, which the Galaxy already holds, keyed by `sub` so a person with two tabs counts once. It keeps a page that has gone until a send to it fails, which RM399 of [roadmap-backlog.md](roadmap-backlog.md) fixes and this rule needs. Personas never appear: they sign in to the preview, not to Studio's chat.
 4. **Others are present and nothing is tagged → a cheap model decides**, from the roster and the last six or so messages with their bylines. It fails open to respond, since an unanswered request is the worse error in a building session.
 
 **The classifier for case 4: Cloudflare's Clef 2** (Larry, 2026-12-22). It is the successor to Clef, which he picked over Jev on 2026-10-10 as faster, more local and cheaper. It was measured for RM29 in `experiments/experiment-clef-in-a-chat/RESULTS.md`, whose wording did better than the one below. The shape below was written for Jev, `typesafe/jev` (Larry, 2026-09-20), which answers typed questions about one state with a calibrated probability. It comes from [the model page](https://developers.cloudflare.com/ai/models/typesafe/jev/). Clef 2 takes the same question, and answers under `answers.respond.noul`:
@@ -211,19 +211,20 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Once RM29 lands,** no message can be edited. So what *Why not editing* and *Also fixes* describe can no longer happen. A message is then a `_ChatMessage`, which has no `replyTo`. This item adds one to it as an optional field, so an app's chat can have replies too.
 
-## RM396: An app's agent wakes with nobody there
+## RM396: An app's agent speaks at a time it chose
 
 **Goal:** an app's agent starts a conversation at a time it chose, such as when a memory's season comes round (Larry, 2026-12-22). The person finds the post when they next open the page.
 
-**What RM29 does first.** Its agent speaks first when a person comes back to the page, where the user-developer asked for that ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), D23).
+**What RM29 does first.** An alarm wakes each Star once a day, and the agent speaks first in a chat that has gone quiet, where the user-developer asked for that ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), D72).
 
 **What is open:**
 
 - **What it can see.** The agent can read a chat and post in it as itself. It holds no grant on the person's data, and with no post there are no claims to read it under. So it can say that spring is here, and cannot bring back last spring's memory until the person answers.
-- **What wakes it.** A season needs an alarm.
+- **What decides that the time has come.** RM29's daily alarm can wake it. A season is for the model to judge, and asking it about every chat every day would cost a call each time.
+- **What hour it is for the person.** RM29 picks a minute of the day at random, since its post only waits. Once a post sends a notification, the hour matters.
 - **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as in RM29.
 
-**Trigger:** an app that includes the agent has a reason to speak at a time and not on a visit. Gigi Kaizen's seasons are the likely first.
+**Trigger:** an app that includes the agent has a reason to speak at a time of its own, other than a chat gone quiet. Gigi Kaizen's seasons are the likely first.
 
 ## RM26: A long chat is compacted
 
