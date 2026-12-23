@@ -55,6 +55,8 @@ const chat = computed((): Chat | undefined => {
   const one = starting.value ?? own;
   return storedAs(one.key) ?? one;
 });
+/** Whether the address names no chat. One that was just made reaches this page a moment after its id does, and until then its entry reads `undefined`. */
+const missing = computed(() => treeRead.value && !chat.value && store.resources._OrgNode?.[openId.value!] !== undefined);
 const chatKey = computed(() => chat.value?.key ?? '');
 const othersIn = ({ people }: Chat): GrantedPerson[] => people.filter(({ sub }) => sub !== me.sub);
 
@@ -200,8 +202,8 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
           <h2 v-if="chat" class="truncate font-semibold" data-testid="chat-name">{{ nameOf(chat) }}</h2>
         </header>
 
-        <p v-if="!treeRead" class="p-4 opacity-70" aria-busy="true">Opening the chat…</p>
-        <p v-else-if="!chat" class="p-4 opacity-70" data-testid="no-such-chat">This chat isn't here any more.</p>
+        <p v-if="missing" class="p-4 opacity-70" data-testid="no-such-chat">This chat isn't here any more.</p>
+        <p v-else-if="!treeRead || !chat" class="p-4 opacity-70" aria-busy="true">Opening the chat…</p>
         <p v-else-if="query?.readError" class="p-4 opacity-70" data-testid="chat-refused">You aren't in this chat, so you can't read it.</p>
         <template v-else>
           <!-- Reversed, so the newest post stays in view as posts come, until the person scrolls up. -->

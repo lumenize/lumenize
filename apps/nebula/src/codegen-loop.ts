@@ -75,6 +75,7 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   mark_complete: 'MarkCompleteArgs',
   take_up: 'TakeUpArgs',
   invite: 'InviteArgs',
+  set_agent_profile: 'SetAgentProfileArgs',
   run_in_tab: 'RunInTabArgs',
   read_attachment: 'ReadAttachmentArgs',
   keep_attachment: 'KeepAttachmentArgs',
@@ -261,6 +262,26 @@ export const CODEGEN_TOOLS = [
         properties: {
           email: { type: 'string', description: 'The address to invite.' },
           scopeAdmin: { type: 'boolean', description: 'true makes the invitee an admin of the app. Leave it out for a collaborator.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_agent_profile',
+      description:
+        'Give the agent inside the app its name, its picture, or both. This is the agent the app\'s ' +
+        'own people talk to, and never you. A new name also joins the tags in its _AgentSettings, so ' +
+        '@ and that name works, and the tags it had stay. Only an admin of the app can do this. ' +
+        'No build is needed: open pages show the change within moments.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        required: [],
+        properties: {
+          name: { type: 'string', description: 'The name as people read it, e.g. "Basil". Leave it out to keep the one it has.' },
+          pictureId: { type: 'string', description: 'The id of a picture attached to a post in this chat, from the line that names it. PNG, JPEG, GIF or WebP, up to 2 MB. Leave it out to keep the one it has.' },
         },
       },
     },
@@ -501,7 +522,7 @@ Working efficiently. The person waits while you think, and every token of reason
 - Decide the design in a few short lines, then write. The platform docs' worked examples settle most choices, so take the documented pattern and do not argue it again.
 - Never draft a file's code in your reasoning. The write_file call is the draft. Write each file once, directly, and correct it with edit_file when the build or a tab says what is wrong. Code drafted in reasoning is written twice.
 - When several files are ready, write them in one round.
-- To add a line to AGENTS.md, call edit_file with the anchor "## Conventions" or "## Lessons" alone, and a replacement that is that heading followed by your line. Do not quote the file's sentences as the anchor.`;
+- To add a line to the Workspace's AGENTS.md, call edit_file with the anchor "## Conventions" or "## Lessons" alone, and a replacement that is that heading followed by your line. Do not quote the file's sentences as the anchor.`;
 
 /** The arguments `toolName` declares, each by its name, and none for a tool that does not exist. */
 export function toolProperties(toolName: string): object {
@@ -642,6 +663,9 @@ export interface LoopToolDeps {
    * dominion over the app, which reaches the model as the call's tool error within the turn.
    */
   invite(email: string, scopeAdmin?: boolean): Promise<{ invited: string; as: 'collaborator' | 'admin'; note: string }>;
+  /** Give the app's agent a name, a picture or both, and add a new name to its tags. Throws, having
+   *  changed nothing, where the poster lacks dominion over the app or the file is no picture. */
+  set_agent_profile(change: AgentProfileChange): Promise<{ tags?: string[]; note: string }>;
   /**
    * Ask a preview tab of the person whose post the turn took up, "me" or a persona's, to run
    * `code`. The call leaves the host: this returns once it is sent, and the tab's answer reaches
@@ -672,6 +696,9 @@ export interface LoopToolDeps {
   /** One transaction on the Galaxy's platform types. Throws, having written nothing, for one refused. */
   write_resources(ops: Record<string, WireOperationDescriptor>): Promise<WriteAnswer>;
 }
+
+/** What `set_agent_profile` changes: the name, and the picture as the id of a post's file. */
+export interface AgentProfileChange { name?: string; pictureId?: string }
 
 /** What `read_attachment` answers: the file, and its text or the picture the model is shown. */
 export type AttachmentRead = { file: NamedFile } & ({ text: string } | { picture: StoredImagePart });
@@ -1568,6 +1595,8 @@ async function dispatch(
     }
     case 'invite':
       return answered(() => deps.tools.invite(args.email, args.scopeAdmin), () => `invited ${args.email}`);
+    case 'set_agent_profile':
+      return answered(() => deps.tools.set_agent_profile(args), () => 'changed the app\'s agent');
     case 'run_in_tab':
       // The call leaves the host, and its answer continues the turn, so this invocation ends.
       try {

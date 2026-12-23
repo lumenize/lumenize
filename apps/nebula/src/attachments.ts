@@ -57,7 +57,7 @@ export function attachmentKind(file: Pick<_File, 'name' | 'type'>): 'picture' | 
 }
 
 /** The picture the model is shown of `file`: the display copy when it has one. */
-export function shownPicture(file: _File): StoredImagePart {
+export function shownPicture(file: _File): StoredImagePart & { fileId: string } {
   const shown = file.display ?? file;
   return { type: 'image', fileId: shown.id, mediaType: shown.type, bytes: shown.size };
 }

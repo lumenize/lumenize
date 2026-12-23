@@ -47,6 +47,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.invite(scope, invitees)` (a person into a scope) | inherited from `MeshClient` | [client.invite](#clientinvite) |
 | `client.subscribeProfile(id)` (+ auto-subscribe on read) | new-in-v3 | [subscribeProfile](#subscribeprofile) |
 | `client.patchMyProfile(patch)` (a merge patch: `null` removes a field) | inherited from `MeshClient` | [patchMyProfile](#patchmyprofile) |
+| `client.chats.open(others)` (the chat of this person, the people named and the app's agent) | new-in-v3 | [client.chats](#clientchats) |
 | `client.personaAddress(slug)` (a dev workspace's page only) | new-in-v3 | [personaAddress](#clientpersonaaddress) |
 | `client.resources.resetDevData()` (a dev workspace only) | new-in-v3 | [resources.resetDevData](#resourcesresetdevdata) |
 | `client.resources.files.upload(file, { nodeId })` and `files.url({ id, validFrom }, file, options?)` (a file a version of a resource holds) | new-in-v3 | [resources.files](#resourcesfiles) |
@@ -257,7 +258,7 @@ The ergonomic form of the **create-then-subscribe** pattern: this method sequenc
 If the create does **not** commit (the resource already exists, or a permission / validation failure), `.snapshot` **rejects** with the transaction's own Error, such as `TransactionRefusedError` — use plain `subscribe` for a resource that already exists. Disposing the handle before the create lands cancels the pending subscription (the already-submitted create is not unwound). It routes to the active scope's Star binding like every other resource call (so it works against a dev Star too).
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/nebula-client-create-and-subscribe.test.ts')
-using sub = client.resources.createAndSubscribe('Todo', rid, ROOT_NODE_ID, { title: 'made', done: false });
+using sub = client.resources.createAndSubscribe('Todo', rid, TODOS_NODE_ID, { title: 'made', done: false });
 const snap = await sub.snapshot;
 ```
 
@@ -413,7 +414,7 @@ A page shows a query's result through [`store.queryCurrent`](#storequerycurrent)
 - **A grant removed at or above the node ends the subscription at once.** `readError` holds the same Error, and `ids` reads `undefined` again.
 - **A grant given later does not bring it back.** The store lets go of the query once nothing on the page reads it, and a later read subscribes again. So a person told they now have access sees the list once the view showing it remounts, or the page reloads.
 - **A page shows the refusal where the list would be, and never only logs it.** An empty list there would tell the person there is nothing, when they have no access.
-- **It offers to ask for access on the spot.** Every page holds the whole tree ([Access control](./access-control.md)), so it finds who can grant access by climbing from the refused node to the nearest node holding an `admin` grant. How the ask travels is the app's: a message resource those people read, or a link to write to them.
+- **It offers to ask for access on the spot.** Every page holds the whole tree ([Access control](./access-control.md)), so it finds who can grant access by climbing from the refused node to the nearest node holding an `admin` grant. The ask goes in a chat with those people, which [`client.chats.open`](#clientchats) opens.
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // In a component's <script setup>
@@ -433,6 +434,16 @@ function whoCanGrant(nodeId: string): string[] {
 const list = store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID });
 // `readError` holds the Error the list was refused with, or ended with when `read` went
 const askWhom = computed(() => isPermissionDeniedError(list.readError) ? whoCanGrant(list.readError.nodeId) : []);
+
+// Ask in a chat with them, and show it: `<AppChat v-model:chat="chatId" />` is on the page
+async function askForAccess(nodeId: string, people: string[]) {
+  const chat = await client.chats.open(people);
+  const content = `Could I see ${store.resources._OrgNode[nodeId].value.label}?`;
+  await client.resources.transaction({
+    [crypto.randomUUID()]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content } },
+  });
+  chatId.value = chat;
+}
 ```
 
 ```html @skip-check
@@ -443,7 +454,9 @@ const askWhom = computed(() => isPermissionDeniedError(list.readError) ? whoCanG
 <div v-else-if="list.readError" role="alert" class="alert alert-error">{{ list.readError.message }}</div>
 ```
 
-`askForAccess` is the app's own: it sends the ask the way the app reaches people. A grant's key that `isPersonSub` rejects, such as `agent:lumenize`, is skipped, since nobody reads an ask sent there.
+- **The ask is a post in the chat the page already shows,** so the people asked see it when they next open the app. The app's agent is in that chat too. It can make the grant once one of them says yes there.
+- **A grant's key that `isPersonSub` rejects is skipped,** such as `agent:lumenize`, since nobody reads an ask sent there.
+- **`askWhom` is empty when nobody holds an `admin` grant at or above the node.** Someone who administers the whole workspace can still grant it, and holds no grant that would name them. Say so in place of the button: "Ask whoever runs this app."
 
 **A page catches up in batches.** A batch is one call that brings everything a tab subscribes to at its host up to date, as of one moment. A tab sends one when a view subscribes, on every new connection, and after each change the host tells it of. It names the moment its lists hold and receives what was written since, in parts of up to 4 MB, applied as one step so two lists never disagree. A list whose moment the host cannot answer from, as after the app's data was reset, reads again from the start.
 
@@ -591,7 +604,7 @@ const outcome = await client.resources.transaction({
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const newId = crypto.randomUUID();
 const outcome = await client.resources.transaction({
-  [newId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
+  [newId]: { op: 'create', typeName: 'todo', nodeId: TODOS_NODE_ID,
              value: { title, description: '', status: 'open' } },
   // per-user keying — see Coding your UI § Lists with v-for
   [client.claims.sub]: { op: 'update', typeName: 'todoList',
@@ -854,7 +867,7 @@ interface _OrgNode {
 
 For O(1) parent/child lookups during a tree walk, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`) — it derives `childrenByParent` and `parentsByChild` from each node's `parents`, and holds the nodes as `view.nodes`. See [Coding your UI § Worked example: rendering the built-in tree](./coding-your-ui.md#worked-example-rendering-the-built-in-tree).
 
-`ROOT_NODE_ID` (a reserved sentinel UUID, the root node every Star is provisioned with) is also exported from `@lumenize/resources/frontend` — the bootstrap and admin-gating examples in Coding your UI import it.
+`ROOT_NODE_ID` (a reserved sentinel UUID, the root node every Star is provisioned with) is also exported from `@lumenize/resources/frontend`, and the admin-gating example in Coding your UI imports it. An app attaches its own records to a node beneath the root ([Access control § What everyone shares](./access-control.md#what-everyone-shares-gets-a-node-too)).
 
 ### `resources.permissionAt` {#resourcespermissionat}
 
@@ -1009,6 +1022,21 @@ await client.patchMyProfile({ nickname: 'pat', picture: null });   // sets the n
 ```
 
 A field given `undefined` is refused with a `TypeError`, because it reads as either "keep" or "remove": leave the field out, or give it `null`. A key that is not one of the three is refused too. The change reaches every subscriber of the profile, this page included, and a patch that changes nothing sends nothing.
+
+## `client.chats` {#clientchats}
+
+**Tag**: `new-in-v3`
+
+```typescript @check-example('packages/resources/src/nebula-client.ts')
+get chats(): { open(others: string[]): Promise<string> }
+```
+
+`open(others)` resolves with the id of the orgTree node that is the chat of the person on the page and the people named, each by their `sub`. The app's agent is in every chat. It creates the node where the chat is new, and a repeat answers the same node, so `open([])` is always the person's own chat with the agent.
+
+- **Show it** by setting what `<AppChat v-model:chat="chatId" />` holds. **Post in it** with a `create` of a `_ChatMessage` at that node. [The app's agent](./app-agent.md) has both.
+- **A chat is the people in it.** Adding someone is a new chat, with none of what was said in the old one.
+- **It rejects with `InvalidArgumentError`** for a `sub` that is no person's, such as `agent:lumenize`.
+- **Only a workspace has chats.** On the page of an app or of an account it rejects.
 
 ## `client.personaAddress` {#clientpersonaaddress}
 

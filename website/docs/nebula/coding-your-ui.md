@@ -358,7 +358,7 @@ The same `client.claims.sub` keying works in script too.
 
 "Admin" has **two** independent sources, and admin-only UI checks both:
 
-- **App admin** — a user holding `admin` on the relevant org-tree node. App-wide admin is `admin` on the root node; per-area admin is `admin` (directly or cascaded) on that area's node. The grants live on the nodes at `store.resources._OrgNode`, so the UI tracks them as they change.
+- **App admin** — a user holding `admin` on the relevant org-tree node. It is `admin`, directly or cascaded, on one area's node, such as `deals`. A grant on the root node would cover every area and every chat, so an app rarely makes one ([Access control](./access-control.md#what-everyone-shares-gets-a-node-too)). The grants live on the nodes at `store.resources._OrgNode`, so the UI tracks them as they change.
 - **Scope admin** — an admin of this page's scope, which the token carries. They have effective admin over the scope and everything beneath it, but — being a scope property, not a node grant — they appear in no node's `grants` (see [the note in Resources](./access-control.md)). So you can't discover them from the tree.
 
 [`client.resources.permissionAt`](./api-reference.md#resourcespermissionat) answers the permission the person on the page holds at a node, `'admin'`, `'write'`, `'read'` or `null`, counting both. It answers `undefined` until the page holds the tree, so a page that shows a refusal for `null` waits on `undefined`. It runs in the page with no call, so a template can ask it for every node it draws:
@@ -481,18 +481,17 @@ The container is keyed per user — `('todoList', client.claims.sub)` — so eac
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // nebula.ts (after `await ready`)
-import { ROOT_NODE_ID } from '@lumenize/resources/frontend';
+import { TODOS_NODE_ID } from './ontology';
 const sub = client.claims.sub;
 
-// Create the list under a node the user can write to. This demo signs in as
-// the Star's admin, who may write anywhere in the Star's tree without a grant of
-// their own, so resources attach under ROOT_NODE_ID. In a multi-user
-// app, attach under whatever node the user was granted — see "Mutating the
-// org/permission tree" for how access is granted.
+// Create the list under a node the user can write to. The app's hook made this
+// one, and each person was granted `write` there when they were invited. They all
+// read what it holds: a list only its owner may read goes on a node of its own
+// (Access control § Every box in that tree is a node).
 if (await client.resources.read('todoList', sub) === null) {
   try {
     await client.resources.transaction({
-      [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
+      [sub]: { op: 'create', typeName: 'todoList', nodeId: TODOS_NODE_ID,
                value: { items: [] } },
     });
     // Resolved, so the create landed. Two tabs of one person racing the first
@@ -508,7 +507,7 @@ if (await client.resources.read('todoList', sub) === null) {
 }
 ```
 
-(A node the user can write to is the only prerequisite; the Star's own admin gets one — `admin` on root — on first touch. Other users acquire write on a node by being granted it — see [Mutating the org/permission tree](#mutating-the-orgpermission-tree); who to ask is resolved client-side from the tree (see the [worked example](#worked-example-rendering-the-built-in-tree)).)
+(A node the user can write to is the only prerequisite. Whoever administers the Star may write at every node and holds no grant. Everyone else is granted the node, by an invite or by `setPermission` — see [Mutating the org/permission tree](#mutating-the-orgpermission-tree); who to ask is resolved client-side from the tree (see the [worked example](#worked-example-rendering-the-built-in-tree)).)
 
 By contrast, a field whose elements are **inline objects** — composition *within* this one resource, e.g. a todo's `checklist: { text, done }[]` — iterates the same way but without auto-subscribing per item; the fields are right there in the value. The distinction is by type: a field typed as **another ontology type** (e.g. `assignees: User[]`) is a *relationship*, stored by id and read like `items` above — one auto-subscribe per id — never an embedded object; nesting is for inline composition only (see [Resources](./resources.md)).
 

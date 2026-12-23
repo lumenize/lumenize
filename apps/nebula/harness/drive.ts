@@ -97,6 +97,8 @@ import * as signupToFirstApp from './scenarios/signup-to-first-app';
 import * as firstAppBuilt from './scenarios/first-app-built';
 import * as broadcast120Subscribers from './scenarios/broadcast-120-subscribers';
 import * as studioGuidanceLoop from './scenarios/studio-guidance-loop';
+import * as studioKeepsOrDropsTheChat from './scenarios/studio-keeps-or-drops-the-chat';
+import * as studioShapesTheAgent from './scenarios/studio-shapes-the-agent';
 import * as meshEntryReach from './scenarios/mesh-entry-reach';
 import * as reaperVictimIsTheAddress from './scenarios/reaper-victim-is-the-address';
 import * as gatewayStampsTheChain from './scenarios/gateway-stamps-the-chain';
@@ -286,6 +288,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'broadcast-120-subscribers': broadcast120Subscribers, // one commit to 120 subscribers on one query all lands — the ONLY test anywhere past a hundred targets (no Docker)
   // ── the guidance tree: the MODEL in the loop, observed — limbs reported, never gated ───────
   'studio-guidance-loop': studioGuidanceLoop,   // a stated convention lands in AGENTS.md and holds; a data-bound request uses resources; skills activate (no Docker; REST lane; ~10 real turns)
+  'studio-keeps-or-drops-the-chat': studioKeepsOrDropsTheChat, // the real model writes a family's app with its chat and no grant at the root, then takes the chat out for good (Docker; ~5 real turns)
+  'studio-shapes-the-agent': studioShapesTheAgent, // the real model names an app's agent, changes what it is told, and reads back what it did (Docker: one build; ~3 real turns)
   // ── what a logged-in browser session reaches past `@mesh` — red until the executor closes it ──
   'mesh-entry-reach': meshEntryReach,           // every chain a remote caller must not run, refused past a real gate (no Docker)
   'reaper-victim-is-the-address': reaperVictimIsTheAddress,  // a forged reply reaps nobody; a real disconnect still reaps (no Docker)

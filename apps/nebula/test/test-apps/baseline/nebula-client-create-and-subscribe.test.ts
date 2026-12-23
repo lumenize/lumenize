@@ -32,8 +32,10 @@ describe('client.resources.createAndSubscribe', () => {
     const star = uniqueStar();
     const { client } = await adminClient(star);
     const rid = crypto.randomUUID();
+    const TODOS_NODE_ID = crypto.randomUUID();
+    await client.orgTree.ensureNode(TODOS_NODE_ID, ROOT_NODE_ID, 'todos', 'Todos');
 
-    using sub = client.resources.createAndSubscribe('Todo', rid, ROOT_NODE_ID, { title: 'made', done: false });
+    using sub = client.resources.createAndSubscribe('Todo', rid, TODOS_NODE_ID, { title: 'made', done: false });
     const snap = await sub.snapshot;
 
     expect(snap).not.toBeNull();

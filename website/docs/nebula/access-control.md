@@ -35,7 +35,7 @@ node.permissions = new Map([
 
 **A grant to `anyone` lets anyone at all read what sits on the node and beneath it:** a member or not, with a login or without one. Until a page opens for a visitor with no login, a reader still has to log in first. Import the key as `ANYONE` from `@lumenize/resources/frontend`. It is only ever `read`. `setPermission` and `ensureNode` refuse `write` and `admin` for it, since every write has to be made by someone an admin named. An app that means every member names its members in grants instead, as Approach 1 below does.
 
-**Every tree holds a node slugged `about` beneath the root, and it grants `anyone` `read`.** It holds the tree's `_About`, the name, picture and description of the account, the app or the workspace whose tree it is, at the id `ABOUT_ID`. So anyone at all reads what sits there. Put none of an app's own data on `about`, and give an app's own node beneath the root another slug, since `about` is taken there.
+**Every tree holds a node slugged `about` beneath the root, and it grants `anyone` `read`.** It holds the tree's `_About`, the name, picture and description of the account, the app or the workspace whose tree it is, at the id `ABOUT_ID`. So anyone at all reads what sits there. Put none of an app's own data on `about`, and give an app's own node beneath the root another slug, since `about` is taken there. So is `chats`, the node above every chat with [the app's agent](./app-agent.md).
 
 Three properties follow:
 
@@ -219,10 +219,11 @@ const nodes = () => Object.entries(tree.value.nodes);
 const myNodeId = computed(() => nodes().find(([, node]) =>
   node.value.grants[me]?.permission === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
-// Every node someone granted Bob that is not yet among his own, with the permission they chose
+// Every node someone granted Bob that is not yet among his own, with the permission they chose.
+// A chat he is in grants him too, beneath APP_CHATS_NODE_ID, and is no shared list.
 const sharedWithMe = computed(() => nodes()
   .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
-    && !node.value.parents.includes(myNodeId.value))
+    && !node.value.parents.includes(myNodeId.value) && !node.value.parents.includes(APP_CHATS_NODE_ID))
   .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me].permission, label: node.value.label })));
 const offers = computed(() => sharedWithMe.value.filter((shared) => shared.permission === 'admin'));
 
@@ -237,6 +238,7 @@ const accept = async (offer) => {
 const shared = (list) => store.queryCurrent({ typeName: 'todo', nodeId: list.nodeId });
 ```
 
+- **The app's chats are left out.** A chat's node grants everyone in it `write`, so without that check Bob's page would list each of his chats as a list someone shared. `APP_CHATS_NODE_ID` comes from `@lumenize/resources/frontend`, as `ROOT_NODE_ID` does.
 - **A list granted at `read` or `write` is shared, and gets no offer.** Bob's `admin` at his own node would reach it through an edge, more than its owner chose.
 - **Bob's page queries a shared list at that list's node,** never by querying every node granted to him and joining what comes back.
 - **Someone who administers the app has no node of their own, and the page must not stop there.** They hold no grant, so `myNodeId` is `undefined` for them, while `client.resources.permissionAt(ROOT_NODE_ID)` answers `'admin'`. Show them every person's node, and offer to make one of their own.
@@ -278,3 +280,12 @@ graph TD
 - **Query a list at the node its resources are created under.** The deals page queries `Deal` at `deals`. Every rep and manager holds `read` there, through `sales`, so each is checked once and gets the whole list.
 - **A page knows its node.** It is a constant in the app's source, the id the node was created with, a node the person picked on screen, a record's `meta.nodeId`, or the node made for the person viewing, found by their grant on it. Where people read different parts of one list, as an organizer reads every wishlist and a participant only their own, each page queries at the node its viewer's grant is on, and never rebuilds the list by querying every node its viewer reads.
 - **When two grants have to agree, the tree is missing a node.** Code that keeps them in step is a second permission system the server never enforces: a revoke that also revokes elsewhere, a permission worked out from another node's grant, a check of who wrote a resource before trusting it. Add the node over the things that share an audience instead, and grant there.
+
+### What everyone shares gets a node too
+
+Say a family has one grocery list, and everyone in it reads and changes it. That is one audience, so it gets a node, `household`, beneath the root. Each of them is granted `write` there, and the list and its items are created there.
+
+- **The root is not that node.** A grant at the root covers everything in the app and whatever is added to it later, and no node beneath can take any of it back. The first thing added is already there: every person's [chat with the app's agent](./app-agent.md) sits beneath the root, so a grant of `read` at the root lets a child read what a parent told the agent.
+- **Whoever administers the workspace holds no grant and needs none.** `permissionAt(ROOT_NODE_ID)` answers `'admin'` for them.
+- **Someone who should run the whole app is made an admin of the workspace,** with `client.invite(client.claims.aud, [{ email, scopeAdmin: true }])`. A grant of `admin` at the root does nearly the same, and is fine for a co-founder.
+- **An app one person has to themself may keep its data on the root,** since nobody holds a grant there. If someone joins later, a page they open moves each record to a node beneath the root with `op: 'move'`, and the new person is granted that node.

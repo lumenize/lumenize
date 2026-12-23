@@ -143,6 +143,7 @@ function harness(
       }),
       // A build here stores no ontology row, so it hands back no install to send.
       build: async (opts) => ({ report: await (build ?? (async () => cleanReport()))(opts) }),
+      set_agent_profile: async () => ({ tags: [], note: 'saving' }),
       invite: async (email, scopeAdmin) => ({ invited: email, as: scopeAdmin ? 'admin' as const : 'collaborator' as const, note: 'sent' }),
       run_in_tab: run_in_tab ?? (() => {}),
       read_attachment: async () => { throw new Error('no attachments here'); },

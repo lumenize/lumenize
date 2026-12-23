@@ -10,14 +10,13 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, messagesOf } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, messagesOf } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { _File } from '@lumenize/resources';
 import { universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
-import { images, PNG, type Part } from './scripted-app';
+import { images, PNG, uploader, type Part } from './scripted-app';
 
 const uniqueScope = () => `att-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -41,9 +40,7 @@ async function owner(scope: string) {
   const { client } = await universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, `owner-${crypto.randomUUID().slice(0, 8)}@example.com`, CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
-  const upload = (bytes: Uint8Array | string, name: string, type: string): Promise<_File> =>
-    client.resources.files.upload(new File([bytes as BlobPart], name, { type }), { nodeId: MESSAGES_NODE_ID });
-  return { client, upload };
+  return { client, upload: uploader(client) };
 }
 
 const callsOf = async (...args: Parameters<typeof turnCallsSaying>): Promise<ToolCall[]> => await turnCallsSaying(...args) as ToolCall[];

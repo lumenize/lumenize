@@ -5,9 +5,11 @@
  */
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { GitCliResult } from '@cloudflare/computer/git';
+import { expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, messagesOf } from '@lumenize/nebula';
-import { universeAdminClient, turnCallsSaying } from '../../test-helpers';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, messagesOf } from '@lumenize/nebula';
+import type { _File } from '@lumenize/resources';
+import { createInvitedClient, universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
@@ -15,6 +17,10 @@ export type GitResult = GitCliResult;
 export type ToolCall = { name: string; args?: unknown; result?: unknown; error?: string };
 /** A tool the scripted model calls, and its arguments. */
 export type Call = [name: string, args: object];
+
+/** Store `bytes` as a file that a post in Studio's chat can hold. */
+export const uploader = (client: StudioClientTest) => (bytes: Uint8Array | string, name: string, type: string): Promise<_File> =>
+  client.resources.files.upload(new File([bytes as BlobPart], name, { type }), { nodeId: MESSAGES_NODE_ID });
 
 /** One model round that makes `calls`. */
 const round = (calls: Call[]) => ({
@@ -35,7 +41,7 @@ export async function scriptedApp() {
     (runInDurableObject as any)(env.GALAXY.getByName(scope), fn);
   const chat = client.resources.subscribeCurrent(messagesOf(DEFAULT_CHAT_ID));
   await chat.ready;
-  const turnBy = async (poster: StudioClientTest, ...rounds: Call[][]): Promise<ToolCall[]> => {
+  const turnBy = async (poster: Pick<StudioClientTest, 'postUserMessage'>, ...rounds: Call[][]): Promise<ToolCall[]> => {
     const message = `done ${crypto.randomUUID()}`;
     await probe((g) => g.seedChatScriptForTest([...rounds.map(round), round([['mark_complete', { message }]])]));
     await poster.postUserMessage('Go.');
@@ -62,6 +68,16 @@ export async function scriptedApp() {
     head: (): Promise<{ oid: string; author: string; committer: string }> => probe((g) => g.headCommitForTest()),
     dispose: () => { chat[Symbol.dispose](); client[Symbol.dispose](); },
   };
+}
+
+/** A collaborator of `app`'s, with Studio open. */
+export async function collaboratorOf({ scope, probe }: Awaited<ReturnType<typeof scriptedApp>>) {
+  const email = `austen-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  expect(await probe((g) => g.resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email, grants: COLLABORATOR_GRANTS }]))).toEqual({ accepted: 1, errors: [] });
+  const { client, payload } = await createInvitedClient(StudioClientTest, new Browser(), scope, scope, email, CHAT_MESSAGE_ONTOLOGY_VERSION);
+  expect(payload.access?.scopeAdmin).toBeFalsy();
+  await vi.waitFor(async () => expect(await probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }])));
+  return { client, sub: payload.sub };
 }
 
 /** A one-pixel PNG. */

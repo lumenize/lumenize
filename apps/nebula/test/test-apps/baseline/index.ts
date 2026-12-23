@@ -51,6 +51,16 @@ export class ProfileTest extends Profile {
     return this.#silent ? new Promise(() => {}) as never : super.read();
   }
 
+  #refusesChanges = false;
+  /** Test-only: have this Profile fail each change to its public fields. */
+  refuseChangesForTest(): void { this.#refusesChanges = true; }
+
+  @mesh()
+  override async patchProfile(...args: Parameters<Profile['patchProfile']>): Promise<void> {
+    if (this.#refusesChanges) throw new Error('injected profile failure (test)');
+    return super.patchProfile(...args);
+  }
+
   #notesFault?: NotesFault;
   #notesReads: Array<() => void> = [];
   #writesRefused = 0;
@@ -1150,6 +1160,7 @@ export class GalaxyTest extends Galaxy {
       edit_file: (path, anchor, replacement) => under(() => entries.edit_file(path, anchor, replacement)),
       build: (opts) => under(async () => ({ report: (await entries.build(opts)).report })),
       invite: (email, scopeAdmin) => under(() => entries.invite(email, scopeAdmin)),
+      set_agent_profile: (change) => under(() => entries.set_agent_profile(change)),
       run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
       read_attachment: (id) => under(() => entries.read_attachment(id)),
       keep_attachment: (id, path) => under(() => entries.keep_attachment(id, path)),

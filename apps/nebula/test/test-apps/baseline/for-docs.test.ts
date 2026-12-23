@@ -27,8 +27,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID, buildOrgTreeView, type SubscriberEntry } from '@lumenize/resources';
-import { ABOUT_ID, createNebulaClient, isPermissionDeniedError, isPersonSub, textMerge } from '@lumenize/resources/frontend';
+import { ROOT_NODE_ID, buildOrgTreeView, postsOf, type SubscriberEntry } from '@lumenize/resources';
+import { ABOUT_ID, APP_CHATS_NODE_ID, createNebulaClient, isPermissionDeniedError, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { effect, effectScope } from '@vue/reactivity';
@@ -94,6 +94,10 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // The factory holds the tree's query from its start.
     await client.orgTree.open();
+
+    // A node of the app's own, which its hook would make, for what the examples below create.
+    const TODOS_NODE_ID = crypto.randomUUID();
+    await client.orgTree.ensureNode(TODOS_NODE_ID, ROOT_NODE_ID, 'todos', 'Todos');
 
     // ── coding-your-ui § Mutating the org/permission tree ──
     const userAliceNodeId = crypto.randomUUID();
@@ -215,7 +219,7 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── Setup a 'task-42' todo so the update / subscribe examples have a target ──
     const seed = await client.resources.transaction({
-      'task-42': { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
+      'task-42': { op: 'create', typeName: 'todo', nodeId: TODOS_NODE_ID,
                    value: { title: 'Original', description: '', status: 'open' } },
     });
     expect(seed.kind).toBe('committed');
@@ -338,7 +342,7 @@ describe('for-docs runtime examples (real Star)', () => {
     if (await client.resources.read('todoList', sub) === null) {
       try {
         await client.resources.transaction({
-          [sub]: { op: 'create', typeName: 'todoList', nodeId: ROOT_NODE_ID,
+          [sub]: { op: 'create', typeName: 'todoList', nodeId: TODOS_NODE_ID,
                    value: { items: [] } },
         });
         // Resolved, so the create landed. Two tabs of one person racing the first
@@ -370,7 +374,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // @doc api-reference.md § Example — multi-resource atomic batch
       const newId = crypto.randomUUID();
       const outcome = await client.resources.transaction({
-        [newId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID,
+        [newId]: { op: 'create', typeName: 'todo', nodeId: TODOS_NODE_ID,
                    value: { title, description: '', status: 'open' } },
         // per-user keying — see Coding your UI § Lists with v-for
         [client.claims.sub]: { op: 'update', typeName: 'todoList',
@@ -496,7 +500,7 @@ describe('for-docs runtime examples (real Star)', () => {
       // Bob read the document at `readAt`, and Alice changed it since, so Bob's update is refused.
       // Bob holds the document by no subscription, so his tab reads the host's copy once.
       const docId = crypto.randomUUID();
-      await client.resources.transaction({ [docId]: { op: 'create', typeName: 'document', nodeId: ROOT_NODE_ID, value: { body: 'first' } } });
+      await client.resources.transaction({ [docId]: { op: 'create', typeName: 'document', nodeId: TODOS_NODE_ID, value: { body: 'first' } } });
       const readAt = (await client.resources.read('document', docId)).meta.validFrom;
       admin.client.callStarTransaction(star, ONTOLOGY_VERSION, { [docId]: { op: 'update', ifUnchangedSince: readAt, value: { body: 'theirs' } } });
       await vi.waitFor(() => { expect(admin.client.callCompleted).toBe(true); });
@@ -662,12 +666,12 @@ describe('for-docs runtime examples (real Star)', () => {
     {
       const doneId = crypto.randomUUID();
       const created = await client.resources.transaction({
-        [doneId]: { op: 'create', typeName: 'todo', nodeId: ROOT_NODE_ID, value: { title: 'Shipped', status: 'done' } },
+        [doneId]: { op: 'create', typeName: 'todo', nodeId: TODOS_NODE_ID, value: { title: 'Shipped', status: 'done' } },
       });
       expect(created.kind).toBe('committed');
       // @doc resources.md § Subscribe, or read once
       const { snapshots } = await client.resources.queryCurrent({
-        typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
+        typeName: 'todo', nodeId: TODOS_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
       });
       const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
       // @end-doc
@@ -962,6 +966,10 @@ describe('for-docs runtime examples (real Star)', () => {
       expect(store.resources._OrgNode[userBobNodeId]?.value.grants[bobsSub]?.permission).toBe('admin');
     });
 
+    // The chat his page opens grants him `write` on its node, and must not show as a shared list.
+    const bobsChat = await client.chats.open([]);
+    await vi.waitFor(() => { expect(store.resources._OrgNode[bobsChat]?.value.grants[bobsSub]?.permission).toBe('write'); });
+
     // @doc access-control.md § What a share looks like from Bob's page
     const me = client.claims.sub;
     const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));   // the tree, kept current
@@ -970,10 +978,11 @@ describe('for-docs runtime examples (real Star)', () => {
     const myNodeId = computed(() => nodes().find(([, node]) =>
       node.value.grants[me]?.permission === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
-    // Every node someone granted Bob that is not yet among his own, with the permission they chose
+    // Every node someone granted Bob that is not yet among his own, with the permission they chose.
+    // A chat he is in grants him too, beneath APP_CHATS_NODE_ID, and is no shared list.
     const sharedWithMe = computed(() => nodes()
       .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
-        && !node.value.parents.includes(myNodeId.value))
+        && !node.value.parents.includes(myNodeId.value) && !node.value.parents.includes(APP_CHATS_NODE_ID))
       .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me].permission, label: node.value.label })));
     const offers = computed(() => sharedWithMe.value.filter((shared) => shared.permission === 'admin'));
 
@@ -1016,6 +1025,7 @@ describe('for-docs runtime examples (real Star)', () => {
     await alice.client.orgTree.setPermission(userAliceNodeId, aliceSub, 'admin');
     await vi.waitFor(() => { expect(store.resources._OrgNode[userAliceNodeId]?.value.grants[aliceSub]?.permission).toBe('admin'); });
     const unmount: Array<() => void> = [];
+    const chatId = shallowRef<string>();
     // As a component's setup runs, inside the component's scope, which its unmount stops.
     const watchList = (LIST_NODE_ID: string) => {
       const component = effectScope();
@@ -1039,13 +1049,28 @@ describe('for-docs runtime examples (real Star)', () => {
         const list = store.queryCurrent({ typeName: 'todo', nodeId: LIST_NODE_ID });
         // `readError` holds the Error the list was refused with, or ended with when `read` went
         const askWhom = computed(() => isPermissionDeniedError(list.readError) ? whoCanGrant(list.readError.nodeId) : []);
+
+        // Ask in a chat with them, and show it: `<AppChat v-model:chat="chatId" />` is on the page
+        async function askForAccess(nodeId: string, people: string[]) {
+          const chat = await client.chats.open(people);
+          const content = `Could I see ${store.resources._OrgNode[nodeId].value.label}?`;
+          await client.resources.transaction({
+            [crypto.randomUUID()]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content } },
+          });
+          chatId.value = chat;
+        }
         // @end-doc
-        return { list, askWhom };
+        return { list, askWhom, askForAccess };
       })!;
     };
     const hidden = watchList(privateListId);
     await vi.waitFor(() => { expect(hidden.list.readError?.nodeId).toBe(privateListId); });
     expect([hidden.list.readError?.name, hidden.askWhom.value, hidden.list.ids]).toEqual(['PermissionDeniedError', [aliceSub], undefined]);
+    // The ask is a post in the chat of the two of them, where Alice reads it.
+    await hidden.askForAccess(privateListId, hidden.askWhom.value);
+    const asked = await alice.client.resources.queryCurrent(postsOf(chatId.value!));
+    expect(asked.snapshots.map(({ value, meta }) => [value.content, meta.recordedClaims.sub])).toEqual([['Could I see Private?', bobsSub]]);
+    await vi.waitFor(() => { expect(Object.keys(store.resources._OrgNode[chatId.value!]?.value.grants ?? {}).sort()).toEqual([aliceSub, bobsSub].sort()); });
     const trips = watchList(listTripsId);
     await vi.waitFor(() => { expect(trips.list.ids).toEqual([packId]); });
     expect(trips.list.readError).toBeUndefined();

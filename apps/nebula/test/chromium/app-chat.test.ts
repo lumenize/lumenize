@@ -88,6 +88,27 @@ describe('the chats a page finds in the orgTree', () => {
   });
 });
 
+describe('the chat a page is given', () => {
+  // MUTATIONS: call a chat missing whenever the tree lacks it, and one this page just made reads as
+  // gone until the tree brings it. Never call one missing, and an old link waits for ever.
+  it('is on its way until the tree has it, and missing only when there is none', async () => {
+    unmountAll();
+    const given = shallowRef<string>();
+    host = mountAsApp(AppChat, { plugin: createLumenizeUi({ store: page.store }), props: { $: [() => ({ chat: given.value })] } }).host;
+    await untilShown('own-chat');
+    const said = new Set<string>();
+    const watching = new MutationObserver(() => { for (const { textContent } of all('no-such-chat')) said.add(textContent!); });
+    watching.observe(host, { childList: true, subtree: true, characterData: true });
+    given.value = await page.client.chats.open([crypto.randomUUID()]);
+    await vi.waitFor(() => { expect(shown('chat-thread') && shown('chat-name')?.textContent).toBe('Someone'); }, { timeout: 15_000 });
+    expect([...said]).toEqual([]);
+
+    given.value = crypto.randomUUID();
+    await untilShown('no-such-chat', 'isn\'t here any more');
+    watching.disconnect();
+  });
+});
+
 describe('a chat with someone who was invited', () => {
   // MUTATIONS: show the name a Profile holds and nothing else. Ask for the node as she is picked.
   // Start the line for a post in any chat, and it says that the agent is thinking when it may not be.

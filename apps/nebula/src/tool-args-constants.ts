@@ -40,6 +40,7 @@ interface BuildArgs { preview?: boolean; }
 interface MarkCompleteArgs { message: string; answers?: string[]; }
 interface TakeUpArgs { postId: string; }
 interface InviteArgs { email: string; scopeAdmin?: boolean; }
+interface SetAgentProfileArgs { name?: string; pictureId?: string; }
 interface RunInTabArgs { tab: string; code: string; }
 interface ReadAttachmentArgs { id: string; }
 interface KeepAttachmentArgs { id: string; path: string; }
@@ -64,8 +65,9 @@ ${RESOURCE_TOOL_ARGS_TYPES}`;
  * v10: `read_attachment` and `keep_attachment` joined (2026-12-21). v11: `git` joined (2026-12-21).
  * v12: `list_files`, `grep` and `remove_reference` joined, and `read_file` gained `offset` (2026-12-21).
  * v13: `read_resource`, `query_resources` and `write_resources` joined (2026-12-23).
+ * v14: `set_agent_profile` joined (2026-12-23).
  */
-export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v13';
+export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v14';
 
 /** The arguments of the tools an app's agent has (`APP_AGENT_TOOLS`), compiled as
  *  {@link TOOL_ARGS_TYPES} is, to a module of its own. */

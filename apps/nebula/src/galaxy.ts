@@ -37,6 +37,7 @@ import {
 import { NEBULA_SUB, toRecordedClaims, type RecordedClaims } from '@lumenize/mesh/auth';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
+import type { Profile } from '@lumenize/mesh/auth/profile';
 import { GATEWAY_PREFIX, InvalidArgumentError, ScopedMeshDO, hasDominionOver, requireDominionHere, splitAddress } from '@lumenize/mesh';
 // Types only — the COMPILE itself runs in the container build job
 // (tasks/archive/nebula-move-compilers-out-of-the-worker.md: the Worker orchestrates and
@@ -54,7 +55,10 @@ import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } fro
 import { clipRunResult, readLines } from './tool-output';
 import { queryResources, readResource, writeResources, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
-import { attachmentKind, promptAttachments, readAttachment, withPictureBytes, type ReadFile } from './attachments';
+import type { AgentSettings } from './app-agent';
+import { tagsAgent } from './post-for-agent';
+import { PICTURE_MAX_BYTES, storePicture } from './profile-pictures';
+import { attachmentKind, promptAttachments, readAttachment, shownPicture, withPictureBytes, type ReadFile } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { toolArgsError } from './tool-args';
@@ -120,6 +124,7 @@ import {
   type BuildCallResult,
   type InstallOutcome,
   markCompleteMessage,
+  type AgentProfileChange,
 } from './codegen-loop';
 import { parseModelTurn, type ModelParams, type CallClaims, type StoredRound, type StoredCall } from './model-reply';
 
@@ -427,6 +432,7 @@ export const LOOP_TOOL_ENTRIES = {
   edit_file: ['readSource', 'writeSource'],
   build: ['buildForTurn'],
   invite: ['invite'],
+  set_agent_profile: ['setAgentProfile'],
   run_in_tab: ['runInTab'],
   read_attachment: ['readAttachment'],
   keep_attachment: ['keepAttachment'],
@@ -476,7 +482,7 @@ function runAnswerOf(answer: unknown): RunAnswer {
 }
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit'
+type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'setAgentProfile' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit'
   | 'readReference' | 'listFiles' | 'grepFiles' | 'removeReference'
   | 'readResource' | 'queryResources' | 'writeResources';
 
@@ -1918,10 +1924,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   async invite(email: string, scopeAdmin?: boolean): Promise<{ invited: string; as: 'collaborator' | 'admin'; note: string }> {
     const scope = this.lmz.instanceName!;
-    const claims = this.#claimsIfAny();
-    if (!claims || !hasDominionOver(claims, scope)) {
-      throw new Error('Inviting into this app needs one of its admins, and the person this turn is working for is not one. Say so, and ask an admin in the chat to ask for the invite.');
-    }
+    this.#requireAdminPoster('Inviting into this app needs one of its admins, and the person this turn is working for is not one. Say so, and ask an admin in the chat to ask for the invite.');
     if (scopeAdmin === true) {
       this.lmz.call(
         'AUTH_FACADE', undefined,
@@ -1935,26 +1938,26 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return { invited: email, as: 'collaborator', note: 'The invite is being sent. A failure will be posted to the chat.' };
   }
 
+  /** Refuse, in words for the model, a turn whose poster does not hold dominion over this app. A
+   *  tool asks where what it calls would answer only after the turn has ended. */
+  #requireAdminPoster(refusal: string): void {
+    const claims = this.#claimsIfAny();
+    if (!claims || !hasDominionOver(claims, this.lmz.instanceName!)) throw new Error(refusal);
+  }
+
   /**
    * The facade's answer to an admin invite, as the result handler {@link invite} named. It has no
    * `@mesh()`: it runs at the fire-back door, under the inviter's claims, and posts as the agent
-   * what the turn could not know, the invite's result or why it failed. That post answers no
-   * post and belongs to no turn. The whole body is wrapped, since a throw in a fire-back handler
-   * vanishes.
+   * what the turn could not know, the invite's result or why it failed.
    */
   async onAdminInviteResult(email: string, result?: unknown): Promise<void> {
-    try {
-      const summary = result instanceof Error ? undefined : result as InviteSummary;
-      const failure = result instanceof Error ? result.message : summary?.errors[0]?.error;
-      const outcome = summary?.results[0]?.outcome;
-      const text = failure !== undefined ? `I could not invite ${email} as an admin: ${failure}`
-        : outcome === 'already-member' ? `${email} is already an admin of this app, so I sent a fresh link and changed nothing.`
-        : outcome === 'promoted' ? `${email} was already a member of this app and is now an admin of it.`
-        : `${email} is invited as an admin of this app. The email is on its way.`;
-      await this.commitAgentMessage(DEFAULT_CHAT_ID, crypto.randomUUID(), text, MESSAGES_NODE_ID, undefined);
-    } catch (e) {
-      debug('nebula.Galaxy.invite').error('admin invite outcome not posted', { instanceName: this.lmz.instanceName, error: e });
-    }
+    const summary = result instanceof Error ? undefined : result as InviteSummary;
+    const failure = result instanceof Error ? result.message : summary?.errors[0]?.error;
+    const outcome = summary?.results[0]?.outcome;
+    await this.#postAfterTurn(failure !== undefined ? `I could not invite ${email} as an admin: ${failure}`
+      : outcome === 'already-member' ? `${email} is already an admin of this app, so I sent a fresh link and changed nothing.`
+      : outcome === 'promoted' ? `${email} was already a member of this app and is now an admin of it.`
+      : `${email} is invited as an admin of this app. The email is on its way.`);
   }
 
   /**
@@ -1965,8 +1968,65 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   async #onNodeInviteOutcome(outcome: NodeInviteOutcome): Promise<void> {
     if (outcome.failed.length === 0) return;
-    const text = outcome.failed.map((f) => `I could not invite ${f.email}: ${f.error}`).join('\n');
-    await this.commitAgentMessage(DEFAULT_CHAT_ID, crypto.randomUUID(), text, MESSAGES_NODE_ID, undefined);
+    await this.#postAfterTurn(outcome.failed.map((f) => `I could not invite ${f.email}: ${f.error}`).join('\n'));
+  }
+
+  /** Post as the agent what a turn that has ended could not know. The post answers none, and
+   *  belongs to no turn. It never throws, since nobody hears a throw in a fire-back handler. */
+  async #postAfterTurn(text: string): Promise<void> {
+    try {
+      await this.commitAgentMessage(DEFAULT_CHAT_ID, crypto.randomUUID(), text, MESSAGES_NODE_ID, undefined);
+    } catch (error) {
+      debug('nebula.Galaxy.afterTurn').error('an outcome was not posted', { instanceName: this.lmz.instanceName, error });
+    }
+  }
+
+  // ─── The agent inside the app ───────────────────────────────────────
+
+  /**
+   * Give the app's agent a name, a picture or both, for the loop's `set_agent_profile` tool. A new name
+   * joins its tags, so `@basil` works from then on. It has NO `@mesh()`, for {@link invite}'s reason,
+   * and it checks dominion over the app first, for the same one: the Profile makes the check that
+   * counts, and answers after the turn has ended. Without this one a collaborator's call would leave
+   * its tag behind.
+   *
+   * The Profile's answer goes to {@link onAgentProfileSet}, which posts a failure to the chat.
+   */
+  async setAgentProfile({ name, pictureId }: AgentProfileChange): Promise<{ tags?: string[]; note: string }> {
+    this.#requireAdminPoster('Changing the app\'s agent needs one of the app\'s admins, and the person this turn is working for is not one. Nothing was changed. Say so, and ask an admin in the chat to ask for it.');
+    const named = name?.trim();
+    if (!named && !pictureId) throw new InvalidArgumentError('set_agent_profile changes a name or a picture, and was given neither');
+    const agent = `agent:${this.lmz.instanceName}`;
+    const picture = pictureId ? await this.#storeAttachedPicture(pictureId, agent) : undefined;
+    const tags = named ? await this.#tagAgent(named) : undefined;
+    this.lmz.call('PROFILE', agent,
+      this.ctn<Profile>().patchProfile({ ...(named ? { name: named } : {}), ...(picture ? { picture } : {}) }),
+      this.ctn<Galaxy>().onAgentProfileSet());
+    return { ...(tags ? { tags } : {}), note: 'The change is being saved. A failure will be posted to the chat.' };
+  }
+
+  /** The Profile's answer to {@link setAgentProfile}. */
+  async onAgentProfileSet(result?: unknown): Promise<void> {
+    if (result instanceof Error) await this.#postAfterTurn(`I could not change the name or the picture of your app's agent: ${result.message}`);
+  }
+
+  /** Store the picture `id`, attached to a post in this chat, as the picture of `profileId`. A file
+   *  over the limit is read no further than shows that it is. */
+  async #storeAttachedPicture(id: string, profileId: string): Promise<string> {
+    const file = this.#attachment(id);
+    const stored = await storePicture(this.env, await this.#readFile(shownPicture(file).fileId, PICTURE_MAX_BYTES + 1), profileId);
+    if ('refused' in stored) throw new InvalidArgumentError(`${file.name} cannot be a picture: ${stored.refused.description}. Nothing was changed.`);
+    return stored.url;
+  }
+
+  /** Add `name` to the tags of the app's agent, unless they answer to it already. */
+  async #tagAgent(name: string): Promise<string[]> {
+    const { value, meta: { validFrom } } = this.#resources.doRead(AGENT_SETTINGS_ID)!;
+    const { tags = [] } = value as AgentSettings;
+    if (tagsAgent(`@${name}`, tags)) return tags;
+    const more = [...tags, name.toLowerCase()];
+    await this.writeResources({ [AGENT_SETTINGS_ID]: { op: 'update', ifUnchangedSince: validFrom, value: { ...(value as AgentSettings), tags: more } } });
+    return more;
   }
 
   // ─── The agent runs code in a tab ───────────────────────────────────
@@ -3131,6 +3191,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       build: (buildOpts) => atChatFloor(() => entries.build(buildOpts)),
       // An invite changes who can do what, and its own entry checks the poster's dominion.
       invite: (email, scopeAdmin) => under(() => entries.invite(email, scopeAdmin)),
+      // So does this one: the agent's Profile is every page's of the app.
+      set_agent_profile: (change) => under(() => entries.set_agent_profile(change)),
       // The code runs in the poster's own Studio, with their own session, so the entry reads who
       // they are. It makes no chat-floor check: the code can do only what they can do from that
       // tab themself, and writes none of the app's source.
@@ -3369,6 +3431,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       },
       build: () => (opts) => via('build', 'buildForTurn')(opts),
       invite: () => (email, scopeAdmin) => via('invite', 'invite')(email, scopeAdmin),
+      set_agent_profile: () => (change) => via('set_agent_profile', 'setAgentProfile')(change),
       run_in_tab: () => (tab, code, at) => via('run_in_tab', 'runInTab')(tab, code, at),
       read_attachment: () => (id) => via('read_attachment', 'readAttachment')(id),
       keep_attachment: () => (id, path) => via('keep_attachment', 'keepAttachment')(id, path),
@@ -3494,7 +3557,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 const GALAXY_AGENTS_PATH = 'AGENTS.md';
 /** The line ahead of the Galaxy layer in the system message, so the model knows which
  *  layer it is reading. */
-const GALAXY_LAYER_PREFACE = "The app's own AGENTS.md — the layer below the platform's. It adds to the platform guidance and never subtracts from it; keep it current (see the platform guidance):";
+const GALAXY_LAYER_PREFACE = "The Workspace's AGENTS.md, on how this app is built — the layer below the platform's. It adds to the platform guidance and never subtracts from it; keep it current (see the platform guidance):";
 
 /**
  * One turn, as the deadline races it: it names the agent `Message` it will commit as soon as it

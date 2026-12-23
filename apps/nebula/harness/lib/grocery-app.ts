@@ -136,6 +136,8 @@ export interface GroceryApp {
    * the session their own sign-in set.
    */
   openPage(browser: Browser, as: 'jennifer' | 'sally' | 'sam' | Pick<EmailSession, 'refreshToken' | 'authScope'>, search?: string): Promise<Page>;
+  /** Studio in a browser as Jennifer, so its agent has a tab to run code in. `studioUrl` is the page. */
+  openStudio(browser: Browser, studioUrl: string): Promise<Page>;
   dispose(): void;
 }
 
@@ -165,13 +167,16 @@ export async function groceryApp(
       return version;
     };
     const pageOf = (persona?: string): string => persona ? hostOrigin({ kind: 'persona', persona, scope: dev }, stack.origin, stack.baseUrl) : scopeUrlOf(stack, dev);
-    const openPage: GroceryApp['openPage'] = async (browser, as, search = '') => {
+    /** A page in a browser context of its own that holds one session. */
+    const signedIn = async (browser: Browser, { authScope, refreshToken }: Pick<EmailSession, 'refreshToken' | 'authScope'>): Promise<Page> => {
       const context = await browser.newContext();
-      const { authScope, refreshToken } = typeof as === 'object' ? as : session;
       await context.addCookies([{
         name: refreshCookieName(authScope), value: refreshToken, domain: new URL(origin).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax',
       }]);
-      const page = await context.newPage();
+      return context.newPage();
+    };
+    const openPage: GroceryApp['openPage'] = async (browser, as, search = '') => {
+      const page = await signedIn(browser, typeof as === 'object' ? as : session);
       await page.goto(`${pageOf(as === 'sally' || as === 'sam' ? as : undefined)}/${search}`, { waitUntil: 'domcontentloaded' });
       await page.getByTestId('app-chat').waitFor({ state: 'visible', timeout: 60_000 });
       return page;
@@ -259,6 +264,12 @@ export async function groceryApp(
         return { nodeId, word };
       },
       galaxy, dev, agent: `agent:${galaxy}`, studio, jennifer, sally, sam, lists, build, openPage, dispose,
+      openStudio: async (browser, studioUrl) => {
+        const page = await signedIn(browser, session);
+        await page.goto(studioUrl, { waitUntil: 'domcontentloaded' });
+        await page.getByPlaceholder('Describe a change…').waitFor({ state: 'visible', timeout: 60_000 });
+        return page;
+      },
       itemsOn: async (id) => (await jennifer.client.resources.queryCurrent({ typeName: 'Item', nodeId: ROOT_NODE_ID, filter: {} })).snapshots
         .map(({ value }) => value as { name: string; list: string }).filter(({ list: on }) => on === id).map(({ name }) => name).sort(),
     };

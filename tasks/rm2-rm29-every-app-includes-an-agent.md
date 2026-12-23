@@ -174,7 +174,7 @@ const others = (chat) => Object.entries(chat.value.grants)
 - **One of those passages is wrong today.** `coding-your-ui.md` says that a Star's admin is granted the root on arrival, which no code does.
 - **An app gives no node of its own the slug `chats` right beneath the root.** That one is taken. An app's hook that tries fails with `SlugTakenError`, and the turn that built it is told. The guidance says to put such a node somewhere else, or to call it something else.
 - **A page that lists what is shared with a person leaves the chats out.** `access-control.md` § *What a share looks like from Bob's page* finds every node that grants Bob something. A chat's node grants him `write`, so the example would show each of his chats as a shared list. It gains a check that skips what sits beneath `APP_CHATS_NODE_ID`.
-- **Studio's agent checks the result through the personas' tabs.** The `define-the-cast` skill already has it compare what each persona sees with what was decided. It now also asks each tab for `client.resources.permissionAt(ROOT_NODE_ID)`. Anyone who does not administer the workspace should get `null`, unless `docs/permissions.md` says why they hold the root.
+- **Studio's agent checks the result in the tab `me`.** The `define-the-cast` skill already has it compare what each persona sees with what was decided. It now also reads the root's own grants, in one run (D120). There should be none, unless `docs/permissions.md` says why someone holds the root.
 - **C10. Asked for one list that a whole family shares, Studio's agent grants nobody the root.** None of the 78 orgTrees saved from our live runs of the agent has a grant there. But every run asked for lists shared one at a time, so none tried this case. The build runs it.
 
 **DI8. A post (aka "message") and a round are platform types, so every Star has them and no app declares them.**
@@ -894,6 +894,9 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D116 | **A write of the notes that started from an older text is answered with the text noted now** (Claude, 2026-12-23). The Star makes its edit in that, and writes again. | Refuse it, and let the Star read again — one more call for the same text. The write would also need an Error that the Star can tell from the Profile's others. |
 | D117 | **The model is told every tag that calls its app's agent** (Claude, 2026-12-23). In a live run Sam posted "@basil what is on this week's list?" to an agent whose Profile still said Agent. The tag was in the settings, so the Star gave the post a turn. The model answered that the post was for Basil. | Let the settings hold the agent's name alone — an app lists misspellings there, and `set_agent_profile` leaves an old name in them. |
 | D118 | **`edit_notes` answers that the change is saved, and never the text** (Claude, 2026-12-23). A round keeps what a tool answers, and an admin of the Star can read the rounds. | Answer the whole text, as Studio's `edit_file` answers its file — the notes would be stored in the Star after all. |
+| D119 | **One scenario asks for the family's shared list, and it proves both G7 and C10** (Claude, 2026-12-23). A first request for one list that a family shares is what both need. | G7 in `studio-shapes-the-agent` and C10 in `shared-lists-turn` — each would build an app with the real model once more, in each of three runs. |
+| D120 | **Studio's agent checks the root by reading its grants, once, in the tab `me`** (Claude, 2026-12-23). | `permissionAt(ROOT_NODE_ID)` in each persona's tab, as DI23 first had it — it takes a run for each persona. It also answers `admin` for someone who administers the workspace and holds no grant. |
+| D121 | **G18 asks that the reply say what the agent did, and not that it name a tool** (Claude, 2026-12-23). Studio's agent is told to speak in the person's own words. | The name of a tool in the reply — the guidance forbids what the criterion would ask for. |
 
 ## Phases
 
@@ -1088,12 +1091,11 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
     - **The tool asks for dominion over the app first,** under the claims on the post, as `Galaxy.invite` does. So the model reads a refusal at once, and neither the name nor the tags change. The tool then sends the change to the Profile with `lmz.call`, and the Profile makes its own check. The call's result handler has no `@mesh()`. It posts a failure to the chat, as `onAdminInviteResult` does.
     - **The picture goes through the checks that an upload does.** `handlePictureUpload` finds an image's type from its bytes, refuses one over 2 MB, and writes the object. Those steps become one function in `profile-pictures.ts` that the route and the tool both call. The tool gives it the attachment's display copy where there is one. It never uses the type that the `_File` names, since a client wrote that and `/pictures` serves it on every host.
     - **Success criteria (capable of failing):**
-      - A `/live` scenario, `studio-shapes-the-agent`, with Studio's real model. Jennifer asks for a grocery app, and its `App.vue` holds `<AppChat` (G7, D90).
+      - A `/live` scenario, `studio-shapes-the-agent`, with Studio's real model. It starts from a grocery app that is already built (D119).
       - RM2's own test, there: she says "call its assistant Basil, and use this picture". The agent's Profile has the name and the picture, and its tags hold `basil`. A post with `@basil` in a chat of two people is answered, though it reads as meant for the other person but for the tag.
       - G4 and C14 (D90): she says "it should never use urgent words". The `_AgentsFile` at `AGENTS.md` changes, and no `ServedBuild` is added. The scenario prints whether the reply showed the change as a quoted block.
-      - G18 (D90): she asks what Basil did about Sally's bananas. A `run_in_tab` call on that turn returned rows of `_ChatRound`, and the reply names a tool call that is in them.
-      - A second scenario, `studio-keeps-or-drops-the-chat`. Jennifer asks to remove the chat, and insists. `App.vue` then has no `<AppChat`, and the Workspace's `AGENTS.md` has a line about it. She asks for a new page, and the chat is still gone (C16, D90).
-      - C10 (D90), in `shared-lists-turn`, which gains a limb. Asked for one list that a whole family shares, the app grants nobody its root, and `permissionAt(ROOT_NODE_ID)` answers `null` for each persona. § *Build notes* records the trees.
+      - G18 (D90): she asks what Basil did about Sally's bananas. A `run_in_tab` call on that turn returned rows of `_ChatRound`, and the reply says what the calls in them did (D121).
+      - A second scenario, `studio-keeps-or-drops-the-chat`. Jennifer asks for a grocery list that her whole family shares, and its `App.vue` holds `<AppChat` (G7, D90). The orgTree then grants nobody the root (C10, D90). § *Build notes* records the trees. She asks to remove the chat, and insists. `App.vue` then has no `<AppChat`, and the Workspace's `AGENTS.md` has a line about it. She asks for a new page, and the chat is still gone (C16, D90).
       - A collaborator who administers nothing asks for a new name. The baseline lane scripts the call. The model reads the refusal, the name is the old one, and the tags are unchanged. A Profile that fails after the tool's own check leaves a post that says so.
       - In the same lane, the tool is given an attachment whose `_File` says `image/png` and whose bytes are HTML, and then one over 2 MB. The model reads why each is refused. No object is added under `profile-pictures/`, and the picture is the old one.
       - Every place that Studio's guidance names the root is changed or has its reason in § *Build notes*. The list is what `grep -rn "ROOT_NODE_ID\|\broot\b" apps/nebula/platform website/docs/nebula` prints. Run on 2026-12-23, it prints lines in `AGENTS.md`, three skills and six of the docs.
@@ -1720,6 +1722,78 @@ The whole suites and the full sweep wait for the close-out, as Larry asked on 20
 The whole suites and the full sweep wait for the close-out.
 
 **The random file** was `packages/mesh/src/client-address.ts`. Nothing in it wanted changing.
+
+### Phase 12
+
+**For the human:** nothing new waits here. The file `studio-guidance.md` gains a home for what a person tells their app's agent, with the other guidance files that wait for your yes.
+
+**What the phase settled beyond its text:** D119 to D121, and these:
+
+- **`set_agent_profile` answers what the tags now are, and a note.** The note says that a failure of the Profile will come as a post. The tool answers before the Profile has.
+- **`Galaxy.invite` and the new tool share one check of who is asking,** and one way to post what came of a call that left the Galaxy.
+- **The chat shows "Opening the chat…" for a chat that was just opened,** until the page's tree has its orgTree node. It had said that the chat was gone. The docs' example of `client.chats.open` is what showed it.
+- **The root is named in Studio's guidance where it has to be.** Each hit of the search is one of these:
+  - the root folder of the Workspace, or the root component of the page
+  - a query for the tree itself, or a diagram of one
+  - `permissionAt(ROOT_NODE_ID)`, and the admin persona's query there, which ask and grant nothing
+  - the root as the parent of a node the app creates
+  - what `resetDevData` says it does
+  - the rule itself, in `AGENTS.md` · `define-the-cast` · `ontology.md` · `coding-your-ui.md` · `access-control.md`
+
+**What the live runs showed:**
+
+- **`studio-shapes-the-agent` passed three times in a row,** with every limb met each time (D90). Studio's agent named the agent Basil and gave it the picture in one call. Told "it should never use urgent words", it wrote the agent's `AGENTS.md` with no build, and quoted the words in its reply. Asked what Basil had done, it read the rounds of that turn in a tab.
+- **`studio-keeps-or-drops-the-chat` passed three times in a row too.** The app was one list that the whole family shares. Nobody was granted the root in any run (C10), and the list sat on a node of its own. The tree of the first run:
+
+  ```
+  root [] · about [anyone: read] · chats [the agent: admin] · household [one person: write]
+  ```
+
+- **Asked to take the chat out, it offered to make it less visible.** Told "No, I want it gone", it took the chat out and wrote that in the Workspace's `AGENTS.md`. The page of recipes that she asked for next brought no chat back.
+- **A miss came before the tidy.** The question about Basil had a false premise, below.
+- **The three scenarios that `studio-guidance.md` names passed once each:** `studio-guidance-loop` · `four-party-chat` · `first-app-built`.
+
+**What was hard:**
+
+- **A question with a false premise led the model astray.** The first version of the scenario said that Basil had got the bananas wrong, and he had not. Studio's agent made 14 runs in a tab and ended with an empty message. The scenario now asks what Basil did.
+
+**Found, and left alone.** Each is a candidate for the backlog:
+
+- Studio's `grep` and `list_files` answer that `.platform/docs/` is no folder, though `read_file` opens a file in it.
+- A turn of Studio's agent that ends with an empty message shows as "See the thought process." RM401 replaces that loop.
+- The name is kept twice, on the Profile and in the tags. A Profile that fails late leaves the tag. DI16 decides that.
+- `client.chats.open` could resolve once the page's own tree has the node.
+- `access-control.md` finds what is shared with a person by leaving the chats out, and not by looking beneath a node of the app's own.
+- An `AskForAccess` component in `@lumenize/ui`, and a one-line composable that keeps the open chat in the URL.
+- The build could tell Studio's agent when data sits on the root, or when the chat is gone from the page, as the Vapor check does.
+- `ROOT_NODE_ID` and `APP_CHATS_NODE_ID` could be handed to code that runs in a tab.
+- Older scenarios print their own "reported" lines, and `studio-guidance-loop` and `shared-lists-turn` keep their own copies of what `lib/studio-turn.ts` does.
+
+**Mutations run,** each caught in the end:
+
+- **The tool:**
+  - the tags left as they were, and the new name put in place of the old ones
+  - a tag added a second time where only its case differs
+  - the original picture read in place of the display copy, the type taken from the `_File`, and no limit on the size
+  - the tag written before the picture is checked
+  - the check for an admin of the app dropped from the tool, and from the function it shares with `invite`
+  - a late failure of the Profile not posted, and a success posted as a failure
+- **The docs' examples:**
+  - the chats left among what is shared with a person
+  - the chat opened with nobody in it
+  - somebody else's post taken for the agent's, any post of the agent's taken, and the rounds of every turn read
+- **`AppChat`:** a new chat shown as gone, and one that is gone never shown as gone.
+
+**The suites run:**
+
+- every type-check and every audit, and the check of the docs' examples
+- Nebula's unit, offline and frontend projects
+- in the lanes: `agent-profile-tool` · `attachment-tools` · `for-docs` · `for-docs-app-agent` · `invite-facade` · `node-invite` · `app-agent-invites` · `resource-tools` · `waiting-posts` · `entrypoint-routing-contract` · `codegen-loop` · `codegen-loop-rounds` · `galaxy-resource-surface`
+- `app-chat` in the chromium project
+
+The whole suites and the full sweep wait for the close-out.
+
+**The random file** was `packages/ui/src/FileLink.vue`. Its lines that ask for the page's store are in three more components, and could be one function. No test reaches the Error they throw, so nothing was edited.
 
 ## Non-goals
 

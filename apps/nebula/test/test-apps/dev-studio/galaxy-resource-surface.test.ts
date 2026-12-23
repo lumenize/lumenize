@@ -95,16 +95,17 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // the post its turn took up, and records the call on the turn's round, which a direct call
     // would not. A person builds through `buildNow`, whose answer reaches no round.
     expect(named.filter((name) => !callable.has(name))).toEqual([
-      'readReference', 'buildForTurn', 'invite', 'runInTab', 'runGit', 'listFiles', 'grepFiles', 'removeReference',
+      'readReference', 'buildForTurn', 'invite', 'setAgentProfile', 'runInTab', 'runGit', 'listFiles', 'grepFiles', 'removeReference',
       'readResource', 'queryResources', 'writeResources',
     ]);
     // Each exists, undecorated.
     for (const entry of named) expect(typeof (Galaxy.prototype as unknown as Record<string, unknown>)[entry], entry).toBe('function');
     // `onTabAnswer` and `onInstallAnswer`, the result handlers a turn's calls name, run at the
     // fire-back door and write on a turn's round as the agent, and `installAnswerOverdue` runs from
-    // the Galaxy's own alarm, so a request naming any of them must be refused.
+    // the Galaxy's own alarm. `onAgentProfileSet` posts to the chat. A request naming any of them
+    // must be refused.
     // Mutation: decorate one with `@mesh()` → it joins the callable set → red.
-    for (const name of ['onTabAnswer', 'onInstallAnswer', 'installAnswerOverdue']) {
+    for (const name of ['onTabAnswer', 'onInstallAnswer', 'installAnswerOverdue', 'onAgentProfileSet']) {
       const handler = (Galaxy.prototype as unknown as Record<string, unknown>)[name];
       expect(typeof handler).toBe('function');
       expect(callable.has(name)).toBe(false);
@@ -167,7 +168,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     const keys = await callGalaxy(uniqueGalaxyScope(), 'loopToolDepKeysForTest') as string[];
     expect(keys).toEqual([
       'build', 'edit_file', 'git', 'grep', 'invite', 'keep_attachment', 'list_files', 'query_resources', 'read_attachment', 'read_file',
-      'read_resource', 'remove_reference', 'run_in_tab', 'write_file', 'write_resources',
+      'read_resource', 'remove_reference', 'run_in_tab', 'set_agent_profile', 'write_file', 'write_resources',
     ]);
   });
 

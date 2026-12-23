@@ -76,7 +76,7 @@ The factory pre-seeds `store.ui` and `store.app` as empty objects (conveniences,
 
 ```js @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 const { snapshots } = await client.resources.queryCurrent({
-  typeName: 'todo', nodeId: ROOT_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
+  typeName: 'todo', nodeId: TODOS_NODE_ID, filter: { 'value.status': 'done' }, allowScan: true,
 });
 const titles = snapshots.map(({ value }) => value.title);   // by latest write, oldest first
 ```

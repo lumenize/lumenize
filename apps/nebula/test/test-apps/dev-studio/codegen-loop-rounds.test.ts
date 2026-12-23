@@ -89,6 +89,7 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
       edit_file: async (path) => ({ oid: 'commit-edit', path }),
       build: async () => { w.builds++; return { report: w.buildScript.shift() ?? report() }; },
       invite: async (email) => ({ invited: email, as: 'collaborator' as const, note: 'sent' }),
+      set_agent_profile: async () => ({ tags: [], note: 'saving' }),
       run_in_tab: () => {},
       read_attachment: async () => { throw new Error('no attachments here'); },
       keep_attachment: async () => { throw new Error('no attachments here'); },

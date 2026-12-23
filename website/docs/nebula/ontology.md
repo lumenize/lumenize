@@ -53,6 +53,7 @@ A page imports the ids from the same place, `import { DEALS_NODE_ID } from './on
 - **The folder imports nothing from outside itself, except types with `import type`.** The hook runs on the Star, with no network, so an import of a package or of a file outside `src/ontology/` fails the build with a message naming it.
 - **A node the app's code names is not offered for deletion on any page.** An admin can still delete one. The hook's next `ensureNode` of it is then refused, and the platform logs that.
 - **Every Star's tree already holds a node slugged `about` beneath the root, and anyone at all can read what sits on it.** It holds the Star's `_About`, its name, picture and description, at the id `ABOUT_ID`. So the slug `about` is taken beneath the root: an `ensureNode` that asks for it there is refused with `SlugTakenError`. Give the app's own node another slug, and put none of the app's data on `about`, since its grant would let anyone read it.
+- **The slug `chats` is taken beneath the root too.** It is the node above every chat with [the app's agent](./app-agent.md), and an `ensureNode` that asks for the slug there is refused the same way. An app with chats of another kind puts their node elsewhere, or calls it something else, such as `team-chats`.
 
 ## Defining a type
 
@@ -244,7 +245,7 @@ Will cover:
 - The ontology can declare a **default attachment pattern** per type. Common patterns:
   - **Per-user subtree** — every `Todo` attaches under the creating user's `user-<sub>` node (the consumer SaaS pattern from the todo-list sharing example in resources.md).
   - **Shared workspace** — every `Document` attaches under a `workspace-<id>` node specified at create time (the team-collab pattern).
-  - **Tenant-root** — every resource attaches under the tenant's root (the small-app pattern with no internal grouping).
+  - **One node for what everyone shares** — every resource attaches under a node the app's hook made, such as `household`, and each person is granted that node (the small-app pattern). It is not the root, whose grants cover everything in the app ([Access control § What everyone shares](./access-control.md#what-everyone-shares-gets-a-node-too)).
 - Open: what's the annotation/declaration syntax for the default pattern. Possibly an `@attachment` tag, or a registered factory function, or just convention in the resolver/code.
 
 ## How the ontology becomes a validator

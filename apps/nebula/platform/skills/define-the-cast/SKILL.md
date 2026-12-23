@@ -18,6 +18,7 @@ Read `.platform/docs/access-control.md` — *Worked example: sharing in a todo-l
    - **The slug is the first name alone, lowercase, three characters or more** — `manny`, `devon`, `ollie`, `pat`. It is the tab's label and part of the persona's web address, so keep it short. A two-letter slug is refused: pick `eddie` rather than `ed`. The full name is a display attribute you may edit freely afterwards.
 2. **Find the relationships.** For every pair of personas that touch the same data, name the data: the organizer and a participant's wishlist; two co-organizers and the event.
 3. **Ask, per relationship: co-owner or limited share?** Put the question in their terms: "Can the organizer edit a participant's wishes, or only see them?" A limited share is a grant — one party owns the node, the other holds `read` or `write` on it. Co-ownership is a second parent — the resource sits under both, and either may act on it. One question per relationship, in order.
+   - **What everyone in the app shares is a node too,** such as `household` for a family's one list, and each persona who uses it is granted that node.
    - **When a thing is to be private, say who can still read it, before you build.** A person who administers the workspace reads and changes everything in it, and no node or grant takes that away. So never write that nobody else can see a thing. Write who can: "Each volunteer sees only their own notes. You run the workspace, so you can read them too, and so can anyone you make an admin." It is their choice whether that is private enough.
 4. **Record each decision.** In `docs/permissions.md`, one row per relationship in the Decisions table: the relationship, the shape chosen, the alternative rejected and why. For example: *the organizer and a participant's wishlist — a grant, participant `write` on their own list and organizer `read`; co-ownership rejected, because the organizer must never edit a wish.* Add the prose that explains the model above the table.
 5. **Write the cast and its steps.** In `docs/personas.md`, with `edit_file`. A data wipe keeps the cast's memberships and drops their grants and data, and these steps are what give both back:
@@ -87,6 +88,15 @@ The preview has a tab for the person you are working for, `me`, and a tab for ea
    ```
 
    A persona who administers the whole workspace holds no grant and reads everything, so query at the root for them, `'00000000-0000-4000-8000-000000000000'`.
+
+   Then read what the root itself grants:
+
+   ```js
+   // run_in_tab tab: "me"
+   return (await client.resources.read('_OrgNode', '00000000-0000-4000-8000-000000000000')).value.grants;
+   ```
+
+   It answers `{}` when nobody holds a grant there. A grant at the root lets that person into everything in the app, the others' chats included. Unless `docs/permissions.md` says why they hold it, revoke it, and grant the node it was meant for.
 
 5. **Read what each persona's tab shows.** The checks above say the grants are right. Only the page's own text says the app offers a persona what their grant allows. The run's code is in the tab's page, so it can read `document`:
 

@@ -20,6 +20,9 @@
  * `profile-pictures/` prefix; a new picture is a NEW key, so every URL is immutable and cached
  * forever, and a changed picture propagates by the Profile's own fanout, not by cache expiry.
  *
+ * Studio's agent stores the picture of an app's agent by the same steps ({@link storePicture}), from a
+ * file attached to a post.
+ *
  * Trust boundary (security.md): the upload derives WHOSE picture from the VERIFIED claims — never
  * from the body or a header — sniffs the container from magic bytes rather than trusting
  * `Content-Type`, and bounds the size before reading it. The serve trusts nothing but the key's
@@ -49,40 +52,55 @@ export function sniffImage(b: Uint8Array): ImageKind | undefined {
   return undefined;
 }
 
-function refuse(status: number, error: string, description: string): Response {
+/** Why the upload route refuses, as it answers it. */
+interface Refusal { status: number; error: string; description: string }
+
+function refuse({ status, error, description }: Refusal): Response {
   return new Response(JSON.stringify({ error, error_description: description }), {
     status, headers: { 'Content-Type': 'application/json' },
   });
 }
 
-/** `PUT /pictures` — body is the image bytes; answers `{ url }` for the Profile to store. */
-export async function handlePictureUpload(request: Request, env: Env): Promise<Response> {
-  const log = debug('nebula.pictures.upload');
-  const auth = request.headers.get('Authorization') ?? '';
-  const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
-  const jwt = token ? await verifyAccessToken(token, env) : null;
-  if (!jwt) return refuse(401, 'invalid_token', 'A valid access token is required');
-  if (!jwt.profileId) return refuse(403, 'no_profile', 'This session carries no profile to attach a picture to');
+/** A picture as it is stored, or why it is refused. */
+export type StoredPicture =
+  | { url: string; bytes: number; type: ImageKind['mime'] }
+  | { refused: Refusal };
 
-  // Bound BEFORE reading: a declared size over the cap is refused without buffering it.
-  const declared = Number(request.headers.get('Content-Length') ?? '0');
-  if (declared > PICTURE_MAX_BYTES) return refuse(413, 'too_large', `Pictures are capped at ${PICTURE_MAX_BYTES} bytes`);
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength === 0) return refuse(400, 'empty', 'No image bytes were sent');
-  if (bytes.byteLength > PICTURE_MAX_BYTES) return refuse(413, 'too_large', `Pictures are capped at ${PICTURE_MAX_BYTES} bytes`);
+const TOO_LARGE = { status: 413, error: 'too_large', description: `Pictures are capped at ${PICTURE_MAX_BYTES} bytes` };
+
+/** Store `bytes` as the picture of `profileId`, and answer the address its Profile keeps. The type
+ *  comes from the bytes alone, since whoever sent them wrote any other word on it. */
+export async function storePicture(env: Pick<Env, 'BLOBS'>, bytes: Uint8Array, profileId: string): Promise<StoredPicture> {
+  if (bytes.byteLength === 0) return { refused: { status: 400, error: 'empty', description: 'No image bytes were sent' } };
+  if (bytes.byteLength > PICTURE_MAX_BYTES) return { refused: TOO_LARGE };
   const kind = sniffImage(bytes);
-  if (!kind) return refuse(415, 'unsupported_type', 'PNG, JPEG, GIF or WebP only');
+  if (!kind) return { refused: { status: 415, error: 'unsupported_type', description: 'PNG, JPEG, GIF or WebP only' } };
 
   const segment = `${crypto.randomUUID()}.${kind.ext}`;
   await env.BLOBS.put(KEY_PREFIX + segment, bytes, {
     httpMetadata: { contentType: kind.mime, cacheControl: IMMUTABLE },
     // Attribution only — never an authorization input (the serve is public by design).
-    customMetadata: { profileId: jwt.profileId },
+    customMetadata: { profileId },
   });
+  debug('nebula.pictures.upload').info('stored', { profileId, bytes: bytes.byteLength, type: kind.mime });
   // Relative, so the stored value names no host (the module JSDoc).
-  const url = `${PICTURES_PREFIX}/${segment}`;
-  log.info('stored', { profileId: jwt.profileId, bytes: bytes.byteLength, type: kind.mime });
-  return Response.json({ url, bytes: bytes.byteLength, type: kind.mime });
+  return { url: `${PICTURES_PREFIX}/${segment}`, bytes: bytes.byteLength, type: kind.mime };
+}
+
+/** `PUT /pictures` — body is the image bytes; answers `{ url }` for the Profile to store. */
+export async function handlePictureUpload(request: Request, env: Env): Promise<Response> {
+  const auth = request.headers.get('Authorization') ?? '';
+  const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+  const jwt = token ? await verifyAccessToken(token, env) : null;
+  if (!jwt) return refuse({ status: 401, error: 'invalid_token', description: 'A valid access token is required' });
+  if (!jwt.profileId) return refuse({ status: 403, error: 'no_profile', description: 'This session carries no profile to attach a picture to' });
+
+  // Bound BEFORE reading: a declared size over the cap is refused without buffering it.
+  const declared = Number(request.headers.get('Content-Length') ?? '0');
+  if (declared > PICTURE_MAX_BYTES) return refuse(TOO_LARGE);
+  const stored = await storePicture(env, new Uint8Array(await request.arrayBuffer()), jwt.profileId);
+  if ('refused' in stored) return refuse(stored.refused);
+  return Response.json(stored);
 }
 
 /** `GET /pictures/{key}` — public, immutable. */

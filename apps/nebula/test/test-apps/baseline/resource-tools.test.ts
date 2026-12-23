@@ -6,17 +6,14 @@
  * refusal here could not fail against a running stack. The page's half, who may read and write
  * these resources with no tool between, is `/live` `agents-files-are-data`.
  */
-import { describe, it, expect, vi } from 'vitest';
-import { Browser } from '@lumenize/testing';
+import { describe, it, expect } from 'vitest';
 import { NEBULA_SUB } from '@lumenize/mesh';
 import {
-  AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION as V, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, MESSAGES_NODE_ID,
+  AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, MESSAGES_NODE_ID,
 } from '@lumenize/nebula';
 import { ABOUT_ID, ABOUT_NODE_ID, AGENT_SETTINGS_ID, ROOT_NODE_ID, type OrgNodeValue, type Snapshot } from '@lumenize/resources';
 import { RESULT_MAX_CHARS } from '../../../src/tool-output';
-import { createInvitedClient } from '../../test-helpers';
-import { StudioClientTest } from './index';
-import { scriptedApp, type Call, type Part, type ToolCall } from './scripted-app';
+import { collaboratorOf, scriptedApp, type Call, type Part, type ToolCall } from './scripted-app';
 
 const read = (id: string, offset?: number): Call => ['read_resource', { id, ...(offset === undefined ? {} : { offset }) }];
 const query = (typeName: string, nodeId: string, more: object = {}): Call => ['query_resources', { typeName, nodeId, ...more }];
@@ -42,16 +39,6 @@ const toolMessages = async (a: App): Promise<string[]> => {
   const seen = await a.probe((g) => g.takeSeenMessagesForTest()) as Array<Array<{ role: string; content: string | Part[] }>>;
   return seen.reverse().find((messages) => messages.some((m) => m.role === 'tool'))!.filter((m) => m.role === 'tool').map((m) => m.content as string);
 };
-
-/** A collaborator of `a`'s, with Studio open. */
-async function collaboratorOf(a: App) {
-  const email = `austen-${crypto.randomUUID().slice(0, 8)}@example.com`;
-  expect(await a.probe((g) => g.resources.invite(V, [{ email, grants: COLLABORATOR_GRANTS }]))).toEqual({ accepted: 1, errors: [] });
-  const { client, payload } = await createInvitedClient(StudioClientTest, new Browser(), a.scope, a.scope, email, V);
-  expect(payload.access?.scopeAdmin).toBeFalsy();
-  await vi.waitFor(async () => expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }])));
-  return { client, sub: payload.sub };
-}
 
 describe('what a user-developer tells the agent in their app', { timeout: 60_000 }, () => {
   // Each version names the person who asked, and Studio's agent as who acted for them. MUTATIONS:
