@@ -379,7 +379,7 @@ sequenceDiagram
 **DI13. The agent speaks first in a chat that has gone quiet, when Jennifer asked for that.** This is G17. She sets a number of days. A chat has been quiet for that long once nobody has posted in it, the agent included, for that many days less an hour.
 
 - **C13. Set to one day, the agent posts on each of three days in a row, and not on the fourth.** Say the daily run is at 03:17. On Saturday it has the agent post at 03:17:05. On Sunday at 03:17:00 that post is a few seconds short of a day old, and the hour taken off is what lets Sunday's run count it.
-- **An alarm wakes the Star once a day** (D72). It is a cron job of Mesh's `this.svc.alarms`, so it runs again the next day even when a run fails. The Star sets it as it opens its first chat, under a fixed id, so there is only ever one. It runs at a minute of the day picked at random, so the Stars of one app do not all call their Galaxy at once.
+- **An alarm wakes the Star once a day** (D72). It is a cron job of Mesh's `this.svc.alarms`, so it runs again the next day even when a run fails. The Star sets it after the first post in any of its chats (D122), under a fixed id, so there is only ever one. It runs at a minute of the day picked at random, so the Stars of one app do not all call their Galaxy at once.
 - **The run looks for chats that may have gone quiet.** One may have when a single person is in it (D48), and nobody has posted there for 23 hours. The agent must also have spoken first fewer than three times since that person's last post (D76). A post of the agent's that answers no other is one where it spoke first, so nothing more is stored. If there is no such chat, the run ends.
 - **It then asks the Galaxy for the settings alone,** as the Star's own system principal (D73). It keeps the chats that have been quiet for as long as Jennifer set. If she set nothing, the run ends. So where nobody asked for this, a Star that holds a quiet chat makes one small call a day.
 - **Each chat that is left gets a turn, one after another, the longest quiet first.** Sally may have posted since the run began, so the step that starts the turn checks the chat again (C4).
@@ -897,6 +897,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D119 | **One scenario asks for the family's shared list, and it proves both G7 and C10** (Claude, 2026-12-23). A first request for one list that a family shares is what both need. | G7 in `studio-shapes-the-agent` and C10 in `shared-lists-turn` — each would build an app with the real model once more, in each of three runs. |
 | D120 | **Studio's agent checks the root by reading its grants, once, in the tab `me`** (Claude, 2026-12-23). | `permissionAt(ROOT_NODE_ID)` in each persona's tab, as DI23 first had it — it takes a run for each persona. It also answers `admin` for someone who administers the workspace and holds no grant. |
 | D121 | **G18 asks that the reply say what the agent did, and not that it name a tool** (Claude, 2026-12-23). Studio's agent is told to speak in the person's own words. | The name of a tool in the reply — the guidance forbids what the criterion would ask for. |
+| D122 | **The Star sets its daily job after the first post in a chat** (Claude, 2026-12-23). The agent writes only to people who have posted (D83), so before that there is nothing for the run to find. | As it opens its first chat, as DI13 first had it — a page can open a chat that nobody then posts in, and the Star would wake once a day for nothing. |
 
 ## Phases
 
@@ -1108,9 +1109,9 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
       - G16 (D90), in a `/live` scenario, `app-agent-suggests`. The agent's `AGENTS.md` says to mention that rhubarb is in season at the end of a reply about fruit. Sally asks for bananas, and the reply names rhubarb.
       - C17 (D90), in the same scenario. `AGENTS.md` also has an idea for a quiet chat, with a word that is nowhere else. None of the replies in the scenario holds it.
       - In the baseline lane, with the draw scripted, `suggestionChance` at `0.2` puts the line in the request for a draw of `0.19` and leaves it out for `0.2`. With no field set, no request has it. A chance can't be asked of a running system.
-      - One test in the same lane covers the daily run, moving the clock with `vi.setSystemTime` and running the job with `triggerAlarms`. Set to one day, the agent posts on each of three days in a row and not on the fourth (C13). Sally posts, and the next quiet day has a post again. The chat of Sally and Sam gets none, and the Star holds one job though it opened both chats. Sally posts while the run waits for the settings, and that chat gets no turn from it (C4). With no `speaksFirstAfterDays`, the run starts no turn.
+      - One test in the same lane covers the daily run, moving the clock with `vi.setSystemTime` and running the job with `triggerAlarms`. Set to one day, the agent posts on each of three days in a row and not on the fourth (C13). Sally posts, and the next quiet day has a post again. The chat of Sally and Sam gets none, and the Star holds one job though there were posts in both chats. Sally posts while the run waits for the settings, and that chat gets no turn from it (C4). With no `speaksFirstAfterDays`, the run starts no turn.
       - That test also reads what a first-speaking turn was sent. It holds no notes, and its tools are `find_people` and `open_file` alone. A page with that chat open is sent no signal while the turn runs.
-    - **Mutation note:** counting from the agent's own post to the second reds the second day of C13. Counting every post of the agent's, its answers included, stops it a day early. Not checking the chat again after the settings arrive reds Sally's post. Setting the job under a new id as each chat opens makes two. Leaving the agent's `AGENTS.md` out of what the model is sent reds G16. Taking "when you speak first in a quiet chat" off the idea reds C17.
+    - **Mutation note:** counting from the agent's own post to the second reds the second day of C13. Counting every post of the agent's, its answers included, stops it a day early. Not checking the chat again after the settings arrive reds Sally's post. Setting the job under an id of its own for each chat makes two. Leaving the agent's `AGENTS.md` out of what the model is sent reds G16. Taking "when you speak first in a quiet chat" off the idea reds C17.
     - **Standing guidance, changed here because this is the last phase that adds to each:**
       - `security.md`'s list of what a mesh node does as its own system principal gains a bullet for `star.ts`. It names the write that brings back `chats` or the agent's grant, and the daily run. The run covers the read of the settings and the files, which `anyone` may make, and the read of public names. The turn itself, and the post it writes, run as the agent. ADR-025's bullet on work that no person asked for says the same.
       - In that list, the bullet for `galaxy.ts` gains the empty `_AgentSettings`. The one for `resources.ts` gains the node a host hands the plane, and so does the one on what every tree holds.
@@ -1794,6 +1795,66 @@ The whole suites and the full sweep wait for the close-out.
 The whole suites and the full sweep wait for the close-out.
 
 **The random file** was `packages/ui/src/FileLink.vue`. Its lines that ask for the page's store are in three more components, and could be one function. No test reaches the Error they throw, so nothing was edited.
+
+### Phase 13
+
+**For the human:** the guidance files under *Standing guidance* above wait for your yes, with the others.
+
+**What the phase settled beyond its text:** D122, and these:
+
+- **The agent's `AGENTS.md` says when a suggestion waits.** One for some replies waits until the request says that this reply gets one. One for a quiet chat waits until the request says that the agent is speaking first.
+- **A tool says for itself whether it needs a person's claims.** `find_people` and `open_file` say that they need none. A tool that says nothing is left out of a turn that answers no post, so a new tool cannot end up in one by mistake.
+- **A first-speaking turn asks the Galaxy and the Profiles as the Star's own system principal,** since an agent's claims never leave its mesh node. Any other turn asks as the person it answers.
+- **The chats are chosen once the settings have come,** and each is looked at again as its own turn starts. Someone may post while the agent is writing in another chat.
+
+**What the live runs showed:**
+
+- **Told nothing, the agent suggested far too often.** The first three runs of `app-agent-suggests` had an idea "in some of your replies" and no chance set, and two of the three replies suggested it. Every request now says whether the reply gets one, as DI30 has it. Three runs in a row then passed every limb (D90).
+- **A real alarm and the real model had the agent speak first.** This was a check by hand, with a day cut to a minute and the run set to each minute. Sally asked for bananas and then said nothing. The agent posted on three "days" in a row and on none after, each time with another of Jennifer's ideas:
+
+  > If you're heading out for the weekend shop soon, I could go through the "This week" list with you and see what's still left to buy — just say the word.
+
+  Then she wrote "Yes please, the last one", and it wrote out the recipe it had offered.
+- **The scenario depends on what the app tells its agent.** With the line about rhubarb left out of its `AGENTS.md`, no reply named rhubarb. With "when you speak first in a quiet chat" left out, an ordinary reply suggested the chutney (C17).
+- **The other scenarios of an app's agent passed once each:** `app-agent-answers` · `app-agent-in-company` · `app-agent-remembers` · `app-agent-sees-and-invites`.
+
+**What was hard:**
+
+- **The daily run did nothing at first.** A call that an alarm starts has no call context, and reading one there throws. The run now goes as the agent.
+- **Posts written in one transaction share a moment.** The run counted every post but the last as written after it. So a person who sent several at once could look like an agent that had spoken first. It now compares posts as the page does, by moment and then by id.
+
+**Found, and left alone:**
+
+- The text that stands in for a post says that the chat has gone quiet, which is the only reason a turn has today. RM396 gives it another, and its row now says what to change.
+- One reply in the live runs said "the Household node", though the agent is told to name the list and not the node.
+
+**Mutations run,** each caught in the end:
+
+- **Which chats, and when:**
+  - no hour taken off, and no limit on how long the run goes on
+  - every post of the agent's counted as one where it spoke first, and a fourth allowed
+  - a chat with two people taken, and the shortest quiet first
+  - the days counted from the person's own last post, and one day assumed where nothing is set
+  - the chats chosen before the settings come, and not looked at again
+  - every turn started at once, and a job for each chat
+- **The turn:**
+  - every tool offered, and every tool run when asked for
+  - the page told of a turn that answers nobody
+  - Sally's post left waiting for it, and its failure posted
+  - its calls sent as the agent, and a note put in what it is sent
+- **The draw:** `0.2` taken as below `0.2`, a suggestion in every reply where nothing is set, and nothing said to a reply that gets none.
+
+Mutations that survived at first showed a test with no scripted reply, a test that set only one day, and a wrapper that nothing needed. The tests were fixed and the wrapper was taken out.
+
+**The suites run:**
+
+- every type-check and every audit
+- Nebula's unit, offline and frontend projects
+- in the baseline lane, every `app-agent` file
+
+The whole suites and the full sweep wait for the close-out.
+
+**The random file** was `apps/nebula/src/about-display.ts`. How it reads a store entry is shorter, in a commit of its own.
 
 ## Non-goals
 

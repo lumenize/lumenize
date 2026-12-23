@@ -27,7 +27,8 @@ import { StudioClient } from '@lumenize/nebula/client';
 import { bootStudioVite, instrumentedPage, launchChromium, openAppInBrowser } from '../lib/browser';
 import { connectDriver, readDevVar, treeOf, type DevStack, type Driver } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
-import { reported, studioTurn } from '../lib/studio-turn';
+import { reported } from '../lib/limbs';
+import { studioTurn } from '../lib/studio-turn';
 
 export const needsContainer = true;
 /** It brings in no member, so on a deployed target it leases a kept app. */

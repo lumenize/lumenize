@@ -1,6 +1,7 @@
 /** Reads and writes what a person who builds an app tells its agent: a file, and the settings. In `test/lib`
  *  since scenarios and the baseline lane both use them. `studio` is a Client on the app's Galaxy. */
 import { AGENT_SETTINGS_ID, type NebulaClient } from '@lumenize/resources/client';
+import type { AgentSettings } from '../../src/app-agent';
 import { AGENTS_FILES_NODE_ID } from '../../src/chat-constants';
 
 /** The file at `path`, or `undefined` where there is none. */
@@ -22,7 +23,7 @@ export async function writeAgentsFile(studio: NebulaClient, path: string, text: 
 }
 
 /** Set the agent's settings to `value`, whole: a field left out is one the app no longer sets. */
-export async function writeAgentSettings(studio: NebulaClient, value: { openingLine?: string; tags?: string[] }): Promise<void> {
+export async function writeAgentSettings(studio: NebulaClient, value: AgentSettings): Promise<void> {
   const { meta } = (await studio.resources.read('_AgentSettings', AGENT_SETTINGS_ID))!;
   await studio.resources.transaction({ [AGENT_SETTINGS_ID]: { op: 'update', typeName: '_AgentSettings', ifUnchangedSince: meta.validFrom, value } });
 }

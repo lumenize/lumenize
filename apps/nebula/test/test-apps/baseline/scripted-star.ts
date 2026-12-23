@@ -152,6 +152,9 @@ export async function scriptedStar(types = TYPES) {
     rounds,
     /** The calls of the turn that wrote a reply, in order. */
     callsOf,
+    /** What the agent has posted in a chat where it answered nobody, oldest first. */
+    spokeFirst: async (chat: string): Promise<string[]> => (await postsOn(chat))
+      .filter(({ meta, value }) => writtenByAgent(meta) && !value.answers).map(({ value }) => value.content),
     items: async (nodeId: string): Promise<Array<{ id: string; name: string }>> =>
       (await client.resources.queryCurrent({ typeName: 'Item', nodeId, filter: {} })).snapshots
         .map(({ resourceId, value }) => ({ id: resourceId, name: (value as { name: string }).name })),

@@ -239,6 +239,8 @@ const KV_TOOL_RUNS = 'test:toolRuns';
 const KV_WAIT = 'test:wait';
 const KV_KEEP_INVITES = 'test:keepInvites';
 const KV_KEPT_INVITES = 'test:keptInvites';
+const KV_HOLD_SETTINGS = 'test:holdSettings';
+const KV_DRAWS = 'test:draws';
 
 /** What the Registry answered an invite, and the call that waits for it. */
 export interface KeptInvite { chat: string; call: string; answer: InviteSummary }
@@ -298,15 +300,33 @@ export class StarTest extends Star {
     this.ctx.storage.kv.put(KV_KEPT_INVITES, rest);
     super.agentResults.onInvited(chat, call, instead ?? answer);
   }
+  /** Test-only: keep the next answer about the settings until {@link releaseForTest}. */
+  holdSettingsForTest(): void { this.ctx.storage.kv.put(KV_HOLD_SETTINGS, true); }
   override get agentResults(): Star['agentResults'] {
     const results = super.agentResults;
     const { kv } = this.ctx.storage;
-    return kv.get(KV_KEEP_INVITES)
-      ? { ...results, onInvited: (chat, call, answer) => {
+    return {
+      ...results,
+      onSettings: (wait, answer) => {
+        if (!kv.delete(KV_HOLD_SETTINGS)) results.onSettings(wait, answer);
+        else void this.#hold().then(() => results.onSettings(wait, answer));
+      },
+      ...(kv.get(KV_KEEP_INVITES) ? { onInvited: (chat, call, answer) => {
         kv.put(KV_KEPT_INVITES, [...this.keptInvitesForTest(), { chat, call, answer: answer as InviteSummary }]);
-      } }
-      : results;
+      } } : {}),
+    };
   }
+
+  /** Test-only: what each of the next draws comes to. With none left, no reply gets a suggestion. */
+  scriptDrawsForTest(...draws: number[]): void { this.ctx.storage.kv.put(KV_DRAWS, draws); }
+  protected override drawForSuggestion(): number {
+    return this.#shift<number>(KV_DRAWS) ?? 0.999;
+  }
+
+  /** Test-only: the jobs in this Star's alarms, and when each is next due, in ms. */
+  jobsForTest(): Array<{ id: string; due: number }> { return this.svc.alarms.getSchedules().map(({ id, time }) => ({ id, due: time * 1000 })); }
+  /** Test-only: run each job that is due, as the runtime's alarm does. Answers their ids. */
+  runDueJobsForTest(): Promise<string[]> { return this.svc.alarms.triggerAlarms(); }
   /** Test-only: the messages of each request the model was sent, oldest first. */
   modelRequestsForTest(): Array<Array<{ role: string; content: string }>> {
     return this.#sent(KV_STAR_REQUEST);
@@ -343,13 +363,16 @@ export class StarTest extends Star {
 
   /** Everything the models were sent, by the prefix it is kept under. */
   #sent<T>(prefix: string): T[] { return [...this.ctx.storage.kv.list<T>({ prefix })].map(([, sent]) => sent); }
+  /** The next of what a test scripted, or `undefined` once there is none. */
+  #shift<T>(script: string): T | undefined {
+    const [step, ...rest] = this.ctx.storage.kv.get<T[]>(script) ?? [];
+    this.ctx.storage.kv.put(script, rest);
+    return step;
+  }
   /** Keep what a model was sent, and answer what its script says to do next. */
   #next<T>(script: string, prefix: string, sent: unknown): T | undefined {
-    const { kv } = this.ctx.storage;
-    kv.put(`${prefix}${String(this.#sent(prefix).length).padStart(4, '0')}`, sent);
-    const [step, ...rest] = kv.get<T[]>(script) ?? [];
-    kv.put(script, rest);
-    return step;
+    this.ctx.storage.kv.put(`${prefix}${String(this.#sent(prefix).length).padStart(4, '0')}`, sent);
+    return this.#shift(script);
   }
 
   async #clef(state: string): Promise<Response> {

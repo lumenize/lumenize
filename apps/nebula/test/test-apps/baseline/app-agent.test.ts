@@ -31,7 +31,7 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     const third = await app.post(app.sally, chat, 'And what is left?');
     // The commit starts whatever turn it starts before its answer leaves, so a second one is under way by now.
     expect(logged('nebula.Star.turn', 'turn started').map(({ data }) => (data as { post: string }).post)).toEqual([first]);
-    expect((await app.record(chat))?.turn?.post.id).toBe(first);
+    expect((await app.record(chat))?.turn?.post?.id).toBe(first);
 
     await app.star().releaseForTest();
     expect((await app.reply(chat, first)).value).toEqual({ content: 'The first answer.', answers: [first] });
@@ -133,7 +133,7 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     const post = await app.post(app.sally, chat, 'Add bananas.');
     await untilLogged('nebula.StarTest.hold', 'held');
     const { turn } = (await app.record(chat))!;
-    expect(turn!.post.id).toBe(post);
+    expect(turn!.post!.id).toBe(post);
     const [, before] = await app.requests();
     await app.sally.client.patchMyProfile({ nickname: 'Salamander' });
     await app.script([{ text: 'Added.' }]);

@@ -45,20 +45,3 @@ export async function studioTurn(client: StudioClient, text: string, files?: _Fi
   }))}`);
   return { content, calls, wrote: codegen?.appliedPaths ?? [], answered: (tool) => calls.filter(({ name, error }) => name === tool && error === undefined) };
 }
-
-/**
- * Print whether the real model did what the guidance asks, and never fail on it: what it writes is
- * its own choice. A line ends the run with how many it did not.
- */
-export function reported(scenario: string): { report(limb: string, did: boolean, seen: string): void; finish(): void } {
-  const missed: string[] = [];
-  let count = 0;
-  return {
-    report: (limb, did, seen) => {
-      count++;
-      if (!did) missed.push(limb);
-      console.log(`  ${did ? '✓' : '⚠️ NOT'} (reported) — ${limb}: ${seen}`);
-    },
-    finish: () => { console.log(`[${scenario}] ${count - missed.length} of ${count} reported limbs held${missed.length ? `; not: ${missed.join(' · ')}` : ''}`); },
-  };
-}

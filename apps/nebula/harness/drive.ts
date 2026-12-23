@@ -72,6 +72,7 @@ import * as agentsFilesAreData from './scenarios/agents-files-are-data';
 import * as appAgentAnswers from './scenarios/app-agent-answers';
 import * as appAgentSeesAndInvites from './scenarios/app-agent-sees-and-invites';
 import * as appAgentRemembers from './scenarios/app-agent-remembers';
+import * as appAgentSuggests from './scenarios/app-agent-suggests';
 import * as appAgentInCompany from './scenarios/app-agent-in-company';
 import * as appChatPage from './scenarios/app-chat-page';
 import * as appChatsOpen from './scenarios/app-chats-open';
@@ -259,6 +260,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'app-agent-answers': appAgentAnswers,  // the app's own agent does what a post in a chat asks, under the claims of the person who posted it, with the real model (Docker: one build)
   'app-agent-in-company': appAgentInCompany,  // in a chat two people share, the agent answers what is meant for it, and asks the person who can say yes (Docker: one build)
   'app-agent-remembers': appAgentRemembers,  // what a person tells an app's agent in one chat, it knows in another, and forgets when asked (Docker: one build)
+  'app-agent-suggests': appAgentSuggests,  // an app's agent makes the suggestions its app asks for, and where it asks for them (Docker: one build)
   'app-agent-sees-and-invites': appAgentSeesAndInvites,  // the agent reads a picture, keeps it on a recipe, and invites a person by mail into a chat (Docker: one build)
   'app-chat-page': appChatPage,  // an app's chats on its own page, in browsers signed in as Sally and as Sam, with the real model (Docker: two builds)
   'agents-files-are-data': agentsFilesAreData,  // an app's AGENTS.md and agent settings: a collaborator writes them on the Galaxy, a .dev member reads them, another app's member is refused (no Docker)

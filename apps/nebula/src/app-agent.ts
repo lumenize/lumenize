@@ -7,9 +7,9 @@ import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, isAgentPrincipal, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
-import { Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
+import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
 import { promptAttachments, readAttachment, withPictures, type ReadFile } from './attachments';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
@@ -71,7 +71,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
         path: { type: 'string', description: 'The whole path, such as "skills/add-a-recipe/SKILL.md".' },
         offset: { type: 'number', description: 'The line to read on from, counted from 1: the offset the end of the answer before this one named.' },
       }, ['offset']),
-    argsType: 'OpenFileArgs', line: 'Looking something up',
+    argsType: 'OpenFileArgs', line: 'Looking something up', withoutPost: true,
     run: ({ sources: { files } }, { path, offset }) => {
       const file = files.open(path);
       if (!file) throw new Error(`there is no file at ${JSON.stringify(path)}. The files are ${files.all().map((each) => each.path).join(', ') || 'none'}`);
@@ -124,7 +124,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
     definition: tool('find_people',
       'List the people in this app who hold a grant, each by the sub that grants name them by, with their name where they have given one. The grants themselves are in the _OrgNode resources. An admin of the whole workspace may hold no grant, so the list can leave one out.',
       { name: { type: 'string', description: 'A part of a name, to list only the people whose name has it. Left out, everyone.' } }, ['name']),
-    argsType: 'FindPeopleArgs', line: 'Looking something up',
+    argsType: 'FindPeopleArgs', line: 'Looking something up', withoutPost: true,
     run: async ({ plane, sources }, { name: part }) => {
       const people = everyoneIn(plane.requests.orgTree(undefined).getState());
       await sources.ask({ names: sources.oldNames(profilesOf(people)) });
@@ -282,7 +282,10 @@ export class AppAgentSources {
     };
   }
 
-  /** Ask for the settings, the files and the names on these Profiles, and wait a few seconds for them. */
+  /**
+   * Ask for the settings, the files and the names on these Profiles, and wait a few seconds for them.
+   * Anyone may read each of them.
+   */
   async ask({ settings, files, names = [] }: { settings?: boolean; files?: boolean; names?: string[] }): Promise<void> {
     const lmz = this.#lmz();
     const here = () => newContinuation() as Continuation<AppAgentNode>;
@@ -293,7 +296,10 @@ export class AppAgentSources {
     for (const id of names) {
       calls.set(profileKey(id), (wait) => lmz.call('PROFILE', id, (newContinuation() as Continuation<Profile>).read(), here().agentResults.onProfileRead(wait, id)));
     }
-    await this.#firstCalls.make(calls);
+    const make = () => this.#firstCalls.make(calls);
+    // An agent principal's claims never leave its mesh node, so where a turn answers nobody the Star
+    // asks as itself.
+    await (isAgentPrincipal(lmz.callContext.originAuth!.sub) ? lmz.asSystemPrincipal(make) : make());
   }
 
   /**
@@ -398,6 +404,14 @@ const EARLIER_POSTS_CHARS = 60_000;
 /** What is shown for a person whose Profile holds no name, or has never answered. */
 const NAMELESS = 'someone who has given no name yet';
 
+/** What stands in the place of a post to answer, in a turn where the agent speaks first. */
+const SPEAK_FIRST = '# You speak first\n\nThis chat has gone quiet, so there is no post to answer. Write one now, with an idea that the app\'s guidance has for a quiet chat. Nobody asked for this, so you can\'t read or change the app\'s data until they answer.';
+
+/** What a reply is told that was drawn, and what any other is. Told nothing, the model takes "in some of
+ *  your replies" as its own to judge, and suggests far more often than the app asked. */
+const SUGGEST_NOW = '# A suggestion\n\nThis reply gets one of the suggestions that the app\'s guidance has for some of your replies. End with it.';
+const SUGGEST_NONE = '# No suggestion\n\nThis reply gets none of the suggestions that the app\'s guidance has for some of your replies. One that has a condition of its own still goes in where that is met.';
+
 /** A turn of an app's agent, for what is worked out before its model is called. */
 interface AppTurn extends TurnAt { plane: Resources; sources: AppAgentSources; agent: string }
 
@@ -413,10 +427,11 @@ function namesIn(people: GrantedPerson[], sources: AppAgentSources, agent: strin
   return { own: sources.nameOn(agent) || NEW_AGENT_NAME, nameOf: (sub: string): string => names.get(sub) || NAMELESS };
 }
 
-/** The chat's posts up to the one a turn answers, which is last. A person's later post waits for a
- *  turn of its own, so this one is not sent it. */
-function postsUpTo(plane: Resources, chat: string, post: MessageSnapshot): Post[] {
+/** The chat's posts up to the one a turn answers, which is last, or all of them where it answers none.
+ *  A person's later post waits for a turn of its own, so this one is not sent it. */
+function postsUpTo(plane: Resources, chat: string, post?: MessageSnapshot): Post[] {
   const posts = postsIn(plane, chat);
+  if (!post) return posts;
   return [
     ...posts.filter((other) => other.id !== post.id && (writtenByAgent(other.meta) || other.validFrom <= post.validFrom)),
     ...posts.filter(({ id }) => id === post.id),
@@ -430,7 +445,7 @@ function postsUpTo(plane: Resources, chat: string, post: MessageSnapshot): Post[
  * Every post in a chat that people share comes through here, so it asks other mesh nodes only for
  * what this choice needs: the app's own tags where the post holds an `@`, and the names it lacks.
  */
-export async function shouldAnswer({ plane, sources, agent, chat, post }: AppTurn, caller: ModelCaller): Promise<boolean> {
+export async function shouldAnswer({ plane, sources, agent, chat, post }: Required<AppTurn>, caller: ModelCaller): Promise<boolean> {
   const people = peopleIn(plane, chat);
   if (people.length <= 1) return true;
   const { content } = plane.doRead(post.id)!.value as Post['value'];
@@ -453,12 +468,17 @@ export async function shouldAnswer({ plane, sources, agent, chat, post }: AppTur
  * What the model is sent ahead of a turn's rounds. What stays the same from one turn to the next
  * comes first, since the model's provider keeps the start of a request it has seen. The posts are
  * one JSON object to a line, so no post can be written to look like two.
+ *
+ * `draw` is a number from 0 up to 1, drawn for this turn. It decides whether a reply gets the
+ * suggestion that the app wants in only some of them, since a model does not keep to a rate it is told.
  */
-export async function appAgentMessages({ plane, sources, agent, chat, post, fileBytes }: AppTurn & Pick<AppAgentHost, 'fileBytes'>): Promise<ChatMessage[]> {
+export async function appAgentMessages({ plane, sources, agent, chat, post, fileBytes, draw }: AppTurn & Pick<AppAgentHost, 'fileBytes'> & { draw: number }): Promise<ChatMessage[]> {
   const people = peopleIn(plane, chat);
-  // Under the claims on the post, so each mesh node is asked by the person the turn is for.
-  const [notes] = await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
-    () => Promise.all([sources.notes(), sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] })]));
+  // Each mesh node is asked by the person the turn is for. The notes about them are for no other turn.
+  const [notes] = await actForPost(plane, agent, post, () => Promise.all([
+    post && sources.notes(),
+    sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] }),
+  ]));
   const { own, nameOf } = namesIn(people, sources, agent);
 
   const line = ({ id, validFrom, meta, value }: Post): string => JSON.stringify({
@@ -468,12 +488,12 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
     ...(value.attachments?.length ? { id, files: value.attachments } : {}),
   });
   const posts = postsUpTo(plane, chat, post);
-  const asked = posts.at(-1)!;
-  const attached = await promptAttachments(asked.value.attachments ?? [], fileBytes);
+  const asked = post && posts.pop()!;
+  const attached = await promptAttachments(asked?.value.attachments ?? [], fileBytes);
   const earlier = posts.map(line);
-  const answering = earlier.pop()!;
   // The page shows a chat with one person under this line, and "the second one" can answer it.
-  if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, sources.settings().openingLine) }));
+  const { openingLine, suggestionChance = 0, tags } = sources.settings();
+  if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, openingLine) }));
   let from = earlier.length;
   for (let chars = 0; from > 0 && (chars += earlier[from - 1]!.length) <= EARLIER_POSTS_CHARS;) from--;
 
@@ -487,7 +507,7 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
       role: 'system',
       content: [
         APP_AGENT_MD.trim(),
-        `Your name is ${own}. A post that says ${tagsOf(sources.settings().tags).map((tag) => `@${tag}`).join(' or ')} is talking to you, whatever your name is.`,
+        `Your name is ${own}. A post that says ${tagsOf(tags).map((tag) => `@${tag}`).join(' or ')} is talking to you, whatever your name is.`,
         ...(guidance ? [`# The app's guidance\n\n${guidance.text.trim()}`] : []),
         ...(skills.length > 0 ? [`# Skills\n\nEach says when to use it. Open its file then, and do as it says.\n\n${skills.join('\n')}`] : []),
         `# The app's data\n\nThese files say what it holds. \`types.d.ts\` has a type for each kind of resource, and \`index.ts\` says what the app sets up as it starts.\n\n${source.join('\n\n')}`,
@@ -498,9 +518,12 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
       content: withPictures([
         `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
         ...(from < earlier.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${earlier.slice(from).join('\n')}`] : []),
-        ...(notes ? [`# Your notes about ${nameOf(asked.meta.recordedClaims.sub)}\n\n${notes}`] : []),
-        `# The post to answer\n\n${answering}`,
-        ...(attached.text ? [attached.text] : []),
+        ...(!asked ? [SPEAK_FIRST] : [
+          ...(notes ? [`# Your notes about ${nameOf(asked.meta.recordedClaims.sub)}\n\n${notes}`] : []),
+          `# The post to answer\n\n${line(asked)}`,
+          ...(attached.text ? [attached.text] : []),
+          draw < suggestionChance ? SUGGEST_NOW : SUGGEST_NONE,
+        ]),
       ].join('\n\n'), attached.pictures),
     },
   ];

@@ -13,7 +13,8 @@
  * entries of its own. `@mesh() get chats` opens a chat of the app's.
  *
  * **It runs the app's agent.** Each post in a chat is answered by a turn of the agent's, which the
- * Star starts as the post commits (`agent-turn.ts`, `app-agent.ts`).
+ * Star starts as the post commits (`agent-turn.ts`, `app-agent.ts`). Once a day it has the agent speak
+ * first in the chats that have gone quiet, where the app asks for that (`quiet-chats.ts`).
  */
 
 import { mesh } from '@lumenize/mesh';
@@ -25,6 +26,7 @@ import type { Snapshot, OntologySource, ResourcesHost, ResourcesRequests, Resour
 import type { Galaxy } from './galaxy';
 import { AgentTurns, type TurnParts } from './agent-turn';
 import { APP_AGENT_TOOLS, AppAgentSources, appAgentMessages, shouldAnswer, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
+import { speakInQuietChats } from './quiet-chats';
 import { chatsNodeOf, openChat, peopleIn } from './app-chats';
 import type { ReadFile } from './attachments';
 import { readScopeFile, removeScopeFiles } from './files';
@@ -41,6 +43,9 @@ const MODEL_SILENT_MS = 60_000;
 
 /** How long a turn waits for the answers to its first calls. */
 const FIRST_CALLS_MS = 5_000;
+
+/** The job in this Star's alarms that has the agent look for quiet chats. */
+const DAILY_RUN_ID = 'quiet-chats';
 
 /** The most rounds a turn may take. One that needs more is going in circles. */
 const MAX_ROUNDS = 50;
@@ -90,7 +95,7 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
       shouldAnswer: ({ chat, post }) => shouldAnswer({ chat, post, plane, sources, agent: agent() }, {
         env: this.env, lanes: this.modelLanesFor(chat), log: 'nebula.Star', about: { instanceName: this.lmz.instanceName, chat, post: post.id },
       }),
-      firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent(), fileBytes }),
+      firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent(), fileBytes, draw: this.drawForSuggestion() }),
       // Every picture on a Star is a stored file. Only a Galaxy's Workspace keeps one by its `oid`.
       pictureBytes: (picture) => fileBytes((picture as { fileId: string }).fileId),
       // With two people in a chat, the words may say what the agent read for one of them, and until
@@ -103,6 +108,9 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
     }
   }
 
+  /** A number from 0 up to 1, drawn for each reply. `protected`, so a test's Star can choose it. */
+  protected drawForSuggestion(): number { return Math.random() }
+
   /** After each commit: a new post in one of the app's chats gets a turn. A page may create a post
    *  on any orgTree node its person may write, and one on a node that is no chat gets none. */
   #takeUpPosts(mutations: Map<string, Snapshot>): void {
@@ -110,11 +118,27 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
       .filter(({ meta }) => meta.typeName === '_ChatMessage' && !meta.deleted).map(({ meta }) => meta.nodeId));
     for (const nodeId of nodes) {
       try {
-        if (this.#isChat(nodeId)) this.#turns.start(nodeId);
+        if (!this.#isChat(nodeId)) continue;
+        this.#turns.start(nodeId);
+        this.#runDaily();
       } catch (error) {
         debug('nebula.Star.turn').error('a post was not taken up', { instanceName: this.lmz.instanceName, chat: nodeId, error });
       }
     }
+  }
+
+  /** Have {@link dailyRun} run once a day from now on, at a minute this Star picks, so that the Stars
+   *  of one app don't all call their Galaxy at once. Its id is fixed, so there is only ever one. */
+  #runDaily(): void {
+    if (this.svc.alarms.getSchedule(DAILY_RUN_ID)) return;
+    const [minute, hour] = [Math.floor(Math.random() * 60), Math.floor(Math.random() * 24)];
+    this.svc.alarms.schedule(`${minute} ${hour} * * *`, this.ctn<Star>().dailyRun(), { id: DAILY_RUN_ID });
+  }
+
+  /** Reached only from this Star's own alarm, so it carries no `@mesh()`. */
+  async dailyRun(): Promise<void> {
+    const star = this.lmz.instanceName!;
+    await this.lmz.asAgentPrincipal(agentOfStar(star), () => speakInQuietChats({ star, plane: this.#resources, sources: this.#sources, turns: this.#turns }));
   }
 
   #isChat(nodeId: string): boolean {

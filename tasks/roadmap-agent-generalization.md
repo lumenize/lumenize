@@ -223,6 +223,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 - **What decides that the time has come.** RM29's daily alarm can wake it. A season is for the model to judge, and asking it about every chat every day would cost a call each time.
 - **What hour it is for the person.** RM29 picks a minute of the day at random, since its post only waits. Once a post sends a notification, the hour matters.
 - **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as in RM29.
+- **What the agent is told instead of a post.** RM29's text, `SPEAK_FIRST` in `apps/nebula/src/app-agent.ts`, says that the chat has gone quiet, which is its only reason for such a turn. With a second reason, whoever starts the turn hands it the text, and the turn's record keeps it.
 
 **Trigger:** an app that includes the agent has a reason to speak at a time of its own, other than a chat gone quiet. Gigi Kaizen's seasons are the likely first.
 

@@ -27,8 +27,8 @@ import { readAgentsFile } from '../../test/lib/agents-file';
 import { bootStudioVite, drawPngs, launchChromium } from '../lib/browser';
 import { groceryApp, type GroceryApp } from '../lib/grocery-app';
 import type { DevStack } from '../lib/harness';
-import { limbs } from '../lib/limbs';
-import { reported, studioTurn } from '../lib/studio-turn';
+import { limbs, reported } from '../lib/limbs';
+import { studioTurn } from '../lib/studio-turn';
 
 export const needsContainer = true;
 
