@@ -105,28 +105,45 @@ The example throughout is `acme.groceries.dev`, the `.dev` Star of Jennifer's gr
 
 **DI7. Every chat is an orgTree node, beneath one that the agent administers.** This is the Star's tree once Sally has posted alone, and then in a chat with Sam:
 
-<!-- Should it be `agent-chats` or maybe just `chats`. I can imagine a chat where the agent is turned off. -->
-
-<!-- I think there is a way in Studio that we use to prevent an under the covers write of someone else's message. Please look and see how we do that if we do that. If we don't, then we must be relying upon the fact that UI provides no such provision. We probably don't want to tackle the user editing their own posts right now, but some day we may so enforcing a `write-once` orgTree grant at the orgTree level is rejected. -->
-
 ```text
 root
 ├── about               read: anyone
 ├── …                   the app's other nodes
-└── agent-chats         admin: agent:acme.groceries
+└── chats               admin: agent:acme.groceries
     ├── chat-7f3a9c21   write: Sally
     └── chat-b20e64d8   write: Sally, Sam
 ```
 
-- **Who a node grants is who is in the chat.** Sally's page lists the chat nodes that grant her (G15), and names each by its people. Every chat's node is created with the label `Chat`. Any other label is a name someone gave the group (D2). <!-- Let's show an example code to find the chats they are part of and think about the efficiency of that. I'm thinking this is just a local crawl through the in-memory orgTree, right? However, I want to make sure we have all we need associated with the `chat-{id}` node to accomplish that. -->
-- **A person's `write` lets them post, and does not let them add anyone.** Giving a grant needs `admin`. So the tree itself keeps Sam out of what Sally said before he was there (G3). As on any node, `write` also covers renaming it and deleting it. No page offers to delete a chat. <!-- Then how do people get added? -->
-- **A turn's rounds sit on `agent-chats`, where no person holds a grant.** A round records each tool call and what it returned. Say Sally, in her chat with Sam, asks what is left on her private list. Sam sees the answer she asked for, and nothing else the agent read to write it.
+- **Who a node grants is who is in the chat.** Every chat's node is created with the label `Chat`. Any other label is a name someone gave the group (D2).
+- **Sally's page finds her chats in the tree it already holds** (G15). Every page loads the whole tree as it starts, and keeps it current. So this makes no call:
+
+```ts
+const me = client.claims.sub;
+const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));   // the whole tree
+const myChats = computed(() =>
+  [...tree.value.childrenByParent.get(APP_CHATS_NODE_ID) ?? []]   // every chat in the Star
+    .map((nodeId) => ({ nodeId, ...tree.value.nodes[nodeId] }))
+    .filter((chat) => chat.value.grants[me])                      // the ones she is in
+    .sort((a, b) => b.meta.validFrom.localeCompare(a.meta.validFrom)));   // newest first
+
+// The Profiles of the others in one, for their names and pictures
+const others = (chat) => Object.keys(chat.value.grants)
+  .filter((sub) => sub !== me && chat.value.profileIds?.[sub])
+  .map((sub) => store.lmz.profiles[chat.value.profileIds[sub]]);
+```
+
+- **The node holds what that list needs:** its grants, a `profileId` beside each (DI17), its label, and when it was last written. It does not hold the time of the last post. So a list with the latest post first waits (§ *Beyond this task*).
+- **Finding her chats is cheap, and what grows is the tree that every page loads.** Take a Star of 100 people and 500 chats. Indexing the tree and searching it took 0.2 ms in Node (measured 2026-12-23). Those 500 nodes add about 380 KB to what each page loads, which is about 50 KB once compressed. At 5,000 chats it is 3.8 MB, or 600 KB compressed. Rows RM221 and RM224 of [roadmap-backlog.md](roadmap-backlog.md) would each make that load smaller.
+- **Adding a person opens another chat** (D1). When Sally picks Sam, her page asks the Star for the chat of the two of them (DI21). The Star finds that chat's node, or creates it with a grant for each. It does this as the agent, which holds `admin` on the node above.
+- **A person's `write` adds nobody to a chat that is already there.** Giving a grant needs `admin`. So the tree itself keeps Sam out of what Sally said before he was there (G3). As on any node, `write` also covers renaming it and deleting it. No page offers to delete a chat.
+- **Sam can't change or delete what Sally posted, even with a call of his own from the browser's console** (D66). The Star lets a page create a post, and refuses anything else a page asks for on one (DI8).
+- **A turn's rounds sit on `chats`, where no person holds a grant.** A round records each tool call and what it returned. Say Sally, in her chat with Sam, asks what is left on her private list. Sam sees the answer she asked for, and nothing else the agent read to write it.
 - **The Star hands the plane this node, and the plane writes it wherever it builds the tree,** as it writes `about`:
 
 ```ts
 {
-  nodeId: AGENT_CHATS_NODE_ID,   // a fixed id a page can import, as ROOT_NODE_ID is
-  slug: 'agent-chats',
+  nodeId: APP_CHATS_NODE_ID,   // a fixed id a page can import, as ROOT_NODE_ID is
+  slug: 'chats',
   label: 'Chats',
   grants: { 'agent:acme.groceries': 'admin' },
 }
@@ -138,12 +155,12 @@ root
 
 **DI23. Studio's guidance steers an app's data and its grants away from the root.** A grant at the root covers everything in the app, and whatever is added to it later. A node beneath can grant more and never less, so nothing in the app can be kept from whoever holds it. Nothing fails or warns. The chats are one case of this: whoever is granted the root can read every one.
 
-- **There is rarely a good reason to grant the root.** The founder holds no grant there and needs none, since they have dominion over the Star. So does a co-founder they make an scopeAdmin of the Star or one they grant `admin` on the root in the orgTree. That's fine. Studio's agent grants the root only when it sees no other good way to give the app what it needs, and has weighed that the grant covers the whole app, now and later. It records the reason in the app's `docs/permissions.md`.
+- **There is rarely a good reason to grant the root.** The founder holds no grant there and needs none, since they have dominion over the Star. The same goes for a co-founder they make a `scopeAdmin` of the Star. They may grant a co-founder `admin` on the root instead, and that's fine. Studio's agent grants the root only when it sees no other good way to give the app what it needs, and has weighed that the grant covers the whole app, now and later. It records the reason in the app's `docs/permissions.md`.
 - **An app for one person may keep its data on the root,** once they have said that nobody else will use it. They need no grant there. The `frame-the-app` skill already has the agent ask who else will ever see a thing. If they add someone later after all, a page they open can `move` each record to a node beneath the root, and the new person is granted that node.
-- **What a household <!-- Too Gigi Kaizen specific, although an example after the bold heading would be fine. --> shares goes on a node the app creates,** such as `household`, beneath the root. Its people are granted that node. `access-control.md` § *Drawing the tree: a node for each audience* gains this case.
+- **What several people share goes on a node the app creates,** beneath the root, and each of them is granted that node. A family's grocery list might sit on one called `household`. `access-control.md` § *Drawing the tree: a node for each audience* gains this case.
 - **Every passage and example that leads an app to the root changes.** The first is a line of `apps/nebula/platform/AGENTS.md`, because it is sent on every turn. It has a create and a query both name `ROOT_NODE_ID` in an app that shares one node. The `wire-a-view` skill does too, and so do `coding-your-ui.md`, `ontology.md`, `resources.md` and `api-reference.md`. A search of Studio's guidance for `ROOT_NODE_ID` and for "root" finds them all. Each hit is changed, or has a reason to stay, as a query for the tree itself does.
 - **One of those passages is wrong today.** `coding-your-ui.md` says that a Star's admin is granted the root on arrival, which no code does.
-- **A page that lists what is shared with a person leaves the chats out.** `access-control.md` § *What a share looks like from Bob's page* finds every node that grants Bob something. A chat's node grants him `write`, so the example would show each of his chats as a shared list. It gains a check that skips what sits beneath `AGENT_CHATS_NODE_ID`.
+- **A page that lists what is shared with a person leaves the chats out.** `access-control.md` § *What a share looks like from Bob's page* finds every node that grants Bob something. A chat's node grants him `write`, so the example would show each of his chats as a shared list. It gains a check that skips what sits beneath `APP_CHATS_NODE_ID`.
 - **Studio's agent checks the result through the personas' tabs.** The `define-the-cast` skill already has it compare what each persona sees with what was decided. It now also asks each tab for `client.resources.permissionAt(ROOT_NODE_ID)`. Anyone who does not administer the workspace should get `null`, unless `docs/permissions.md` says why they hold the root.
 - **C10. Asked for one list that a whole family shares, Studio's agent grants nobody the root.** None of the 78 orgTrees saved from our live runs of the agent has a grant there. But every run asked for lists shared one at a time, so none tried this case. The build runs it.
 
@@ -171,7 +188,9 @@ interface _ChatRound {
 }
 ```
 
-A page may create a `_ChatMessage` and do nothing else to one, and it may do nothing to a `_ChatRound`. Who wrote a post is read from the claims the server recorded with it. A `_ChatRound` has the fields of Studio's `Round`, by the same names, without the chat. Studio's `Message` also keeps the model's `thought` and a summary of the build, and these types have neither.
+Each platform type lists the ops a page may send for it, and the Star refuses any other, whatever the caller's grant. For a `_ChatMessage` that list is `create` alone, and for a `_ChatRound` it is empty. To let people edit their own posts some day, the list would gain `update`. The Star would then also have to check that the post is the caller's own, since everyone in the chat holds `write` at its node.
+
+Who wrote a post is read from the claims the server recorded with it. A `_ChatRound` has the fields of Studio's `Round`, by the same names, without the chat. Studio's `Message` also keeps the model's `thought` and a summary of the build, and these types have neither.
 
 **DI21. The Star opens a chat, given the people in it.** Sally's page asks for the chat of Sally and Sam like this:
 
@@ -179,7 +198,7 @@ A page may create a `_ChatMessage` and do nothing else to one, and it may do not
 const nodeId = await client.chats.open([samSub]);   // the caller is always in it
 ```
 
-- **It finds the chat whose node grants exactly those people, or creates one.** The Star does it as the agent, which holds `admin` on `agent-chats`. So no person needs a grant there.
+- **It finds the chat whose node grants exactly those people, or creates one.** The Star does it as the agent, which holds `admin` on `chats`. So no person needs a grant there.
 - **C3. Two pages that open the same chat at once get the same node.** The Star looks for it and creates it in one synchronous step.
 - **The page calls it on the first post, or the first attached file, of a chat that has no node yet.** Until then the people Sally picked are only on her page. So if she picks Sam and leaves, nothing shows up in his list. A file needs the node because its bytes are stored under one.
 - **The agent opens a chat the same way,** and posts in it as itself (G2, G6).
@@ -522,6 +541,8 @@ interface _AgentSettings {
 - **A query for the newest posts alone.** A query has no order and no limit, so the page and the Star each read a whole chat, as Studio does. ⚠️ Design consideration: a chat that never ends will want one, and so will any app with a long list.
 - **Private chats and threads in Studio.** A thread would be a session of its own, whose agent is sent only what is in the thread. Everyone who reads the main chat could probably read it. A private chat could not sit beneath `messages`, which every collaborator reads. So where either sits in the Galaxy's tree is left open, and DI7 settles it for an app's chats alone (Larry, 2026-12-22).
 - **Leaving a chat,** or taking someone out of one.
+- **A chat with its agent turned off** (Larry, 2026-12-23). The Star would still open it as the agent, and would give no post there a turn.
+- **Editing your own post.** DI8 says what it would take.
 - **The rest of the orgTree in chat:** moving, renaming and deleting a node, and giving one a second parent (D7).
 - **An email the agent sends for a person,** such as Sally's request to Sam. An app has mail of its own once RM370 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) is built.
 - **Completing a tag as it is typed,** and turning a typed email address into a tag.
@@ -591,7 +612,7 @@ interface _AgentSettings {
 | D52 | **The agent's Profile is written when the app is created** (Claude, 2026-12-22). | A Profile that answers "Agent" until someone names it — it keeps no list of who subscribed before its first write, so an open page would miss the new name. |
 | D53 | **`client.chats` is a door of the Star's own** (Claude, 2026-12-22). | The plane's `resources` door — a Galaxy and a Universe have that one too, and neither holds an app's chats. |
 | D54 | **A person's yes in the chat is enough for the agent to tell the others there what that person's data holds** (Larry, 2026-12-22) (was Q18). `docs/vision/auth.md` wanted a yes given through a control before the first call that discloses tenant data, and no longer does. | A button on the agent's question (Claude) — it would stop Sally's "when Sam next posts, say what is on his list". It would also put a button on many ordinary answers in a shared chat. |
-| D55 | **`agent-chats` sits beneath the root, and Studio's guidance steers grants away from the root** (Larry, 2026-12-22) (was Q19). The worry about such a grant is general, since it covers everything in the app, and the chats are where it showed up. An app grants the root only when nothing else serves it and that has been weighed. Designing who may see what is hard. Larry expects Studio's agent to get it wrong at times and the user-developer to miss it, so this is ours to watch and improve. | Beside the root, as a node with no parent (Claude) — no grant at the root could open a chat, but a tree would have two tops, and a query at the root would leave the chats out. Forbidding a grant at the root — an app that one person builds for themself can hang everything off it. |
+| D55 | **`chats` sits beneath the root, and Studio's guidance steers grants away from the root** (Larry, 2026-12-22) (was Q19). The worry about such a grant is general, since it covers everything in the app, and the chats are where it showed up. An app grants the root only when nothing else serves it and that has been weighed. Designing who may see what is hard. Larry expects Studio's agent to get it wrong at times and the user-developer to miss it, so this is ours to watch and improve. | Beside the root, as a node with no parent (Claude) — no grant at the root could open a chat, but a tree would have two tops, and a query at the root would leave the chats out. Forbidding a grant at the root — an app that one person builds for themself can hang everything off it. |
 | D56 | **The turn code is shared first, and split wherever sharing does not hold** (Larry, 2026-12-22) (was Q20). An app's agent has no build, and the build is a fundamental part of Studio's. So Larry expects that some of it may have to split, in the build, in testing or later. DI22 has the signs. | A copy for the Star from the start (Claude) — each fix to a restart or a deadline would be made twice, where a mistake leaves a person waiting for a reply that never comes. |
 | D57 | **G16 and G17 are built last** (Claude, 2026-12-22) (was Q21). Nothing else rests on the suggestions, or on the agent speaking first. If the build runs long, they are what Larry could choose to leave for later. | Built with the rest of a turn (Claude) — they would hold up what does rest on it. |
 | D58 | **Telling Studio's agent to build fewer views is a row of its own, RM397, right after this one and before the first invite** (Larry, 2026-12-22) (was Q23). It calls for an experiment with people, and nobody has used an app's agent yet. | In this task (Claude) — every app would start that way on guidance nobody has tried, while RM360's experiments change the same guidance. In fast-follow (Claude) — Larry wants it in the first round. |
@@ -600,3 +621,5 @@ interface _AgentSettings {
 | D62 | **The classifier is Clef 2** (Larry, 2026-12-22), if it is the successor to Clef. It is: Cloudflare [calls it the second generation of Clef](https://developers.cloudflare.com/changelog/post/2026-12-11-clef-2-workers-ai/), keeps the API and the price, and says how to move over. Measured deployed the same day on 114 posts we wrote, it missed 4 of 57 meant for the agent, and had the agent answer 1 of 57 between people. A call took about 85 ms. | Clef, which RM6 names — Clef 2 replaces it. Clef-flash (Claude) — a smaller and cheaper model, but each call to Clef 2 is already about a two-hundredth of a cent. |
 | D63 | **Sally is back when she joins the tree's roster** (Larry, 2026-12-22). | The list of subscriptions her page sends (Claude) — a page sends all of it after each commit it hears of, to ask what changed. So Sam's change would spend Sally's greeting while she is away. A mark on the list a page sends after it connects (Claude) — it adds to what crosses the wire what the roster already says. The roster of her chat's posts (Claude) — an app that keeps the chat behind a button would never have an agent that speaks first, and nobody would know why. |
 | D64 | **A page that has gone leaves every roster on its node when its grace period ends** (Claude, 2026-12-22). `api-reference.md` says that a roster is who subscribes right now, so today's is a bug (Larry). `ClientGateway` keeps the page's connection, and calls a new hook of its node's when the grace period ends. No lifecycle method a node has does this: `onStart` runs when the node starts, and an alarm would be a write at every close. | Only when a send fails, as today — nothing is sent through a quiet night, so Sally never leaves. As soon as the connection closes — each reload would take her off and put her back. |
+| D65 | **The node above every chat is `chats`, and code names it `APP_CHATS_NODE_ID`** (Larry named the node, 2026-12-23). The constant is Claude's. It has `APP_` because Studio's own `CHAT_NODE_ID` would be one letter away. An app that wants a node of its own called `chats` puts it somewhere other than right beneath the root, and the wipe (RM50) clears any Star that has one there already. | `agent-chats` (Claude) — a chat may have its agent turned off some day. |
+| D66 | **A page may create a post, and never change or delete one, because the post's type lists `create` alone** (Claude, 2026-12-23). `PLATFORM_RESOURCE_TYPES` already holds such a list for each platform type, and the plane already checks it. Studio's chat has nothing like it, since its `Message` is not a platform type. Anyone who can post there can overwrite another person's message, and only the lack of an edit button stands in the way. Row RM57 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) is to close that. | A `write-once` permission in the orgTree (Larry) — people may want to edit their own posts some day. A node for each post, as RM57 has it — the tree that every page loads would grow with every post. |
