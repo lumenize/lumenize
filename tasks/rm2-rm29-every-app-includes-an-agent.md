@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI26 and DI28 came after it. One question is open (§ *Open questions*). It has no phases yet. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI26 and DI28 came after it. No question is open. It has no phases yet. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -31,7 +31,7 @@ In the app:
 - **G6. The agent invites a person when asked.** Sally says "add my sister, sue@example.com". If Sue is not yet a member of the Star, she is invited to it. Either way a chat with Sue in it opens.
 - **G13. The agent remembers what a person tells it about themselves.** Sally says "I'm allergic to peanuts", or that Sue is her sister. The agent says it has noted that in Sally's Profile, and suggests no satay next week. The agent of another app she uses knows it too. Each turn starts with the notes of the person whose post it took up, and nobody else's. Sally can ask what is noted, and have a note removed. If she said it in a chat Sue is in, then once Sue posts there, the agent may note in Sue's Profile that Sally is her sister.
 - **G16. The agent adds a suggestion of its own to some replies, when the user-developer wants that.** Jennifer says what it may suggest, and when. That is a condition, such as asparagus coming into season, or a chance, such as one reply in five. Sally asks for bananas, and the reply mentions that asparagus is in season.
-- **G17. The agent speaks first in a chat that has gone quiet, when the user-developer wants that.** Sally last posted on Thursday. On Sunday the agent posts "Want to plan this week's meals?", and she finds it when she next opens the app. It has not looked at her lists, since no post of hers gives it her claims yet. She answers yes, and it plans them. It speaks once until she posts again, and only after the chat has been quiet for as long as Jennifer says.
+- **G17. The agent speaks first in a chat that has gone quiet, when the user-developer wants that.** Sally last posted on Thursday. On Sunday the agent posts "Want to plan this week's meals?", and she finds it when she next opens the app. It has not looked at her lists, since no post of hers gives it her claims yet. She answers yes, and it plans them. It speaks only after the chat has been quiet for as long as Jennifer says. If Sally doesn't answer, it tries another idea after the same time again. After three with no answer, it waits until she posts.
 
 In Studio:
 
@@ -338,13 +338,15 @@ sequenceDiagram
 **DI13. The agent speaks first in a chat that has gone quiet, and adds a suggestion to a reply, each only when Jennifer asked for it.**
 
 - **An alarm wakes the Star once a day** (D72). It is a cron job of Mesh's `this.svc.alarms`, so it runs again the next day even when a run fails. The Star sets it as it opens its first chat, for a minute of the day it picks at random. So the Stars of one app do not all ask their Galaxy at once.
-- **The Star looks for chats that have gone quiet.** One counts when a single person is in it (D48) and nobody has posted there for a day. The agent must also not have spoken first since that person's last post. A post of the agent's that answers no other is one where it spoke first, so nothing more is stored. If no chat counts, the run ends.
+- **The Star looks for chats that have gone quiet.** One counts when a single person is in it (D48), and neither that person nor the agent has posted there for a day. The agent must also have spoken first fewer than three times since that person's last post (D76). A post of the agent's that answers no other is one where it spoke first, so nothing more is stored. If no chat counts, the run ends.
 - **It then asks the Galaxy for the settings and the app's guidance,** as the Star's own system principal (D73). It leaves out each chat that has not been quiet for as many days as Jennifer set. If she set none, it leaves out all of them.
+- **C13. Set to one day, the agent posts on each of three days in a row, and not on the fourth.** Its post lands a few seconds after the run that made it, so at the next day's run it is not quite 24 hours old. So the Star takes an hour off whatever Jennifer set: one day is 23 hours, and seven days are 167.
 - **Each chat that is left gets a turn, one after another.** The turn is sent the chat's posts, as any turn is. It has no post to act for, so it has no claims to run a tool under. It has `find_people` and `open_file` alone, and it goes without Sally's notes (DI15).
+- **Each suggestion is a new one.** The agent sees its earlier ones in the chat. The guidance for every app's agent tells it to pick another idea, and not to mention that nobody answered.
 - **The agent's post waits for Sally,** with its time beside it. She may read it days later. So the guidance for every app's agent tells it to write nothing there that will be wrong by then, such as "tonight".
 - **If a turn fails, it posts nothing,** and the next day's run tries again. If Sally posts while it runs, it stops, since the agent now has something to answer.
-- **A person who never comes back costs one turn,** since the agent speaks once until they post again.
-- **One test covers a day's run.** It moves the clock with `vi.setSystemTime` and runs the job with `triggerAlarms`, so it waits for no alarm.
+- **A person who never comes back costs three turns,** and then nothing until they post again.
+- **One test covers it, C13 included.** It moves the clock a day at a time with `vi.setSystemTime` and runs the job with `triggerAlarms`, so it waits for no alarm.
 - **A suggestion with a condition is text.** Jennifer says "suggest what is in season". `AGENTS.md` gains "When a fruit or vegetable has just come into season, say so at the end of a reply." The agent reads that on every turn, and judges.
 - **A suggestion with a chance is a number too.** She says "suggest a recipe in about one reply in five". `AGENTS.md` says what to suggest, and `suggestionChance` becomes `0.2`. The Star draws as each turn starts, and the request says whether this reply gets one.
 - **With neither, the agent suggests nothing.** The guidance for every app's agent says to make no suggestion that the app's guidance does not ask for.
@@ -494,7 +496,7 @@ interface _AgentSettings {
 >
 > **Jennifer:** Basil
 >
-> **Studio:** Basil it is. Next question. Once a day, or as often as you choose, Basil can bring a suggestion to someone who hasn't been chatting. What would you like it to suggest? From what you've told me about your app, I'd include:
+> **Studio:** Basil it is. Next question. Once a day, or as often as you choose, Basil can bring a suggestion to someone who hasn't been chatting. After three with no answer, it waits until they write. What would you like it to suggest? From what you've told me about your app, I'd include:
 >
 > - planning the week's meals
 > - a recipe for something that's in season
@@ -605,14 +607,6 @@ return snapshots.map((round) => round.value);
 - **An agent that speaks at a time it chose,** such as when a memory's season comes round. DI13's alarm is what would wake it. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **A long chat compacted.** It is RM26 in the same file.
 
-## Open questions
-
-**Q26. Does the agent speak first again when nobody answered the last time?** As DI13 stands, it speaks once and waits until the person posts. Say Sally opens the app each day, checks off her list and never types in the chat. She gets one suggestion, and then none for good. The script in DI28 tells Jennifer "once a day", so she would expect more than that.
-
-- **Once, until she posts,** as DI13 has it. Someone who has left costs one turn and finds one post.
-- **Every time, for as long as she is quiet.** Someone who has left costs a turn a day for good. If they come back after a month, thirty suggestions are waiting.
-- **Again each time, up to three in a row, and then it waits until she posts** (Claude recommends). Sally gets a fresh idea on each of three days, and someone who has left costs three turns. It needs nothing more stored, since the Star can count the agent's posts since her last one.
-
 ## Decisions
 
 | ID | Decision | Rejected alternative — why |
@@ -684,3 +678,4 @@ return snapshots.map((round) => round.value);
 | D73 | **The daily ask goes out as the Star's own system principal** (Claude, 2026-12-23). No person asked for it. On the Galaxy that principal has passage and no dominion, so it reads what `anyone` may. | A call with no claims, which is what an alarm starts — the Galaxy's plane refuses a query with none. The claims on Sally's last post — she did not ask for this. |
 | D74 | **The Star waits for its own asks, and `lmz.callAll` is row RM400 of [roadmap-backlog.md](roadmap-backlog.md)** (Larry, 2026-12-23) (was Q25). | `lmz.callAll` built here (Larry, earlier that day) — this task does enough already. A task of its own before this one (Larry) — the Star's wait is one small function, so nothing here is held up without it. One ask after another (Larry) — it needs the same timer, and `find_people` could take a second or more in a Star of 100 people. |
 | D75 | **Studio's agent sets the app's agent up from a script: its name, then what it should suggest and how often** (Larry, 2026-12-23). It proposes once a day, and offers ideas of its own from the app's design. The rest of DI28 is Claude's. | Guidance that says to ask about suggestions and about speaking first, as DI20 had it (Claude) — it left what to ask to the model, and gave Jennifer nothing to choose from. |
+| D76 | **The agent makes up to three suggestions in a row, and then waits until the person posts** (Larry, 2026-12-23) (was Q26). Each comes after the number of days Jennifer set. Someone who opens the app each day and never types in the chat then gets more than one. The limit is ours, and no setting changes it (Claude). | One, until the person posts, as DI13 had it (Claude) — someone who uses the app and doesn't chat would get one suggestion for good. No limit (Claude) — someone who has left would cost a turn each time, and come back to a pile of suggestions. |
