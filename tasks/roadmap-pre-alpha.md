@@ -97,7 +97,7 @@
 
 **It comes with Gigi Kaizen's first slice** (Larry, 2026-12-23). Jennifer wants to build in thin vertical slices, and to start with recipes. Each slice includes its PDF, so a recipe can be saved, read and printed before anything else is begun. She has told Larry so several times.
 
-- **Her repo's stage table has the PDF near the end,** beside the ZIP of a whole almanac. Studio plans from that repo. So a file of its own there, `docs/gigi-kaizen/build-slices.md`, will list the slices and take precedence over her other documents on order and on what is in this round. It is drafted, and waits on Larry's review (2026-12-23).
+- **Her repo's stage table has the PDF near the end,** beside the ZIP of a whole almanac. Studio plans from that repo. So a file of its own there, `docs/gigi-kaizen/build-slices.md`, will list the slices and take precedence over her other documents on order and on what is in this round. Larry has reviewed it, and it waits on Jennifer as [jmaccherone/gigikaizen#4](https://github.com/jmaccherone/gigikaizen/pull/4) (2026-12-23).
 - **Her decision log says what goes in it.** The person sees a preview first and can change what is included. Personal notes, reflections, people and places stay out unless they pick them (`decisions.md`, § *2026-12-20 — Privacy in single-entry PDFs*).
 
 **It is a check first, as RM362 was for a font** (Claude, 2026-12-21). The PDF can be the browser's own print. The page shows a preview under a print stylesheet, and the person saves it as a PDF.
@@ -158,7 +158,7 @@ Where each thing that waits is tracked:
 
 **Read the first turns of Jennifer's build with RM360 in mind.** Its guidance was tried only on a simulated person who told the agent an idea a little at a time. She brings a written spec, in a repo that Studio clones. Her turns show whether RM360 needs more work:
 
-- **The plan.** The agent should write `docs/plan.md` from her spec and build one piece at a time. She wants thin vertical slices, recipes first, each with its PDF (RM389). Her repo's `build-slices.md` will list the slices once Larry has reviewed it, so the two can be compared.
+- **The plan.** The agent should write `docs/plan.md` from her spec and build one piece at a time. She wants thin vertical slices, recipes first, each with its PDF (RM389). Her repo's `build-slices.md` will list the slices once she has merged it, so the two can be compared.
 - **What the platform decides.** That file also asks where files are stored, how search is indexed and how backups run. An agent that takes those as its own work designs storage in place of the app.
 
 **A notice to Larry when a turn ends badly.** The Galaxy knows as the turn ends. A turn past its deadline and a turn that throws already log at error level, so each raises a Workers Issue. A turn that stops on `max-depth`, `loop-detected` or `build-unavailable`, or whose last build had findings, ends through the loop's own commit and logs nothing at error. One error-level line there, `a turn ended badly: max-depth` for that stop, names the Galaxy and covers those, so no sink of ours is built. It was built on 2026-12-19. An Issue can reach Larry by email: Cloudflare Notifications offers an *Issue Detected* alert for Workers Issues, and the account's email destination is ready. The account has no such policy yet, and creating one is Larry's step. With four or five testers, hearing of a stuck turn within the hour is most of what stepping in live would buy.
