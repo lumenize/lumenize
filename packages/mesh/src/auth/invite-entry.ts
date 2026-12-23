@@ -26,7 +26,7 @@ import type { EmailMessage, InviteMintResult, InviteSummary, InviteeMintResult }
  */
 export function summarizeInvites(mint: InviteMintResult, testMode: boolean): InviteSummary {
   const summary: InviteSummary = {
-    results: mint.results.map(({ email, sub, outcome }) => ({ email, sub, outcome })),
+    results: mint.results.map(({ email, sub, profileId, outcome }) => ({ email, sub, profileId, outcome })),
     errors: mint.errors,
   };
   if (testMode) {

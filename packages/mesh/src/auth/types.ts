@@ -208,6 +208,8 @@ export type InviteOutcome = 'invited' | 'already-member' | 'promoted';
 export interface InviteeSummary {
   email: string;
   sub: string;
+  /** The Profile of the person at that address, which any authenticated caller may read (ADR-012). */
+  profileId: string;
   outcome: InviteOutcome;
 }
 
@@ -384,8 +386,8 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * Whether a `sub` is a person's: a UUID such as `3f2a9c1e-8b7d-4c6a-9e1f-2a3b4c5d6e7f`, which
  * Mesh's auth layer mints for every person and for a persona. Any other key is no person, whatever
  * it is: an agent principal's `agent:lumenize`, a node's own `system:acme.crm`, or a grantee key
- * an app defines. A view that lists who holds a grant asks this before it resolves a profile, and
- * anything that is not a string answers false.
+ * an app defines. A view that lists the people something is shared with, or finds whom to ask for
+ * access, asks this first. Anything that is not a string answers false.
  */
 export function isPersonSub(sub: unknown): boolean {
   return typeof sub === 'string' && UUID_SHAPE.test(sub);

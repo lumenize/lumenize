@@ -174,7 +174,7 @@ describe('a page\'s checkPermission answers as the host\'s', () => {
     await s.admin.orgTree.setPermission(child, 'at-child', 'read');
     await s.admin.orgTree.setPermission(grandchild, 'at-child', 'admin');
     p = await page(s.name);
-    await vi.waitFor(async () => expect((await p.client.orgTree.getState())[grandchild]?.value.grants['at-child']).toBe('admin'));
+    await vi.waitFor(async () => expect((await p.client.orgTree.getState())[grandchild]?.value.grants['at-child']?.permission).toBe('admin'));
   }, 60_000);
   afterAll(async () => { await p?.dispose(); s?.admin[Symbol.dispose](); });
 
@@ -195,12 +195,12 @@ describe('a page\'s checkPermission answers as the host\'s', () => {
   // reaches its tree and its answer.
   it('a write to what getState resolves changes nothing the Client holds, with a store bound and with none', async () => {
     const bound = await p.client.orgTree.getState();
-    expect(() => { bound[child]!.value.grants.nobody = 'admin'; }).toThrow(/read-only/);
-    expect((await p.client.orgTree.getState())[child]!.value.grants).toEqual({ 'at-child': 'read' });
+    expect(() => { bound[child]!.value.grants.nobody = { permission: 'admin' }; }).toThrow(/read-only/);
+    expect((await p.client.orgTree.getState())[child]!.value.grants).toEqual({ 'at-child': { permission: 'read' } });
 
     const own = await s.admin.orgTree.getState();
-    own[child]!.value.grants.nobody = 'admin';
-    expect((await s.admin.orgTree.getState())[child]!.value.grants).toEqual({ 'at-child': 'read' });
+    own[child]!.value.grants.nobody = { permission: 'admin' };
+    expect((await s.admin.orgTree.getState())[child]!.value.grants).toEqual({ 'at-child': { permission: 'read' } });
     expect(await s.admin.orgTree.checkPermission(child, 'admin', 'nobody')).toBe(false);
   });
 

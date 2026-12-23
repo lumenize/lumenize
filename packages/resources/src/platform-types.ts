@@ -43,7 +43,7 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
   slug: string;
   label: string;
   parents: _OrgNode[];
-  grants: Record<string, 'admin' | 'write' | 'read'>;
+  grants: Record<string, { permission: 'admin' | 'write' | 'read'; profileId?: string }>;
 }`,
   },
   {

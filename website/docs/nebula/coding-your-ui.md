@@ -753,7 +753,7 @@ Mount the recursive component from any parent at a known root id: `<TreeNode :no
 
 The tree itself is mutable through `client.orgTree.*` methods. Each method that changes it requires the caller to hold a specific permission on the target node — `admin` for permission grants, `write` for structural changes (create, reparent, delete, rename, relabel; edge ops check the parent). The one hybrid is `addEdge`, which also requires `admin` on the *child*: adding a parent edge widens who has access to the child's subtree, so the child side demands the permission `setPermission` demands, `admin`. Failures reject the returned Promise.
 
-A grant you write is keyed by a person's `sub`, a bare UUID, or by `anyone`. A grant you read back from the tree can also be keyed by what holds it, as `agent:lumenize` is, so a view asks `isPersonSub` before it treats a key as a person: a roster of who something is shared with keeps the people, and a view of every grant shows any other key as what it names (see [Access control § Permissions table and resolution](./access-control.md#permissions-table-and-resolution)).
+A grant you write is keyed by a person's `sub`, a bare UUID, or by `anyone`. A grant you read back from the tree can also be keyed by what holds it, as `agent:lumenize` is, so a view asks `isPersonSub` before it treats a key as a person: a roster of who something is shared with keeps only the people (see [Access control § Permissions table and resolution](./access-control.md#permissions-table-and-resolution)).
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
 // Grant a permission. `sub` is a JWT subject claim — a bare UUID (the current
@@ -801,7 +801,7 @@ The example pulls together: reading the built-in org tree from the store, walkin
 
 ### The tree shape
 
-`store.resources._OrgNode` holds an entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` is `sub → permission`. For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
+`store.resources._OrgNode` holds an entry for each node of the tree, keyed by the node's UUID, like any list of resources. An entry's `value` is `{ slug, label, parents, grants }`: `parents` is the ids of the node's parents, so adjacency lives on the child, and `grants` holds a `{ permission, profileId }` for each `sub` granted something here (see [`_OrgNode`](./api-reference.md#orgnode)). For O(1) parent/child lookups while walking, build an `OrgTreeView` with `buildOrgTreeView(store.resources._OrgNode)` (exported from `@lumenize/resources/frontend`); the `tree.ts` helpers below use it.
 
 The page holds the tree as one live query from the moment it connects, so a change is a patch to the one node it wrote: the other entries keep their identity, and a `computed` over one node does not re-run for another's change. Every member of the app holds the same tree, the person who made the change included. `client.orgTree.*` has no optimistic local write, so the host's answer is what updates your own store. A tree change and the lists it moves arrive together, so a template never sees a list under a node without its rows.
 

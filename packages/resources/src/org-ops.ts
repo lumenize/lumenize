@@ -60,12 +60,16 @@ export const ORG_TREE_QUERY = { typeName: ORG_NODE_TYPE, nodeId: ROOT_NODE_ID, f
  * What a node's `_OrgNode` resource holds. An edge is a member of its child's `parents`, and a
  * grant an entry of its node's `grants`, keyed by a principal's `sub` or by {@link ANYONE}, so a
  * node has each parent once and a grantee one permission at a node, by construction.
+ *
+ * A grant's `profileId` names the Profile of who holds it, so a page can show their name. The host
+ * fills it in, and it is absent for {@link ANYONE} and for a `sub` whose Profile the host has not
+ * met. It is for display: no check reads it (ADR-013).
  */
 export interface OrgNodeValue {
   slug: string;
   label: string;
   parents: string[];
-  grants: Record<string, PermissionTier>;
+  grants: Record<string, { permission: PermissionTier; profileId?: string }>;
 }
 
 /**
@@ -102,6 +106,11 @@ const EMPTY_SET: ReadonlySet<string> = new Set<string>()
 /** The node `nodeId` in `view`, or `undefined`. By own key, so no id reads an inherited member. */
 export function nodeOf(view: OrgTreeView, nodeId: string): OrgNodeValue | undefined {
   return Object.hasOwn(view.nodes, nodeId) ? view.nodes[nodeId]!.value : undefined
+}
+
+/** The grant `sub` holds in `grants`, or `undefined`. By own key, as {@link nodeOf} reads a node. */
+export function grantIn(grants: OrgNodeValue['grants'], sub: string): OrgNodeValue['grants'][string] | undefined {
+  return Object.hasOwn(grants, sub) ? grants[sub] : undefined
 }
 
 /**
@@ -280,7 +289,7 @@ function highestGrant(
     const grants = nodeOf(view, current)?.grants
     if (grants) {
       for (const grantee of grantees) {
-        const grant = Object.hasOwn(grants, grantee) ? grants[grantee] : undefined
+        const grant = grantIn(grants, grantee)?.permission
         if (grant && (!best || TIER_RANK[grant] > TIER_RANK[best])) best = grant
       }
       // If we already found admin, no need to keep searching
@@ -295,6 +304,15 @@ function highestGrant(
   }
 
   return best
+}
+
+/** The `profileId` beside any grant `sub` holds in `view`, or `undefined` when none carries one. */
+export function profileIdInTree(view: OrgTreeView, sub: string): string | undefined {
+  for (const { value: { grants } } of Object.values(view.nodes)) {
+    const profileId = grantIn(grants, sub)?.profileId
+    if (profileId !== undefined) return profileId
+  }
+  return undefined
 }
 
 // ─── Traversal ──────────────────────────────────────────────────────

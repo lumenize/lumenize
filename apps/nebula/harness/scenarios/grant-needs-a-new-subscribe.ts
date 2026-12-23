@@ -34,7 +34,7 @@ import { waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { ROOT_NODE_ID } from '@lumenize/resources/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { Galaxy, Star } from '@lumenize/nebula';
-import type { NodeInviteAck } from '@lumenize/resources';
+import type { NodeInviteAck, OrgNodeValue } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf } from '../lib/harness';
 import { debugLines, loggedAfter, newestLogged, syncAnswers, waitForDebugLines, type DebugLine } from '../lib/stdio';
@@ -149,8 +149,8 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 2: a grant alone changes nothing on the page ─────────────────────────────────────
     // Mutation: ask again for a refused resource when the tree grants `read` → the entry gains the Item.
     await admin.client.orgTree.setPermission(priv, memberSub, 'read');
-    const granted = () => (member!.store.resources._OrgNode?.[priv] as { value?: { grants?: Record<string, string> } } | undefined)
-      ?.value?.grants?.[memberSub] === 'read';
+    const granted = () => (member!.store.resources._OrgNode?.[priv]?.value as OrgNodeValue | undefined)
+      ?.grants[memberSub]?.permission === 'read';
     let deadline = Date.now() + 15_000;
     while (Date.now() < deadline && !granted()) await new Promise((r) => setTimeout(r, 100));
     assert.ok(granted(), 'the member\'s tree must hold the grant');

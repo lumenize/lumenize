@@ -423,7 +423,7 @@ function whoCanGrant(nodeId: string): string[] {
   let level = [nodeId];
   while (level.length > 0) {
     const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
-      .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+      .filter(([sub, grant]) => grant.permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
     if (admins.length > 0) return [...new Set(admins)];
     level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
   }
@@ -839,13 +839,15 @@ revokePermission(nodeId: string, sub: string): Promise<void>;
 interface _OrgNode {
   slug: string;
   label: string;
-  parents: string[];                                // the ids of this node's parents
-  grants: Record<string, 'admin' | 'write' | 'read'>;   // sub → permission, the direct grants here
+  parents: string[];   // the ids of this node's parents
+  // sub → the direct grant here: its permission, and the Profile of who holds it
+  grants: Record<string, { permission: 'admin' | 'write' | 'read'; profileId?: string }>;
 }
 ```
 
 - **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_` except `_About`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
 - **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. A page lists the deleted ones with [`store.queryDeleted`](#storequerycurrent)`({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })`, which needs no `allowScan`. An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
+- **A grant's `profileId` is the host's to fill in, and no call takes one.** A grant that an invite writes always has it. A grant to `anyone` never does. One written by `setPermission` or `ensureNode` lacks it when the person has no page open and holds no other grant in the tree. Setting the same grant again fills it in once either is so. It is for showing who holds a grant ([`store.lmz.profiles`](#lmzprofiles)), and no permission check reads it.
 - **Every node is held, wherever it sits,** one with no path to the root included.
 - **Walk the tree through a view.** An entry is not always a live node: a read of an id the tree does not hold leaves an entry with no `value`, and a deleted node a page has read by id is its tombstone, with `meta.deleted`. `buildOrgTreeView` leaves both out, so `view.nodes` holds the live nodes alone.
 - **A query can filter it** like any type: `client.resources.subscribeCurrent({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID, filter: { 'value.slug': 'lists' } })`.
@@ -1200,7 +1202,17 @@ Public profiles keyed by `profileId`, delivered on a dedicated channel (never `s
 | `store.lmz.profiles[profileId].value.nickname` | `string \| undefined` | Display / casual name. |
 | `store.lmz.profiles[profileId].value.picture` | `string \| undefined` | Avatar image URL. |
 
-Read-only through the store. Resolve `profileId`s you already hold — `client.claims.profileId` for the current user, or the ids in a roster. See [`client.subscribeProfile`](#subscribeprofile).
+```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
+// The name to show for a `profileId`. A grant can lack one, so ask before reading by it.
+function nameOf(profileId?: string): string {
+  const profile = profileId ? store.lmz.profiles[profileId]?.value : undefined;
+  return profile?.nickname || profile?.name || 'Someone';
+}
+```
+
+Call it from a template or a `computed`, and what it shows follows the profile as it changes.
+
+Read-only through the store. Resolve `profileId`s you already hold — `client.claims.profileId` for the current user, the `profileId` in a grant of the [org tree](#orgnode), or the ids in a roster. See [`client.subscribeProfile`](#subscribeprofile).
 
 ## `client.claims` {#clientclaims}
 

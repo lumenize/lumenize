@@ -180,8 +180,8 @@ async function seed() {
 }
 async function grant() {
   try {
-    const grants: Record<string, string> = (await client.orgTree.getState())[NODE]?.value?.grants ?? {};
-    const sally = Object.keys(grants).find((sub) => grants[sub] === 'read');
+    const grants = (await client.orgTree.getState())[NODE]?.value?.grants ?? {};
+    const sally = Object.keys(grants).find((sub) => grants[sub].permission === 'read');
     if (!sally) throw new Error('no read grant at the node');
     await client.orgTree.setPermission(NODE, sally, 'write');
     said.value = 'granted';

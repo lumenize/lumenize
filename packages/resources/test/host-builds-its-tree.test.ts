@@ -85,7 +85,7 @@ describe('the plane writes the about node and its _About wherever it builds a tr
   beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
   afterEach(() => clearDebugSink());
   const treeLog = (level: string) => entries.filter((e) => e.namespace === 'nebula.Resources.tree' && e.level === level);
-  const ABOUT_NODE = { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: 'read' } };
+  const ABOUT_NODE = { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: { permission: 'read' } } };
 
   // A construction on cue runs here, since a local `wrangler dev` cannot restart a Durable Object
   // and keep its storage. Mutation: write the node only when the root is new, and the restart
@@ -110,7 +110,7 @@ describe('the plane writes the about node and its _About wherever it builds a tr
     await host.grantThenDeleteAboutForTest(sub);
     expect((await host.aboutRowsForTest()).node?.deleted).toBe(true);
     await host.restartForTest();
-    expect((await host.aboutRowsForTest()).node).toEqual({ deleted: false, value: { ...ABOUT_NODE, grants: { [ANYONE]: 'read', [sub]: 'write' } } });
+    expect((await host.aboutRowsForTest()).node).toEqual({ deleted: false, value: { ...ABOUT_NODE, grants: { [ANYONE]: { permission: 'read' }, [sub]: { permission: 'write' } } } });
   });
 
   // An app's own node took the slug: while ours was deleted, or before ours was ever written.

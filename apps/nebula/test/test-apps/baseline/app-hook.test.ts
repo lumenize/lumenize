@@ -138,7 +138,7 @@ export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
     await a.lmz.callAsync('STAR', dev, a.ctn<StarTest>().resources.resetDevData());
     expect(await latest(ABOUT_NODE_ID)).toEqual({
       typeName: '_OrgNode', nodeId: ABOUT_NODE_ID, deleted: 0, sub: `system:${dev}`,
-      value: { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: 'read' } },
+      value: { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: { permission: 'read' } } },
     });
     expect(await latest(ABOUT_ID)).toEqual({ typeName: '_About', nodeId: ABOUT_NODE_ID, deleted: 0, sub: `system:${dev}`, value: {} });
 
@@ -159,7 +159,7 @@ export async function onNewOntologyVersion({ orgTree, rootNodeId }) {
     const held = `held-${uuid().slice(0, 6)}`;
     await install(a, dev, { version: held, types: V1 }, HOLD_MS);
     const holder = await admin(galaxy, dev);
-    const grantees = async () => Object.keys(((await node(a, dev, held, ROOT_NODE_ID))!.value as { grants: Record<string, string> }).grants);
+    const grantees = async () => Object.keys(((await node(a, dev, held, ROOT_NODE_ID))!.value as { grants: object }).grants);
     const before = (await grantees()).length;
     const email = `flip-${uuid().slice(0, 6)}@example.com`;
     const sent = answer(holder.lmz.callAsync('STAR', dev, door(holder).invite(held, [{ email, grants: [{ nodeId: ROOT_NODE_ID, permission: 'read' }] }]),

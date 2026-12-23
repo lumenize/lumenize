@@ -333,7 +333,7 @@ export async function run(stack: DevStack): Promise<void> {
     await o.page.getByTestId('tab-me').click();
     const tree = await askTab(o.page, 'me', `
       const deals = Object.entries(store.resources._OrgNode).find(([, n]) => n?.value && n.value.slug === 'deals');
-      return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}] };
+      return { deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}]?.permission };
     `);
     assert.equal(tree.ok, true, `O's page could not read the tree: ${tree.error}`);
     assert.equal(tree.value.deals, DEALS_NODE_ID, 'the node `deals` must be the one the hook made, under the id it exports');
@@ -387,7 +387,7 @@ export async function run(stack: DevStack): Promise<void> {
         }
         q[Symbol.dispose]();
         return {
-          deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}],
+          deals: deals && deals[0], tier: deals && deals[1].value.grants[${JSON.stringify(gerry!.sub)}]?.permission,
           granted: deals && Object.keys(deals[1].value.grants).length, lastSub: deals && deals[1].meta?.recordedClaims?.sub, titles,
         };
       `);

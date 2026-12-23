@@ -177,7 +177,7 @@ export async function run(stack: DevStack): Promise<void> {
       const appTree = await ownerOnApp.client.orgTree.getState();
       assert.deepEqual(grantsNaming(accountTree, collaboratorOnApp.sub), [], 'the collaborator must hold no grant in the account\'s tree');
       assert.deepEqual(grantsNaming(appTree, tenantFounder.sub), [], 'the tenant\'s founder must hold no grant in the app\'s tree');
-      assert.deepEqual(accountTree[ABOUT_NODE_ID]?.value.grants, { [ANYONE]: 'read' }, 'the account\'s about node must grant anyone read');
+      assert.deepEqual(accountTree[ABOUT_NODE_ID]?.value.grants, { [ANYONE]: { permission: 'read' } }, 'the account\'s about node must grant anyone read');
     });
 
     await limb('limb 3 — a Galaxy admin and the account\'s founder on the app\'s host were each refused an update of the account\'s _About', async () => {

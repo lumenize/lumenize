@@ -1107,6 +1107,64 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
       - Rows RM2 and RM29 are marked shipped. Each row and file that § *Relationships* names says what this task left it. So do RM56 and RM57 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md), and RM60 and RM61 beside them.
     - **Mutation note:** a deployed pass run before the self-check matches `HEAD` passes against the old deploy, which is why that line comes first.
 
+## Build notes
+
+Written as the build runs, one entry per phase. The hand-off and the retro work from these.
+
+### Phase 1
+
+**For the human:**
+
+- **ADR-013 and its line in `workflow.md` are not changed yet.** The phase asks for both. The session's permission check refused the edit, so it waits for Larry's yes. The text is written. Larry was asked on 2026-12-23 about these two and about every other guidance file a later phase names.
+- **Q28 and Q29 each ask for a public name** (§ *Open questions*).
+
+**What the phase settled beyond its text:**
+
+- **`#withProfilesOf(people, write)` in `resources.ts` is how a call hands in the Profiles it knows.** The invite's answer uses it, and phase 3's `open` has the same need: inside `asAgentPrincipal` the claims are the agent's, so the lookup cannot find the caller by them.
+- **`nameOf` lives once, in `api-reference.md` § *`store.lmz.profiles`*.** It answers `nickname`, then `name`, then "Someone", as Studio's `participantName` does. A grant can lack a `profileId`, and `store.lmz.profiles[undefined]` would subscribe to a Profile named `"undefined"`, so it asks first.
+- **The docs no longer say that an agent's grant is never looked up as a Profile.** It now has a `profileId`, and phase 2 gives that Profile a name an admin can change.
+- **An invite to someone who already holds the permission writes nothing, as before.** So it does not fill in a missing `profileId`, and a repeated `setPermission` does.
+
+**Retro notes:**
+
+- Limb 2 of `grants-name-people` was written to show that the caller's own claims are read. It could not fail for that, because Austen's invite grant already carries her id. A reviewer of the diff saw it. The baseline lane shows that rule instead, and limb 2 now reds when `ensureNode` stores its starting grants without looking.
+- The first draft of the docs read `profiles[grant.profileId]` with no check, and passed every test.
+- Two tests list the exact keys of an invite's answer, in Mesh's `auth-invite.test.ts` and the baseline lane's `invite-facade.test.ts`. The narrow runs missed both, and the whole suites found them. Each now expects `profileId`.
+- Three of Mesh's tests failed while its suite ran beside Nebula's and two others: two passed their 2-second limit, and one socket was still connecting. Mesh's whole suite then passed alone with those tests unchanged, so the cause was load. They are the collaborative-editing and reconnect tests of `for-docs/getting-started`, and the `newChain` test of `for-docs/calls`. Mesh runs alone from here on.
+
+**Close-out notes, each a candidate row:**
+
+- `debounce.ts` has options that only its tests use: `onNonCommit`, `clone`, and the defaults of `interpretCommit` and `keyOf`. So are `NonCommitApi.resubmit` and `QueueSubmission.attempt`. Removing them also changes `conflict-outcome.ts` and both test files.
+- `debounce.ts`: no test reds when the timers in `releaseKey`, the conditions in `noteRemoteSnapshot`, or `flush`'s check for a parked batch are removed.
+- `debounce.ts`, from reading and not run: a resend kept by the hold is marked as dropped if the connection then drops, so `resendInFlight` and `releaseWrites` may each send it. A resend made while offline gets no timeout when the connection returns.
+- The block that invites a person, accepts and connects a driver is written out in `grants-name-people`, `galaxy-builds-its-tree`, `four-party-chat` and `lib/chat-cast.ts`. About 29 scenarios each hold an `until` of their own; `harness/lib/until.ts` is new and two of them use it.
+
+**Mutations run, each caught by the assertion it was aimed at:**
+
+- In `packages/resources/test/org-tree.test.ts`:
+  - no look at the subscriptions: "the member whose page holds the tree"
+  - a repeat compared by permission alone: "the same grant, once the host has met them"
+  - a repeat compared by `profileId` alone: the test of a grant at the tier held
+  - no case for an agent: the agent's stored grant
+  - the check reading the grant itself and not its permission: many permission tests
+- In the baseline lane's `org-tree.test.ts`:
+  - `setPermission` taking a fourth argument: "grants set with a forged argument"
+  - `ensureNode` keeping what else a starting grant carries: "starting grants that carried a forged id"
+  - the caller's own claims not read: both of those
+- In `auth-invite.test.ts` and `invite-facade.test.ts`, each run against both:
+  - no `profileId` in an invite's answer: the list of its keys
+  - the mint's whole result passed through: the list of its keys, or the check for a link's token
+- In `grants-name-people`:
+  - no `profileId` on `InviteeSummary`, and none taken from the call in hand: limb 1
+  - `ensureNode` storing its starting grants without looking: limb 2
+  - the caller's claims read for every grant, and no look through the tree: limb 3
+
+**The live run** was the whole registry, `drive.ts all`, as the phase asks: every orgTree changes, and so do the types a built app is checked against. All 109 scenarios passed in 62.6 minutes with no flake, on the tree this phase commits. The two parked ones redeploy the test Worker, so only a deployed run can use them.
+
+**Later phases run fewer long suites.** Larry asked on 2026-12-23 for care with them, since they are the bottleneck. So each phase runs its quick tests, its mutations, its type-checks and the scenarios it could break. The whole Nebula suite and the full sweep wait for the phases with wide effect and for the close-out. Each entry below names what it skipped.
+
+**The random file** was `packages/resources/src/frontend/debounce.ts`. Its three copied loops over what waits became `sendWaiting`, `wakeParked` calls `leaveFreeParked`, and its header lost its task handles and what was no longer true. Each merged line was mutated first, and the suite reds without it.
+
 ## Non-goals
 
 Everything in § *Beyond this task* stays out, each with the row or the reason it gives there. These are the ones a builder is most likely to start on:
@@ -1122,4 +1180,7 @@ Everything in § *Beyond this task* stays out, each with the row or the reason i
 
 ## Open questions
 
-None. Each question raised is now a row in § *Decisions*.
+Both were raised in phase 1, and each asks Larry for a public name. Neither holds a phase up.
+
+- **Q28: does `@lumenize/resources/frontend` export the function that turns a `profileId` into a name?** Today the docs teach `nameOf` as code to copy, and Studio's `App.vue` has its own `participantName` with the same rule. Phase 8's `AppChat` needs it a third time. A name such as `displayNameOf(store, profileId)`, which answers `undefined` when there is no name to show, would serve all three, and a later fix would then change every app. Until this is answered, `AppChat` holds its own copy.
+- **Q29: does Mesh export `isAgentSub(sub)` beside `isPersonSub`?** The plane asks whether a `sub` is an agent's by its `agent:` prefix, while Mesh's `AGENT_SUB_SHAPE` says what the whole form is. So `agent:Lumenize`, which Mesh refuses as a principal, would be given a `profileId` nobody has. Phase 2 widens that form, so its builder has both places open.

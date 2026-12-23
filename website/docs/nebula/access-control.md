@@ -18,16 +18,18 @@ Both uses get the same mechanics. The "org" in "org tree" reads more as a verb (
 
 ## Permissions table and resolution
 
-Each node carries a permissions table — `sub` → `'admin' | 'write' | 'read'`. A grant's key is a person's `sub`, the subject claim from their JWT, which is a bare UUID minted by Mesh's auth layer; a key that names what holds the grant, as `agent:lumenize` does for Lumenize's own agent; or `anyone`. `isPersonSub`, imported from `@lumenize/resources/frontend`, tells them apart. Grants are matched by exact string equality against the caller's `sub`, and a grant to `anyone` matches every caller. Effective permission for `(sub, nodeId)` is the **highest grant found on any ancestor path** from the resource's attached node up to root.
+Each node carries a permissions table, whose entry for a `sub` is a grant: `{ permission: 'admin' | 'write' | 'read', profileId }`. The `profileId` leads to the name and picture of who holds it ([`_OrgNode`](./api-reference.md#orgnode) says when it is absent). A grant's key is a person's `sub`, the subject claim from their JWT, which is a bare UUID minted by Mesh's auth layer; a key that names what holds the grant, as `agent:lumenize` does for Lumenize's own agent; or `anyone`. `isPersonSub`, imported from `@lumenize/resources/frontend`, tells them apart. Grants are matched by exact string equality against the caller's `sub`, and a grant to `anyone` matches every caller. Effective permission for `(sub, nodeId)` is the **highest grant found on any ancestor path** from the resource's attached node up to root.
 
 ```typescript @skip-check
 // Conceptual — actual API surface lives on client.orgTree. A person's key is a
 // bare-UUID JWT sub (aliceSub etc. shown as variables for readability).
 node.permissions = new Map([
-  [aliceSub, 'admin'],
-  [bobSub,   'write'],
-  ['agent:lumenize', 'write'],   // not a person: the key names what holds the grant
-  ['anyone', 'read'],            // anyone at all, and only ever 'read'
+  [aliceSub, { permission: 'admin', profileId: alicesProfileId }],
+  [bobSub,   { permission: 'write', profileId: bobsProfileId }],
+  // not a person: the key names what holds the grant
+  ['agent:lumenize', { permission: 'write', profileId: 'agent:lumenize' }],
+  // anyone at all, and only ever 'read'
+  ['anyone', { permission: 'read' }],
 ]);
 ```
 
@@ -38,9 +40,9 @@ node.permissions = new Map([
 Three properties follow:
 
 - **Permissions cascade additively.** A grant on a parent applies to every descendant. Lower nodes can grant more, never less. To narrow access, attach the resource to a deeper node where only the right users have grants on the ancestors.
-- **The whole tree — structure *and* the full permissions table — is universally visible.** Every connected client holds every node at `store.resources._OrgNode`, each one's parents and its grants (`sub → permission`) in its value. Visibility isn't restricted because the permission UX wants every client to resolve, locally, *who to ask*: climb from a node you can't reach to the nearest ancestor where a person holds an `admin` grant and request access from them — no server round-trip. Resource **values** are still gated by permission at every read and write; the **structure and the grant table** are universal.
-  - **A person's grant key is an opaque user ID** — their `sub` is a bare UUID, not a name or email — so the table exposes *who-can-do-what by ID*, not by identity. Mapping a `sub` to a person needs a separate lookup the tree doesn't carry. A key that is not a person's says what it is, as `agent:lumenize` does.
-  - **Every node's `label`/`slug` is visible to every client** — the whole node set ships to everyone, not just nodes you can reach (it has to: requesting access to a node you *can't* reach means seeing what it is). So labels, not the opaque grant keys, are the real identity surface — a node labeled `user-alice` whose admin grant is some `sub` lets anyone deduce who that `sub` is. **Accepted known risk:** higher-permissioned users are discoverable, and the protection relied upon is **tenant segmentation** (members already share an organization). Apps that want to reduce it further can use opaque per-person slugs and render human names only to those who should see them — but that's optional hardening, not required.
+- **The whole tree — structure *and* the full permissions table — is universally visible.** Every connected client holds every node at `store.resources._OrgNode`, each one's parents and its grants in its value. Visibility isn't restricted because the permission UX wants every client to resolve, locally, *who to ask*: climb from a node you can't reach to the nearest ancestor where a person holds an `admin` grant and request access from them — no server round-trip. Resource **values** are still gated by permission at every read and write; the **structure and the grant table** are universal.
+  - **A grant leads to a name and a picture.** A person's `sub` is a bare UUID, which says nothing about whose it is. The `profileId` beside their permission leads to both, through [`store.lmz.profiles`](./api-reference.md#lmzprofiles). An agent's grant has one too, and only the grant to `anyone` never does.
+  - **Every node's `label`/`slug` is visible to every client** — the whole node set ships to everyone, not just nodes you can reach (it has to: requesting access to a node you *can't* reach means seeing what it is). **Accepted known risk:** who holds each permission is visible to every client, so higher-permissioned users are discoverable, by name. The protection relied upon is **tenant segmentation** (members already share an organization).
   - **A node's `grants` hold DAG grants only — they are not the complete admin picture.** An admin of the page's scope has effective admin on the whole tree, but that's a property of their token, not a node grant, so they do **not** appear in any node's `grants`. Treat `grants` as "who was explicitly granted what," and ask [`client.resources.permissionAt`](./api-reference.md#resourcespermissionat) what the person on the page can do at a node, which counts both and answers `undefined` until the page holds the tree (see [Coding your UI § Gating admin-only UI](./coding-your-ui.md#gating-admin-only-ui)).
 - **Permission checks run on every transaction.** The server resolves the effective permission for the calling user against each affected resource's attached node before applying any op. A failed check gives that resource the fate `{ kind: 'permission-denied', nodeId, permission }`, naming the node and the permission to ask for, which the per-type [`onTransactionResourceResolution`](./resources.md#per-resource-behavior--the-ontransactionresourceresolution-handler) handler hears first; the transaction then rejects with a `TransactionRefusedError` carrying each op's fate. Tier by op: `create` needs `write` on the target `nodeId`; `update`, `delete` and `undelete` need `write` on the resource's attached node; `move` needs `write` on **both** the source and destination nodes; `read` needs `read` on the attached node, and a `read`, a `query` or a subscription without it rejects with `PermissionDeniedError` naming the node.
 - **A subscriber is checked on every update, and its subscription ends when `read` goes.** The handle's `readError` then holds `PermissionDeniedError` naming the node, and its `onChange` fires once.
@@ -98,11 +100,14 @@ await client.orgTree.setPermission(listNodeId, bobsSub, 'read');
 // Who the list is shared with is read back from the tree, never kept in the list's value.
 // A grant's key is a person's `sub`, or names what holds it, as `agent:lumenize` does.
 const sharedWith = computed(() =>
-  Object.keys(store.resources._OrgNode[listNodeId]?.value.grants ?? {}).filter(isPersonSub));
+  Object.entries(store.resources._OrgNode[listNodeId]?.value.grants ?? {})
+    .filter(([sub]) => isPersonSub(sub))
+    .map(([sub, grant]) => ({ sub, ...grant })));   // { sub, permission, profileId }
 ```
 
 - **The tree is the only record of who has access.** Keep no `members` or `sharedWith` field in a resource's value. A second copy drifts from the grants, and it is the grants that are enforced.
-- **A grant's key is a person's only when `isPersonSub` says so.** A view that lists a node's grants shows any other key as what it names, the agent for `agent:lumenize` and anyone at all for `anyone`, and never looks it up as a profile. A count of admins skips it, and so does a climb to the nearest admin to ask for access, since nobody reads a request sent there.
+- **A grant's key is a person's only when `isPersonSub` says so.** Any other key is no person's: `agent:lumenize` is an agent's, and `anyone` is anyone at all. A roster of the people something is shared with skips it. A count of admins skips it, and so does a climb to the nearest admin to ask for access, since nobody reads a request sent there.
+- **Show who holds a grant by name, and never by their `sub`.** `nameOf(person.profileId)`, from [`store.lmz.profiles`](./api-reference.md#lmzprofiles), is the name of one entry of `sharedWith`. It serves an agent's grant too, in a view that lists every grant.
 - **`meta.nodeId` is on every store entry**, a resource the page has just created included, so the page never stores a node's id in a value either.
 - **When you have a person's address and not their `sub`**, `client.resources.invite([{ email, grants: [{ nodeId, permission }] }])` makes the same grant, and makes them a member of the app first if they are not one. One invite can name several nodes for one person, `read` on a list and `write` on its items say, and sends one email.
 
@@ -212,13 +217,13 @@ const tree = computed(() => buildOrgTreeView(store.resources._OrgNode));   // th
 const nodes = () => Object.entries(tree.value.nodes);
 // Bob's own node: the one beneath the root that grants him `admin`
 const myNodeId = computed(() => nodes().find(([, node]) =>
-  node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
+  node.value.grants[me]?.permission === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
 // Every node someone granted Bob that is not yet among his own, with the permission they chose
 const sharedWithMe = computed(() => nodes()
   .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
     && !node.value.parents.includes(myNodeId.value))
-  .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me], label: node.value.label })));
+  .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me].permission, label: node.value.label })));
 const offers = computed(() => sharedWithMe.value.filter((shared) => shared.permission === 'admin'));
 
 // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]

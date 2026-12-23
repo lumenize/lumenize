@@ -37,7 +37,7 @@ import {
   DEFAULT_CHAT_ID,
 } from '@lumenize/nebula';
 import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
-import type { QueryDescriptor, SyncPage, TransactionResult } from '@lumenize/resources';
+import type { OrgNodes, QueryDescriptor, SyncPage, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
 
@@ -271,8 +271,8 @@ describe('the Universe\'s door is the plane\'s whole, and each member checks its
       door().invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: invitee, grants: [{ nodeId: ABOUT_NODE_ID, permission: 'write' }] }]));
     expect(ack).toEqual({ accepted: 1, errors: [] });
     await vi.waitFor(async () => {
-      const tree = await client.lmz.callAsync('UNIVERSE', universe, door().orgTree(CHAT_MESSAGE_ONTOLOGY_VERSION).getState()) as Record<string, { value: { grants: Record<string, string> } }>;
-      expect(Object.values(tree[ABOUT_NODE_ID]!.value.grants)).toContain('write');
+      const tree = await client.lmz.callAsync('UNIVERSE', universe, door().orgTree(CHAT_MESSAGE_ONTOLOGY_VERSION).getState()) as OrgNodes;
+      expect(Object.values(tree[ABOUT_NODE_ID]!.value.grants).map((grant) => grant.permission)).toContain('write');
     }, { timeout: 10000 });
 
     const member = await createInvitedClient(NebulaClientTest, new Browser(), universe, universe, invitee, CHAT_MESSAGE_ONTOLOGY_VERSION);

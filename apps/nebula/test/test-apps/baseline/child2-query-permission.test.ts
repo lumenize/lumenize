@@ -16,7 +16,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
-import type { TransactionResult, QuerySubscriberRow, QueryDescriptor, Snapshot } from '@lumenize/resources';
+import type { OrgNodeValue, TransactionResult, QuerySubscriberRow, QueryDescriptor, Snapshot } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import {
   adminClientAt, universeAdminClient, createInvitedClient, createPlatformAdminClient, browserLogin, createSubject, ORIGIN, pageOf, addressOfClient } from '../../test-helpers';
@@ -90,7 +90,7 @@ describe('a permission change and a query subscriber', () => {
 
     // GRANT read on priv — no resource write, so the tree change is the only thing that happens.
     await a.orgTree.setPermission(priv, payload.sub, 'read');
-    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[payload.sub]).toBe('read'));
+    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[payload.sub]?.permission).toBe('read'));
     await member.client.resources.read('Child', c1); // a round trip, so anything the grant caused has landed
     expect([q.resourceIds, q.readError?.name, r.readError?.name]).toEqual([undefined, 'PermissionDeniedError', 'PermissionDeniedError']);
     expect(member.store.resources.Child[c1].value).toBeUndefined();
@@ -133,7 +133,7 @@ describe('a permission change and a query subscriber', () => {
     expect(await deniedAt(chat.ready)).toEqual(['PermissionDeniedError', MESSAGES_NODE_ID]);
 
     await owner.orgTree.setPermission(MESSAGES_NODE_ID, payload.sub, 'read');
-    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[MESSAGES_NODE_ID]?.value?.grants?.[payload.sub]).toBe('read'));
+    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[MESSAGES_NODE_ID]?.value?.grants?.[payload.sub]?.permission).toBe('read'));
     using again = member.client.resources.subscribeCurrent(CHAT_QUERY);
     await again.ready;
     expect(again.resourceIds).toContain(posted);
@@ -160,7 +160,7 @@ describe('a permission change and a query subscriber', () => {
     await user.orgTree.open();
     for (const slug of ['one', 'two']) await a.orgTree.ensureNode(crypto.randomUUID(), ROOT_NODE_ID, slug, slug);
     await a.orgTree.setPermission(priv, payload.sub, 'read');
-    await vi.waitFor(() => expect((user._heldForTest(priv)?.value as { grants?: Record<string, string> } | undefined)?.grants?.[payload.sub]).toBe('read'));
+    await vi.waitFor(() => expect((user._heldForTest(priv)?.value as OrgNodeValue | undefined)?.grants[payload.sub]?.permission).toBe('read'));
     await user.resources.read('Parent', crypto.randomUUID()).catch(() => {}); // a round trip on the same socket
     // No batch named the refused query again: a batch naming it now would write its row.
     expect(await rowsOf(storedHashOf('current', query))).toBe(0);

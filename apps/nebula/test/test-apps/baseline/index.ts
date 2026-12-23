@@ -1150,8 +1150,8 @@ export class GalaxyTest extends Galaxy {
     return this.ctx.storage.sql.exec<{ resourceId: string; value: string }>(
       `SELECT resourceId, value FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z' ORDER BY resourceId`,
     ).toArray().flatMap((r) => {
-      const grants = (JSON.parse(r.value) as { grants: Record<string, string> }).grants;
-      return Object.hasOwn(grants, sub) ? [{ nodeId: r.resourceId, permission: grants[sub]! }] : [];
+      const grants = (JSON.parse(r.value) as OrgNodeValue).grants;
+      return Object.hasOwn(grants, sub) ? [{ nodeId: r.resourceId, permission: grants[sub]!.permission }] : [];
     });
   }
 

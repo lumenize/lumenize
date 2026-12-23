@@ -9,7 +9,7 @@
 import { defineRoutes, mesh, ScopedMeshDO } from '@lumenize/mesh';
 import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, Resources, ROOT_NODE_ID } from '@lumenize/resources';
 import type {
-  InstallOntologyVersionAnswer, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
+  InstallOntologyVersionAnswer, OntologySource, OrgNodeValue, ResourcesHost, ResourcesRequests, ResourcesResults, TransactionResult,
 } from '@lumenize/resources';
 import type { OntologyVersionRow } from '@lumenize/resources/ontology-version';
 import { PLATFORM_TYPE_DECLARATIONS } from '@lumenize/resources/platform-types';
@@ -486,7 +486,7 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
   }
 
   /** Each node's current snapshot as stored: its id and its value. */
-  #storedNodes(): Array<{ nodeId: string; value: { slug: string; parents: string[]; grants: Record<string, string> } }> {
+  #storedNodes(): Array<{ nodeId: string; value: OrgNodeValue }> {
     return this.ctx.storage.sql.exec(
       `SELECT resourceId, value FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z' ORDER BY resourceId`,
     ).toArray().map((r) => ({ nodeId: r.resourceId as string, value: JSON.parse(r.value as string) }));
@@ -502,7 +502,7 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
     const nodes = this.#storedNodes();
     return {
       slugs: nodes.map(({ value }) => value.slug).sort(),
-      grants: nodes.flatMap(({ nodeId, value }) => Object.entries(value.grants).map(([sub, permission]) => ({ nodeId, sub, permission }))),
+      grants: nodes.flatMap(({ nodeId, value }) => Object.entries(value.grants).map(([sub, { permission }]) => ({ nodeId, sub, permission }))),
     };
   }
 
@@ -551,7 +551,7 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
   /** The latest stored snapshot of the `about` node and of the `_About`, each `null` when none,
    *  and the ids of the current nodes slugged `about`. */
   aboutRowsForTest(): {
-    node: { deleted: boolean; value: { slug: string; parents: string[]; grants: Record<string, string> } } | null;
+    node: { deleted: boolean; value: OrgNodeValue } | null;
     about: { typeName: string; nodeId: string; value: Record<string, string>; sub: string } | null;
     slugged: string[];
   } {

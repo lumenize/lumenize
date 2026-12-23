@@ -17,7 +17,8 @@
  * **No row decides access.** A commit sends each address it touched its moment alone, and the
  * batch that message starts checks every subscription under its own call's claims. A query row
  * keeps the subscriber's `sub`, which its roster lists and a grant's change finds rows by, their
- * `profileId`, which the roster shows, and the dominion verdict the agent's reply stream reads.
+ * `profileId`, which the roster shows and a grant to them names, and the dominion verdict the
+ * agent's reply stream reads.
  * It also keeps the stored `query` every commit's re-run reads. A resource row keeps its address
  * alone. The table's `CHECK` constraints make a row that breaks its kind unwritable, a query row
  * without its `typeName` and `nodeId` among them, which no commit and no cap would ever see.
@@ -288,6 +289,13 @@ export class Subscriptions {
        FROM Subscriptions WHERE kind = 'query' AND sub = ? AND nodeId IN (SELECT value FROM json_each(?))`,
       sub, JSON.stringify(nodeIds),
     ).toArray();
+  }
+
+  /** The Profile of `sub`, from any query row of theirs, or `undefined` when no tab of theirs holds one. */
+  profileIdOf(sub: string): string | undefined {
+    return this.#ctx.storage.sql.exec<{ profileId: string }>(
+      `SELECT profileId FROM Subscriptions WHERE kind = 'query' AND sub = ? LIMIT 1`, sub,
+    ).toArray()[0]?.profileId;
   }
 
   /**

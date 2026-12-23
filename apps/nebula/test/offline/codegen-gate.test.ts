@@ -247,7 +247,7 @@ void list;`);
     const reading = (field: string) => setup(`import { store } from './nebula';
 const id = '00000000-0000-4000-8000-000000000000';
 const parents: string[] = store.resources._OrgNode[id].value.${field};
-const tier: 'admin' | 'write' | 'read' | undefined = store.resources._OrgNode[id].value.grants['some-sub'];
+const tier: 'admin' | 'write' | 'read' | undefined = store.resources._OrgNode[id].value.grants['some-sub'].permission;
 void parents; void tier;`);
     expect(compileSource('src/App.vue', reading('parents'))).toEqual({ ok: true });
     const misspelt = compileSource('src/App.vue', reading('parent'));

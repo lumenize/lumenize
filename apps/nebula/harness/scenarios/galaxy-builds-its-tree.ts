@@ -60,21 +60,11 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
+import { until } from '../lib/until';
 import { provisionAndLogin, refreshAccessToken, consumeLink, setCookieHeaders, refreshTokenForScope } from '../../test/lib/email-login';
 
 /** Auth, the orgTree and one post, never a build, so the boot skips Docker. */
 export const needsContainer = false;
-
-/** Resolve with `read`'s first answer `done` accepts, or throw naming what never came. */
-async function until<T>(read: () => Promise<T> | T, done: (value: T) => boolean, what: string, timeoutMs = 30_000): Promise<T> {
-  const deadline = performance.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (done(value)) return value;
-    if (performance.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-}
 
 /** What a refused call rejected with, or a failure if it was allowed. */
 async function refusal(call: Promise<unknown>, what: string): Promise<Error> {
@@ -109,10 +99,10 @@ export async function run(stack: DevStack): Promise<void> {
     // Every tree the Galaxy pushes the owner's tab, in the order they arrived.
     const pushed: OrgNodes[] = [];
     owner = await on(galaxy, (tree) => { pushed.push(tree); });
-    const agentTierIn = (tree: OrgNodes) => tree[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
+    const agentTierIn = (tree: OrgNodes) => tree[CHAT_NODE_ID]?.value.grants[NEBULA_SUB]?.permission;
     const galaxyTree = (): Promise<OrgNodes> => owner!.client.lmz.callAsync('GALAXY', galaxy,
       owner!.client.ctn<Galaxy>().resources.orgTree().getState());
-    const agentTier = async () => (await galaxyTree())[CHAT_NODE_ID]?.value.grants[NEBULA_SUB];
+    const agentTier = async () => agentTierIn(await galaxyTree());
 
     // ── LIMB 1: the Galaxy's tree has `chat`, its children and the agent's grant; a Star's has neither ──
     {
@@ -123,7 +113,7 @@ export async function run(stack: DevStack): Promise<void> {
         assert.equal(tree[child]?.value.slug, slug, `the Galaxy's tree must hold its ${slug} node`);
         assert.ok((tree[child]?.value.parents.includes(CHAT_NODE_ID) ?? false), `the ${slug} node must hang under chat`);
       }
-      assert.equal(tree[CHAT_NODE_ID]?.value.grants[NEBULA_SUB], 'write', 'the agent must hold write on chat');
+      assert.equal(agentTierIn(tree), 'write', 'the agent must hold write on chat');
       assert.equal(tree[ROOT_NODE_ID]?.value.grants[NEBULA_SUB], undefined, 'the agent holds nothing on the root');
       const grantees = Object.values(tree).flatMap((node) => Object.keys(node.value.grants));
       assert.deepEqual(grantees.filter((sub) => sub.startsWith('system:')), [], 'the Galaxy\'s own principal holds no grant: it acts through dominion');
@@ -134,7 +124,7 @@ export async function run(stack: DevStack): Promise<void> {
           atStar.client.ctn<Star>().resources.orgTree().getState());
         assert.deepEqual(Object.keys(starTree).sort(), [ROOT_NODE_ID, ABOUT_NODE_ID].sort(), `${star}'s tree must hold only its root and its about node`);
         assert.deepEqual(starTree[ROOT_NODE_ID]!.value.grants, {}, `${star}'s root must hold no grant`);
-        assert.deepEqual(starTree[ABOUT_NODE_ID]!.value.grants, { [ANYONE]: 'read' }, `${star}'s about node must hold anyone's read alone`);
+        assert.deepEqual(starTree[ABOUT_NODE_ID]!.value.grants, { [ANYONE]: { permission: 'read' } }, `${star}'s about node must hold anyone's read alone`);
       }
 
       // The Galaxy started before this read, so a failed step is logged by now. The restore the
@@ -181,8 +171,8 @@ export async function run(stack: DevStack): Promise<void> {
     const collaboratorSub = collaborator.client.claims.sub;
     {
       const granted = await galaxyTree();
-      assert.equal(granted[MESSAGES_NODE_ID]?.value.grants[collaboratorSub], 'write', 'the invite must grant write at messages');
-      assert.equal(granted[CHAT_NODE_ID]?.value.grants[collaboratorSub], 'read', 'the invite must grant read at chat, which it names');
+      assert.equal(granted[MESSAGES_NODE_ID]?.value.grants[collaboratorSub]?.permission, 'write', 'the invite must grant write at messages');
+      assert.equal(granted[CHAT_NODE_ID]?.value.grants[collaboratorSub]?.permission, 'read', 'the invite must grant read at chat, which it names');
       console.error('  ✓ limb 2 — one invite brought the collaborator write at messages and read at chat, with one mail');
     }
 
@@ -212,7 +202,7 @@ export async function run(stack: DevStack): Promise<void> {
       await owner.client.orgTree.revokePermission(MESSAGES_NODE_ID, collaboratorSub);
       const afterMessages = await galaxyTree();
       assert.equal(afterMessages[MESSAGES_NODE_ID]?.value.grants[collaboratorSub], undefined, 'a collaborator\'s grant on messages must be revocable');
-      assert.equal(afterMessages[CHAT_NODE_ID]?.value.grants[collaboratorSub], 'read', 'a revoke at messages must leave the read at chat');
+      assert.equal(afterMessages[CHAT_NODE_ID]?.value.grants[collaboratorSub]?.permission, 'read', 'a revoke at messages must leave the read at chat');
       await owner.client.orgTree.revokePermission(CHAT_NODE_ID, collaboratorSub);
       assert.equal((await galaxyTree())[CHAT_NODE_ID]?.value.grants[collaboratorSub], undefined, 'a collaborator\'s read at chat must be revocable');
       console.error('  ✓ limb 3 — a member\'s changes to the agent\'s grant and their invite past their own nodes were refused, and the owner revoked both of their grants');

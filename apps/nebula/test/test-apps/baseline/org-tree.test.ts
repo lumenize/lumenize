@@ -434,7 +434,7 @@ describe('org-tree', () => {
       admin.callStarSetPermission(star, parent, payload.sub, 'admin');
       await settle(admin);
       expect((await create(user, star, withGrant, parent, 'granted', [{ sub: GRANTEE, permission: 'read' }])).created).toBe(true);
-      expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]).toBe('read');
+      expect((await treeOf(admin, star))[withGrant]?.value.grants[GRANTEE]?.permission).toBe('read');
 
       admin.callStarRevokePermission(star, withGrant, GRANTEE);
       await settle(admin);
@@ -460,6 +460,33 @@ describe('org-tree', () => {
       expect(refused.name).toBe('InvalidArgumentError');
       expect(Object.hasOwn((await treeOf(client, star)), node)).toBe(false);
       client[Symbol.dispose]();
+    });
+
+    // Each call is the client's own `lmz.call`, since `client.orgTree` drops what it does not know.
+    // MUTATIONS: take a fourth argument on `setPermission`, or a `profileId` from a starting grant,
+    // and the stored grant holds the forged id.
+    it('a page cannot choose whose Profile a grant names', async () => {
+      const star = uniqueStar();
+      const { client: admin, payload: owner } = await adminClient(star);
+      const stranger = crypto.randomUUID();
+      const forged = crypto.randomUUID();
+      const node = crypto.randomUUID();
+
+      await treeCall(admin, star, (tree) => tree.setPermission(ROOT_NODE_ID, stranger, 'read', forged));
+      await treeCall(admin, star, (tree) => tree.setPermission(ROOT_NODE_ID, owner.sub, 'write', forged));
+      await treeCall(admin, star, (tree) => tree.ensureNode(node, ROOT_NODE_ID, 'team', 'Team', [
+        { sub: stranger, permission: 'write', profileId: forged }, { sub: owner.sub, permission: 'admin', profileId: forged },
+      ]));
+
+      const tree = await treeOf(admin, star);
+      // The Star has never met the stranger, and the owner made the calls.
+      expect(tree[ROOT_NODE_ID]!.value.grants, 'grants set with a forged argument').toStrictEqual({
+        [stranger]: { permission: 'read' }, [owner.sub]: { permission: 'write', profileId: owner.profileId },
+      });
+      expect(tree[node]!.value.grants, 'starting grants that carried a forged id').toStrictEqual({
+        [stranger]: { permission: 'write' }, [owner.sub]: { permission: 'admin', profileId: owner.profileId },
+      });
+      admin[Symbol.dispose]();
     });
 
     // MUTATION: write the grants after the node's transaction, and the node is left behind.
@@ -1129,7 +1156,7 @@ describe('org-tree', () => {
       client.callStarOrgTreeGetState(star);
       await vi.waitFor(() => {
         const state = client.lastResult as OrgNodes;
-        expect(state[nodeId]?.value.grants).toEqual({ [payload.sub]: 'write', 'other-sub': 'read' });
+        expect(state[nodeId]?.value.grants).toEqual({ [payload.sub]: { permission: 'write', profileId: payload.profileId }, 'other-sub': { permission: 'read' } });
       });
 
       client[Symbol.dispose]();

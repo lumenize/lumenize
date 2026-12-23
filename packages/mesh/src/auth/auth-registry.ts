@@ -255,22 +255,25 @@ export class AuthRegistry extends DurableObject {
    */
   #mintIdentity(
     email: string, universeGalaxyStarId: string, scopeAdmin: boolean, invitedBy?: InvitedByStamp,
-  ): { sub: string; created: boolean; scopeAdmin: boolean; accepted: boolean } {
+  ): { sub: string; profileId: string; created: boolean; scopeAdmin: boolean; accepted: boolean } {
     const lc = normalizeEmail(email);
     const nowIso = new Date().toISOString();
 
     // The address row. `profileId` is real from the moment the row exists — no provisional state, no
     // promotion step, and no second path that could mint a competing id for the same address (ADR-010:
     // both ids are random opaque UUIDs, generated without coordination).
-    const existingEmail = this.#sql`SELECT emailId FROM Emails WHERE email = ${lc}`;
+    const existingEmail = this.#sql`SELECT emailId, profileId FROM Emails WHERE email = ${lc}`;
     let emailId: string;
+    let profileId: string;
     if (existingEmail.length > 0) {
       emailId = existingEmail[0].emailId as string;
+      profileId = existingEmail[0].profileId as string;
     } else {
       emailId = crypto.randomUUID();
+      profileId = crypto.randomUUID();
       this.ctx.storage.sql.exec(
         'INSERT INTO Emails (emailId, email, profileId, emailVerified, createdAt) VALUES (?, ?, ?, 0, ?)',
-        emailId, lc, crypto.randomUUID(), nowIso,
+        emailId, lc, profileId, nowIso,
       );
     }
 
@@ -281,6 +284,7 @@ export class AuthRegistry extends DurableObject {
     if (existing.length > 0) {
       return {
         sub: existing[0].sub as string,
+        profileId,
         created: false,
         scopeAdmin: Boolean(existing[0].scopeAdmin),
         accepted: existing[0].acceptedAt != null,
@@ -305,7 +309,7 @@ export class AuthRegistry extends DurableObject {
     debug('nebula-auth.Registry.identity.minted').info('Membership minted', {
       sub, emailId, universeGalaxyStarId, email: lc, scopeAdmin,
     });
-    return { sub, created: true, scopeAdmin, accepted: false };
+    return { sub, profileId, created: true, scopeAdmin, accepted: false };
   }
 
   // ⚠️ `getAndVerifyIdentity(email, scope)` lived here and is GONE. It looked up ONE membership and
@@ -1882,7 +1886,7 @@ export class AuthRegistry extends DurableObject {
         debug('nebula-auth.Registry.invite.issued').info('Invite issued', {
           email, universeGalaxyStarId, outcome, recordedClaims: toRecordedClaims(callerClaims),
         });
-        results.push({ email, sub: minted.sub, outcome, accepted: minted.accepted, inviteUrl });
+        results.push({ email, sub: minted.sub, profileId: minted.profileId, outcome, accepted: minted.accepted, inviteUrl });
       } catch (error) {
         errors.push({ email, error: error instanceof Error ? error.message : 'Unknown error' });
       }

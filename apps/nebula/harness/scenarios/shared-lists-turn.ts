@@ -198,7 +198,7 @@ export async function run(stack: DevStack): Promise<void> {
       return {
         nodes: t.map(([id, n]) => ({ id, slug: n.value.slug })),
         edges: t.flatMap(([id, n]) => n.value.parents.map((parent) => parent + ':' + id)),
-        grants: t.flatMap(([, n]) => Object.entries(n.value.grants).map(([sub, tier]) => ({ slug: n.value.slug, sub, tier }))),
+        grants: t.flatMap(([, n]) => Object.entries(n.value.grants).map(([sub, grant]) => ({ slug: n.value.slug, sub, tier: grant.permission }))),
       };
     `).catch(() => undefined);
 

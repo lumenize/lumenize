@@ -145,7 +145,7 @@ export async function run(stack: DevStack): Promise<void> {
         assert.match(await rejection(admin!.client.orgTree.ensureNode(node, ROOT_NODE_ID, `wide-${permission}`, 'Wide', [{ sub: ANYONE, permission }])),
           refused, `ensureNode with ${permission}`);
         const tree = await admin!.client.orgTree.getState();
-        assert.equal(tree[open]?.value.grants[ANYONE], 'read', `the grant at open must stay read after ${permission} was refused`);
+        assert.equal(tree[open]?.value.grants[ANYONE]?.permission, 'read', `the grant at open must stay read after ${permission} was refused`);
         assert.equal(tree[node], undefined, `ensureNode must create no node when it refuses ${permission}`);
       }
       const latest = await bo.client.resources.read('Item', atOpen);
@@ -185,7 +185,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: leave the invite on `checkPermission`, and Ann's grant at inner is not written.
     await limb('limb 4 — Ann\'s invite wrote her own read at inner, though anyone already gave her read there', async () => {
       const tree = await admin!.client.orgTree.getState();
-      assert.equal(tree[inner]?.value.grants[annSub], 'read', `inner must hold Ann's own grant: ${JSON.stringify(tree[inner]?.value.grants)}`);
+      assert.equal(tree[inner]?.value.grants[annSub]?.permission, 'read', `inner must hold Ann's own grant: ${JSON.stringify(tree[inner]?.value.grants)}`);
     });
 
     // ── LIMB 5 ─────────────────────────────────────────────────────────────────────────────────

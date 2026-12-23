@@ -73,7 +73,7 @@ async function onNonLeafHost<T>(
       snapshotOf: (nodeId) => snapshots.currentNodeSnapshot(nodeId),
       latest: (resourceId) => snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => snapshots.writeNode(nodeId, value, deleted),
-    });
+    }, () => undefined);
     const subs = new Subscriptions(inst.ctx, getCallContext, getHostName);
     const as = (sub: string, access?: { admin?: boolean; authScope?: string }) => {
       cc = ctxFor(sub, access);

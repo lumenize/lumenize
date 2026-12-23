@@ -179,7 +179,7 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     await admin.orgTree.setPermission(priv, memberSub, 'read');
     // The tree's own update for the grant has reached the tab, then a round trip on the same
     // socket, so anything the grant would have sent has landed.
-    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[memberSub]).toBe('read'));
+    await vi.waitFor(() => expect(member.store.resources._OrgNode?.[priv]?.value?.grants?.[memberSub]?.permission).toBe('read'));
     await member.client.resources.read('TestResource', open);
     expect(named(open).length, 'the tree change must start a batch naming the resource the tab holds').toBeGreaterThan(0);
     expect(named(closed), 'no batch may name the refused resource again').toEqual([]);

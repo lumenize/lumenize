@@ -107,7 +107,7 @@ describe('invite facade — eligibility and the cap', () => {
       // mint result through unfiltered (which would add both keys to every row).
       // An invite is a magic link, on the page its letter opens.
       expect(summary.links![invitee]).toContain('/auth/magic-link?token=');
-      expect(Object.keys(summary.results[0]).sort()).toEqual(['email', 'outcome', 'sub']);
+      expect(Object.keys(summary.results[0]).sort()).toEqual(['email', 'outcome', 'profileId', 'sub']);
       const wrongTypedPayload = await acceptInvite(summary.links![wrongTyped]!, star);
       expect(wrongTypedPayload.access.scopeAdmin).toBeUndefined();
     } finally {

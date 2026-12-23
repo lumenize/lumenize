@@ -14,7 +14,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
-import type { TransactionResult } from '@lumenize/resources';
+import type { OrgNodeValue, TransactionResult } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh';
 import { universeAdminClient, createInvitedClient } from '../../test-helpers';
@@ -61,13 +61,13 @@ const treeWrites = (scope: string): Promise<string[]> => inStorage(scope, (sql) 
   return rows.sort();
 });
 /** Each current node as stored: its id, and its value. */
-const storedNodes = (sql: SqlStorage): Array<[string, { slug: string; parents: string[]; grants: Record<string, string> }]> =>
+const storedNodes = (sql: SqlStorage): Array<[string, OrgNodeValue]> =>
   sql.exec(`SELECT resourceId, value FROM Snapshots WHERE typeName = '_OrgNode' AND validTo = '9999-01-01T00:00:00.000Z'`).toArray()
     .map((r) => [r.resourceId as string, JSON.parse(r.value as string)]);
 const slugs = (scope: string): Promise<Record<string, string>> => inStorage(scope, (sql) =>
   Object.fromEntries(storedNodes(sql).map(([nodeId, value]) => [nodeId, value.slug])));
 const agentGrants = (scope: string): Promise<Record<string, string>> => inStorage(scope, (sql) =>
-  Object.fromEntries(storedNodes(sql).filter(([, value]) => NEBULA_SUB in value.grants).map(([nodeId, value]) => [nodeId, value.grants[NEBULA_SUB]!])));
+  Object.fromEntries(storedNodes(sql).filter(([, value]) => NEBULA_SUB in value.grants).map(([nodeId, value]) => [nodeId, value.grants[NEBULA_SUB]!.permission])));
 /** Remove every snapshot of a node from storage, which stands for a Galaxy that never had it. */
 const forgetNode = (scope: string, nodeId: string) => inStorage(scope, (sql) => { sql.exec('DELETE FROM Snapshots WHERE resourceId = ?', nodeId); });
 

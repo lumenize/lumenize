@@ -42,7 +42,7 @@ import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runt
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
-import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
+import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
 import { AS_LATEST_COLUMNS, END_OF_TIME, LATEST_ROW_SQL, metaOfRow, MOMENT_SHAPE, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
@@ -729,6 +729,9 @@ export class Resources {
   #orgTree!: OrgTree;
   #snapshots!: Snapshots;
   #subscriptions!: Subscriptions;
+  // The Profile of each `sub` the call in hand brought, for the grants it writes. Set and cleared
+  // in one synchronous step by `#withProfilesOf`, so no other call sees it.
+  #profilesInHand: ReadonlyMap<string, string> = new Map();
   // Caches over the installed row (loss acceptable — rebuilt from storage on the next read).
   #row: OntologyVersionRow | null = null;
   #facet: ParserValidator | null = null;
@@ -833,10 +836,31 @@ export class Resources {
       snapshotOf: (nodeId) => this.#snapshots.currentNodeSnapshot(nodeId),
       latest: (resourceId) => this.#snapshots.latestRow(resourceId),
       write: (nodeId, value, deleted) => this.#snapshots.writeNode(nodeId, value, deleted),
-    });
+    }, (sub, view) => this.#profileIdOf(sub, view));
     this.#subscriptions = new Subscriptions(this.#ctx, getCallContext, getHostName);
     this.#ensureRoot();
     this.#ensureAbout();
+  }
+
+  /** Run `write`, whose grants name the Profile of each of `people`, as the call in hand gave it. */
+  #withProfilesOf(people: ReadonlyArray<{ sub: string; profileId: string }>, write: () => void): void {
+    this.#profilesInHand = new Map(people.map(({ sub, profileId }) => [sub, profileId]));
+    try { write(); } finally { this.#profilesInHand = new Map(); }
+  }
+
+  /**
+   * The Profile a grant to `sub` names, taken from where the `sub` came from: what the call in
+   * hand brought, as the Registry's answer to an invite does, the claims of the person's own call,
+   * a grant they hold already in `view`, or a subscription of theirs. An agent's Profile is named
+   * by its `sub`. `undefined` for `anyone`, and for a `sub` this host has not met.
+   */
+  #profileIdOf(sub: string, view: OrgTreeView): string | undefined {
+    if (sub.startsWith('agent:')) return sub;
+    const inHand = this.#profilesInHand.get(sub);
+    if (inHand !== undefined) return inHand;
+    const claims = this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined;
+    if (claims?.sub === sub) return claims.profileId;
+    return profileIdInTree(view, sub) ?? this.#subscriptions.profileIdOf(sub);
   }
 
   /**
@@ -885,7 +909,7 @@ export class Resources {
       if (!latest || latest.deleted) {
         const node: OrgNodeValue = latest
           ? latest.value as OrgNodeValue
-          : { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: 'read' } };
+          : { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: { permission: 'read' } } };
         const nodes: OrgNodes = {};
         for (const { nodeId, value } of this.#snapshots.currentNodes()) nodes[nodeId] = { value: value as OrgNodeValue };
         const view = buildOrgTreeView(nodes);
@@ -1838,7 +1862,7 @@ export class Resources {
         // refuses it below.
         const raises = named.map((grant) => !resolveOwnPermission(before, r.sub, grant.nodeId, grant.permission));
         let refusal: string | undefined;
-        named.forEach((grant, i) => {
+        this.#withProfilesOf([r], () => named.forEach((grant, i) => {
           try {
             if (raises[i]) this.#orgTree.setPermission(grant.nodeId, r.sub, grant.permission);
             flips.push({ nodeId: grant.nodeId, email: r.email, state: 'sent' });
@@ -1850,7 +1874,7 @@ export class Resources {
             flips.push({ nodeId: grant.nodeId, email: r.email, state: 'submission-failed', error });
             log.warn('a node invite grant was refused', { nodeId: grant.nodeId, error: err });
           }
-        });
+        }));
         if (refusal === undefined) sent.push(r.email);
         else failed.push({ email: r.email, error: refusal });
       }

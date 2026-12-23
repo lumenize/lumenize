@@ -356,7 +356,7 @@ describe('Star.resources.invite — one invite names every grant it gives', () =
   /** Every grant `sub` holds in the tree, as `nodeId → tier`. */
   async function grantsOf(admin: NebulaClient, sub: string): Promise<Record<string, string>> {
     const tree = await treeOf(admin);
-    return Object.fromEntries(Object.entries(tree).flatMap(([nodeId, { value }]) => Object.hasOwn(value.grants, sub) ? [[nodeId, value.grants[sub]!]] : []));
+    return Object.fromEntries(Object.entries(tree).flatMap(([nodeId, { value }]) => Object.hasOwn(value.grants, sub) ? [[nodeId, value.grants[sub]!.permission]] : []));
   }
   /** The `sub` the invite minted for `address`, read from the one grantee at `nodeId` the tree gained. */
   async function mintedAt(admin: NebulaClient, nodeId: string, known: string[] = []): Promise<string> {

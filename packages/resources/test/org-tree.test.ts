@@ -13,8 +13,8 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, buildOrgTreeView, END_OF_TIME, NebulaClient, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
-import type { OrgNodes, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ANYONE, buildOrgTreeView, END_OF_TIME, NebulaClient, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
+import type { OrgNodes, OrgNodeValue, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
 import { CURRENT_NODES_SQL, LATEST_MOMENT_KEY } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
@@ -48,8 +48,7 @@ async function pageClient(login: Login, tab = 'tab1', holdsTree = true): Promise
   return client;
 }
 
-type NodeValue = { slug: string; label: string; parents: string[]; grants: Record<string, string> };
-type NodeRow = { validFrom: string; validTo: string; deleted: number; ontologyVersion: string; sub: string; value: NodeValue };
+type NodeRow = { validFrom: string; validTo: string; deleted: number; ontologyVersion: string; sub: string; value: OrgNodeValue };
 
 function inHost<T>(universe: string, run: (ctx: DurableObjectState) => T): Promise<T> {
   return (runInDurableObject as any)(env.STAR.getByName(universe), (_i: unknown, ctx: DurableObjectState) => run(ctx));
@@ -61,7 +60,7 @@ const rowsOf = (universe: string, nodeId: string): Promise<NodeRow[]> => inHost(
     .toArray().map((r) => {
       expect([r.typeName, r.nodeId]).toEqual(['_OrgNode', nodeId]); // a node sits at itself
       return { validFrom: r.validFrom as string, validTo: r.validTo as string, deleted: r.deleted as number, ontologyVersion: r.ontologyVersion as string,
-        sub: JSON.parse(r.recordedClaims as string).sub as string, value: JSON.parse(r.value as string) as NodeValue };
+        sub: JSON.parse(r.recordedClaims as string).sub as string, value: JSON.parse(r.value as string) as OrgNodeValue };
     }));
 const rowCount = (universe: string): Promise<number> => inHost(universe, (ctx) => ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots').one().n as number);
 
@@ -106,7 +105,8 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const [alice, bob] = [c.alice.claims.sub, c.bob.claims.sub];
     expect(rows.map((r) => r.sub)).toEqual([alice, alice, bob, bob]);
     expect(rows.map((r) => r.value.parents)).toEqual([[c.userAlice], [c.userAlice], [c.userAlice, c.userBob], [c.userAlice, c.userBob]]);
-    expect(rows.map((r) => r.value.grants)).toEqual([{}, { [bob]: 'admin' }, { [bob]: 'admin' }, {}]);
+    const granted = { [bob]: { permission: 'admin', profileId: c.bob.claims.profileId } };
+    expect(rows.map((r) => r.value.grants)).toEqual([{}, granted, granted, {}]);
     expect(rows.map((r) => r.validTo)).toEqual([rows[1]!.validFrom, rows[2]!.validFrom, rows[3]!.validFrom, END_OF_TIME]);
     expect(rows.every((r, i) => i === 0 || r.validFrom > rows[i - 1]!.validFrom)).toBe(true);
     expect(rows.map((r) => r.deleted)).toEqual([0, 0, 0, 0]);
@@ -154,7 +154,7 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     const a = uuid();
     await admin.orgTree.ensureNode(a, ROOT_NODE_ID, 'a', 'A');
     await admin.orgTree.setPermission(a, watcher.claims.sub, 'read');
-    await vi.waitFor(async () => expect((await state(watcher, universe))[a]?.value.grants[watcher.claims.sub]).toBe('read'));
+    await vi.waitFor(async () => expect((await state(watcher, universe))[a]?.value.grants[watcher.claims.sub]?.permission).toBe('read'));
     await vi.waitFor(() => expect(watcher.treeUpdates).toBeGreaterThan(0));
     const [rows, heard] = [await rowCount(universe), watcher.treeUpdates];
 
@@ -278,6 +278,39 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     await vi.waitFor(async () => expect(await admin.orgTree.getState()).toEqual(host), { timeout: 10000 });
   });
 
+  // A tree where the `sub` holds no other grant, which the `/live` scenario `grants-name-people`
+  // cannot reach. MUTATIONS: leave out the look at the subscriptions, and the watcher's grant names
+  // no Profile. Compare a repeated grant by its permission alone, and the late grant keeps none.
+  it('a grant names the Profile of a member with a page open, and names none for one the host has not met', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    using watcher = await pageClient(await loginAt(universe));
+    using late = await pageClient(await loginAt(universe), 'tab1', false);
+    const [watching, unmet] = [watcher.claims, late.claims];
+    const grant = async (sub: string) => (await rowsOf(universe, ROOT_NODE_ID)).at(-1)!.value.grants[sub];
+
+    await admin.orgTree.setPermission(ROOT_NODE_ID, watching.sub, 'read');
+    expect(await grant(watching.sub), 'the member whose page holds the tree').toStrictEqual({ permission: 'read', profileId: watching.profileId });
+    await admin.orgTree.setPermission(ROOT_NODE_ID, unmet.sub, 'read');
+    expect(await grant(unmet.sub), 'the member with no subscription').toStrictEqual({ permission: 'read' });
+
+    // Once their page holds the tree, the same grant again fills it in.
+    await late.orgTree.open();
+    await admin.orgTree.setPermission(ROOT_NODE_ID, unmet.sub, 'read');
+    expect(await grant(unmet.sub), 'the same grant, once the host has met them').toStrictEqual({ permission: 'read', profileId: unmet.profileId });
+  });
+
+  // MUTATION: drop the agent's case from the plane's lookup → the agent's grant names no Profile.
+  it('an agent\'s grant names the Profile its sub names, and a grant to anyone names none', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    await admin.orgTree.setPermission(ROOT_NODE_ID, 'agent:lumenize', 'write');
+    await admin.orgTree.setPermission(ROOT_NODE_ID, ANYONE, 'read');
+    expect((await rowsOf(universe, ROOT_NODE_ID)).at(-1)!.value.grants).toStrictEqual({
+      'agent:lumenize': { permission: 'write', profileId: 'agent:lumenize' }, [ANYONE]: { permission: 'read' },
+    });
+  });
+
   // The tree is handed to the wire, so what it holds to write with must not be a call.
   // MUTATIONS: answer the view's own objects from `getState()` → the chained `splice` cuts the
   // root's grants and a node's parents out of the tree every check reads. Make the store a public member → the chained write lands.
@@ -297,9 +330,9 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     expect(await member.lmz.callAsync('STAR', universe, tree(member).checkPermission(kid, 'read'))).toBe(true);
     const rows = await rowCount(universe);
     for (const chain of [
-      tree(member).writeNode(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: 'admin' } }, false),
-      tree(member).store.write(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: 'admin' } }, false),
-      tree(member).commit(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: 'admin' } }),
+      tree(member).writeNode(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: { permission: 'admin' } } }, false),
+      tree(member).store.write(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: { permission: 'admin' } } }, false),
+      tree(member).commit(ROOT_NODE_ID, { slug: 'root', label: 'Mine', parents: [], grants: { [member.claims.sub]: { permission: 'admin' } } }),
     ]) {
       expect(await refusal(member.lmz.callAsync('STAR', universe, chain))).not.toBe('done');
     }
@@ -623,7 +656,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
     const version = async (id: string) => (await rowsOf(universe, id)).at(-1)!.validFrom;
     const rows = await rowCount(universe);
     const before = await state(admin, universe);
-    const mine = { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: 'admin' } };
+    const mine = { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: { permission: 'admin' } } };
     const ops: Array<[string, Record<string, OperationDescriptor>]> = [
       ['a create of a node', { [uuid()]: { op: 'create', typeName: '_OrgNode', nodeId: ROOT_NODE_ID, value: mine } }],
       ['an update of a node', { [b]: { op: 'update', ifUnchangedSince: await version(b), value: mine } }],
@@ -677,7 +710,7 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
       ['a create of an _About', { [uuid()]: { op: 'create', typeName: '_About', nodeId: b, value: { name: 'Mine' } } }, onlyUpdate],
       ['a move of the _About', { [about]: { op: 'move', ifUnchangedSince: (await latest()).validFrom, nodeId: x } }, onlyUpdate],
       ['a delete of the _About', { [about]: { op: 'delete', ifUnchangedSince: (await latest()).validFrom } }, onlyUpdate],
-      ['an update of a node', { [b]: { op: 'update', ifUnchangedSince: (await rowsOf(universe, b)).at(-1)!.validFrom, value: { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: 'admin' } } } },
+      ['an update of a node', { [b]: { op: 'update', ifUnchangedSince: (await rowsOf(universe, b)).at(-1)!.validFrom, value: { slug: 'b', label: 'B', parents: [], grants: { [member.claims.sub]: { permission: 'admin' } } } } },
         /^InvalidArgumentError: _OrgNode is a platform type, which only the platform writes/],
       ['a create of an unknown _ type', { [uuid()]: { op: 'create', typeName: '_Secret', nodeId: b, value: {} } },
         /^InvalidArgumentError: _Secret is no platform type, and a type name starting with '_' is reserved for the platform's/],

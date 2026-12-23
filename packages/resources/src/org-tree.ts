@@ -22,6 +22,7 @@ import {
   getNodeDescendants as getNodeDescendantsPure,
   buildOrgTreeView,
   nodeOf,
+  grantIn,
   isPermissionTier,
 } from './org-ops';
 import type { PermissionTier, OrgTreeView, OrgNodes, OrgNodeEntry, OrgNodeValue, NodeGrant, EnsureNodeResult } from './org-ops';
@@ -79,6 +80,7 @@ export class OrgTree {
   #onChanged: (change: TreeChange) => void
   #getHostName: () => string | undefined
   #store: NodeStore
+  #profileIdOf: (sub: string, view: OrgTreeView) => string | undefined
 
   /**
    * @param onChanged - Called after every change to the tree that wrote a snapshot.
@@ -87,17 +89,22 @@ export class OrgTree {
    *   `access.scopeAdmin` bypass is confined to in {@link requirePermission}.
    * @param store - The nodes' storage. Held in a `#` field: this object is handed to the wire
    *   behind the host's gate, where every public member is a call a page may make.
+   * @param profileIdOf - The Profile a grant to `sub` names, or `undefined` when the host does not
+   *   know it. In a `#` field for the same reason, and no public member takes a `profileId`, so a
+   *   page cannot put another person's name on a grant.
    */
   constructor(
     getCallContext: () => CallContext,
     onChanged: (change: TreeChange) => void,
     getHostName: () => string | undefined,
     store: NodeStore,
+    profileIdOf: (sub: string, view: OrgTreeView) => string | undefined,
   ) {
     this.#getCallContext = getCallContext
     this.#onChanged = onChanged
     this.#getHostName = getHostName
     this.#store = store
+    this.#profileIdOf = profileIdOf
   }
 
   // ─── The view ─────────────────────────────────────────────────────
@@ -252,11 +259,11 @@ export class OrgTree {
     validateSlug(slug)
     checkSlugUniqueness(this.#view, parentNodeId, slug)
 
-    const granted: Record<string, PermissionTier> = {}
+    const granted: OrgNodeValue['grants'] = {}
     for (const { sub, permission } of grants) {
       // A `sub` named twice would otherwise keep whichever permission came last.
       if (Object.hasOwn(granted, sub)) throw new InvalidArgumentError(`ensureNode's grants name "${sub}" twice`)
-      granted[sub] = permission
+      granted[sub] = this.#grantOf(sub, permission)
     }
     this.#commit(nodeId, { slug, label, parents: [parentNodeId], grants: granted }, { moved: true })
     return { created: true, node: this.#entryOf(nodeId) }
@@ -268,6 +275,12 @@ export class OrgTree {
     // Plain: a node the view holds with no current row is drift inside this host, a bug.
     if (!entry) throw new Error(`Node ${nodeId} is in the tree but has no current snapshot`)
     return entry
+  }
+
+  /** The grant a node stores for `sub`: the permission, and the Profile of who holds it where known. */
+  #grantOf(sub: string, permission: PermissionTier): OrgNodeValue['grants'][string] {
+    const profileId = this.#profileIdOf(sub, this.#view)
+    return { permission, ...(profileId !== undefined ? { profileId } : {}) }
   }
 
   /**
@@ -487,10 +500,12 @@ export class OrgTree {
       throw new InvalidArgumentError(`A grant's permission is 'read', 'write' or 'admin', and ${JSON.stringify(level)} is none of them`)
     }
     const node = nodeOf(this.#view, nodeId)!
+    const held = grantIn(node.grants, targetSub)
+    const grant = this.#grantOf(targetSub, level)
 
-    // The permission the person already holds here: nothing to write, and no tab to tell.
-    if (Object.hasOwn(node.grants, targetSub) && node.grants[targetSub] === level) return
-    this.#commit(nodeId, { ...node, grants: { ...node.grants, [targetSub]: level } }, { grant: targetSub })
+    // The grant the person already holds here: nothing to write, and no tab to tell.
+    if (held?.permission === grant.permission && held.profileId === grant.profileId) return
+    this.#commit(nodeId, { ...node, grants: { ...node.grants, [targetSub]: grant } }, { grant: targetSub })
   }
 
   revokePermission(nodeId: string, targetSub: string): void {

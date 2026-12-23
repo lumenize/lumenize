@@ -446,7 +446,7 @@ describe('Invite Flow (per-invitee primitive)', () => {
       const prod = summarizeInvites(mint, false);
       expect(prod.links).toBeUndefined();
       expect(JSON.stringify(prod)).not.toContain('token=');
-      expect(Object.keys(prod.results[0]).sort()).toEqual(['email', 'outcome', 'sub']);
+      expect(Object.keys(prod.results[0]).sort()).toEqual(['email', 'outcome', 'profileId', 'sub']);
 
       // Test-mode shape: links per normalized email, as before the reshape.
       const test = summarizeInvites(mint, true);

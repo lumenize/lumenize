@@ -158,17 +158,41 @@ describe('for-docs runtime examples (real Star)', () => {
     // Who the list is shared with is read back from the tree, never kept in the list's value.
     // A grant's key is a person's `sub`, or names what holds it, as `agent:lumenize` does.
     const sharedWith = computed(() =>
-      Object.keys(store.resources._OrgNode[listNodeId]?.value.grants ?? {}).filter(isPersonSub));
+      Object.entries(store.resources._OrgNode[listNodeId]?.value.grants ?? {})
+        .filter(([sub]) => isPersonSub(sub))
+        .map(([sub, grant]) => ({ sub, ...grant })));   // { sub, permission, profileId }
     // @end-doc
     expect(listNodeId).toBe(listWorkNodeId);
     // The node holds a person's grant and the agent's, and the roster lists the person alone.
     await client.orgTree.setPermission(listNodeId, 'agent:lumenize', 'read');
     await vi.waitFor(() => {
       const grants = store.resources._OrgNode[listNodeId]?.value.grants;
-      expect(grants?.[bobsSub]).toBe('read');
-      expect(grants?.['agent:lumenize']).toBe('read');
+      expect(grants?.[bobsSub]?.permission).toBe('read');
+      expect(grants?.['agent:lumenize']?.permission).toBe('read');
     });
-    expect(sharedWith.value).toEqual([bobsSub]);
+    expect(sharedWith.value).toEqual([{ sub: bobsSub, permission: 'read' }]);
+
+    // ── api-reference § store.lmz.profiles ──
+    // @doc api-reference.md § `store.lmz.profiles`
+    // The name to show for a `profileId`. A grant can lack one, so ask before reading by it.
+    function nameOf(profileId?: string): string {
+      const profile = profileId ? store.lmz.profiles[profileId]?.value : undefined;
+      return profile?.nickname || profile?.name || 'Someone';
+    }
+    // @end-doc
+    {
+      // The template's scope: a profile is subscribed only for a read a component makes.
+      const template = effectScope();
+      let shown: string[] = [];
+      template.run(() => effect(() => { shown = sharedWith.value.map(({ profileId }) => nameOf(profileId)).sort(); }));
+      // The host has never met Bob, so his grant shows no name, and Alice's own shows hers.
+      expect(shown).toEqual(['Someone']);
+      await client.patchMyProfile({ nickname: 'Alice' });
+      await client.orgTree.setPermission(listNodeId, client.claims.sub, 'write');
+      await vi.waitFor(() => expect(shown, 'the names the page shows').toEqual(['Alice', 'Someone']));
+      template.stop();
+    }
+    await client.orgTree.revokePermission(listNodeId, client.claims.sub);
 
     // ── coding-your-ui § The "Deleted" branch ──
     const scratchNodeId = crypto.randomUUID();
@@ -934,8 +958,8 @@ describe('for-docs runtime examples (real Star)', () => {
       [packId]: { op: 'create', typeName: 'todo', nodeId: listTripsId, value: { title: 'Pack' } },
     });
     await vi.waitFor(() => {
-      expect(store.resources._OrgNode[listTripsId]?.value.grants[bobsSub]).toBe('read');
-      expect(store.resources._OrgNode[userBobNodeId]?.value.grants[bobsSub]).toBe('admin');
+      expect(store.resources._OrgNode[listTripsId]?.value.grants[bobsSub]?.permission).toBe('read');
+      expect(store.resources._OrgNode[userBobNodeId]?.value.grants[bobsSub]?.permission).toBe('admin');
     });
 
     // @doc access-control.md § What a share looks like from Bob's page
@@ -944,13 +968,13 @@ describe('for-docs runtime examples (real Star)', () => {
     const nodes = () => Object.entries(tree.value.nodes);
     // Bob's own node: the one beneath the root that grants him `admin`
     const myNodeId = computed(() => nodes().find(([, node]) =>
-      node.value.grants[me] === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
+      node.value.grants[me]?.permission === 'admin' && node.value.parents.includes(ROOT_NODE_ID))?.[0]);
 
     // Every node someone granted Bob that is not yet among his own, with the permission they chose
     const sharedWithMe = computed(() => nodes()
       .filter(([nodeId, node]) => node.value.grants[me] && nodeId !== myNodeId.value
         && !node.value.parents.includes(myNodeId.value))
-      .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me], label: node.value.label })));
+      .map(([nodeId, node]) => ({ nodeId, permission: node.value.grants[me].permission, label: node.value.label })));
     const offers = computed(() => sharedWithMe.value.filter((shared) => shared.permission === 'admin'));
 
     // "Alice made you a co-owner of Shopping. Add it to your lists?"   [Add]  [Not now]
@@ -990,7 +1014,7 @@ describe('for-docs runtime examples (real Star)', () => {
     const privateListId = crypto.randomUUID();
     await alice.client.orgTree.ensureNode(privateListId, userAliceNodeId, 'list-private', 'Private');
     await alice.client.orgTree.setPermission(userAliceNodeId, aliceSub, 'admin');
-    await vi.waitFor(() => { expect(store.resources._OrgNode[userAliceNodeId]?.value.grants[aliceSub]).toBe('admin'); });
+    await vi.waitFor(() => { expect(store.resources._OrgNode[userAliceNodeId]?.value.grants[aliceSub]?.permission).toBe('admin'); });
     const unmount: Array<() => void> = [];
     // As a component's setup runs, inside the component's scope, which its unmount stops.
     const watchList = (LIST_NODE_ID: string) => {
@@ -1005,7 +1029,7 @@ describe('for-docs runtime examples (real Star)', () => {
           let level = [nodeId];
           while (level.length > 0) {
             const admins = level.flatMap((id) => Object.entries(tree.nodes[id]?.value.grants ?? {}))
-              .filter(([sub, permission]) => permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
+              .filter(([sub, grant]) => grant.permission === 'admin' && isPersonSub(sub)).map(([sub]) => sub);
             if (admins.length > 0) return [...new Set(admins)];
             level = level.flatMap((id) => [...(tree.parentsByChild.get(id) ?? [])]);
           }
