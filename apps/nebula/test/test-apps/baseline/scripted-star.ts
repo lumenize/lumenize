@@ -4,23 +4,39 @@
  * posts, the commit hook and the turns are real.
  */
 import { env, runInDurableObject } from 'cloudflare:test';
-import { expect, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { clearDebugSink, setDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
 import type { SnapshotMeta } from '@lumenize/resources';
 import type { StoredRound } from '../../../src/model-reply';
 import type { ChatRecord } from '../../../src/agent-turn';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
-import { writeAgentsFile } from '../../lib/agents-file';
+import { writeAgentSettings, writeAgentsFile } from '../../lib/agents-file';
 import { createInvitedClient, createSubject, uniqueGalaxyScope, universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
-import type { ModelStep, StarTest } from './index';
+import type { ClefStep, ModelStep, StarTest } from './index';
 
 export interface Person { client: NebulaClientTest; sub: string; profileId: string }
 export interface StoredPost { id: string; value: { content: string; answers?: string[] }; meta: SnapshotMeta }
 export type AskedModel = Array<{ role: string; content: string }>;
 
 const TYPES = 'interface Item { name: string; bought: boolean; }';
+
+/** The lines each test of a file logs, for its assertions. Call it once, at the top of the file. */
+export function watchLogs() {
+  let entries: DebugLogOutput[] = [];
+  beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e)); });
+  afterEach(() => { clearDebugSink(); });
+  const logged = (namespace: string, message?: string): DebugLogOutput[] =>
+    entries.filter((e) => e.namespace === namespace && (message === undefined || e.message === message));
+  return {
+    logged,
+    untilLogged: (namespace: string, message: string, count = 1): Promise<void> => vi.waitFor(() => {
+      expect(logged(namespace, message).length).toBeGreaterThanOrEqual(count);
+    }, { timeout: 15_000, interval: 20 }),
+  };
+}
 
 /** One piece of a stream, as a page heard it. */
 export interface Piece { stream: string; text: string; at: number; replyTo?: string }
@@ -81,16 +97,27 @@ export async function scriptedStar() {
     (await by.client.resources.queryCurrent(postsOf(chat))).snapshots
       .map(({ resourceId, value, meta }) => ({ id: resourceId, value: value as StoredPost['value'], meta }));
 
+  const record = (chat: string): Promise<ChatRecord | undefined> => inside((ctx) => ctx.storage.kv.get<ChatRecord>(`chat:${chat}`));
+
   return {
     galaxy, dev, studio, agent: `agent:${galaxy}`, jennifer, sally, sam, star, inside, postsOn,
     /** Write a file of what the agent is told. */
     tell: async (path: string, text: string): Promise<void> => writeAgentsFile(await studio(), path, text),
+    settings: async (value: Parameters<typeof writeAgentSettings>[1]): Promise<void> => writeAgentSettings(await studio(), value),
     lists: await node('lists', sally, sam),
     sams: await node('sams', sam),
     /** What the model does with each of its next requests, one list to a request. */
     script: (...replies: ModelStep[][]): Promise<void> => star().scriptModelForTest(...replies) as unknown as Promise<void>,
     requests: (): Promise<AskedModel[]> => star().modelRequestsForTest() as unknown as Promise<AskedModel[]>,
-    record: (chat: string): Promise<ChatRecord | undefined> => inside((ctx) => ctx.storage.kv.get<ChatRecord>(`chat:${chat}`)),
+    /** What Clef 2 does with each of its next questions. With none left, a post is the agent's. */
+    clef: (...steps: ClefStep[]): Promise<void> => star().scriptClefForTest(...steps) as unknown as Promise<void>,
+    /** Each chat Clef 2 was sent. The last line is the post it was asked about. */
+    clefAsked: (): Promise<string[]> => star().clefAskedForTest() as unknown as Promise<string[]>,
+    record,
+    /** Wait until the chat's record says that `post` was the last one taken up, with no turn after it. */
+    settled: (chat: string, post: string): Promise<void> => vi.waitFor(async () => {
+      expect(await record(chat)).toEqual({ settledThrough: { id: post, validFrom: expect.any(String) } });
+    }, { timeout: 15_000 }),
     post: async (person: Person, chat: string, content: string, answers?: string[]): Promise<string> => {
       const id = crypto.randomUUID();
       await person.client.resources.transaction({

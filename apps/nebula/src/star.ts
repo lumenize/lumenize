@@ -16,8 +16,7 @@
  * Star starts as the post commits (`agent-turn.ts`, `app-agent.ts`).
  */
 
-import { mesh, toRecordedClaims } from '@lumenize/mesh';
-import type { AuthClaims } from '@lumenize/mesh/auth';
+import { mesh } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
 import { ScopedMeshDO } from '@lumenize/mesh';
 import { getParserValidatorFacet, type ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
@@ -25,10 +24,10 @@ import { agentOfStar, APP_CHATS_NODE_ID, appOfStar, Resources } from '@lumenize/
 import type { Snapshot, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
 import { AgentTurns, type TurnParts } from './agent-turn';
-import { APP_AGENT_TOOLS, AppAgentSources, appAgentMessages, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
+import { APP_AGENT_TOOLS, AppAgentSources, appAgentMessages, shouldAnswer, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
 import { chatsNodeOf, openChat, peopleIn } from './app-chats';
 import { removeScopeFiles } from './files';
-import { modelLanes } from './model-call';
+import { modelLanes, type ModelLanes } from './model-call';
 import { STEP_PARAMS } from './model-reply';
 import { APP_AGENT_TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
 import { APP_AGENT_TOOL_ARGS_VALIDATOR_MODULE } from './validator-seeds';
@@ -66,8 +65,13 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
 
   // ─── The app's agent ───────────────────────────────────────────────
 
-  /** What the turns of this app's agent have of their own. `protected`, so a test's Star can hand in
-   *  a scripted model. */
+  /** How the agent's calls to a model leave the Worker. `protected`, so a test's Star can hand in a
+   *  scripted model. */
+  protected modelLanesFor(chat: string): ModelLanes {
+    return modelLanes(this.env, `${this.lmz.instanceName}:${chat}`)
+  }
+
+  /** What the turns of this app's agent have of their own. `protected`, so a test's Star can add a tool. */
   protected turnParts(): TurnParts<AppAgentHost> {
     const plane = this.#resources
     const sources = this.#sources
@@ -76,13 +80,16 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
       ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Star', agent,
       // No person holds a grant on `chats` itself, so nobody in a chat reads what the agent looked up.
       roundsOn: APP_CHATS_NODE_ID,
-      tools: APP_AGENT_TOOLS, host: { plane, files: sources.files }, toolArgs: () => this.#toolArgsFacet(),
+      tools: APP_AGENT_TOOLS, host: { plane, sources, lmz: () => this.lmz }, toolArgs: () => this.#toolArgsFacet(),
+      shouldAnswer: ({ chat, post }) => shouldAnswer({ chat, post, plane, sources, agent: agent() }, {
+        env: this.env, lanes: this.modelLanesFor(chat), log: 'nebula.Star', about: { instanceName: this.lmz.instanceName, chat, post: post.id },
+      }),
       firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent() }),
       // With two people in a chat, the words may say what the agent read for one of them, and until
       // a tool call follows them nothing tells them from the reply.
       sendsWords: (chat) => peopleIn(plane, chat).length === 1,
       model: (chat) => ({
-        env: this.env, lanes: modelLanes(this.env, `${this.lmz.instanceName}:${chat}`), silentMs: MODEL_SILENT_MS, params: STEP_PARAMS,
+        env: this.env, lanes: this.modelLanesFor(chat), silentMs: MODEL_SILENT_MS, params: STEP_PARAMS,
       }),
       maxRounds: MAX_ROUNDS, deadlineMs: TURN_DEADLINE_MS,
     }
@@ -201,8 +208,7 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
   @mesh() // any member with passage: `open` puts its caller in the chat it answers
   get chats(): { open(others: string[]): string } {
     return {
-      open: (others) => openChat(this.lmz, this.#resources,
-        toRecordedClaims(this.lmz.callContext.originAuth?.claims as unknown as AuthClaims), others),
+      open: (others) => openChat(this.lmz, this.#resources, others),
     }
   }
 

@@ -4,9 +4,9 @@
  * every chat, and nobody else needs a grant there.
  */
 
-import { InvalidArgumentError, isPersonSub } from '@lumenize/mesh/client';
-import type { RecordedClaims } from '@lumenize/mesh/client';
+import { InvalidArgumentError, isPersonSub, toRecordedClaims } from '@lumenize/mesh/client';
 import type { LmzApi } from '@lumenize/mesh';
+import type { AuthClaims } from '@lumenize/mesh/auth';
 import { debug } from '@lumenize/debug';
 import { agentOfStar, APP_CHATS_NODE_ID, CHAT_LABEL, chatKeyOf, peopleOf } from '@lumenize/resources';
 import type { GrantedPerson, OrgNodeValue, Resources } from '@lumenize/resources';
@@ -27,18 +27,19 @@ export function peopleIn(plane: Resources, chat: string): GrantedPerson[] {
 }
 
 /**
- * The chat of `opener` and `others`: the node beneath `chats` that grants exactly those people, or
+ * The chat of the caller and `others`: the node beneath `chats` that grants exactly those people, or
  * a new one with `write` for each. The look and the create are one synchronous step, so two pages
  * that open one chat at once are answered one node. The agent creates it, so the node's own record
  * names the agent alone, and the log line here is what says who asked (ADR-016).
  *
- * `opener` is the claims the request was made under: a page's own, or the ones on the post the
- * agent is answering.
+ * The caller is whoever the claims in hand name: a page's own, or the ones on the post that an agent
+ * is answering.
  *
- * @throws InvalidArgumentError when anyone named, the opener included, is no person: `anyone`, an
+ * @throws InvalidArgumentError when anyone named, the caller included, is no person: `anyone`, an
  *   agent or a mesh node would be in the chat and never read it.
  */
-export function openChat(lmz: LmzApi, plane: Resources, opener: RecordedClaims, others: string[]): string {
+export function openChat(lmz: LmzApi, plane: Resources, others: string[]): string {
+  const opener = toRecordedClaims(lmz.callContext.originAuth?.claims as unknown as AuthClaims);
   if (!Array.isArray(others)) throw new InvalidArgumentError('A chat is opened with a list of the `sub`s of the other people in it');
   const people = new Set([opener.sub, ...others]);
   for (const sub of people) {
@@ -58,4 +59,9 @@ export function openChat(lmz: LmzApi, plane: Resources, opener: RecordedClaims, 
     debug('nebula.Star.chats').info('chat created', { name: star, nodeId, people: [...people], recordedClaims: opener });
     return nodeId;
   });
+}
+
+/** Post in a chat as the app's agent. */
+export function postAsAgent(lmz: LmzApi, plane: Resources, chat: string, content: string): Promise<void> {
+  return lmz.asAgentPrincipal(agentOfStar(lmz.instanceName!), () => plane.ensureResource(crypto.randomUUID(), '_ChatMessage', chat, { content }));
 }

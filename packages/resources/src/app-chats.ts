@@ -4,7 +4,7 @@
  */
 import { isPersonSub } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
-import type { OrgNodeValue } from './org-ops';
+import type { OrgNodes, OrgNodeValue } from './org-ops';
 import type { QueryDescriptor } from './query-hash';
 import type { SnapshotMeta } from './snapshots';
 
@@ -43,6 +43,15 @@ export interface GrantedPerson { sub: string; profileId?: string }
 /** The people an orgTree node grants, each with the `profileId` beside the grant. */
 export function peopleOf({ grants }: Pick<OrgNodeValue, 'grants'>): GrantedPerson[] {
   return Object.entries(grants).filter(([sub]) => isPersonSub(sub)).map(([sub, { profileId }]) => ({ sub, ...(profileId ? { profileId } : {}) }));
+}
+
+/** Everyone a grant anywhere in an orgTree names, once each. */
+export function everyoneIn(nodes: OrgNodes): GrantedPerson[] {
+  const everyone = new Map<string, GrantedPerson>();
+  for (const { value } of Object.values(nodes)) {
+    for (const person of peopleOf(value)) if (!everyone.get(person.sub)?.profileId) everyone.set(person.sub, person);
+  }
+  return [...everyone.values()];
 }
 
 /**

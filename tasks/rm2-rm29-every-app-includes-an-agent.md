@@ -881,6 +881,9 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D105 | **What the Star and a page must work out alike about a chat is one function in `packages/resources/src/app-chats.ts`** (Claude, 2026-12-23). That is which chat a set of people have, which posts are answered, the order of the posts, and a new agent's name. | A copy at each end — the first version had one, and the two already differed. A chat that `anyone` may read too was the chat of Sally and Sam on the page, and another one on the Star. |
 | D106 | **`onStreamChunk(hook)` answers a function that takes the hook away, and a page may set several** (Claude, 2026-12-23). It replaces `setOnStreamChunk`, which kept one. | Keep the one hook — a component that sets it would take it from the page around it. |
 | D107 | **The page an app starts with is the chat and nothing else** (Claude, 2026-12-23). Studio's agent is told to keep the chat in phase 12, with the rest of what it is told about it. | A welcome above the chat — Studio's own chat says what to do next, and the agent would have to delete it. |
+| D108 | **Clef 2 is told the app's slug and the names of its types** (Claude, 2026-12-23). On the experiment's 114 posts that missed 4 of the 57 for the agent, and took 1 of the 57 between people for one. | A sentence that says what the app is for, as the experiment had — nobody writes one for an app, and it did no better. The slug alone — it missed 7 and took 2. |
+| D109 | **`find_people` takes a part of a name** (Claude, 2026-12-23). An app with many people would otherwise send the model all of them to find one. | The whole list each time — its answer is cut at the size every tool's answer is, and the person asked for could be past the cut. |
+| D110 | **`open_chat` refuses the chat it is in, and a post with no text** (Claude, 2026-12-23). The model reads the refusal and says it in its reply. | Post there — the chat would get a second post beside the reply, which answers nobody's post. |
 
 ## Phases
 
@@ -1525,6 +1528,59 @@ The mutation note for the page's query named an option the Star's query lacks. T
 The phase asked for `drive.ts all`. Larry asked on 2026-12-23 to skip the long runs at some phase ends, so that sweep and the rest of the suites wait for the close-out.
 
 **The random file** was `apps/nebula/harness/scenarios/persona-tabs.ts`. It needed no edit.
+
+### Phase 9
+
+**For the human:** `docs/vision/strategy.md` still says that no app has an agent and that nobody is shown who can say yes. That edit waits on the same yes as the earlier ones.
+
+**What the phase settled beyond its text:**
+
+- **Clef 2 is told the app's slug and the names of its types** (D108). The experiment gave it a sentence on what the app is for, and nobody writes one for an app. On the experiment's posts the names did as well as the sentence.
+- **`find_people` takes part of a name** (D109), and **`open_chat` refuses the chat it is in** (D110).
+- **A post passed over leaves no trace on the page.** The turn asks before it sends its first signal, so nobody sees "Basil is thinking…" for a post between two people.
+- **One module makes every call to a Workers AI model,** the streamed one and Clef 2's. `askOnce` makes a call that answers at once, and tries it once.
+
+**What the live runs showed:**
+
+- In each run Clef 2 gave "@sam can you stop for milk?" a chance under 0.02, and the agent left it alone.
+- In each run the agent offered to ask Sam, and opened the chat once Sally agreed. In two of the three, it then read his list under his claims. In the other it asked Sam to grant Sally access, which is a fair answer too.
+- **The agent told Sally about "its own node" and "a grant".** Nobody in an app knows those words. Phase 10 adds a line to the guidance that every app's agent gets, and its scenarios run again there.
+
+**What was hard:**
+
+- **A mutation run was spoiled by my own reset of the clone it ran in.** The tool refused every mutation after that, so nothing false was recorded, and those were run again.
+
+**Mutations run,** each caught in the end:
+
+- **A tag:** each side of it, its letter case, its space and its accents. Also a tag of nothing, and one with a character that a pattern reads.
+- **The choice:**
+  - the threshold, a failed call, and the signal sent first
+  - the record left as it was, and the record kept only after the choice
+  - a chat with one person asked about
+  - each part of what Clef 2 is sent
+- **The claims:** Sam's turn under the claims of the chat's first post.
+- **The two tools:** the question written as Sally, an empty post, the chat it is in, and each rule on how long a name is kept.
+- **`everyoneIn`:** a grant with no `profileId` kept over one that has it, a person listed twice, and the agent listed.
+- **Live:** one for each limb, and two for the first.
+
+These got through at first:
+
+- **Leaving out the check for `@agent` that came first.** The one after it covers the same posts, so the first was deleted.
+- **Sending Clef 2 the later posts, and never asking for the app's own tags.** Each test's posts came in an order that hid it, and was changed.
+- **Running Sam's turn under other claims, in the live scenario.** In that run the agent gave Sally a grant and never read the list, so limb 4 had nothing to look at. Sam now asks it to read the list aloud where it has not. The lane test caught the same change from the start.
+- **Asking for the settings on every post, and never marking an unchanged name as fresh.** Nothing looked, so each has an assertion now.
+
+**The live runs** were local, with the real models. `app-agent-in-company` passed three times in a row, and once more after limb 4 changed. `app-chat-page`, `app-agent-answers` and `app-chats-open` passed together.
+
+**The suites run:**
+
+- every type-check and every audit
+- Nebula's unit, offline and frontend projects, and `app-chat` in the chromium project
+- in the lanes: `app-agent` · `app-agent-company`
+
+The whole suites and the full sweep wait for the close-out, as Larry asked on 2026-12-23.
+
+**The random file** was `packages/resources/src/frontend/page-log.ts`. No unit test covers the lines that `/simplify` would have changed, the entry for a refusal by the page's policy, so it was left alone.
 
 ## Non-goals
 

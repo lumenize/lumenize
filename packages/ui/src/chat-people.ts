@@ -39,15 +39,6 @@ export function chatsIn(tree: OrgTreeView): Map<string, StoredChat> {
   }));
 }
 
-/** Everyone who holds a grant somewhere in the tree, once each. */
-export function everyoneIn(tree: OrgTreeView): GrantedPerson[] {
-  const everyone = new Map<string, GrantedPerson>();
-  for (const { value } of Object.values(tree.nodes)) {
-    for (const person of peopleOf(value)) if (!everyone.get(person.sub)?.profileId) everyone.set(person.sub, person);
-  }
-  return [...everyone.values()];
-}
-
 /**
  * What to show of whoever a `sub` names. Reading it in a template subscribes to the Profile, so a
  * new name shows at once. A Profile that has answered with no name is a person who was invited and

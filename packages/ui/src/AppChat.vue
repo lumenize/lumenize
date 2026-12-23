@@ -10,7 +10,8 @@
  */
 import { computed, inject, reactive, ref, watch } from 'vue';
 import {
-  AGENT_SETTINGS_ID, answeredPosts, buildOrgTreeView, byMoment, clientOf, deriveParticipants, openingLineOf, postsOf,
+  AGENT_SETTINGS_ID, answeredPosts, buildOrgTreeView, byMoment, clientOf, deriveParticipants, everyoneIn, openingLineOf,
+  postsOf,
   type GrantedPerson, type OrgNodes, type StoreEntry, type _File,
 } from '@lumenize/resources/frontend';
 import type { TurnLine as Line } from '@lumenize/resources/turn-liveness';
@@ -18,7 +19,7 @@ import ChatPost from './ChatPost.vue';
 import MessageInput from './MessageInput.vue';
 import ProfilePicture from './ProfilePicture.vue';
 import TurnLine from './TurnLine.vue';
-import { agentOn, chatsIn, chatWith, everyoneIn, shownOf, type Chat, type StoredChat } from './chat-people';
+import { agentOn, chatsIn, chatWith, shownOf, type Chat, type StoredChat } from './chat-people';
 import { useRunningTurn } from './running-turn';
 import { LUMENIZE_STORE } from './store-key';
 
@@ -75,7 +76,7 @@ function show(nodeId: string | undefined): void {
 // ─── Starting a chat with others ────────────────────────────────────────────
 /** The people ticked in the list, or `undefined` while the list is closed. */
 const picking = ref<GrantedPerson[]>();
-const others = computed(() => everyoneIn(tree.value).filter(({ sub }) => sub !== me.sub));
+const others = computed(() => everyoneIn(tree.value.nodes).filter(({ sub }) => sub !== me.sub));
 function start(): void {
   const one = chatWith([me, ...picking.value!]);
   const stored = storedAs(one.key);

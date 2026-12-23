@@ -13,15 +13,18 @@ import { readFileSync } from 'node:fs';
 import type { Browser, Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { hostOrigin, personaAddress } from '@lumenize/mesh/client';
-import { ORG_TREE_QUERY, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { APP_CHATS_NODE_ID, ORG_TREE_QUERY, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources/client';
+import type { OrgTreePermissionTier, QueryPage } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
-import { StudioClient } from '@lumenize/nebula/client';
+import { StudioClient, turnCalls } from '@lumenize/nebula/client';
 import type { BuildReport } from '../../src/build-report';
 import { buildIsClean } from '../../src/build-report';
+import type { StoredRound } from '../../src/model-reply';
 import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from './harness';
 import type { DevStack, Driver } from './harness';
 import { servedOntologyVersion } from './own-app';
 import { testSlug } from './test-scopes';
+import { until } from './until';
 import { provisionAndLogin, refreshAccessToken, refreshCookie, refreshCookieName } from '../../test/lib/email-login';
 
 /** The orgTree node both lists are on, fixed in the app's own hook. */
@@ -77,6 +80,20 @@ const items = computed(() => (store.queryCurrent({ typeName: 'Item', nodeId: nod
 /** How long a persona's host may take to open after its invite: the mail's round trip. */
 const ACCEPT_BY_MAIL_MS = 90_000;
 
+/** How long the real model may take over one turn. */
+export const TURN_MS = 180_000;
+
+/** One of the agent's turns: its reply, and what the rounds behind it hold. */
+export interface Answered {
+  /** The id of the post it answers. */
+  post: string;
+  said: { content: string; answers?: string[] };
+  /** Who wrote the reply, as its record has it. */
+  writtenBy: string;
+  rounds: StoredRound[];
+  calls: ReturnType<typeof turnCalls>;
+}
+
 export interface GroceryApp {
   galaxy: string;
   /** The app's `.dev` Star. */
@@ -92,6 +109,16 @@ export interface GroceryApp {
   lists: { thisWeek: string; party: string };
   /** The items on one list, by name. */
   itemsOn(list: string): Promise<string[]>;
+  /** Post in a chat as `person`, and answer the id of the post. */
+  post(person: Driver, chat: string, content: string): Promise<string>;
+  /** Post in a chat as `person`, and answer the agent's turn for it, once its reply is stored. */
+  ask(person: Driver, chat: string, content: string): Promise<Answered>;
+  /** Every post in a chat, and every round of the agent's turns, as Jennifer reads them. */
+  posts(chat: string): Promise<QueryPage['snapshots']>;
+  rounds(): Promise<QueryPage['snapshots']>;
+  /** Give Sam a list of his own, on an orgTree node where he alone holds `permission`. The word on it
+   *  is nowhere else, so whoever has it has read his list. */
+  samsOwnList(permission: OrgTreePermissionTier): Promise<{ nodeId: string; word: string }>;
   /** Write files, build, and answer the version the `.dev` page then carries. */
   build(files: Record<string, string>): Promise<string>;
   /**
@@ -179,7 +206,42 @@ export async function groceryApp(
       [lists.thisWeek]: list('This week'), [lists.party]: list('Sunday party'),
       [crypto.randomUUID()]: { op: 'create', typeName: 'Item', nodeId: HOUSEHOLD_NODE_ID, value: { name: 'Milk', bought: false, list: lists.thisWeek } },
     });
+    const { resources } = jennifer.client;
+    const posts = async (chat: string) => (await resources.queryCurrent(postsOf(chat))).snapshots;
+    const post = async (person: Driver, chat: string, content: string): Promise<string> => {
+      const id = crypto.randomUUID();
+      await person.client.resources.transaction({ [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content } } });
+      console.error(`  ${person === sally ? 'Sally' : person === sam ? 'Sam' : 'Jennifer'}: ${JSON.stringify(content)}`);
+      return id;
+    };
     return {
+      post, posts,
+      ask: async (person, chat, content) => {
+        const asked = await post(person, chat, content);
+        const [reply] = await until(async () => (await posts(chat)).filter(({ meta, value }) => writtenByAgent(meta) && (value as Answered['said']).answers?.includes(asked)),
+          (found) => found.length > 0, `the agent's answer to ${JSON.stringify(content)}`, TURN_MS);
+        const said = reply!.value as Answered['said'];
+        const { snapshots } = await resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: { 'value.message': reply!.resourceId } });
+        const calls = turnCalls(snapshots);
+        console.error(`  the agent: ${JSON.stringify(said.content)}\n  its calls: ${JSON.stringify(calls.map(({ name, error }) => [name, error]))}`);
+        return {
+          post: asked, said, writtenBy: reply!.meta.recordedClaims.sub, calls,
+          rounds: snapshots.map(({ value }) => value as unknown as StoredRound).sort((a, b) => a.index - b.index),
+        };
+      },
+      rounds: async () => (await resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: {} })).snapshots,
+      samsOwnList: async (permission) => {
+        const nodeId = crypto.randomUUID();
+        const word = 'kalimba';
+        await jennifer.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'sams-list', 'Sam\'s list');
+        await jennifer.client.orgTree.setPermission(nodeId, sam.sub, permission);
+        const onIt = crypto.randomUUID();
+        await sam.client.resources.transaction({
+          [onIt]: { op: 'create', typeName: 'GroceryList', nodeId, value: { title: 'Sam\'s own' } },
+          [crypto.randomUUID()]: { op: 'create', typeName: 'Item', nodeId, value: { name: word, bought: false, list: onIt } },
+        });
+        return { nodeId, word };
+      },
       galaxy, dev, agent: `agent:${galaxy}`, studio, jennifer, sally, sam, lists, build, openPage, dispose,
       itemsOn: async (id) => (await jennifer.client.resources.queryCurrent({ typeName: 'Item', nodeId: ROOT_NODE_ID, filter: {} })).snapshots
         .map(({ value }) => value as { name: string; list: string }).filter(({ list: on }) => on === id).map(({ name }) => name).sort(),

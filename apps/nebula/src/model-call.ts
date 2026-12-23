@@ -65,6 +65,8 @@ export interface ModelCaller {
    * caller may have shown the first part. Left out, a call waits as long as its caller does.
    */
   silentMs?: number;
+  /** How many times a call that may pass on another try is made. Left out, 3. */
+  tries?: number;
   /** Called with each piece of a reply as it arrives, a tool call's arguments included. */
   onPiece?: (piece: ModelPiece) => void;
   /** Called as each try begins, the first one too. */
@@ -153,11 +155,28 @@ export async function callModel(caller: ModelCaller, request: {
 export async function runModel(
   caller: ModelCaller, model: string, body: Record<string, unknown>, onDelta?: (text: string) => void,
 ): Promise<unknown> {
-  const { lanes } = caller;
   const streams = !!onDelta || !!caller.onPiece || caller.silentMs !== undefined;
   if (streams) body = { ...body, stream: true };
-  const read = async (resp: Response, reading: StreamReading): Promise<unknown> =>
-    streams && resp.body ? assembleStream(resp.body, onDelta, undefined, reading) : unwrapWorkersAiRest(await resp.json());
+  return onItsLane(caller, model, body, async (resp, reading) =>
+    streams && resp.body ? assembleStream(resp.body, onDelta, undefined, reading) : unwrapWorkersAiRest(await resp.json()));
+}
+
+/**
+ * One call to a Workers AI model that answers at once, such as a classifier: not streamed, tried
+ * once, and given `limitMs` for the whole of it.
+ *
+ * @throws ModelSilentError past the limit, and an Error for any answer that is not a good one.
+ */
+export function askOnce(caller: ModelCaller, model: string, body: Record<string, unknown>, limitMs: number): Promise<unknown> {
+  // A whole response has no pieces, so its silence is as long as the call.
+  return onItsLane({ ...caller, silentMs: limitMs, tries: 1 }, model, body, async (resp) => unwrapWorkersAiRest(await resp.json()));
+}
+
+/** Send a Workers AI model's call by the lane {@link ModelLanes.lane} names. */
+function onItsLane<T>(
+  caller: ModelCaller, model: string, body: Record<string, unknown>, read: (resp: Response, reading: StreamReading) => Promise<T>,
+): Promise<T> {
+  const { lanes } = caller;
   if (lanes.lane === 'rest') {
     const { path, send } = overRest(caller, `run/${model}`, body, lanes.headers);
     return tryModel(caller, 'Workers AI REST', body, send, read, path);
@@ -237,9 +256,10 @@ export function unwrapWorkersAiRest(json: unknown): unknown {
 
 /**
  * Send one model call on any lane, and answer what `read` makes of the provider's response once it
- * is a good one. A failure that may pass is retried twice with backoff (`Retry-After` when the
- * service says, else 5 s then 15 s): Workers AI answers 429 when it is out of capacity, and the
- * Messages API 529. A try that hears nothing within the caller's limit is such a failure.
+ * is a good one. A failure that may pass is tried again, up to {@link ModelCaller.tries} times in
+ * all, after what `Retry-After` says or else 5 s and then 15 s: Workers AI answers 429 when it is out
+ * of capacity, and the Messages API 529. A try that hears nothing within the caller's limit is such a
+ * failure.
  *
  * A call that still failed is logged and thrown. The log holds the provider's whole body, beside
  * identifiers and nothing from the request's headers, because a nested `AiError` runs past any
@@ -251,6 +271,7 @@ async function tryModel<T>(
   read: (resp: Response, reading: StreamReading) => Promise<T>, path?: string,
 ): Promise<T> {
   const log = debug(`${caller.log}.model`);
+  const last = (caller.tries ?? 3) - 1;
   for (let attempt = 0; ; attempt++) {
     const backOff = (retryAfter = NaN) => new Promise((r) => setTimeout(r,
       Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!));
@@ -266,14 +287,14 @@ async function tryModel<T>(
     } catch (error) {
       if (!(error instanceof ModelSilentError)) throw error;
       log.warn('the model went silent', { ...caller.about, attempts: attempt + 1, silentMs: caller.silentMs, partway: heard });
-      if (heard || attempt === 2) throw error;
+      if (heard || attempt >= last) throw error;
       await backOff();
       continue;
     }
     if ('read' in answer) return answer.read;
     const resp = answer.refused;
     const mayPass = resp.status === 408 || resp.status === 429 || resp.status >= 500;
-    if (mayPass && attempt < 2) {
+    if (mayPass && attempt < last) {
       await resp.body?.cancel().catch(() => { /* nothing to free */ });
       await backOff(Number(resp.headers.get('retry-after') ?? NaN));
       continue;

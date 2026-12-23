@@ -61,6 +61,9 @@ export interface ChatRecord {
   turn?: TurnRecord;
 }
 
+/** Where a turn is: the chat, and the post in it that the turn answers. */
+export interface TurnAt { chat: string; post: MessageSnapshot }
+
 /** One tool an agent has. `Host` is what its tools are handed to work with. */
 export interface AgentTool<Host> {
   definition: { readonly type: 'function'; readonly function: { readonly name: string; readonly description: string; readonly parameters: { readonly properties: object } } };
@@ -69,8 +72,8 @@ export interface AgentTool<Host> {
   /** What a page shows while it runs. It names the kind of work and nothing the tool was given,
    *  which could tell one person in a chat what the agent read for another. */
   line: string;
-  /** Runs under the claims on the post its turn answers, with this agent as their `act`. */
-  run(host: Host, args: any): unknown;
+  /** Runs under the claims on the post that `turn` answers, with this agent as their `act`. */
+  run(host: Host, args: any, turn: TurnAt): unknown;
 }
 
 /** What differs from one agent to the next. */
@@ -88,8 +91,11 @@ export interface TurnParts<Host> {
   host: Host;
   /** The validator that has each tool's {@link AgentTool.argsType}. */
   toolArgs: () => ParserValidator;
+  /** Whether the agent should answer the post. A turn asks before it sends a page anything, so a
+   *  post passed over leaves no trace in the chat. */
+  shouldAnswer: (turn: TurnAt) => Promise<boolean>;
   /** What the model is sent ahead of the rounds. */
-  firstMessages: (turn: { chat: string; post: MessageSnapshot }) => Promise<TextMessage[]>;
+  firstMessages: (turn: TurnAt) => Promise<TextMessage[]>;
   /** Whether a chat's pages are sent the model's own words as it writes them. */
   sendsWords: (chat: string) => boolean;
   /** How this agent's model is called in one chat. */
@@ -310,7 +316,6 @@ export class AgentTurns<Host> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     this.#log.info(resumed ? 'turn taken up again' : 'turn started', this.#about(run));
     try {
-      run.stream.signal();
       await Promise.race([
         this.#steps(run, resumed),
         new Promise<never>((_, reject) => {
@@ -335,6 +340,13 @@ export class AgentTurns<Host> {
     if (resumed && plane.doRead(turn.message)) { this.#settle(run); return; }
     const rounds = resumed ? this.#roundsOf(turn.message) : [];
     if (resumed) await this.#noteTheCut(run, rounds);
+    if (!turn.prompt && !(await this.#parts.shouldAnswer({ chat, post: turn.post }))) {
+      this.#log.info('post passed over', this.#about(run));
+      this.#settle(run);
+      return;
+    }
+    this.#requireStands(run);
+    run.stream.signal();
     if (!turn.prompt) {
       const prompt = await this.#parts.firstMessages({ chat, post: turn.post });
       this.#requireStands(run);
@@ -412,7 +424,7 @@ export class AgentTurns<Host> {
       // A wipe takes the post with the chat, and then there are no claims to run under.
       const result = await plane.actUnderClaimsOf(id, validFrom, agent(), () => {
         acted = { messageSnapshot: { id, validFrom }, claims: toRecordedClaims(lmz().callContext.originAuth!.claims as unknown as AuthClaims) };
-        return tool.run(host, args);
+        return tool.run(host, args, { chat: run.chat, post: run.turn.post });
       });
       return { raw, ...acted, result: result ?? null };
     } catch (error) {

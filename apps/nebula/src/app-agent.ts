@@ -5,21 +5,23 @@
 import { InvalidArgumentError, isPersonSub, newContinuation } from '@lumenize/mesh';
 import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
-import type { OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
-import { postsIn, type AgentTool, type Post, type TextMessage } from './agent-turn';
-import { peopleIn } from './app-chats';
+import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
+import { postsIn, type AgentTool, type Post, type TextMessage, type TurnAt } from './agent-turn';
+import { openChat, peopleIn, postAsAgent } from './app-chats';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
 import { AGENTS_FILES_NODE_ID, type MessageSnapshot } from './chat-constants';
 import { FilesCopy, type CopiedFile } from './files-copy';
 import { FirstCalls } from './first-calls';
+import type { ModelCaller } from './model-call';
 import { APP_AGENT_MD } from './platform-embed';
+import { CLEF_POSTS, isForAgent, tagsAgent } from './post-for-agent';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
-import { readLines } from './tool-output';
+import { clipValue, readLines } from './tool-output';
 
-/** What an app agent's tools work with: the resource plane of its Star, and its copy of what the
- *  person who builds the app tells the agent. */
-export interface AppAgentHost { plane: Resources; files: FilesCopy }
+/** What an app agent's tools work with: the resource plane of its Star, and what the Star keeps of
+ *  the answers other mesh nodes gave. */
+export interface AppAgentHost { plane: Resources; sources: AppAgentSources; lmz: () => LmzApi }
 
 const [readDefinition, queryDefinition, writeDefinition] = resourceToolDefinitions({
   where: 'It works on this app\'s own data.',
@@ -27,7 +29,7 @@ const [readDefinition, queryDefinition, writeDefinition] = resourceToolDefinitio
   writes: 'It creates, changes, moves and deletes resources of the app\'s types. It changes no orgTree node and no grant.',
 });
 
-const tool = (name: string, description: string, properties: Record<string, { type: string; description: string; enum?: string[] }>, optional: string[] = []) => ({
+const tool = (name: string, description: string, properties: Record<string, { type: string; description: string; enum?: string[]; items?: { type: string } }>, optional: string[] = []) => ({
   type: 'function' as const,
   function: {
     name, description,
@@ -63,7 +65,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
         offset: { type: 'number', description: 'The line to read on from, counted from 1: the offset the end of the answer before this one named.' },
       }, ['offset']),
     argsType: 'OpenFileArgs', line: 'Looking something up',
-    run: ({ files }, { path, offset }) => {
+    run: ({ sources: { files } }, { path, offset }) => {
       const file = files.open(path);
       if (!file) throw new Error(`there is no file at ${JSON.stringify(path)}. The files are ${files.all().map((each) => each.path).join(', ') || 'none'}`);
       return readLines(file.text, path, offset);
@@ -111,10 +113,45 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
       return holdsNow(tree, nodeId, sub);
     },
   },
+  {
+    definition: tool('find_people',
+      'List the people in this app who hold a grant, each by the sub that grants name them by, with their name where they have given one. The grants themselves are in the _OrgNode resources. An admin of the whole workspace may hold no grant, so the list can leave one out.',
+      { name: { type: 'string', description: 'A part of a name, to list only the people whose name has it. Left out, everyone.' } }, ['name']),
+    argsType: 'FindPeopleArgs', line: 'Looking something up',
+    run: async ({ plane, sources }, { name: part }) => {
+      const people = everyoneIn(plane.requests.orgTree(undefined).getState());
+      await sources.ask({ names: sources.oldNames(profilesOf(people)) });
+      const wanted = part?.trim().toLowerCase();
+      const named = people.map(({ sub, profileId }) => {
+        const name = sources.nameOn(profileId);
+        return { sub, ...(name ? { name } : {}) };
+      });
+      return clipValue({ people: named.filter(({ name }) => !wanted || name?.toLowerCase().includes(wanted)) }, 'Name a part of the name you are looking for.');
+    },
+  },
+  {
+    definition: tool('open_chat',
+      'Post in another chat: the one of the person you answer and the people you name, opened if they have none yet. Everyone in it reads what you post, and each of them sees it when they next open the app. This chat stays as it is, so tell the person here what you did.',
+      {
+        people: { type: 'array', items: { type: 'string' }, description: 'The subs of the others in that chat. The person you answer is always in it.' },
+        text: { type: 'string', description: 'Your first post there, as Markdown. They have not read this chat, so say who asks and for what.' },
+      }),
+    argsType: 'OpenChatArgs', line: 'Opening a chat',
+    run: async ({ plane, lmz }, { people, text }, { chat }) => {
+      if (text.trim() === '') throw new InvalidArgumentError('A chat opens with a post, and this text is empty');
+      const opened = openChat(lmz(), plane, people);
+      if (opened === chat) throw new InvalidArgumentError('That is the chat you are in, so say it in your reply');
+      await postAsAgent(lmz(), plane, opened, text);
+      return { opened };
+    },
+  },
 ];
 
-/** What the Star keeps of a Profile's answer. */
-interface KnownProfile { name?: string }
+/** What the Star keeps of a Profile's answer, and when it last wrote it down. */
+interface KnownProfile { name?: string; keptAt: string }
+
+/** How long a kept name is good for, where no turn in a chat with the person has asked since. */
+const NAME_KEPT_MS = 24 * 60 * 60 * 1000;
 
 /** The app's `_AgentSettings`, which its Star acts on before it calls the model. */
 export interface AgentSettings { tags?: string[]; suggestionChance?: number; speaksFirstAfterDays?: number; openingLine?: string }
@@ -138,16 +175,17 @@ export interface AppAgentNode { readonly agentResults: AppAgentResults }
  * answer: the app's settings and files from its Galaxy, and people's names from their Profiles.
  */
 export class AppAgentSources {
+  /** The app's Galaxy, such as `acme.groceries`. */
+  readonly app: string;
   readonly files: FilesCopy;
   readonly results: AppAgentResults;
   readonly #kv: DurableObjectStorage['kv'];
   readonly #lmz: () => LmzApi;
   readonly #firstCalls: FirstCalls;
-  readonly #app: string;
 
   constructor({ kv, lmz, app, log, waitMs }: { kv: DurableObjectStorage['kv']; lmz: () => LmzApi; app: string; log: string; waitMs: number }) {
     this.#kv = kv;
-    this.#app = app;
+    this.app = app;
     this.#lmz = lmz;
     this.#firstCalls = new FirstCalls(`${log}.firstCalls`, waitMs);
     this.files = new FilesCopy({
@@ -159,31 +197,45 @@ export class AppAgentSources {
     };
     this.results = {
       onProfileRead: (wait, profileId, answer) => this.#firstCalls.answered(wait, profileKey(profileId), answer!, ({ value: { nickname, name } }) => {
+        // Most turns hear the name they had, and write nothing.
         const shown = nickname || name;
-        keep<KnownProfile>(profileKey(profileId), shown ? { name: shown } : {});
+        if (this.#nameIsOld(profileId) || this.nameOn(profileId) !== shown) {
+          kv.put(profileKey(profileId), { ...(shown ? { name: shown } : {}), keptAt: new Date().toISOString() } satisfies KnownProfile);
+        }
       }),
       onSettings: (wait, answer) => this.#firstCalls.answered(wait, 'settings', answer!, (snapshot) => keep(SETTINGS_KEY, snapshot?.value ?? {})),
       onFiles: (wait, answer) => this.#firstCalls.answered(wait, 'files', answer!, (page) => this.files.take(page)),
     };
   }
 
-  /** Ask for the settings, the files and the names of these Profiles, and wait a few seconds for them. */
-  ask(profileIds: string[]): Promise<void> {
+  /** Ask for the settings, the files and the names on these Profiles, and wait a few seconds for them. */
+  ask({ settings, files, names = [] }: { settings?: boolean; files?: boolean; names?: string[] }): Promise<void> {
     const lmz = this.#lmz();
     const here = () => newContinuation() as Continuation<AppAgentNode>;
     const galaxy = newContinuation() as Continuation<{ resources: ResourcesRequests }>;
-    return this.#firstCalls.make(new Map<string, (wait: string) => void>([
-      ['settings', (wait) => lmz.call('GALAXY', this.#app, galaxy.resources.read(undefined, AGENT_SETTINGS_ID), here().agentResults.onSettings(wait))],
-      ['files', (wait) => this.files.ask(here().agentResults.onFiles(wait))],
-      ...profileIds.map((id): [string, (wait: string) => void] => [profileKey(id),
-        (wait) => lmz.call('PROFILE', id, (newContinuation() as Continuation<Profile>).read(), here().agentResults.onProfileRead(wait, id))]),
-    ]));
+    const calls = new Map<string, (wait: string) => void>();
+    if (settings) calls.set('settings', (wait) => lmz.call('GALAXY', this.app, galaxy.resources.read(undefined, AGENT_SETTINGS_ID), here().agentResults.onSettings(wait)));
+    if (files) calls.set('files', (wait) => this.files.ask(here().agentResults.onFiles(wait)));
+    for (const id of names) {
+      calls.set(profileKey(id), (wait) => lmz.call('PROFILE', id, (newContinuation() as Continuation<Profile>).read(), here().agentResults.onProfileRead(wait, id)));
+    }
+    return this.#firstCalls.make(calls);
   }
 
   settings(): AgentSettings { return this.#kv.get<AgentSettings>(SETTINGS_KEY) ?? {}; }
 
-  /** The name on a Profile, as it last answered. */
-  nameOn(profileId: string): string | undefined { return this.#kv.get<KnownProfile>(profileKey(profileId))?.name; }
+  /** The name on a Profile, as it last answered. A grant may name no Profile, and then nobody knows. */
+  nameOn(profileId: string | undefined): string | undefined {
+    return profileId === undefined ? undefined : this.#kv.get<KnownProfile>(profileKey(profileId))?.name;
+  }
+
+  /** The ones of these Profiles whose name the Star lacks, or has kept for more than a day. */
+  oldNames(profileIds: string[]): string[] { return profileIds.filter((id) => this.#nameIsOld(id)); }
+
+  #nameIsOld(profileId: string): boolean {
+    const known = this.#kv.get<KnownProfile>(profileKey(profileId));
+    return !known || Date.parse(known.keptAt) + NAME_KEPT_MS < Date.now();
+  }
 }
 
 /**
@@ -204,30 +256,73 @@ const EARLIER_POSTS_CHARS = 60_000;
 /** What is shown for a person whose Profile holds no name, or has never answered. */
 const NAMELESS = 'someone who has given no name yet';
 
+/** A turn of an app's agent, for what is worked out before its model is called. */
+interface AppTurn extends TurnAt { plane: Resources; sources: AppAgentSources; agent: string }
+
+/** The Profiles these people's grants name. */
+const profilesOf = (people: GrantedPerson[]): string[] => people.flatMap(({ profileId }) => (profileId ? [profileId] : []));
+
+/** The agent's own name, and the name of each person in a chat by their `sub`, as the Star has them now. */
+function namesIn(people: GrantedPerson[], sources: AppAgentSources, agent: string) {
+  const names = new Map(people.map(({ sub, profileId }) => [sub, sources.nameOn(profileId)]));
+  return { own: sources.nameOn(agent) || NEW_AGENT_NAME, nameOf: (sub: string): string => names.get(sub) || NAMELESS };
+}
+
+/** The chat's posts up to the one a turn answers, which is last. A person's later post waits for a
+ *  turn of its own, so this one is not sent it. */
+function postsUpTo(plane: Resources, chat: string, post: MessageSnapshot): Post[] {
+  const posts = postsIn(plane, chat);
+  return [
+    ...posts.filter((other) => other.id !== post.id && (writtenByAgent(other.meta) || other.validFrom <= post.validFrom)),
+    ...posts.filter(({ id }) => id === post.id),
+  ];
+}
+
+/**
+ * Whether the app's agent should answer a post: each one in a chat with one person, one that tags
+ * the agent, and one that Clef 2 takes to be for the agent.
+ *
+ * Every post in a chat that people share comes through here, so it asks other mesh nodes only for
+ * what this choice needs: the app's own tags where the post holds an `@`, and the names it lacks.
+ */
+export async function shouldAnswer({ plane, sources, agent, chat, post }: AppTurn, caller: ModelCaller): Promise<boolean> {
+  const people = peopleIn(plane, chat);
+  if (people.length <= 1) return true;
+  const { content } = plane.doRead(post.id)!.value as Post['value'];
+  const mayTag = content.includes('@');
+  await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
+    () => sources.ask({ settings: mayTag, names: sources.oldNames([agent, ...profilesOf(people)]) }));
+  if (mayTag && tagsAgent(content, sources.settings().tags)) return true;
+  const { own, nameOf } = namesIn(people, sources, agent);
+  return isForAgent(caller, {
+    app: sources.app.split('.')[1]!,
+    types: Object.keys(plane.installedOntology().fields ?? {}).filter((name) => !name.startsWith('_')),
+    agentName: own,
+    people: people.map(({ sub }) => nameOf(sub)),
+    posts: postsUpTo(plane, chat, post).slice(-CLEF_POSTS)
+      .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: value.content })),
+  });
+}
+
 /**
  * What the model is sent ahead of a turn's rounds. What stays the same from one turn to the next
  * comes first, since the model's provider keeps the start of a request it has seen. The posts are
  * one JSON object to a line, so no post can be written to look like two.
  */
-export async function appAgentMessages({ plane, sources, agent, chat, post }: {
-  plane: Resources; sources: AppAgentSources; agent: string; chat: string; post: MessageSnapshot;
-}): Promise<TextMessage[]> {
+export async function appAgentMessages({ plane, sources, agent, chat, post }: AppTurn): Promise<TextMessage[]> {
   const people = peopleIn(plane, chat);
   // Under the claims on the post, so each mesh node is asked by the person the turn is for.
   await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
-    () => sources.ask([agent, ...people.flatMap(({ profileId }) => (profileId ? [profileId] : []))]));
-  const nameOf = new Map(people.map(({ sub, profileId }) => [sub, (profileId && sources.nameOn(profileId)) || NAMELESS]));
-  const own = sources.nameOn(agent) || NEW_AGENT_NAME;
+    () => sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] }));
+  const { own, nameOf } = namesIn(people, sources, agent);
 
   const line = ({ validFrom, meta, value }: Post): string => JSON.stringify({
     at: validFrom,
-    ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf.get(meta.recordedClaims.sub) ?? NAMELESS, sub: meta.recordedClaims.sub }),
+    ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
     text: value.content,
   });
-  const posts = postsIn(plane, chat);
-  const answering = posts.find(({ id }) => id === post.id)!;
-  // A person's later post waits for a turn of its own, so this one is not sent it.
-  const earlier = posts.filter((other) => other.id !== post.id && (writtenByAgent(other.meta) || other.validFrom <= post.validFrom)).map(line);
+  const earlier = postsUpTo(plane, chat, post).map(line);
+  const answering = earlier.pop()!;
   // The page shows a chat with one person under this line, and "the second one" can answer it.
   if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, sources.settings().openingLine) }));
   let from = earlier.length;
@@ -252,9 +347,9 @@ export async function appAgentMessages({ plane, sources, agent, chat, post }: {
     {
       role: 'user',
       content: [
-        `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf.get(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
+        `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
         ...(from < earlier.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${earlier.slice(from).join('\n')}`] : []),
-        `# The post to answer\n\n${line(answering)}`,
+        `# The post to answer\n\n${answering}`,
       ].join('\n\n'),
     },
   ];

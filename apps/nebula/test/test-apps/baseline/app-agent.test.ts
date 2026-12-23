@@ -5,22 +5,14 @@
  * while something else happens, a failure, a silence, or a tool call with wrong arguments. A
  * restart is made with `ctx.abort()`. The `/live` scenario `app-agent-answers` runs the real model.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
-import { AGENT_SETTINGS_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
+import { ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
-import { hear, scriptedStar, type Piece } from './scripted-star';
+import { hear, scriptedStar, watchLogs, type Piece } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
 
-let entries: DebugLogOutput[];
-beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e)); });
-afterEach(() => { clearDebugSink(); });
-
-const logged = (namespace: string, message: string) => entries.filter((e) => e.namespace === namespace && e.message === message);
-const untilLogged = (namespace: string, message: string, count = 1): Promise<void> => vi.waitFor(() => {
-  expect(logged(namespace, message).length).toBeGreaterThanOrEqual(count);
-}, { timeout: 15_000, interval: 20 });
+const { logged, untilLogged } = watchLogs();
 const words = (pieces: Piece[]): string => pieces.map(({ text }) => text).join('');
 /** The last message the model was sent before its rounds, which ends with the post to answer. */
 const toAnswer = (messages: Array<{ role: string; content: string }>): string =>
@@ -97,7 +89,7 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     await app.script([{ text: 'Yes.' }]);
     const old = await app.post(app.sally, chat, 'Is there milk?');
     await app.reply(chat, old);
-    await vi.waitFor(async () => { expect(await app.record(chat)).toEqual({ settledThrough: { id: old, validFrom: expect.any(String) } }); });
+    await app.settled(chat, old);
     await app.jennifer.client.orgTree.deleteNode(chat);
     await app.restart();
     expect(await app.record(chat)).toBeUndefined();
@@ -106,7 +98,7 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     await app.script([{ text: 'And eggs.' }]);
     const next = await app.post(app.sally, chat, 'What else?');
     expect((await app.reply(chat, next)).value.content).toBe('And eggs.');
-    await vi.waitFor(async () => { expect((await app.record(chat))?.settledThrough?.id).toBe(next); });
+    await app.settled(chat, next);
     expect((await app.postsOn(chat)).map(({ value }) => value.content)).toEqual(['Is there milk?', 'Yes.', 'What else?', 'And eggs.']);
     app.dispose();
   });
@@ -289,7 +281,7 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     await app.script([{ text: 'To Sally.' }], [{ text: 'To Sam.' }]);
     await app.reply(chat, await app.post(app.sally, chat, 'From Sally.'));
     await app.reply(chat, await app.post(app.sam, chat, 'From Sam.'));
-    expect(entries.filter(({ namespace }) => namespace === 'nebula.Star.model').map(({ data }) => (data as { sub?: string }).sub))
+    expect(logged('nebula.Star.model').map(({ data }) => (data as { sub?: string }).sub))
       .toEqual([app.sally.sub, app.sam.sub]);
     app.dispose();
   });
@@ -329,11 +321,7 @@ describe('the line a chat with one person begins with', { timeout: 60_000 }, () 
     const both = await app.sally.client.chats.open([app.sam.sub]);
     await app.script([{ text: 'A crumble.' }], [{ text: 'Another.' }], [{ text: 'Hello, both.' }]);
     await app.reply(alone, await app.post(app.sally, alone, 'The second one.'));
-    const { resources } = await app.studio();
-    const { meta } = (await resources.read('_AgentSettings', AGENT_SETTINGS_ID))!;
-    await resources.transaction({
-      [AGENT_SETTINGS_ID]: { op: 'update', typeName: '_AgentSettings', ifUnchangedSince: meta.validFrom, value: { openingLine: 'Want to plan meals, or find a recipe?' } },
-    });
+    await app.settings({ openingLine: 'Want to plan meals, or find a recipe?' });
     await app.reply(alone, await app.post(app.sally, alone, 'And another?'));
     await app.reply(both, await app.post(app.sally, both, 'Hello.'));
     const said = (await app.requests()).map((messages) => messages[1]!.content.split('\n').filter((line) => line.startsWith('{')).map((line) => (JSON.parse(line) as { text: string }).text));

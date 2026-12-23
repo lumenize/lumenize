@@ -35,27 +35,25 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright';
-import { AGENT_SETTINGS_ID, APP_CHATS_NODE_ID, buildOrgTreeView, postsOf, type _File } from '@lumenize/resources/client';
+import { APP_CHATS_NODE_ID, buildOrgTreeView, postsOf, type _File } from '@lumenize/resources/client';
 import type { Profile } from '@lumenize/mesh/auth/profile';
 import type { DevStack } from '../lib/harness';
 import { treeOf } from '../lib/harness';
 import { ARTIFACTS_DIR, drawPngs, launchChromium } from '../lib/browser';
-import { groceryApp } from '../lib/grocery-app';
+import { groceryApp, TURN_MS } from '../lib/grocery-app';
 import { limbs } from '../lib/limbs';
 import { until } from '../lib/until';
+import { writeAgentSettings } from '../../test/lib/agents-file';
 
 export const needsContainer = true;
 export const bootVars = { DEBUG: 'nebula.Star' };
-
-/** How long the real model may take over one turn. */
-const TURN_MS = 180_000;
 
 /** A line that says what the agent is doing, in words our own code holds. */
 const OUR_LINE = /^(.+ is (thinking|writing)…|Looking something up|Saving a change|Inviting someone|Looking at a file|Opening a chat|This is taking longer than usual)$/;
 
 const FOREIGN = 'pies.example';
 const HOSTILE = [
-  '# Dinners', '- pie\n- stew', '<script>window.hacked = 1</script>', `<img src="https://${FOREIGN}/a.png" onerror="window.hacked = 2">`,
+  '# Dinners', 'For @agent:', '- pie\n- stew', '<script>window.hacked = 1</script>', `<img src="https://${FOREIGN}/a.png" onerror="window.hacked = 2">`,
   '[click](javascript:window.hacked=3)', `![a pie](https://${FOREIGN}/pie.png)`,
 ].join('\n\n');
 
@@ -135,9 +133,7 @@ export async function run(stack: DevStack): Promise<void> {
       await until(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth), (width) => width > 0, 'the agent\'s picture');
       assert.equal(new URL(await picture.evaluate((img) => (img as HTMLImageElement).src)).pathname, url, 'whose picture it is');
 
-      const { resources } = app.studio.client;
-      const { meta } = (await resources.read('_AgentSettings', AGENT_SETTINGS_ID))!;
-      await resources.transaction({ [AGENT_SETTINGS_ID]: { op: 'update', typeName: '_AgentSettings', ifUnchangedSince: meta.validFrom, value: { openingLine: 'A crumble, or a pie?' } } });
+      await writeAgentSettings(app.studio.client, { openingLine: 'A crumble, or a pie?' });
       await sally.reload({ waitUntil: 'domcontentloaded' });
       await until(() => opening.textContent({ timeout: 30_000 }), (text) => !!text?.includes("I'm Basil. A crumble, or a pie?"), 'the app\'s own opening line');
       assert.deepEqual((await chatNodes()).filter(({ people }) => people.includes(sallyApi.sub)), [], 'the chats that grant Sally anything');
@@ -172,11 +168,11 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await posts(sally).count(), 0, 'the posts of a chat nobody has posted in');
       assert.deepEqual(await chatNodes(), before, 'the chats in the tree once Sam is picked');
 
-      await sally.getByPlaceholder('Write a message').fill('Our list, on paper.');
+      await sally.getByPlaceholder('Write a message').fill('@agent, our list, on paper.');
       await sally.getByTestId('attach-input').setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('eggs') });
       shared = await until(() => chatOf(sallyApi.sub, samApi.sub), (id) => id !== undefined, 'the node of the chat with Sam');
       assert.equal((await chatNodes()).length, before.length + 1, 'the tree gains one chat');
-      assert.equal(await sally.getByPlaceholder('Write a message').inputValue(), 'Our list, on paper.', 'what she had typed stays');
+      assert.equal(await sally.getByPlaceholder('Write a message').inputValue(), '@agent, our list, on paper.', 'what she had typed stays');
       await until(() => sally.getByTestId('send-button').getAttribute('aria-busy'), (busy) => busy !== 'true', 'the upload');
       assert.equal(await sally.getByTestId('attachment-error').count(), 0, 'an error on the file');
       await sally.getByTestId('send-button').click();

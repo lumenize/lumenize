@@ -36,9 +36,13 @@ export class ProfileTest extends Profile {
   /** Test-only: whether `read` never answers, as a Profile that restarts after it takes a call. */
   #silent = false;
   setSilentForTest(silent: boolean): void { this.#silent = silent; }
+  #reads = 0;
+  /** Test-only: how many times `read` was called since this Profile started. */
+  readsForTest(): number { return this.#reads; }
 
   @mesh()
   override read(): ProfileSnapshot {
+    this.#reads++;
     return this.#silent ? new Promise(() => {}) as never : super.read();
   }
 
@@ -174,6 +178,12 @@ export type ModelStep =
   | { reasoning: string } | { text: string } | { tool: string; args: unknown }
   | { waitMs: number } | { hold: true } | { status: number };
 
+/** What a script has Clef 2 do with one question: answer with the chance that the post is for the
+ *  agent, wait until the test says and then answer it, or fail. */
+export type ClefStep = number | { hold: number } | { status: number };
+
+const KV_CLEF_SCRIPT = 'test:clefScript';
+const KV_CLEF_ASKED = 'test:clefAsked:';
 const KV_STAR_SCRIPT = 'test:starScript';
 const KV_STAR_REQUEST = 'test:starRequest:';
 const KV_STAR_DEADLINE = 'test:starDeadline';
@@ -189,16 +199,20 @@ export class StarTest extends Star {
 
   /** Test-only: what the model does with each of its next requests, one list to a request. */
   scriptModelForTest(...replies: ModelStep[][]): void { this.ctx.storage.kv.put(KV_STAR_SCRIPT, replies); }
+  /** Test-only: what Clef 2 does with each of its next questions. With none left, a post is the agent's. */
+  scriptClefForTest(...answers: ClefStep[]): void { this.ctx.storage.kv.put(KV_CLEF_SCRIPT, answers); }
+  /** Test-only: the chat each question was about, as Clef 2 was sent it, oldest first. */
+  clefAskedForTest(): string[] { return this.#sent<string>(KV_CLEF_ASKED); }
   releaseForTest(): void { for (const release of this.#held.splice(0)) release(); }
   setTurnDeadlineForTest(ms: number): void { this.ctx.storage.kv.put(KV_STAR_DEADLINE, ms); }
   /** Test-only: the messages of each request the model was sent, oldest first. */
   modelRequestsForTest(): Array<Array<{ role: string; content: string }>> {
-    return [...this.ctx.storage.kv.list<Array<{ role: string; content: string }>>({ prefix: KV_STAR_REQUEST })].map(([, messages]) => messages);
+    return this.#sent(KV_STAR_REQUEST);
   }
 
-  /** The agent's own parts, but for a scripted model, the deadline a test sets, and one tool more,
-   *  which counts its runs in storage and waits to be released: a restart during it leaves a call
-   *  that took effect and has no outcome. */
+  /** The agent's own parts, but for the deadline a test sets, and one tool more, which counts its
+   *  runs in storage and waits to be released: a restart during it leaves a call that took effect
+   *  and has no outcome. */
   protected override turnParts(): ReturnType<Star['turnParts']> {
     const parts = super.turnParts();
     const { kv } = this.ctx.storage;
@@ -206,7 +220,6 @@ export class StarTest extends Star {
     return {
       ...parts,
       get deadlineMs() { return kv.get<number>(KV_STAR_DEADLINE) ?? parts.deadlineMs; },
-      model: (chat) => ({ ...parts.model(chat), lanes: this.#scriptedLanes(chat) }),
       tools: [...parts.tools, {
         ...read!, line: 'Waiting for the test',
         definition: { ...read!.definition, function: { ...read!.definition.function, name: 'wait_for_test' } },
@@ -220,15 +233,31 @@ export class StarTest extends Star {
   }
   toolRunsForTest(): number { return this.ctx.storage.kv.get<number>(KV_TOOL_RUNS) ?? 0; }
 
+  /** Everything the models were sent, by the prefix it is kept under. */
+  #sent<T>(prefix: string): T[] { return [...this.ctx.storage.kv.list<T>({ prefix })].map(([, sent]) => sent); }
+  /** Keep what a model was sent, and answer what its script says to do next. */
+  #next<T>(script: string, prefix: string, sent: unknown): T | undefined {
+    const { kv } = this.ctx.storage;
+    kv.put(`${prefix}${String(this.#sent(prefix).length).padStart(4, '0')}`, sent);
+    const [step, ...rest] = kv.get<T[]>(script) ?? [];
+    kv.put(script, rest);
+    return step;
+  }
+
+  async #clef(state: string): Promise<Response> {
+    const step = this.#next<ClefStep>(KV_CLEF_SCRIPT, KV_CLEF_ASKED, state) ?? 1;
+    if (typeof step === 'object' && 'status' in step) return new Response('refused by the script', { status: step.status });
+    if (typeof step === 'object') await this.#hold();
+    const assistant = typeof step === 'object' ? step.hold : step;
+    return Response.json({ model: 'clef-2', answers: { whom: { type: 'choice', probabilities: { assistant, people: 1 - assistant } } } });
+  }
+
   /** The model, answered from the script as the service streams a reply: one event for each step,
    *  sent when the step comes. The call to it, its retries and its reader are the real ones. */
-  #scriptedLanes(cacheKey: string): ModelLanes {
-    const run = async (_model: string, body: unknown): Promise<Response> => {
-      const { kv } = this.ctx.storage;
-      const requests = [...kv.list({ prefix: KV_STAR_REQUEST })].length;
-      kv.put(`${KV_STAR_REQUEST}${String(requests).padStart(4, '0')}`, (body as { messages: unknown }).messages);
-      const [steps, ...rest] = kv.get<ModelStep[][]>(KV_STAR_SCRIPT) ?? [];
-      kv.put(KV_STAR_SCRIPT, rest);
+  protected override modelLanesFor(chat: string): ModelLanes {
+    const run = async (model: string, body: unknown): Promise<Response> => {
+      if (model.endsWith('/clef-2')) return this.#clef((body as { state: string }).state);
+      const steps = this.#next<ModelStep[]>(KV_STAR_SCRIPT, KV_STAR_REQUEST, (body as { messages: unknown }).messages);
       if (!steps) return new Response('the script is over', { status: 400 });
       const refusal = steps.find((step) => 'status' in step);
       if (refusal) return new Response('refused by the script', { status: (refusal as { status: number }).status });
@@ -259,7 +288,7 @@ export class StarTest extends Star {
       return new Response(readable, { headers: { 'content-type': 'text/event-stream' } });
     };
     return {
-      lane: 'binding', headers: { 'x-session-affinity': cacheKey }, ai: { run },
+      lane: 'binding', headers: { 'x-session-affinity': chat }, ai: { run },
       restFetch: () => Promise.reject(new Error('the scripted model takes the binding lane')),
     };
   }

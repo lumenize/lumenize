@@ -3,7 +3,8 @@
  * holds, so they need no running system; the scenario `app-chat-page` runs both ends together.
  */
 import { describe, expect, it } from 'vitest';
-import { byMoment, chatKeyOf, openingLineOf, waitingPosts } from '../src/app-chats';
+import { byMoment, chatKeyOf, everyoneIn, openingLineOf, waitingPosts } from '../src/app-chats';
+import type { OrgNodes } from '../src/org-ops';
 
 const AGENT = 'agent:acme.groceries';
 
@@ -39,6 +40,20 @@ describe('chatKeyOf', () => {
     expect(chatKeyOf(['sam', 'sally'])).toBe(chatKeyOf(new Set(['sally', 'sam'])));
     expect(chatKeyOf(['sally', 'sam', 'anyone'])).not.toBe(chatKeyOf(['sally', 'sam']));
     expect(chatKeyOf(['sally'])).not.toBe(chatKeyOf(['sally', 'sam']));
+  });
+});
+
+describe('everyoneIn', () => {
+  // Mutations: keep the first grant of each person whatever it holds. List someone once for each
+  // grant. Leave the agent and `anyone` in.
+  it('lists each person once, with their profileId wherever one of their grants holds it', () => {
+    const [jennifer, sally] = [crypto.randomUUID(), crypto.randomUUID()];
+    const node = (grants: Record<string, object>) => ({ value: { grants } });
+    expect(everyoneIn({
+      root: node({ [jennifer]: { permission: 'admin', profileId: 'p-jennifer' }, [AGENT]: { permission: 'write' } }),
+      lists: node({ [sally]: { permission: 'write' }, anyone: { permission: 'read' } }),
+      chat: node({ [sally]: { permission: 'write', profileId: 'p-sally' }, [jennifer]: { permission: 'write' } }),
+    } as unknown as OrgNodes)).toEqual([{ sub: jennifer, profileId: 'p-jennifer' }, { sub: sally, profileId: 'p-sally' }]);
   });
 });
 
