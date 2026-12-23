@@ -33,10 +33,11 @@ import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
+import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { StoredMessage, ToolCallMark, StudioClient } from "@lumenize/nebula/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
-import type { TurnLiveness, PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
+import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, type TurnLiveness } from "@lumenize/resources/turn-liveness";
+import type { PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
 
 // The scope this Studio works in is its HOST's: `crm.acme.lumenize.dev` is the galaxy `acme.crm`,
@@ -110,7 +111,7 @@ const transcriptMissing = computed(() =>
   overlay.value.transcript !== undefined && streaming.value?.id !== overlay.value.transcript && !streamTranscript.value);
 /** The id of MY last posted message — "thinking" until an agent reply links back to it. */
 const lastPostedId = ref<string | null>(null);
-/** Liveness of MY in-flight turn (src/turn-liveness.ts): chunks are a hint, the durable
+/** Liveness of MY in-flight turn (`@lumenize/resources/turn-liveness`): chunks are a hint, the durable
  *  reply is truth, `failed` means re-send by hand — nothing retries automatically. */
 const turn = ref<TurnLiveness | null>(null);
 

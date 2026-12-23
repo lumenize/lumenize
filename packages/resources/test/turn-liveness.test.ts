@@ -12,7 +12,7 @@
  * already-shown `failed` (reconciliation), with recovery otherwise manual-only.
  */
 import { describe, it, expect } from 'vitest';
-import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, TURN_IDLE_MS } from '../src/turn-liveness';
+import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, TURN_IDLE_MS } from '@lumenize/resources/turn-liveness';
 
 describe('turn liveness', () => {
   it('a genuinely silent turn fails within one idle window — not a hang', () => {

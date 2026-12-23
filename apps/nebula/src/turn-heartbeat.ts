@@ -1,7 +1,7 @@
 /**
  * Keep a turn's liveness signal alive across a SILENT await — pure, so a fake clock can prove it.
  *
- * The client fails a turn that goes quiet for `TURN_IDLE_MS` (`turn-liveness.ts`); that window is
+ * The client fails a turn that goes quiet for `TURN_IDLE_MS` (`@lumenize/resources/turn-liveness`); that window is
  * the "thinking… forever" fix and it errs short on purpose. But a turn is silent by construction
  * almost everywhere: every model call in it — each codegen
  * round — is whole-response (nothing arrives until it returns), and a container build emits nothing

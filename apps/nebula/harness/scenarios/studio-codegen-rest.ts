@@ -6,7 +6,7 @@
  * completion is OBSERVED ON THE `Message` SUBSCRIPTION — the same way the product
  * observes it, with no reply channel at all.
  *
- * The subject is `Galaxy#callModelRest` — specifically that gateway routing is a
+ * The subject is the REST lane of `apps/nebula/src/model-call.ts` — specifically that gateway routing is a
  * `cf-aig-gateway-id` header on the ordinary `/ai/run/{model}` URL rather than a second
  * origin, so there is one URL for every configuration. A wrong URL, a stale envelope shape,
  * or an auth regression all land here as a failed turn.
@@ -31,7 +31,7 @@
  *
  * Requires the `env.AI`-free REST lane: `WORKERS_AI_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in
  * `.dev.vars` (`runModel` prefers REST whenever the token is present). `CF_AI_GATEWAY` is
- * OPTIONAL and unset by default — see `#callModelRest`'s JSDoc for why that default is a
+ * OPTIONAL and unset by default — see `workersAiRest`'s JSDoc there for why that default is a
  * decision rather than an omission.
  */
 import { problemsOfRecord } from '../../src/build-report';

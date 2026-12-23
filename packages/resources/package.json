@@ -13,7 +13,8 @@
     "./frontend": "./src/frontend-index.ts",
     "./ontology-version": "./src/ontology-version.ts",
     "./platform-types": "./src/platform-types.ts",
-    "./query": "./src/query/index.ts"
+    "./query": "./src/query/index.ts",
+    "./turn-liveness": "./src/turn-liveness.ts"
   },
   "files": [
     "src/**/*"

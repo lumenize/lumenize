@@ -2,7 +2,7 @@
  * Studio's second model, which speaks the Messages API rather than chat completions. The loop, its
  * stored rounds and its tools all stay in the chat-completions shape: this module turns the loop's
  * messages into a Messages request, and folds the Messages stream into the completion
- * `parseModelTurn` already reads, so nothing outside the Galaxy's model call knows there are two.
+ * `parseModelTurn` already reads, so nothing outside the model call (`model-call.ts`) knows there are two.
  *
  * Measured 2026-12-07 against the model `STUDIO_ALT_MODEL` names: a round may drop the model's
  * earlier thinking blocks and is still accepted, and a closing step may offer fewer tools than its
@@ -10,8 +10,7 @@
  * of the next one's, which is what the cache reads.
  */
 import { HISTORY_HEADER, contentText, type SentMessage } from './codegen-loop';
-import { DELTA_BATCH_CHARS, type StreamAccumulator } from './model-stream';
-import { pendingLine } from './turn-liveness';
+import { takeCall, takeText, type StreamAccumulator } from './model-stream';
 
 type Block = Record<string, unknown>;
 interface Turn { role: 'user' | 'assistant'; content: Block[] }
@@ -122,37 +121,30 @@ function takeUsage(acc: StreamAccumulator, u: MessagesUsage | undefined): void {
 }
 
 /**
- * Fold ONE Messages stream event into the accumulator `model-stream.ts` keeps, returning text ready
- * to show. A thinking summary and the reply's text both reach the live view, as a chat-completions
- * stream's reasoning and content do. A tool call is keyed by its block's index, and its JSON arrives
- * in pieces. An `error` event throws, which fails the call as a refused one would.
+ * Fold ONE Messages stream event into the accumulator `model-stream.ts` keeps. A thinking summary
+ * and the reply's text both reach the live view, as a chat-completions stream's reasoning and
+ * content do. A tool call is keyed by its block's index, and its JSON arrives in pieces. An `error`
+ * event throws, which fails the call as a refused one would.
  */
-export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): string | undefined {
+export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): void {
   const p = payload as {
     type?: string; index?: number; message?: { usage?: MessagesUsage };
     content_block?: { type?: string; id?: string; name?: string };
     delta?: { type?: string; text?: string; thinking?: string; partial_json?: string; stop_reason?: string | null };
     usage?: MessagesUsage; error?: { type?: string; message?: string };
   } | null;
-  if (!p || typeof p !== 'object') return undefined;
+  if (!p || typeof p !== 'object') return;
   const i = p.index ?? 0;
   switch (p.type) {
     case 'message_start': takeUsage(acc, p.message?.usage); break;
     case 'content_block_start':
-      if (p.content_block?.type === 'tool_use') {
-        acc.toolCalls.set(i, { id: p.content_block.id, type: 'function', function: { name: p.content_block.name, arguments: '' } });
-        // A call's arguments stream in silence, a whole file sometimes, so say which call has begun.
-        acc.pendingDelta += pendingLine(p.content_block.name ?? 'a tool');
-      }
+      if (p.content_block?.type === 'tool_use') takeCall(acc, i, { id: p.content_block.id, type: 'function', name: p.content_block.name });
       break;
     case 'content_block_delta': {
       const d = p.delta ?? {};
-      if (d.type === 'text_delta' && d.text) { acc.content += d.text; acc.pendingDelta += d.text; }
-      else if (d.type === 'thinking_delta' && d.thinking) { acc.reasoning += d.thinking; acc.pendingDelta += d.thinking; }
-      else if (d.type === 'input_json_delta' && d.partial_json) {
-        const call = acc.toolCalls.get(i);
-        if (call) call.function.arguments += d.partial_json;
-      }
+      if (d.type === 'text_delta' && d.text) takeText(acc, 'text', d.text);
+      else if (d.type === 'thinking_delta' && d.thinking) takeText(acc, 'reasoning', d.thinking);
+      else if (d.type === 'input_json_delta' && d.partial_json) takeCall(acc, i, { text: d.partial_json });
       break;
     }
     case 'content_block_stop': {
@@ -168,10 +160,6 @@ export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): s
     case 'error':
       throw new Error(`model stream error: ${p.error?.type ?? 'unknown'}: ${p.error?.message ?? ''}`);
   }
-  if (acc.pendingDelta.length >= DELTA_BATCH_CHARS || acc.pendingDelta.includes('\n')) {
-    const out = acc.pendingDelta; acc.pendingDelta = ''; return out;
-  }
-  return undefined;
 }
 
 /**

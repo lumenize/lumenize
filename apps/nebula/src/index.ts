@@ -29,11 +29,6 @@ export { chatOntologySeedRow } from './chat-ontology';
 export { deriveKind, deriveParticipants, waitingPosts, toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
 export type { ThreadMessage, ToolCallMark, TurnCall, StoredMessage } from './participants';
 export {
-  startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, TURN_IDLE_MS, TURN_HEARTBEAT_MS,
-  previewLocked, stepLine, pendingLine, streamSteps, formatElapsed, STEP_MARK, PENDING_MARK,
-  type TurnLiveness, type TurnPhase, type TurnDisplay,
-} from './turn-liveness';
-export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,
   type PreviewFrameState, type PreviewFrameEvent, type PreviewFrameAction, type PendingRequest,
 } from './preview-frame';

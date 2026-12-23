@@ -82,7 +82,7 @@ export default async function setup(project: TestProject) {
   // remote bindings. The apps/nebula config declares one, the `env.AI` Workers-AI binding,
   // and a remote binding establishes its proxy session at startup, which HARD-FAILS without
   // a CLOUDFLARE_API_TOKEN ("You must be logged in to use wrangler dev in remote mode"). The
-  // hosted lane does not need it: AI rides the Workers-AI REST path (DevStudio.#callModelRest,
+  // hosted lane does not need it: AI rides the Workers-AI REST path (`apps/nebula/src/model-call.ts`,
   // selected by WORKERS_AI_TOKEN), so dropping it via --local loses nothing, and email rides
   // Resend over HTTP in every lane. The GHA lane DOES carry a token and uses the live `env.AI`
   // binding (Phase-2 note in tasks/nebula-in-ci.md), so it must stay non-local; gate on the

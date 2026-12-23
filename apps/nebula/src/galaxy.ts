@@ -54,19 +54,18 @@ import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } fro
 import { clipRunResult, readLines } from './tool-output';
 import { queryResources, readResource, writeResources, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
-import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
+import { attachmentKind, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
-import { assembleStream } from './model-stream';
-import { TURN_HEARTBEAT_MS } from './turn-liveness';
+import { callModel, modelLanes, runModel, type AiBinding, type ModelCaller, type ModelLanes } from './model-call';
+import { TURN_HEARTBEAT_MS } from '@lumenize/resources/turn-liveness';
 import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
 import { ANYONE, isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { NodeGrant, QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
 import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
-import { modelInUse, STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
-import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
+import { modelInUse } from './studio-model';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
 import type { StudioClient } from './studio-client';
@@ -110,7 +109,6 @@ import {
   type AttachmentRead,
   type LoopToolName,
   type ChatMessage,
-  type SentMessage,
   type ModelParams,
   type LoopResult,
   type CallClaims,
@@ -121,7 +119,6 @@ import {
   type StoredRound,
   type StoredCall,
   type StopReason,
-  ModelRefusedError,
   type CallPlace,
   type BuildOutcome,
   type BuildCallResult,
@@ -347,26 +344,6 @@ const BUILD_ENV = {
 
 
 /**
- * Unwrap a Workers AI `/ai/run` REST envelope to the same value `env.AI.run` returns.
- *
- * The REST endpoint wraps the result in `{ result, success, errors }` (verified live) and
- * keeps doing so when the call is gateway-routed, since that is the same endpoint plus
- * a header. The bare-value branch is kept anyway: it costs one `in` check and it is what
- * absorbs a response shape changing under us rather than letting it reach
- * `parseModelTurn`. The binding's raw response takes that branch too, since its body is the bare
- * value. Throws on `success: false`. Exported so the cheap shape probe can assert the unwrap
- * feeds `parseModelTurn` unchanged.
- */
-export function unwrapWorkersAiRest(json: unknown): unknown {
-  if (json && typeof json === 'object' && 'success' in json) {
-    const j = json as { result?: unknown; success?: boolean; errors?: unknown };
-    if (!j.success) throw new Error(`Workers AI REST returned success=false: ${JSON.stringify(j.errors ?? [])}`);
-    return j.result;
-  }
-  return json;
-}
-
-/**
  * The cloud-only STUCK signature: a `500` whose body carries a runtime proxy phrase that a
  * stale `running=true` container flag produces. The ephemeral build-box model designs the
  * stuck state away (a container never outlives its build), so nothing acts on this — it is
@@ -513,21 +490,6 @@ export function isStuckFlagError(err: unknown): boolean {
   const e = err as { status?: unknown; body?: unknown };
   if (typeof e.status !== 'number' || typeof e.body !== 'string') return false;
   return isStuckFlagResponse(e.status, e.body);
-}
-
-/**
- * The Workers AI REST lane's header map — pure, so the affinity header's presence on
- * that lane is assertable without a token. `extra` is {@link Galaxy.modelCallHeaders}
- * (the session-affinity header both lanes send); the gateway id rides as a header on
- * the ordinary `/ai/run` endpoint rather than a second origin (see `#callModelRest`).
- */
-export function workersAiRestHeaders(opts: { token: string; gateway?: string; extra: Record<string, string> }): Record<string, string> {
-  return {
-    Authorization: `Bearer ${opts.token}`,
-    'Content-Type': 'application/json',
-    ...opts.extra,
-    ...(opts.gateway ? { 'cf-aig-gateway-id': opts.gateway } : {}),
-  };
 }
 
 // ─── Galaxy DO ───────────────────────────────────────────────────────
@@ -3005,232 +2967,58 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return { ok: true };
   }
 
+  /** What the shared model call (`model-call.ts`) needs from this Galaxy. Studio's calls set no
+   *  limit on a silent model, so a hung one runs until the turn's own deadline. */
+  #modelCaller(about: Record<string, unknown> = {}): ModelCaller {
+    return {
+      env: this.env,
+      log: 'nebula.Galaxy',
+      about: { instanceName: this.lmz.instanceName ?? this.ctx.id.name, ...about },
+      lanes: {
+        lane: this.modelLane(),
+        ai: this.aiBinding(),
+        headers: this.modelCallHeaders(),
+        fetch: (url, init) => this.restFetch(url, init),
+      },
+    };
+  }
+
   /**
    * One model inference for the loop. **Overridable seam** (`protected`, no `@mesh`)
    * so the test harness replays a synthetic script with no AI binding.
-   *
-   * Two shipping transports, selected by `WORKERS_AI_TOKEN` presence:
-   * - **token present → Workers-AI REST** ({@link Galaxy.#callModelRest}): a stack run with a
-   *   `.dev.vars` that sets one. A lane with no Cloudflare login can only take this one, since the
-   *   binding can't authenticate there.
-   * - **token absent → the `env.AI` binding**: every deployed Worker, and a local stack without a
-   *   token, whose binding `wrangler login` authenticates.
-   *
-   * The model id stays isolated to `STUDIO_MODEL` and is never surfaced. A boot that sets
-   * `STUDIO_ALT_MODEL_EFFORT` sends every call to `STUDIO_ALT_MODEL` instead
-   * ({@link Galaxy.#callMessagesModel}), to compare the two on the same scenarios.
    */
   protected async callModel(
     messages: ChatMessage[], params: ModelParams, onDelta?: (text: string) => void,
     offered: { tools?: OfferedTools; step?: 'turn' | 'decision' | 'closing'; postId?: string } = {},
   ): Promise<unknown> {
-    const tools = offered.tools ?? CODEGEN_TOOLS;
-    // What this request offers the model: a decision and a closing step are offered no tool that acts.
-    debug('nebula.Galaxy.turn').debug('request', {
-      instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', postId: offered.postId ?? null,
-      tools: tools.map((tool) => tool.function.name),
-    });
-    const altEffort = this.env.STUDIO_ALT_MODEL_EFFORT;
     // A turn keeps its pictures by id, so each request reads their bytes in.
     const sent = await withPictureBytes(messages, (p) => ('oid' in p ? this.#blobBytes(p.oid) : this.#readFile(p.fileId)));
-    const reply = altEffort
-      ? await this.#callMessagesModel(sent, tools as ReadonlyArray<DeclaredTool>, params, altEffort, onDelta)
-      : await this.runModel(STUDIO_MODEL, {
-        ...STUDIO_MODEL_OPTIONS,
-        messages: chatCompletionsMessages(sent),
-        tools,
-        temperature: params.temperature,
-        max_tokens: params.max_tokens,
-      }, onDelta);
-    // How each call ended, which no other record keeps: a round with no tool call and no text is a
-    // stop, and only its finish reason and token counts say whether the budget ran out.
-    // `cachedTokens` of `promptTokens` were read from the provider's cache, and `cacheWriteTokens`
-    // written to it, which is billed above the plain input price: a cost per turn needs the split.
-    const r = reply as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string; tool_calls?: unknown[] } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cache_creation_input_tokens?: number } } | null;
-    const choice = r?.choices?.[0];
-    debug('nebula.Galaxy.model').info('reply', {
-      instanceName: this.lmz.instanceName, step: offered.step ?? 'turn', finish: choice?.finish_reason ?? null,
-      model: modelInUse(altEffort),
-      toolCalls: choice?.message?.tool_calls?.length ?? 0, contentChars: choice?.message?.content?.length ?? 0,
-      reasoningChars: choice?.message?.reasoning_content?.length ?? 0,
-      promptTokens: r?.usage?.prompt_tokens ?? null, completionTokens: r?.usage?.completion_tokens ?? null,
-      cachedTokens: r?.usage?.prompt_tokens_details?.cached_tokens ?? null,
-      cacheWriteTokens: r?.usage?.cache_creation_input_tokens ?? null,
+    const caller = this.#modelCaller({ step: offered.step ?? 'turn', postId: offered.postId ?? null });
+    return callModel(caller, {
+      messages: sent, tools: offered.tools ?? CODEGEN_TOOLS, params, onDelta,
+      run: (model, body, delta) => this.runModel(model, body, delta, caller),
     });
-    return reply;
   }
 
-  /**
-   * The one model-transport router every generation path shares — the codegen loop via
-   * {@link callModel} — so the REST-vs-binding split lives once. `protected` so a probe
-   * overriding IT scripts every path at once.
-   */
+  /** One call to a Workers AI model. `protected` so a probe overriding IT scripts every call at once. */
   protected async runModel(
-    model: string, body: Record<string, unknown>, onDelta?: (text: string) => void,
+    model: string, body: Record<string, unknown>, onDelta?: (text: string) => void, caller = this.#modelCaller(),
   ): Promise<unknown> {
-    // With a delta sink the call STREAMS — `stream: true` on either lane yields the same SSE bytes
-    // — and `assembleStream` hands the text out live while rebuilding the whole-response shape the
-    // caller parses. Without one nothing changes: the call stays a whole response.
-    if (onDelta) body = { ...body, stream: true };
-    const resp = this.modelLane() === 'rest'
-      ? await this.#callModelRest(model, body)
-      // The raw response carries the HTTP status, which the Error the binding throws leaves out.
-      : await this.#modelResponse('Workers AI', body, () => this.aiBinding().run(
-        model, body, { extraHeaders: this.modelCallHeaders(), returnRawResponse: true },
-      ));
-    if (onDelta && resp.body) return assembleStream(resp.body, onDelta);
-    return unwrapWorkersAiRest(await resp.json());
+    return runModel(caller, model, body, onDelta);
   }
 
-  /** Which transport {@link runModel} takes — REST when a `WORKERS_AI_TOKEN` is present, else the
-   *  `env.AI` binding, as on every deployed Worker. `protected` so a probe can pin either lane and
-   *  assert what it sends. */
-  protected modelLane(): 'rest' | 'binding' {
-    return this.env.WORKERS_AI_TOKEN ? 'rest' : 'binding';
+  /** The lanes this Galaxy's `env` gives it. Its calls share the cached prefix `{u}.{g}:main`, the
+   *  Galaxy's name and the conversation's, which is `main` until threads land and each keys its own. */
+  #lanes(): ModelLanes {
+    return modelLanes(this.env, `${this.lmz.instanceName ?? this.ctx.id.name}:main`);
   }
 
-  /** The `env.AI` binding — a seam so a probe can capture the options the binding lane
-   *  passes, and script its response, without a real inference. The model-catalog types don't cover
-   *  every @cf id, so `run()` is typed here, and only as this lane calls it. */
-  protected aiBinding(): { run(model: string, body: unknown, options: { returnRawResponse: true; extraHeaders: Record<string, string> }): Promise<Response> } {
-    return this.env.AI as any;
-  }
-
-  /**
-   * The headers BOTH lanes send on every inference: `x-session-affinity`, keyed
-   * `{u}.{g}:main` — the Galaxy's own name plus a segment naming the conversation
-   * (`main`, until threads land and each thread keys its own). Workers AI caches the
-   * prompt prefix by default but only when a request routes to the model instance
-   * holding the cached tensors, which is what this header asks for; the system layer is
-   * ordered stable-first for the same reason (`assembleCodegenPrompt`).
-   */
-  protected modelCallHeaders(): Record<string, string> {
-    return { 'x-session-affinity': `${this.lmz.instanceName ?? this.ctx.id.name}:main` };
-  }
-
-  /**
-   * Workers AI over REST, for a stack whose `.dev.vars` sets a `WORKERS_AI_TOKEN`. **One URL,
-   * always**: gateway routing is a `cf-aig-gateway-id` header on the ordinary `/ai/run`
-   * endpoint, not a different origin. `CF_AI_GATEWAY` therefore selects *observability*,
-   * never the transport — so a gateway typo can no longer change which API answers.
-   * The `/ai/run` response wraps the binding's result in `{ result, success, errors }` —
-   * {@link unwrapWorkersAiRest} unwraps `.result` so `parseModelTurn` reads the same
-   * shape the binding's response holds.
-   *
-   * ⚠️ **An unset `CF_AI_GATEWAY` is a deliberate default, not an oversight.** Naming a
-   * gateway turns on full request+response payload logging account-side (prompts and
-   * generated source); what Studio *wants* recorded lives in its own Session/Message
-   * objects instead. Adding a gateway id here is a data-handling decision — make it
-   * on purpose, and see `tasks/on-hold/tenant-ai-billing.md` first.
-   *
-   * **Never log the token or the `Authorization` header** (critical.md). The token rides the
-   * header and never the URL, whose path a refusal logs.
-   */
-  async #callModelRest(model: string, body: Record<string, unknown>): Promise<Response> {
-    // WORKERS_AI_TOKEN / CLOUDFLARE_ACCOUNT_ID / CF_AI_GATEWAY come from `.dev.vars`, and
-    // `.dev.vars.example` types them on `Env` as strings; a deployed Worker sets none of them,
-    // so a read treats missing and empty alike.
-    const { WORKERS_AI_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, CF_AI_GATEWAY: gateway } = this.env;
-    if (!accountId) throw new Error('Workers AI REST path needs CLOUDFLARE_ACCOUNT_ID');
-    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
-    const headers = workersAiRestHeaders({ token, gateway, extra: this.modelCallHeaders() });
-    const payload = JSON.stringify(body);
-    return this.#modelResponse('Workers AI REST', body, () => this.restFetch(url, { method: 'POST', headers, body: payload }), url);
-  }
-
-  /**
-   * Send one model call on any lane, and answer the provider's response once it is a good one. A
-   * failure that may pass is retried twice with backoff (`Retry-After` when the service says, else
-   * 5 s then 15 s): Workers AI answers 429 when it is out of capacity, and the Messages API 529.
-   *
-   * A call that still failed is logged and thrown. The log holds the provider's whole body, beside
-   * identifiers and nothing from the request's headers, because a nested `AiError` runs past any
-   * bound an Error should carry (2026-10-12: two sweeps' build turns ended on a 400 whose cause
-   * was cut at 300 characters, and nothing else recorded it).
-   */
-  async #modelResponse(api: string, body: { messages?: unknown }, send: () => Promise<Response>, url?: string): Promise<Response> {
-    for (let attempt = 0; ; attempt++) {
-      const resp = await send();
-      if (resp.ok) return resp;
-      const mayPass = resp.status === 408 || resp.status === 429 || resp.status >= 500;
-      if (mayPass && attempt < 2) {
-        await resp.body?.cancel().catch(() => { /* nothing to free */ });
-        const retryAfter = Number(resp.headers.get('retry-after') ?? NaN);
-        const waitMs = Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!;
-        await new Promise((r) => setTimeout(r, waitMs));
-        continue;
-      }
-      const text = await resp.text().catch(() => '');
-      debug('nebula.Galaxy.model').warn('model call refused', {
-        instanceName: this.lmz.instanceName ?? this.ctx.id.name,
-        status: resp.status,
-        ...(url ? { path: new URL(url).pathname } : {}),
-        attempts: attempt + 1,
-        requestBytes: JSON.stringify(body).length,
-        messages: Array.isArray(body.messages) ? body.messages.length : undefined,
-        body: text,
-      });
-      const detail = `${api} ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`;
-      throw mayPass ? new Error(detail) : new ModelRefusedError(detail);
-    }
-  }
-
-  /**
-   * One call to `STUDIO_ALT_MODEL` over the Messages API, at the effort the boot's
-   * `STUDIO_ALT_MODEL_EFFORT` names. It always streams, so a long reply is held to no single
-   * response's timeout, and `onDelta` hears the thinking summary and the text as they arrive. It
-   * sends no temperature, which the model refuses, and asks the provider to cache the prefix, so a
-   * round reads back what the round before it sent. The reply comes back in the chat-completions
-   * shape `parseModelTurn` reads, its usage in the names the `reply` log reads.
-   *
-   * The call goes through AI Gateway's Messages endpoint with `WORKERS_AI_TOKEN`, and Cloudflare
-   * bills it from the account's AI Gateway credits, so no Anthropic key is involved. That endpoint
-   * routes through the account's gateway, `CF_AI_GATEWAY` when set and the `default` one
-   * otherwise, and a gateway logs every call. `cf-aig-collect-log-payload: false` keeps the
-   * prompt and the reply out of that log, as an unset `CF_AI_GATEWAY` keeps them off the Workers
-   * AI lane ({@link Galaxy.#callModelRest}). A 402 means the credits ran out. Measured 2026-12-17:
-   * the body passes through unchanged, prompt caching and adaptive thinking included.
-   *
-   * **Never log the token or the request headers** (critical.md); a refusal logs its status and
-   * the provider's body, beside identifiers.
-   */
-  async #callMessagesModel(
-    messages: SentMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
-    onDelta?: (text: string) => void,
-  ): Promise<unknown> {
-    const token = this.env.WORKERS_AI_TOKEN;
-    const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
-    if (!token || !accountId) {
-      throw new Error('STUDIO_ALT_MODEL_EFFORT is set, and WORKERS_AI_TOKEN or CLOUDFLARE_ACCOUNT_ID is not');
-    }
-    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/messages`;
-    const body = {
-      model: STUDIO_ALT_MODEL,
-      max_tokens: params.max_tokens,
-      stream: true,
-      thinking: { type: 'adaptive', display: 'summarized' },
-      output_config: { effort },
-      cache_control: { type: 'ephemeral' },
-      ...toMessagesRequest(messages, tools),
-    };
-    const payload = JSON.stringify(body);
-    const headers = {
-      ...workersAiRestHeaders({ token, gateway: this.env.CF_AI_GATEWAY, extra: {} }),
-      'anthropic-version': '2023-06-01',
-      'cf-aig-collect-log-payload': 'false',
-    };
-    const resp = await this.#modelResponse('Messages API', body, () => this.restFetch(url, { method: 'POST', headers, body: payload }), url);
-    if (!resp.body) throw new Error('Messages API answered with no body');
-    const out = await assembleStream(resp.body, onDelta, reduceMessagesEvent);
-    return { ...out, usage: chatUsageOf(out.usage as MessagesUsage | undefined) };
-  }
-
-  /** The REST lane's transport, a seam like {@link Galaxy.aiBinding}: a probe captures the
-   *  headers `#callModelRest` actually sends, so the affinity header is asserted at the call
-   *  site rather than only on the pure header map. */
-  protected restFetch(url: string, init: RequestInit): Promise<Response> {
-    return fetch(url, init);
-  }
+  // One seam for each of the lanes' parts, so a probe can pin a lane, script what answers and read
+  // what was sent. `ModelLanes` says what each is.
+  protected modelLane(): 'rest' | 'binding' { return this.#lanes().lane; }
+  protected aiBinding(): AiBinding { return this.#lanes().ai; }
+  protected modelCallHeaders(): Record<string, string> { return this.#lanes().headers; }
+  protected restFetch(url: string, init: RequestInit): Promise<Response> { return this.#lanes().fetch(url, init); }
 
   /**
    * Start one bounded, self-correcting codegen turn. It walks the guidance tree into the system

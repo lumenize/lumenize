@@ -23,8 +23,8 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { asCaller } from './as-caller';
 import type { GalaxyLoopProbe } from './index';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
+import { ModelRefusedError } from '../../../src/model-stream';
 import {
-  ModelRefusedError,
   runCodegenLoop,
   memoryRoundStore,
   memoryBlobs,
@@ -42,7 +42,8 @@ import {
   type ModelParams,
 } from '../../../src/codegen-loop';
 import { TURN_PICTURE_LIMIT } from '../../../src/attachments';
-import { unwrapWorkersAiRest, workersAiRestHeaders, Galaxy, UNIVERSE_RESERVED_MESSAGE } from '../../../src/galaxy';
+import { Galaxy, UNIVERSE_RESERVED_MESSAGE } from '../../../src/galaxy';
+import { unwrapWorkersAiRest, workersAiRestHeaders } from '../../../src/model-call';
 import { PLATFORM_FILES } from '../../../src/platform-embed';
 
 /** A clean build report, shaped exactly as the host composes it. */
@@ -727,7 +728,7 @@ describe('prompt assembly (re-derived for the cache) + per-call params', () => {
     expect(rest['cf-aig-gateway-id']).toBe('g1');
     expect(rest.Authorization).toBe('Bearer t');
     expect(workersAiRestHeaders({ token: 't', extra: headers })['cf-aig-gateway-id']).toBeUndefined();
-    // The REST lane at its CALL SITE — the headers `#callModelRest` hands the transport.
+    // The REST lane at its CALL SITE — the headers `runModel` hands the transport.
     // Mutation: `extra: {}` at that site → red; the pure map above cannot see it.
     const wire = (await inDO(env.GALAXY, dev, (s) => s.runModelViaRestForTest())) as Record<string, string>;
     expect(wire['x-session-affinity']).toBe(`${dev}:main`);

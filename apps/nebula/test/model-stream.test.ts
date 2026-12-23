@@ -4,8 +4,8 @@
  * the finish, the usage-only chunk, the Workers-AI trailer, and [DONE].
  */
 import { describe, it, expect } from 'vitest';
-import { assembleStream, reduceChunk, newAccumulator, finishAccumulator, DELTA_BATCH_CHARS } from '../src/model-stream';
-import { pendingLine } from '../src/turn-liveness';
+import { assembleStream, reduceChunk, newAccumulator, finishAccumulator, DELTA_BATCH_CHARS, type ModelPiece } from '../src/model-stream';
+import { pendingLine } from '@lumenize/resources/turn-liveness';
 
 const chunk = (delta: unknown, finish: string | null = null) =>
   `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish, index: 0 }], id: 'x', object: 'chat.completion.chunk' })}\n`;
@@ -78,10 +78,30 @@ describe('assembleStream', () => {
     expect(live).not.toContain('"content"');
   });
 
+  it('says which piece is reasoning, which is the reply\'s text, and which is part of a tool call', async () => {
+    const pieces: ModelPiece[] = [];
+    await assembleStream(streamOf([
+      chunk({ role: 'assistant', content: '' }),
+      chunk({ reasoning_content: 'Sam is away' }),
+      chunk({ content: 'Pasta' }),
+      chunk({ tool_calls: [{ index: 0, id: 'c', type: 'function', function: { name: 'build', arguments: '' } }] }),
+      chunk({ tool_calls: [{ index: 0, function: { arguments: '{"pre' } }] }),
+      chunk({}, 'tool_calls'),
+    ].join('\n')), undefined, undefined, { onPiece: (p) => pieces.push(p) });
+    expect(pieces).toEqual([
+      { kind: 'reasoning', text: 'Sam is away' },
+      { kind: 'text', text: 'Pasta' },
+      { kind: 'tool', text: '' },
+      { kind: 'tool', text: '{"pre' },
+    ]);
+  });
+
   it('says it once when a stream repeats the call\'s name on every fragment, as some lanes do', () => {
     const acc = newAccumulator();
     const frag = (args: string) => ({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'build', arguments: args } }] } }] });
-    const out = [reduceChunk(acc, frag('{"pre')) ?? '', reduceChunk(acc, frag('view":true}')) ?? ''].join('') + acc.pendingDelta;
+    reduceChunk(acc, frag('{"pre'));
+    reduceChunk(acc, frag('view":true}'));
+    const out = acc.pendingDelta;
     expect(out.split('preparing build…').length - 1).toBe(1);
   });
 });

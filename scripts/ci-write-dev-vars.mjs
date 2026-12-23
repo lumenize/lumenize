@@ -49,7 +49,7 @@ const lines = [
 
 // Optional: the Workers-AI REST path, for the hosted lane, which has no binding
 // credential. Each is passed through only when present in the environment.
-// `Galaxy#callModelRest` reads BOTH off env (the token authenticates the request; the
+// `apps/nebula/src/model-call.ts` reads BOTH off env (the token authenticates the request; the
 // account id builds the REST URL), so a token without the account id throws at call
 // time: add them together. CLOUDFLARE_ACCOUNT_ID is a non-secret identifier, and
 // ci.yml's and ui-smoke.yml's job env set it, which changes nothing there: with no

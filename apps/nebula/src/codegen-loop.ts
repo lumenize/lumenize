@@ -28,9 +28,10 @@ import { ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources/client';
 import type { InstallOntologyVersionAnswer, WireOperationDescriptor } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
-import { stepLine } from './turn-liveness';
+import { stepLine } from '@lumenize/resources/turn-liveness';
 import { attachmentLabel, pastTurnLimit, type NamedFile } from './attachments';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
+import { ModelRefusedError } from './model-stream';
 import { GREP_LIMIT, modelText } from './tool-output';
 import { resourceToolDefinitions, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID } from './chat-constants';
@@ -605,13 +606,6 @@ export type StopReason =
   | 'deadline'        // the run passed the generation deadline, and our own code ended the turn
   | 'model-refused'   // the model service refused the request itself, and would refuse it again
   | 'error';          // the model service did not answer, or a run threw (never an uncaught crash)
-
-/** What {@link CodegenLoopDeps.callModel} throws when the service refused the request itself, such
- *  as one past its size limit, so the same request would be refused again. Any other throw means
- *  the service did not answer, which may pass. */
-export class ModelRefusedError extends Error {
-  override name = 'ModelRefusedError';
-}
 
 export interface LoopResult {
   /** How the turn stopped, or how this invocation paused: `waiting` for a call that left the

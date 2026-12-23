@@ -18,7 +18,8 @@ import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from
 import type { Snapshot, TransactionResult } from '@lumenize/resources';
 import { Star } from '../../../src/star';
 import { requireDominionHere } from '@lumenize/mesh';
-import { DEFAULT_LOOP_CONFIG, ModelRefusedError } from '../../../src/codegen-loop';
+import { DEFAULT_LOOP_CONFIG } from '../../../src/codegen-loop';
+import { ModelRefusedError } from '../../../src/model-stream';
 import { TOOL_ARGS_BUNDLE_ID } from '../../../src/tool-args-constants';
 import { TOOL_ARGS_VALIDATOR_MODULE } from '../../../src/validator-seeds';
 import { wsPath } from '../../../src/build-report';
@@ -247,7 +248,7 @@ export class GalaxyLoopProbe extends Galaxy {
     }
   }
   /** Run `runModel` on the REST lane against the capturing transport and return the headers
-   *  `#callModelRest` put on the wire — the affinity header at its CALL SITE. */
+   *  `runModel` put on the wire — the affinity header at its CALL SITE. */
   async runModelViaRestForTest(): Promise<Record<string, string>> {
     this.#lane = 'rest';
     const env = this.env as { CLOUDFLARE_ACCOUNT_ID?: string };

@@ -1292,6 +1292,35 @@ Limb 4 checks Mesh's own passage check, and its first half is the same call answ
 
 **The random file** was `apps/nebula/src/nebula-auth-facade.ts`. It needed no edit.
 
+### Phase 5
+
+**For the human:** `calibration.md` still names the old place of `turn-liveness.ts`, in the entry this phase names. The edit waits on the same yes, so the `git grep` of the last criterion prints that one line until then.
+
+**What the phase settled beyond its text:**
+
+- **A call that has heard nothing is tried again, and a reply that stops partway is not.** The page may already show the first part, and a second try would send it twice.
+- **A keep-alive does not count as the model sending something.** Only a piece of the reply restarts the count.
+- **A few comments named the method that moved.** They are in `.dev.vars.example` and `scripts/ci-write-dev-vars.mjs`, and now name the module.
+
+**Close-out notes:**
+
+- RM60 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) stays open for Studio alone, and its row now says so.
+- Candidate row: the Galaxy's lanes are named methods, so that its test classes can override each one. The Star needs one method that answers all the lanes. RM401 could give the Galaxy the same.
+- Candidate row: `messages-api.ts` finds where the prompt's stable part ends by looking for the chat history's heading. The caller could mark the place instead.
+
+**Mutations run, each caught by the assertion it was aimed at,** all in the unit tests of `model-call.ts` and the two readers:
+
+- a limit on the whole call, a limit on the request alone, and a limit of the module's own
+- a keep-alive counted as heard
+- a silent call not tried again, and a partial reply tried again
+- the caller not told of a try
+- the request not aborted, and the stream not cancelled
+- reasoning and text marked alike, and a piece of a tool call left out
+
+**The live run** was every scenario the phase names, and each passed. They took 3.9 minutes, with the real model. `packages/resources` passed, 449 tests, as did Nebula's unit, offline and frontend tests. In the baseline and dev-studio lanes, the files about a turn's stream, the loop and the Galaxy ran, 155 tests. The rest of those lanes waits for phase 6, which changes the plane under them.
+
+**The random file** was `apps/nebula/src/file-tools.ts`. It needed no edit.
+
 ## Non-goals
 
 Everything in § *Beyond this task* stays out, each with the row or the reason it gives there. These are the ones a builder is most likely to start on:

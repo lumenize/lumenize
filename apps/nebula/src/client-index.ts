@@ -1,9 +1,9 @@
 /**
  * @lumenize/nebula/client — Studio's Node.js- and browser-safe surface.
  *
- * `StudioClient` and what Studio's chat reads: the chat constants, participant derivation and the
- * turn-liveness reducer. Everything a generated app's page uses is `@lumenize/resources/client`
- * (or `/frontend`), and the host grammar is `@lumenize/mesh/client`.
+ * `StudioClient` and what Studio's chat reads: the chat constants and participant derivation. The
+ * state of a running turn is `@lumenize/resources/turn-liveness`, everything a generated app's page
+ * uses is `@lumenize/resources/client` (or `/frontend`), and the host grammar is `@lumenize/mesh/client`.
  *
  * The main `@lumenize/nebula` entry re-exports `Universe`, `Galaxy`, `Star` and the entrypoint,
  * which transitively import `cloudflare:workers` and fail outside Workers. This file leaves them out.
@@ -35,11 +35,6 @@ export type { MessageSnapshot } from './chat-constants';
 // (author from `sub`, kind from whether that subject is the agent). Pure.
 export { deriveKind, deriveParticipants, waitingPosts, toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
 export type { ThreadMessage, ToolCallMark, TurnCall, StoredMessage } from './participants';
-export {
-  startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, TURN_IDLE_MS, TURN_HEARTBEAT_MS,
-  previewLocked, stepLine, pendingLine, streamSteps, formatElapsed, STEP_MARK, PENDING_MARK,
-  type TurnLiveness, type TurnPhase, type TurnDisplay,
-} from './turn-liveness';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,
   type PreviewFrameState, type PreviewFrameEvent, type PreviewFrameAction, type PendingRequest,

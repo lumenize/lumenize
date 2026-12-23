@@ -78,7 +78,8 @@ import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOp
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
 import type { ChatMessage, ModelParams, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
-import { ModelRefusedError, runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
+import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
+import { ModelRefusedError } from '../../../src/model-stream';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
 import { removeScopeFiles } from '../../../src/files';
 import type { TurnRow } from '../../../src/galaxy';

@@ -35,7 +35,7 @@ CLOUDFLARE_R2_LOGPUSH_URL=https://YOUR-ACCOUNT-ID.r2.cloudflarestorage.com/YOUR-
 CLOUDFLARE_R2_BUCKET_NAME=your-bucket-name
 
 # Cloudflare account ID — an identifier, not a secret, and the ONE line that names it. Read by the
-# R2 scripts (same id as in the R2 URL), the Workers AI REST URL (`Galaxy#callModelRest`), the
+# R2 scripts (same id as in the R2 URL), the Workers AI REST URL (`apps/nebula/src/model-call.ts`), the
 # harness's deployed `deleted-on-cloudflare` scenario, and the CI lanes.
 CLOUDFLARE_ACCOUNT_ID=your-account-id
 
@@ -163,7 +163,7 @@ RESEND_API_KEY="re_..."
 # from `.dev.vars`, to authenticate remote bindings where there is no `wrangler login` session
 # (CI's job env; see `.github/workflows/ci.yml`). A line here would only type a bogus `Env` member.
 
-# Studio's codegen model (`Galaxy#callModelRest`, apps/nebula/src/galaxy.ts).
+# Studio's codegen model (apps/nebula/src/model-call.ts).
 # WORKERS_AI_TOKEN: a scoped Workers-AI REST token. When set, the Galaxy uses the REST
 # transport, which builds its URL from CLOUDFLARE_ACCOUNT_ID above (works in every lane, incl.
 # secret-less hosted where the `env.AI` binding can't authenticate); when empty, it falls back
@@ -173,7 +173,7 @@ RESEND_API_KEY="re_..."
 WORKERS_AI_TOKEN=
 # CF_AI_GATEWAY: an AI Gateway id, sent as `cf-aig-gateway-id` on the same REST URL. LEAVE EMPTY:
 # naming a gateway turns on account-side logging of every prompt and reply, a data-handling
-# decision (see `Galaxy#callModelRest`'s JSDoc). Empty and absent behave the same.
+# decision (see `overRest`'s JSDoc). Empty and absent behave the same.
 CF_AI_GATEWAY=
 
 # STUDIO_ALT_MODEL_EFFORT: LEAVE EMPTY. A boot that sets it (`low` to `max`) sends every Studio model

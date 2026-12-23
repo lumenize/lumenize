@@ -28,7 +28,8 @@ import { Browser } from '@lumenize/testing';
 import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { universeAdminClient, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
-import { deriveKind, stepLine } from '@lumenize/nebula';
+import { deriveKind } from '@lumenize/nebula';
+import { stepLine } from '@lumenize/resources/turn-liveness';
 import { NebulaClientTest } from './index';
 
 /**

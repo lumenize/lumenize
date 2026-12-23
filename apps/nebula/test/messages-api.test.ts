@@ -6,10 +6,10 @@
  * sometimes, such as a tool call with no arguments, whose stream carries no JSON at all.
  */
 import { describe, it, expect } from 'vitest';
-import { assembleStream } from '../src/model-stream';
+import { assembleStream, type ModelPiece } from '../src/model-stream';
 import { chatUsageOf, toMessagesRequest, type MessagesUsage } from '../src/messages-api';
 import { reduceMessagesEvent } from '../src/messages-api';
-import { pendingLine } from '../src/turn-liveness';
+import { pendingLine } from '@lumenize/resources/turn-liveness';
 import { HISTORY_HEADER } from '../src/codegen-loop';
 
 const ev = (type: string, body: Record<string, unknown>) => `event: ${type}\ndata: ${JSON.stringify({ type, ...body })}\n\n`;
@@ -58,6 +58,19 @@ describe('a Messages stream folded into a completion', () => {
     expect(out.usage).toEqual({ input_tokens: 4, cache_creation_input_tokens: 2165, cache_read_input_tokens: 8288, output_tokens: 170 });
     expect(shown.join('')).toContain(pendingLine('read_file'));
     expect(shown.join('')).toContain('Read the file first.Reading it.');
+  });
+
+  it('says which piece is reasoning, which is the reply\'s text, and which is part of a tool call', async () => {
+    const pieces: ModelPiece[] = [];
+    await assembleStream(streamOf(SAMPLE), undefined, reduceMessagesEvent, { onPiece: (p) => pieces.push(p) });
+    expect(pieces).toEqual([
+      { kind: 'reasoning', text: 'Read the file first.' },
+      { kind: 'text', text: 'Reading it.' },
+      { kind: 'tool', text: '' },
+      { kind: 'tool', text: '{"path"' },
+      { kind: 'tool', text: ': "src/App.vue"}' },
+      { kind: 'tool', text: '' },
+    ]);
   });
 
   it('fails the call on an error event', async () => {
