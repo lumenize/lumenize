@@ -15,7 +15,7 @@ Jennifer answered every question on 2026-12-19, and that file holds her words. M
 - **Last year's version of a recipe stays readable.** It does today: `querySnapshots` reads a resource's earlier versions, and `website/docs/nebula/resources.md` teaches it.
 - **A Prepare plan is a project plan** with its own lists, and next year she pulls up last year's plan and copies it. That is her app's design. Its nudge, "are you still working on this?", needs nothing from us while it is shown when the app is opened, and needs RM369's schedule once it is sent.
 - **The six Workflow Icons are not drawn**, so Lucide's set stands in for them.
-- **Her North Star makes the app's own AI central.** It is `docs/gigi-kaizen/north-star.md` in her repo. Its § *AI Behavior* asks for a companion that notices patterns, remembers, and brings knowledge back at the right season. Larry moved RM29, the agent in every app, into [roadmap-pre-alpha.md](roadmap-pre-alpha.md) for it the same day. The agent answers when asked. One that speaks first needs a wake of its own and waits.
+- **Her North Star makes the app's own AI central.** It is `docs/gigi-kaizen/north-star.md` in her repo. Its § *AI Behavior* asks for a companion that notices patterns, remembers, and brings knowledge back at the right season. Larry moved RM29, the agent in every app, into [roadmap-pre-alpha.md](roadmap-pre-alpha.md) for it the same day. The agent answers when asked. It may also speak first in a chat that has gone quiet, where Jennifer asks for that (RM29).
 
 ## Still to ask
 

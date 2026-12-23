@@ -135,6 +135,9 @@ interface TurnSummary {
 | The tools | `CODEGEN_TOOLS`, `TOOL_CONTRACT`, `LOOP_DETECTOR_EXEMPT`, `dispatch`, the tool names in `rebuildTurn` | Studio's tools, and the resource tools RM29 gave its agent |
 | What the model is sent first | `#guidanceBundles`, `#historyBundle` | Studio's guidance, the app's files, the chat |
 | The next post | `#decisionFor` | the model picks one of those waiting |
+| Whether to answer it | nothing, since Studio answers every post | always yes, until RM6 |
+| Who the agent is | `agent:lumenize` | the same |
+| The orgTree nodes of a chat | `MESSAGES_NODE_ID`, `ROUNDS_NODE_ID` | the same |
 | The turn in progress | `TURN_ROW_KEY`, `#turnInFlight` | one record |
 | An answer that comes later | `onTabAnswer`, `onInstallAnswer`, `#waitingOn` | a tab's, and an install's |
 | What a tool read | `writeBlob`, `readBlob` | a blob in the Workspace's git store |
