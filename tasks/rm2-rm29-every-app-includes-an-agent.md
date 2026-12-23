@@ -356,22 +356,11 @@ skills/add-a-recipe/conversions.md   opened when SKILL.md says to
 - **A path is relative, with `/` between its parts and none at either end.** A skill's folder has the name its `SKILL.md` declares, as the Agent Skills format asks.
 - **A path names one file at a time.** Studio's agent looks a path up before it writes, and changes the resource it finds. If two files ever share a path, the Star uses the one written last. The resource's id is random, as every id is (ADR-010), so a file that is renamed keeps its history.
 - **The type's name starts with `_`, so a Star can read it.** A call to another mesh node carries no ontology version, and such a call may read only platform types (ADR-024).
+- ⚠️ **Design consideration: a `path` is what an MCP client would follow.** It can stand in an MCP `uri` or a `uriTemplate`, so a path stays plain text that reads as part of a URL. RM70 in [roadmap-backlog.md](roadmap-backlog.md) has the mapping.
 
-**DI2. The same `path` serves our query now and MCP later.** Larry's [Resource Events](https://github.com/lumenize/experimental-ext-triggers-events/blob/resource-webhooks-on-events/proposals/XXXX-resource-events.md) proposal lets an MCP client follow one `uri`, or every resource a `uriTemplate` covers. The Filesystems working group's [problem statements](https://github.com/modelcontextprotocol/experimental-ext-filesystems/blob/main/docs/problem-statements.md) address a file by its uri too. Each has a filter here:
+**DI3. A Star asks for every file as each turn starts.** The ask is a query for every current `_AgentsFile`, sent to its Galaxy with `lmz.call`. The agent opens a skill, or a file beside one, by its path, with a tool for that.
 
-| What is wanted | Our filter | In MCP |
-|---|---|---|
-| One file | `{ 'value.path': 'AGENTS.md' }` | the uri `{base}/AGENTS.md` |
-| One skill's files | `{ 'value.path': { $startsWith: 'skills/add-a-recipe/' } }` | the uriTemplate `{base}/skills/add-a-recipe/{+path}` |
-| Every file | none | the uriTemplate `{base}/{+path}` |
-
-Here `{base}` stands for what comes before a path in an app's uris, which is settled when that work comes to Lumenize. MCP's [Skills extension](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/2640-skills-extension.md) writes the second file above as `skill://add-a-recipe/SKILL.md`. That is our path with `skill://` in place of `skills/`.
-
-- **C1. A template whose only expression is a `{+path}` at its end covers exactly the files that `$startsWith` finds** for the text before it. A template with an expression in the middle, such as `skills/{skill}/SKILL.md`, starts from the prefix `skills/`, and the rest of it is tested on each file found.
-- **C2. The index on `path` answers the first two filters without a scan.** The third reads every current file. A query may do that with no filter and no index.
-
-**DI3. A Star asks for every file as each turn starts.** The ask is the last query in the table, sent to its Galaxy with `lmz.call`. The agent opens a skill, or a file beside one, by its path, with a tool for that.
-
+- **C2. The query needs no index and no filter.** It reads every current file, which a query may do without `allowScan`. The index on `path` serves Studio's agent, which looks one file up before it writes.
 - **The Star writes its copy only when the answer has changed.** The tool that opens a file reads the copy.
 - **The copy is not a resource,** so no page is sent it (G4). A member who goes looking can read the files on the Galaxy itself (D34).
 
@@ -459,7 +448,7 @@ interface _AgentSettings {
 - **An email the agent sends for a person,** such as Sally's request to Sam. An app has mail of its own once RM370 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) is built.
 - **Completing a tag as it is typed,** and turning a typed email address into a tag.
 - **A preview of the guidance in Studio,** and after it comments and edits there.
-- **An MCP client that follows an app's guidance,** once Resource Events comes to Lumenize (DI2).
+- **An MCP client that follows an app's guidance,** once Resource Events comes to Lumenize. It is part of RM70 in [roadmap-backlog.md](roadmap-backlog.md).
 - **A change to a long text that sends only the words it changes.** Row RM339 of [roadmap-backlog.md](roadmap-backlog.md) has it.
 - **A stronger model that checks the permission design.** DeepSeek proposes the tree and its grants, and Opus 5.6 looks for who can see too much (Larry, 2026-12-22). It is one idea for when a wrong grant gets past the guidance in a real app.
 - **A note that names the mesh scopes it applies to** (D16).
@@ -470,11 +459,6 @@ interface _AgentSettings {
 ## Open questions
 
 Each is Larry's to answer, and they are in the order they matter to the design.
-
-**Q22. Does DI2 stay here?** It maps the filters to MCP's uris and templates, and nothing in this build uses the mapping.
-
-- **It moves to the MCP row, RM70 in [roadmap-backlog.md](roadmap-backlog.md)** (recommended). DI1 keeps one design consideration that points there, D33 keeps the reason for `path`, and C1 leaves with the table.
-- **It stays,** as the working case for Larry's MCP proposal.
 
 **Q23. Does the guidance now tell Studio's agent to build fewer views?** `docs/vision/agent-first-ui.md` would have a first draft be a view of the data and the chat, with a button added once people keep asking for the same thing.
 
@@ -517,7 +501,7 @@ Each is Larry's to answer, and they are in the order they matter to the design.
 | D30 | **A tag is matched by its text, and a post stores nothing for it** (Claude, 2026-12-22) (was Q9). RM6 matches the same way. Completion, once it is built, can add the person's id as an optional field. | The person's id on each post now — without completion, nobody chooses which Sam they mean. |
 | D31 | **The Profile takes a note only from a call that a mesh node started** (Claude, 2026-12-22) (was Q14). A page and the agent carry the same person's claims, and `callChain` says which of them started the call. The Gateway builds a page's `callChain` from its connection, so a page cannot claim to be a Star. | `@rawRpc()`-decorated methods on the Profile (Claude) — such a call carries no claims, so the Star would have to say whose notes it means. A check for the agent in `act` — ADR-016 forbids deciding access from it. |
 | D32 | **A Star asks for the guidance at the start of each turn** (Larry, 2026-12-22) (was Q1). It is one `lmz.call` to the Galaxy, with the query a subscription would use. | A subscription — each change would wake every Star of the app, and a Star uses the guidance only during a turn. It is a small addition around the same query if something needs it later. |
-| D33 | **The guidance is a filesystem of resources, one for each file, found by a `path` field** (Larry, 2026-12-22). The same field suits a `uriTemplate`, so this is a working case for his MCP work with the Filesystems working group. `path` has an index: it costs one more row on each write, and the guidance is rarely written (Claude). | One resource that holds all of the guidance (Claude) — nothing could ask for one skill, or follow it. The path as the resource's id (Claude) — a renamed file would become a different resource (ADR-010). |
+| D33 | **The guidance is a filesystem of resources, one for each file, found by a `path` field** (Larry, 2026-12-22). The same field suits a `uriTemplate`, so this is a working case for his MCP work with the Filesystems working group. The mapping itself is in RM70 (Larry) (was Q22). `path` has an index: it costs one more row on each write, and the guidance is rarely written (Claude). | One resource that holds all of the guidance (Claude) — nothing could ask for one skill, or follow it. The path as the resource's id (Claude) — a renamed file would become a different resource (ADR-010). |
 | D34 | **Anyone with passage into the Galaxy may read the agent's files, and anyone who can post in Studio's chat may write them** (Larry, 2026-12-22) (was Q5). They have an orgTree node of their own inside the chat, which grants `read` to `anyone` (Larry). So a determined member of the app could read the files. The node is beneath `messages`, where a collaborator holds `write` (Claude). | A node beside `chat` (Larry), or directly beneath it (Claude) — a collaborator holds no `write` at either, so each invite would need one more grant. An entry on the Galaxy that admits only its Stars (Claude) — it hides the files, and adds an access check beside the tree's. |
 | D35 | **The type is `_AgentsFile`** (Larry, 2026-12-22), after `AGENTS.md`. | `_StarStandingGuidance` (Larry) — standing guidance also takes in vision docs and ADRs, and that it is for a Star can be assumed. `_DotAgentsFile` (Larry) — these files have no `.agents` folder (Claude). |
 | D36 | **The app's agent is `agent:acme.groceries` everywhere** (Claude, 2026-12-22) (part of Q8). That is its `sub` in each Star's orgTree and the `profileId` of its Profile, as `agent:lumenize` is both for Studio's agent. A page or a Star works it out from the app it belongs to, and a record of what the agent did says which app's agent it was. | One `sub` for every app, with a `profileId` that names the app — two ids where one does. The agent's own name in either — a name can change, and a key cannot (ADR-010). |
