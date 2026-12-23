@@ -7,18 +7,18 @@
 **`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. Fast-follow's § *Items in other files* says where each item split from it went.
 
 
-**What the items are about.** Studio has an agent today, and every app a user-developer builds gets one of its own (RM29). The items here are about the two together: what they share, and what stays Studio's alone. Larry set the direction on 2026-12-04 and 2026-12-05. None of it is designed yet.
+**What the items are about.** Studio has an agent today, and every app a user-developer builds gets one of its own (RM29). The items here are about the two together: what they share, and what stays Studio's alone. Larry set the direction on 2026-12-04 and 2026-12-05. RM29's task file designs the app's half.
 
 **What the two may share (Larry, 2026-12-05):**
 
 - **Components.** The chat's UI may become components that Studio and an app both use.
 - **The chat's data model.** An app should reuse it: the chat's nodes, a `Message`, a turn and its `Round`s.
-- **The agent loop.** An app may be able to reuse it. That is not decided.
+- **The agent loop.** Both agents run on it, for as long as that holds. D56 and DI22 of [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md) say which parts each hands in, and when a part is split (Larry, 2026-12-22).
 - **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
 
 **RM29 moved to [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-12-19** (Larry). Jennifer's Gigi Kaizen has its own AI at its centre, and that agent is also the first answer to search in an app. What stays here is RM30 and what the two agents share beyond that.
 
-**Order.** How the rest breaks down is open. RM2, RM6, RM15, RM16 and RM26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
+**Order.** How the rest breaks down is open. RM2 is built with RM29. RM6, RM15, RM16 and RM26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
 
 ## RM30: The agent writes code that runs in a Dynamic Worker
 

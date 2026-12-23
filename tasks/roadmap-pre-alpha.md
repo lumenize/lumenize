@@ -24,7 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
-| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Pass 1 reviewed at Stage 1, and its questions answered; a second Stage 1 review next | deploy |
+| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Pass 1 has had both its Stage 1 reviews; one question for Larry, then the Clef measurement and the phases | deploy |
 | RM397 | **An app leans on its chat, and has fewer views** — Studio's agent builds a view for what a person does often, and leaves the rest to the app's agent. One app is built both ways, and people say which they would rather work with | § *RM397: An app leans on its chat, and has fewer views* | Needed, once RM29 is built | deploy |
 | RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
 | RM389 | **A generated app exports its data as files** — one turn on a local stack is asked for one entry as a PDF and for every entry as a ZIP, with each photo's original inside. Both open with the app gone | § *RM389: A generated app exports its data as files* | None: its section is the spec | Not decided |
@@ -100,30 +100,17 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 
 ## RM29: Every app includes an agent
 
-**Its task file is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), which has its design intent and no phases yet. It also builds row RM2.** Where the two differ, the task file is right. Its D3 replaces the split into a core that this section's Goal describes.
+**Its task file is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md),** which has the design and no phases yet. It also builds row RM2.
 
-**Goal:** Agent chat becomes a capability a user-developer's app includes. Studio's chat splits into a core any app composes and the Galaxy's own tools (Larry, 2026-12-04).
+**Goal:** Every app a user-developer builds has a chat in it. Its agent reads and writes the app's data as the person who asked, and keeps to what that person may do.
 
-**Why:** In `docs/vision/agent-first-ui.md` § *A grocery list app*, Jennifer tells "the app's agent" what she wants, in the chat inside her app's preview.
+**Why, and why before the first invite** (Larry, 2026-12-19): `docs/vision/agent-first-ui.md` § *A grocery list app* has Jennifer tell "the app's agent" what she wants, in the chat inside her app. Her North Star for Gigi Kaizen asks for an AI that helps a person notice, connect and reflect, so her app is not itself without one. The agent is also the short-term answer to search. Asked for everything about Grandma's peach cobbler, it reads the recipe, its plans, its photos and its reflections.
 
-**Before the first invite** (Larry, 2026-12-19). This item was in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) until then. RM30, code mode, came with it and went back the same day: an experiment found code mode gains little on DeepSeek, Studio's default model. Jennifer's North Star for Gigi Kaizen asks for an AI that helps a person notice, connect and reflect, so her app is not itself without one. The agent is also the short-term answer to search: asked for everything about Grandma's peach cobbler, it reads the recipe, its plans, its photos and its reflections.
+**What it waits for, and what waits for it:**
 
-**What pre-alpha asks of it:**
-
-- **It answers when a person asks, and may speak first when they come back to the page.** One that brings a memory back at the right season needs a wake of its own and comes later, as RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
-- **It is checked in a `.dev` Star, as a persona.** A tenant Star serves nothing until fast-follow's RM5. The design below still holds for a tenant Star, so nothing is redone then.
-- **The rest of that file stays where it is:** the branded persona, the reply UI, compaction and the wake check keep their own triggers.
-
-**The shape:**
-
-- **The core is the chat and the agent that answers it.** That is the chat's nodes and posts, the turn a post starts, the agent reading the chat and posting as `agent:lumenize` under `lmz.asAgentPrincipal`, and its tools running under the claims recorded on a post through `Resources.actUnderClaimsOf`. All of it is in `apps/nebula/src/galaxy.ts` today.
-- **Some of the loop's tools serve only Studio.** `read_file`, `write_file`, `edit_file` and `build` work on a Galaxy's source, and `run_in_tab` runs code in a dev Star's page. Which of the others, such as `invite`, an app's agent gets is part of the design.
-- **A step toward it has landed.** The Galaxy creates its chat's nodes through `newOntologyVersionContext`, the object an app's `onNewOntologyVersion` hook is handed ([nebula-app-creates-its-nodes.md](archive/nebula-app-creates-its-nodes.md)). So an app's chat nodes can come from its own hook.
-- **Every app includes the agent unless its user-developer opts out (Larry, 2026-12-05).** Asked to remove it, Studio's agent first proposes making it less visible, by moving it under the app's avatar menu. It removes the agent only when the user-developer confirms they want it gone. Until then it resists, and it complies only when it is convinced that removing the agent is the only way forward.
-- **In pre-alpha the app's agent calls a tool per operation, as Studio's loop does** (Larry, 2026-12-19). Its tools are reads, queries and transactions on the app's resources. Writing a script in their place is RM30, in [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
-- **The agent can do everything the person who prompted it can do, and nothing more** (Larry, 2026-12-05). There is no narrower tier and no approval step, because its actions are reversible and attributed. Each tool runs under the claims recorded on the post its turn took up.
-- **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it.
-- **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
+- **It is checked in a `.dev` Star, as a persona.** A tenant Star serves nothing until fast-follow's RM5. The design holds for a tenant Star too, and Jennifer is to include the agent in her app's first publish (Larry, 2026-12-05).
+- **An agent that speaks with nobody there comes later,** as RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). So do code mode (RM30) and compaction (RM26), which are in that file too.
+- **RM397, the row after it, waits for it.**
 
 ## RM397: An app leans on its chat, and has fewer views
 
