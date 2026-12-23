@@ -47,7 +47,7 @@ An app a user-developer builds today has pages and no agent. `docs/vision/agent-
 
 Studio's agent already does most of what an app's agent does, for the one chat on a Galaxy. A few things in today's code stand in the way of a second agent, on a Star that holds many chats. Each ends with the part of the design that clears it:
 
-- **B1. The turn code serves one chat.** It is in `galaxy.ts`, where the chat's nodes have fixed ids and one stored record says which turn is in progress. DI10 gives each chat a record.
+- **B1. The turn code serves one chat, and an agent that builds an app.** It is in `galaxy.ts`, where the chat's nodes have fixed ids and one stored record says which turn is in progress. The build runs through it and through the loop: in what the model is told next, in why a turn stops, and in the reply that ends one. DI10 gives each chat a record, and DI22 takes the build out of the shared code.
 - **B2. The loop and the chat's helpers know one agent.** `codegen-loop.ts` names Studio's tools throughout. `participants.ts` takes any `sub` but `agent:lumenize` for a person's. § *Current state* says how each changes.
 - **B3. A Star does nothing when a post commits.** The Resources plane tells its host of each commit, and `star.ts` gives it nothing to tell. DI9 does.
 - **B4. A person can't create a chat's node.** Creating one needs `write` on the node above it, which would also be `write` in every other chat. So the agent creates it (DI21).
@@ -77,10 +77,10 @@ What this task starts from, and what becomes of each part:
 
 | Part | Where | What becomes of it |
 |---|---|---|
-| The agent loop, `runCodegenLoop` | `codegen-loop.ts` | **Adapted.** It takes the model call, the stored rounds and the tools' code as arguments already. The tools' names, their descriptions and the first system message become arguments too. |
+| The agent loop, `runCodegenLoop` | `codegen-loop.ts` | **Shared, if it holds** (DI22). It takes the model call, the stored rounds and the tools' code as arguments already. The tools' names, their descriptions, the first system message and what follows each tool's result become arguments too. |
 | The model call and its two lanes | `callModel` and what it calls, in `galaxy.ts` | **Moved** to a module of its own, which the Galaxy and the Star both call. |
 | Streaming and the heartbeat | `model-stream.ts`, `turn-heartbeat.ts` | **Carried over.** The stream also says which of its text is the model's reasoning (DI9). |
-| What starts, continues and ends a turn | `#takeUpPosts`, `#wake`, `#endTurn` and their neighbours, in `galaxy.ts` | **Open** (Q20). Either way a Star has a record for each chat (DI10), where Studio has one. |
+| What starts, continues and ends a turn | `#takeUpPosts`, `#wake`, `#endTurn` and their neighbours, in `galaxy.ts` | **Shared, if it holds** (DI22). Either way a Star has a record for each chat (DI10), where Studio has one. |
 | Who wrote a post, and the state of a turn on the page | `participants.ts` and `turn-liveness.ts`, in `apps/nebula/src` | **Moved** to `packages/resources`, since `packages/ui` may import nothing from `apps/`. `deriveKind` and `messageByline` also learn that any `sub` starting with `agent:` is an agent's. |
 | An agent's `sub` | `AGENT_SUB_SHAPE`, in `packages/mesh/src/lmz-api.ts` | **Adapted** to allow an app's scope after `agent:` (DI16). |
 | Acting under a post's claims | `Resources.actUnderClaimsOf` | **Carried over** unchanged. |
@@ -282,6 +282,12 @@ sequenceDiagram
 - **A suggestion with a chance is a number too.** She says "suggest a recipe in about one reply in five". `AGENTS.md` says what to suggest, and `suggestionChance` becomes `0.2`. The Star draws as each turn starts, and the request says whether this reply gets one.
 - **With neither, the agent suggests nothing.** The guidance we ship tells it to make no suggestion that the app's own guidance does not ask for.
 
+**DI22. Both agents run their turns on the same code, for as long as that holds.** The Galaxy and the Star each hand it what is theirs: the chat, how the next post is chosen, the tools and the guidance.
+
+- **The build is Studio's alone, so the Galaxy hands it in.** An app's agent builds nothing. Today the shared parts know about the build in a few places. The loop tells the model what a build found, and stops the turn when the build box fails twice. A turn starts the box and stops it. The reply that ends a turn says when a build did not land. Each of these moves to what the Galaxy hands in.
+- **It is the first thing built.** Studio's tests and its `/live` scenarios then check the move while nothing else depends on it.
+- **A part is split when sharing it costs more than it saves.** The signs are shared code that asks which agent it is running, or a fix for one agent that breaks the other. The Star then gets its own copy of that part, and the rest stays shared. Whoever builds this decides it, at any point up to the last test, and records which part and why.
+
 ### The people in a chat
 
 **DI15. A note is an entry in the person's Profile, and the agent writes one under the claims on that person's post.** A note the agent wrote for Sally:
@@ -465,19 +471,9 @@ interface _AgentSettings {
 
 Each is Larry's to answer, and they are in the order they matter to the design.
 
-**Q20. Does Studio's chat move onto a shared turn lifecycle in this task?** (B1, D3) That is the code that starts a turn and stores its rounds. It also continues a turn after a restart, and ends one at its deadline with a post that says so. A Star needs all of it, for each chat. D3 keeps the chats apart because their permissions differ, and this code reads none.
+**Q22. Does DI2 stay here?** It maps the filters to MCP's uris and templates, and nothing in this build uses the mapping.
 
-- **Yes, as the first thing built** (recommended). The Galaxy becomes the case with one chat, and the tests Studio has today check the move before anything new rests on it. What stays apart is how a post is chosen, and the tools.
-- **No. The Star gets its own, and a roadmap row joins them later.** Studio's working chat is left alone just before the first invite. Every fix to a restart or a deadline is then made twice until that row is built.
-
-**Q21. Are G16 and G17 built last, and the first to leave if this runs long?** Nothing else rests on the suggestions, or on the agent speaking first.
-
-- **Yes** (recommended).
-- **No.** They are part of what the first users should meet.
-
-**Q22. Does DI2 stay?** It maps the filters to MCP's uris and templates, and nothing in this build uses the mapping.
-
-- **It shrinks to one design consideration in DI1** (recommended). C1 leaves with it, and D33 keeps the reason for `path`.
+- **It moves to the MCP row, RM70 in [roadmap-backlog.md](roadmap-backlog.md)** (recommended). DI1 keeps one design consideration that points there, D33 keeps the reason for `path`, and C1 leaves with the table.
 - **It stays,** as the working case for Larry's MCP proposal.
 
 **Q23. Does the guidance now tell Studio's agent to build fewer views?** `docs/vision/agent-first-ui.md` would have a first draft be a view of the data and the chat, with a button added once people keep asking for the same thing.
@@ -491,7 +487,7 @@ Each is Larry's to answer, and they are in the order they matter to the design.
 |---|---|---|
 | D1 | **A chat is identified by its participants, and is created on its first post** (Larry, 2026-12-22). Adding a person opens a different chat, and the new person sees none of the old posts. The agent is in every chat. | One shared chat per Star, as Studio has — every answer would show a tenant's data to people who may not read it. One chat per person — it has no way to talk with someone else in the room. |
 | D2 | **A group's name is its orgTree node's label** (Larry, 2026-12-22). Every member of the Star can read a label, by ADR-008. The page shows a person only the chats they are in, and Larry accepts that a determined member could find another chat's name. | A resource under the chat's node, read only by its participants — a type and a query for a name that is nearly always harmless. |
-| D3 | **Studio's chat and an app's chat are two implementations, composed from shared components** (Larry, 2026-12-22). Their permission models differ too much for one to serve both: a collaborator invited to Studio's chat reads its whole history, and a person added to an app's chat reads none. § *Current state* lists the components, and Q20 asks about one more. | One core that Studio's chat splits into, as the roadmap had it on 2026-12-04 — it would have to abstract the permission model, which is what differs. |
+| D3 | **Studio's chat and an app's chat are two implementations, composed from shared components** (Larry, 2026-12-22). Their permission models differ too much for one to serve both: a collaborator invited to Studio's chat reads its whole history, and a person added to an app's chat reads none. § *Current state* lists the components, and D56 adds the turn code to it. | One core that Studio's chat splits into, as the roadmap had it on 2026-12-04 — it would have to abstract the permission model, which is what differs. |
 | D4 | **The agent's guidance is data, not source** (Larry, 2026-12-22). It is resources on the Galaxy, which Studio's agent writes and each Star reads (DI1). No page of the app is sent it. | A file in the app's source, carried to the Star with its ontology row — it would change only with a build, and for a tenant only with a publish. The tone in the app's `docs/vision.md`, as RM2 has it — that is source too. |
 | D5 | **Every Star follows the guidance live** (Larry, 2026-12-22). Changing how the agent behaves needs no publish, which is a reason for D4. | A tenant Star reads the version pinned at its publish — a change of wording would wait for a publish. |
 | D6 | **The agent sees pictures the way Studio's agent does,** through the `_File` and R2 storage the files task built (Larry, 2026-12-22). It may also add a posted picture to a resource (Larry, 2026-12-22). A file's bytes are stored under the Star's scope, so the resource takes the post's `_File` value and no bytes move. | — |
@@ -542,3 +538,5 @@ Each is Larry's to answer, and they are in the order they matter to the design.
 | D53 | **`client.chats` is a door of the Star's own** (Claude, 2026-12-22). | The plane's `resources` door — a Galaxy and a Universe have that one too, and neither holds an app's chats. |
 | D54 | **A person's yes in the chat is enough for the agent to tell the others there what that person's data holds** (Larry, 2026-12-22) (was Q18). `docs/vision/auth.md` wanted a yes given through a control before the first call that discloses tenant data, and no longer does. | A button on the agent's question (Claude) — it would stop Sally's "when Sam next posts, say what is on his list". It would also put a button on many ordinary answers in a shared chat. |
 | D55 | **`agent-chats` sits beneath the root, and the guidance we ship keeps grants off the root** (Larry, 2026-12-22) (was Q19). Designing who may see what is hard. Larry expects Studio's agent to get it wrong at times and the user-developer to miss it, so this is ours to watch and improve. | Beside the root, as a node with no parent (Claude) — no grant at the root could open a chat, but a tree would have two tops, and a query at the root would leave the chats out. |
+| D56 | **The turn code is shared first, and split wherever sharing does not hold** (Larry, 2026-12-22) (was Q20). An app's agent has no build, and the build is a fundamental part of Studio's. So Larry expects that some of it may have to split, in the build, in testing or later. DI22 has the signs. | A copy for the Star from the start (Claude) — each fix to a restart or a deadline would be made twice, where a mistake leaves a person waiting for a reply that never comes. |
+| D57 | **G16 and G17 are built last** (Claude, 2026-12-22) (was Q21). Nothing else rests on the suggestions, or on the agent speaking first. If the build runs long, they are what Larry could choose to leave for later. | Built with the rest of a turn (Claude) — they would hold up what does rest on it. |
