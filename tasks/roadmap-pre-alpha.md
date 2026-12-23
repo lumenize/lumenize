@@ -232,7 +232,7 @@ After pre-alpha ships (Larry, 2026-09-02). Reviewing is not ratifying, and no AD
 
 - **Pre-alpha, this file:** user-developers build data-bound multi-user apps, which they and we evaluate through personas. There is no real third-party end-user signup and no migration testing, since users have the wipe.
 - **Alpha:** the publish path for real use, plus data migration. Writing migration code is easy. Testing it is the hard part, and probably needs Star branching (`tasks/icebox/branches.md`).
-- **Beta:** automated testing, to near production-ready. Then production.
+- **Beta:** automated testing, to near production-ready. RM403 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) starts it. Then production.
 
 **The turn record is where involvement and feedback meet.** Every turn is stored from the first one. Involvement runs through the wipe (RM50) to the first invite, which waits on RM47 reading a turn back from production. Feedback reads the same record, in RM47 and in fast-follow RM19.
 

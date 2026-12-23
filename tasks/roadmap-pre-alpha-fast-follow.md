@@ -23,6 +23,7 @@
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When users ask, or a problem shows | RM25 The build checks templates | Needed |
+| | RM403 An app has tests that run by themselves | Needed |
 | | RM3 An app's server code runs on its Star, after RM30 | Needed. It and RM367 to RM370 each start from [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
 | | RM367 An app calls an outside API with a key it keeps, after RM3 | Needed |
 | | RM368 An app takes webhooks and inbound email at a stable URL, after RM3 | Needed |
@@ -307,6 +308,22 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 - **A false finding holds back a correct app.** A build with type findings stays off `.dev` unless the model passes `{ "preview": true }`, so what the docs and the platform skills teach the model to write goes through the new check before it lands.
 - **It replaces Pass 2 rather than running beside it.** What Pass 1's template compile is still for, once `vue-tsc` reads templates, is part of the work.
 - **It changes the image.** The tooling goes in `apps/nebula/container/compiler/package.json`, which the image installs, so the change ends with a deployed pass (`live.md`).
+
+## RM403: An app has tests that run by themselves
+
+**Goal:** a change that breaks something an app already did is caught before a person meets it (Larry, 2026-12-23). Jennifer asks for a pantry, and the build that adds it also breaks sharing a list. A test shares a list as Sally, looks for it as Sam, and fails. Studio's agent reads that and fixes it in the same turn.
+
+**What exists.** Studio's agent already checks its work by hand. `run_in_tab` runs code in a persona's page of the preview, and each persona is a real member of the `.dev` Star. RM29 has it post to an app's own agent as a persona, and read what that agent did. Nothing keeps what it tried, so the next build starts from nothing.
+
+**Trigger:** a change to an app breaks something that worked, and a person finds it. It could also come with the publish path (RM4, RM5), since that is where a break starts to cost a tenant.
+
+**What it has to answer:**
+
+- **What a test is.** The nearest thing today is the code the agent hands `run_in_tab`. A test could be that, kept as a file in the app's Workspace with the persona it runs as.
+- **Who writes them, and what the user-developer sees.** Most are not coders. "Sam can see a list Sally shared with him" is what Jennifer would read and agree to.
+- **What data they run on.** They share the `.dev` Star with whoever is trying the app, so a test must not leave its lists behind or trip over someone else's.
+- **What runs them.** `run_in_tab` needs a Studio tab that is open. That holds while someone is building, and not for a run at night or before a publish.
+- **How the app's agent is tested.** Its words differ from run to run. So a test looks at what it did, such as bananas being on the list.
 
 ## RM374: Effort and coaching on a large app
 

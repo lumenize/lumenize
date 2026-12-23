@@ -148,7 +148,7 @@
 
 **Whether the agent responds — decided 2026-09-04 (Larry), deterministic first:**
 
-1. **The agent is tagged → respond.** A tag is `@` and a participant's display name, matched case-insensitively against the chat's participants; no mention syntax exists yet. The agent's display name stays "Lumenize", and for the agent alone the matcher also accepts `luminize`, the common misspelling, and `agent` (Larry, 2026-10-07). The display name is configuration the app supplies, so it is Nebula's choice, not Mesh's.
+1. **The agent is tagged → respond.** A tag is `@` and a participant's display name, matched case-insensitively against the chat's participants; no mention syntax exists yet. The agent's display name stays "Lumenize", and for the agent alone the matcher also accepts `luminize`, the common misspelling, and `agent` (Larry, 2026-10-07). It accepts `nebula` too, the agent's old name (Larry, 2026-12-23). The display name is configuration the app supplies, so it is Nebula's choice, not Mesh's.
 2. **Someone else is tagged and the agent is not → do not respond.**
 3. **Only the poster is present and nothing is tagged → respond.** "Present" is the chat query's live subscriber roster, which the Galaxy already holds, keyed by `sub` so a person with two tabs counts once. It keeps a page that has gone until a send to it fails, which RM399 of [roadmap-backlog.md](roadmap-backlog.md) fixes and this rule needs. Personas never appear: they sign in to the preview, not to Studio's chat.
 4. **Others are present and nothing is tagged → a cheap model decides**, from the roster and the last six or so messages with their bylines. It fails open to respond, since an unanswered request is the worse error in a building session.
@@ -223,6 +223,20 @@ const { respond } = await env.AI.run('typesafe/jev', {
 - **What decides that the time has come.** RM29's daily alarm can wake it. A season is for the model to judge, and asking it about every chat every day would cost a call each time.
 - **What hour it is for the person.** RM29 picks a minute of the day at random, since its post only waits. Once a post sends a notification, the hour matters.
 - **How often is too often.** Jennifer's values for her app include "never interruptive", so the user-developer decides, as in RM29.
+
+## RM402: Studio's agent speaks first in its own chat
+
+**Goal:** when Studio's chat has gone quiet, Studio's agent posts a suggestion there, as an app's agent does in an app (Larry, 2026-12-23). What it suggests is about the app's own agent: "Basil has been suggesting the same two things for a month. Want to add another?"
+
+**What RM29 does first.** Studio's agent offers such an idea at the end of a reply, when the app has gained something new ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), D80). That takes guidance alone.
+
+**Trigger:** RM401 has landed. Studio's turns then run on code that can take a turn with no post to answer.
+
+**What is open:**
+
+- **Whom it speaks to.** An app's agent speaks first only where one person is in the chat. Everyone who builds an app shares Studio's one chat.
+- **What it can see.** With no post it has no claims, so it can read the chat and the app's guidance, and not how the suggestions went in `.dev`.
+- **What wakes it.** RM29 gives each Star a daily alarm, and the Galaxy would need one.
 
 **Trigger:** an app that includes the agent has a reason to speak at a time of its own, other than a chat gone quiet. Gigi Kaizen's seasons are the likely first.
 
