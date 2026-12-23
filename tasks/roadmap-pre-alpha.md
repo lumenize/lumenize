@@ -24,7 +24,7 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
-| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | The design has had three Stage 1 reviews, and Larry has read it. Its phases are written, and Stage 2 is next. No question is open | data |
+| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Both reviews are done, Stage 2 on 2026-12-23, and Larry has read the design. Next is the build, once he says go. He has been asked about one decision, D93 | data |
 | RM401 | **Studio's chat moves onto the parts an app's chat is built from** — the types of its posts, the code that runs a turn, and the page. Nobody can change a post then, and the chat loads far less | [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) | Pass 1 is written, taken out of RM29's file on 2026-12-23. Next are its Stage 1 review and the phases, once RM29 is built | data |
 | RM397 | **An app leans on its chat, and has fewer views** — Studio's agent builds a view for what a person does often, and leaves the rest to the app's agent. One app is built both ways, and people say which they would rather work with | § *RM397: An app leans on its chat, and has fewer views* | Needed, once RM29 is built | deploy |
 | RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
@@ -101,7 +101,7 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 
 ## RM29: Every app includes an agent
 
-**Its task file is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md),** which has the design and the phases. It also builds row RM2.
+**Its task file is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md),** which has the design and the phases. It also builds row RM2. Its reviews ended with Stage 2 on 2026-12-23, and the build has not started.
 
 **Goal:** Every app a user-developer builds has a chat in it. Its agent reads and writes the app's data as the person who asked, and keeps to what that person may do.
 
