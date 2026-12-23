@@ -153,6 +153,31 @@ export function parseId(id: string): ParsedId {
 }
 
 /**
+ * What follows `agent:` in an agent principal's id (ADR-025), or `undefined` for any other id. It is
+ * one slug, as in `agent:lumenize`, or an app's scope, as in `agent:acme.groceries`. No agent is
+ * named for a Star, so three slugs are no agent's.
+ */
+export function parseAgentId(id: string): ParsedId | undefined {
+  if (typeof id !== 'string' || !id.startsWith('agent:')) return undefined;
+  try {
+    const name = parseId(id.slice('agent:'.length));
+    return name.tier === 'star' ? undefined : name;
+  } catch {
+    return undefined; // `agent:acme.`, say, whose second slug is empty
+  }
+}
+
+/**
+ * The app whose agent `id` names, or `undefined` for any other id: `acme.groceries` for
+ * `agent:acme.groceries`, and nothing for `agent:lumenize`, a person's id or a scope. An app's
+ * agent has the one string as its `sub` and its `profileId`.
+ */
+export function appOfAgent(id: string): string | undefined {
+  const name = parseAgentId(id);
+  return name?.tier === 'galaxy' ? name.raw : undefined;
+}
+
+/**
  * Check if a universeGalaxyStarId is the reserved platform instance.
  */
 export function isPlatformScope(id: string): boolean {

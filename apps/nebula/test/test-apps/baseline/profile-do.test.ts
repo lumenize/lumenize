@@ -266,6 +266,18 @@ describe('Profile DO', () => {
       expect(registryReads()).toBe(0);
     });
 
+    // `agent:acme.groceries` names an app and takes a change under dominion over it; `agent:lumenize`
+    // is Studio's agent, though `lumenize` is a name a Universe could have. In-lane because no run can
+    // claim that Universe on a shared target; `/live` `app-agent-profile` drives the app's agent.
+    // Mutation: read one slug as an app's scope, and the write lands.
+    it("an admin of a Universe called `lumenize` cannot change Studio's agent", async () => {
+      const admin = await makeClient({ scopeAdmin: true, instanceName: 'lumenize', activeScope: 'lumenize' });
+      await expect(write(admin, NEBULA_SUB, { name: 'Mallory' })).rejects.toThrow(/does not cover any of the profile scopes/);
+      expect((await read(admin, NEBULA_SUB)).value.name).not.toBe('Mallory');
+      // The same claims do hold dominion, over what is theirs.
+      await expect(write(admin, 'agent:lumenize.shop', { name: 'Basil' })).resolves.toBeUndefined();
+    });
+
     it('NON-admin NON-owner is rejected with ZERO reads', async () => {
       const pid = uuid();
       using stranger = await makeClient({ scopeAdmin: false, profileId: uuid() });

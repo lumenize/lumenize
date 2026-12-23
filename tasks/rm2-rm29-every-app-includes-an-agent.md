@@ -100,7 +100,7 @@ What this task starts from, and what becomes of each part:
 | The types of a post and a round | `Message` and `Round`, in `chat-constants.ts` | **Carried over** unchanged. An app's chat gets types of its own, `_ChatMessage` and `_ChatRound` (DI8). |
 | The state of a turn on the page | `turn-liveness.ts`, in `apps/nebula/src` | **Moved** to `packages/resources`, since `packages/ui` may import nothing from `apps/`. It names no type, so Studio's page uses it from there. |
 | Who wrote a post | `participants.ts`, in `apps/nebula/src` | **Carried over** unchanged. `packages/resources` gets a version for the new types. Each comparison with `agent:lumenize` becomes a check there for a `sub` that starts with `agent:`. Without it, `waitingPosts` would take a reply from `agent:acme.groceries` for a person's post that nobody has answered. |
-| An agent's `sub` | `AGENT_SUB_SHAPE`, in `packages/mesh/src/lmz-api.ts` | **Adapted** to allow an app's scope after `agent:` (DI16). |
+| An agent's `sub` | `parseAgentId`, in `packages/mesh/src/auth/parse-id.ts` | **Adapted** to allow an app's scope after `agent:` (DI16). |
 | Acting under a post's claims | `Resources.actUnderClaimsOf` | **Carried over** unchanged. |
 | Subscriptions, transactions, files and the orgTree | `packages/resources` | **Adapted.** The host may hand the plane a node to keep in its tree (DI7). A grant carries a `profileId` (DI17). `NebulaClient` gains `chats` (DI21). |
 | The nodes a Galaxy keeps for itself | `OWN_NODE_IDS`, in `galaxy.ts` | **Adapted** to hold `agents-files` as well (DI4). |
@@ -865,6 +865,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D93 | **In a chat with one person, the model's words show as it writes them. With two or more people, the Star keeps them until the reply is stored** (Larry, 2026-12-23). | Show them in every chat, and take away what came before a tool call — Sam could see for a moment what the agent read for Sally. Keep them in every chat (Claude) — it is less code, but Sally's own chat has nothing to hide, and the words tell her that the agent is getting somewhere. |
 | D94 | **The pulse follows what the model sends, and each line is text from our own code** (Larry, 2026-12-23). | A signal on a timer, as Studio's Galaxy sends — it says that the Star is running, and goes on when the model has stalled. Lines that name what a tool was given, as Studio's do — they would tell Sam what D93 keeps from him. |
 | D95 | **The app's agent runs on Studio's model, with the same options** (Larry, 2026-12-23). Nine replies were timed on it that day. A short one took about 0.1 seconds from its first word to its last, and five dinners for the week took up to 1.4. So D93 costs people who share a chat about a second. A slower model would cost them more, and D93 is then worth another look. | A model of its own — nothing yet says that an app's agent needs a different one, and one model is one thing to measure. |
+| D96 | **One method clears the Profile of an app's agent and names it: `Profile.reset(fields)`** (Claude, 2026-12-23). Given no fields, it leaves a Profile that nobody has written. Only our own code can call it, since it is `@rawRpc()`-decorated. | A method for each, `clear` and `name` — a creation would make two calls, and one could fail between them. A write through the Profile's `update` — no caller holds dominion over an app that is being deleted. |
 
 ## Phases
 
@@ -892,7 +893,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
    - **Mutation note:** leaving `profileId` off `InviteeSummary` reds the invited grant. Reading it from the caller's claims for every grant puts Jennifer's id on Austen's second node. Dropping the look through the tree's other grants reds that node as well, but only once no subscription's row of hers is left. Closing her page does not remove the row. So the limb closes it, and Jennifer makes the second node, which sends to Austen's tab. The limb then waits, with `LOG_WAIT_MS`, for the `nebula.Resources.reap` line `rows removed` that names that tab, and only then calls `setPermission`. The scenario's `bootVars` turn that line on. An argument on `setPermission` for the `profileId` stores what a page sent. Dropping the subscription's row reds the lane's first case.
    - **Standing guidance, changed here because no later phase changes a grant:** ADR-013 § *Decision* gains a third licensed copy, a grant's `profileId`. It is for display, it comes from where the `sub` came from, and no check reads it. If an address is ever given another Profile, a grant shows the old name until it is written again. The ADR's row that turned this copy down changes to match, and so does its line in `workflow.md`.
 
-2. **An app's agent has a `sub` and a Profile.** *Builds DI16. Proves C6.* `AGENT_SUB_SHAPE` takes an app's scope after `agent:`. The `teardown` hook in `scope-lifecycle-hooks.ts` gains a step for each target whose tier is `galaxy`: it clears the Profile `agent:acme.groceries`, and when the cause is `creation` it then writes the name "Agent" there (D88). Both go to `@rawRpc()`-decorated methods of `Profile`. The step has a `try` of its own, since `teardownScope()` always rejects and nothing after it in the same `try` runs. So it runs whether or not the Galaxy's teardown finished. A failure is logged as a failed teardown is, and the other targets still run. `AGENT_SUB_SHAPE`'s JSDoc, and the message of the Error that refuses a `sub`, say what the new form is. A Profile whose own name spells an app takes a change from a caller with dominion over that app. Every other Profile keeps the rule it has, `agent:lumenize` included.
+2. **An app's agent has a `sub` and a Profile.** *Builds DI16. Proves C6.* `parseAgentId` takes an app's scope after `agent:`, and replaces the pattern `AGENT_SUB_SHAPE`. The `teardown` hook in `scope-lifecycle-hooks.ts` gains a step for each target whose tier is `galaxy`: it clears the Profile `agent:acme.groceries`, and when the cause is `creation` it then writes the name "Agent" there (D88). Both go to `reset`, a `@rawRpc()`-decorated method of `Profile` (D96). The step has a `try` of its own, since `teardownScope()` always rejects and nothing after it in the same `try` runs. So it runs whether or not the Galaxy's teardown finished. A failure is logged as a failed teardown is, and the other targets still run. The JSDoc of `parseAgentId`, and the message of the Error that refuses a `sub`, say what the new form is. A Profile whose own name spells an app takes a change from a caller with dominion over that app. Every other Profile keeps the rule it has, `agent:lumenize` included.
    - **Success criteria (capable of failing):**
      - A `/live` scenario, `app-agent-profile`, container-free, on an app of its own. Its first app is the one a new account comes with, and a member of that app's `.dev` Star reads the name "Agent" as soon as the account is accepted. The same holds for a second app, which Jennifer creates from her account's page.
      - Jennifer sets "Basil" from the app's Galaxy page, and a page of the `.dev` Star that subscribed before that hears it.
@@ -1165,6 +1166,40 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 
 **The random file** was `packages/resources/src/frontend/debounce.ts`. Its three copied loops over what waits became `sendWaiting`, `wakeParked` calls `leaveFreeParked`, and its header lost its task handles and what was no longer true. Each merged line was mutated first, and the suite reds without it.
 
+### Phase 2
+
+**For the human:**
+
+- **`Profile.reset` is a new method on a class of Mesh's** (D96). No page can call it, so it adds nothing to what a developer sees. Its name is still Larry's to change.
+- **The guidance this phase names is not changed yet:** ADR-025, `docs/vision/auth.md`, and lines in `security.md` and `live-scenarios.md`. They wait on the same yes as phase 1's.
+
+**What the phase settled beyond its text:**
+
+- **One parser says what an agent's `sub` may be.** `parseAgentId` sits beside `parseId`, and reads what follows `agent:` with it. So the slug rules are written once, and `appOfAgent` answers which app an agent belongs to.
+- **`reset` sends nothing to a page that shows the agent.** Its subscribers are pages of the deleted app. A push goes through the mesh node that hosts the page, so it would construct a Star that the deletion had just wiped. Limb 5 of the scenario checks that none starts.
+
+**Retro note:** the check on an app's agent had to end the method for it, whatever it decides. Falling through to the Registry's branch asked for a membership that no agent has, and the refusal then blamed the wrong thing.
+
+**Close-out note, a candidate row:** `lib/chat-cast.ts` and three scenarios still write out the steps that `lib/join-by-email.ts` now holds. They are `client-outcome`, `each-transaction-gets-one-moment` and `client-sender-passage`.
+
+**Mutations run, each caught by the assertion it was aimed at:**
+
+- In `claims-forms.test.ts`:
+  - an app's scope refused: "agent:acme.groceries"
+  - a Star's scope accepted, and any run of letters, digits and dots accepted: the refused forms
+- In the baseline lane's `profile-do.test.ts` and `scope-lifecycle-hooks.test.ts`:
+  - one slug taken as an app's scope: the admin of a Universe called `lumenize`
+  - a failed reset thrown on, the reset placed after the Galaxy's teardown, and a reset for every tier: the hook's own cases
+- In `app-agent-profile`:
+  - the name written only for an app added to an account: limb 1
+  - dominion read from `authScope`: limb 3
+  - the Profile cleared on every teardown: limb 4
+  - the Profile never cleared: limb 5
+
+**The live run** was the seven scenarios that touch a Profile, an agent's `sub` or a teardown: `app-agent-profile`, `grants-name-people`, `claim-lifecycle`, `scope-teardown`, `delete-from-its-own-page`, `impersonation-lifecycle` and `deleted-on-cloudflare`. All passed in 2.4 minutes. Mesh's whole suite passed, 1177 tests. The whole Nebula suite and the full sweep were left for a later phase.
+
+**The random file** was `apps/nebula/src/file-tools.ts`. It needed no edit.
+
 ## Non-goals
 
 Everything in § *Beyond this task* stays out, each with the row or the reason it gives there. These are the ones a builder is most likely to start on:
@@ -1183,4 +1218,4 @@ Everything in § *Beyond this task* stays out, each with the row or the reason i
 Both were raised in phase 1, and each asks Larry for a public name. Neither holds a phase up.
 
 - **Q28: does `@lumenize/resources/frontend` export the function that turns a `profileId` into a name?** Today the docs teach `nameOf` as code to copy, and Studio's `App.vue` has its own `participantName` with the same rule. Phase 8's `AppChat` needs it a third time. A name such as `displayNameOf(store, profileId)`, which answers `undefined` when there is no name to show, would serve all three, and a later fix would then change every app. Until this is answered, `AppChat` holds its own copy.
-- **Q29: does Mesh export `isAgentSub(sub)` beside `isPersonSub`?** The plane asks whether a `sub` is an agent's by its `agent:` prefix, while Mesh's `AGENT_SUB_SHAPE` says what the whole form is. So `agent:Lumenize`, which Mesh refuses as a principal, would be given a `profileId` nobody has. Phase 2 widens that form, so its builder has both places open.
+- **Q29: does Mesh export `isAgentSub(sub)` beside `isPersonSub`?** The plane asks whether a `sub` is an agent's by its `agent:` prefix, while Mesh's `parseAgentId` says what the whole form is. So `agent:Lumenize`, which Mesh refuses as a principal, would be given a `profileId` nobody has. Phase 2 widens that form, so its builder has both places open.

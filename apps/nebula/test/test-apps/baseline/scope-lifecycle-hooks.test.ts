@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
+import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 import { scopeLifecycleHooks } from '../../../src/scope-lifecycle-hooks';
 
 const PROBE = 'scope-lifecycle-hooks-probe';
@@ -53,6 +54,25 @@ describe('scope lifecycle hooks — teardown', () => {
       && e.data.binding === 'STAR')).toBe(true);
     const resets = sink.filter((e) => e.namespace === 'nebula.scope.teardown' && e.message === 'reset as ordered');
     expect(resets.map((e) => e.data.instanceName).sort()).toEqual([one, two].sort());
+  });
+
+  // Mutations: end `resetAgent` with a throw, and the hook rejects. Reset the agent in the galaxy's own
+  // `try`, after its teardown, which always rejects, and `one` has no name. Reset it for every tier,
+  // and the Star's name is an agent too.
+  it('names each new galaxy\'s agent and no Star\'s, and logs the one it could not', async () => {
+    const u = `hk${crypto.randomUUID().slice(0, 8)}`;
+    await scopeLifecycleHooks.teardown([
+      { instanceName: `${u}.explode`, tier: 'galaxy' },
+      { instanceName: `${u}.one`, tier: 'galaxy' },
+      { instanceName: `${u}.one.dev`, tier: 'star' },
+    ], 'creation', 'op-agent');
+
+    const nameOf = (scope: string) => rawRpcStub('PROFILE', `agent:${scope}`).readDisplayNames();
+    expect(await nameOf(`${u}.one`)).toEqual({ name: 'Agent' });
+    expect(await nameOf(`${u}.one.dev`)).toEqual({});
+    const failures = sink.filter((e) => e.namespace === 'nebula.scope.teardown' && e.level === 'error');
+    expect(failures.map((e) => [e.message, e.data.profileId])).toEqual([['agent profile reset failed', `agent:${u}.explode`]]);
+    expect(failures[0].data.error.message).toBe('injected reset failure (test)');
   });
 
   // A Galaxy's teardown can wait twenty seconds on a certificate order before it wipes, and a

@@ -30,6 +30,10 @@
  *    registry's `getScopesForProfile`, whose acceptance predicate is what makes that branch safe — see
  *    the comment at the branch). Fail CLOSED.
  *
+ *  - **An app's agent has a Profile too**, named `agent:acme.groceries`, and takes a change from a caller
+ *    with dominion over that app and from nobody else. It holds no membership, so the Registry has no
+ *    scope to answer for it: the Profile reads the app from its own name.
+ *
  * A private field NEVER rides a pushed/subscribed snapshot — it is served solely by a separate gated read.
  *
  * **A Profile is created by its first admitted write**, and stores nothing before it, so a `profileId`
@@ -37,8 +41,9 @@
  * tables and seeds a real `eTag`, then the write lands, so a refused write leaves nothing either.
  * Until then a read or a subscribe answers the never-written profile,
  * `{ value: {}, meta: { eTag: NEVER_WRITTEN_ETAG } }`, and registers no subscriber; a Client sends
- * that subscribe again later. The agent's own Profile, which nobody owns and so nobody writes,
- * seeds itself in `onStart`.
+ * that subscribe again later. Two kinds of Profile belong to no person. Studio's agent's,
+ * `agent:lumenize`, seeds itself in `onStart`, and an app's agent's is written by {@link Profile.reset}
+ * when the app is created and cleared by it when the app is deleted.
  *
  * @see docs/adr/012-global-profile-visibility.md — authz; docs/adr/013-identity-profileid-resolution.md
  *      — data model; tasks/archive/nebula-profile-store.md — the frozen design record
@@ -49,7 +54,7 @@ import { mesh } from '../mesh-decorator';
 import { rawRpc } from '../raw-rpc-decorator';
 import { ulidFactory } from 'ulid-workers';
 import { debug } from '@lumenize/debug';
-import { hasDominionOver, isPlatformScope } from './parse-id';
+import { appOfAgent, hasDominionOver, isPlatformScope } from './parse-id';
 import { NEBULA_SUB, NEVER_WRITTEN_ETAG, REGISTRY_INSTANCE_NAME } from './types';
 import type { AuthClaims } from './types';
 
@@ -149,28 +154,17 @@ export class Profile extends UnscopedMeshDO<Env> {
     // Construction is observable: `ctx.id.name`, since `onStart` runs before any identity is
     // stamped. A Gateway that refuses a frame proves itself by this never appearing.
     debug('nebula-auth.Profile.onStart').debug('started', { name: this.ctx.id.name });
-    const ctx = this.ctx;
-    if (ctx.id.name !== NEBULA_SUB) return;
-    this.#create();
+    if (this.ctx.id.name !== NEBULA_SUB) return;
     // The reserved Nebula LLM profile SELF-SEEDS — never a deploy step, never a manual one. An
     // instance whose own id is the reserved agent id writes ALL THREE public fields (a partial
     // seed would render Nebula unlike every human — the set is exactly the PUBLIC_FIELDS
     // allow-list); every other instance does nothing. `ctx.id.name`, not `this.lmz.instanceName`
     // — identity is not stamped this early (the same trap Resources documents), while a
-    // named DO's `ctx.id.name` is available from construction. INSERT OR IGNORE: one more
-    // statement in `onStart`'s established seed pattern, and a later super-admin edit is
-    // never clobbered on reconstruct. Write-authz is `#requireOwnerOrAdmin`'s branch (3), which lets
+    // named DO's `ctx.id.name` is available from construction. `#seed` writes only a field the
+    // Profile does not hold, so a super-admin's edit outlives every later start. Write-authz is `#requireOwnerOrAdmin`'s branch (3), which lets
     // a super-admin edit this one profile, since an ownerless, not-in-Registry profile has no scope
     // the scoped arm could find. Nobody owns it, so no write would ever create it.
-    for (const [field, value] of [
-      ['name', 'Lumenize'],
-      ['nickname', 'Lumenize'],
-      ['picture', 'https://lumenize.com/img/logo.svg'],
-    ] as const) {
-      ctx.storage.sql.exec(
-        `INSERT OR IGNORE INTO ProfileFields (field, value) VALUES (?, ?)`, field, value,
-      );
-    }
+    this.#seed({ name: 'Lumenize', nickname: 'Lumenize', picture: 'https://lumenize.com/img/logo.svg' });
   }
 
   /**
@@ -184,6 +178,14 @@ export class Profile extends UnscopedMeshDO<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS ProfileFields (field TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID`);
     ensureSubscribersTable(sql);
     sql.exec(`INSERT OR IGNORE INTO ProfileFields (field, value) VALUES ('eTag', ?)`, this.#ulid());
+  }
+
+  /** Create this Profile, and write each of `fields` it does not hold yet. */
+  #seed(fields: ProfilePublicFields): void {
+    this.#create();
+    for (const [field, value] of Object.entries(fields)) {
+      this.ctx.storage.sql.exec(`INSERT OR IGNORE INTO ProfileFields (field, value) VALUES (?, ?)`, field, value);
+    }
   }
 
   /** Whether a write has created this Profile: it has an `eTag` row. Reads only, so it creates nothing. */
@@ -339,6 +341,21 @@ export class Profile extends UnscopedMeshDO<Env> {
   }
 
   /**
+   * Start this Profile over with exactly `fields`: whatever it held is gone, private fields and
+   * subscribers included. Given none, it answers as a Profile nobody has written, and stores
+   * nothing. Our own code calls it for an app's agent, as the app is created and as it is deleted, so
+   * an app claimed again never shows what its last owner chose.
+   *
+   * It pushes nothing. Its subscribers are the deleted app's own pages, and a push is sent through
+   * the mesh node that hosts the page, so it would construct a Star the deletion had just wiped.
+   */
+  @rawRpc()
+  async reset(fields: ProfilePublicFields = {}): Promise<void> {
+    await this.ctx.storage.deleteAll();
+    if (Object.keys(fields).length > 0) this.#seed(fields);
+  }
+
+  /**
    * Push the new public snapshot to every subscriber with `lmz.broadcast`, which sends each push
    * from this Profile and starts each push's chain here, so the writer's claims — `sub`, `aud`,
    * `access`, and `act` under impersonation — stay behind rather than riding into every
@@ -446,6 +463,14 @@ export class Profile extends UnscopedMeshDO<Env> {
   async #requireOwnerOrAdmin(): Promise<void> {
     const claims = this.lmz.callContext.originAuth?.claims as AuthClaims | undefined;
     const profileId = this.#profileId();
+
+    // An app's agent: dominion over the app decides, and nothing below applies. A page of the app has
+    // its Star as `aud`, so no page of it passes, whoever is on it. NO read.
+    const app = appOfAgent(profileId);
+    if (app !== undefined) {
+      if (hasDominionOver(claims, app)) return;
+      throw new Error(`Forbidden: the profile of ${app}'s agent takes a change only under dominion over ${app}`);
+    }
 
     // (1) Owner — the JWT's own profileId equals this instance. NO read. (LLM-as-owner passes here.)
     //

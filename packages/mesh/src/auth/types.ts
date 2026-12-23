@@ -257,10 +257,11 @@ export interface ScopeTarget {
  */
 export interface ScopeLifecycleHooks {
   /**
-   * Wipe each scope's Durable Objects. A deletion calls it on what it removed, and a creation on
-   * every scope it wrote, so a new owner starts empty. Each target is attempted on its own; one that
-   * fails is logged and the rest still run, so this never rejects. `operationId` names the facade
-   * call that ordered it, and rides into each target's teardown marker.
+   * Wipe each scope's Durable Objects, and start each galaxy's agent over: its Profile,
+   * `agent:acme.crm`, is cleared, and a creation then names it. A deletion calls it on what it
+   * removed, and a creation on every scope it wrote, so a new owner starts empty. Each target is
+   * attempted on its own; one that fails is logged and the rest still run, so this never rejects.
+   * `operationId` names the facade call that ordered it, and rides into each target's teardown marker.
    */
   teardown(targets: ScopeTarget[], cause: 'deletion' | 'creation', operationId: string): Promise<void>;
   /**

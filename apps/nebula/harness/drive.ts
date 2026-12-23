@@ -67,6 +67,7 @@ import * as inviteRoundtrip from './scenarios/invite-roundtrip';
 import * as nodeInviteRoundtrip from './scenarios/node-invite-roundtrip';
 import * as galaxyBuildsItsTree from './scenarios/galaxy-builds-its-tree';
 import * as grantsNamePeople from './scenarios/grants-name-people';
+import * as appAgentProfile from './scenarios/app-agent-profile';
 import * as collaboratorReachesNoTenantStar from './scenarios/collaborator-reaches-no-tenant-star';
 import * as devStarFollowsTheBuild from './scenarios/dev-star-follows-the-build';
 import * as buildBox from './scenarios/build-box';
@@ -244,6 +245,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'invite-roundtrip': inviteRoundtrip,          // client.invite → facade → real email → click → acts through the bypass (no Docker)
   'node-invite-roundtrip': nodeInviteRoundtrip, // Star.resources.invite → both planes → real email → invitee acts at the node (no Docker)
   'galaxy-builds-its-tree': galaxyBuildsItsTree,  // a Galaxy builds its chat nodes at its start, and writes the agent's grant back when an admin has revoked it (no Docker)
+  'app-agent-profile': appAgentProfile,  // an app's agent is called "Agent" until its admin names it, nobody else can, and a deletion clears it (no Docker)
   'grants-name-people': grantsNamePeople,  // every grant holds its person's profileId, from an invite, a starting grant or a later one, and a page shows the name (no Docker)
   'collaborator-reaches-no-tenant-star': collaboratorReachesNoTenantStar,  // a collaborator's two memberships reach nothing in a tenant's Star, from .dev's host, the app's page or the Star's own (no Docker)
   'dev-star-follows-the-build': devStarFollowsTheBuild, // the `.dev` Star runs the last landed build's row; a tenant installs nothing; Wipe reports a refusal

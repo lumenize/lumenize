@@ -9,7 +9,7 @@ import { findRawRpcMethod } from './raw-rpc-decorator.js';
 import { isClientInstanceName, hostInstanceOf } from './client-address.js';
 import type { ClientGateway } from './client-gateway.js';
 import { PASSAGE_STEP, UNSCOPED_NODE } from './node-kinds.js';
-import { parseId, isPlatformScope } from './auth/parse-id.js';
+import { parseAgentId, parseId, isPlatformScope } from './auth/parse-id.js';
 import { prependActor, type RecordedClaims } from './auth/access-claims.js';
 import { isPersonSub } from './auth/types.js';
 
@@ -201,19 +201,17 @@ function kindOf(context: CallContext | undefined): ContextKind | undefined {
   return (context as (CallContext & { [CONTEXT_KIND]?: ContextKind }) | undefined)?.[CONTEXT_KIND];
 }
 
-// The name follows a scope slug's grammar (`SLUG_RE` in `auth/parse-id.ts`).
-const AGENT_SUB_SHAPE = /^agent:[a-z0-9][a-z0-9-]*$/;
-
 /**
  * The prefix of a `sub` says which kind of principal it is (ADR-025), so an agent principal's is
  * `agent:` and a name. That refuses a person's random id, and `system:acme.crm`, which only
- * `asSystemPrincipal` builds. The name is a slug, as in `agent:lumenize`: a grant's key is matched
- * by exact equality, so `agent:Lumenize` would be a second key that reads as the first, and a
- * second colon is kept free for a longer form.
+ * `asSystemPrincipal` builds. The name is a slug, as in `agent:lumenize`, or an app's scope, as in
+ * `agent:acme.groceries`, the agent of that app (`parseAgentId`). A grant's key is matched by exact
+ * equality, so `agent:Lumenize` would be a second key that reads as the first, and a second colon is
+ * kept free for a longer form.
  */
 function requireAgentPrincipalName(principal: string): void {
-  if (typeof principal !== 'string' || !AGENT_SUB_SHAPE.test(principal)) {
-    throw new Error(`An agent principal's sub takes the form "agent:name", such as "agent:lumenize", and ${JSON.stringify(principal)} does not`);
+  if (!parseAgentId(principal)) {
+    throw new Error(`An agent principal's sub takes the form "agent:name", such as "agent:lumenize" or, for an app's agent, "agent:acme.groceries", and ${JSON.stringify(principal)} does not`);
   }
 }
 
@@ -833,9 +831,9 @@ export interface LmzApi {
 
   /**
    * Run `fn` under claims Mesh builds for an agent principal of this node: `principal` as subject,
-   * such as `agent:lumenize`, this node's name as `aud` and `authScope`, and no `scopeAdmin`. An
-   * agent principal holds grants in the node's orgTree and nothing else (ADR-025). A call made
-   * inside starts a fresh chain with no claims, so they never leave the node.
+   * such as `agent:lumenize` or `agent:acme.groceries`, this node's name as `aud` and `authScope`,
+   * and no `scopeAdmin`. An agent principal holds grants in the node's orgTree and nothing else
+   * (ADR-025). A call made inside starts a fresh chain with no claims, so they never leave the node.
    *
    * @throws Error if `principal` is not of the form `agent:name`, or the node has no name.
    */
@@ -965,7 +963,8 @@ export function createLmzApiForDO(ctx: DurableObjectState, env: any, doInstance:
 
   // The stored record, kept in memory once read: a call reads it several times, and a read from
   // storage costs CPU a field does not. Only `putAddress` writes the record, and it writes this
-  // copy too. A wipe of the object's storage is followed by an abort, which drops the copy.
+  // copy too. A wipe of the object's storage is followed by an abort, which drops the copy, except
+  // in `Profile.reset`, whose object every later call stamps again.
   let known: StoredAddress | undefined;
   const stored = () => known ??= ctx.storage.kv.get(ADDRESS_KEY) as StoredAddress | undefined;
 

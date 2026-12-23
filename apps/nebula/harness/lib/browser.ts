@@ -326,7 +326,7 @@ export async function answerAboutForm(page: Page, answer: string | 'later'): Pro
  * The link in the invite letter `to` receives once `send` has sent it, with the letter's `&amp;`
  * read as `&`. The waiter starts before `send`, so a fast letter is not missed.
  */
-export async function invitedLink(testToken: string, to: string, send: () => Promise<void>): Promise<string> {
+export async function invitedLink(testToken: string, to: string, send: () => Promise<unknown>): Promise<string> {
   const waiter = waitForEmail({ testToken, to, timeout: 120_000 });
   try {
     await send();

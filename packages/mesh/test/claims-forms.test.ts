@@ -188,7 +188,8 @@ describe('lmz.asAgentPrincipal — an agent principal acts as itself', () => {
 
   // Mutations: skip the name check in `asAgentPrincipalShared`, and every row runs. Accept any
   // `kind:name`, and the `system:` and `webhook:` rows run. Accept any name after `agent:`, and
-  // the capital, space, second-colon, leading-hyphen and trailing-newline rows run.
+  // the capital, space, second-colon, leading-hyphen and trailing-newline rows run, and so do the
+  // rows whose slugs no scope could have. Accept three slugs, and the Star row runs.
   it.each([
     ['a node\'s own system principal', 'system:acme.crm'],
     ['another kind of principal', 'webhook:stripe'],
@@ -200,6 +201,10 @@ describe('lmz.asAgentPrincipal — an agent principal acts as itself', () => {
     ['a name with a second colon', 'agent:acme:helper'],
     ['a name that starts with a hyphen', 'agent:-helper'],
     ['a name with a trailing newline', 'agent:lumenize\n'],
+    ['a Star\'s scope', 'agent:acme.groceries.dev'],
+    ['an app\'s scope with no app', 'agent:acme.'],
+    ['an app\'s scope with no account', 'agent:.groceries'],
+    ['an app\'s scope no one could claim', 'agent:acme-.groceries'],
     ['a person\'s id', '7c1e2f3a-4b5c-4d6e-8f70-112233445566'],
   ])('refuses %s as an agent principal', async (_what, principal) => {
     const outcome = await env.TEST_DO.getByName('agent_principal_names').tryAgentPrincipalName(principal);
@@ -207,7 +212,9 @@ describe('lmz.asAgentPrincipal — an agent principal acts as itself', () => {
     expect(outcome).toContain(JSON.stringify(principal));
   });
 
-  it('runs a block for a sub of the form agent:name', async () => {
+  // Mutation: allow no dot in the name, and an app's agent is refused.
+  it('runs a block for a sub of the form agent:name, and for an app\'s agent', async () => {
+    expect(await env.TEST_DO.getByName('agent_principal_names').tryAgentPrincipalName('agent:acme.groceries')).toBe('ran');
     expect(await env.TEST_DO.getByName('agent_principal_names').tryAgentPrincipalName('agent:lumenize')).toBe('ran');
     expect(await env.TEST_DO.getByName('agent_principal_names').tryAgentPrincipalName('agent:build-bot-2')).toBe('ran');
   });

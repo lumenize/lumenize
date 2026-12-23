@@ -24,20 +24,19 @@
  */
 import assert from 'node:assert/strict';
 import { effect, effectScope } from '@vue/reactivity';
-import { extractMagicLink, waitForEmail, uniqueTestEmail } from '@lumenize/email-test/client';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { NodeInviteAck } from '@lumenize/resources';
 import { ROOT_NODE_ID, type OrgNodes } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
-import type { DevStack, Driver } from '../lib/harness';
+import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, treeOf } from '../lib/harness';
+import { joinByEmail } from '../lib/join-by-email';
 import { limbs } from '../lib/limbs';
 import { sharedApp } from '../lib/shared-app';
 import { clientIdIn, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
-import { acceptInviteAndLogin, refreshAccessToken } from '../../test/lib/email-login';
 
 /** Auth and the orgTree, never a build, so the boot skips Docker. */
 export const needsContainer = false;
@@ -45,7 +44,6 @@ export const bootVars = { DEBUG: 'nebula.Resources.reap' };
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const origin = stack.baseUrl.replace(/\/$/, '');
   const { galaxy, ownerEmail } = await sharedApp(stack, testToken);
   const { limb, finish } = limbs();
   const closers: Array<() => void> = [];
@@ -60,23 +58,14 @@ export async function run(stack: DevStack): Promise<void> {
     await jennifer.client.orgTree.ensureNode(family, ROOT_NODE_ID, testSlug('family'), 'Family');
 
     // Austen, as production brings her in: the invite, its mail, and its page's Accept.
-    const austenEmail = uniqueTestEmail();
-    const waiter = waitForEmail({ testToken, instance: galaxy, to: austenEmail, timeout: 60_000 });
-    let austen: Driver;
-    try {
+    const session = await joinByEmail(stack, testToken, galaxy, 'Austen', async (email) => {
       const ack = await jennifer.client.lmz.callAsync('GALAXY', galaxy,
         jennifer.client.ctn<Galaxy>().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION,
-          [{ email: austenEmail, grants: [{ nodeId: family, permission: 'admin' }] }])) as NodeInviteAck;
+          [{ email, grants: [{ nodeId: family, permission: 'admin' }] }])) as NodeInviteAck;
       assert.deepEqual(ack, { accepted: 1, errors: [] }, `invite ack: ${JSON.stringify(ack)}`);
-      const mail = await waiter.emailPromise;
-      const inviteLink = extractMagicLink(mail).replace(/&amp;/g, '&');
-      const { refreshToken } = await acceptInviteAndLogin({ baseUrl: origin, inviteLink, scope: galaxy, names: { nickname: 'Austen' } });
-      const session = await refreshAccessToken(origin, { refreshToken, authScope: galaxy }, galaxy, fetch);
-      // Her tab holds the tree, as every page does, so the Galaxy keeps a row for it.
-      austen = await connectDriver(stack, { scope: galaxy, session, onTree: () => {} });
-    } finally {
-      waiter.cleanup();
-    }
+    });
+    // Her tab holds the tree, as every page does, so the Galaxy keeps a row for it.
+    const austen = await connectDriver(stack, { scope: galaxy, session, onTree: () => {} });
     closers.push(() => austen.dispose());
     const { sub: austenSub, profileId: austensId } = austen.client.claims;
     assert.ok(austensId, 'Austen\'s session carries a profileId claim');

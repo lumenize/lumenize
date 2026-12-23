@@ -21,7 +21,7 @@ export {
 
 // Re-export auth classes (defined in Mesh's auth layer, but wrangler needs them here)
 export { AuthRegistry, AuthEmailSender } from '@lumenize/mesh/auth';
-import { Profile } from '@lumenize/mesh/auth/profile';
+import { Profile, type ProfilePublicFields } from '@lumenize/mesh/auth/profile';
 
 /** A profileId that forces `Profile`'s scoped-admin registry read to throw — the fail-closed probe. */
 export const FAIL_CLOSED_PROFILE_ID = '__fail_closed_probe__';
@@ -35,6 +35,14 @@ export class ProfileTest extends Profile {
   protected override async lookupProfileScopes(profileId: string): Promise<string[]> {
     if (profileId === FAIL_CLOSED_PROFILE_ID) throw new Error('injected registry failure (test)');
     return super.lookupProfileScopes(profileId);
+  }
+
+  /** Test-only: the Profile of an agent whose app is named `*.explode` fails its reset, the failure
+   *  the scope lifecycle hooks must log while the other targets still run. */
+  @rawRpc()
+  override async reset(fields?: ProfilePublicFields): Promise<void> {
+    if (this.ctx.id.name?.endsWith('.explode')) throw new Error('injected reset failure (test)');
+    await super.reset(fields);
   }
 
   /** Test-only: call `admitted` at `binding`/`target` on a FRESH chain this Profile starts,
