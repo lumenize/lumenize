@@ -8,17 +8,19 @@
  * against and the one version rule; the Star keeps only where its ontology comes from
  * (its parent Galaxy's current row for it, asked by fire-back).
  *
- * **One door.** `@mesh() get resources` returns the plane's request surface, whose
+ * **Two doors.** `@mesh() get resources` returns the plane's request surface, whose
  * members derive the caller's own address and check each op; the Star has no per-op
- * entries of its own.
+ * entries of its own. `@mesh() get chats` opens a chat of the app's.
  */
 
-import { mesh } from '@lumenize/mesh';
+import { mesh, toRecordedClaims } from '@lumenize/mesh';
+import type { AuthClaims } from '@lumenize/mesh/auth';
 import { debug } from '@lumenize/debug';
 import { ScopedMeshDO } from '@lumenize/mesh';
 import { Resources } from '@lumenize/resources';
 import type { OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
+import { appOfStar, chatsNodeOf, openChat } from './app-chats';
 import { removeScopeFiles } from './files';
 
 export class Star extends ScopedMeshDO implements ResourcesHost {
@@ -29,7 +31,7 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
     // stamped. A route that refuses a binding before routing proves itself by this never appearing.
     debug('nebula.Star.onStart').debug('started', { name: this.ctx.id.name })
     this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), undefined,
-      { syncPage: () => this.syncPageFigures() })
+      { syncPage: () => this.syncPageFigures(), hostNode: chatsNodeOf(this.ctx.id.name!) })
   }
 
   /**
@@ -91,8 +93,7 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
    * `instanceName`, not dev logic — leaving it `protected` adds no misusable surface.
    */
   protected get galaxyId(): string {
-    const parts = this.lmz.instanceName!.split('.');
-    return parts.slice(0, 2).join('.');
+    return appOfStar(this.lmz.instanceName!);
   }
 
   /**
@@ -104,6 +105,20 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
   get resources(): ResourcesRequests {
     return this.#resources.requests
   }
+
+  /**
+   * What a page calls to open a chat: `open(others)` answers the orgTree node of the chat of its
+   * caller and the people named, created where there is none (`app-chats.ts`). A Galaxy and a
+   * Universe have no such getter, so the call is refused there.
+   */
+  @mesh() // any member with passage: `open` puts its caller in the chat it answers
+  get chats(): { open(others: string[]): string } {
+    return {
+      open: (others) => openChat(this.lmz, this.#resources,
+        toRecordedClaims(this.lmz.callContext.originAuth?.claims as unknown as AuthClaims), others),
+    }
+  }
+
   /**
    * The plane's response-leg surface — where a failed update's reaper, the node invite's facade
    * answer and this Star's ontology pull land. Deliberately NOT `@mesh()`: those answers arrive

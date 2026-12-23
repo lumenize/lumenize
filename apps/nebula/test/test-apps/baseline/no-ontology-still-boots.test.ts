@@ -15,9 +15,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { TransactionResult } from '@lumenize/resources';
-import { adminClientAt } from '../../test-helpers';
+import { adminClientAt, STAR_NODE_IDS } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const ONTOLOGY_VERSION = 'v1';
@@ -64,7 +64,7 @@ describe('a client with no ontology version', () => {
     const { client } = await versionlessClientAt(star);
     await client.orgTree.open();
     expect(await subscriptionRows(star)).toBe(1);
-    expect(Object.keys(await client.orgTree.getState()).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort());
+    expect(Object.keys(await client.orgTree.getState()).sort()).toEqual(STAR_NODE_IDS);
 
     const nodeId = crypto.randomUUID();
     await client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'notes', 'Notes');

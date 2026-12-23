@@ -32,6 +32,13 @@ export const ABOUT_NODE_ID = '286d17f2-d5ce-4f57-abe1-fc1a81575feb'
  */
 export const ABOUT_ID = '6fc25475-e069-42a3-a586-6c64f5d72fb7'
 
+/**
+ * The id of the node, slugged `chats` beneath the root of a Star's tree, that every chat of the
+ * app's sits beneath. A constant, so a page finds the chats its user is in with no lookup: the
+ * nodes beneath this one whose grants name them.
+ */
+export const APP_CHATS_NODE_ID = '6bdad68b-6cce-47ed-ba1e-c84fc2e5fcf7';
+
 /** The type of the {@link ABOUT_ID} Resource, a platform type. */
 export const ABOUT_TYPE = '_About'
 

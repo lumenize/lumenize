@@ -6,11 +6,12 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ABOUT_NODE_ID, ANYONE, ROOT_NODE_ID } from '@lumenize/resources';
+import { ANYONE, ROOT_NODE_ID } from '@lumenize/resources';
 import type { OrgNodes } from '@lumenize/resources';
 import type { Star } from '@lumenize/nebula';
 import {
   adminClientAt, universeAdminClient, createInvitedClient, foundAndLogin, createSubject, uniqueGalaxyScope, ownerOf,
+  STAR_NODE_IDS,
 } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
@@ -61,9 +62,9 @@ describe('org-tree', () => {
 
       const state = client.lastResult as OrgNodes;
       // The tree is its `_OrgNode` resources keyed by node id, and a new host's holds the root, with
-      // no parent, and the about node the plane writes in every tree. The connecting admin acts
+      // no parent, the about node every tree holds and the chats node every Star's does. The connecting admin acts
       // through the scope-admin bypass and holds no grant in it.
-      expect(Object.keys(state).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort());
+      expect(Object.keys(state).sort()).toEqual(STAR_NODE_IDS);
       expect(state[ROOT_NODE_ID]!.value).toEqual({ slug: 'root', label: 'Root', parents: [], grants: {} });
       // Each node comes with its snapshot's `meta`, and the root's records the Star's own system principal.
       expect(state[ROOT_NODE_ID]!.meta).toMatchObject({ nodeId: ROOT_NODE_ID, typeName: '_OrgNode', deleted: false });
@@ -135,7 +136,7 @@ describe('org-tree', () => {
       expect(payload.access).toEqual({ authScope: dev, scopeAdmin: true });
 
       devAdmin.callStarOrgTreeGetState(dev);
-      await vi.waitFor(() => expect(Object.values(devAdmin.lastResult as OrgNodes).flatMap((node) => Object.keys(node.value.grants))).toEqual([ANYONE]));
+      await vi.waitFor(() => expect(Object.values(devAdmin.lastResult as OrgNodes).flatMap((node) => Object.keys(node.value.grants)).sort()).toEqual([`agent:${galaxy}`, ANYONE]));
 
       // Mutation: confine the bypass to an admin strictly above the host, and this is refused by
       // the DAG's message.

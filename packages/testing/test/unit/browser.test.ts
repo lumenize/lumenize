@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, it, expect } from 'vitest';
 import { Browser } from '../../src/browser';
 
@@ -53,6 +55,27 @@ describe('Browser', () => {
       await browser.fetch('https://example.com/protected');
 
       expect(sentCookie).toBe('sessionid=abc123');
+    });
+
+    it('sends a body\'s length as Content-Length, as a browser does, and a stream without one', async () => {
+      // A real socket, since only the platform's own fetch writes the header.
+      const seen: Array<{ length?: string; body: string }> = [];
+      const server = createServer(async (req, res) => {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        seen.push({ length: req.headers['content-length'], body });
+        res.end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      try {
+        const url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+        const browser = new Browser(globalThis.fetch);
+        await browser.fetch(url, { method: 'PUT', body: new File(['milk'], 'list.txt') });
+        await browser.fetch(url, { method: 'PUT', body: new Blob(['eggs']).stream(), duplex: 'half' } as RequestInit);
+        expect(seen).toEqual([{ length: '4', body: 'milk' }, { length: undefined, body: 'eggs' }]);
+      } finally {
+        server.close();
+      }
     });
 
     it('should automatically clean up expired cookies', async () => {

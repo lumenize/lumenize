@@ -154,8 +154,15 @@ describe('each host has one door, and the per-op entries are gone', () => {
     expect(meshSurface(Galaxy)).toEqual([
       'buildNow', 'getCurrentOntology', 'keepAttachment', 'readAttachment', 'readCast', 'readSource', 'resetToClaimed', 'resources', 'writeSource',
     ]);
-    expect(meshSurface(Star)).toEqual(['resources']);
+    expect(meshSurface(Star)).toEqual(['chats', 'resources']);
     expect(meshSurface(Universe)).toEqual(['resources']);
+  });
+
+  // Mutation: hand back the plane beside `open`, and the list gains it.
+  it('a Star\'s `chats` hands back `open` alone', async () => {
+    const names = await (runInDurableObject as any)((env as any).STAR.getByName(`rd-${uuid().slice(0, 8)}.app.dev`),
+      (star: any) => Object.getOwnPropertyNames(star.chats));
+    expect(names).toEqual(['open']);
   });
 
   it.each(HOSTS)('$name: `requests` exposes exactly its members, and none of them leads back to the plane', async ({ make }) => {

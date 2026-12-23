@@ -62,6 +62,52 @@ export const PLATFORM_FIELDS: FieldsMap = {
       "optional": true
     }
   },
+  "_ChatMessage": {
+    "content": {
+      "kind": "string",
+      "optional": false
+    },
+    "attachments": {
+      "kind": "unsupported",
+      "reason": "an array",
+      "declared": "_File[]",
+      "optional": true
+    },
+    "answers": {
+      "kind": "unsupported",
+      "reason": "an array",
+      "optional": true
+    }
+  },
+  "_ChatRound": {
+    "message": {
+      "kind": "id",
+      "target": "_ChatMessage",
+      "optional": false
+    },
+    "index": {
+      "kind": "number",
+      "optional": false
+    },
+    "text": {
+      "kind": "string",
+      "optional": false
+    },
+    "reasoning": {
+      "kind": "string",
+      "optional": true
+    },
+    "calls": {
+      "kind": "unsupported",
+      "reason": "an array",
+      "optional": false
+    },
+    "closing": {
+      "kind": "unsupported",
+      "reason": "an array",
+      "optional": true
+    }
+  },
   "_SnapshotMeta": {
     "nodeId": {
       "kind": "id",

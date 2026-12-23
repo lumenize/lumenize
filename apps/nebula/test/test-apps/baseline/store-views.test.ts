@@ -17,10 +17,10 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { effect, effectScope, computed, ref } from '@vue/reactivity';
 import { Browser } from '@lumenize/testing';
 import { getOperationChain } from '@lumenize/mesh';
-import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
+import { ROOT_NODE_ID } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
-import { addressOfClient, foundAndLogin, ORIGIN, pageOf, universeAdminClient } from '../../test-helpers';
+import { addressOfClient, foundAndLogin, ORIGIN, pageOf, universeAdminClient, STAR_NODE_IDS } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 
 const VERSION = 'v1';
@@ -95,7 +95,7 @@ describe('another mesh node\'s view', () => {
     expect(store.at({ bindingName: 'GALAXY', instanceName: a.galaxy })._OrgNode[ROOT_NODE_ID]).toBe(store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
     // The page's own tree arrives by the factory's query, and is the Star's.
     await vi.waitFor(() => expect(store.resources._OrgNode[ROOT_NODE_ID]?.value?.label).toBe('Root'));
-    expect(Object.keys(store.resources._OrgNode).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort());
+    expect(Object.keys(store.resources._OrgNode).sort()).toEqual(STAR_NODE_IDS);
     expect(Object.keys(store.at('galaxy')._OrgNode).sort()).toEqual([ROOT_NODE_ID, galaxyNode].sort());
     // The page's own tier and address are the page's own view.
     expect(store.at('star')._OrgNode[ROOT_NODE_ID]).toBe(store.resources._OrgNode[ROOT_NODE_ID]);

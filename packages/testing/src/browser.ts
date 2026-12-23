@@ -254,7 +254,11 @@ export class Browser {
       let currentUrl = request.url;
       let currentMethod = request.method;
       let currentHeaders = new Headers(request.headers);
-      let currentBody: BodyInit | null = request.body;
+      // A browser knows the length of every body but a stream and sends it as `Content-Length`, which
+      // a request built from `request.body` would leave out.
+      let currentBody: BodyInit | null = request.body === null || init?.body instanceof ReadableStream
+        ? request.body
+        : await request.arrayBuffer();
       let response: Response;
       let redirectCount = 0;
       const maxRedirects = 20; // Same as browser default

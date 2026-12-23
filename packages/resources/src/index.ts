@@ -61,6 +61,7 @@ export type { NodeInviteOutcome } from './resources';
 export {
   ROOT_NODE_ID,
   ABOUT_NODE_ID,
+  APP_CHATS_NODE_ID,
   ANYONE,
   ABOUT_ID,
   validateSlug,

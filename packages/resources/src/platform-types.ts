@@ -70,6 +70,40 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
 }`,
   },
   {
+    // One post in a chat of the app's, a person's or the agent's. The chat is the orgTree node it
+    // sits on. A page creates one and never changes or deletes one: everyone in a chat holds
+    // `write` at its node, so an `update` here would let Sam change what Sally posted.
+    name: '_ChatMessage',
+    clientTransaction: ['create'],
+    dts: `export interface _ChatMessage {
+  content: string;
+  attachments?: _File[];
+  answers?: _ChatMessage[];
+}`,
+  },
+  {
+    // One step of the agent's turn: what the model said, and each tool call with what came back.
+    // Only the agent writes one. `message` is the post the turn will write, whose id is chosen
+    // first, so a round names a post that may not be there yet.
+    name: '_ChatRound',
+    clientTransaction: [],
+    dts: `export interface _ChatRound {
+  /** @index */
+  message: _ChatMessage;
+  index: number;
+  text: string;
+  reasoning?: string;
+  calls: Array<{
+    raw: unknown;
+    messageSnapshot?: { id: string; validFrom: string };
+    claims?: { sub: string; profileId?: string; act?: unknown; access?: unknown; aud?: string };
+    result?: unknown;
+    error?: string;
+  }>;
+  closing?: Array<{ id: string; validFrom: string }>;
+}`,
+  },
+  {
     // A snapshot's meta, which every resource carries and no app declares. It is no Resource type:
     // no snapshot is ever written under this name. It is declared here so a filter on `meta.…`
     // resolves against the ontology as a filter on `value.…` does, and so a change to meta changes

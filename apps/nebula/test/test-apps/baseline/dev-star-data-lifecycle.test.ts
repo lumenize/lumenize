@@ -124,11 +124,12 @@ describe('Dev-data lifecycle — in-dev data (.dev Star)', () => {
     await waitForResult(client);
     expect(client.lastError).toBeUndefined();
 
-    // Only what every tree holds is left: the root, the about node and its empty _About; no orphans.
+    // Only what a Star's tree always holds is left: the root, the about node with its empty _About,
+    // and the chats node; no orphans.
     client.callStarInspectReset(dev);
     census = await waitForSuccess(client) as { snapshotCount: number; nodeCount: number; orphanCount: number };
     expect(census.snapshotCount).toBe(1);
-    expect(census.nodeCount).toBe(2);
+    expect(census.nodeCount).toBe(3);
     expect(census.orphanCount).toBe(0);
 
     // resetDevData wipes the ontology too; re-apply it as Flow 1b does (reset → install). The DO
@@ -355,7 +356,8 @@ describe('the Star\'s @mesh surface', () => {
     const tier = (guard: unknown) => (guard === requireDominionHere ? 'dominion' : guard === undefined ? 'bare' : 'other');
     const byTier: Record<string, string[]> = {};
     for (const { name, guard } of meshEntries(Star)) (byTier[tier(guard)] ??= []).push(name);
-    // No entry carries a guard: the dominion the wipe asks is checked behind the door.
-    expect(byTier).toEqual({ bare: ['resources'] });
+    // No entry carries a guard: the dominion the wipe asks is checked behind the door, and
+    // `chats.open` puts its caller in the chat it answers.
+    expect(byTier).toEqual({ bare: ['chats', 'resources'] });
   });
 });

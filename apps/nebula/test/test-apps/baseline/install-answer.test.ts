@@ -210,6 +210,21 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     c.dispose();
   });
 
+  // Every Star's tree holds a `chats` node of ours beneath its root, so an app's own is refused.
+  // MUTATION: write the Star's node nowhere → the hook's lands, and the version installs.
+  it('says in the build\'s report that a hook failed on the taken slug `chats`', async () => {
+    const c = await owner();
+    await c.faults({ hookBundle: hookOf(`await orgTree.ensureNode('${uuid()}', rootNodeId, 'chats', 'Our chats');`) });
+    await c.types('chatter');
+    await c.seed([call('build', {}), call('mark_complete', { message: 'Saw chats taken.' })]);
+    await c.j.postUserMessage('Build it.');
+    const reply = await c.message('Saw chats taken.');
+    const { install } = (await c.buildCall(reply.id)).result;
+    expect(install.error).toMatchObject({ name: 'OntologyHookError', cause: { name: 'SlugTakenError' } });
+    expect(install.error.message).toContain('chats');
+    c.dispose();
+  });
+
   // MUTATION: leave `differs` off the answer → the call's list is empty.
   it('names a node the hook asked for unlike it stands in `differs`', async () => {
     const c = await owner();

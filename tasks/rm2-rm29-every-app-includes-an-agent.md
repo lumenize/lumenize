@@ -904,7 +904,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
    - **Mutation note:** asking for dominion from `authScope` lets Jennifer's call from the `.dev` page through. Clearing the Profile on every teardown loses "Basil" with the tenant Star. Never clearing it leaves Basil's picture to the app's next owner. The name alone would not show that, since a new app's "Agent" is written over it. Writing the name from `createGalaxy` alone leaves a new account's first app with none. Taking a single slug as an app's scope reds the `lumenize` case.
    - **Standing guidance, changed here because no later phase changes an agent's `sub`:** ADR-025 and `docs/vision/auth.md` § *How the claims travel* say that it may name an app, and that such an agent holds a grant in each Star of its app. The line on `lmz.asAgentPrincipal` in `security.md` says that it may name an app. The list in `live-scenarios.md` of what a reset leaves alone gains the agent's Profile, so a scenario that renames an agent claims an app of its own.
 
-3. **Every Star has a `chats` node, and a page opens a chat on it.** *Builds DI7 · DI8 · DI21 · D66 · D86. Proves C3.* `PLATFORM_RESOURCE_TYPES` gains `_ChatMessage`, which a page may `create`, and `_ChatRound`, for which its list is empty. The plane takes an orgTree node from its host and writes it wherever it builds a tree. The Star hands it `chats`, with the agent's `admin` on it, as a function the plane calls. The node names the app, and a Star's name is not stamped yet when `onStart` builds the plane, so the Star reads it from `ctx.id.name` there. The Star's `@mesh()`-decorated getter `chats` answers an object whose `open` finds or creates the chat of the people named and the caller. `NebulaClient` gains `chats`, and the client exports `APP_CHATS_NODE_ID`. Its `open` passes `idempotent: true`, since a repeat changes nothing. Before the Star opens a chat, it writes back the node or the agent's grant if either is gone.
+3. **Every Star has a `chats` node, and a page opens a chat on it.** *Builds DI7 · DI8 · DI21 · D66 · D86. Proves C3.* `PLATFORM_RESOURCE_TYPES` gains `_ChatMessage`, which a page may `create`, and `_ChatRound`, for which its list is empty. The plane takes an orgTree node from its host and writes it wherever it builds a tree. The Star hands it `chats`, with the agent's `admin` on it. The node names the app, and a Star's name is not stamped yet when `onStart` builds the plane, so the Star reads it from `ctx.id.name` there. The Star's `@mesh()`-decorated getter `chats` answers an object whose `open` finds or creates the chat of the people named and the caller. `NebulaClient` gains `chats`, and the client exports `APP_CHATS_NODE_ID`. Its `open` passes `idempotent: true`, since a repeat changes nothing. Before the Star opens a chat, it writes back the node or the agent's grant if either is gone.
    - **What `open` does before it acts as the agent.** It reads the caller's `sub` and `profileId` first, since inside that block the claims are the agent's. It also logs one line when it creates a node, with the node's id, the `sub`s it grants and `toRecordedClaims` of the caller. The node's snapshot names the agent alone, so nothing else says who asked (ADR-016). The check that each one named is a person (D86) and the log line both sit in the function that finds or creates the chat, because `open_chat` in phase 9 calls it too. That tool passes it the claims on the post.
    - **Success criteria (capable of failing):**
      - A `/live` scenario, `app-chats-open`. It runs one `buildNow`, because a Star stores a post only once it runs an ontology version. Jennifer administers the app, and Sally and Sam are members of its `.dev` Star, each with a page open. Before anyone opens a chat, `chats` is beneath the root and grants the agent `admin` and nobody else.
@@ -1196,9 +1196,55 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
   - the Profile cleared on every teardown: limb 4
   - the Profile never cleared: limb 5
 
-**The live run** was the seven scenarios that touch a Profile, an agent's `sub` or a teardown: `app-agent-profile`, `grants-name-people`, `claim-lifecycle`, `scope-teardown`, `delete-from-its-own-page`, `impersonation-lifecycle` and `deleted-on-cloudflare`. All passed in 2.4 minutes. Mesh's whole suite passed, 1177 tests. The whole Nebula suite and the full sweep were left for a later phase.
+**The live run** was every scenario that touches a Profile, an agent's `sub` or a teardown. All passed, in 2.4 minutes together:
+
+- `app-agent-profile` and `grants-name-people`
+- `claim-lifecycle`, `scope-teardown` and `delete-from-its-own-page`
+- `impersonation-lifecycle` and `deleted-on-cloudflare`
+
+Mesh's whole suite passed, 1177 tests. The whole Nebula suite and the full sweep were left for a later phase.
 
 **The random file** was `apps/nebula/src/file-tools.ts`. It needed no edit.
+
+### Phase 3
+
+**For the human:**
+
+- **The guidance this phase names is not changed yet:** `mesh.md` § *Nebula reaches its resources the way an app does*, and ADR-025's bullet on an agent's grant that comes back. Both wait on the same yes.
+
+**What the phase settled beyond its text:**
+
+- **One method writes `about` and the node a host hands in.** So a node that an admin deleted comes back in one way. A tab that is open when it comes back now hears of it. Before, that tab had to load again.
+- **A Star whose app was built after this change can hold a file on a `_ChatMessage`.** The plane reads which types hold files from its installed ontology, and the platform's types are part of that.
+
+**Retro notes:**
+
+- **The first live run found a fault in the harness's own browser.** `Browser` in `@lumenize/testing` sent every body as a stream, so no `Content-Length` went with it, and the Worker refused Sally's upload with a 411. A real browser sends one. `Browser` now does too, except for a body that is a stream. No scenario had uploaded a file from Node before.
+- **Limb 9 could not fail when it was first written.** A wait of 200 ms between the look and the create left it green. The wipe of limb 8 comes just before it, so the two pages' calls went out further apart than that. Each page now makes a call of its own first, and the same wait makes two nodes.
+- **Limbs that need what an earlier limb made fail with it.** After the upload failed, the limbs that read its post failed too, and each named something else. The first failure was the one to read.
+
+**Close-out notes, candidate rows:**
+
+- **`rejectionOf` now lives in `harness/lib/rejection-of.ts`,** and about a dozen scenarios still hold a copy of their own. `client-outcome` and `query-by-filter` are two of them.
+- **A public method of the tree that answers which child of a node grants exactly these people** would do what `openChat` does by hand. Every public method of the tree can be called by a page, and the look costs about 1 ms in a Star of 500 chats. So it was left out.
+
+**Mutations run, each caught by the assertion it was aimed at:**
+
+- In the baseline lane:
+  - the node written nowhere, and written from the Star's `onStart` alone: the tree's own cases, and the wipe
+  - `chats` answering the plane itself: the Star's list of what a page may call
+- In `app-chats-open`:
+  - a wait between the look and the create: limb 9
+  - `update` allowed on a `_ChatMessage`: limb 5
+  - `write` granted on `chats`: limb 4
+  - no check of who is named: limb 6
+  - a log line that names the agent as the one who asked: limb 2
+- In the testing package's `browser.test.ts`:
+  - the length left out, and a stream read whole ahead of the call: the one new case
+
+**The live run** was `app-chats-open`, `galaxy-builds-its-tree` and `grants-name-people`, and all passed. The suites of `packages/resources` and `packages/testing` passed on the tree this phase commits, 435 tests and 215. The whole Nebula suite passed, 1937 tests, before `/simplify`. The baseline test files its edits touch ran again after. The full sweep was left for a later phase.
+
+**The random file** was `packages/resources/src/errors.ts`. It needed no edit.
 
 ## Non-goals
 

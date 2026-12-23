@@ -41,7 +41,7 @@ import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/r
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
-import type { OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
+import type { NodeGrant, OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
 import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
@@ -718,19 +718,24 @@ export interface ResourcesHost {
   readonly resourcesResults: ResourcesResults;
 }
 
+/** An orgTree node every tree of a host's holds, beneath the root: what `ensureNode` takes. */
+interface PlatformNode { nodeId: string; slug: string; label: string; grants: NodeGrant[] }
+
 export class Resources {
   #ctx: DurableObjectState;
   #lmz: () => LmzApi;
   #source: OntologySource;
   #onCommitted?: (mutations: Map<string, Snapshot>) => void;
   #onInviteOutcome: ((outcome: NodeInviteOutcome) => void | Promise<void>) | undefined;
+  /** The host's own node, which every tree the plane builds here holds beside `about`. */
+  #hostNode: PlatformNode | undefined;
   /** Smaller figures for a batch's pages, which only a test's host passes ({@link doSync}). */
   #syncPage: (() => SyncPageFigures | undefined) | undefined;
   #orgTree!: OrgTree;
   #snapshots!: Snapshots;
   #subscriptions!: Subscriptions;
   // The Profile of each `sub` the call in hand brought, for the grants it writes. Set and cleared
-  // in one synchronous step by `#withProfilesOf`, so no other call sees it.
+  // in one synchronous step by `withProfilesOf`, so no other call sees it.
   #profilesInHand: ReadonlyMap<string, string> = new Map();
   // Caches over the installed row (loss acceptable — rebuilt from storage on the next read).
   #row: OntologyVersionRow | null = null;
@@ -771,6 +776,9 @@ export class Resources {
    * @param options - `onInviteOutcome`: told how each node invite ended, once the facade has
    *   answered, so a host with somewhere to say so can tell the people it concerns. It runs under
    *   the inviter's claims, on the response leg, and its throw is logged and goes no further.
+   *   `hostNode`: an orgTree node every tree of this host's holds, which the plane writes beneath
+   *   the root wherever it builds a tree, as it writes `about`. A host whose node's grants spell its
+   *   own name reads `ctx.id.name`, since no call has stamped one when `onStart` builds the plane.
    *   `syncPage`: smaller figures for a batch's pages than {@link SYNC_PAGE_BYTES} and
    *   {@link SYNC_PAGE_ROWS}, read at each page, so a test can end a page without writing 4 MB.
    *   No running system passes it.
@@ -782,6 +790,7 @@ export class Resources {
     onCommitted?: (mutations: Map<string, Snapshot>) => void,
     options: {
       onInviteOutcome?: (outcome: NodeInviteOutcome) => void | Promise<void>;
+      hostNode?: PlatformNode;
       syncPage?: () => SyncPageFigures | undefined;
     } = {},
   ) {
@@ -790,6 +799,7 @@ export class Resources {
     this.#source = source;
     this.#onCommitted = onCommitted;
     this.#onInviteOutcome = options.onInviteOutcome;
+    this.#hostNode = options.hostNode;
     this.#syncPage = options.syncPage;
     this.#build();
     this.requests = this.#buildRequests();
@@ -840,10 +850,15 @@ export class Resources {
     this.#subscriptions = new Subscriptions(this.#ctx, getCallContext, getHostName);
     this.#ensureRoot();
     this.#ensureAbout();
+    if (this.#hostNode) this.#ensurePlatformNode(this.#hostNode);
   }
 
-  /** Run `write`, whose grants name the Profile of each of `people`, as the call in hand gave it. */
-  #withProfilesOf(people: ReadonlyArray<{ sub: string; profileId: string }>, write: () => void): void {
+  /**
+   * Run `write`, whose grants name the Profile of each of `people`, as the call in hand gave it.
+   * Host code calls it in-process where it writes a person's grant under claims other than theirs;
+   * it is on neither surface a host hands the wire.
+   */
+  withProfilesOf(people: ReadonlyArray<{ sub: string; profileId: string }>, write: () => void): void {
     this.#profilesInHand = new Map(people.map(({ sub, profileId }) => [sub, profileId]));
     try { write(); } finally { this.#profilesInHand = new Map(); }
   }
@@ -868,9 +883,9 @@ export class Resources {
    * the plane builds a host's tree and again at the rebuild after a wipe. Creating a tree is
    * bookkeeping no one person asked for (ADR-025), so it is recorded as the host's own system
    * principal: the rebuild after a wipe runs inside the resetter's request, and would otherwise
-   * record the resetter. Every other node but `about`, which `#ensureAbout` writes beside it, is
-   * created through `ensureNode`, by a caller the tree admits. A later construction finds the root
-   * and writes nothing. No tab is told: nothing can subscribe before the plane is built.
+   * record the resetter. Every other node but `about` and the host's own, which are written beside
+   * it, is created through `ensureNode`, by a caller the tree admits. A later construction finds the
+   * root and writes nothing. No tab is told: nothing can subscribe before the plane is built.
    */
   #ensureRoot(): void {
     if (this.#snapshots.latestRow(ROOT_NODE_ID)) return;
@@ -890,44 +905,72 @@ export class Resources {
    * on it, wherever the plane builds a tree: at each construction and at the rebuild after a wipe,
    * as it writes the root. So every tree holds an account's or app's name at fixed ids, which a
    * page reads with no lookup. Both are bookkeeping no one person asked for (ADR-025), so they are
-   * recorded as the host's own system principal, and a person's `update` fills the name later.
-   *
-   * A node of this id that never existed is created. One an admin deleted is written back with
-   * the grants and the place its tombstone holds. One that stands is left as it is, an admin's
-   * rename and grants included. A child of the node's parent that already holds its slug, an app's
-   * own node, keeps it: the plane logs that at `warn`, since the app's owner chose it and it is no
-   * fault to raise as a Workers Issue, and goes on without the node. The empty `_About` is written
-   * whenever the node stands and no resource has its id. No tab is told. After a wipe none can be
-   * subscribed yet. A node brought back from its tombstone at an ordinary construction leaves an
-   * open tab holding a tree without it until the tab loads again, which arises only after an admin
-   * deleted the node, and no page offers that. Nothing may escape, since a throw here fails every
-   * call to the host.
+   * recorded as the host's own system principal, and a person's `update` fills the name later. The
+   * empty `_About` is written whenever the node stands and no resource has its id.
    */
   #ensureAbout(): void {
+    if (!this.#ensurePlatformNode({ nodeId: ABOUT_NODE_ID, slug: 'about', label: 'About', grants: [{ sub: ANYONE, permission: 'read' }] })) return;
     try {
-      const latest = this.#snapshots.latestRow(ABOUT_NODE_ID);
-      if (!latest || latest.deleted) {
-        const node: OrgNodeValue = latest
-          ? latest.value as OrgNodeValue
-          : { slug: 'about', label: 'About', parents: [ROOT_NODE_ID], grants: { [ANYONE]: { permission: 'read' } } };
-        const nodes: OrgNodes = {};
-        for (const { nodeId, value } of this.#snapshots.currentNodes()) nodes[nodeId] = { value: value as OrgNodeValue };
-        const view = buildOrgTreeView(nodes);
-        for (const parentId of node.parents) {
-          if (nodeOf(view, parentId)) checkSlugUniqueness(view, parentId, node.slug, ABOUT_NODE_ID);
-        }
-        this.#lmz().asSystemPrincipal(() => { this.#snapshots.writeNode(ABOUT_NODE_ID, node, false); });
-      }
       if (!this.#snapshots.latestRow(ABOUT_ID)) {
         this.#lmz().asSystemPrincipal(() => { this.#snapshots.createPlatformResource(ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, {}); });
       }
     } catch (error) {
-      if (error instanceof SlugTakenError) {
-        debug('nebula.Resources.tree').warn('the about node was not written: another node holds its slug', { instanceName: this.#hostName(), error });
-        return;
-      }
-      debug('nebula.Resources.tree').error('the about node could not be written', { instanceName: this.#hostName(), error });
+      debug('nebula.Resources.tree').error('the empty _About could not be written', { instanceName: this.#hostName(), error });
     }
+  }
+
+  /**
+   * Write a node every tree of this host's holds, beneath the root, and answer whether it stands.
+   *
+   * A node of this id that never existed is created. One an admin deleted is brought back with
+   * the grants and the place its tombstone holds. One that stands is left as it is, an admin's
+   * rename and grants included. A child of the root that already holds its slug, an app's own node,
+   * keeps it: the plane logs that at `warn`, since the app's owner chose it and it is no fault to
+   * raise as a Workers Issue, and goes on without the node. Nothing may escape, since a throw here
+   * fails every call to the host.
+   */
+  #ensurePlatformNode(node: PlatformNode): boolean {
+    try {
+      this.#lmz().asSystemPrincipal(() => { this.#standUp(node); });
+      return true;
+    } catch (error) {
+      const data = { instanceName: this.#hostName(), slug: node.slug, error };
+      if (error instanceof SlugTakenError) debug('nebula.Resources.tree').warn('a platform node was not written: another node holds its slug', data);
+      else debug('nebula.Resources.tree').error('a platform node could not be written', data);
+      return false;
+    }
+  }
+
+  /** Create `node` where no resource has its id, and bring it back where it was deleted. */
+  #standUp({ nodeId, slug, label, grants }: PlatformNode): void {
+    const latest = this.#snapshots.latestRow(nodeId);
+    if (!latest) this.#orgTree.ensureNode(nodeId, ROOT_NODE_ID, slug, label, grants);
+    else if (latest.deleted) this.#orgTree.undeleteNode(nodeId);
+  }
+
+  /**
+   * Put the host's own node right ahead of work that needs it: the node itself, and each grant the
+   * host named where an admin has removed or lowered it. Nothing in a tree is closed to an admin,
+   * so either can be gone. It writes nothing where all of it stands. Each write is the host's own
+   * bookkeeping, recorded as its system principal. Host code calls it in-process; it is on neither
+   * surface a host hands the wire.
+   *
+   * @throws SlugTakenError when an app's own node beneath the root holds the slug.
+   */
+  restoreHostNode(): void {
+    const host = this.#hostNode;
+    if (!host) return;
+    this.#lmz().asSystemPrincipal(() => {
+      this.#standUp(host);
+      for (const { sub, permission } of host.grants) {
+        if (this.#orgTree.checkPermission(host.nodeId, permission, sub)) continue;
+        this.#orgTree.setPermission(host.nodeId, sub, permission);
+        debug('nebula.Resources.tree').info('a grant the host names was restored', {
+          instanceName: this.#hostName(), nodeId: host.nodeId, permission, grantee: sub,
+          recordedClaims: toRecordedClaims(this.#lmz().callContext.originAuth?.claims as unknown as AuthClaims),
+        });
+      }
+    });
   }
 
   /**
@@ -1130,7 +1173,7 @@ export class Resources {
   #fileIdsAt(resourceId: string, validFrom: string): Set<string> {
     // `read` at the resource's node, a deleted one's included, as a read by id asks it.
     const latest = this.#snapshots.read(resourceId);
-    // A host with no ontology installed holds only platform types, and none of them holds a file.
+    // No page's write lands before an ontology is installed, so nothing here holds a file yet.
     if (!latest || !this.#installedVersion()) return new Set();
     const fields = this.#ensureFacet().row.fields?.[latest.meta.typeName] ?? {};
     const fileFields = Object.entries(fields)
@@ -1862,7 +1905,7 @@ export class Resources {
         // refuses it below.
         const raises = named.map((grant) => !resolveOwnPermission(before, r.sub, grant.nodeId, grant.permission));
         let refusal: string | undefined;
-        this.#withProfilesOf([r], () => named.forEach((grant, i) => {
+        this.withProfilesOf([r], () => named.forEach((grant, i) => {
           try {
             if (raises[i]) this.#orgTree.setPermission(grant.nodeId, r.sub, grant.permission);
             flips.push({ nodeId: grant.nodeId, email: r.email, state: 'sent' });

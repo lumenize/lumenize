@@ -9,7 +9,7 @@ import { parseJwtUnsafe } from '@lumenize/crypto';
 import { NEBULA_SUB, RESERVED_STAR_SLUGS } from '@lumenize/mesh/auth';
 import type { AuthClaims } from '@lumenize/mesh/auth';
 import { hostOrigin } from '@lumenize/mesh/client';
-import { NebulaClient } from '@lumenize/resources';
+import { ABOUT_NODE_ID, APP_CHATS_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources';
 import type { NebulaClientConfig } from '@lumenize/resources';
 import type { QueryPage, Snapshot } from '@lumenize/resources';
 import type { Galaxy } from '../src/galaxy';
@@ -58,6 +58,9 @@ export function pageOf(scope: string): string {
 function authUrl(path: string): string {
   return `${ORIGIN}/auth/${path}`;
 }
+
+/** The orgTree nodes every Star's tree holds before its app or anyone adds one, sorted. */
+export const STAR_NODE_IDS = [ROOT_NODE_ID, ABOUT_NODE_ID, APP_CHATS_NODE_ID].sort();
 
 /**
  * A unique 3-segment star id (`<universe>.app.tenant`) for claim-sensitive

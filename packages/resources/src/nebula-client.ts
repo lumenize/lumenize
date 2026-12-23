@@ -200,6 +200,20 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     return this.#resources.orgTree;
   }
 
+  /**
+   * The app's chats. `open(others)` resolves with the id of the orgTree node that is the chat of
+   * this page's user and the people named by `sub`, creating it where there is none, so
+   * `open([])` is the user's own chat with the app's agent. A repeat answers the same node. A `sub`
+   * that is no person's rejects with `InvalidArgumentError`. Only a Star has chats, so on an app's
+   * or an account's own page every call rejects.
+   */
+  get chats(): { open(others: string[]): Promise<string> } {
+    return {
+      open: (others) => this.callOwnMeshNode<string>(
+        this.ctn<{ chats: { open(others: string[]): string } }>().chats.open(others), { idempotent: true }),
+    };
+  }
+
   /** Inject the UI store the engine writes through (the factory's). See `ClientResources.bindStore`. */
   bindStore(adapter: NebulaStoreAdapter): void {
     this.#resources.bindStore(adapter);

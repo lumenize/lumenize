@@ -21,12 +21,12 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { scaffoldVersionWith } from '../fake-build';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
+import { ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { QueryDescriptor, QueryPage, Snapshot, SyncPage, SyncSubscription, TransactionResult, OntologyVersionConfig } from '@lumenize/resources';
 import {
-  adminClientAt, universeAdminClient, foundAndLogin, createSubject, createInvitedClient, addressOfClient } from '../../test-helpers';
+  adminClientAt, universeAdminClient, foundAndLogin, createSubject, createInvitedClient, addressOfClient, STAR_NODE_IDS } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { StarTest } from './index';
 import { HOST_CLOSE, watching } from './reaper-support';
@@ -136,7 +136,7 @@ describe('a reset of the .dev Star', () => {
     expect(page.queries[storedHashOf('current', query)]).toMatchObject({ readWhole: true });
   });
 
-  it('completes, closes each subscriber\'s connection, and leaves no plane row but what every tree holds: the root, the about node and its empty _About', async () => {
+  it('completes, closes each subscriber\'s connection, and leaves no plane row but what a Star\'s tree always holds: the root, the about node, its empty _About and the chats node', async () => {
     const { galaxy, dev } = newDev();
     const a = await admin(galaxy, dev);
     await install(a, dev, { version: 'v1', types: V1 });
@@ -149,8 +149,8 @@ describe('a reset of the .dev Star', () => {
     expect(out.ok).toBe(true);
     const { client: listener, closes } = await watchedAdmin(galaxy, dev);
     await subscribeRaw(listener, dev, { query: storedFormOf('current', ORG_TREE_QUERY) });
-    // The installed version's indexes: the app's, and the platform's own on an invite's node.
-    const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__InviteStatus:node'];
+    // The installed version's indexes: the app's, and the platform's own.
+    const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__ChatRound:message', 'idx_Snapshots_q__InviteStatus:node'];
     expect(await queryIndexes(dev)).toEqual(declared);
 
     // Through the client's own call, as a page's code sends it; the other limbs send the raw op.
@@ -167,9 +167,9 @@ describe('a reset of the .dev Star', () => {
     expect(await queryIndexes(dev)).toEqual([]);
     await install(a, dev, { version: 'v1', types: V1 });
     expect(await queryIndexes(dev)).toEqual(declared);
-    // Nothing the plane owned survives but what the rebuilt tree writes: the root, the about node
-    // and its empty _About, one snapshot each.
-    expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 3, Subscriptions: 0, nodes: 2 });
+    // Nothing the plane owned survives but what the rebuilt tree writes: the root, the about node,
+    // its empty _About and the chats node, one snapshot each.
+    expect(await planeRows('STAR', dev)).toEqual({ Snapshots: 4, Subscriptions: 0, nodes: 3 });
     // The rebuild ran inside the resetter's request, and the root is still the host's own
     // bookkeeping. Mutation: write the root under the call in context → it records the resetter.
     const root = await (runInDurableObject as any)((env as any).STAR.getByName(dev), (_i: any, c: any) =>
@@ -235,7 +235,7 @@ describe('a reset of the .dev Star', () => {
     const { rid, out } = await create(b, dev, 'v2');
     expect(out).toEqual({ ok: false, errors: { [rid]: { type: 'permission', requiredTier: 'write', nodeId: ROOT_NODE_ID } } });
     const state = await a.lmz.callAsync('STAR', dev, door(a).orgTree().getState()) as Record<string, { value: { grants: object } }>;
-    expect(Object.keys(state).sort()).toEqual([ROOT_NODE_ID, ABOUT_NODE_ID].sort());
+    expect(Object.keys(state).sort()).toEqual(STAR_NODE_IDS);
     expect(state[ROOT_NODE_ID]!.value.grants).toEqual({});
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
@@ -306,7 +306,7 @@ describe('a transaction or invite held at the validator across a wipe writes not
     await vi.waitFor(() => expect(marks('nebula.Resources.ontology', 'facet cold load').some((e) => e.data?.version === held)).toBe(true));
     await resetDev(a, dev);
     expect((await pending)?.name).toBe('OntologyStaleError');
-    expect((await planeRows('STAR', dev)).Snapshots).toBe(3); // what the rebuilt tree writes, and nothing else
+    expect((await planeRows('STAR', dev)).Snapshots).toBe(4); // what the rebuilt tree writes, and nothing else
     a[Symbol.dispose](); holder[Symbol.dispose]();
   }, 60_000);
 
@@ -321,7 +321,7 @@ describe('a transaction or invite held at the validator across a wipe writes not
     await vi.waitFor(() => expect(marks('nebula.Resources.ontology', 'facet cold load').some((e) => e.data?.version === held)).toBe(true));
     await resetDev(a, dev);
     expect((await pending)?.name).toBe('OntologyStaleError');
-    expect((await planeRows('STAR', dev)).Snapshots).toBe(3); // what the rebuilt tree writes, and nothing else
+    expect((await planeRows('STAR', dev)).Snapshots).toBe(4); // what the rebuilt tree writes, and nothing else
     a[Symbol.dispose](); holder[Symbol.dispose]();
   }, 60_000);
 });
@@ -343,16 +343,16 @@ describe('the latest moment survives a reset', () => {
       expect((await create(a, dev, 'v1')).out.ok).toBe(true);
       vi.setSystemTime(ahead - 5 * 60_000); // the clock goes back five minutes
       await resetDev(a, dev);
-      // The rebuilt tree's writes are the first after the wipe: the root, the about node and its
-      // empty _About take the next three moments.
-      expect(await storage((c) => c.storage.kv.get('resources:latestMoment'))).toBe(new Date(ahead + 3).toISOString());
+      // The rebuilt tree's writes are the first after the wipe, a moment each: the root, the about
+      // node, its empty _About and the chats node.
+      expect(await storage((c) => c.storage.kv.get('resources:latestMoment'))).toBe(new Date(ahead + 4).toISOString());
 
       await install(a, dev, { version: 'v1', types: V1 });
       const { rid, out } = await create(a, dev, 'v1');
       expect(out.ok).toBe(true);
       const moment = await storage((c) => c.storage.sql.exec('SELECT validFrom FROM Snapshots WHERE resourceId = ?', rid)
         .toArray()[0].validFrom) as string;
-      expect(moment).toBe(new Date(ahead + 4).toISOString());
+      expect(moment).toBe(new Date(ahead + 5).toISOString());
     } finally {
       vi.useRealTimers();
       a[Symbol.dispose]();
