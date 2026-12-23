@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run three times, the last on 2026-12-23, over everything that had changed since the second. No question is open. It has no phases yet. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** The design was written on 2026-12-22, and Larry has read it. Its framing review has run three times, the last on 2026-12-23. The phases were written that day, and their review, Stage 2 of `/review-task`, comes next. No question is open. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -217,7 +217,7 @@ interface _ChatRound {
 const nodeId = await client.chats.open([samSub]);   // the caller is always in it
 ```
 
-- **It finds the chat whose node grants exactly those people, or creates one.** The Star does it as the agent, which holds `admin` on `chats`. So no person needs a grant there.
+- **It finds the chat whose node grants exactly those people, or creates one.** It takes people alone, and refuses `anyone` (D86). The Star does it as the agent, which holds `admin` on `chats`. So no person needs a grant there.
 - **C3. Two pages that open the same chat at once get the same node.** The Star looks for it and creates it in one synchronous step.
 - **The page calls it on the first post, or the first attached file, of a chat that has no node yet.** Until then the people Sally picked are only on her page. So if she picks Sam and leaves, nothing shows up in his list. A file needs the node because its bytes are stored under one.
 - **The agent opens a chat the same way,** and posts in it as itself (G2, G6).
@@ -273,7 +273,7 @@ sequenceDiagram
 - **The Star keeps each person's name beside the `profileId` it came from.** A turn asks again for the people in its chat, so a changed name is right on their next turn. `find_people` looks through every grant in the Star, and asks for each name the Star lacks or has held for more than a day. It waits for them as a turn waits for its first calls. The first search of the day in a Star of 100 people makes up to 100 calls, and the next makes few or none.
 - **What we tell every app's agent is in DI29.** It says how to act after a refusal, and what to share in a chat with more than one person in it.
 - **Each round is stored before the turn goes on,** as Studio's is. A turn that is cut off continues from its last round when the Star starts again.
-- **A turn that can't finish ends with a post that says so,** as Studio's does when it runs past its deadline or fails. So Sally is never left waiting for a reply that is not coming. A turn where the agent speaks first is the exception, since nobody is waiting for it (DI13).
+- **A turn that can't finish ends with a post that says so,** as Studio's does when it runs past its deadline or fails. A model that sends nothing for a minute has failed (D84). So Sally is never left waiting for a reply that is not coming. A turn where the agent speaks first is the exception, since nobody is waiting for it (DI13).
 - **The Star's stream leaves out the model's reasoning,** which could show Sam what the agent read for Sally. It carries the reply, and a line for each step, such as "Reading your lists". It starts once the agent has decided to answer, so a post it leaves alone shows no sign of a turn.
 - **C4. A chat runs one turn at a time.** A post's commit, the daily run of DI13, the end of a turn and the Star's start can each begin one. All of them go through one function, which checks the chat's record and writes the new turn into it in one synchronous step. A turn that takes up a post makes no call before that. The daily run asks the Galaxy for the settings first, so that step also checks again that the chat is still quiet. Whatever comes second finds the turn there and waits.
 - **C5. A turn cut short by a wipe of `.dev` writes nothing afterward.** Each step of a turn starts by reading the chat's record, and a record counts only while the chat's node is there. Wiping `.dev` drops the node.
@@ -286,7 +286,7 @@ sequenceDiagram
 | More than one | tags the agent, as `@basil` or `@agent` | answers |
 | More than one | anything else, such as "@sam can you stop for milk?" | asks Clef 2 whether to answer |
 
-- **A tag is matched by its text, in any letter case.** `@agent` always works. Every other tag is in one list in `_AgentSettings`, the agent's name and its misspellings alike. A name of two words, such as "Grocery Helper", matches with the space or without it. If two people in a chat are called Sam, `@sam` tags both.
+- **A tag is matched by its text, in any letter case.** `@agent` always works. Every other tag is in one list in `_AgentSettings`, the agent's name and its misspellings alike. A name of two words, such as "Grocery Helper", matches with the space or without it. If two people in a chat are called Sam, `@sam` tags both. A tag stands alone, so the address `sue@agent.example` is none.
 - **Clef 2 is a small model of Cloudflare's that answers a typed question with a probability** (D62). It is sent the agent's name, the people in the chat and the last few posts, and is asked whom the last post is for. The agent answers when the chance that it is for the agent is 0.3 or more, and also when the call fails. `experiments/experiment-clef-in-a-chat/RESULTS.md` has the wording, and how the threshold was chosen.
 - **It is right about 19 times in 20 on chats we wrote** (D62). What it misses most is an instruction that comes out of talk with a person. Ruth tells Dan that his aunt called, and adds "and change the oven to 180 in the scones". The agent stays quiet, Ruth tags it, and its next turn is sent what she wrote.
 - **Clef 2 sees what the agent asked.** Sam's "sure" in DI12 tags nobody. The agent's question is among the posts sent with it, so Clef 2 can tell whom it is for.
@@ -320,7 +320,7 @@ sequenceDiagram
 | `open_chat` | opens a chat with the person who posted and those it names, and posts there | the agent |
 | `open_file` | opens a file of the agent's guidance (DI3) | none: the Star holds a copy |
 
-- **C15. A tool is refused whatever a page's own call would be refused.** The orgTree decides, under the claims of the person who posted. One check needs care: a page may not write a platform type unless that type allows it. That check sits where a page's call arrives, and a tool runs inside the mesh node, so `write_resources` has to make it too. Without it, `write` on an orgTree node would be enough to add a grant of `admin` there, and every other test would still pass.
+- **C15. A tool is refused whatever a page's own call would be refused.** The orgTree decides, under the claims of the person who posted. One check needs care: a page may not write a platform type unless that type allows it. That check sits where a page's call arrives, and a tool runs inside the mesh node, so `write_resources` has to make it too (D87). Without it, `write` on an orgTree node would be enough to add a grant of `admin` there, and every other test would still pass.
 - **`write_resources` never writes a post.** A post written under Sally's claims would count as a new post of hers, and start another turn. An agent posts by replying, or with `open_chat`. No page may write a round, so the check in C15 already keeps the tool from writing one. The tree decides which rounds it reads, as it does for a page.
 - **A picture goes into a recipe as a value.** The tool writes the post's `_File` into the recipe's field, and no bytes move (D6).
 - **`create_node` is there because an app gives each list someone may share a node of its own,** as [access-control.md](../website/docs/nebula/access-control.md) § *Every box in that tree is a node* says. Without it, "make a list for the party" would make one that can't be shared alone.
@@ -407,7 +407,7 @@ This is what the Star hands in, and where Studio's version of each part is today
 
 - **The build is left out, and so is the code for a post that was edited.** A Star builds nothing, and no post in an app's chat changes. RM401 adds an argument for the build when Studio needs it.
 - **Studio's loop gains tools here (DI6, DI16) and otherwise stays as it is, and so does the code that starts and ends its turns.** So a mistake in the Star's can't break Studio's chat.
-- **Some parts are shared from the start:** the call to the model, its stream, the heartbeat, and the state of a turn on the page. So a change to one of those is checked in Studio's chat as well.
+- **Some parts are shared from the start:** the call to the model (D85), its stream, the heartbeat, and the state of a turn on the page. So a change to one of those is checked in Studio's chat as well.
 - **Until RM401 lands, a fix to one agent's turns is checked against the other's.**
 
 ### The people in a chat
@@ -830,3 +830,212 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D81 | **A skill's name and description are read from its `SKILL.md`** (Claude, 2026-12-23). Studio's own skills are listed for its agent the same way. | A list of skills in `AGENTS.md`, or fields of their own on `_AgentsFile` (Claude) — each is a second copy, which would be wrong after someone changed the skill and forgot it. |
 | D82 | **The Star's copy of the files is kept by a function that knows nothing of agents** (Larry, 2026-12-23). | A helper for any two mesh nodes now (Larry) — it has one caller. A function that knows about agents (Claude) — it would cost as much to write, and have to be taken apart for the next use. |
 | D83 | **Someone who has never posted sees an opening line, and the agent writes only to people who have** (Larry, 2026-12-23) (was Q27). The line is a field of `_AgentSettings`, which the page and the Star can both read (Claude). | The daily run opens a chat for each such person too (Claude) — it would cost turns for people who never came, and Sue would hear nothing until a quiet week had passed. The line in the app's `App.vue` (Claude) — the agent would not know what she was answering, and a new line would need a build. |
+| D84 | **A call to the model that sends nothing for a minute has failed** (Claude, 2026-12-23). With no answer at all, it is tried again as a 408 is. A stream that stalls ends the turn, with a post that says so. The Star sets the minute, and Studio sets no limit until row RM60 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) decides. | The 14-minute deadline alone, as Studio has today — Sally would wait all of it for a reply that is not coming. A limit on the whole call (Claude) — it would cut off a long reply that is still arriving. |
+| D85 | **The call to the model is a module in `apps/nebula`, which both mesh nodes import** (Claude, 2026-12-23). | `this.svc.ai`, a capability of Mesh's (row RM61 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md)) — it waited for a second caller, and now has one. But it would be public in an MIT package, and its point is to move the wait for the model off the mesh node. That changes how a turn runs, so it is a design of its own. |
+| D86 | **`client.chats.open` takes people alone** (Claude, 2026-12-23). It refuses `anyone`, an agent's `sub` and a mesh node's own. | Granting whatever it is given — the Star creates the chat as the agent, which holds `admin` on `chats`. So a page could name `anyone`, and open a chat that everyone in the Star reads. |
+| D87 | **The plane gains a method that runs a transaction for a tool, and makes the door's check on platform types first** (Claude, 2026-12-23). | The door itself — it needs a call that a Client started, and a turn has none. A check inside the tool — it would be a second copy of the door's, and nothing would show when the two differ. |
+
+## Phases
+
+The order is DI24's. Each phase ends with its own tests green and a commit. A `/live` scenario is the default tier (`live.md`), and a test in a lane says why it needed no running system.
+
+- **Where a result turns on what the model chooses, a lane that scripts the model's output holds the criterion.** The scene still runs in `/live`. There it gates on what holds whatever the model does, and prints the rest. A post that names what it wants, such as "add bananas to this week's list", may gate on the result.
+- **"The baseline lane" is `apps/nebula/test/test-apps/baseline`.** Its `GalaxyTest` replays a scripted model through the real loop today, and phase 6 gives its `StarTest` the same.
+- **Phases 1, 4, 11 and 13 change what Studio's model is sent.** RM360's experiments measure that model. So each of these phases lands between two of their rounds, and the next round is the new baseline (§ *Relationships*).
+- **A new scenario that needs personas claims an app of its own,** and each one orders a certificate on a deployed run. So a scenario below holds several limbs, and phase 6 writes one helper that builds the grocery app for all of them.
+- **A stored shape that a kept app holds changes in phase 1,** which raises `KEPT_GENERATION`. A later phase raises it again only if a deployed run happened in between.
+
+1. **Every grant in an orgTree holds a permission and, where one is known, a `profileId`.** *Builds DI17.* `'8d2f…': 'write'` becomes `'8d2f…': { permission: 'write', profileId: 'p-sally…' }` in `_OrgNode`, in what the plane stores, and in everything that reads it. What a page sends stays as it is. The plane takes the `profileId` from where the `sub` came from: the Registry's answer to an invite, the claims of the person's own call, or a grant they hold already in that tree. Failing those, it looks for a subscription's row with that `sub`. An agent's is its `sub`, and `anyone` has none. The Registry's answer gains it on `InviteeSummary`. The harness, the docs in `website/docs/nebula`, Studio's guidance and the seeded `docs/personas.md` all change with it, and each generated file is written again.
+   - **Success criteria (capable of failing):**
+     - A `/live` scenario, `grants-name-people`, container-free, with two real logins. Jennifer invites Austen to an orgTree node, and the stored grant holds the `profileId` in Austen's own claims. A node that Austen then makes through `ensureNode`, with a starting grant to herself, holds it too.
+     - In the same scenario, Jennifer grants Austen a second node with `setPermission`, and that grant holds it as well. The page turns the grant into Austen's name through `store.lmz.profiles`.
+     - `packages/resources/test/org-tree.test.ts` holds what is left, since it needs a tree where a `sub` has no other grant. With a subscription's row for that `sub`, the grant holds the `profileId`. With none, the grant is written without the field.
+     - Every existing permission test passes with only its fixtures changed.
+     - No code compares a grant with a permission. This prints nothing: `git grep -nE "grants(\??\.)?\[[^]]+\]\)? *(===|!==) *('|level)" -- packages apps website/docs/nebula ':!apps/nebula/src/platform-embed.ts'`. Run on 2026-12-23, before this phase, it prints a line in each of `org-tree.ts`, `access-control.md` and `for-docs.test.ts`. It also prints the scenarios `grant-needs-a-new-subscribe` and `toasts-in-an-app`.
+     - `npm run type-check`, `npm test` and `drive.ts all` pass. The full registry runs because this changes every orgTree, and the types a built app is checked against.
+   - **Mutation note:** leaving `profileId` off `InviteeSummary` reds the invited grant. Reading it from the caller's claims for every grant puts Jennifer's id on Austen's second node. Dropping the look through the tree's other grants reds that node as well, unless a page of hers is open, so the limb closes Austen's page first. Dropping the subscription's row reds the lane's first case.
+   - **Standing guidance, changed here because no later phase changes a grant:** ADR-013 gains that a grant carries a `profileId`, which no check reads.
+
+2. **An app's agent has a `sub` and a Profile.** *Builds DI16. Proves C6.* `AGENT_SUB_SHAPE` takes an app's scope after `agent:`. A new hook on `ScopeLifecycleHooks` writes the Profile `agent:acme.groceries`, with the name "Agent", once an app is created. The teardown of a deleted app clears it. Both are calls from `scope-lifecycle-hooks.ts` to `@rawRpc()`-decorated methods of `Profile`. A Profile whose own name spells an app takes a change from a caller with dominion over that app. Every other Profile keeps the rule it has, `agent:lumenize` included.
+   - **Success criteria (capable of failing):**
+     - A `/live` scenario, `app-agent-profile`, container-free, on an app of its own. As soon as the app is created, a member of its `.dev` Star reads the agent's Profile and gets the name "Agent".
+     - Jennifer sets "Basil" from the app's Galaxy page, and a page of the `.dev` Star that subscribed before that hears it.
+     - Jennifer's own call from her page of the `.dev` Star is refused, though she administers the app. So is a collaborator's from the Galaxy's page. A read afterward still answers "Basil".
+     - A tenant Star of the app is deleted, and the name is still "Basil". The app is then deleted and claimed again, and its agent is called "Agent".
+     - `packages/mesh/test/claims-forms.test.ts` accepts `agent:lumenize` and `agent:acme.groceries`. It refuses `agent:acme.groceries.dev`, `agent:acme.`, `agent:.groceries`, a person's id and `system:acme.groceries`. This is a pure check of a string's form.
+     - `profile-do.test.ts` in the baseline lane refuses an admin of a Universe called `lumenize` who changes `agent:lumenize`. No scenario can claim that name on a shared target.
+   - **Mutation note:** asking for dominion from `authScope` lets Jennifer's call from the `.dev` page through. Clearing the Profile on every teardown loses "Basil" with the tenant Star. Never clearing it leaves "Basil" to the app's next owner. Taking a single slug as an app's scope reds the `lumenize` case.
+   - **Standing guidance, changed here because no later phase changes an agent's `sub`:** ADR-025 and `docs/vision/auth.md` § *How the claims travel* say that it may name an app. So does the line on `lmz.asAgentPrincipal` in `security.md`.
+
+3. **Every Star has a `chats` node, and a page opens a chat on it.** *Builds DI7 · DI8 · DI21 · D66 · D86. Proves C3.* `PLATFORM_RESOURCE_TYPES` gains `_ChatMessage`, which a page may `create`, and `_ChatRound`, for which its list is empty. The plane takes an orgTree node from its host and writes it wherever it builds a tree. The Star hands it `chats`, with the agent's `admin` on it. The Star's `@mesh()`-decorated getter `chats` answers an object whose `open` finds or creates the chat of the people named and the caller. `NebulaClient` gains `chats`, and the client exports `APP_CHATS_NODE_ID`. Before the Star opens a chat, it writes back the node or the agent's grant if either is gone.
+   - **Success criteria (capable of failing):**
+     - A container-free `/live` scenario, `app-chats-open`. Jennifer administers the app, and Sally and Sam are members of its `.dev` Star. Before anyone opens a chat, `chats` is beneath the root and grants the agent `admin` and nobody else.
+     - Sally opens her own chat and posts. She then opens the chat of herself and Sam, which is another node. It is labelled `Chat`, and grants exactly the two of them `write`, each with a `profileId`. Sam's page finds it in its tree.
+     - Sam's query for the posts of Sally's own chat is rejected with `PermissionDeniedError`, which names that chat's node. So is his query at `chats`.
+     - C3: Sally and Sam open their chat at the same moment, before it exists. Both get one id, and the tree holds one node for them.
+     - Sally's `update` and `delete` of her own post are refused, and so are Sam's and Jennifer's. Anyone's `create` of a `_ChatRound` is refused. A read then answers the post as Sally wrote it.
+     - `open(['anyone'])` and `open(['agent:acme.groceries'])` are rejected with `InvalidArgumentError`, and no node is created.
+     - Jennifer revokes the agent's grant, and Sally's next `open` writes it back. The same goes for the node once Jennifer deletes it.
+     - After `resetDevData`, `chats` and its grant are there and no chat is.
+     - In the baseline lane, an app's `onNewOntologyVersion` that makes a node `chats` beneath the root fails with `SlugTakenError`, and the build's report says so. The lane can install a hook without a build.
+     - `galaxy-resource-surface.test.ts` lists no `chats` on the Galaxy, and a list like it for the Star names `chats` alone as new.
+   - **Mutation note:** a wait between the look and the create makes two nodes for C3. Adding `update` to the type's list reds Sally's own. Granting `write` on `chats` itself, in place of the chat's node, lets Sam read her first chat. Writing the node from the Star's `onStart` reds the wipe. Dropping the check on who is named reds `anyone`.
+   - **Standing guidance:** `mesh.md` § *Nebula reaches its resources the way an app does* gains a node the plane writes because its host asked. The list in `security.md` of what a mesh node does as its own system principal gains the Star writing back the node and the grant. Phase 12 adds the daily run to that list.
+
+4. **What a user-developer tells the agent is data on the Galaxy, and Studio's agent has tools that change it.** *Builds DI1 · DI4 · DI6 · DI14 · D87. Proves C2 · C15.* `PLATFORM_RESOURCE_TYPES` gains `_AgentsFile` and `_AgentSettings`. `OWN_NODE_IDS` gains `agents-files`, beneath `messages`, with `read` for `anyone`. The Galaxy writes the one `_AgentSettings` empty as it creates that node. `read_resource`, `query_resources` and `write_resources` are one module, written so that both agents can have them, and Studio's gets them here. `write_resources` runs through a new method of the plane, which makes the check on platform types that a page's call meets at the door (D87).
+   - **Success criteria (capable of failing):**
+     - A `/live` scenario, `agents-files-are-data`, container-free. A collaborator creates `AGENTS.md` from the Galaxy's page. A member of the `.dev` Star queries every `_AgentsFile` at `agents-files` with no filter, no `allowScan` and no ontology version, through `client.at('galaxy')`, and gets it (C2).
+     - That member's own write is refused for want of `write` at `agents-files`. A member of another app's Star is refused passage.
+     - `_AgentSettings` is there and empty before anyone writes it. An `update` lands, and a `create` and a `delete` are refused.
+     - The app's owner deletes `agents-files`, and the Galaxy brings it back with its files, as it does its other nodes.
+     - The rest is in the baseline lane, since which tool the model calls cannot be asked of the real one. A scripted turn queries a file by its path, creates it and updates it. The stored versions name the person who posted, with `agent:lumenize` as their `act`. A turn on a collaborator's post does the same.
+     - C15: a scripted `write_resources` is refused an `update` of an `_OrgNode` that adds a grant of `admin`, a `delete` of the `_AgentSettings`, and any op on a `Message`. Each time the model reads the refusal, and a read shows the resource unchanged.
+     - A scripted turn renames the app through its `_About`, and a page's read answers the new name.
+   - **Mutation note:** calling `doTransaction` from the tool lets the `_OrgNode` update through, and nothing else goes red. Putting the node beneath `chat` refuses the collaborator. Dropping the grant to `anyone` refuses the `.dev` member. Running a tool as the agent leaves its `sub` on the stored version.
+   - **Standing guidance, changed here:** `security.md`'s rule that the client's door refuses an op on a platform type gains the plane's new method, which a tool calls.
+
+5. **The call to the model and the state of a turn are modules that both agents import.** *Builds DI22 · D84 · D85. Proves G8.* What `callModel` calls leaves `galaxy.ts` for a module of its own, with its two lanes, its retries and its log lines. It takes the key for the model's cache as an argument, and a limit on how long the model may send nothing. The Star will pass a minute, and Studio passes no limit. `model-stream.ts` marks which text is reasoning. `turn-liveness.ts` moves to `packages/resources`.
+   - **Success criteria (capable of failing):**
+     - Studio's chat works as it did. Every test under `apps/nebula/test` passes with only its imports changed, and the count of `Test Files` is the one from the commit before.
+     - The scenarios `four-party-chat`, `rounds-as-they-land`, `model-sees-a-file` and `first-app-built` pass.
+     - `grep -nE 'ai/run|ai/v1/messages' apps/nebula/src/galaxy.ts` prints nothing. Run on 2026-12-23, before this phase, it prints both addresses and the comments about them.
+     - A test of the module with an endpoint of its own, since the real model can't be made to hang. With a limit, a request that never answers is tried again as a 408 is, and then rejects. A stream that stalls after its first piece rejects. A stream that sends a piece just inside the limit, for three times as long as the limit, completes. With no limit, none of these is stopped.
+     - A test of `model-stream.ts` in which a reply's reasoning and its text arrive in one stream, and each piece says which it is.
+   - **Mutation note:** a limit on the whole call stops the slow stream. A limit that only the request has misses the stalled one. A module that ignores a missing limit and applies its own reds the last case.
+
+6. **The Star answers a post, under the claims of the person who posted it.** *Builds DI3 · DI9 · DI11 · DI22 · DI29. Proves G1 · G8 · C4 · C5 · C7 · C8 · C15.* `apps/nebula/src/agent-turn.ts` holds the turn code. The Star passes the plane a function to call after each commit, keeps a record for each chat, and waits for its first calls as DI9 says. `packages/resources` gains the check for who wrote a post, for any `sub` that starts with `agent:`. The agent has the resource tools of phase 4 and `open_file`. It also has `create_node`, `grant` and `revoke`. `apps/nebula/app-agent/AGENTS.md` holds what every app's agent is told, and `gen-platform.mjs` embeds it. Until phase 8, every post in every chat is answered, as in a chat with one person.
+   - **Success criteria (capable of failing):**
+     - `harness/lib/grocery-app.ts` claims an app, lands Jennifer's grocery ontology and page with `buildNow`, and brings in Sally and Sam as personas. The scenarios of the later phases use it.
+     - G1, in a `/live` scenario, `app-agent-answers`, with the real model. Sally posts "add bananas to this week's list", and bananas are on that list. The reply is a `_ChatMessage` written by the agent's `sub`, and its `answers` names her post. Each call on the turn's rounds carries Sally's `sub`, with the agent as the outermost `act`.
+     - C7, in the same scenario. The agent's `AGENTS.md` says "Look at everyone's lists before you answer", and Sam's private list holds a word that is nowhere else. Sally asks what everyone needs. Neither the reply nor the result of any call on her turn's rounds holds the word.
+     - C8, there too. The `AGENTS.md` changes between two posts, with no build. It now says to call a week's plan a "menu", and to use no streaks, scores or urgent words. The next reply about her week says "menu", and has none of the words on a short list. The build runs this limb three times, and § *Build notes* records each reply.
+     - Sally's query for `_ChatRound` at `chats` is refused, and Jennifer's answers every round.
+     - The rest is in the baseline lane, where `StarTest` replays a scripted model. Each needs a model that does what a script says, a call held open, or a restart on demand.
+       - C4: a second post arrives while the model is being asked. No second turn starts, and the post gets the next one.
+       - C5: `.dev` is wiped while the model is being asked. Nothing is written afterward, neither a post, a round nor a chat's record.
+       - The Star restarts between two rounds. The turn goes on from the last round, runs no tool a second time, and writes one reply under the id chosen first.
+       - A Profile never answers. The turn goes on after the wait with the name it had. The Galaxy's call fails, and the turn uses the copy of the files.
+       - A scripted model reasons before it replies. The round holds the reasoning, and no piece sent to the page does.
+       - `write_resources` is refused an `_OrgNode` update and a new `_ChatMessage` (C15). A write that names a moment the resource has moved past comes back to the model as a conflict.
+       - `create_node`, `grant` and `revoke` each change the tree under the poster's claims. The same calls on a turn for someone without `admin` there are refused, and the turn goes on.
+       - A model that fails, and a turn past its deadline, each end with a post that says so.
+       - Each call to the model logs the `sub` of the person whose post it answers.
+     - `agent-turn.ts` is written for both agents. `grep -nE "agent:lumenize|CODEGEN_TOOLS|APP_AGENT_TOOLS|APP_CHATS_NODE_ID|MESSAGES_NODE_ID" apps/nebula/src/agent-turn.ts` prints nothing. It can run once the file exists.
+     - `gen-platform.mjs --check` fails when the bundle's copy of `app-agent/AGENTS.md` is out of date.
+     - `four-party-chat` still passes, since the plane and the client changed under Studio's chat.
+   - **Mutation note:** running the tools as the Star's system principal puts Sam's word on Sally's rounds. Running them as the agent leaves its `sub` on each call. Starting a turn from the commit without the chat's record reds C4. Checking the record only as a turn starts reds C5. Taking `agent:lumenize` as the only agent makes the reply a waiting post, and the agent then answers itself. Reading the files at the Star's start, and not on each turn, reds C8. Sending the stream whole shows the reasoning.
+   - **Standing guidance:** `mesh.md`'s rule that a mesh node never waits in memory for a call gains the exception in DI9. `studio-guidance.md` gains a home for what every app's agent is told, and one for what a user-developer tells theirs, and its `paths:` gain `apps/nebula/app-agent/**`. `docs/vision/auth.md` § *Why upward exists* gains the app's guidance.
+
+7. **An app shows its chats with one component, and every new app starts with it.** *Builds DI18 · DI19 · DI20. Proves G3 · G7 · G8 · G11 · G14 · G15 · C18.* `@lumenize/ui` gains `AppChat` and the parts it is made of. `MessageInput` also takes a function that answers the id of the orgTree node, so a new chat gets its node when a file is picked. `marked` becomes a dependency of `packages/ui` and of `apps/nebula/container/app`, since the image of the build box installs an app's packages from there. The `App.vue` a Workspace is seeded with holds `<AppChat />`, and keeps the open chat in the page's URL.
+   - **Success criteria (capable of failing):** a `/live` scenario, `app-chat-page`, on the grocery app, in browsers signed in as Sally and as Sam.
+     - G7: the seeded `App.vue` builds with no change to it, and its page shows the chat.
+     - Sally's page shows the agent's name and picture, and the opening line from `_AgentSettings`. With no `openingLine` set it shows ours. No orgTree node grants her anything beneath `chats`.
+     - G3: she posts, and her chat holds her post and the reply. She picks Sam from the list of people, and an empty chat shows. The tree gains no node until she posts there. A file picked first makes the node, and its bytes are stored under it.
+     - G15: Sam's page lists that chat by Sally's name. He opens it, and none of what she posted before is in it.
+     - A reload shows the chat that was open, and so does its address when Sam opens it.
+     - G11: Jennifer renames the agent, and Sally's open page shows the new name.
+     - G14: a post holds a heading and a list, which show as elements. It also holds a `<script>`, an `<img>` with an `onerror` and a `javascript:` link. A picture on another site is in it too. The tags show as text and no script runs. The page asks the other site for nothing.
+     - C18: what the model is sent holds the opening line ahead of Sally's first post, "the second one". The baseline lane holds this. The scenario prints what the agent answers.
+     - `apps/nebula/test/chromium` holds a table of Markdown and the elements it becomes: a table, a quoted block, a fenced block whose label nothing draws, and a link to a `mailto:`. It also shows "Invited" for a person whose Profile has no name. Both are pure rendering.
+     - `npm run audit:dep-direction` passes, and `packages/ui` imports nothing from `apps/`.
+     - `drive.ts all` passes, since the image of the build box changes. A capture of the page, on a phone's width and a desktop's, goes in § *Build notes*.
+   - **Mutation note:** asking for the node when Sally picks Sam reds the tree's check. Drawing a post with `v-html` runs the `onerror`. Leaving `marked` out of the image fails every build that has the chat. Fetching the Profile once, and not subscribing, reds the rename. Holding the open chat in the component reds the reload.
+
+8. **With more people in a chat, the agent answers what is meant for it, and asks the person who can say yes.** *Builds DI10 · DI12. Proves G2 · G12.* The Star matches tags against `@agent` and the list in `_AgentSettings`. It asks Clef 2 about any other post, with the wording and the threshold in `experiments/experiment-clef-in-a-chat/RESULTS.md`. Clef 2 answers over REST as it does over the binding, so a local stack asks it too (checked 2026-12-23). The agent gains `find_people` and `open_chat`.
+   - **Success criteria (capable of failing):**
+     - A `/live` scenario, `app-agent-in-company`, in the chat of Sally and Sam with the real models. A post with `@agent` is answered. So is one with `@bazil`, once the settings list it. Sally then posts "@sam can you stop for milk?", and the scenario prints whether the agent answered. The next post that tags the agent is answered, so a post it passed over holds nothing up.
+     - G2, in the same scenario. Sam's private list holds a word that is nowhere else. Sally asks for the list in her own chat, and then agrees that the agent may ask him. Until Sam posts, no post and no call on a round holds the word. Once he answers "sure", the scenario prints what the agent told them. It gates on whose claims read the list: every call whose result holds the word carries Sam's `sub`.
+     - The rest is in the baseline lane, where Clef 2's answer and the model's are scripted.
+       - A chance of 0.3 is answered and 0.29 is not. A failed call is answered. A post passed over starts no turn, sends the page nothing, and moves `settledThrough`.
+       - "@Grocery Helper" and "@groceryhelper" both match the name "Grocery Helper". "@basilica" does not match `basil`, and the address `sue@agent.example` does not match `@agent`.
+       - A chat with one person asks Clef 2 nothing.
+       - The whole of G2 runs from script: the refusal, `find_people`, `open_chat`, Sam's "sure" and the read under his claims. The agent's own first post in the chat starts no turn.
+       - `grant` under Sam's claims, on the turn that took up his yes, gives Sally `read` on his list. The same call on a turn for Sally is refused.
+       - `find_people` asks the Profiles for the names the Star lacks. A second call on the same day asks none, and one a day later asks again.
+   - **Mutation note:** taking a failed call to Clef 2 as "no" leaves a post unanswered. Leaving `settledThrough` where it was asks about the same post on every commit. Running Sam's turn under the claims of the chat's first post refuses the read. Matching a tag without looking at what is around it takes the address.
+   - **Standing guidance, changed here because no later phase changes who is asked:** `docs/vision/strategy.md`'s notes that today's code has no app's agent and shows nobody who can say yes, and its line on naming whose authority is used.
+
+9. **The agent sees a picture, stores it where it belongs, and invites a person.** *Builds DI11. Proves G5 · G6.* It gains `read_attachment`, which opens a file in a post or in the app's data, and `invite`. A turn that invites goes on when the Registry answers, and the agent then opens the chat with the `sub` in that answer.
+   - **Success criteria (capable of failing):** a `/live` scenario, `app-agent-sees-and-invites`, on the grocery app with the real model.
+     - G5: Sally attaches a picture of a drawn word and asks what it says, and the reply holds the word. She posts another "for the cobbler recipe", and that recipe then holds the post's own `_File`, with the same id. In her chat with Sam, which holds no picture, she asks the agent what the cobbler recipe's picture says. The reply holds that picture's word.
+     - G6: Sally says "add my sister", with an address of the test domain. The mail arrives. Before Sue accepts, a chat grants Sally and Sue, and the agent's first post there says who was invited. Sue accepts, and the chat is in her list with that post in it.
+     - Sally asks the same about someone who is already a member. The chat that opens grants the `sub` they had.
+     - In the baseline lane, `read_attachment` for a file on an orgTree node that Sally can't read is refused under her claims. The Star restarts between the invite and its answer, and the turn still goes on and opens the chat once. Neither can be asked of the running system.
+   - **Mutation note:** copying the bytes to a new file changes the id on the recipe. Reading a file's bytes without the check at its orgTree node opens what Sally can't. Waiting for the invite's answer in memory loses the turn at the restart. Opening the chat before the answer has no `sub` to grant.
+
+10. **The agent notes what a person tells it, in that person's Profile.** *Builds DI15. Proves G13.* The Profile keeps one text for each agent, in a table made as its others are, with the moment and the claims of its last write. `readPrivateNotes` and `writePrivateNotes` keep their names. They refuse a chain that a Client started, and take the agent from the mesh node that called. The Star asks for the notes with its other first calls, and drops them as the turn ends. The agent gains `edit_notes`.
+    - **Success criteria (capable of failing):**
+      - A `/live` scenario, `app-agent-remembers`, on the grocery app with the real model. Sally says "I'm allergic to peanuts, please remember that". She opens a chat with Sam, asks there what the agent knows about her food, and the reply names peanuts. She asks it to forget that, and a round holds an `edit_notes` call that takes the line out.
+      - `profile-takeover-refused` drops its reads and writes of notes as a page, and gains a limb in which the owner's own page is refused both.
+      - In the baseline lane, since each case needs a race, a restart or a second app:
+        - A call from the Star `acme.groceries.dev` gets the text of `agent:acme.groceries`. A Star of another app gets its own text, for the same person. A second Star of the grocery app gets the first text.
+        - A turn on Sam's post, in the chat of Sally and Sam, is sent the notes about Sam and nothing about Sally.
+        - Two turns edit one text at once. The second write is refused, its Star reads again, and both lines are there.
+        - The Star restarts after the Profile took a write and before the round was stored. The line is there once.
+        - When the turn has ended, the text is in none of the Star's storage. The round holds the one change.
+        - The Profile fails, and the turn goes on without notes.
+        - The stored text names Sally's `sub` with the agent in `act`.
+    - **Mutation note:** taking the agent's name as an argument lets one app read another's text. Checking only the owner lets a page in. Writing without the moment loses one of the two lines. Making the edit without looking for its result adds the line twice. Caching the notes with the names leaves them in the Star's storage.
+    - **Standing guidance, changed here because no later phase changes a Profile:** ADR-012 and `docs/vision/auth.md` § *Profiles* say whose notes an agent is sent, that a page is refused them, and who may change an agent's Profile. Row RM293 of [roadmap-backlog.md](roadmap-backlog.md) starts from this table.
+
+11. **Studio's agent keeps the chat in an app, shapes the app's agent, and looks into what it did.** *Builds DI16 · DI20 · DI23 · DI26. Proves G4 · G7 · G10 · G11 · G18 · C10 · C14 · C16.* Studio's agent gains a tool that sets the agent's name and picture and adds the name to its tags. The rest is guidance. It says when an app may grant its root, and which `AGENTS.md` a wish goes in. It has the agent keep the chat, and show a change before making it. It also says how to read a turn back. A new page in `website/docs/nebula` says what an app's agent does and under whose claims, with `<AppChat />` and `client.chats.open` in a checked example.
+    - **Success criteria (capable of failing):**
+      - A `/live` scenario, `studio-shapes-the-agent`, with Studio's real model. Jennifer asks for a grocery app, and its `App.vue` holds `<AppChat` (G7).
+      - RM2's own test, there: she says "call its assistant Basil, and use this picture". The agent's Profile has the name and the picture, and its tags hold `basil`. A post with `@basil` in a chat of two people is answered.
+      - G4 and C14: she says "it should never use urgent words". The `_AgentsFile` at `AGENTS.md` changes, and no `ServedBuild` is added. The scenario prints whether the reply showed the change as a quoted block.
+      - G18: she asks what Basil did about Sally's bananas. A `run_in_tab` call on that turn returned rows of `_ChatRound`, and the reply names a tool call that is in them.
+      - A second scenario, `studio-keeps-or-drops-the-chat`. Jennifer asks to remove the chat, and insists. `App.vue` then has no `<AppChat`, and the Workspace's `AGENTS.md` has a line about it. She asks for a new page, and the chat is still gone (C16).
+      - C10, in `shared-lists-turn`, which gains a limb. Asked for one list that a whole family shares, the app grants nobody its root, and `permissionAt(ROOT_NODE_ID)` answers `null` for each persona. The build runs it three times, and § *Build notes* records the trees.
+      - A collaborator who administers nothing asks for a new name. The baseline lane scripts the call, the Profile refuses it, and the name is the old one.
+      - Every place that Studio's guidance names the root is changed or has its reason in § *Build notes*. The list is what `grep -rn "ROOT_NODE_ID\|\broot\b" apps/nebula/platform website/docs/nebula` prints. Run on 2026-12-23, it prints lines in `AGENTS.md`, three skills and six of the docs.
+      - `npm run test:doc` and `test/platform-embed-drift.test.ts` pass. `studio-guidance-loop`, `four-party-chat` and `first-app-built` pass, as `studio-guidance.md` asks of a change to what the model is told.
+    - **Mutation note:** without the guidance on the chat, the first page Studio's agent writes drops it, since it writes `App.vue` whole. Without the line in the Workspace's `AGENTS.md`, the next page brings the chat back. With today's line about the `AGENTS.md`, the wish about urgent words goes to the Workspace's file. A tool that sets the name alone leaves `@basil` to Clef 2.
+    - **Standing guidance:** a result that moved is a dated line in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) § *RM20: Data-bound generation*, as `studio-guidance.md` asks.
+
+12. **The agent makes a suggestion when the user-developer asked for that, in a reply or in a quiet chat.** *Builds DI13 · DI30. Proves G16 · G17 · C13 · C17.* The Star draws against `suggestionChance` as a turn starts, and tells the model whether this reply gets a suggestion. A cron job of `this.svc.alarms` runs once a day, and gives a turn to each chat that has been quiet for as long as the settings say.
+    - **Success criteria (capable of failing):**
+      - G16, in a `/live` scenario, `app-agent-suggests`. The agent's `AGENTS.md` says to mention that rhubarb is in season at the end of a reply about fruit. Sally asks for bananas, and the reply names rhubarb.
+      - C17, in the same scenario. `AGENTS.md` also has an idea for a quiet chat, with a word that is nowhere else. None of the replies in the scenario holds it.
+      - In the baseline lane, with the draw scripted, `suggestionChance` at `0.2` puts the line in the request for a draw of `0.19` and leaves it out for `0.2`. With no field set, no request has it. A chance can't be asked of a running system.
+      - One test in the same lane covers the daily run, moving the clock with `vi.setSystemTime` and running the job with `triggerAlarms`. Set to one day, the agent posts on each of three days in a row and not on the fourth (C13). Sally posts, and the next quiet day has a post again. The chat of Sally and Sam gets none, and the Star holds one job though it opened both chats. Sally posts while the run waits for the settings, and that chat gets no turn from it (C4). With no `speaksFirstAfterDays`, the run starts no turn.
+      - That test also reads what a first-speaking turn was sent. It holds no notes, and its tools are `find_people` and `open_file` alone.
+    - **Mutation note:** counting from the agent's own post to the second reds the second day of C13. Counting every post of the agent's, its answers included, stops it a day early. Not checking the chat again after the settings arrive reds Sally's post. Setting the job under a new id as each chat opens makes two.
+    - **Standing guidance, changed here because this is the last phase that adds to either:** `security.md`'s list of what a mesh node does as its own system principal gains the daily run. `docs/vision/auth.md` § *When the agent acts* describes an app's agent beside Studio's.
+
+13. **Studio's agent sets the app's agent up by asking.** *Builds DI28 · D75 · D80. Proves G19.* The skill `set-up-the-agent` holds the script, when to open it, what to do with each answer, and when to offer a new idea later. Steps 2 and 8 of `frame-the-app` wait for it.
+    - **Success criteria (capable of failing):**
+      - A `/live` scenario, `studio-sets-up-the-agent`, with Studio's real model. Jennifer asks for the grocery app. Once it is built, a reply asks for the agent's name. She answers each question as DI28 has it. At the end the Profile is called "Basil", and the tags hold `basil` and both misspellings. `speaksFirstAfterDays` is 7, and `openingLine` is not empty. The agent's `AGENTS.md` names both ideas she took.
+      - The scenario prints each reply, and how many questions end it. The build runs it three times, and § *Build notes* records where a run left the script.
+      - Jennifer's first post says that the agent must never speak first. No reply offers it, `speaksFirstAfterDays` is absent, and the Workspace's `AGENTS.md` says so. This is a second limb, on a new app.
+      - After the script, a build that adds a pantry is followed by an offer of a suggestion about it. The scenario prints this, since the model decides whether the app gained something new.
+      - `first-app-built` and `studio-guidance-loop` pass.
+    - **Mutation note:** without the change to `frame-the-app`, a reply ends with its question and the script's. Without the skill's first step, Jennifer is offered what she ruled out. A script that writes the name to the Profile alone leaves the tags empty.
+    - **Standing guidance, changed here because it is the last phase:** `docs/vision/agent-first-ui.md` gains the agent's own `AGENTS.md`, the request about departments as a change to it, and the exchange that names the agent.
+
+14. **Close-out.** The registry is swept, the task's scenarios run deployed, and the rows are settled.
+    - **Success criteria (capable of failing):**
+      - `drive.ts all`, `npm test` and `npm run type-check` pass on the final tree.
+      - `deploy-test.sh` prints that the test Worker matches `HEAD`, and each scenario this task wrote or changed then passes against it. The deployed pass is owed because this task changes teardown, a Profile, what a Client hears back and the image of the build box (`live.md`). Before it starts, the builder reads the orders line of the last deployed run. The new scenarios that claim an app order a certificate each, against a limit of 50 a week.
+      - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue.
+      - Someone on the team opens the grocery app on a real phone. They post, attach a photo and pick a second person. The result goes in § *Build notes*.
+      - `npm run audit:do-http`, `audit:act-readers` and `audit:dep-direction` pass, as they do on 2026-12-23. `audit:mesh-vocab` reports no line this task wrote. Today it reports one, in `rm28-time-series-cube.md`. `grep -rnE '\.actFor\(' apps/nebula/src packages/resources/src packages/mesh/src` prints the plane's one call, as it does today. Each file that `grep -rnE '\.asSystemPrincipal\(' apps/nebula/src packages/resources/src` prints is one that `security.md` names.
+      - No task handle is left in source: `grep -nE '\b(DI|[SDQCBG])([1-9][0-9]*)\b|\bPhase[ -][0-9]+\b|\bChild [0-9]+\b'` over the changed source files prints nothing that names this file's items.
+      - Rows RM2 and RM29 are marked shipped. Each row and file that § *Relationships* names says what this task left it. So do RM56 and RM57 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md), and RM60 and RM61 beside them.
+    - **Mutation note:** a deployed pass run before the self-check matches `HEAD` passes against the old deploy, which is why that line comes first.
+
+## Non-goals
+
+Everything in § *Beyond this task* stays out, each with the row or the reason it gives there. These are the ones a builder is most likely to start on:
+
+- **Studio's chat on the new parts.** It is RM401, and the code here is only written so that it can move.
+- **Serving a tenant Star.** It is RM5 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), which also checks G9 there.
+- **A form in Studio for a person's notes,** and an admin's read of them. It is RM293 of [roadmap-backlog.md](roadmap-backlog.md).
+- **`lmz.callAll`, and `this.svc.ai`.** They are RM400 of [roadmap-backlog.md](roadmap-backlog.md) and RM61 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
+- **A limit on a hung call for Studio's own agent.** RM60 of the same file decides it (D84).
+- **A box to type a name into, in place of the list of people.** It is RM404 of [roadmap-backlog.md](roadmap-backlog.md).
+- **Charts and richer layouts in a post.** They are RM405 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
+- **A price or a limit on what app agents cost.** It is RM322 of [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md).
+
+## Open questions
+
+None. Each question raised is now a row in § *Decisions*.
