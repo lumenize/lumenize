@@ -105,17 +105,21 @@ The example throughout is `acme.groceries.dev`, the `.dev` Star of Jennifer's gr
 
 **DI7. Every chat is an orgTree node, beneath one that the agent administers.** This is the Star's tree once Sally has posted alone, and then in a chat with Sam:
 
+<!-- Should it be `agent-chats` or maybe just `chats`. I can imagine a chat where the agent is turned off. -->
+
+<!-- I think there is a way in Studio that we use to prevent an under the covers write of someone else's message. Please look and see how we do that if we do that. If we don't, then we must be relying upon the fact that UI provides no such provision. We probably don't want to tackle the user editing their own posts right now, but some day we may so enforcing a `write-once` orgTree grant at the orgTree level is rejected. -->
+
 ```text
 root
 ├── about               read: anyone
-├── …                   the app's own nodes
+├── …                   the app's other nodes
 └── agent-chats         admin: agent:acme.groceries
     ├── chat-7f3a9c21   write: Sally
     └── chat-b20e64d8   write: Sally, Sam
 ```
 
-- **Who a node grants is who is in the chat.** Sally's page lists the chat nodes that grant her (G15), and names each by its people. Every chat's node is created with the label `Chat`. Any other label is a name someone gave the group (D2).
-- **A person's `write` lets them post, and does not let them add anyone.** Giving a grant needs `admin`. So the tree itself keeps Sam out of what Sally said before he was there (G3). As on any node, `write` also covers renaming it and deleting it. No page offers to delete a chat.
+- **Who a node grants is who is in the chat.** Sally's page lists the chat nodes that grant her (G15), and names each by its people. Every chat's node is created with the label `Chat`. Any other label is a name someone gave the group (D2). <!-- Let's show an example code to find the chats they are part of and think about the efficiency of that. I'm thinking this is just a local crawl through the in-memory orgTree, right? However, I want to make sure we have all we need associated with the `chat-{id}` node to accomplish that. -->
+- **A person's `write` lets them post, and does not let them add anyone.** Giving a grant needs `admin`. So the tree itself keeps Sam out of what Sally said before he was there (G3). As on any node, `write` also covers renaming it and deleting it. No page offers to delete a chat. <!-- Then how do people get added? -->
 - **A turn's rounds sit on `agent-chats`, where no person holds a grant.** A round records each tool call and what it returned. Say Sally, in her chat with Sam, asks what is left on her private list. Sam sees the answer she asked for, and nothing else the agent read to write it.
 - **The Star hands the plane this node, and the plane writes it wherever it builds the tree,** as it writes `about`:
 
@@ -134,9 +138,9 @@ root
 
 **DI23. Studio's guidance steers an app's data and its grants away from the root.** A grant at the root covers everything in the app, and whatever is added to it later. A node beneath can grant more and never less, so nothing in the app can be kept from whoever holds it. Nothing fails or warns. The chats are one case of this: whoever is granted the root can read every one.
 
-- **There is rarely a good reason to grant the root.** The founder holds no grant there and needs none, since they have dominion over the Star. So does a helper they make an admin of it. Studio's agent grants the root only when it sees no other good way to give the app what it needs, and has weighed that the grant covers the whole app, now and later. It records the reason in the app's `docs/permissions.md`.
+- **There is rarely a good reason to grant the root.** The founder holds no grant there and needs none, since they have dominion over the Star. So does a co-founder they make an scopeAdmin of the Star or one they grant `admin` on the root in the orgTree. That's fine. Studio's agent grants the root only when it sees no other good way to give the app what it needs, and has weighed that the grant covers the whole app, now and later. It records the reason in the app's `docs/permissions.md`.
 - **An app for one person may keep its data on the root,** once they have said that nobody else will use it. They need no grant there. The `frame-the-app` skill already has the agent ask who else will ever see a thing. If they add someone later after all, a page they open can `move` each record to a node beneath the root, and the new person is granted that node.
-- **What a household shares goes on a node the app creates,** such as `household`, beneath the root. Its people are granted that node. `access-control.md` § *Drawing the tree: a node for each audience* gains this case.
+- **What a household <!-- Too Gigi Kaizen specific, although an example after the bold heading would be fine. --> shares goes on a node the app creates,** such as `household`, beneath the root. Its people are granted that node. `access-control.md` § *Drawing the tree: a node for each audience* gains this case.
 - **Every passage and example that leads an app to the root changes.** The first is a line of `apps/nebula/platform/AGENTS.md`, because it is sent on every turn. It has a create and a query both name `ROOT_NODE_ID` in an app that shares one node. The `wire-a-view` skill does too, and so do `coding-your-ui.md`, `ontology.md`, `resources.md` and `api-reference.md`. A search of Studio's guidance for `ROOT_NODE_ID` and for "root" finds them all. Each hit is changed, or has a reason to stay, as a query for the tree itself does.
 - **One of those passages is wrong today.** `coding-your-ui.md` says that a Star's admin is granted the root on arrival, which no code does.
 - **A page that lists what is shared with a person leaves the chats out.** `access-control.md` § *What a share looks like from Bob's page* finds every node that grants Bob something. A chat's node grants him `write`, so the example would show each of his chats as a shared list. It gains a check that skips what sits beneath `AGENT_CHATS_NODE_ID`.
