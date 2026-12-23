@@ -722,6 +722,21 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
 
 - [ ] **RM213. Derived / denormalized-field invariants** — a declarative way to specify a stored field as a function of others (e.g. an annotation `@derived count(items where status === 'open')`) that the **server computes, stores, enforces, and lands in snapshot history** for time-series analytics — provably consistent, no client drift. The real fix for *stored* aggregates: round-4 (#9, 2026-06-14) made `openCount` a **client-computed view-only** value precisely because this doesn't exist yet (see [tasks/archive/nebula-frontend.md](archive/nebula-frontend.md) Out-of-scope + the round-4 decision). Extends the typia/JSDoc annotation vocabulary (ADR-001); feeds the temporal/analytics substrate (ADR-004). Likely pairs with **Action types** (the verb that maintains the invariant) and the **introspection endpoint** (exposing the derivation).
 
+- [ ] **RM398. A type in the ontology says which ops a page may send for it, and our own platform types say it the same way (Larry, 2026-12-23).** An app could then have a type that people only add to, such as an activity log. Today anyone with `write` at a node can create, change, move or delete whatever sits on it, and an app has no way to say otherwise. Our platform types already do. Each entry in `PLATFORM_RESOURCE_TYPES` (`packages/resources/src/platform-types.ts`) has a list named `clientTransaction`, and `_About`'s is `['update']`. That list sits beside the type's declaration, in our code, so an app can neither see it nor write one.
+  - **What it could look like.** A tag on the interface, read where `@index` is read today (`extract-type-metadata.ts`). The tag's name is Larry's to choose, and this borrows today's:
+
+    ```ts
+    /** @clientTransaction create */
+    interface ActivityEntry { what: string; }
+    ```
+
+  - **Our platform types move to it in the same change.** Each entry's list becomes a tag in its declaration, and the `clientTransaction` field is deleted. The Star's check (`#refusePlatformTypes`) and the page's (`clientMayTransact`) then read one source for every type.
+  - **It says what may be done, and never by whom.** The list is the same for everyone, an admin included, and the orgTree still decides who (ADR-025). "Only its author may change it" is a different rule, which this does not give.
+  - **A platform type with no tag must allow nothing.** An app's type with no tag allows every op, as today. A tag we forget on a platform type would otherwise open it. So the compile should refuse a `_` interface without one, and the tag needs a way to say "none", as `_OrgNode` has now.
+  - **A platform type's list must come from the running code.** A tag is part of the ontology's text, and a Star keeps its version until the app's next build (ADR-024). Read from there, a list we tighten would stay loose in every Star until then. Today it changes everywhere with a deploy.
+  - **Then the guidance teaches it:** `ontology.md`, `access-control.md` and the `define-ontology` skill.
+  - **Trigger:** an app wants a type its people may only add to.
+
 ### Other Nebula backlog
 
 - [ ] **RM390. A picture over 8,000 pixels on a side ends a turn on the alternate model (2026-12-22).** The Messages API refuses the whole request for one such picture, with a 400, and a request carries every picture of its turn, so the model never learns why. Studio's own model read a word in a 9000 by 1200 picture and in a 10000 by 10000 one. The alternate model runs only when a boot sets `STUDIO_ALT_MODEL_EFFORT`, so no user meets this today. An attached picture is shown through its display copy, at most 1600 pixels on a side, so this is a picture in a reference, or an attached one with no display copy. Measured in `tasks/archive/rm376-studio-clones-and-pulls-an-external-git-repo.md` § *Build notes*.
