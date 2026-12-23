@@ -10,6 +10,9 @@ import { describe, it, expect } from 'vitest';
 import { preprocess } from '@lumenize/structured-clone';
 import { TabRunner, ME_TAB, TAB_RUN_BOUND_MS, NO_SESSION_RETRY_MS, type TabPort } from '../src/tab-runner';
 
+/** What a page with no session answers the first request with. */
+const NO_SESSION = { type: 'lumenize:ran', id: 'r1', ok: false, noSession: true, error: 'LoginRequiredError: no member yet' } as const;
+
 /** A port that records what the runner asked of the frames, and a clock the test advances. */
 function harness(opts: { loaded?: string[]; tabs?: string[] } = {}) {
   const loaded = new Set(opts.loaded ?? []);
@@ -99,7 +102,7 @@ describe('TabRunner', () => {
     const h = harness();
     const run = h.runner.run('gerry', 'return 1');
     h.runner.onMessage('gerry', { type: 'lumenize:loaded' });
-    h.runner.onMessage('gerry', { type: 'lumenize:ran', id: 'r1', ok: false, noSession: true, error: 'LoginRequiredError: no member yet' });
+    h.runner.onMessage('gerry', NO_SESSION);
     h.runner.onMessage('gerry', { type: 'lumenize:login-required' });
     expect(await settled(run)).toBe('pending');
     expect(h.asked).toEqual(['load gerry', 'post gerry']);
@@ -118,7 +121,7 @@ describe('TabRunner', () => {
     const h = harness();
     const first = h.runner.run('gerry', 'return 1');
     h.runner.onMessage('gerry', { type: 'lumenize:loaded' });
-    h.runner.onMessage('gerry', { type: 'lumenize:ran', id: 'r1', ok: false, noSession: true, error: 'LoginRequiredError: no member yet' });
+    h.runner.onMessage('gerry', NO_SESSION);
     h.advance(TAB_RUN_BOUND_MS);
     await expect(first).rejects.toThrow('is not a member of the dev Star yet');
     const asked = h.asked.length;
@@ -137,7 +140,7 @@ describe('TabRunner', () => {
     const h = harness();
     const run = h.runner.run('gerry', 'await forever');
     h.runner.onMessage('gerry', { type: 'lumenize:loaded' });
-    h.runner.onMessage('gerry', { type: 'lumenize:ran', id: 'r1', ok: false, noSession: true, error: 'LoginRequiredError: no member yet' });
+    h.runner.onMessage('gerry', NO_SESSION);
     h.advance(NO_SESSION_RETRY_MS);
     h.runner.onMessage('gerry', { type: 'lumenize:loaded' });
     expect(h.posts.map((p) => p.id)).toEqual(['r1', 'r1']);
@@ -166,7 +169,7 @@ describe('TabRunner', () => {
     const run = h.runner.run('gerry', 'return 1');
     for (let waited = 0; waited < TAB_RUN_BOUND_MS; waited += NO_SESSION_RETRY_MS) {
       h.runner.onMessage('gerry', { type: 'lumenize:loaded' });
-      h.runner.onMessage('gerry', { type: 'lumenize:ran', id: 'r1', ok: false, noSession: true, error: 'LoginRequiredError: no member yet' });
+      h.runner.onMessage('gerry', NO_SESSION);
       h.advance(NO_SESSION_RETRY_MS);
     }
     await expect(run).rejects.toThrow(
