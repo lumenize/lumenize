@@ -16,7 +16,7 @@
 - **The agent loop.** RM29 writes one that both agents can run on, and RM401 moves Studio's agent onto it, for as long as sharing holds. DI9 of [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) says what Studio hands in, and when a part is split (Larry, 2026-12-23).
 - **Docs for each piece of the surface, and not the standing guidance whole.** Studio's agent is told how to build an app, and an app's agent has no use for that. The docs for one piece of the surface are shared by every agent that has that piece. Both agents work with resources and make calls, so both read the same docs for those. Both must also know how and when to write code instead of calling a tool (RM30).
 
-**RM29 moved to [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-12-19** (Larry). Jennifer's Gigi Kaizen has its own AI at its centre, and that agent is also the first answer to search in an app. What stays here is RM30 and what the two agents share beyond that.
+**RM29 moved to [roadmap-pre-alpha.md](roadmap-pre-alpha.md) on 2026-12-19** (Larry). The reason then was Jennifer's Gigi Kaizen, whose agent was also to be its search. Since 2026-12-23 its search is the page's own, and the agent is something a person chooses ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *What Gigi Kaizen waits for*). What stays here is RM30 and what the two agents share beyond that.
 
 **Order.** How the rest breaks down is open. RM2 is built with RM29. RM6, RM15, RM16 and RM26 were written for Studio's chat and keep their own triggers. Each now has a second question to answer, which is whether an app's chat gets the same thing from the shared core.
 

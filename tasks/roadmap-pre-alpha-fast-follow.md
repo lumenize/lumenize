@@ -18,7 +18,8 @@
 | | RM22 The model reports what misled it, after RM19, whose digest is its trigger | None: its section is the spec |
 | | RM20 Data-bound generation | None: its section describes an exploratory loop, with nothing to transcribe |
 | | RM32 A URL-synced view-state store | Needed |
-| Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
+| Jennifer needs them, so before the agent work | RM408 An app's keyword search stays quick on a large Star, before RM5's first publish | None: its section is the spec |
+| | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
 | | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
@@ -34,7 +35,7 @@
 | | RM377 Studio reads a private repo, with a token its Galaxy keeps, after RM367 | Needed |
 | When a large app is ready to build | RM374 Effort and coaching on a large app | None: its section is the spec, and its runs are an experiment |
 
-**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
+**Why this order** (Claude, 2026-12-17, with Larry's agreement). RM1 was first of Jennifer's items until 2026-12-19, when it moved to pre-alpha. The publish items are what remain of hers here, since she needs them only to show her app. RM408 comes first of hers. It is a measurement that needs no tenant Star, and it is due before her publish. RM24 and RM366 follow RM5, since each needs a tenant Star, and RM24 comes first of the two because its Pass 1 is written. RM397 follows RM5 too, so that each household trying it has a Star of its own. It came from pre-alpha on 2026-12-23 (Larry). What it finds changes how Studio builds every app, so it does not wait for a user to ask. RM32 and RM25 waited for pre-alpha's RM54, which changed how a generated app mounts and compiles. It shipped 2026-12-20. RM3 and RM367 to RM370 are an app's reach to the outside world. Larry split them out of RM3 on 2026-12-19, so that each piece sits where the need for it arrives, and RM3 comes first of them since the others run on it.
 
 ## Items in other files
 
@@ -246,6 +247,24 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Recovery:** on a deployed Star, an entry with a photo is destroyed along with its history, and the Star is put back to a moment before that. The entry, its photo and its earlier versions all open.
 - **The ZIP:** a persona downloads every entry. Unzipped on a disk, it holds a Markdown file for each entry and each photo in its original bytes. It also holds a JSON file whose ids and paths all resolve.
 
+## RM408: An app's keyword search stays quick on a large Star
+
+**Goal:** a person types a word in an app's search box, and sees each entry that holds it as they type, in a Star with thousands of entries.
+
+**Why:** Jennifer wants to type "peach" and find Grandma's peach cobbler at once, whether or not she ever uses the app's agent (her review of [jmaccherone/gigikaizen#4](https://github.com/jmaccherone/gigikaizen/pull/4), 2026-12-23). Until that day the agent was going to be her search.
+
+**How it works without this row:** the page does it. `store.queryCurrent` with no filter brings every entry's value, and the page looks for the word in each. It can ignore capital letters, and it can look inside a list of ingredients. Her slice 7 tells Studio's agent to build it so.
+
+**Why a query does not do it.** `$contains` is case-sensitive, and a query cannot look inside an array (`website/docs/nebula/api-reference.md`).
+
+**What could go wrong:** the search is complete only once every entry has arrived. That file says 10 MB takes about 4 seconds at 20 Mbit/s. At 2 KB of text an entry, which is a guess, 10 MB is 5,000 entries. It also tells Studio's agent to keep a list to what the page shows, and this search asks for the opposite. So the guidance may need a line that allows it.
+
+**If it is too slow:** a full-text index in the Star. A Durable Object's SQLite has FTS5, which is SQLite's own (Cloudflare's docs, read 2026-12-23). An index costs more rows on each write, so it waits for a measurement that asks for it.
+
+**When:** before Jennifer's publish, which is what she calls her first release.
+
+**Done when:** a page in a `.dev` Star of 5,000 entries is asked for "peach". We record how long the first result takes on a new load, and how long each letter takes after that. Larry says whether that is quick enough. If it is not, the index gets a row of its own.
+
 ## RM397: An app leans on its chat, and has fewer views
 
 **Goal:** know how much of an app should be screens and how much should be chat, and have Studio's agent build that way. We start from the belief in `docs/vision/agent-first-ui.md`. A view is worth building for what a person does many times, such as checking off a grocery item, and the app's agent does the rest. When people keep asking the chat for the same thing, Studio's agent offers them a button for that.
@@ -388,6 +407,7 @@ What was passed over:
 **The shape, not yet designed:**
 
 - **A typed codec for each variable, and one writer that knows every declared key.**
+- **The words in a search box ride the URL too** (Larry, 2026-12-23), as `q=peach` does on Google. Jennifer's slice 7 asks for that, beside her filters for season and year. ADR-017 says a URL carries no personal data, and a search word can be personal. So the ADR should say that search words may ride (Claude). It is still Proposed, and Larry has yet to review it.
 - **The LocalStorage restore is a choice for each variable.** With it on, a bare link means different things to its sender and its recipient, so it is off unless a variable asks. Larry wants it for a view someone configured and comes back to, such as a dashboard (2026-12-06).
 - **Vue Router or a module** is settled here, for good.
 - **How a variable's scope works** when an app's pages sit on more than one host.

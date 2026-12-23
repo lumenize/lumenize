@@ -58,7 +58,9 @@
 
 **Goal:** Every app a user-developer builds has a chat in it. Its agent reads and writes the app's data as the person who asked, and keeps to what that person may do.
 
-**Why, and why before the first invite** (Larry, 2026-12-19): `docs/vision/agent-first-ui.md` § *A grocery list app* has Jennifer tell "the app's agent" what she wants, in the chat inside her app. Her North Star for Gigi Kaizen asks for an AI that helps a person notice, connect and reflect, so her app is not itself without one. The agent is also the short-term answer to search. Asked for everything about Grandma's peach cobbler, it reads the recipe, its plans, its photos and its reflections.
+**Why, and why before the first invite** (Larry, 2026-12-19): `docs/vision/agent-first-ui.md` § *A grocery list app* has Jennifer tell "the app's agent" what she wants, in the chat inside her app. Her North Star for Gigi Kaizen asks for an AI that helps a person notice, connect and reflect, so RM29 was put here for her app. Asked for everything about Grandma's peach cobbler, the agent reads the recipe, its plans, its photos and its reflections.
+
+**It is no longer her app's search** (Larry, 2026-12-23). Jennifer wants her whole app to work for someone who never uses AI, search included. So her keyword search is the page's own work (§ *What Gigi Kaizen waits for*). RM29 keeps its place here, since it is being built now.
 
 **What it waits for, and what waits for it:**
 
@@ -114,16 +116,18 @@
 
 **The list of what waits is our written answer in her repo, merged 2026-12-23,** `docs/gigi-kaizen/lumenize-architecture-workshop.md` § *Answers from Lumenize*. She asked there for a workshop on how to build her first release, and we answer in writing, as a pull request (Larry, 2026-12-21). It says of each question whether the platform does it, the choice is hers, or it waits. When her Studio chat finds something else that waits, that file gains a line. It takes over from the first list, which the repo keeps as `docs/gigi-kaizen/vision/working-notes/what-comes-after-this-first-round.md`.
 
+**What Jennifer calls her "first release" is our publish** (Larry, 2026-12-23). It comes with RM4 and RM5 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), and not with the first invite. Her documents call the work before it "this round". So what her first-release specification asks of the platform is due by RM5's publish. What her build slices need from it is due sooner, since she builds those first.
+
 Where each thing that waits is tracked:
 
 - **Publishing, and photos and font files that ship with the app:** RM4, RM5 and RM321 in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md).
 - **An AI that speaks first**, such as one that brings a memory back at the right season: RM29's agent, in this round, may speak first in a chat that has gone quiet. One that speaks at a time it chose is RM396 in [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
-- **Her first release has the app's agent** (Larry, 2026-12-22), so RM29 stays before the first invite. Her decision log of 2026-12-20 defers all AI, because Larry had suggested that when he expected the agent to take too long. She would rather have it, and Studio's own agent has settled much of the design.
+- **The app's agent is something a person chooses in her app** (Jennifer and Larry, 2026-12-23). A "Chat with Gigi" button opens the chat, and it comes as her last slice. Everything else works without it. That is in [jmaccherone/gigikaizen#4](https://github.com/jmaccherone/gigikaizen/pull/4), which waits on her.
 - **Trying the app at phone size:** RM365, which shipped 2026-12-20. A photo from a real phone's camera is checked by hand, as RM388.
 - **Inheriting an almanac**, a copy of its entries into other people's Stars: RM366 in fast-follow. Jennifer asked on 2026-12-19 that it be built in from the start. It cannot matter before RM5, since every persona of a `.dev` Star is in one Star (Larry, 2026-12-19).
 - **A link to an entry that opens without a login:** RM24, in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md), after RM5.
 - **Export of a whole almanac as a ZIP, and restoring one:** RM406 in fast-follow. Neither is important to her (Larry, 2026-12-23). Most of those questions came from her Claude. The PDF of one entry is in this round.
-- **Keyword search across an almanac:** the app's agent does it in this round, which is part of why RM29 stays (Larry, 2026-12-22). The search box in her specs has no row yet. A query's `$contains` is case-sensitive, and the platform has no full-text index.
+- **Keyword search across an almanac:** the page does it, in this round and with no AI (Larry, 2026-12-23). A list with no filter brings the page every entry's text, and the page looks for the word itself. Slice 7 of her build slices asks for it, so the platform has nothing to build first. RM408 in fast-follow checks that it stays quick in a large almanac, before her publish.
 - **Permanent deletion and retention periods:** not planned until an enterprise customer requires them (Larry, 2026-12-22). We do not offer them to her.
 - **Who sees a tenant's data, and what the app tells people about it:** our answer recommends that only Jennifer has that access, and no collaborator until someone does end-user support for her. It also recommends a standard EULA (Larry, 2026-12-22). RM5's publish is when both start to matter.
 - **What storage costs at volume:** no row yet. Her workshop file asks for it.
