@@ -21,6 +21,7 @@
 | Jennifer needs them, so before the agent work | RM4 A first publish's ontology · RM5 The published tier · RM321 Studio takes files into an app's source | Stubbed: [rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md](rm4-rm5-rm321-a-tenant-star-runs-the-published-app.md) |
 | | RM24 Anonymous visitors read what anyone may, after RM5 | Pass 1 written: [rm24-anonymous-visitors-read-what-anyone-may.md](rm24-anonymous-visitors-read-what-anyone-may.md) |
 | | RM366 An almanac is inherited: resources copied from one Star into others, after RM5 | Needed |
+| | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
 | Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
 | When users ask, or a problem shows | RM25 The build checks templates | Needed |
@@ -215,6 +216,35 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 - **Export may be the same mechanism.** A file that holds resources, their photos and their authors can be read into another Star or kept on a disk.
 
 **Done when:** a `/live` scenario copies a resource with a photo from one tenant Star into two others, and each copy names its first author.
+
+## RM406: A Star's data is kept safe, and a person can take all of theirs
+
+**Goal:** everything in a Star can be put back after something goes wrong, and a person can download everything they own as a ZIP that opens with the app gone.
+
+**Why:** Jennifer's documents asked how an almanac is retained, recovered, exported and migrated. Most of those questions came from her Claude. She is glad we think about them, and they are not important to her (Larry, 2026-12-23). So our answer in her repo is that recovery is ours to work out before real owners are invited, and that the ZIP waits until after pre-alpha. Permanent deletion and retention periods are in neither half ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *What Gigi Kaizen waits for*).
+
+**When:** the recovery half after RM5, before a user-developer's first real users sign up. Until then a Star holds only test data. The ZIP waits until someone asks for it.
+
+**What exists:**
+
+- **Cloudflare can restore a Durable Object to any moment of the last 30 days.** Nothing here uses it yet, and it works only deployed. A Star's files stay in R2 while the Star exists, so they would still match.
+- **A page can build the ZIP.** It reads each entry with the queries it already has, and each earlier version with `querySnapshots`. `client.resources.files.url` resolves with a `blob:` address, so it reads a photo's original bytes too.
+- **A page can save a file it built.** On 2026-12-22 a page served with the policy `pageContentSecurityPolicy` gives an app saved a 5 MB file through a `blob:` link, in its own tab and in a frame of another origin. That was Chromium. Safari is not run.
+
+**What to design around:**
+
+- **Export, backup, restore and migration may be one mechanism**, which RM366's copy between Stars would share.
+- **A page cannot load a copy back whole.** What it writes is dated now and recorded as written by whoever runs it. To keep each version's date and author, the platform has to do the load.
+
+**Not known:**
+
+- Whether the model writes the ZIP format itself or needs a library, and whether a build can add one.
+- How long a ZIP of a few hundred photos takes in a tab.
+
+**Done when:**
+
+- **Recovery:** on a deployed Star, an entry with a photo is destroyed along with its history, and the Star is put back to a moment before that. The entry, its photo and its earlier versions all open.
+- **The ZIP:** a persona downloads every entry. Unzipped on a disk, it holds a Markdown file for each entry and each photo in its original bytes. It also holds a JSON file whose ids and paths all resolve.
 
 ## RM397: An app leans on its chat, and has fewer views
 
