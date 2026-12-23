@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI25 came after it. No question is open. It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI25 and DI26 came after it. One question is open, Q25. It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -35,6 +35,7 @@ In the app:
 In Studio:
 
 - **G4. The user-developer shapes the app's agent by talking to Studio's agent.** Jennifer says "it should suggest what is in season". Studio's agent shows her the guidance in the chat, as a quoted block, and changes it. The app's agent follows it on its next turn, in every Star of the app, with no build and no publish. She names the agent the same way, and Studio's agent asks whether she wants the suggestions of G16, and an agent that speaks first (G17). No page of the app is sent the guidance. What every app's agent is told, such as offering a way forward, is ours and ships with the platform.
+- **G18. Studio's agent helps work out why the app's agent did something.** Jennifer says "Basil added the bananas twice". Studio's agent reads that turn in the `.dev` Star, tells her what went wrong, and offers a change to the guidance.
 - **G7. Every new app has the agent, and an existing app gains it on its next turn with Studio's agent.** Studio's agent resists removing it, but doesn't refuse if the user-developer insists (DI20).
 
 In both chats:
@@ -44,7 +45,7 @@ In both chats:
 
 How it is checked and taught:
 
-- **G9. Each of G1 to G7, and G11 to G17, is driven by a `/live` scenario in a `.dev` Star, as personas.** A tenant Star is checked when fast-follow's RM5 serves one. Nothing here is built for `.dev` only.
+- **G9. Each of G1 to G7, and G11 to G18, is driven by a `/live` scenario in a `.dev` Star, as personas.** A tenant Star is checked when fast-follow's RM5 serves one. Nothing here is built for `.dev` only.
 - **G10. `website/docs/nebula` says what an app's agent does, and under whose claims.**
 
 ## Context
@@ -228,7 +229,7 @@ interface TurnSummary {
 - **Nobody can change another person's post in Studio's chat.** The Galaxy refuses it, by the list that DI8 describes. A page can't write a `_ChatRound` at all. Today a collaborator can write a `Round` on the `messages` node, though no turn reads it.
 - **The code for a post that was edited goes.** Today a turn ends when its post is edited while it runs. As its reply commits, the Galaxy also compares each post the reply answers with what the model read, and takes back an answer to one that changed. No post can change after this, so that code goes, with its tests and its scenario. One check stays. A turn acts for Jennifer under the claims on her post, and `Resources.actUnderClaimsOf` still refuses if that post has moved on.
 - **The chat is much smaller to load.** One scenario that builds an app has 33 local runs on disk (measured 2026-12-23). Their median reply kept about 300,000 characters in `thought` and about 2,000 in `content`. A page that opens the chat is sent both for every reply, and the Galaxy reads both into memory at every turn.
-- **What the model thought is still kept, so we can learn where it went wrong.** Each round holds the model's reasoning at that step, what it wrote, and every tool call with its arguments and its result. `thought` runs the reasoning of every step together, and keeps only the last version of each file. The page already reads each turn's rounds. So does `prod.ts turns`, which saves a turn from production for Claude Code to read. The `shared-lists-turn` scenario saves a reply without its rounds, so it changes to save them too.
+- **What the model thought is still kept, so we can learn where it went wrong.** Each round holds the model's reasoning at that step, what it wrote, and every tool call with its arguments and its result. `thought` runs the reasoning of every step together, and keeps only the last version of each file. The page already reads each turn's rounds. So does `prod.ts turns`, which saves a turn from production for Claude Code to read. The `shared-lists-turn` scenario saves a reply without its rounds, so it changes to save them too. An app's chat keeps its rounds as well, and DI26 has Studio's agent read them.
 - **Why a turn stopped is stored too.** Today some of those reasons are only in `thought`, and others only in a log line, such as `the model call failed: …`. `detail` holds each of them.
 - **A page of the app can post in Studio's chat, as whoever has it open.** That person needs a grant of `write` on `messages`. The app's founder holds none, since they post there by dominion, which a page of the app doesn't have over the Galaxy. A call written by hand can do the same today. The post shows in the chat like any other, and its record names the Star it came from.
 - **No stored chat is carried over,** because this lands before the wipe (D9).
@@ -259,13 +260,16 @@ sequenceDiagram
     participant P as Sally's page
     participant S as Star acme.groceries.dev
     participant G as Galaxy acme.groceries
-    participant F as Profiles
+    participant A as Basil's Profile
+    participant F as Sally's Profile
     participant M as The model
     P->>S: create a _ChatMessage, "add bananas to this week's list"
     S->>G: read the _AgentSettings, and query every _AgentsFile
-    S->>F: read the agent's name, Sally's name and her notes
+    S->>A: read the agent's name
+    S->>F: read her name and her notes
     G-->>S: the tags, the chance, the quiet days, AGENTS.md and the skills
-    F-->>S: "Basil", "Sally", "Allergic to peanuts."
+    A-->>S: "Basil"
+    F-->>S: "Sally", "Allergic to peanuts."
     Note over S: One person is in this chat, so the agent answers.
     S->>M: the guidance, the app's types, the chat, her post
     M-->>S: call query_resources, for this week's list
@@ -280,14 +284,17 @@ sequenceDiagram
 ```
 
 - **The Star hears of a post because it gives the plane a function to call after each commit,** as the Galaxy does.
-- **The asks go out together, and the turn goes on when each has answered.** Each is an `lmz.call` under the claims on the post. The Star keeps the last answer to each in its own storage, and uses it when one fails. The notes are the exception. The Star never keeps them, and a turn whose ask for them fails goes on without them.
+- **The asks go out together, and the turn goes on when each has answered.** Each is an `lmz.call` under the claims on the post. The Star keeps the last answer to each in its own storage, and uses it when one fails. The notes are the exception. The Star drops them when the turn ends, and a turn whose ask for them fails goes on without them.
+- **An ask with no answer after a few seconds counts as failed** (D69). A Profile that restarts after it takes a call never answers it. So the turn's record names the asks still out, and an alarm ends the wait. Q25 asks whether this part belongs in Mesh.
 - **What the model is sent,** in this order:
   - the guidance for every app's agent, which ships with the platform
   - the agent's own name, the app's `AGENTS.md`, and the name and description of each skill
   - the app's `types.d.ts` and `index.ts`, from the ontology version the Star runs
   - who is in the chat, by name, and the notes about the person who posted
   - the newest posts that fit, each with its time
-- **The Star keeps each person's name beside the `profileId` it came from.** A turn asks again for the people in its chat, so a changed name is right on their next turn. `find_people` looks through every grant in the Star, and asks for each name the Star lacks or has held for more than a day.
+- **A Profile is a Durable Object, and each person has one of their own.** It is the class `Profile` in Mesh, and each object is named by a `profileId`. The app's agent has one too (DI16). So the diagram shows Basil's and Sally's, and a chat with Sam in it would ask his as well.
+- **Asking a Profile is cheap, and none of these asks goes to the Registry.** A Profile gives its public fields to any caller, and gives Sally her own notes. It reads both from its own storage. A call from one Durable Object to another takes about 5 to 12 ms, plus the distance if the two are far apart. A turn's calls to the model take seconds.
+- **The Star keeps each person's name beside the `profileId` it came from.** A turn asks again for the people in its chat, so a changed name is right on their next turn. `find_people` looks through every grant in the Star, and asks for each name the Star lacks or has held for more than a day. The first search of the day in a Star of 100 people makes up to 100 calls, and the next makes few or none.
 - **The guidance for every app's agent says how it behaves.** It offers a way forward after a refusal, writes Markdown, and never names the model. In a chat with more than one person, it says whose access it used when that isn't obvious, as `docs/vision/auth.md` § *When the agent acts* asks. It remembers that everyone in the chat reads what it writes, a person's notes included. So it shares a person's data there only when that person asked for it or agreed.
 - **Each round is stored before the turn goes on,** as Studio's is. A turn that is cut off continues from its last round when the Star starts again.
 - **A turn that can't finish ends with a post that says so,** as Studio's does when it runs past its deadline or fails. So Sally is never left waiting for a reply that is not coming.
@@ -524,6 +531,23 @@ interface _AgentSettings {
 - **An absent field adds nothing:** no tag but `@agent`, no suggestion by chance, and no speaking first. So an app that says nothing has an agent that never interrupts (D20, D23).
 - **The Star asks for it together with the files,** as each turn starts (DI9).
 
+**DI26. Studio's agent can read what the app's agent did in `.dev`.** An app's chat keeps every round of a turn, as Studio's chat does. So the model's reasoning is there, with each tool call and what came back. When Jennifer says "Basil added the bananas twice", Studio's agent runs this in the tab `me`, which is her own page of the app:
+
+```js
+const { snapshots } = await client.resources.queryCurrent({
+  typeName: '_ChatRound',
+  nodeId: CHATS,                         // APP_CHATS_NODE_ID, copied into the run
+  filter: { 'value.message': postId },   // the agent's post that went wrong
+});
+return snapshots.map((round) => round.value);
+```
+
+- **The tools for it exist already, and Studio's guidance is what changes.** Everyone who builds the app administers its `.dev` Star, so their page may read any chat there, a persona's included. The guidance says when to look, and how to find the turn.
+- **It then offers a fix.** That may be a change to `AGENTS.md` or to a skill, shown as a quoted block (G4). It may be a change to the app, such as a grant that is missing.
+- **It can try a change before it says the change worked.** It posts as Sally from her tab, and reads what the app's agent did.
+- **An app's turn has no `TurnSummary`.** A call that was stopped for repeating says so in its round. A turn that ran out of time, or could not call the model, says so in the agent's post.
+- **It reads `.dev` alone.** `run_in_tab` runs code only in a page of the `.dev` Star. A turn in a tenant's Star holds the tenant's data, which a collaborator never sees.
+
 ### The pages
 
 **DI18. The chat is a component in `@lumenize/ui`, and an app places it.** Jennifer's `App.vue` holds `<AppChat />`, in the place and size her layout gives it.
@@ -590,6 +614,7 @@ interface _AgentSettings {
 - **An email the agent sends for a person,** such as Sally's request to Sam. An app has mail of its own once RM370 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) is built.
 - **Completing a tag as it is typed,** and turning a typed email address into a tag.
 - **A preview of the guidance in Studio,** and after it comments and edits there.
+- **A tenant who shares a turn that went wrong.** They would see what it holds first, and then send it to whoever builds the app (DI26).
 - **An MCP client that follows an app's guidance,** once Resource Events comes to Lumenize. It is part of RM70 in [roadmap-backlog.md](roadmap-backlog.md).
 - **A change to a long text that sends only the words it changes.** Row RM339 of [roadmap-backlog.md](roadmap-backlog.md) has it.
 - **A stronger model that checks the permission design.** DeepSeek proposes the tree and its grants, and Opus 5.6 looks for who can see too much (Larry, 2026-12-22). It is one idea for when a wrong grant gets past the guidance in a real app.
@@ -598,6 +623,32 @@ interface _AgentSettings {
 - **A script in place of a tool for each operation.** It is RM30 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). An experiment found that it gains little on Studio's default model.
 - **An agent that wakes with nobody there,** such as when a memory's season comes round. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **A long chat compacted.** It is RM26 in the same file.
+
+## Open questions
+
+**Q25. Should this task add a call to Mesh that sends several calls and gives one handler all of the results?** The idea is Larry's (2026-12-23). A turn's asks need it (DI9), and so does `find_people`, which may ask many Profiles for a name. It might look like this:
+
+```ts
+const read = this.ctn<Profile>().read();
+this.lmz.callAll([
+  { bindingName: 'PROFILE', instanceName: 'agent:acme.groceries', remote: read },
+  { bindingName: 'PROFILE', instanceName: 'p-sally…', remote: read },
+],
+  // Runs once, with a value or an Error for each call, in the order above
+  this.ctn().onNames(chatId),
+  { timeoutMs: 5_000 });
+```
+
+- **It is more than a loop over `lmz.call`.** Each answer arrives by itself, and the node may have been evicted between two of them. So the node stores the answers until the last one is in, and sets an alarm for one that never comes. `lmz.broadcast` stores nothing, because it only hears of failures.
+- **Only a Durable Object would have it.** A page can already use `Promise.all` over `lmz.callAsync`. A `MeshWorker` has no storage.
+
+| Option | For | Against |
+|---|---|---|
+| **In Mesh, in this task** (recommended) | The Star needs the same storage and alarm either way. Any Durable Object on Mesh could then use them. | Mesh gains a method to document, and tests of its own. |
+| In the Star's own code, with a roadmap row for Mesh | This task stays smaller. | The Star's code is replaced once Mesh has it. |
+| One ask after another | No list of answers to keep. | Each still needs the alarm. In a Star of 100 people, `find_people` could take a second or more. |
+
+The name in the example is Claude's. Larry's was `lmz.calls`, which is one letter away from `lmz.call`.
 
 ## Decisions
 
@@ -667,3 +718,5 @@ interface _AgentSettings {
 | D65 | **The node above every chat is `chats`, and code names it `APP_CHATS_NODE_ID`** (Larry named the node, 2026-12-23). The constant is Claude's. It has `APP_` because Studio's own `CHAT_NODE_ID` would be one letter away. An app that wants a node of its own called `chats` puts it somewhere other than right beneath the root, and the wipe (RM50) clears any Star that has one there already. | `agent-chats` (Claude) — a chat may have its agent turned off some day. |
 | D66 | **A page may create a post, and never change or delete one, because the post's type lists `create` alone** (Claude, 2026-12-23). `PLATFORM_RESOURCE_TYPES` already holds such a list for each platform type, and the plane already checks it. Studio's chat gets the same refusal by using the same type (D67). | A `write-once` permission in the orgTree (Larry) — people may want to edit their own posts some day. A node for each post, as row RM57 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) has it — the tree that every page loads would grow with every post. |
 | D67 | **Studio's chat uses `_ChatMessage` and `_ChatRound` too, and what a turn came to is a type of its own** (Larry, 2026-12-23). He agreed to the name `TurnSummary`. That the move comes first in the build is Claude's. | Studio keeps `Message` and `Round`, because a `Message` holds what a build did (Claude, D45 until this date) — there would be two types for one thing for good, and the code for an edited post would stay. A setting for whether `thought` is kept (Larry, if losing it would cost us the analysis) — the rounds hold the same reasoning, always and in more detail. A build's fields on `_ChatMessage` (Claude) — every app's posts would have them, and no app's agent builds. The list of ops that row RM398 of [roadmap-backlog.md](roadmap-backlog.md) would let any type have (Claude) — it would refuse the edit, and leave the two types. |
+| D68 | **Studio's agent reads the rounds of the app's agent in `.dev`, to help improve its guidance** (Larry, 2026-12-23). That it does so through a tab is Claude's. | A tool on the Galaxy that reads the Star (Claude) — a collaborator's claims on the Galaxy give no way into the Star, and a tab has one already. |
+| D69 | **An ask that has not answered after a few seconds counts as failed** (Claude, 2026-12-23). | Leaving it to the turn's own deadline — Sally would wait 14 minutes because a Profile restarted. |
