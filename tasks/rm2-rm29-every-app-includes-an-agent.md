@@ -129,12 +129,12 @@ const myChats = computed(() =>
     .sort((a, b) => b.meta.validFrom.localeCompare(a.meta.validFrom)));   // newest first
 
 // The Profiles of the others in one, for their names and pictures
-const others = (chat) => Object.keys(chat.value.grants)
-  .filter((sub) => sub !== me && chat.value.profileIdBySub?.[sub])
-  .map((sub) => store.lmz.profiles[chat.value.profileIdBySub[sub]]);
+const others = (chat) => Object.entries(chat.value.grants)
+  .filter(([sub, grant]) => sub !== me && grant.profileId)
+  .map(([, grant]) => store.lmz.profiles[grant.profileId]);
 ```
 
-- **The node holds what that list needs:** its grants, a `profileId` beside each (DI17), its label, and when it was last written. It does not hold the time of the last post. So a list with the latest post first waits (§ *Beyond this task*).
+- **The node holds what that list needs:** its grants, each with a `profileId` (DI17), its label, and when it was last written. It does not hold the time of the last post. So a list with the latest post first waits (§ *Beyond this task*).
 - **Finding her chats is cheap, and what grows is the tree that every page loads.** Take a Star of 100 people and 500 chats. Indexing the tree and searching it took 0.2 ms in Node (measured 2026-12-23). Those 500 nodes add about 380 KB to what each page loads, which is about 50 KB once compressed. At 5,000 chats it is 3.8 MB, or 600 KB compressed. Rows RM221 and RM224 of [roadmap-backlog.md](roadmap-backlog.md) would each make that load smaller.
 - **Adding a person opens another chat** (D1). When Sally picks Sam, her page asks the Star for the chat of the two of them (DI21). The Star finds that chat's node, or creates it with a grant for each. It does this as the agent, which holds `admin` on the node above.
 - **A person's `write` adds nobody to a chat that is already there.** Giving a grant needs `admin`. So the tree itself keeps Sam out of what Sally said before he was there (G3). As on any node, `write` also covers renaming it and deleting it. No page offers to delete a chat.
@@ -147,7 +147,7 @@ const others = (chat) => Object.keys(chat.value.grants)
   nodeId: APP_CHATS_NODE_ID,   // a fixed id a page can import, as ROOT_NODE_ID is
   slug: 'chats',
   label: 'Chats',
-  grants: { 'agent:acme.groceries': 'admin' },
+  grants: { 'agent:acme.groceries': { permission: 'admin', profileId: 'agent:acme.groceries' } },
 }
 ```
 
@@ -408,19 +408,28 @@ sequenceDiagram
 - **The rule takes an id that names an app, and never one that names a Universe.** Otherwise whoever claimed a Universe called `lumenize` could change `agent:lumenize`. That Profile keeps the rule it has.
 - **Studio's agent has a tool that sets the name and the picture.** It runs under the claims on the post. It adds a new name to the agent's tags as well, so `@basil` works from then on. The old name stays in the list until someone asks to drop it. Jennifer attaches the picture to her post in Studio's chat, and the tool stores it as a profile picture. When a collaborator who administers nothing asks, Studio's agent asks for a scope admin's yes in the same chat, as it does for an invite today.
 
-**DI17. A grant carries the person's `profileId` beside their `sub`.** Each `sub` has exactly one `profileId`. Someone who belongs to several Stars has a `sub` in each, and the same `profileId` behind all of them. A node grants several people, so it gains a lookup that gives the `profileId` for each `sub` it grants:
+**DI17. A grant holds the person's `profileId` beside their permission.** Each `sub` has exactly one `profileId`. Someone who belongs to several Stars has a `sub` in each, and the same `profileId` behind all of them. So a grant becomes an object with both:
 
 ```ts
-grants:          { '8d2f…': 'write', 'c91a…': 'write' },       // Sally and Sam, as today
-profileIdBySub?: { '8d2f…': 'p-sally…', 'c91a…': 'p-sam…' },   // one for each of them
+// today
+grants: { '8d2f…': 'write', 'c91a…': 'write' }
+
+// with this task
+grants: {
+  '8d2f…': { permission: 'write', profileId: 'p-sally…' },
+  'c91a…': { permission: 'write', profileId: 'p-sam…' },
+}
 ```
 
 - **A `sub` is a random id, and nothing in it says whose Profile it is.** A person's claims hold both ids. The tree holds only the `sub` today, so whoever reads a grant can't tell whose it is.
-- **The field is optional because every new field of a platform type is** (ADR-024). A node that grants nobody leaves it out, and so does one that grants only `anyone`.
+- **This changes the platform type `_OrgNode`, so every orgTree has it,** in each app's Stars, in its Galaxy and in its Universe. An app's own page can then name everyone a list is shared with.
+- **What reads a grant as a permission changes with it.** `grants[me] === 'admin'` becomes `grants[me]?.permission === 'admin'` in our code, in `access-control.md` and in `api-reference.md`. What a page sends stays as it is, `setPermission` and an invite included.
+- **It lands before the wipe** (D9). Once people use an app, ADR-024 would have us keep the old shape beside the new one. Nobody outside the team has an app until the first invite.
+- **`profileId` is optional, since a grant to `anyone` has none.** An agent's is its `sub` (D36).
 - **A page goes from a grant to a Profile, and so to a name and a picture** (D21, D24).
 - **It comes from where the `sub` came from.** The answer to an invite carries both, once the Registry adds it. A person's own call carries theirs in its claims. Another grant they hold in the same tree has it already.
 - **When none of those has it, the plane looks for a page the person has open in that Star,** since a subscription's row holds both ids. That covers a `setPermission` that names a member who holds no other grant. If they have no page open, the grant is written without it, and a page shows no name for them.
-- **Every write of a grant changes both fields in one version,** a revoke included. Grants stay keyed on `sub`, and no permission check reads the `profileId`.
+- **Grants stay keyed on `sub`,** and no permission check reads the `profileId`.
 
 ### The app's guidance
 
@@ -572,7 +581,7 @@ return snapshots.map((round) => round.value);
 - **ADR-008:** every member of the Star can read who is in each chat. What was said in one can be read by the people in it, by an admin, and by anyone granted the root (DI23).
 - **ADR-016:** what the agent writes for Sally records her claims with the agent in `act`, and no check reads `act`.
 - **ADR-023:** the hooks that write a new app's agent's Profile and clear a deleted one's are our own code alone, so what they call is `@rawRpc()`-decorated.
-- **ADR-024:** every change to a platform type is an optional field or a new type.
+- **ADR-024:** each change to a platform type is an optional field or a new type, except that a grant becomes an object (DI17). That one lands before the wipe.
 - **ADR-025:** the tree decides every permission here, and the agent holds grants like anyone.
 - **No approval step** (`docs/vision/_ai-security.md`). Sam's yes in DI12 is how the agent comes to hold claims that can read his list.
 - **What this changes elsewhere:**
@@ -621,7 +630,7 @@ return snapshots.map((round) => round.value);
 | D6 | **The agent sees pictures the way Studio's agent does,** through the `_File` and R2 storage the files task built (Larry, 2026-12-22). It may also add a posted picture to a resource (Larry, 2026-12-22). A file's bytes are stored under the Star's scope, so the resource takes the post's `_File` value and no bytes move. | — |
 | D7 | **The agent's tools are reading and writing resources, `invite`, giving or removing a grant, and creating an orgTree node** (2026-12-22). Reading and writing resources, `invite` and giving a grant are Larry's. Removing a grant and creating an orgTree node are Claude's. More are added later. An orgTree node is a resource any member may read, so the agent reads the tree with the same tools. | The whole `resources` door, every orgTree change included — Larry chose a smaller set to start. |
 | D8 | **The app's agent runs on Studio's default model, through the same lane** (Claude, 2026-12-22). This task meters nothing per tenant. | — |
-| D9 | **The row's Gate is `deploy`** (Claude, 2026-12-23). Everything this task stores is new or optional, so it can land before the wipe or after it. | `data` (Claude) — the row said this while Studio's chat was to change types here. RM401 has that now. |
+| D9 | **The row's Gate is `data`** (Claude, 2026-12-23). A grant changes shape (DI17), and every stored orgTree holds some. So this lands before the wipe, as RM401 does. | `deploy` (Claude) — it held while the `profileId` was to be an optional field beside the grants. |
 | D10 | **The app's agent has a name of its own, and is "Agent" until the app gives it one** (Larry, 2026-12-22). `@agent` always works. Every other tag is in one list, the agent's name and its misspellings alike (Larry). This file says *name*, as a Profile does, because a *label* here is an orgTree node's. | `agent:lumenize` — it is Studio's agent, so every app's agent would show as Lumenize. The name as a tag that is not in the list (Claude) — nobody could see or change every tag in one place. |
 | D11 | **The app's agent has a Profile, which holds its name and picture** (Larry, 2026-12-22). Studio's agent has one, which seeds itself. | The name and picture beside the guidance (Claude) — a page already shows who wrote a post by reading a Profile, and it would need a second way for the agent alone. |
 | D12 | **Whether the agent answers depends on who is tagged and who is in the chat** (Larry, 2026-12-22). RM6 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) decided nearly the same rule for Studio, with Cloudflare's Clef as the classifier. It is not built: Studio's agent answers every post. The rule here counts the people in the chat, where RM6 counts those present, since someone away reads the answer later. It asks the classifier about a post that tags someone else, where RM6 leaves that post alone. | Answer every post, as Studio does — the agent would answer what people say to each other. The agent's own model decides (Claude) — each post between people would cost a turn. |
@@ -683,4 +692,4 @@ return snapshots.map((round) => round.value);
 | D76 | **The agent makes up to three suggestions in a row, and then waits until the person posts** (Larry, 2026-12-23) (was Q26). Each comes after the number of days Jennifer set. Someone who opens the app each day and never types in the chat then gets more than one. The limit is ours, and no setting changes it (Claude). | One, until the person posts, as DI13 had it (Claude) — someone who uses the app and doesn't chat would get one suggestion for good. No limit (Claude) — someone who has left would cost a turn each time, and come back to a pile of suggestions. |
 | D77 | **Each app's agent keeps one Markdown text about a person, and is sent no other agent's** (Larry, 2026-12-23). What an app's code planted then misleads that app's agent alone. ADR-012 names a split by scope as its answer to an admin of one scope who reads what concerns another, and this is that split (Claude). | An entry for each note, all of them sent to every app's agent (Claude) — each agent would have to judge what the others noted, and one app could plant a line for another's. One text for every app, as the field is today — two apps would overwrite each other. |
 | D78 | **The model changes the notes with an edit** (Claude, 2026-12-23). The Star makes the edit in the text it read, and writes the whole text to the Profile. | The model writes the whole text (Claude) — a line it left out would be gone, and nobody would know. The turn's round would also hold everything noted about the person, where an admin of the Star can read it. |
-| D79 | **The lookup on a node is called `profileIdBySub`** (Claude, 2026-12-23). It says that each `sub` has one. | `profileIds` (Claude) — Larry read it as several for one person. The `profileId` inside each grant, as `{ permission, profileId }` (Claude) — every app reads `grants[sub]` as the permission, and ADR-024 keeps the shape of a field that a platform type already has. |
+| D79 | **A grant is an object that holds the permission and the `profileId`** (Claude, 2026-12-23). Larry asked why the platform type shouldn't change. With one entry for each person, the two can't disagree. A stored shape may change freely until the first invite. | A second field on the node that gives the `profileId` for each `sub` (Claude) — every write of a grant would have to change both. It was meant to follow ADR-024, whose rule protects apps that people already use. |
