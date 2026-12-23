@@ -153,7 +153,7 @@
 3. **Only the poster is present and nothing is tagged → respond.** "Present" is the chat query's live subscriber roster, which the Galaxy already holds, keyed by `sub` so a person with two tabs counts once. Personas never appear: they sign in to the preview, not to Studio's chat.
 4. **Others are present and nothing is tagged → a cheap model decides**, from the roster and the last six or so messages with their bylines. It fails open to respond, since an unanswered request is the worse error in a building session.
 
-**The classifier for case 4: start with Cloudflare's Clef** (Larry, 2026-10-10), picked over Jev as faster, more local and cheaper. The shape below was written for Jev, `typesafe/jev` (Larry, 2026-09-20), which answers typed questions about one state with a calibrated probability. It comes from [the model page](https://developers.cloudflare.com/ai/models/typesafe/jev/) and has never been run here, so check it against Clef's docs at pickup:
+**The classifier for case 4: Cloudflare's Clef 2** (Larry, 2026-12-22). It is the successor to Clef, which he picked over Jev on 2026-10-10 as faster, more local and cheaper. RM29 measures it first. The shape below was written for Jev, `typesafe/jev` (Larry, 2026-09-20), which answers typed questions about one state with a calibrated probability. It comes from [the model page](https://developers.cloudflare.com/ai/models/typesafe/jev/) and has never been run here, so check it against Clef's docs at pickup:
 
 ```ts
 const { respond } = await env.AI.run('typesafe/jev', {
