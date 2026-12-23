@@ -10,6 +10,8 @@ Each list item carries an ID: `G` for a goal, `B` for something in today's code 
 
 **Studio's chat stores its posts, runs its turns and draws its page with the parts that RM29 builds for an app's chat.**
 
+<!-- This section is missing the title reason for its existence... namely to use the in-app chat parts. -->
+
 In Studio's chat:
 
 - **G1. Nobody can change or delete a post.** Jennifer invites Austen to help build her app. Today Austen could rewrite Jennifer's post, or the agent's reply, with a call from the browser's console. After this the Galaxy refuses it.
