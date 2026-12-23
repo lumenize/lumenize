@@ -39,7 +39,7 @@ It comes right after RM29, because until then each fix to one agent's turns may 
 
 - **RM29, an agent in every app,** is built first, in [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18 and DI19 the parts of the page.
 - **RM50, the wipe,** waits for this one. Both are in [roadmap-pre-alpha.md](roadmap-pre-alpha.md).
-- **RM360, stages for a big build,** in the same file, has experiments running on Studio's agent. So this lands between two rounds of them. It changes nothing the agent is told, except to write Markdown (C4). A script of theirs that reads a turn's summary has to read it from its new type.
+- **RM360, stages for a big build,** is done for now (Larry, 2026-12-23). It is in the same file's § *Shipped*, and its experiments on Studio's agent have stopped. If they start again, this lands between two rounds of them. It changes nothing the agent is told, except to write Markdown (C4). A script of theirs that reads a turn's summary has to read it from its new type.
 - **RM47, reading turns back from production,** is in the same file. Its tool, `prod.ts turns`, reads a turn by the types this replaces, so it changes with them.
 - **RM57** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) asks that nobody can change another person's message in Studio's chat. This does that. The row keeps `ServedBuild`, the record of a build that `.dev` serves, which anyone who can post can still overwrite.
 - **RM16** in the same file lets a person reply to one post. That will be an optional field on `_ChatMessage`, so both chats can have it.

@@ -6,7 +6,7 @@
 
 **How to read this file.** § *What remains* is the plan, in order. Each section after it holds what one item needs and has no task file for yet. Once a task file exists it is the authority, and this file keeps one line. Built work is one line in § *Shipped*. Work deferred past pre-alpha is not tracked here: it lives in `tasks/on-hold/` and [roadmap-backlog.md](roadmap-backlog.md). Task files are written one at a time and archived when built.
 
-**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362, RM364 and RM365 are there too, and so are RM1, RM359 and RM363.
+**`RM` numbers are handles other files cite.** One series runs through every `roadmap-*.md`. A number is assigned once and never reused, so it says nothing about order, a gap is an item that left, and an item keeps its number when it moves between these files. `node scripts/next-roadmap-id.mjs` prints the next free number. RM45, RM46 and RM48 are in § *Shipped*. So are RM49, RM51, RM52, RM53 and RM54. RM362, RM364 and RM365 are there too, and so are RM1, RM359 and RM363. RM360 is there as well.
 
 ## What remains
 
@@ -23,7 +23,6 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
 | RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Both reviews are done, Stage 2 on 2026-12-23, and Larry has read the design. Next is the build, once he says go | data |
 | RM401 | **Studio's chat moves onto the parts an app's chat is built from** — the types of its posts, the code that runs a turn, and the page. Nobody can change a post then, and the chat loads far less | [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) | Pass 1 is written, taken out of RM29's file on 2026-12-23. Next are its Stage 1 review and the phases, once RM29 is built | data |
 | RM397 | **An app leans on its chat, and has fewer views** — Studio's agent builds a view for what a person does often, and leaves the rest to the app's agent. One app is built both ways, and people say which they would rather work with | § *RM397: An app leans on its chat, and has fewer views* | Needed, once RM29 is built | deploy |
@@ -53,52 +52,6 @@
 
 ---
 
-## RM360: A build too big for one turn is planned in stages
-
-**Goal:** a user-developer asks for an app too big for one turn. Studio writes a plan of stages into the workspace, and each later turn builds one stage and leaves a preview that works.
-
-**Status (Larry, 2026-12-21):** a session is running experiments to find the plan for this item, and no task file is expected. Each cycle makes a small change to Studio and then runs the experiments again. Larry expects those cycles to leave Studio good enough to call this item done. The shape below is where the experiments started, not a design to build.
-
-**Why:** every app built so far was built in one turn, and Gigi Kaizen is too big for that (Larry, 2026-12-19). Its proposed first version has a few parts:
-
-- **Entry types:** Recipe, Plant, Adventure and Memory.
-- **Workflow States:** Imagine, Learn, Prepare, Remember and Reflect.
-- **Classification:** seasons, default and custom, and eight archetypes, one primary and the rest supporting.
-- **Entry points:** Today, Inspiration and Season.
-- **Content:** curated templates, and photos on every entry.
-
-A run stops at 256 rounds or 14 minutes, and a model asked for all of that at once builds a thin copy of each part.
-
-**Before the first invite** (Claude, 2026-12-19). RM359 and RM376 came first, and both are built. The plan is written from an app's spec, which is a repo RM376 clones or the files RM359 brings in.
-
-**What exists:**
-
-- **The skills are stages already.** `define-the-cast`, `define-ontology` and `wire-a-view` in `apps/nebula/platform/skills/` are the order a first build follows.
-- **The model can write files that last across turns**, under `docs/` and `.agents/`, and git keeps their history.
-- **A later stage can add types to the ontology with no migration**, since a type's change is expand and contract.
-- **RM26, a long chat is compacted**, is in [roadmap-agent-generalization.md](roadmap-agent-generalization.md). A build of many turns makes a long chat, so this item may pull RM26 forward.
-
-**The shape, not yet designed:**
-
-- **The plan is a file, `docs/plan.md`**, which the user-developer can read and change by asking. Each stage names what a person can do in the preview when it is done, and the chapters of the spec it reads, in a cloned repo or under `docs/spec/`.
-- **A new skill writes it.** The model reads the skill when a request is larger than one turn, and how it tells is the hardest part to specify.
-- **The cast and the ontology come first**, for the whole app. Every later stage hangs on them, and a stage that changes them late costs the most.
-- **Each stage ends with a build that passes**, and the model marks the stage done in the plan.
-- **The plan holds the questions the model must ask.** Jennifer's chapter 12 calls its first version "subject to validation", and her architecture chapter leaves questions open on templates, seasons and Prepare plans. A model that guesses at them builds the wrong app with confidence.
-
-**Her spec is now a repo, and it assumes its team picks the infrastructure** (Claude, 2026-12-21). `jmaccherone/gigikaizen` holds her book since 2026-12-20, and RM376 clones it. A few things in it bear on the plan:
-
-- **Its workshop file lists nine stages**, each with what a person can do when it is done. That is the order she expects, so the experiments can compare the plan Studio writes against it.
-- **The same file asks where files are stored, how search is indexed and how backups run.** The platform decides those, and a model that reads them as its own work designs storage in place of the app. § *What Gigi Kaizen waits for* says how we answer the file.
-
-**Open: who starts the next stage.** The user-developer can say "next", or the agent can post the next stage to itself until a question stops it. The first is safe and slow. The second is what RM15's wake check in the agent roadmap would make cheap.
-
-**Done when:**
-
-- A request the size of Gigi Kaizen's first version ends its first turn with `docs/plan.md` and no half-built app.
-- A later turn builds one stage, and the plan shows that stage done.
-- Jennifer's own build is the real test, and RM47 reads its turns back.
-
 ## RM29: Every app includes an agent
 
 **Its task file is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md),** which has the design and the phases. It also builds row RM2. Its reviews ended with Stage 2 on 2026-12-23, and the build has not started.
@@ -119,13 +72,13 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 
 **Why:** `docs/vision/agent-first-ui.md` puts chat over components. RM29 gives every app the chat, and its guidance does not say to build less because of it. So Studio's agent would go on building every view it builds today, with a chat beside them.
 
-**Before the first invite, and not in fast-follow** (Larry, 2026-12-22). It comes after RM29, since nobody has used an app's agent yet. It also comes after RM360, whose experiments are changing the same guidance.
+**Before the first invite, and not in fast-follow** (Larry, 2026-12-22). It comes after RM29, since nobody has used an app's agent yet.
 
 **One app is built both ways, and people try both** (Larry, 2026-12-22). One build follows today's guidance, and the other leans on the chat. What we want to know is which one people would rather work with, and only people can say. Larry would like Austen, who is a UX designer, to lead it. She has not been asked.
 
 - **Gigi Kaizen is a poor app for this.** Jennifer's first-release spec already names the places a person goes and what each offers, so most of its views are decided.
 - **The grocery list in `docs/vision/agent-first-ui.md` § *A grocery list app* fits** (Claude). It has a thing people do many times, things they do rarely, and more than one person.
-- **We run both builds ourselves first** (Claude), as RM360's experiments do. A build whose agent cannot do what its missing views did is not worth anyone's time to compare.
+- **We run both builds ourselves first** (Claude), as RM360's experiments did. A build whose agent cannot do what its missing views did is not worth anyone's time to compare.
 
 **Not settled:**
 
@@ -211,6 +164,11 @@ Where each thing that waits is tracked:
 
 **Before the first invite: read a turn back from production.** After the deploy, one turn runs on production, and Claude Code reads back its `Message` and its `Round`s. `apps/nebula/harness/prod.ts` signs in to production and lists the Universes, then stops; the read extends it, and `apps/nebula/harness/lib/turn-calls.ts` already reads a turn's calls from its rounds on a local stack. It runs under Larry's superuser login, which holds dominion on every host (§ *Building blocks that exist*), so the same read reaches any tester's Galaxy with no impersonation. It writes a local JSON corpus that Claude reads to answer Larry's questions about how a user's builds went. It is local tooling inside the harness and never rides a deploy. Both were built on 2026-12-19. `npx tsx apps/nebula/harness/prod.ts turns acme.crm` writes each turn of that app under the gitignored `harness/.turns/`, and with `LUMENIZE_PROD_ORIGIN` set to the test target it read a kept app's turn there. Only the read from production is left, and it waits for the wipe.
 
+**Read the first turns of Jennifer's build with RM360 in mind.** Its guidance was tried only on a simulated person who told the agent an idea a little at a time. She brings a written spec, in a repo that Studio clones. Her turns show whether RM360 needs more work:
+
+- **The plan.** The agent should write `docs/plan.md` from her spec and build one piece at a time. Her workshop file lists the stages she expects, so the two can be compared.
+- **What the platform decides.** That file also asks where files are stored, how search is indexed and how backups run. An agent that takes those as its own work designs storage in place of the app.
+
 **A notice to Larry when a turn ends badly.** The Galaxy knows as the turn ends. A turn past its deadline and a turn that throws already log at error level, so each raises a Workers Issue. A turn that stops on `max-depth`, `loop-detected` or `build-unavailable`, or whose last build had findings, ends through the loop's own commit and logs nothing at error. One error-level line there, `a turn ended badly: max-depth` for that stop, names the Galaxy and covers those, so no sink of ours is built. It was built on 2026-12-19. An Issue can reach Larry by email: Cloudflare Notifications offers an *Issue Detected* alert for Workers Issues, and the account's email destination is ready. The account has no such policy yet, and creating one is Larry's step. With four or five testers, hearing of a stuck turn within the hour is most of what stepping in live would buy.
 
 **Later uses of the same record are in fast-follow:** the daily digest (RM19), the model's own findings (RM22), and the nightly replay loop, which runs testers' turns against the bench in [on-hold/offline-prompt-harness.md](on-hold/offline-prompt-harness.md).
@@ -273,6 +231,7 @@ One line each. The archived file is the record, and the code is the authority.
 
 Newest first. Where a build's own date was not recorded, the date is the day its task file was archived.
 
+- 2026-12-22 — RM360, a build too big for one turn is planned in stages. It is done for now (Larry, 2026-12-23), and what comes next waits on how it goes for real people. A new skill, `frame-the-app`, has Studio's agent ask for the rest of an idea and say how big it is. The agent then proposes a first piece. It writes the order to `docs/plan.md`. Each later turn ends by asking whether the next piece is still what the person wants. A simulated person brought an idea like Gigi Kaizen to it, a little at a time. Every finished run with the skill wrote an ordered plan before it built, and none of the four compared on the old guidance did. No run started from a written spec, as Jennifer's build will (§ *RM47: Use the turn record*). The weak spots the runs found are T11, T12 and T14 in [tweaks-from-driving.md](tweaks-from-driving.md). No task file: the guidance landed in `5ae3d08`, and the runs are in `experiments/studio-framing-eval/RESULTS.md` on the branch `experiment-studio-framing-eval`, which never merges
 - 2026-12-22 — RM376, Studio clones and pulls an external git repo. The model runs git itself, with a `git` tool that takes git's own arguments, in the workspace or in a clone under `.references/`. It lists with `list_files`, searches with `grep`, and deletes a clone with `remove_reference`. `read_file` reads text and pictures there, and no file tool writes there. A turn is shown at most 12 MiB of pictures. A model call that fails now ends in a plain line, and the provider's error stays in our logs. `model-pulls-a-reference` and `reset-then-build` drive it. Task file: [archive/rm376-studio-clones-and-pulls-an-external-git-repo.md](archive/rm376-studio-clones-and-pulls-an-external-git-repo.md).
 - 2026-12-21 — RM1, RM359 and RM363, an app stores files and Studio takes them. A `_File` value names bytes kept in R2 under `files/{scope}/`, and a page stores and reads them with tickets its mesh node signs. A read ticket names the version the page shows. `FileImage` and `FileLink` in `@lumenize/ui` show a picture and save a file. Studio's chat takes files: the model sees a picture, reads a text or Markdown file, and copies one into the workspace with `keep_attachment`. A `.docx` or a PDF is stored and not read. C9, a photo from a real iPhone, waits on a hand check, as RM388 → [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md)
 - 2026-12-20 — RM364, every page answers with a strict Content-Security-Policy. `pageContentSecurityPolicy` in `packages/mesh/src/auth/page-policy.ts` builds the header for each kind of page, and its JSDoc is the record of what each may load. A refused load is an error in the page's log. A few things differ from the plan. Every Star's page may build a function from a string, not only a `.dev` Star's, so an app is published under the policy it was tested under. `blob:` and `data:` pictures are allowed already. Every page may load Cloudflare's Web Analytics script, which Cloudflare's edge adds to each page of the deployed zone (Larry, 2026-12-20). `hosts-and-frames` reads the header on every kind of page, and `toasts-in-an-app` builds an app under it. A local stack serves Studio and the sign-in pages from vite, without the policy, so those pages meet it only deployed. No task file

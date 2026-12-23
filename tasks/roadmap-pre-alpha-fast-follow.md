@@ -331,7 +331,7 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 
 **Goal:** know whether Studio's model should think more on an app much larger than the ones measured. Since 2026-12-20 the model runs at low effort with five lines on working efficiently in its tool contract (pre-alpha's § *Shipped*, RM373). That was measured on one small app, shared shopping lists, and on one change to it.
 
-**Trigger:** an app much larger than shared lists is ready to build. Jennifer's Gigi Kaizen is the candidate (§ *RM321: Studio takes files into an app's source* links its spec). [roadmap-pre-alpha.md](roadmap-pre-alpha.md), row RM360, plans a build that size in stages, so this runs once that is built.
+**Trigger:** an app much larger than shared lists is ready to build. Jennifer's Gigi Kaizen is the candidate (§ *RM321: Studio takes files into an app's source* links its spec). Studio plans a build that size in stages since 2026-12-22 ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shipped*, RM360), so this waits only for the app.
 
 **What to run.** The same request under each condition, several runs each, taken in turn so a day's drift falls on every condition alike:
 
