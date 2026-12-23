@@ -569,7 +569,7 @@ return snapshots.map((round) => round.value);
 
 - **Its parts are components that Studio's page can use too:** a post with its picture and byline, the Markdown view, the reply as it streams, and `MessageInput`. Studio has the last already, and moves onto the others in RM401.
 - **It shows the list of chats and the open one.** Which one is open is a prop with an event, so the page can carry it in its URL (ADR-017).
-- **A person starts a chat with others by picking them from a list.** The list is everyone who holds a grant in the Star, with the name and picture on each one's Profile. The page then shows the chat of those people, or an empty one until the first post (DI21). Someone who is not on the list comes in through the agent, which can invite them (G6). That covers an admin who holds no grant.
+- **A person starts a chat with others by picking them from a list.** The list is everyone who holds a grant in the Star, with the name and picture on each one's Profile. The page then shows the chat of those people, or an empty one until the first post (DI21). Someone who is not on the list comes in through the agent, which can invite them (G6). That covers an admin who holds no grant. The list serves a Star of a few dozen people. A larger one wants a box to type a name into, which is RM404 of [roadmap-backlog.md](roadmap-backlog.md).
 - **It subscribes to the Profile of each person in the chat, and to the agent's** (D21). It shows "Invited" for a person whose Profile has no name yet.
 
 **DI19. A post is drawn from Markdown, token by token.** `marked` splits the text into tokens, and the component draws each as an element of its own.
@@ -577,6 +577,7 @@ return snapshots.map((round) => round.value);
 - **HTML in a post shows as the text it is.** So nothing a model or a person writes becomes part of the page.
 - **A link opens only an `https:` or a `mailto:` address.** A picture on another site shows as a link to it.
 - **A quoted block is how Studio's agent shows the guidance it is about to change** (G4). Studio's page shows its `>` marks as they are until RM401.
+- ⚠️ **Design consideration: charts and richer layouts may one day be drawn in the chat, as someone asks for them** (Larry, 2026-12-23). `marked` draws none of these. It hands over a fenced block with the label on its fence, such as `chart` or `mermaid`. The component picks what draws the block by that label, and shows a label it does not know as code. So a chart would need one more entry there, and no change to how a post is stored. RM405 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) has the rest, and says why HTML in a post is not the way.
 
 **DI20. Every new app starts with the chat in it, and Studio's guidance keeps it there.** The `App.vue` that a new Workspace is seeded with holds `<AppChat />`. Studio's agent replaces that file when it writes the app's first page, so Studio's guidance says that every app has the chat, and that a page without one gets it.
 

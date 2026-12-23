@@ -1002,6 +1002,10 @@ Strengthen the case that Nebula's data layer is an *ontology* (not just a typed 
   - About ten scenarios repeat the consent-card clicks `acceptInviteInBrowser` holds, and `client-resources.ts`'s `disconnectedBeforeAccept` builds an `AbortError` by hand where `createAbortError` serves.
 
 - [ ] **RM335. The Client fills a type's `@default` fields before it submits a write (Larry, 2026-12-13).** Only the host's validator fills them today, so the value a page holds after its own write lacks them until the host's copy arrives. The Client has the type's TypeScript, or should, so it can fill them first. The host's fill then becomes a second line of defense. Raised while deciding D17 of `tasks/archive/a-tab-subscribes-in-batches.md`, which does not need it. `tasks/roadmap-backlog.md`, row RM314, is the same tag's input and output types.
+- [ ] **RM404. A box to type a name into, in place of a list of everyone (Larry, 2026-12-23).** RM29's chat has a person pick whom to chat with from a list of everyone who holds a grant in the Star ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), DI18). Past a few dozen people that list is too long to scroll. Sally would type "sa" and be shown Sam and Sandra. Larry changes any long list to a filter box, and row RM279 wants the same for Home.
+  - **Where the names come from decides how it is built.** A page has to hold everyone's name to filter them itself, and it gets each name from that person's Profile. That is one subscription for each person in the Star. The Star already keeps names for the agent's `find_people`, so the box could ask the Star.
+  - **It belongs in `@lumenize/ui`.** An app where people share a list needs the same box in its share form.
+  - **Trigger:** the first Star with more than a few dozen people.
 
 ## Nebula Studio UI
 

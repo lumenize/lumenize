@@ -313,7 +313,7 @@ On 2026-11-20 a copy of the scaffold got these mistakes: `{{ name.toUpperCas() }
 
 **Goal:** a change that breaks something an app already did is caught before a person meets it (Larry, 2026-12-23). Jennifer asks for a pantry, and the build that adds it also breaks sharing a list. A test shares a list as Sally, looks for it as Sam, and fails. Studio's agent reads that and fixes it in the same turn.
 
-**What exists.** Studio's agent already checks its work by hand. `run_in_tab` runs code in a persona's page of the preview, and each persona is a real member of the `.dev` Star. RM29 has it post to an app's own agent as a persona, and read what that agent did. Nothing keeps what it tried, so the next build starts from nothing.
+**What exists.** Studio's agent already checks its work by hand. `run_in_tab` runs code in a persona's page of the preview, and each persona is a real member of the `.dev` Star. RM29 has it post to an app's own agent as a persona, and read what that agent did. Nothing keeps what it tried, so the next build starts from nothing. RM336 of [roadmap-backlog.md](roadmap-backlog.md), a run-through shown in a persona's tab, would store its steps, and calls replaying them most of a regression check.
 
 **Trigger:** a change to an app breaks something that worked, and a person finds it. It could also come with the publish path (RM4, RM5), since that is where a break starts to cost a tenant.
 

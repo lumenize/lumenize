@@ -240,6 +240,23 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Trigger:** an app that includes the agent has a reason to speak at a time of its own, other than a chat gone quiet. Gigi Kaizen's seasons are the likely first.
 
+## RM405: The chat draws charts and richer layouts of data
+
+**Goal:** a person asks for a view, and it appears in the chat (Larry, 2026-12-23). Sally asks "how much have we spent on groceries each month?", and the reply holds a chart. Today a chart has a fixed place in an app, and Studio's agent builds it there. Larry expects that charts and read-only layouts will mostly be put into the chat as they are asked for. That takes `docs/vision/agent-first-ui.md`'s chat over components further, and leaves an app with fewer views still (RM397).
+
+**It is feasible on what RM29 builds.** A post is Markdown, and `marked` hands over each fenced block with the label on its fence. A block labelled `chart` could hold a few lines of JSON, and a component of ours would draw them. A block labelled `mermaid` would be drawn by Mermaid, for a sequence diagram. RM29 leaves a place to add such a label, and shows one it does not know as code ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), DI19).
+
+**HTML is allowed in Markdown, and is not the way here** (Claude). RM29 shows it as text. Put into the page, HTML that a model or another person wrote would sit beside the reader's own session. An app's `Content-Security-Policy` would also refuse its inline scripts and styles.
+
+**Trigger:** people ask an app's agent for a view it can only describe in words. RM397's two builds may show that first.
+
+**What it has to answer:**
+
+- **What the block holds: the numbers, or the query that finds them.** Numbers stay as they were, and everyone in the chat reads them. A query stays live, and each reader's page runs it under their own claims. So Sam would see only what he may read.
+- **Which layouts are ours to draw.** A chart, a table with pictures and a set of cards might cover most requests. Anything freer would be HTML in a frame that has no session. That frame needs a page and a policy of its own, since one written into the app's page takes the app's policy.
+- **Which chart library.** [rm28-time-series-cube.md](rm28-time-series-cube.md) weighs amCharts, whose licence is not settled for our case. A library is also code that every page with the chat would load.
+- **How a view someone wants to keep gets a place in the app.** When a person asks for the same one again and again, Studio's agent could offer to build it in.
+
 ## RM26: A long chat is compacted
 
 **Goal:** older posts of a chat become a summary the model reads in their place, so a chat of any length fits the model's context and the Galaxy's memory. Split out of [nebula-query-upgrade.md](archive/nebula-query-upgrade.md) on 2026-11-24, whose D8 and D10 wait on it.
