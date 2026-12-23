@@ -1,54 +1,24 @@
 /**
- * Debounce + serial-per-resource submission queue. Validated in isolation
- * (`tasks/archive/debounce-serial-queue.md` D0/D1) and ported here verbatim.
+ * The submission queue under the page's store: when each write is sent, and what version and merge
+ * base it carries, with one transaction in flight per resource. The store paints a write before it
+ * comes here. `conflict-outcome.ts` owns what an outcome means: it supplies `interpretCommit`, and
+ * hears every outcome that did not commit. The resource stays occupied until it concludes, so a
+ * slow conflict resolver holds up that resource and no other.
  *
- * Responsibilities (and only these): WHEN a transaction submits, WHAT version
- * and base it carries, and serial-per-`(rt, rid)` occupancy. The
- * optimistic store write happens before/outside the queue (every keystroke
- * paints immediately); conflict RESOLUTION (the TransactionOutcome /
- * ConflictResolverVerdict machine) lives in the conflict-outcome engine —
- * the queue delegates every non-committed outcome to `onNonCommit` and holds
- * the resource occupied until that handler concludes via the passed api
- * (async resolver deliberation therefore suspends the queue for that resource
- * while others proceed).
- *
- * The queue is **outcome-shape-agnostic**: commit detection is delegated to the
- * injected `interpretCommit` and every non-commit goes to `onNonCommit`. In
- * production the factory/conflict-outcome engine supplies an `interpretCommit`
- * that reads the v3 outcome shape; the built-in default below recognizes the
- * `{ resolution: 'committed', validFrom }` shape used by the queue's own tests.
- *
- * Pinned semantics implemented here (see the task file for the full list):
- * - quiet window (default 1000 ms, restarted per write) + max wait (default
- *   3000 ms, anchored at the burst's first write) + per-type config + a
- *   per-write `quietMs: 0` eager override (`@debounce(0)`) that flushes the
- *   whole resource;
- * - serial per resource: at most one in-flight transaction per key; writes
- *   during flight buffer (latest-value coalescing — the submission re-reads
- *   the store at submit time);
- * - version chain: each submission's `ifUnchangedSince` is the moment the previous
- *   successful submission committed at (`baselineValidFrom` advances on commit/accept);
- * - merge-base rule: `base` = value at the baseline version the next submission
- *   uses; re-anchors at the commit boundary (committed ⇒ base := the
- *   just-submitted value), on accept-server, and on conflict re-submission;
- * - connection gate: while not `'connected'`, flush + all timers (quiet,
- *   maxWait, in-flight timeout) suspend, so a disconnect rolls nothing back by
- *   itself; on reconnect held writes flush, and a submission sent on a socket
- *   that dropped is sent again by `resendInFlight`, which the Client calls on each
- *   new connection. A write therefore stays pending while the
- *   Client is offline, sent or not, with no timeout running (ADR-026 § *A write
- *   waits while the Client is offline*). A Client that stopped for good, its
- *   session ended, its host deleted or its batches failing, opens the gate
- *   instead (`clientStopped`): each held write is sent at once and fails as the
- *   Client refuses it, until it connects again;
- * - multi-resource explicit batches (m9) occupy all their keys, fold pending
- *   debounced writes for those keys in, and park until every key is free. No key
- *   of a parked batch is sent on its own, and an edit made while one waits is
- *   sent after it;
- * - hold: while a batch of the Client's runs at its host, no write is sent
- *   (`holdWrites`), a resend a refusal's handler makes included, and a write
- *   already sent keeps its timer and waits for its answer. `releaseWrites`
- *   sends each transaction it kept, and its host decides it.
+ * - **Debounce.** A write is sent after a quiet window (1000 ms, restarted by each write) or a max
+ *   wait (3000 ms from the burst's first write), both set per type. `quietMs: 0` sends the resource
+ *   at once.
+ * - **One in flight per resource.** A write made meanwhile waits, and the next submission reads the
+ *   store as it is sent, so it carries the latest value.
+ * - **The version chain.** Each submission's `ifUnchangedSince` is the moment the one before it
+ *   committed at, and its `base` is the value at that moment. Both advance on a commit, on accepting
+ *   the server's value, and on a re-submission after a conflict.
+ * - **A batch of several resources** holds every key it names, takes in their waiting writes, and
+ *   waits until every key is free. No key of a waiting batch is sent alone, and an edit made while
+ *   it waits is sent after it.
+ * - **Offline**, every timer stops and each write stays pending, sent or not (ADR-026 § *A write
+ *   waits while the Client is offline*). `setConnectionState` sends what waited, and
+ *   `resendInFlight`, `clientStopped`, `holdWrites` and `releaseWrites` say what each does.
  */
 import { resourceKey } from '../resource-key';
 
@@ -124,8 +94,7 @@ export interface DebounceQueueConfig {
   /** Read the CURRENT (optimistic) resource state from the store. */
   readResource: (rt: string, rid: string) => { value: unknown; validFrom?: string };
   /** Extract the committed moment from an outcome, or null if not committed.
-   *  Default reads the queue-test shape `{ resolution: 'committed', validFrom }`;
-   *  production supplies one that reads the v3 outcome shape. */
+   *  Default reads the queue tests' shape, `{ resolution: 'committed', validFrom }`. */
   interpretCommit?: (outcome: unknown) => string | null;
   /** Committed: the store should adopt `validFrom` (the queue has already advanced its chain).
    *  `context` is the opaque value passed to `explicitBatch` (undefined for debounced writes). */
@@ -143,7 +112,7 @@ export interface DebounceQueueConfig {
   maxWaitMs?: number;
   /** In-flight infra timeout; suspended while disconnected. */
   timeoutMs?: number;
-  /** Clone for captured value/base snapshots (factory passes a toRaw-aware clone). */
+  /** Clone for captured value/base snapshots. Default `structuredClone`. */
   clone?: (v: unknown) => unknown;
 }
 
@@ -358,16 +327,15 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
   }
 
   /**
-   * Explicit multi-resource transaction (m9): folds pending debounced writes
+   * Explicit multi-resource transaction: folds pending debounced writes
    * for the touched resources into the batch, occupies all keys, parks until
    * every key is free.
    *
    * Each item may carry an explicit baseline `ifUnchangedSince` + pre-write `base` + the
    * submitted `value` + opaque `op` (the conflict-outcome engine's
    * `transactionOps` path: creates, stashed-version updates, moves, deletes, undeletes). When
-   * `ifUnchangedSince`/`value`/`op` are omitted the item behaves like the original
-   * key-only form — baseline + value come from the store (the `transaction`
-   * update-from-store path + its tests are unchanged).
+   * `ifUnchangedSince`/`value`/`op` are omitted, the baseline and the value come from the store
+   * (the `transaction` update-from-store path).
    */
   function explicitBatch(
     items: Array<{
@@ -426,14 +394,16 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
 
   /** Each parked batch whose keys are free leaves, in order, while a write can be sent. */
   function wakeParked(): void {
-    if (disposed || !canSend()) return;
-    for (let i = 0; i < parked.length; i++) {
-      const b = parked[i]!;
-      if (b.keyStates.every(isFree)) {
-        parked.splice(i, 1);
-        i--;
-        leave(b);
-      }
+    if (!disposed && canSend()) leaveFreeParked();
+  }
+
+  /** Send what waited, while a write can be sent: each parked batch first, since its keys are dirty
+   *  with its own write, then each other key with one. */
+  function sendWaiting(): void {
+    wakeParked();
+    if (!canSend()) return;
+    for (const ks of keys.values()) {
+      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
     }
   }
 
@@ -707,12 +677,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
         armTimeout(batch);
       }
     }
-    // A batch parked while offline leaves first, as one: its keys are dirty with its own write.
-    wakeParked();
-    if (!canSend()) return; // the hold keeps them until its release
-    for (const ks of keys.values()) {
-      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
-    }
+    sendWaiting(); // sends nothing under the hold, whose release sends them
   }
 
   /**
@@ -735,11 +700,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     if (disposed) return;
     // A resend made during the hold goes first: it holds its keys, so a batch parked on them waits.
     for (const b of heldResends.splice(0)) send(b);
-    wakeParked();
-    if (!canSend()) return; // still offline: the reconnect sends them
-    for (const ks of keys.values()) {
-      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
-    }
+    sendWaiting(); // sends nothing while offline, and the reconnect sends them
   }
 
   /**
@@ -747,8 +708,8 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
    * connection that dropped before its answer came. The Client calls it on each new connection,
    * since the Gateway keeps an answer only through a short grace period and says nothing of one it
    * dropped. The host recognizes a repeat of a transaction that committed and answers the moment
-   * it committed at (ADR-005), so the batch settles as its first attempt did. The first attempt's send is aborted,
-   * and an answer to it that arrives anyway is stale.
+   * it committed at (ADR-005), so the batch settles as its first attempt did. The first attempt's
+   * send is aborted, and an answer to it that arrives anyway is stale.
    */
   function resendInFlight(): void {
     for (const batch of openBatches) {
@@ -765,22 +726,18 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
 
   /**
    * The Client stopped for good, its session ended, its host deleted or its batches failing, and
-   * will not reconnect by itself. Every held
-   * write is sent now, a parked batch and one the hold kept included, and so is each later write
-   * until the Client connects again: the Client refuses each at once, so it settles as a failed
-   * send and rolls back. A batch already sent needs nothing here, since the Client rejected its
-   * wait as it stopped.
+   * will not reconnect by itself. Every held write is sent now, a parked batch and one the hold
+   * kept included, and so is each later write until the Client connects again: the Client refuses
+   * each at once, so it settles as a failed send and rolls back. A batch already sent needs nothing
+   * here, since the Client rejected its wait as it stopped.
    */
   function clientStopped(): void {
     clientHasStopped = true;
     held = false;
     if (disposed) return;
     for (const b of heldResends.splice(0)) send(b);
-    wakeParked();
-    for (const ks of keys.values()) {
-      clearTimers(ks);
-      if (ks.dirty && isFree(ks) && !heldByParked(ks)) submitKeys([ks]);
-    }
+    for (const ks of keys.values()) clearTimers(ks);
+    sendWaiting();
   }
 
   /** Idle keys adopt a remote snapshot as the new baseline (fanout while no local edit pending). */
@@ -813,7 +770,7 @@ export function createDebounceQueue(config: DebounceQueueConfig) {
     }
   }
 
-  /** Each parked batch whose keys are free leaves, whatever the connection: dispose's flush. */
+  /** Each parked batch whose keys are free leaves, in order, whatever the connection. */
   function leaveFreeParked(): void {
     for (let i = 0; i < parked.length; i++) {
       const b = parked[i]!;
