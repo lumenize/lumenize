@@ -1,7 +1,6 @@
 /**
  * Profile — the global, per-`profileId` Durable Object that holds a person's PUBLIC OIDC fields
- * (`name`/`nickname`/`picture`) plus a PRIVATE field set, of which `privateNotes` ("what the LLM knows
- * about you") is the first and currently the only member.
+ * (`name`/`nickname`/`picture`), and in private what the agent of each app has noted about them.
  *
  * ⚠️ **Private is DERIVED, not enumerated: the public set is the `PUBLIC_FIELDS` allow-list, and every
  * other field is private by construction** (ADR-012). So a newly added field is private without anyone
@@ -20,9 +19,11 @@
  *  - **Public read/subscribe is OPEN** — any authenticated caller holding the `profileId` reads the
  *    public fields. No gate, NO registry read on the hot path. AuthN + the `PUBLIC_FIELDS` allow-list
  *    are what carry the trust; unguessability only bounds enumeration (ADR-012, re-weighted 2026-08-20).
- *  - **`requireOwnerOrAdmin` gates public-field writes + the private set's read/write** — EXACTLY two
- *    capability levels, never per-field roles: anyone who can read a private field can also write it and
- *    write every public one. Owner (JWT `profileId` === this instance — an impersonation token included,
+ *  - **A page is refused the notes**, its own visitor's included. A built app's code holds its
+ *    visitor's token, so it would read what every agent noted. Each app's agent has a text of its own,
+ *    and the Star that calls says which agent asks ({@link Profile.readPrivateNotes}).
+ *  - **`requireOwnerOrAdmin` gates a write of the public fields, and the notes where an app's agent
+ *    asks** — EXACTLY two capability levels, never per-field roles. Owner (JWT `profileId` === this instance — an impersonation token included,
  *    because acceptance is enforced where that token is minted) and
  *    a platform-root token on the agent's own Profile (`NEBULA_SUB`) short-circuit with NO read; an
  *    admin, a superuser included, whose page's host holds dominion over a scope where this profile
@@ -33,8 +34,6 @@
  *  - **An app's agent has a Profile too**, named `agent:acme.groceries`, and takes a change from a caller
  *    with dominion over that app and from nobody else. It holds no membership, so the Registry has no
  *    scope to answer for it: the Profile reads the app from its own name.
- *
- * A private field NEVER rides a pushed/subscribed snapshot — it is served solely by a separate gated read.
  *
  * **A Profile is created by its first admitted write**, and stores nothing before it, so a `profileId`
  * a Client invents leaves no storage behind. Each write runs its guard, then `#create` builds the
@@ -54,7 +53,8 @@ import { mesh } from '../mesh-decorator';
 import { rawRpc } from '../raw-rpc-decorator';
 import { ulidFactory } from 'ulid-workers';
 import { debug } from '@lumenize/debug';
-import { appOfAgent, hasDominionOver, isPlatformScope } from './parse-id';
+import { toRecordedClaims } from './access-claims';
+import { appOfAgent, hasDominionOver, isPlatformScope, parseId } from './parse-id';
 import { NEBULA_SUB, NEVER_WRITTEN_ETAG, REGISTRY_INSTANCE_NAME } from './types';
 import type { AuthClaims } from './types';
 
@@ -77,7 +77,7 @@ export type ProfilePatch = { [K in keyof ProfilePublicFields]?: string | null };
  * A patch's changes, field by field, or a throw that says what is wrong with it. A patch is the
  * validation boundary for code a model wrote, so nothing is dropped quietly:
  *
- *  - a key that is no public field is refused, since a private field has its own gated write;
+ *  - a key that is no public field is refused;
  *  - a field given `undefined` is refused. JSON would drop it and keep the field, a caller who
  *    wrote it may have meant to remove the field, and `{ picture: maybe }` writes it by accident,
  *    so no reading of it is safe;
@@ -126,7 +126,7 @@ interface ProfileUpdateReceiver {
   handleProfileUpdate(profileId: string, result: ProfileSnapshot | Error): void;
 }
 
-/** The public fields, in the ProfileFields k-v table. `privateNotes` and `eTag` are separate keys. */
+/** The public fields, in the ProfileFields k-v table, where `eTag` is a key beside them. */
 const PUBLIC_FIELDS = ['name', 'nickname', 'picture'] as const;
 
 /**
@@ -177,6 +177,9 @@ export class Profile extends UnscopedMeshDO<Env> {
     // WITHOUT ROWID on the TEXT PKs (write-cost — durable-objects.md).
     sql.exec(`CREATE TABLE IF NOT EXISTS ProfileFields (field TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID`);
     ensureSubscribersTable(sql);
+    sql.exec(`CREATE TABLE IF NOT EXISTS AgentNotes (
+      agent TEXT PRIMARY KEY, text TEXT NOT NULL, validFrom TEXT NOT NULL, recordedClaims TEXT NOT NULL
+    ) WITHOUT ROWID`);
     sql.exec(`INSERT OR IGNORE INTO ProfileFields (field, value) VALUES ('eTag', ?)`, this.#ulid());
   }
 
@@ -190,11 +193,12 @@ export class Profile extends UnscopedMeshDO<Env> {
 
   /** Whether a write has created this Profile: it has an `eTag` row. Reads only, so it creates nothing. */
   #written(): boolean {
-    const sql = this.ctx.storage.sql;
-    if (sql.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ProfileFields'`).toArray().length === 0) {
-      return false;
-    }
-    return sql.exec(`SELECT 1 FROM ProfileFields WHERE field = 'eTag'`).toArray().length > 0;
+    return this.#hasTable('ProfileFields')
+      && this.ctx.storage.sql.exec(`SELECT 1 FROM ProfileFields WHERE field = 'eTag'`).toArray().length > 0;
+  }
+
+  #hasTable(name: string): boolean {
+    return this.ctx.storage.sql.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, name).toArray().length > 0;
   }
 
   // ── Reads (OPEN — no gate, NO registry read) ─────────────────────────────────────────────────────
@@ -294,7 +298,7 @@ export class Profile extends UnscopedMeshDO<Env> {
    * the identical shape to `registry.acceptMembership(sub)`, which likewise acts on an identity the
    * Worker proved. No `@mesh()`, which would let any caller with a token write anyone's names.
    *
-   * ⚠️ **Deliberately narrow: the two display NAMES, never `picture` and never the private set.**
+   * ⚠️ **Deliberately narrow: the two display NAMES, never `picture` and never the notes.**
    * Acceptance is the one caller, from the consent screen, which collects only these, or from the
    * mail handler, which passes a persona's slug as its nickname. So a mistake at this seam
    * cannot widen into a disclosure or a takeover. `picture` is excluded because nothing writes one
@@ -341,7 +345,7 @@ export class Profile extends UnscopedMeshDO<Env> {
   }
 
   /**
-   * Start this Profile over with exactly `fields`: whatever it held is gone, private fields and
+   * Start this Profile over with exactly `fields`: whatever it held is gone, notes and
    * subscribers included. Given none, it answers as a Profile nobody has written, and stores
    * nothing. Our own code calls it for an app's agent, as the app is created and as it is deleted, so
    * an app claimed again never shows what its last owner chose.
@@ -406,23 +410,74 @@ export class Profile extends UnscopedMeshDO<Env> {
     }
   }
 
-  /** Read the PRIVATE `privateNotes` blob — gated (owner/admin only), NEVER via a snapshot. */
+  // ── What each app's agent has noted (private, and never in a snapshot) ───────────────────────────
+
+  /**
+   * What the calling app's agent has noted about this person, and the moment it was written. Before
+   * its first write that is an empty text and no moment. Another app's agent has a text of its own,
+   * which this never answers.
+   *
+   * @throws where a page started the call, or its claims are neither the owner's nor an admin's.
+   */
   @mesh()
-  async readPrivateNotes(): Promise<string | undefined> {
+  async readPrivateNotes(): Promise<{ text: string; validFrom?: string }> {
+    this.#refuseAPage();
+    const agent = this.#callersAgent();
     await this.#requireOwnerOrAdmin();
-    if (!this.#written()) return undefined;
-    const rows = [...this.ctx.storage.sql.exec(`SELECT value FROM ProfileFields WHERE field = 'privateNotes'`)];
-    return rows.length ? (rows[0].value as string | undefined) ?? undefined : undefined;
+    return this.#notesOf(agent);
   }
 
-  /** Write the PRIVATE `privateNotes` blob — gated (owner/admin only). Does not touch the public eTag. */
+  /**
+   * Put `text` in place of what the calling app's agent had noted. `ifUnchangedSince` is the
+   * `validFrom` of the text it worked from, left out where there was none (ADR-005). Where another
+   * turn has written since, nothing is written, and the answer holds what is noted now, so the caller
+   * makes its change in that and writes again.
+   *
+   * The text keeps the claims of its last write (ADR-016), which name the person and the agent.
+   *
+   * @throws as {@link readPrivateNotes} does.
+   */
   @mesh()
-  async writePrivateNotes(notes: string): Promise<void> {
+  async writePrivateNotes(text: string, ifUnchangedSince?: string): Promise<{ written: boolean; text: string; validFrom?: string }> {
+    this.#refuseAPage();
+    const agent = this.#callersAgent();
     await this.#requireOwnerOrAdmin();
+    const now = this.#notesOf(agent);
+    if (now.validFrom !== ifUnchangedSince) return { written: false, ...now };
     this.#create();
+    // Forward only, so two writes in one millisecond still have two moments.
+    const validFrom = new Date(Math.max(Date.now(), now.validFrom ? Date.parse(now.validFrom) + 1 : 0)).toISOString();
     this.ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO ProfileFields (field, value) VALUES ('privateNotes', ?)`, notes,
+      `INSERT OR REPLACE INTO AgentNotes (agent, text, validFrom, recordedClaims) VALUES (?, ?, ?, ?)`,
+      agent, text, validFrom, JSON.stringify(toRecordedClaims(this.lmz.callContext.originAuth!.claims as unknown as AuthClaims)),
     );
+    return { written: true, text, validFrom };
+  }
+
+  /** A page's code would read what the agent of every app its visitor uses has noted. A turn is a
+   *  chain its Star started, so its chain names no Client. */
+  #refuseAPage(): void {
+    if (this.lmz.callContext.callChain[0]?.type === 'LumenizeClient') {
+      throw new Error('Forbidden: a page may not read or write what an agent has noted about a person');
+    }
+  }
+
+  /**
+   * The agent whose notes a call is about: `agent:acme.groceries` for one from the Star
+   * `acme.groceries.dev`. The mesh stamps who called, so nothing in the call can name another.
+   */
+  #callersAgent(): string {
+    const caller = this.lmz.callContext.callChain.at(-1)?.instanceName;
+    const { universe, galaxy, tier } = parseId(caller ?? '');
+    if (tier !== 'star') throw new Error(`Forbidden: ${caller} runs no app's agent, so it has no notes about a person`);
+    return `agent:${universe}.${galaxy}`;
+  }
+
+  #notesOf(agent: string): { text: string; validFrom?: string } {
+    // A Profile last written before it kept notes has no such table until its next write.
+    if (!this.#hasTable('AgentNotes')) return { text: '' };
+    const [row] = this.ctx.storage.sql.exec(`SELECT text, validFrom FROM AgentNotes WHERE agent = ?`, agent).toArray();
+    return (row as { text: string; validFrom: string } | undefined) ?? { text: '' };
   }
 
   // ── Internals ────────────────────────────────────────────────────────────────────────────────────
@@ -456,7 +511,7 @@ export class Profile extends UnscopedMeshDO<Env> {
   }
 
   /**
-   * Owner-or-admin gate for writes + the private blob — resolve TOP-DOWN, reading the registry ONLY if
+   * Owner-or-admin gate for the public fields' writes and for the notes — resolve TOP-DOWN, reading the registry ONLY if
    * forced (the scoped-admin case). An async method-body call (NOT `onBeforeCall`, which is sync and
    * can't await the registry read). Throws on denial. Fail CLOSED on any registry-read failure.
    */
@@ -494,15 +549,15 @@ export class Profile extends UnscopedMeshDO<Env> {
     // scope the profile actually touches, and this only spares the registry read for a caller who
     // could not pass it under any scope. Deleting it changes no verdict; replacing it with the
     // predicate is impossible, since the predicate needs the very list this exists to avoid fetching.
-    if (!claims?.access?.scopeAdmin) throw new Error('Forbidden: profile write requires owner or admin');
+    if (!claims?.access?.scopeAdmin) throw new Error('Forbidden: this needs the person themself, or an admin of theirs: owner or admin');
     // (3) The system's own profile — `NEBULA_SUB`'s is ownerless and in no Registry, so the scoped
     // arm below finds no scopes for it, and a superuser is the one who may edit it. NO read.
     // ⚠️ Confined to THAT profile on purpose. A superuser's token is minted on some scope's host
     // like anyone's, and under the host rule it acts on that host's subtree alone (ADR-015 and
     // ADR-022), so for every other profile it falls through to the scoped arm, which asks
     // `hasDominionOver` from the calling host. A test on the membership here for all profiles would
-    // hand private read and write on every profile to any page a superuser opens, a generated
-    // app's included.
+    // let any page a superuser opens, a generated app's included, write the public fields of every
+    // profile, and any turn a superuser starts read the notes about everyone.
     if (profileId === NEBULA_SUB && isPlatformScope(claims.access.authScope)) return;
 
     // (4) Scoped admin — the ONE registry read. Fail CLOSED on error: a read that did not complete
@@ -520,7 +575,7 @@ export class Profile extends UnscopedMeshDO<Env> {
     // ⚠️ So: do NOT "optimize" the registry call into a plain `profileId → scopes` lookup, and do not
     // widen this branch to unaccepted memberships. Two residuals are accepted deliberately in ADR-012
     // (this points sideways across the scope tree, and reaches every scope the person belongs to);
-    // scope-keying the private fields is the deferred structural answer if they ever bite.
+    // scope-keying the public fields is the deferred structural answer if they ever bite.
     let scopes: string[];
     try {
       // Marker: the ONLY place a Profile authz check reads the registry (the read-counter the

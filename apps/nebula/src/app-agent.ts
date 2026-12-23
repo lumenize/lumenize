@@ -19,7 +19,7 @@ import { FilesCopy, type CopiedFile } from './files-copy';
 import { FirstCalls } from './first-calls';
 import type { ModelCaller } from './model-call';
 import { APP_AGENT_MD } from './platform-embed';
-import { CLEF_POSTS, isForAgent, tagsAgent } from './post-for-agent';
+import { CLEF_POSTS, isForAgent, tagsAgent, tagsOf } from './post-for-agent';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
 import { clipValue, readLines } from './tool-output';
 
@@ -173,7 +173,42 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
     argsType: 'ReadAttachmentArgs', line: 'Looking at a file',
     run: ({ plane, fileBytes }, file) => readAttachment(plane.fileIn(file), fileBytes),
   },
+  {
+    definition: tool('edit_notes',
+      'Change your notes about the person you answer, which you are given with their posts in every chat and every workspace of this app. With an anchor, the replacement takes its place, and an empty one removes it. Without an anchor, the replacement is added as a line of its own. Note what they say about themselves that lasts, how they want you to work, and what they ask you to remember. Leave out what the app\'s data already holds, what you only guess, and what they might not want the people who run this app to read.',
+      {
+        anchor: { type: 'string', description: 'The passage to change, exactly as the notes have it. They hold it once.' },
+        replacement: { type: 'string', description: 'What stands there instead, such as "- Allergic to peanuts."' },
+      }, ['anchor']),
+    argsType: 'EditNotesArgs', line: 'Making a note',
+    run: ({ sources }, edit) => sources.editNotes(edit),
+  },
 ];
+
+/** What the model asks of the notes: a passage and what takes its place, or a line to add. */
+export interface NotesEdit { anchor?: string; replacement: string }
+
+/**
+ * The notes with an edit made in them, or as they are where they already hold what it asks for. A
+ * turn that is cut off after its write makes the same edit again, and must not add the line twice.
+ *
+ * @throws where the notes hold the anchor more than once, or lack both it and its replacement.
+ */
+export function withEdit(notes: string, { anchor, replacement }: NotesEdit): string {
+  const wanted = replacement.trim();
+  if (!anchor?.trim()) {
+    if (wanted === '' || `\n${notes}\n`.includes(`\n${wanted}\n`)) return notes;
+    return notes ? `${notes}\n${wanted}` : wanted;
+  }
+  const found = notes.split(anchor).length - 1;
+  // Made already: the anchor is gone, or it stands inside what took its place.
+  if (wanted === '' ? found === 0 : (found === 0 || replacement.includes(anchor)) && notes.includes(wanted)) return notes;
+  if (found === 0) throw new InvalidArgumentError('Your notes don\'t hold that passage, and nothing was changed. Copy it exactly as they have it');
+  if (found > 1) throw new InvalidArgumentError(`Your notes hold that ${found} times, and nothing was changed. Name a longer passage that they hold once`);
+  const edited = notes.replace(anchor, () => replacement);
+  // What an emptied line leaves behind, a bullet say, goes with it.
+  return wanted === '' ? edited.split('\n').filter((line) => !/^\s*[-*]?\s*$/.test(line)).join('\n') : edited;
+}
 
 /** What the Star keeps of a Profile's answer, and when it last wrote it down. */
 interface KnownProfile { name?: string; keptAt: string }
@@ -194,6 +229,8 @@ export interface AppAgentResults {
   onProfileRead(wait: string, profileId: string, answer?: ProfileSnapshot | Error): void;
   onSettings(wait: string, answer?: Snapshot | null | Error): void;
   onFiles(wait: string, answer?: QueryPage | Error): void;
+  /** An answer about the notes, to a read of them or to a write. It is kept nowhere. */
+  onNotes(wait: string, answer?: unknown): void;
   onInvited(chat: string, call: string, answer?: InviteSummary | Error): void;
 }
 
@@ -204,6 +241,7 @@ export interface AppAgentNode { readonly agentResults: AppAgentResults }
 /**
  * What an app's agent asks other mesh nodes for as each turn starts, and what the Star keeps of each
  * answer: the app's settings and files from its Galaxy, and people's names from their Profiles.
+ * It also reads and edits the agent's notes about a person, and the Star keeps none of those.
  */
 export class AppAgentSources {
   /** The app's Galaxy, such as `acme.groceries`. */
@@ -239,12 +277,13 @@ export class AppAgentSources {
       }),
       onSettings: (wait, answer) => this.#firstCalls.answered(wait, 'settings', answer!, (snapshot) => keep(SETTINGS_KEY, snapshot?.value ?? {})),
       onFiles: (wait, answer) => this.#firstCalls.answered(wait, 'files', answer!, (page) => this.files.take(page)),
+      onNotes: (wait, answer) => this.#firstCalls.answered(wait, 'notes', answer),
       onInvited: (chat, call, answer) => answered(chat, call, this.#invited(answer!)),
     };
   }
 
   /** Ask for the settings, the files and the names on these Profiles, and wait a few seconds for them. */
-  ask({ settings, files, names = [] }: { settings?: boolean; files?: boolean; names?: string[] }): Promise<void> {
+  async ask({ settings, files, names = [] }: { settings?: boolean; files?: boolean; names?: string[] }): Promise<void> {
     const lmz = this.#lmz();
     const here = () => newContinuation() as Continuation<AppAgentNode>;
     const galaxy = newContinuation() as Continuation<{ resources: ResourcesRequests }>;
@@ -254,7 +293,53 @@ export class AppAgentSources {
     for (const id of names) {
       calls.set(profileKey(id), (wait) => lmz.call('PROFILE', id, (newContinuation() as Continuation<Profile>).read(), here().agentResults.onProfileRead(wait, id)));
     }
-    return this.#firstCalls.make(calls);
+    await this.#firstCalls.make(calls);
+  }
+
+  /**
+   * The notes about the person whose claims are in hand, or `undefined` where nothing is noted or
+   * their Profile gave no answer. They stay out of the Star's storage, where an admin of the Star
+   * could read them.
+   */
+  async notes(): Promise<string | undefined> {
+    try {
+      return (await this.#readNotes()).text;
+    } catch { return undefined; } // logged as it came back
+  }
+
+  /**
+   * Make an edit in the notes about that person. It reads them first, since another turn may have
+   * changed them after this one was sent them. Where one writes between that read and this write,
+   * the Profile writes nothing and answers what it has now, and the edit is made in that.
+   *
+   * @throws where the edit cannot be made, and where the Profile fails or gives no answer.
+   */
+  async editNotes(edit: NotesEdit): Promise<{ saved: true }> {
+    let now = await this.#readNotes();
+    for (;;) {
+      const text = withEdit(now.text, edit);
+      if (text === now.text) return { saved: true };
+      const { written, ...stands } = await this.#askAboutNotes((profile) => profile.writePrivateNotes(text, now.validFrom),
+        'No answer came about your notes, so nobody knows whether the change was saved. Say so if it matters to them');
+      if (written) return { saved: true };
+      now = stands;
+    }
+  }
+
+  #readNotes(): Promise<Awaited<ReturnType<Profile['readPrivateNotes']>>> {
+    return this.#askAboutNotes((profile) => profile.readPrivateNotes(), 'Your notes could not be read, so nothing was changed');
+  }
+
+  /** Ask the Profile of that person. Throws `unanswered` where no answer comes in time. */
+  async #askAboutNotes<T>(call: (profile: Continuation<Profile>) => Continuation<Promise<T>>, unanswered: string): Promise<T> {
+    const lmz = this.#lmz();
+    const { profileId } = lmz.callContext.originAuth!.claims as unknown as AuthClaims;
+    const answers = await this.#firstCalls.make(new Map([['notes', (wait) => lmz.call('PROFILE', profileId,
+      call(newContinuation() as Continuation<Profile>), (newContinuation() as Continuation<AppAgentNode>).agentResults.onNotes(wait))]]));
+    if (!answers.has('notes')) throw new Error(unanswered);
+    const answer = answers.get('notes');
+    if (answer instanceof Error) throw answer;
+    return answer as T;
   }
 
   /** Ask for an invite into this app, in the name of the person whose claims are in hand. */
@@ -372,8 +457,8 @@ export async function shouldAnswer({ plane, sources, agent, chat, post }: AppTur
 export async function appAgentMessages({ plane, sources, agent, chat, post, fileBytes }: AppTurn & Pick<AppAgentHost, 'fileBytes'>): Promise<ChatMessage[]> {
   const people = peopleIn(plane, chat);
   // Under the claims on the post, so each mesh node is asked by the person the turn is for.
-  await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
-    () => sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] }));
+  const [notes] = await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
+    () => Promise.all([sources.notes(), sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] })]));
   const { own, nameOf } = namesIn(people, sources, agent);
 
   const line = ({ id, validFrom, meta, value }: Post): string => JSON.stringify({
@@ -383,7 +468,8 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
     ...(value.attachments?.length ? { id, files: value.attachments } : {}),
   });
   const posts = postsUpTo(plane, chat, post);
-  const attached = await promptAttachments(posts.at(-1)!.value.attachments ?? [], fileBytes);
+  const asked = posts.at(-1)!;
+  const attached = await promptAttachments(asked.value.attachments ?? [], fileBytes);
   const earlier = posts.map(line);
   const answering = earlier.pop()!;
   // The page shows a chat with one person under this line, and "the second one" can answer it.
@@ -401,7 +487,7 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
       role: 'system',
       content: [
         APP_AGENT_MD.trim(),
-        `Your name is ${own}.`,
+        `Your name is ${own}. A post that says ${tagsOf(sources.settings().tags).map((tag) => `@${tag}`).join(' or ')} is talking to you, whatever your name is.`,
         ...(guidance ? [`# The app's guidance\n\n${guidance.text.trim()}`] : []),
         ...(skills.length > 0 ? [`# Skills\n\nEach says when to use it. Open its file then, and do as it says.\n\n${skills.join('\n')}`] : []),
         `# The app's data\n\nThese files say what it holds. \`types.d.ts\` has a type for each kind of resource, and \`index.ts\` says what the app sets up as it starts.\n\n${source.join('\n\n')}`,
@@ -412,6 +498,7 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
       content: withPictures([
         `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
         ...(from < earlier.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${earlier.slice(from).join('\n')}`] : []),
+        ...(notes ? [`# Your notes about ${nameOf(asked.meta.recordedClaims.sub)}\n\n${notes}`] : []),
         `# The post to answer\n\n${answering}`,
         ...(attached.text ? [attached.text] : []),
       ].join('\n\n'), attached.pictures),

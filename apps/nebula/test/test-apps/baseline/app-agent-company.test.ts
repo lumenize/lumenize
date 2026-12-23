@@ -97,7 +97,8 @@ describe('which posts the agent answers where two people are', { timeout: 60_000
 
   // The app's own tag comes first, before any turn has asked the Galaxy for the settings.
   // MUTATIONS: read no list of tags. Ask Clef 2 about each post and let a tag outrank its answer.
-  // Ask it in a chat with one person.
+  // Ask it in a chat with one person. Tell the model its name alone, and it leaves a post that tags
+  // "@grocery helper" to somebody of that name.
   it('are every post that tags it and every post in a chat with one person, with nothing asked', async () => {
     const app = await inCompany();
     await app.settings({ tags: ['Grocery Helper'] });
@@ -107,6 +108,7 @@ describe('which posts the agent answers where two people are', { timeout: 60_000
     const alone = await app.sally.client.chats.open([]);
     await app.reply(alone, await app.post(app.sally, alone, 'I am so tired'));
     expect(await app.clefAsked()).toEqual([]);
+    expect((await app.requests())[0]![0]!.content).toContain('Your name is Agent. A post that says @agent or @Grocery Helper is talking to you, whatever your name is.');
     app.dispose();
   });
 

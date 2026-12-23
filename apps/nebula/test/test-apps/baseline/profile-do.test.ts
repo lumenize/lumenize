@@ -1,7 +1,7 @@
 /**
  * Profile DO (tasks/archive/nebula-profile-store.md): the global per-`profileId` DO's storage, the
  * OPEN public read, the `requireOwnerOrAdmin` gate (owner/super-admin short-circuit with NO read;
- * scoped-admin the ONE read), the private-notes gate, fail-closed, and LWW + forward-only eTag. Every
+ * scoped-admin the ONE read), what each app's agent has noted, fail-closed, and LWW + forward-only eTag. Every
  * test is capable-of-failing.
  *
  * ⚠️ **Rung 3 is LOAD-BEARING here** (ADR-009 in-place justification): the fixtures seed registry
@@ -18,7 +18,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { deploymentOrigin, platformOrigin, NEBULA_SUB } from '@lumenize/mesh/client';
-import { MeshClient, mesh } from '@lumenize/mesh';
+import { MeshClient, mesh, type RecordedClaims } from '@lumenize/mesh';
 import type { ProfileChannelSnapshot } from '@lumenize/mesh';
 import { Browser } from '@lumenize/testing';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
@@ -27,6 +27,7 @@ import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
 import {
   createSubject, universeAdminClient, createInvitedClient, addressOfClient, pageOf } from '../../test-helpers';
 import { FAIL_CLOSED_PROFILE_ID, NebulaClientTest } from './index';
+import { claimsOf, notesOn } from './agent-notes';
 
 /** Captures pushes on the dedicated profile channel — the subscribe() leg of the neither-list test. */
 class MeshProbe extends MeshClient {
@@ -125,8 +126,8 @@ afterEach(() => clearDebugSink());
 const read = (c: MeshClient<any>, pid: string) => c.lmz.callAsync('PROFILE', pid, c.ctn<Profile>().read());
 const write = (c: MeshClient<any>, pid: string, patch: unknown) =>
   c.lmz.callAsync('PROFILE', pid, c.ctn<Profile>().patchProfile(patch as Parameters<Profile['patchProfile']>[0]));
-const readNotes = (c: MeshClient<any>, pid: string) => c.lmz.callAsync('PROFILE', pid, c.ctn<Profile>().readPrivateNotes());
-const writeNotes = (c: MeshClient<any>, pid: string, n: string) => c.lmz.callAsync('PROFILE', pid, c.ctn<Profile>().writePrivateNotes(n));
+
+const refusal = (message: RegExp) => ({ refused: expect.stringMatching(message) });
 
 describe('Profile DO', () => {
   /**
@@ -192,18 +193,17 @@ describe('Profile DO', () => {
     expect(registryReads()).toBe(0);                                // open read fires NO registry read (reds if a reach gate is added)
   });
 
-  it('the read snapshot carries PUBLIC fields ONLY — no privateNotes leak (#4/#①)', async () => {
+  it('the read snapshot carries PUBLIC fields ONLY, and none of the notes (#4/#①)', async () => {
     const pid = uuid();
     const SENTINEL = `SECRET-${uuid()}`;
     using owner = await makeClient({ profileId: pid });             // owner: JWT profileId === instance
     await write(owner, pid, { name: 'Ada', nickname: 'ada', picture: 'https://x/a.png' });
-    await writeNotes(owner, pid, SENTINEL);                         // seed a NON-empty privateNotes sentinel
+    await notesOn(pid, claimsOf({ profileId: pid }), { write: [SENTINEL] }); // what an app's agent noted
 
     using reader = await makeClient({ activeScope: 'other.app.tenant', scopeAdmin: false });
     const snap = await read(reader, pid);
     expect(snap.value).toEqual({ name: 'Ada', nickname: 'ada', picture: 'https://x/a.png' });
-    expect((snap.value as Record<string, unknown>).privateNotes).toBeUndefined();
-    expect(JSON.stringify(snap)).not.toContain(SENTINEL);          // the blob appears NOWHERE in the payload
+    expect(JSON.stringify(snap)).not.toContain(SENTINEL);          // the notes appear NOWHERE in the payload
   });
 
   it('a field in NEITHER list is private WITHOUT being named — a seeded row outside the allow-list rides neither read() nor subscribe()', async () => {
@@ -233,7 +233,7 @@ describe('Profile DO', () => {
     expect(JSON.stringify(sub.profileUpdates)).not.toContain(ROGUE); // never rides subscribe()
 
     // Reds against a snapshot built by SUBTRACTION: mutate #publicSnapshot to exclude-known-private
-    // (`WHERE field NOT IN ('privateNotes', 'eTag')`) and the rogue row rides both legs.
+    // (`WHERE field NOT IN ('eTag')`) and the rogue row rides both legs.
   });
 
   describe('requireOwnerOrAdmin — top-down, read only if forced (#5)', () => {
@@ -253,7 +253,7 @@ describe('Profile DO', () => {
       await seedIdentity(pid, 'other.app.tenant');
       using fromAcme = await makeClient({ instanceName: '_platform', activeScope: 'acme.app.tenant', scopeAdmin: true, profileId: uuid() });
       await expect(write(fromAcme, pid, { name: 'X' })).rejects.toThrow(/does not cover/i);
-      await expect(readNotes(fromAcme, pid)).rejects.toThrow(/does not cover/i);
+      expect(await notesOn(pid, claimsOf({ authScope: '_platform', scopeAdmin: true, aud: 'acme.app.tenant' }))).toEqual(refusal(/does not cover/i));
       using fromOther = await makeClient({ instanceName: '_platform', activeScope: 'other', scopeAdmin: true, profileId: uuid() });
       await expect(write(fromOther, pid, { name: 'X' })).resolves.toBeUndefined();
     });
@@ -322,7 +322,12 @@ describe('Profile DO', () => {
       // Reds if `getScopesForProfile` drops its acceptance predicate — or swaps it for the address's
       // `emailVerified`, which is 1 here and would hand the attacker the scope.
       await expect(write(admin, pid, { name: 'X' })).rejects.toThrow();
-      await expect(readNotes(admin, pid)).rejects.toThrow();
+      const owner = claimsOf({ profileId: pid });
+      const { validFrom } = (await notesOn(pid, owner, { write: ['- Hers.'] }));
+      const attacker = claimsOf({ authScope: 'acme', scopeAdmin: true });
+      expect(await notesOn(pid, attacker)).toEqual(refusal(/does not cover/i));
+      expect(await notesOn(pid, attacker, { write: ['- Theirs.', validFrom] })).toEqual(refusal(/does not cover/i));
+      expect(await notesOn(pid, owner)).toEqual({ text: '- Hers.', validFrom });
     });
 
     it('SCOPED-admin covering NONE of the profile scopes is rejected (cross-Galaxy admin) — one read, then deny', async () => {
@@ -334,17 +339,69 @@ describe('Profile DO', () => {
     });
   });
 
-  describe('privateNotes gate = requireOwnerOrAdmin, via a SEPARATE gated read (#6)', () => {
-    it('the OWNER reads privateNotes; a caller who can read the PUBLIC fields is DENIED the blob', async () => {
+  describe('what an app\'s agent has noted about a person', () => {
+    // MUTATIONS: check the owner and not who started the call, and the page is let in. Drop the check
+    // for the owner or an admin, and the stranger's Star reads and writes.
+    it('is for a Star under the claims of the person or of their admin, and for no page', async () => {
       const pid = uuid();
-      const SENTINEL = `SECRET-${uuid()}`;
-      using owner = await makeClient({ profileId: pid });
-      await writeNotes(owner, pid, SENTINEL);
-      await expect(readNotes(owner, pid)).resolves.toBe(SENTINEL);          // owner reads it
+      const owner = claimsOf({ profileId: pid });
+      const { validFrom } = (await notesOn(pid, owner, { write: ['- Hers.'] }));
 
-      using stranger = await makeClient({ scopeAdmin: false, profileId: uuid() });
-      await expect(read(stranger, pid)).resolves.toBeDefined();             // CAN read public fields (open)...
-      await expect(readNotes(stranger, pid)).rejects.toThrow(/owner or admin/i); // ...but NOT the blob
+      const stranger = claimsOf();
+      expect(await notesOn(pid, stranger)).toEqual(refusal(/owner or admin/i));
+      expect(await notesOn(pid, stranger, { write: ['- Theirs.', validFrom] })).toEqual(refusal(/owner or admin/i));
+
+      using page = await makeClient({ profileId: pid });               // the owner's own page, of the same app
+      await expect(read(page, pid)).resolves.toBeDefined();            // it reads the public fields
+      await expect(page.lmz.callAsync('PROFILE', pid, page.ctn<Profile>().readPrivateNotes())).rejects.toThrow(/a page may not/i);
+      await expect(page.lmz.callAsync('PROFILE', pid, page.ctn<Profile>().writePrivateNotes('- Planted.', validFrom))).rejects.toThrow(/a page may not/i);
+
+      expect(await notesOn(pid, owner)).toEqual({ text: '- Hers.', validFrom });
+      await seedIdentity(pid, 'acme.app.tenant');                      // now an admin who may
+      expect(await notesOn(pid, claimsOf({ authScope: 'acme', scopeAdmin: true }))).toEqual({ text: '- Hers.', validFrom });
+    });
+
+    // MUTATIONS: name the agent for the Star, or for the Universe. Let a mesh node that is no Star ask:
+    // a Galaxy runs Studio's agent, which keeps no notes yet.
+    it('is one text for each app, the same one in each of its Stars', async () => {
+      const pid = uuid();
+      const owner = claimsOf({ profileId: pid });
+      const { validFrom } = (await notesOn(pid, owner, { star: 'acme.groceries.dev', write: ['- Allergic to peanuts.'] }));
+      expect(await notesOn(pid, owner, { star: 'acme.recipes.dev' })).toEqual({ text: '' });
+      expect(await notesOn(pid, owner, { star: 'acme.groceries.tenant1' })).toEqual({ text: '- Allergic to peanuts.', validFrom });
+      await notesOn(pid, owner, { star: 'acme.recipes.dev', write: ['- Cooks for two.'] });
+      expect((await notesOn(pid, owner, { star: 'acme.groceries.dev' })).text).toBe('- Allergic to peanuts.');
+      expect(await notesOn(pid, owner, { star: 'acme.groceries' })).toEqual(refusal(/runs no app's agent/));
+    });
+
+    // MUTATIONS: write whatever the moment. Take a first write over a text that is there. Give two
+    // writes in one millisecond one moment.
+    it('takes a write from the text as it stands, and answers any other with that text', async () => {
+      const pid = uuid();
+      const owner = claimsOf({ profileId: pid });
+      const first = (await notesOn(pid, owner, { write: ['- One.'] }));
+      expect(first).toEqual({ written: true, text: '- One.', validFrom: expect.any(String) });
+      expect(await notesOn(pid, owner, { write: ['- Late.'] })).toEqual({ ...first, written: false });
+
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(first.validFrom) });
+      const second = (await notesOn(pid, owner, { write: ['- One.\n- Two.', first.validFrom] }));
+      vi.useRealTimers();
+      expect(second.validFrom > first.validFrom).toBe(true);
+      expect(await notesOn(pid, owner, { write: ['- Late.', first.validFrom] })).toEqual({ ...second, written: false });
+      expect(await notesOn(pid, owner)).toEqual({ text: '- One.\n- Two.', validFrom: second.validFrom });
+    });
+
+    // A Profile written before it kept notes, as each one is until its next write.
+    // MUTATION: read the table without looking for it, and the read throws.
+    it('is nothing on a Profile that has no table for it yet', async () => {
+      const pid = uuid();
+      using page = await makeClient({ profileId: pid });
+      await write(page, pid, { name: 'Ada' });
+      await (runInDurableObject as any)(env.PROFILE.getByName(pid), (_: unknown, ctx: DurableObjectState) => { ctx.storage.sql.exec('DROP TABLE AgentNotes'); });
+      const owner = claimsOf({ profileId: pid });
+      expect(await notesOn(pid, owner)).toEqual({ text: '' });
+      expect((await notesOn(pid, owner, { write: ['- One.'] })).written).toBe(true);
+      expect((await notesOn(pid, owner)).text).toBe('- One.');
     });
   });
 
@@ -372,7 +429,7 @@ describe('Profile DO', () => {
   // With a NON-admin subject the minted token carries no `scopeAdmin` claim, so branch (2) would
   // reject and branch (4) is never reached — the owner branch is the ONLY thing that can admit this
   // write, which is what the zero-read assertion below pins.
-  it('a NARROWER token IS the owner — the admin driving it writes and reads privateNotes, zero reads', async () => {
+  it('a NARROWER token IS the owner — the admin driving it writes, and a turn on its post reads the notes, zero reads', async () => {
     const universe = `pdo-${uuid().slice(0, 8)}`;
     const star = `${universe}.app.tenant`;
     const browser = new Browser();
@@ -398,12 +455,12 @@ describe('Profile DO', () => {
     expect(impersonating.claims.access.scopeAdmin).toBeUndefined(); // non-admin subject → branch (2) would reject
 
     const SENTINEL = `SECRET-${uuid()}`;
-    await writeNotes(ownerClient, pid, SENTINEL); // the member's own note, written by the member
+    await notesOn(pid, member as RecordedClaims, { star, write: [SENTINEL] }); // noted on the member's own post
 
     // Mutation: restore `&& !claims.act` on the owner branch → both of these red.
     sink.length = 0;
     await expect(write(impersonating, pid, { name: 'X' })).resolves.toBeUndefined();
-    await expect(readNotes(impersonating, pid)).resolves.toBe(SENTINEL);
+    expect((await notesOn(pid, impersonating.claims as RecordedClaims, { star })).text).toBe(SENTINEL);
 
     // ⚠️ **Zero reads is the PROPERTY, not the discriminator.** What already proves branch (1) admitted
     // the write is the fixture guard above — a subject with no `scopeAdmin` claim is rejected by
@@ -476,7 +533,7 @@ describe('Profile DO', () => {
   // Each refusal is a patch that could be read two ways, or that names what a patch may not
   // touch. The profile is one nobody has written, so "nothing was written" is that it still is.
   // Mutations, one per branch: let an undefined field through as left out → that patch resolves;
-  // let any key through → `privateNotes` is written by a public write; let any value through → a
+  // let any key through → `email` is stored where nothing reads it; let any value through → a
   // number is stored as a name; let an array through → it is refused for its key `0` instead.
   it('refuses a field given undefined, a key that is no public field and a value that is no string, and writes nothing', async () => {
     const pid = uuid();
@@ -484,8 +541,8 @@ describe('Profile DO', () => {
     const never = (await read(owner, pid)).meta.eTag;
     await expect(write(owner, pid, { picture: undefined }))
       .rejects.toThrow('patchProfile: "picture" is undefined. Leave a field out to keep it, or give it null to remove it');
-    await expect(write(owner, pid, { privateNotes: 'mine' }))
-      .rejects.toThrow('patchProfile: "privateNotes" is not a public profile field. They are name, nickname, picture');
+    await expect(write(owner, pid, { email: 'ada@acme.com' }))
+      .rejects.toThrow('patchProfile: "email" is not a public profile field. They are name, nickname, picture');
     await expect(write(owner, pid, { name: 7 }))
       .rejects.toThrow('patchProfile: "name" must be a string, or null to remove it');
     await expect(write(owner, pid, ['name']))

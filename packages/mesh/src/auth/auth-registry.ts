@@ -1427,8 +1427,8 @@ export class AuthRegistry extends DurableObject {
    *
    * ⚠️ **Why no `GET` writes it.** Loading a link is not consent: corporate mail scanners fetch and
    * follow links, so a load-time flip lets a stranger's guessed-address invite be "accepted" by the
-   * victim's own mail gateway — and ADR-012 hands an admin of any scope a profile touches read/write
-   * over that profile's private fields. Acceptance behind the page's same-origin `POST` cannot be
+   * victim's own mail gateway — and ADR-012 lets an admin of any scope a profile touches change
+   * that profile's public fields. Acceptance behind the page's same-origin `POST` cannot be
    * forged by any fetch, redirect-follow, or JS render.
    *
    * An invited membership's Accept also takes up the `.dev` sibling minted alongside it: they arrived

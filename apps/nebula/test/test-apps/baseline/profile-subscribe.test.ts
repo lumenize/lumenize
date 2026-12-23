@@ -21,11 +21,12 @@ import { preprocess } from '@lumenize/structured-clone';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
-import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 import { NEVER_WRITTEN_ETAG, type ProfileChannelSnapshot } from '@lumenize/mesh/client';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
 import { NebulaClientTest } from './index';
 import { ORIGIN, pageOf, addressOfClient } from '../../test-helpers';
+import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
+import { claimsOf, notesOn } from './agent-notes';
 
 function uuid(): string { return crypto.randomUUID(); }
 
@@ -151,17 +152,17 @@ describe('Profile DO — subscribe + cross-scope delivery + fanout', () => {
     expect(x.profileUpdates[1].snapshot.value).toEqual({ name: 'Grace' });
   });
 
-  it('the fanned-out UPDATE snapshot carries PUBLIC fields only — no privateNotes on the push leg (#①)', async () => {
+  it('the fanned-out UPDATE snapshot carries PUBLIC fields only — none of the notes on the push leg (#①)', async () => {
     const pid = uuid();
     const SENTINEL = `SECRET-${uuid()}`;
     const owner = await meshClient({ profileId: pid, activeScope: 'universe-y.app.tenant' });
     const x = await meshClient({ activeScope: 'universe-x.app.tenant' });
-    await owner.lmz.callAsync('PROFILE', pid, owner.ctn<Profile>().writePrivateNotes(SENTINEL));
+    await notesOn(pid, claimsOf({ profileId: pid }), { write: [SENTINEL] });
 
     await subscribe(x, pid);
     await patchProfile(owner, pid, { name: 'Grace' });
     await vi.waitFor(() => expect(x.profileUpdates.length).toBe(2));
-    expect(JSON.stringify(x.profileUpdates)).not.toContain(SENTINEL); // the blob never rides a pushed snapshot
+    expect(JSON.stringify(x.profileUpdates)).not.toContain(SENTINEL);
   });
 
   it('a disconnected subscriber row is DROPPED after a failed fanout push (self-healing) (#3)', async () => {

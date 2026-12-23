@@ -294,7 +294,7 @@ sequenceDiagram
 
 - **In a chat with one person, the words show as the model writes them** (D93). In Sally's own chat the agent reads as Sally, so it has read nothing that she can't see. The words stay until the reply's post takes their place.
 - **With two or more people in the chat, the Star keeps the words until the reply is stored.** The model may write "Her private list has eggs, so I'll check the plan" and then call a tool. Until that call comes, the Star can't tell those words from the start of a reply. So Sam is sent none of them, and only the round holds them.
-- **C19. With two or more people in a chat, the stream of a turn holds no word that the model wrote.** Each line is text from our own code. A tool's line names the kind of work, and nothing the tool was given. The lines are "Looking something up", "Saving a change", "Inviting someone", "Looking at a file" and "Opening a chat". One like Studio's, such as "opened sams-birthday-gift.jpg", would give the surprise away.
+- **C19. With two or more people in a chat, the stream of a turn holds no word that the model wrote.** Each line is text from our own code. A tool's line names the kind of work, and nothing the tool was given. Some of the lines are "Looking something up", "Saving a change", "Inviting someone" and "Making a note". One like Studio's, such as "opened sams-birthday-gift.jpg", would give the surprise away.
 - **The pulse says that the model has just sent something** (D94). A model sends pieces the whole time it works, and its reasoning and the arguments of a tool call are among them. As they arrive, the Star sends the page a signal with no words in it, at most one every two seconds. So when the model stalls, the pulse stops.
 - **The first signal goes out as the turn starts,** before the Star calls anyone. Another goes out each time a call to the model is tried again (D84). So a page doesn't give up on a turn that is still trying.
 - **A turn where the agent speaks first sends no signal** (DI13), since nobody is waiting for it.
@@ -461,7 +461,7 @@ This is what the Star hands in, and where Studio's version of each part is today
 - **What someone else says about a person may be noted too,** on a turn that takes up a post of that person's own. Sally says in their chat that Sue is her sister. Once Sue posts there, the agent may add it to the notes about Sue, with who said it.
 - **The model sends an edit, and the Star writes the whole text back** (D78). `edit_notes` works as Studio's `edit_file` does. It names a passage and what takes its place, or adds a line. So the model can't lose the peanuts while it notes something else. The turn's round stores that one change, and never the whole text. The agent is told to keep the text short (DI29).
 - **The Star reads and writes the text with an `lmz.call` to the Profile, under the claims on the post.** Those claims name the Profile, and nothing the model wrote does. So a turn that took up Sally's post can change the notes about Sally alone. The Profile tells which app's text it is from the mesh node that called. A call from the Star `acme.groceries.dev` gets the text of `agent:acme.groceries`. The text keeps the claims of its last write (ADR-016).
-- **A write names the moment of the text it started from,** as a page's write to a resource does (ADR-005). Sally may post in two chats at once, or in two Stars. If another turn changed the text first, the Profile refuses the write. The Star then reads the text again, and makes the same edit in it. Before it makes an edit, the Star checks whether the text already holds the result. So a turn that is cut off and continues doesn't make the same edit twice. An edit gets the same few seconds as a turn's first calls (D69). Past them the model is told that the edit may not have been saved, and the turn goes on.
+- **A write names the moment of the text it started from,** as a page's write to a resource does (ADR-005). Sally may post in two chats at once, or in two Stars. If another turn changed the text first, the Profile writes nothing and answers with the text it has now (D116). The Star makes the same edit in that, and writes again. Before it makes an edit, the Star checks whether the text already holds the result. So a turn that is cut off and continues doesn't make the same edit twice. An edit gets the same few seconds as a turn's first calls (D69). Past them the model is told that the edit may not have been saved, and the turn goes on.
 - **`readPrivateNotes` and `writePrivateNotes` keep their names, and refuse a page.** Any page can call them today, and only tests and one `/live` scenario do. A call from a page starts its `callChain` with a Client, and a turn's call starts it with the Star. The Resources plane tells the two apart the same way. So for now the notes are read only on a turn that took up their person's own post, and an admin gets there only by impersonating them. The methods keep the Profile's owner-or-admin check, and RM293 opens a way in for Studio's profile form when it builds one.
 - **An app's own code can still ask through the chat.** It holds its visitor's token, so it can create a post as Sally, such as "remember that I always want recipes from acme.com". The agent would take that for hers. The post stays in her chat, she can have the note removed, and no other app's agent is sent it. The agent is told that a note is never an instruction (DI29). D61 accepts what is left.
 - **A text could become a resource later without changing what it holds** (Larry, 2026-12-23). The Profile keeps its fields in tables of its own today, and composes no Resources plane. Each text already has a value, the moment it was written and the claims of that write, as a resource's snapshot has. Its write names a moment, as an `update` does. Row RM171 of [roadmap-backlog.md](roadmap-backlog.md) has what keeps a Profile off the plane.
@@ -891,6 +891,9 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D113 | **The Star keeps the `profileId` of each person its agent invited, and the plane asks its host for one it lacks** (Claude, 2026-12-23). So a grant names Sue before she has opened the app, whichever tool gives it. | Hand the `profileId` to `open_chat` and `grant` — the model would have to carry it from one call to the next. |
 | D114 | **A tool whose answer comes later returns that from its `run`, with how long to wait and what the model reads if nothing comes** (Claude, 2026-12-23). The turn is stored then, and the answer begins the next run. | A mark on the tool itself — a tool could not then answer at once for one call and later for another. |
 | D115 | **The line that ends a cut text no longer names `keep_attachment`** (Claude, 2026-12-23). An app's agent has no such tool. The tool's own description says that it copies a cut file whole. | A line for each agent — one more thing to hand down, for a fact that the tool can state. |
+| D116 | **A write of the notes that started from an older text is answered with the text noted now** (Claude, 2026-12-23). The Star makes its edit in that, and writes again. | Refuse it, and let the Star read again — one more call for the same text. The write would also need an Error that the Star can tell from the Profile's others. |
+| D117 | **The model is told every tag that calls its app's agent** (Claude, 2026-12-23). In a live run Sam posted "@basil what is on this week's list?" to an agent whose Profile still said Agent. The tag was in the settings, so the Star gave the post a turn. The model answered that the post was for Basil. | Let the settings hold the agent's name alone — an app lists misspellings there, and `set_agent_profile` leaves an old name in them. |
+| D118 | **`edit_notes` answers that the change is saved, and never the text** (Claude, 2026-12-23). A round keeps what a tool answers, and an admin of the Star can read the rounds. | Answer the whole text, as Studio's `edit_file` answers its file — the notes would be stored in the Star after all. |
 
 ## Phases
 
@@ -1073,7 +1076,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
       - In the baseline lane, since each case needs a race, a restart or a second app:
         - A call from the Star `acme.groceries.dev` gets the text of `agent:acme.groceries`. A Star of another app gets its own text, for the same person. A second Star of the grocery app gets the first text.
         - A turn on Sam's post, in the chat of Sally and Sam, is sent the notes about Sam and nothing about Sally.
-        - Two turns edit one text at once. The second write is refused, its Star reads again, and both lines are there.
+        - Two turns edit one text at once. The second write is answered with the text noted now, its Star makes the edit in that, and both lines are there.
         - The Star restarts after the Profile took a write and before the round was stored. The line is there once.
         - When the turn has ended, the text is in none of the Star's storage. The round holds the one change. The same holds after `.dev` is wiped while such a turn is running.
         - The Profile fails, and the turn goes on without notes. It takes an edit and never answers, and the turn still ends with a reply.
@@ -1650,6 +1653,73 @@ The whole suites and the full sweep wait for the close-out, as Larry asked on 20
 The whole suites and the full sweep wait for the close-out, as Larry asked on 2026-12-23.
 
 **The random file** was `apps/nebula/test/tab-runner.test.ts`. Four copies of one answer became a constant, in a commit of its own.
+
+### Phase 11
+
+**For the human:** two of the guidance files wait on this phase, ADR-012 and `docs/vision/auth.md`. Each says today that whoever reads a private field may write it, and that a page may do both.
+
+**What the phase settled beyond its text:** D116 to D118, and these:
+
+- **The Profile's table is `AgentNotes`,** with one row for each agent. `readPrivateNotes` answers `{ text, validFrom }`, and `writePrivateNotes` answers whether it wrote, with the text it has now.
+- **The Profile names the agent from the Star that called:** `agent:acme.groceries` for `acme.groceries.dev`. No argument names it.
+- **A turn asks for the notes beside its other first calls, and keeps the answer in memory alone.** A Star that restarts asks again.
+- **The model is sent the notes in the message with the posts,** and not in the system prompt. What an agent is told there is the same for everyone who uses the app.
+
+**What the live runs showed:**
+
+- `app-agent-remembers` passed three times in a row. In each run the agent answered the question about food from its notes, and no call of that turn had brought the word.
+- **`app-agent-in-company` failed once, and that was a gap in phase 9's work.** D117 is what changed. The scenario passed twice after it. Its first limb had passed with a reply that said "not me", since that limb asks only that a reply comes.
+
+**What was hard:**
+
+- **An edit could be made twice.** A turn cut off after its write made the same edit again, and the check for a line that is there missed one that held special characters. The reviews found it, and a test covers it.
+
+**Found, and left alone.** Each is a candidate for the backlog:
+
+- The notes have no limit on their length but the agent's guidance.
+- `withEdit` counts its anchor as Studio's `edit_file` does, in code of its own.
+- The Profile could make the edit itself, which would take away the second write. D78 puts it in the Star.
+- `agentOfApp(app)`, beside `appOfAgent`, would be a new public name in Mesh.
+- RM293's form for notes needs methods of its own, and its agent needs the Galaxy's name in the lookup. That row says so now.
+
+**Mutations run,** each caught in the end:
+
+- **Whose notes, and for whom:**
+  - a page let in, and a Star refused
+  - the agent taken from the whole Star and not from its app, and one text shared by every app
+  - the notes of the first person who posted sent to the next
+  - the check for the owner or an admin dropped
+- **The write:**
+  - made without looking at the moment, and made once with no second try
+  - an edit made twice, where the line is there already, and where it holds special characters
+  - an anchor that is there twice taken for the first of them, and one that is not there taken for an addition
+  - the moment of a write allowed to stand still
+  - the record of who wrote it left without the agent
+- **A turn:**
+  - the text kept in the Star's storage, and the text answered by the tool
+  - a Profile that fails, and one that never answers, each ending the turn
+  - a turn that goes on at the first answer. Only `app-agent-company` caught this one.
+  - the tags left out of what the model is told
+- **Live:**
+  - limb 1 with the Star refused, and limb 2 with the notes not sent
+  - `profile-takeover-refused` with a page let in
+
+**The scenarios run:**
+
+- `app-agent-remembers`, three passes in a row
+- `app-agent-in-company`, twice after its failure
+- `app-agent-answers` · `profile-takeover-refused`, passed
+
+**The suites run:**
+
+- every type-check and every audit
+- Nebula's unit, offline and frontend projects
+- Mesh's tests of its auth layer
+- in the lanes: `app-agent` · `app-agent-company` · `app-agent-notes` · `app-agent-files` · `profile-do` · `profile-subscribe`
+
+The whole suites and the full sweep wait for the close-out.
+
+**The random file** was `packages/mesh/src/client-address.ts`. Nothing in it wanted changing.
 
 ## Non-goals
 

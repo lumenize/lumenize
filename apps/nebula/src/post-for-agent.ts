@@ -22,6 +22,11 @@ const CLEF_POST_CHARS = 1_000;
 /** The tag that works in every app, whatever its agent is called. */
 const ALWAYS = 'agent';
 
+/** Every tag that calls the agent of an app whose settings hold `tags`, without its `@`. */
+export function tagsOf(tags: readonly string[] = []): string[] {
+  return [ALWAYS, ...tags].map((tag) => tag.normalize('NFC').replace(/^[\s@]+/, '').trim()).filter((tag) => tag !== '');
+}
+
 const literally = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 
 /**
@@ -31,10 +36,7 @@ const literally = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g,
  * `basil`.
  */
 export function tagsAgent(text: string, tags: readonly string[] = []): boolean {
-  const names = [ALWAYS, ...tags]
-    .map((tag) => tag.normalize('NFC').replace(/^[\s@]+/, '').trim())
-    .filter((tag) => tag !== '')
-    .map((tag) => tag.split(/\s+/).map(literally).join('\\s*'));
+  const names = tagsOf(tags).map((tag) => tag.split(/\s+/).map(literally).join('\\s*'));
   return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])@(?:${names.join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'iu').test(text.normalize('NFC'));
 }
 

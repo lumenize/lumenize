@@ -6,6 +6,7 @@
  */
 
 import { mesh, rawRpc, splitAddress, requireDominionHere } from '@lumenize/mesh';
+import type { Continuation, RecordedClaims } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { ProfileChannelSnapshot } from '@lumenize/mesh/client';
@@ -28,6 +29,9 @@ import type { ModelLanes } from '../../../src/model-call';
 /** A profileId that forces `Profile`'s scoped-admin registry read to throw — the fail-closed probe. */
 export const FAIL_CLOSED_PROFILE_ID = '__fail_closed_probe__';
 
+/** How a call about a person's notes goes wrong, for {@link ProfileTest}. */
+export type NotesFault = 'fails' | 'never answers a read' | 'writes and never answers' | 'two read before either writes';
+
 /**
  * Test subclass of `Profile` (bound at `PROFILE`) — overrides the `lookupProfileScopes` seam to THROW
  * for {@link FAIL_CLOSED_PROFILE_ID}, so a scoped-admin write against that instance exercises the
@@ -45,6 +49,39 @@ export class ProfileTest extends Profile {
   override read(): ProfileSnapshot {
     this.#reads++;
     return this.#silent ? new Promise(() => {}) as never : super.read();
+  }
+
+  #notesFault?: NotesFault;
+  #notesReads: Array<() => void> = [];
+  #writesRefused = 0;
+  /** Test-only: how each later call about the notes goes wrong, or right again with none named. */
+  setNotesFaultForTest(fault?: NotesFault): void { this.#notesFault = fault; }
+  /** Test-only: how many writes of notes found another's write in the way. */
+  notesRefusedForTest(): number { return this.#writesRefused; }
+
+  @mesh()
+  override async readPrivateNotes(): ReturnType<Profile['readPrivateNotes']> {
+    if (this.#notesFault === 'fails') throw new Error('injected notes failure (test)');
+    if (this.#notesFault === 'never answers a read') await new Promise(() => {});
+    const notes = await super.readPrivateNotes();
+    if (this.#notesFault === 'two read before either writes') {
+      await new Promise<void>((resolve) => {
+        this.#notesReads.push(resolve);
+        if (this.#notesReads.length === 2) for (const go of this.#notesReads.splice(0)) go();
+      });
+    }
+    return notes;
+  }
+
+  @mesh()
+  override async writePrivateNotes(...args: Parameters<Profile['writePrivateNotes']>): ReturnType<Profile['writePrivateNotes']> {
+    const answer = await super.writePrivateNotes(...args);
+    if (!answer.written) this.#writesRefused++;
+    if (this.#notesFault === 'writes and never answers') {
+      debug('nebula.ProfileTest.notes').info('written, and never answered');
+      await new Promise(() => {});
+    }
+    return answer;
   }
 
   protected override async lookupProfileScopes(profileId: string): Promise<string[]> {
@@ -211,6 +248,26 @@ export class StarTest extends Star {
   /** Test-only: the chat each question was about, as Clef 2 was sent it, oldest first. */
   clefAskedForTest(): string[] { return this.#sent<string>(KV_CLEF_ASKED); }
   releaseForTest(): void { for (const release of this.#held.splice(0)) release(); }
+
+  #notesAsked = new Map<string, (answer: unknown) => void>();
+  /** Test-only: read what this Star's agent noted on a Profile, or write it, on a chain that this Star
+   *  starts under `claims`, as a turn does. A refusal is answered as `{ refused }`. */
+  @rawRpc() // stamps the Star's name, as a mesh call does, for a Star that nothing has called yet
+  notesForTest(profileId: string, claims: RecordedClaims, write?: Parameters<Profile['writePrivateNotes']>): Promise<unknown> {
+    const id = crypto.randomUUID();
+    const profile = this.ctn<Profile>();
+    return new Promise((resolve) => {
+      this.#notesAsked.set(id, resolve);
+      this.lmz.actFor(claims, 'agent:in.a-test', () => {
+        this.lmz.call('PROFILE', profileId, (write ? profile.writePrivateNotes(...write) : profile.readPrivateNotes()) as Continuation<unknown>,
+          this.ctn<StarTest>().onNotesForTest(id));
+      });
+    });
+  }
+  onNotesForTest(id: string, answer?: unknown): void {
+    this.#notesAsked.get(id)!(answer instanceof Error ? { refused: answer.message } : answer);
+  }
+
   setTurnDeadlineForTest(ms: number): void { this.ctx.storage.kv.put(KV_STAR_DEADLINE, ms); }
   /** Test-only: how long a turn waits for an answer that comes later. */
   setWaitForTest(ms: number): void {
