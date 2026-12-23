@@ -96,7 +96,7 @@ The example throughout is `acme.groceries.dev`, the `.dev` Star of Jennifer's gr
 
 ### The chats
 
-**DI7. Every chat is an orgTree node, beneath one that the agent administers.** This is the Star's tree once Sally has posted alone, and then in a chat with Sam:
+**DI7. Every chat is an orgTree node, beneath one that the agent administers.** This is the Star's tree once Sally has posted alone, and then in a chat with Sam:  <!-- In Studio, it could be elsewhere like under the messages node since everyone has read to that... although maybe we shouldn't do that because what if we want to add private chats to Studio? We have envisioned having threads (that equate to separate agent sessions with just the context in the thread) but we would probably want those to be readable by anyone with read or better in the main chat. Anyway, we should leave open this decision for Studio but this is fine for in-app agents. -->
 
 ```text
 root
