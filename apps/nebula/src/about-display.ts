@@ -22,10 +22,8 @@ export interface AboutDisplay {
  * picture route returned.
  */
 export function aboutDisplay(entry: unknown, slug: string): AboutDisplay {
-  const value = (entry as { value?: unknown; readError?: unknown } | null | undefined)?.readError === undefined
-    ? (entry as { value?: unknown } | null | undefined)?.value
-    : undefined;
-  const about = typeof value === 'object' && value !== null ? value as { name?: unknown; picture?: unknown; description?: unknown } : {};
+  const { value, readError } = (entry ?? {}) as { value?: unknown; readError?: unknown };
+  const about = (readError === undefined && typeof value === 'object' && value !== null ? value : {}) as { name?: unknown; picture?: unknown; description?: unknown };
   const name = typeof about.name === 'string' ? about.name.trim() : '';
   const picture = picturePath(about.picture);
   const description = typeof about.description === 'string' && about.description.trim() !== '' ? about.description : undefined;
