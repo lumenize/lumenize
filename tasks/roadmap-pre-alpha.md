@@ -24,7 +24,8 @@
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
 | RM360 | **A build too big for one turn is planned in stages** — Studio writes a plan of stages into the workspace, and each later turn builds one of them | § *RM360: A build too big for one turn is planned in stages* | None expected: a session runs experiments, § *RM360* says why | deploy |
-| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Pass 1 reviewed at Stage 1; its open questions are Larry's | deploy |
+| RM29 | **Every app includes an agent** — a chat in the app, whose agent reads and writes the app's data as the person who asked | [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and § *RM29: Every app includes an agent* | Pass 1 reviewed at Stage 1, and its questions answered; a second Stage 1 review next | deploy |
+| RM397 | **An app leans on its chat, and has fewer views** — Studio's agent builds a view for what a person does often, and leaves the rest to the app's agent. One app is built both ways, and people say which they would rather work with | § *RM397: An app leans on its chat, and has fewer views* | Needed, once RM29 is built | deploy |
 | RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
 | RM389 | **A generated app exports its data as files** — one turn on a local stack is asked for one entry as a PDF and for every entry as a ZIP, with each photo's original inside. Both open with the app gone | § *RM389: A generated app exports its data as files* | None: its section is the spec | Not decided |
 | — | **Anything else we want to pull in from [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md)** | § *The items, by when they start* there | That table says, item by item | — |
@@ -123,6 +124,25 @@ A run stops at 256 rounds or 14 minutes, and a model asked for all of that at on
 - **The agent can do everything the person who prompted it can do, and nothing more** (Larry, 2026-12-05). There is no narrower tier and no approval step, because its actions are reversible and attributed. Each tool runs under the claims recorded on the post its turn took up.
 - **It works in a tenant Star from the start, not only in `.dev`** (Larry, 2026-12-05). Jennifer is to include the agent in her app's first publish, so that she tests it. So the agent reads and writes a tenant's real data under the claims of the person who prompted it.
 - **Its docs say what an app's agent does, and under whose claims,** in `website/docs/nebula`. The Mesh methods underneath are documented once, in the Mesh 1.0 rewrite (`roadmap-mesh-1-alpha.md` § *Docs ideas*).
+
+## RM397: An app leans on its chat, and has fewer views
+
+**Goal:** Studio's agent plans an app knowing that its chat can do anything rare or open-ended. It builds a view for what a person does many times, such as checking off a grocery item, and leaves the rest to the app's agent. When people keep asking the chat for the same thing, it offers them a button for that.
+
+**Why:** `docs/vision/agent-first-ui.md` puts chat over components. RM29 gives every app the chat, and its guidance does not say to build less because of it. So Studio's agent would go on building every view it builds today, with a chat beside them.
+
+**Before the first invite, and not in fast-follow** (Larry, 2026-12-22). It comes after RM29, since nobody has used an app's agent yet. It also comes after RM360, whose experiments are changing the same guidance.
+
+**One app is built both ways, and people try both** (Larry, 2026-12-22). One build follows today's guidance, and the other leans on the chat. What we want to know is which one people would rather work with, and only people can say. Larry would like Austen, who is a UX designer, to lead it. She has not been asked.
+
+- **Gigi Kaizen is a poor app for this.** Jennifer's first-release spec already names the places a person goes and what each offers, so most of its views are decided.
+- **The grocery list in `docs/vision/agent-first-ui.md` § *A grocery list app* fits** (Claude). It has a thing people do many times, things they do rarely, and more than one person.
+- **We run both builds ourselves first** (Claude), as RM360's experiments do. A build whose agent cannot do what its missing views did is not worth anyone's time to compare.
+
+**Not settled:**
+
+- Whether the first invite waits for what people say, or only for both builds to work.
+- Where people open the two apps. A tenant Star serves nothing until fast-follow's RM5, so it would be each app's `.dev` Star.
 
 ## RM389: A generated app exports its data as files
 

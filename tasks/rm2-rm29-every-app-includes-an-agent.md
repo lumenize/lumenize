@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run, and what it found is settled here except for the questions in § *Open questions*. It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Pass 1, written on 2026-12-22. Its framing review has run, and every question that raised is answered (§ *Decisions*). It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -441,6 +441,7 @@ interface _AgentSettings {
 
 ## Beyond this task
 
+- **Fewer views, since the chat can do what is rare.** It is RM397 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), the row after this one (D58).
 - **A fuller list of chats:** the latest post first, a mark for what is unread, and a group's name, which is its orgTree node's label (D2).
 - **A query for the newest posts alone.** A query has no order and no limit, so the page and the Star each read a whole chat, as Studio does. ⚠️ Design consideration: a chat that never ends will want one, and so will any app with a long list.
 - **Leaving a chat,** or taking someone out of one.
@@ -455,15 +456,6 @@ interface _AgentSettings {
 - **Voice,** which `docs/vision/agent-first-ui.md` § *A grocery list app* shows.
 - **An agent that wakes with nobody there,** such as when a memory's season comes round. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **A long chat compacted.** It is RM26 in the same file.
-
-## Open questions
-
-Each is Larry's to answer, and they are in the order they matter to the design.
-
-**Q23. Does the guidance now tell Studio's agent to build fewer views?** `docs/vision/agent-first-ui.md` would have a first draft be a view of the data and the chat, with a button added once people keep asking for the same thing.
-
-- **Not here** (recommended). RM360's experiments are changing the same guidance now. A row of its own can follow them.
-- **Yes, in this task.** Every app made for the first invite would then start that way.
 
 ## Decisions
 
@@ -524,3 +516,4 @@ Each is Larry's to answer, and they are in the order they matter to the design.
 | D55 | **`agent-chats` sits beneath the root, and the guidance we ship keeps grants off the root** (Larry, 2026-12-22) (was Q19). Designing who may see what is hard. Larry expects Studio's agent to get it wrong at times and the user-developer to miss it, so this is ours to watch and improve. | Beside the root, as a node with no parent (Claude) — no grant at the root could open a chat, but a tree would have two tops, and a query at the root would leave the chats out. |
 | D56 | **The turn code is shared first, and split wherever sharing does not hold** (Larry, 2026-12-22) (was Q20). An app's agent has no build, and the build is a fundamental part of Studio's. So Larry expects that some of it may have to split, in the build, in testing or later. DI22 has the signs. | A copy for the Star from the start (Claude) — each fix to a restart or a deadline would be made twice, where a mistake leaves a person waiting for a reply that never comes. |
 | D57 | **G16 and G17 are built last** (Claude, 2026-12-22) (was Q21). Nothing else rests on the suggestions, or on the agent speaking first. If the build runs long, they are what Larry could choose to leave for later. | Built with the rest of a turn (Claude) — they would hold up what does rest on it. |
+| D58 | **Telling Studio's agent to build fewer views is a row of its own, RM397, right after this one and before the first invite** (Larry, 2026-12-22) (was Q23). It calls for an experiment with people, and nobody has used an app's agent yet. | In this task (Claude) — every app would start that way on guidance nobody has tried, while RM360's experiments change the same guidance. In fast-follow (Claude) — Larry wants it in the first round. |
