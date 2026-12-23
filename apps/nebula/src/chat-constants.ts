@@ -24,11 +24,11 @@ export interface MessageSnapshot { id: string; validFrom: string }
 /**
  * The DAG node the whole conversation hangs from: a node of its own beneath the Galaxy's root, at a
  * fixed id as the root's is, so a grant on it covers the chat and nothing a later node beside it
- * holds. Its children are {@link MESSAGES_NODE_ID}, where the thread lives, and
- * {@link ROUNDS_NODE_ID}, where each turn's rounds live. A grant here reaches both, so it is where
+ * holds. Its children are {@link MESSAGES_NODE_ID}, where the thread lives, with
+ * {@link AGENTS_FILES_NODE_ID} beneath it, and {@link ROUNDS_NODE_ID}, where each turn's rounds live. A grant here reaches both, so it is where
  * whoever sees the chat gets `read`, and where the agent holds its `write`.
  *
- * Nobody's request creates these nodes. The Galaxy creates the three in its own `onStart`, as its
+ * Nobody's request creates these nodes. The Galaxy creates them in its own `onStart`, as its
  * system principal, through the call a page makes, and only where one is absent, so a node an
  * admin has renamed or moved stays as they left it. The agent holds no membership, so its `write`
  * here is its only way to read the thread, post and store its rounds (ADR-025). An admin can
@@ -53,6 +53,17 @@ export const MESSAGES_NODE_ID = '00000000-0000-4000-8000-000000000002';
  * keeps such a `Round` out of it.
  */
 export const ROUNDS_NODE_ID = '00000000-0000-4000-8000-000000000003';
+
+/**
+ * The DAG node what a user-developer tells the agent in their app sits at: each `_AgentsFile`, such
+ * as `AGENTS.md`, and the one `_AgentSettings`. It is a child of {@link MESSAGES_NODE_ID}, so a
+ * collaborator's `write` there covers it and an invite names no grant for it. It grants `anyone`
+ * `read`, so every caller with passage into the Galaxy reads it, which each of the app's Stars has.
+ */
+export const AGENTS_FILES_NODE_ID = '00000000-0000-4000-8000-000000000005';
+
+/** The id of the app's one `_AgentSettings`, which the Galaxy writes empty at {@link AGENTS_FILES_NODE_ID}. */
+export const AGENT_SETTINGS_ID = '00000000-0000-4000-8000-000000000006';
 
 /**
  * What an invite to the conversation gives a collaborator: `write` at `messages`, to post, and

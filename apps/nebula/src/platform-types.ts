@@ -3,7 +3,9 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
 
 /**
  * The platform's own Resource types: what the platform keeps on every host's data plane, whatever
- * the app defines. The plane writes each, except the value of `_About`, which a person writes. The declarations themselves live in `@lumenize/resources/platform-types`, beside
+ * the app defines. A page writes one only as its entry's list of ops allows, and
+ * `website/docs/nebula/api-reference.md` § *The platform's types* gives that list to a page's author.
+ * The declarations themselves live in `@lumenize/resources/platform-types`, beside
  * the plane that writes them. Both are leaf modules, so the Worker may take them: the Galaxy writes
  * {@link PLATFORM_TYPES_DTS} into each Workspace as `src/ontology/_platform.d.ts`, and the build compiles
  * an app's ontology from that file beside the app's own types. The compile module itself stays out
@@ -34,8 +36,11 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  *   writer, never keyed on. `state`/`tier` stay `string` in the schema — the enum lives in the
  *   writing code, not a second schema language (the `Message.status` precedent).
  * - `_About` — an account's or app's name, picture and description, one Resource at a fixed id
- *   (`ABOUT_ID`). The one platform type a Client's `transaction` writes: its entry lists `update`
- *   alone, so the record names whoever typed the name.
+ *   (`ABOUT_ID`). A person's own `update` writes it, so the record names whoever typed the name.
+ * - `_AgentsFile` — one file of what a user-developer tells the agent in their app, `AGENTS.md`
+ *   among them, on the app's Galaxy at `AGENTS_FILES_NODE_ID` (`chat-constants.ts`).
+ * - `_AgentSettings` — what a Star acts on before it calls the model, one Resource at a fixed id
+ *   (`AGENT_SETTINGS_ID`) beside those files. The Galaxy writes it empty and a person updates it.
  *
  * - `_File` — a file a resource holds in a field: its id, name, type and size, and a smaller
  *   display copy for a picture. No resource has this type; a field declared as `_File` or `_File[]`

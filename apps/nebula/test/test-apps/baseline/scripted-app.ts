@@ -35,15 +35,18 @@ export async function scriptedApp() {
     (runInDurableObject as any)(env.GALAXY.getByName(scope), fn);
   const chat = client.resources.subscribeCurrent(messagesOf(DEFAULT_CHAT_ID));
   await chat.ready;
+  const turnBy = async (poster: StudioClientTest, ...rounds: Call[][]): Promise<ToolCall[]> => {
+    const message = `done ${crypto.randomUUID()}`;
+    await probe((g) => g.seedChatScriptForTest([...rounds.map(round), round([['mark_complete', { message }]])]));
+    await poster.postUserMessage('Go.');
+    return (await turnCallsSaying(client, scope, () => chat.resourceIds!, message, 30_000) as ToolCall[]).slice(0, -1);
+  };
   return {
     scope, client, probe, inside,
     /** Post, and answer the calls of the turn it starts: one scripted round per entry of `rounds`. */
-    turn: async (...rounds: Call[][]): Promise<ToolCall[]> => {
-      const message = `done ${crypto.randomUUID()}`;
-      await probe((g) => g.seedChatScriptForTest([...rounds.map(round), round([['mark_complete', { message }]])]));
-      await client.postUserMessage('Go.');
-      return (await turnCallsSaying(client, scope, () => chat.resourceIds!, message, 30_000) as ToolCall[]).slice(0, -1);
-    },
+    turn: (...rounds: Call[][]): Promise<ToolCall[]> => turnBy(client, ...rounds),
+    /** {@link turn}, on a post of `poster`'s. */
+    turnBy,
     exists: (path: string): Promise<boolean> => inside((g) => g.workspaceFs().lstat(path).then(() => true, () => false)),
     read: (path: string): Promise<string> => inside((g) => g.workspaceFs().readFile(path, 'utf8')),
     /** Write a file at an absolute path, its folders made, as a clone would leave it. */

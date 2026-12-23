@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
+import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { ROW_PATH } from '../../../src/build-report';
@@ -191,7 +191,9 @@ describe('the source entries sit at the chat floor', () => {
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/after-revoke.txt', content: 'written after the revoke' }) } },
         { id: 'g1', type: 'function', function: { name: 'git', arguments: JSON.stringify({ args: ['init', 'after-revoke'] }) } },
-        ...([['read_file', { path: 'src/App.vue' }], ['list_files', { path: 'src' }], ['grep', { pattern: 'a', path: 'src' }], ['remove_reference', { name: 'a' }]] as const)
+        ...([['read_file', { path: 'src/App.vue' }], ['list_files', { path: 'src' }], ['grep', { pattern: 'a', path: 'src' }], ['remove_reference', { name: 'a' }],
+          ['read_resource', { id: AGENT_SETTINGS_ID }], ['query_resources', { typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID }],
+          ['write_resources', { ops: { 'new:a': { op: 'create', typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID, value: { path: 'a.md', text: 'a' } } } }]] as const)
           .map(([name, args]) => ({ id: name, type: 'function', function: { name, arguments: JSON.stringify(args) } })),
       ] } }] },
       { choices: [{ message: { content: 'Still here after the revoke.', reasoning_content: '', tool_calls: [] } }] },
@@ -213,7 +215,7 @@ describe('the source entries sit at the chat floor', () => {
         expect(write!.result).toBeUndefined();
         // Mutation: hand the loop any of these entries without the floor's check → it answers.
         expect(others.map((c) => [c.name, c.error, c.claims?.sub, c.result])).toEqual(
-          ['git', 'read_file', 'list_files', 'grep', 'remove_reference']
+          ['git', 'read_file', 'list_files', 'grep', 'remove_reference', 'read_resource', 'query_resources', 'write_resources']
             .map((name) => [name, `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub, undefined]));
       }, { timeout: 15000 });
     } catch (e) {

@@ -24,13 +24,16 @@
  */
 import type { RecordedClaims } from '@lumenize/mesh/auth';
 import { isOntologyHookError } from '@lumenize/resources/errors';
-import type { InstallOntologyVersionAnswer } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources/client';
+import type { InstallOntologyVersionAnswer, WireOperationDescriptor } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from './turn-liveness';
 import { attachmentLabel, pastTurnLimit, type NamedFile } from './attachments';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
-import { GREP_LIMIT } from './tool-output';
+import { GREP_LIMIT, modelText } from './tool-output';
+import { resourceToolDefinitions, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
+import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID } from './chat-constants';
 import { gitSubcommand, type GitResult } from './git-tool';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 
@@ -79,6 +82,9 @@ export const TOOL_ARG_TYPE: Record<string, string> = {
   list_files: 'ListFilesArgs',
   grep: 'GrepArgs',
   remove_reference: 'RemoveReferenceArgs',
+  read_resource: 'ReadResourceArgs',
+  query_resources: 'QueryResourcesArgs',
+  write_resources: 'WriteResourcesArgs',
 };
 
 /**
@@ -373,6 +379,15 @@ export const CODEGEN_TOOLS = [
       },
     },
   },
+  ...resourceToolDefinitions({
+    where:
+      'It works on this app\'s Galaxy, the mesh node that holds what is the same for everyone who uses the app. ' +
+      'The app\'s own data is on its Stars, where this cannot go: for the .dev Star\'s, use run_in_tab.',
+    holds:
+      `What the user-developer tells the agent in their app is at the node ${AGENTS_FILES_NODE_ID}: each _AgentsFile, whose value is { path, text }, such as the path AGENTS.md, ` +
+      `and the one _AgentSettings, ${AGENT_SETTINGS_ID}. The app's name, picture and description are the _About ${ABOUT_ID}, at the node ${ABOUT_NODE_ID}.`,
+    writes: 'It writes the platform\'s types alone, each by the ops that type allows: _AgentsFile takes every op but move, and _AgentSettings and _About take update.',
+  }),
   {
     type: 'function',
     function: {
@@ -502,75 +517,17 @@ export function unknownToolArgKeys(toolName: string, args: unknown): string[] {
   return Object.keys(args as Record<string, unknown>).filter((k) => !declared.has(k)).sort();
 }
 
-/** The most a `run_in_tab` value may add to the transcript, in characters of the text the model reads. */
-export const RUN_RESULT_MAX_CHARS = 20_000;
-/** The most of a thrown error's text a `run_in_tab` result keeps. */
-export const RUN_ERROR_MAX_CHARS = 2_000;
-
-/**
- * A `run_in_tab` result as the record keeps it. The value is kept whole, as what it is: a `Map`
- * stays a `Map` (ADR-002), and only the model's copy is text ({@link modelText}). One whose text
- * runs past {@link RUN_RESULT_MAX_CHARS} is replaced by the first characters of that text and a
- * note, since a value cannot be cut as text can; an error's text is cut at
- * {@link RUN_ERROR_MAX_CHARS}. Either goes into every later round's request and into a record
- * every chat subscriber receives.
- */
-export function clipRunResult(
-  result: { ok: true; value: unknown } | { ok: false; error: string },
-): { ok: true; value: unknown } | { ok: false; error: string } | { ok: true; clipped: true; text: string; note: string } {
-  if (!result.ok) {
-    return result.error.length <= RUN_ERROR_MAX_CHARS ? result
-      : { ok: false, error: `${result.error.slice(0, RUN_ERROR_MAX_CHARS)}… (${result.error.length} characters in all)` };
-  }
-  const text = modelText(result.value);
-  if (text.length <= RUN_RESULT_MAX_CHARS) return { ok: true, value: result.value };
-  return {
-    ok: true, clipped: true, text: text.slice(0, RUN_RESULT_MAX_CHARS),
-    note: `The value was ${text.length} characters as text and only the first ${RUN_RESULT_MAX_CHARS} are here. Return less.`,
-  };
-}
-
-/**
- * A value as the text a model reads, which is the one place a tool's result stops being the value
- * it is. JSON's own rendering turns a `Map`, a `Set` or an `Error` into `{}`, which a model reads
- * as an empty one, and throws on a cycle. So a `Map` is an array of its entries, a `Set` an array
- * of its members, an `Error` its name, message and own fields, a `bigint` its digits, a number
- * JSON has no word for its name (`"NaN"`), and an object met again inside itself `"[cycle]"`.
- * Plain data comes out exactly as `JSON.stringify` has it.
- */
-export function modelText(value: unknown): string {
-  const within = new Set<object>();
-  const plain = (v: unknown): unknown => {
-    if (typeof v === 'bigint') return v.toString();
-    if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
-    if (v === null || typeof v !== 'object') return v;
-    if (within.has(v)) return '[cycle]';
-    within.add(v);
-    try {
-      // What JSON itself asks first: a `Date` is its ISO string, a `URL` its href.
-      const toJSON = (v as { toJSON?: unknown }).toJSON;
-      if (typeof toJSON === 'function') return plain(toJSON.call(v));
-      if (v instanceof Map) return [...v].map(([key, item]) => [plain(key), plain(item)]);
-      if (v instanceof Set) return [...v].map(plain);
-      if (Array.isArray(v)) return v.map(plain);
-      const fields = Object.fromEntries(Object.entries(v).map(([key, item]) => [key, plain(item)]));
-      return v instanceof Error ? { ...fields, name: v.name, message: v.message } : fields;
-    } finally {
-      within.delete(v);
-    }
-  };
-  return JSON.stringify(plain(value)) ?? 'undefined';
-}
-
 /** Tools EXEMPT from the identical-call loop detector: `build` because fix-then-rebuild
  *  legitimately repeats it; `read_file` because a read is idempotent, and the retro's
  *  read → edit → read would otherwise end the turn `loop-detected`. `mark_complete`
  *  ends the turn before the detector runs. `run_in_tab` because the same code is rightly
  *  run again: a persona's tab opens a few seconds after its invite, and a read of a page is
  *  worth repeating after a change. `read_attachment`, `list_files` and `grep` for the reason
- *  `read_file` is, and `git` because a second `git status` is how a model sees what changed since
- *  the first. */
-const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set(['build', 'read_file', 'read_attachment', 'run_in_tab', 'git', 'list_files', 'grep']);
+ *  `read_file` is, `read_resource` and `query_resources` too, and `git` because a second `git status`
+ *  is how a model sees what changed since the first. */
+const LOOP_DETECTOR_EXEMPT: ReadonlySet<string> = new Set([
+  'build', 'read_file', 'read_attachment', 'run_in_tab', 'git', 'list_files', 'grep', 'read_resource', 'query_resources',
+]);
 
 // ─── Message + model-turn shapes ─────────────────────────────────────────
 
@@ -748,6 +705,12 @@ export interface LoopToolDeps {
   grep(pattern: string, path: string, options: GrepOptions): Promise<GrepAnswer>;
   /** Delete the reference `name`. Throws for a name that is not one folder under the mount. */
   remove_reference(name: string): Promise<{ removed: string }>;
+  /** One of the Galaxy's resources, or `{ found: false }`. Throws for want of `read` at its node. */
+  read_resource(id: string, offset?: number): Promise<unknown>;
+  /** The Galaxy's resources a query names. Throws for want of `read`, and for a query that cannot run. */
+  query_resources(query: QueryResourcesArgs): Promise<unknown>;
+  /** One transaction on the Galaxy's platform types. Throws, having written nothing, for one refused. */
+  write_resources(ops: Record<string, WireOperationDescriptor>): Promise<WriteAnswer>;
 }
 
 /** What `read_attachment` answers: the file, and its text or the picture the model is shown. */
@@ -1806,6 +1769,12 @@ async function dispatch(
     }
     case 'remove_reference':
       return answered(() => deps.tools.remove_reference(args.name), ({ removed }) => `removed ${removed}`);
+    case 'read_resource':
+      return answered(() => deps.tools.read_resource(args.id, args.offset), () => 'read a resource');
+    case 'query_resources':
+      return answered(() => deps.tools.query_resources(args as QueryResourcesArgs), () => `looked up ${args.typeName}`);
+    case 'write_resources':
+      return answered(() => deps.tools.write_resources(args.ops), () => 'changed the app\'s settings');
     case 'write_file': {
       // A PURE write. The path rule is the entry's, so a refused path arrives here as
       // a throw and is recorded as the call's error.

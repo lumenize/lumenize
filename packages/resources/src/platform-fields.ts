@@ -108,6 +108,35 @@ export const PLATFORM_FIELDS: FieldsMap = {
       "optional": true
     }
   },
+  "_AgentsFile": {
+    "path": {
+      "kind": "string",
+      "optional": false
+    },
+    "text": {
+      "kind": "string",
+      "optional": false
+    }
+  },
+  "_AgentSettings": {
+    "tags": {
+      "kind": "unsupported",
+      "reason": "an array",
+      "optional": true
+    },
+    "suggestionChance": {
+      "kind": "number",
+      "optional": true
+    },
+    "speaksFirstAfterDays": {
+      "kind": "number",
+      "optional": true
+    },
+    "openingLine": {
+      "kind": "string",
+      "optional": true
+    }
+  },
   "_SnapshotMeta": {
     "nodeId": {
       "kind": "id",

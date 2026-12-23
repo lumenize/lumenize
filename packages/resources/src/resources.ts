@@ -215,13 +215,13 @@ interface PageRead {
   stoppedBeforeStart?: true;
 }
 
+/** What a page may still carry, in stored bytes, and the rows it may still read. */
+export interface PageBounds { bytes?: number; rows?: number }
+
 /** How a read's page is bounded, where a batch reads a query whole ({@link Resources.doSync}). */
-interface ReadPageOptions {
+interface ReadPageOptions extends PageBounds {
   /** A first page begun at this moment rather than the host's latest: a batch's end moment. */
   began?: string;
-  /** What the page may still carry, in stored bytes, and the rows it may still read. */
-  bytes?: number;
-  rows?: number;
   /** Whether the page takes its first row whatever it costs, as a read once does. */
   mustTake?: boolean;
   /** The tree at a moment, where a batch has already built it. */
@@ -911,12 +911,21 @@ export class Resources {
   #ensureAbout(): void {
     if (!this.#ensurePlatformNode({ nodeId: ABOUT_NODE_ID, slug: 'about', label: 'About', grants: [{ sub: ANYONE, permission: 'read' }] })) return;
     try {
-      if (!this.#snapshots.latestRow(ABOUT_ID)) {
-        this.#lmz().asSystemPrincipal(() => { this.#snapshots.createPlatformResource(ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, {}); });
-      }
+      this.ensurePlatformResource(ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, {});
     } catch (error) {
       debug('nebula.Resources.tree').error('the empty _About could not be written', { instanceName: this.#hostName(), error });
     }
+  }
+
+  /**
+   * Write a platform type's resource at a fixed id, as the host's own system principal, where
+   * nothing has that id, a tombstone included. It is synchronous and asks no validator, so a host
+   * may call it from `onStart`; {@link ensureResource} waits for one. `value` is the host's own, and
+   * no tab is told. Host code calls it in-process; it is on neither surface a host hands the wire.
+   */
+  ensurePlatformResource(resourceId: string, nodeId: string, typeName: string, value: Record<string, unknown>): void {
+    if (this.#snapshots.latestRow(resourceId)) return;
+    this.#lmz().asSystemPrincipal(() => { this.#snapshots.createPlatformResource(resourceId, nodeId, typeName, value); });
   }
 
   /**
@@ -1051,12 +1060,9 @@ export class Resources {
     return {
       transaction: (ontologyVersion, ops) => {
         const clientAddress = this.#caller();
-        const refusal = this.#gateClientOp(ontologyVersion, () => this.#typesNamedBy(ops));
-        // A stale version is answered as a value, as it always has been; a bad argument throws,
-        // as the platform-type refusal below does.
-        if (isOntologyStaleError(refusal)) return refusal;
-        if (refusal) throw refusal;
-        this.#refusePlatformTypes(ops);
+        const stale = this.#admitOps(ontologyVersion, ops);
+        // A stale version is answered as a value, as it always has been.
+        if (stale) return stale;
         return this.#transaction(ontologyVersion ?? '', ops, clientAddress);
       },
       read: (ontologyVersion, resourceId) => {
@@ -1288,10 +1294,21 @@ export class Resources {
           `so no transaction may ${String(kind)} '${resourceId}'`);
       }
       throw new InvalidArgumentError(
-        `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'. ` +
-        'Change the org tree through client.orgTree, bring a deleted node back through client.orgTree.undeleteNode, ' +
-        'and invite through client.resources.invite');
+        `${typeName} is a platform type, which only the platform writes, so no transaction may name '${resourceId}'` +
+        (entry.instead ? `: ${entry.instead}` : ''));
     }
+  }
+
+  /**
+   * The checks on the types a transaction names, before it runs: the version rule, whose stale
+   * answer is returned, and what a Client may write of the platform's types, whose refusal throws.
+   */
+  #admitOps(ontologyVersion: string | undefined, ops: Record<string, OperationDescriptor>): OntologyStaleError | undefined {
+    const refusal = this.#gateClientOp(ontologyVersion, () => this.#typesNamedBy(ops));
+    if (isOntologyStaleError(refusal)) return refusal;
+    if (refusal) throw refusal;
+    this.#refusePlatformTypes(ops);
+    return undefined;
   }
 
   /** The type an op is judged by: the one a `create` names, else the one stored under its id. */
@@ -2249,6 +2266,22 @@ export class Resources {
   }
 
   /**
+   * {@link doTransaction} for an agent's tool, after the checks a page's transaction meets at the
+   * door. A tool runs in-process under the claims on a person's post, where no door stands, and the
+   * tree alone would let `write` at a node update that node's own resource with a grant of `admin`
+   * in it. With no `ontologyVersion` it writes the platform's types alone, as a page's call with
+   * none does. Host code calls it in-process; it is on neither surface a host hands the wire.
+   *
+   * @throws InvalidArgumentError for a type or an op no page may write, and OntologyStaleError for
+   *   a version this host does not run.
+   */
+  async doToolTransaction(ontologyVersion: string | undefined, ops: Record<string, OperationDescriptor>): Promise<TransactionResult> {
+    const stale = this.#admitOps(ontologyVersion, ops);
+    if (stale) throw stale;
+    return this.doTransaction(ops, '');
+  }
+
+  /**
    * Run `fn` under the claims recorded on one snapshot, with `principal`, the host's agent
    * principal, as actor (`lmz.actFor`). For a host acting on a person's stored request: the record
    * is the one the server stamped when that person wrote the resource, so the host names a
@@ -2329,9 +2362,9 @@ export class Resources {
    * that names `meta.latest` or `meta.deleted` anywhere, writes `{ 'meta.latest': true,
    * 'meta.deleted': false }` into the filter's top level, and reads that as {@link #queryOnce} does.
    */
-  doQueryCurrent(query: QueryDescriptor, cursor?: string): QueryPage {
+  doQueryCurrent(query: QueryDescriptor, cursor?: string, bounds?: PageBounds): QueryPage {
     const read = this.#compileRead('current', query);
-    return this.#queryOnce(read, this.#readerOf(read.query), cursor);
+    return this.#queryOnce(read, this.#readerOf(read.query), cursor, bounds);
   }
 
   /** A page of `queryLatest`'s read: each resource's latest snapshot, a tombstone or not. */
@@ -2341,9 +2374,9 @@ export class Resources {
   }
 
   /** A page of `queryDeleted`'s read: each deleted resource, as its tombstone. */
-  doQueryDeleted(query: QueryDescriptor, cursor?: string): QueryPage {
+  doQueryDeleted(query: QueryDescriptor, cursor?: string, bounds?: PageBounds): QueryPage {
     const read = this.#compileRead('deleted', query);
-    return this.#queryOnce(read, this.#readerOf(read.query), cursor);
+    return this.#queryOnce(read, this.#readerOf(read.query), cursor, bounds);
   }
 
   /**
@@ -2389,7 +2422,8 @@ export class Resources {
 
   /**
    * A page of a read for `reader`, read once: each result's snapshot as it stood when the read
-   * began, about {@link QUERY_PAGE_BYTES} of them, and a cursor when another page follows. It
+   * began, about {@link QUERY_PAGE_BYTES} of them unless host code asks for fewer (`bounds`), and a
+   * cursor when another page follows. It
    * registers nothing, so it counts toward no type's live queries.
    *
    * A caller who is no reader of the query is answered no snapshots and the query's node in
@@ -2397,11 +2431,11 @@ export class Resources {
    * result. Each page is its own request, checked again, and reads the subtree as it stood when
    * the read began ({@link #readSubtree}).
    */
-  #queryOnce(read: Read, reader: Reader | undefined, cursor?: string): QueryPage {
+  #queryOnce(read: Read, reader: Reader | undefined, cursor?: string, bounds?: PageBounds): QueryPage {
     const { query, compiled } = read;
     if (compiled.access === 'scan' && cursor == null) this.#logScan(query, canonicalQueryHash(query), { once: true });
     if (!reader) return { snapshots: [], deniedNodes: [query.nodeId] };
-    return this.#pageOf(this.#readPage(query, compiled, cursor, reader));
+    return this.#pageOf(this.#readPage(query, compiled, cursor, reader, bounds));
   }
 
   /** A page as its reader receives it: each stored row as its snapshot, beside its id. */

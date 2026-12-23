@@ -51,7 +51,8 @@ import {
   type FileListing, type GrepAnswer, type GrepOptions, type PictureRead,
 } from './file-tools';
 import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } from './model-paths';
-import { readLines } from './tool-output';
+import { clipRunResult, readLines } from './tool-output';
+import { queryResources, readResource, writeResources, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import { attachmentKind, chatCompletionsMessages, openAttachment, promptAttachments, withPictureBytes } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
@@ -59,11 +60,11 @@ import { withHeartbeat } from './turn-heartbeat';
 import { assembleStream } from './model-stream';
 import { TURN_HEARTBEAT_MS } from './turn-liveness';
 import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
-import { isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
+import { ANYONE, isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
-import type { QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
+import type { NodeGrant, QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
-import { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
+import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
 import { modelInUse, STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { parseCast, type CastEntry } from './cast';
@@ -87,7 +88,6 @@ import { TOOL_ARGS_VALIDATOR_MODULE } from './validator-seeds';
 import {
   runCodegenLoop,
   stoppedTurn,
-  clipRunResult,
   stableStringify,
   POST_MOVED_DETAIL,
   parseModelTurn,
@@ -427,8 +427,14 @@ export function requireChatFloor(instance: Galaxy): void {
   instance.resources.orgTree().requirePermission(MESSAGES_NODE_ID, 'write');
 }
 
-/** The chat's own nodes: the ones this Galaxy creates at its start and never leaves deleted. */
-const OWN_NODE_IDS: readonly string[] = [CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID];
+/** The chat's own nodes, each after its parent: the ones this Galaxy creates at its start and never
+ *  leaves deleted. */
+const OWN_NODES: ReadonlyArray<{ nodeId: string; parentId: string; slug: string; label: string; grants?: NodeGrant[] }> = [
+  { nodeId: CHAT_NODE_ID, parentId: ROOT_NODE_ID, slug: 'chat', label: 'Chat' },
+  { nodeId: MESSAGES_NODE_ID, parentId: CHAT_NODE_ID, slug: 'messages', label: 'Messages' },
+  { nodeId: ROUNDS_NODE_ID, parentId: CHAT_NODE_ID, slug: 'rounds', label: 'Rounds' },
+  { nodeId: AGENTS_FILES_NODE_ID, parentId: MESSAGES_NODE_ID, slug: 'agents-files', label: 'Agent files', grants: [{ sub: ANYONE, permission: 'read' }] },
+];
 
 /** The chat's Messages as a Studio tab's subscription stores them, which every stream chunk and
  *  every tab lookup names. */
@@ -454,6 +460,9 @@ export const LOOP_TOOL_ENTRIES = {
   list_files: ['listFiles'],
   grep: ['grepFiles'],
   remove_reference: ['removeReference'],
+  read_resource: ['readResource'],
+  query_resources: ['queryResources'],
+  write_resources: ['writeResources'],
 } as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
 
 /** The reserved mounts a `read_file` path may name, and what answers each: `.platform/`
@@ -494,7 +503,8 @@ function runAnswerOf(answer: unknown): RunAnswer {
 
 /** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
 type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit'
-  | 'readReference' | 'listFiles' | 'grepFiles' | 'removeReference';
+  | 'readReference' | 'listFiles' | 'grepFiles' | 'removeReference'
+  | 'readResource' | 'queryResources' | 'writeResources';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -626,7 +636,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * ({@link #ownTree}); in-process they settle with no I/O, so `onStart` waits no longer for them.
    */
   async #buildTree(): Promise<void> {
-    const step = async (run: () => Promise<void>) => {
+    const step = async (run: () => Promise<void>): Promise<void> => {
       try { await run(); } catch (error) {
         debug('nebula.Galaxy.onStart').error('tree setup failed', { name: this.ctx.id.name, error });
       }
@@ -636,17 +646,17 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       // A node renamed or moved stands as it is. One someone deleted makes `ensureNode` reject
       // naming it, and an undelete brings it back; a deleted parent names the parent, which the
       // step before brought back already, so that is rethrown.
-      const own = (nodeId: string, parentId: string, slug: string, label: string) => step(async () => {
-        try {
-          await tree.ensureNode(nodeId, parentId, slug, label);
-        } catch (err) {
-          if (!isNodeNotFoundError(err) || err.nodeId !== nodeId) throw err;
-          await tree.undeleteNode(nodeId);
-        }
-      });
-      await own(CHAT_NODE_ID, ROOT_NODE_ID, 'chat', 'Chat');
-      await own(MESSAGES_NODE_ID, CHAT_NODE_ID, 'messages', 'Messages');
-      await own(ROUNDS_NODE_ID, CHAT_NODE_ID, 'rounds', 'Rounds');
+      for (const { nodeId, parentId, slug, label, grants } of OWN_NODES) {
+        await step(async () => {
+          try {
+            await tree.ensureNode(nodeId, parentId, slug, label, grants);
+          } catch (err) {
+            if (!isNodeNotFoundError(err) || err.nodeId !== nodeId) throw err;
+            await tree.undeleteNode(nodeId);
+          }
+          if (nodeId === AGENTS_FILES_NODE_ID) this.#resources.ensurePlatformResource(AGENT_SETTINGS_ID, nodeId, '_AgentSettings', {});
+        });
+      }
       await step(() => this.#writeAgentGrantBack(tree));
     }));
   }
@@ -661,7 +671,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Bring back one of the chat's own nodes, `chat`, `messages` or `rounds`, that someone deleted.
+   * Bring back one of the chat's own nodes ({@link OWN_NODES}) that someone deleted.
    * A collaborator holds `write` at `messages` and may delete it, as `deleteNode` asks no more,
    * and nothing in a tree is closed to an admin. So the Galaxy writes the node back, at once when
    * it is deleted ({@link #onChatCommitted}) and at each start, and each restore is one snapshot
@@ -899,6 +909,24 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /** Delete a reference ({@link deleteReference}). */
   async removeReference(name: string): Promise<{ removed: string }> {
     return deleteReference((await this.#workspace()).fs, name);
+  }
+
+  /** One resource of this Galaxy's by its id ({@link readResource}). No `@mesh()` here or on the two
+   *  below, as on {@link runGit}: a page has the same calls on `client.resources`. */
+  async readResource(id: string, offset?: number): Promise<unknown> {
+    return readResource(this.#resources, id, offset);
+  }
+
+  /** The resources of this Galaxy's a query names ({@link queryResources}). */
+  async queryResources(query: QueryResourcesArgs): Promise<unknown> {
+    return queryResources(this.#resources, query);
+  }
+
+  /** One transaction on this Galaxy's resources ({@link writeResources}). It passes no ontology
+   *  version, so it writes the platform's types alone: a `Message`, a `Round` and a `ServedBuild`
+   *  are types of the chat ontology, which the chat's own code writes. */
+  async writeResources(ops: Record<string, OperationDescriptor>): Promise<WriteAnswer> {
+    return writeResources(this.#resources, undefined, ops);
   }
 
   /** The Workspace's newest commit, or `undefined` in a repo with none. `protected` so a test
@@ -2264,7 +2292,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   #onChatCommitted(mutations: Map<string, Snapshot>): void {
     // One of the chat's own nodes deleted: bring it back at once, so the next post finds it.
     for (const [resourceId, snap] of mutations) {
-      if (snap.meta.typeName === '_OrgNode' && snap.meta.deleted && OWN_NODE_IDS.includes(resourceId)) {
+      if (snap.meta.typeName === '_OrgNode' && snap.meta.deleted && OWN_NODES.some((node) => node.nodeId === resourceId)) {
         this.ctx.waitUntil(this.#restoreOwnNode(resourceId));
       }
     }
@@ -3347,6 +3375,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       list_files: (path) => atChatFloor(() => entries.list_files(path)),
       grep: (pattern, path, options) => atChatFloor(() => entries.grep(pattern, path, options)),
       remove_reference: (name) => atChatFloor(() => entries.remove_reference(name)),
+      read_resource: (id, offset) => atChatFloor(() => entries.read_resource(id, offset)),
+      query_resources: (query) => atChatFloor(() => entries.query_resources(query)),
+      write_resources: (ops) => atChatFloor(() => entries.write_resources(ops)),
     };
     const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
     // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
@@ -3575,6 +3606,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       list_files: () => (path) => via('list_files', 'listFiles')(path),
       grep: () => (pattern, path, options) => via('grep', 'grepFiles')(pattern, path, options),
       remove_reference: () => (name) => via('remove_reference', 'removeReference')(name),
+      read_resource: () => (id, offset) => via('read_resource', 'readResource')(id, offset),
+      query_resources: () => (query) => via('query_resources', 'queryResources')(query),
+      write_resources: () => (ops) => via('write_resources', 'writeResources')(ops),
     };
     return Object.fromEntries(
       (Object.keys(LOOP_TOOL_ENTRIES) as LoopToolName[]).map((tool) => [tool, factories[tool]()]),

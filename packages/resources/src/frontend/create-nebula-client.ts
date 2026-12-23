@@ -61,7 +61,7 @@ import { resourceKey, resourceKeyOf } from '../resource-key';
 import type { MeshNodeAddress, MeshNodeTarget, ResourceKey } from '../resource-key';
 import type { NebulaStoreAdapter, ResourceSubscription, OntologyStaleInfo, BuildStaleInfo, NebulaClientConfig } from '../nebula-client';
 import { decideReloadRequest } from './reload-request';
-import { clientMayTransact } from '../platform-types';
+import { clientMayTransact, platformTypeEntry } from '../platform-types';
 import { guardFor, readReloadGuard, writeReloadGuard } from '../reload-guard';
 import { BATCHES_CUT_OFF_NOTICE } from '../client-resources';
 
@@ -907,9 +907,9 @@ export function createNebulaStore(
         return true;
       },
       deleteProperty(_t, id) {
-        if (typeName.startsWith('_') && !clientMayTransact(typeName, 'delete') && currentContext.source === 'local') {
-          throw platformTypeRefusal(typeName);
-        }
+        // It drops the entry here and sends nothing, so it is refused even where the type allows a
+        // `delete`: the page sends that one through a transaction.
+        if (typeName.startsWith('_') && currentContext.source === 'local') throw platformTypeRefusal(typeName);
         const at = resolve();
         if (at && typeof id === 'string' && recordOf(at, id)) removeRecord(resourceKey(at.node, id));
         return true;
@@ -1105,16 +1105,23 @@ export function createNebulaStore(
 
   /**
    * What a local write to a platform type's entries is refused with, through any view. A type whose
-   * entry in `PLATFORM_RESOURCE_TYPES` lists `update`, `_About`, takes a write beneath an entry's
-   * value and nothing else. Every other type takes none.
+   * entry in `PLATFORM_RESOURCE_TYPES` lists `update` takes a write beneath an entry's value and
+   * nothing else. Every other type takes none. The message names the call that does what the entry
+   * allows.
    */
   function platformTypeRefusal(name: string): InvalidArgumentError {
-    if (clientMayTransact(name, 'update')) {
+    const entry = platformTypeEntry(name);
+    const ops = entry?.clientTransaction ?? [];
+    const others = ops.filter((op) => op !== 'update').join(', ');
+    if (ops.includes('update')) {
       return new InvalidArgumentError(`store.resources.${name} takes only a write beneath an entry's value, which the page `
-        + `sends as an update: no page deletes an entry of it or assigns one whole`);
+        + `sends as an update: ${others
+          ? `a page sends every other change (${others}) through client.resources.transaction`
+          : 'no page deletes an entry of it or assigns one whole'}`);
     }
-    return new InvalidArgumentError(`store.resources.${name} is read-only: a page changes the org tree through client.orgTree `
-      + `(ensureNode, renameNode, relabelNode, addEdge, setPermission and the rest), and invites through client.resources.invite`);
+    const instead = others ? `a page changes one only by ${others}, through client.resources.transaction`
+      : entry?.instead ?? 'no page writes one';
+    return new InvalidArgumentError(`store.resources.${name} is read-only: ${instead}`);
   }
 
   /** What an assignment to another mesh node's whole view is refused with: it holds that node's platform types. */

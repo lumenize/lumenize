@@ -914,6 +914,9 @@ export class GalaxyTest extends Galaxy {
       list_files: (path) => under(() => entries.list_files(path)),
       grep: (pattern, path, options) => under(() => entries.grep(pattern, path, options)),
       remove_reference: (name) => under(() => entries.remove_reference(name)),
+      read_resource: (id) => under(() => entries.read_resource(id)),
+      query_resources: (query) => under(() => entries.query_resources(query)),
+      write_resources: (ops) => under(() => entries.write_resources(ops)),
     };
     const params: unknown[] = [];
     for (let invocations = 1; ; invocations++) {

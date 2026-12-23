@@ -866,6 +866,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D94 | **The pulse follows what the model sends, and each line is text from our own code** (Larry, 2026-12-23). | A signal on a timer, as Studio's Galaxy sends — it says that the Star is running, and goes on when the model has stalled. Lines that name what a tool was given, as Studio's do — they would tell Sam what D93 keeps from him. |
 | D95 | **The app's agent runs on Studio's model, with the same options** (Larry, 2026-12-23). Nine replies were timed on it that day. A short one took about 0.1 seconds from its first word to its last, and five dinners for the week took up to 1.4. So D93 costs people who share a chat about a second. A slower model would cost them more, and D93 is then worth another look. | A model of its own — nothing yet says that an app's agent needs a different one, and one model is one thing to measure. |
 | D96 | **One method clears the Profile of an app's agent and names it: `Profile.reset(fields)`** (Claude, 2026-12-23). Given no fields, it leaves a Profile that nobody has written. Only our own code can call it, since it is `@rawRpc()`-decorated. | A method for each, `clear` and `name` — a creation would make two calls, and one could fail between them. A write through the Profile's `update` — no caller holds dominion over an app that is being deleted. |
+| D97 | **The model reads on in what a tool cut: `read_resource` takes an `offset`, and `query_resources` a `cursor`** (Claude, 2026-12-23). A whole recipe with its steps can run past what one result keeps. The cursor is the one a page's own query gets. | A note that says to ask for less, alone — a filter can't narrow one long resource, and the model would never see its end. |
 
 ## Phases
 
@@ -923,7 +924,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
 
 4. **What a user-developer tells the agent is data on the Galaxy, and Studio's agent has tools that change it.** *Builds DI1 · DI4 · DI6 · DI14 · D87. Proves C2 · C15.* `PLATFORM_RESOURCE_TYPES` gains `_AgentsFile` and `_AgentSettings`. `OWN_NODE_IDS` gains `agents-files`, beneath `messages`, with `read` for `anyone`. The Galaxy writes the one `_AgentSettings` empty as it creates that node. For that, the plane gains a synchronous method that creates a platform resource only where it is absent, made from what `#ensureAbout` does today. `ensureResource` won't do, because it waits for a validator and `#buildTree` promises `onStart` no such wait. The Galaxy's helper that makes its nodes gains starting grants. `read_resource`, `query_resources` and `write_resources` are one module, written so that both agents can have them, and Studio's gets them here. The module is told which mesh node its tools work on, since each tool's description names it (DI6).
    - **The checks on a call.** `write_resources` runs through a new method of the plane, which makes the checks on types that a page's call meets at the door (D87). The Galaxy calls it with no ontology version, so it writes platform types alone. The tool itself refuses a `_ChatMessage`, which the door's check lets a page create (DI11). Each of the three tools has an entry on the Galaxy with no `@mesh()`, and a row in `LOOP_TOOL_ENTRIES` that names it. The loop checks the chat floor before each, as it does for the source tools.
-   - **The size of a result.** A result is cut as `clipRunResult` cuts a tab's, with a note that says how much is missing and to ask for less. One page of a query may be 2 MB, and a result is sent again with every later request of the turn. A query that has another page says so, whether or not it was cut.
+   - **The size of a result.** A result is cut as `clipRunResult` cuts a tab's, with a note that says how much is missing. One page of a page's own query may be 2 MB, and a result is sent again with every later request of the turn. So `query_resources` answers a page of at most 50 resources, and a cursor when more follow. `read_resource` takes an `offset`, to read a long resource in parts (D97).
    - **Success criteria (capable of failing):**
      - A `/live` scenario, `agents-files-are-data`, container-free. A collaborator creates `AGENTS.md` from the Galaxy's page. A member of the `.dev` Star queries every `_AgentsFile` at `agents-files` with no filter, no `allowScan` and no ontology version, through `client.at('galaxy')`, and gets it (C2).
      - That member's own write is refused for want of `write` at `agents-files`. A member of another app's Star is refused passage.
@@ -1245,6 +1246,51 @@ Mesh's whole suite passed, 1177 tests. The whole Nebula suite and the full sweep
 **The live run** was `app-chats-open`, `galaxy-builds-its-tree` and `grants-name-people`, and all passed. The suites of `packages/resources` and `packages/testing` passed on the tree this phase commits, 435 tests and 215. The whole Nebula suite passed, 1937 tests, before `/simplify`. The baseline test files its edits touch ran again after. The full sweep was left for a later phase.
 
 **The random file** was `packages/resources/src/errors.ts`. It needed no edit.
+
+### Phase 4
+
+**For the human:**
+
+- **The model's tools gained an argument each** (D97).
+- **The guidance this phase names is not changed yet:** the line in `security.md` about platform types at the client's door, and `mesh.md` § *Nebula reaches its resources the way an app does*. Both wait on the same yes. The docs pages and the comments in the code are changed.
+
+**What the phase settled beyond its text:**
+
+- **A refusal at the door can say what to do instead.** An entry in `PLATFORM_RESOURCE_TYPES` may carry that advice, such as `client.orgTree` for an `_OrgNode`. A page and the model both read it.
+- **The Galaxy's own nodes are one table,** each with its parent and its starting grants. The code that writes them and the code that brings one back both read it.
+
+**Retro note:** two mutations were reported as survivors because the run that watched them did not hold the test that catches them. Each was caught once the right file ran. So a survivor's first question is which files the run named.
+
+**Close-out notes, candidate rows:**
+
+- `toModelForm` and `modelText` both turn a rich value into something JSON can hold, and each writes it its own way. They could become one.
+- The baseline lane has a few helpers of its own that bring a collaborator in: `collaboratorOf`, `inviteWith` and `collaborator`.
+
+**Mutations run, each caught by the assertion it was aimed at:**
+
+- In the unit tests:
+  - each rich value left as JSON has it, a value inside itself followed without end, and a malformed one let in
+  - `deleted` ignored, a filter sent as the model wrote it, and `new:` left as a key or in a value
+  - the list of types in the docs behind the code
+- In the baseline lane:
+  - `doTransaction` called from the tool, and the Galaxy's own ontology version handed over: C15's cases
+  - a post let through, a denied query answered as empty, and the tools run as the agent
+  - a result stored whole, and a query with no bounds
+  - the offset, the cursor or the note dropped, and the door's advice dropped
+  - the node put beneath `chat`, and the chat floor not asked
+  - an entry on the Galaxy given `@mesh()`
+- In `agents-files-are-data`:
+  - the settings never written: limb 1
+  - no grant to `anyone`: limb 2
+  - `write` granted to `anyone`: limb 3
+  - every op allowed on the settings: limb 5
+  - the node not brought back: limb 6
+
+Limb 4 checks Mesh's own passage check, and its first half is the same call answered for Sally. It was not mutated.
+
+**The live run** was `agents-files-are-data` and `galaxy-builds-its-tree`, and both passed. `packages/resources` passed, 435 tests, as did Nebula's unit, offline and frontend tests. In the baseline and dev-studio lanes, only the files this phase touched ran, 160 tests. The scenarios where the real model builds an app wait for phase 5, which changes how it is called.
+
+**The random file** was `apps/nebula/src/nebula-auth-facade.ts`. It needed no edit.
 
 ## Non-goals
 

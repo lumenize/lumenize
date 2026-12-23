@@ -23,7 +23,7 @@ import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import { NO_STUDIO_TAB, TAB_STAYED_SILENT } from '../../../src/galaxy';
-import { RUN_RESULT_MAX_CHARS, RUN_ERROR_MAX_CHARS } from '../../../src/codegen-loop';
+import { RESULT_MAX_CHARS, RUN_ERROR_MAX_CHARS } from '../../../src/tool-output';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN, turnCallsSaying } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
@@ -144,7 +144,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const scope = uniqueScope();
     const c = await cast(scope);
     using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
-    const long = 'x'.repeat(RUN_RESULT_MAX_CHARS + 500);
+    const long = 'x'.repeat(RESULT_MAX_CHARS + 500);
     const loop: { name: string; self?: unknown } = { name: 'loop' };
     loop.self = loop;
     const rich = { tree: new Map([['n1', 'deals']]), seen: new Set(['a']), when: new Date(0), big: 10n, nan: NaN, loop };
@@ -174,7 +174,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     expect([threw!.result, threw!.error]).toEqual([{ ok: false, error: 'ReferenceError: nope is not defined' }, undefined]);
     expect([silent!.result, silent!.error]).toEqual([undefined, 'the tab "gerry" did not answer in 20 s']);
     expect(clipped!.result).toMatchObject({ ok: true, clipped: true });
-    expect((clipped!.result!.text as string).length).toBe(RUN_RESULT_MAX_CHARS);
+    expect((clipped!.result!.text as string).length).toBe(RESULT_MAX_CHARS);
     expect(clipped!.result!.note).toContain(`${long.length + 2} characters`);
     expect([odd!.result, odd!.error]).toEqual([undefined, 'the Studio tab answered in a form run_in_tab does not read']);
     expect(longError!.result).toEqual({ ok: false, error: `${'E'.repeat(RUN_ERROR_MAX_CHARS)}… (${RUN_ERROR_MAX_CHARS + 300} characters in all)` });

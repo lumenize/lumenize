@@ -1,13 +1,13 @@
 /**
  * What a model reads of a tool's result, and what the record keeps of a tab run's value
- * (`modelText` and `clipRunResult` in `src/codegen-loop.ts`).
+ * (`modelText` and `clipRunResult` in `src/tool-output.ts`).
  *
  * In-lane and pure: both are functions from a value to a value, with no running system in them.
  * That a real tab's `Map` reaches the record and the model this way is `run-in-tab.test.ts`'s,
  * and a real page's is the `/live` scenario `persona-tabs`.
  */
 import { describe, it, expect } from 'vitest';
-import { modelText, clipRunResult, RUN_RESULT_MAX_CHARS, RUN_ERROR_MAX_CHARS } from '../src/codegen-loop';
+import { modelText, clipRunResult, RESULT_MAX_CHARS, RUN_ERROR_MAX_CHARS } from '../src/tool-output';
 
 describe('modelText', () => {
   // Every other tool's result is plain data, and its text must not move.
@@ -59,7 +59,7 @@ describe('clipRunResult', () => {
     const many = new Map(Array.from({ length: 4000 }, (_, i) => [`node-${i}`, i] as const));
     const clipped = clipRunResult({ ok: true, value: many }) as { ok: true; clipped: true; text: string; note: string };
     expect(clipped.clipped).toBe(true);
-    expect(clipped.text).toBe(modelText(many).slice(0, RUN_RESULT_MAX_CHARS));
+    expect(clipped.text).toBe(modelText(many).slice(0, RESULT_MAX_CHARS));
     expect(clipped.note).toContain(`${modelText(many).length} characters`);
     expect(clipRunResult({ ok: false, error: 'E'.repeat(RUN_ERROR_MAX_CHARS + 5) }))
       .toEqual({ ok: false, error: `${'E'.repeat(RUN_ERROR_MAX_CHARS)}… (${RUN_ERROR_MAX_CHARS + 5} characters in all)` });

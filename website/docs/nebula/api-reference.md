@@ -89,7 +89,7 @@ try {
 | `PermissionDeniedError` | The call needs a permission you do not hold: a `read` or a one-time query of a node you cannot read, a tree change without `write` or `admin`. `err.nodeId` and `err.tier` say which node and permission to ask for. | — |
 | `NodeNotFoundError` | The call names a node the tree does not hold, a deleted node included. `err.nodeId` names it. | — |
 | `SlugTakenError` | `ensureNode`, `renameNode` or a move asks for a slug a sibling already has. | — |
-| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a platform type's entry does not allow in a transaction (any op on `_OrgNode`, or anything but an `update` of `_About`), a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, an `update` on a resource the page never subscribed to with no `ifUnchangedSince`, an `undelete` of a resource that is not deleted, or an `ifUnchangedSince` later than the host's latest moment. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
+| `InvalidArgumentError` | The Client or the host refuses an argument: an empty label, an id that is no UUID, an op a [platform type](#platform-types) does not allow in a transaction, such as any op on `_OrgNode`, a type name starting with `_` that names no platform type, a type of the app's named by a Client built with no ontology version, an `update` on a resource the page never subscribed to with no `ifUnchangedSince`, an `undelete` of a resource that is not deleted, or an `ifUnchangedSince` later than the host's latest moment. `err.code` names the refusal where it has a code, as a picture upload's `too_large` does. | — |
 | `QueryError` | A query that cannot run, such as a filter no index can look up. Its message says what to change. | — |
 | `OntologyStaleError` | The page was built against an ontology version the host is not running. When the host named another version, `onShouldRefreshUI` has already run, and by default it reloads the page. | — |
 | `NoOntologyInstalledError` | The workspace has no ontology yet, so there is no type of the app's to read or write. | — |
@@ -845,7 +845,7 @@ interface _OrgNode {
 }
 ```
 
-- **Read-only.** A write to `store.resources._OrgNode`, or to any type whose name starts with `_` except `_About`, throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses those types too.
+- **Read-only.** A write to `store.resources._OrgNode` throws `InvalidArgumentError` in the page before anything is sent, since an assignment has no Promise to reject. That holds through [`store.at`](#storeat) too. Change the tree with [`client.orgTree.*`](#clientorgtree), never with `transaction()`, which refuses the type too. [The platform's types](#platform-types) says what a page may write of the others.
 - **A deleted node is not there.** `deleteNode` takes the node out, and `undeleteNode` brings it back. A page lists the deleted ones with [`store.queryDeleted`](#storequerycurrent)`({ typeName: '_OrgNode', nodeId: ROOT_NODE_ID })`, which needs no `allowScan`. An edge to a deleted parent stays in the child's `parents`, and a view leaves it out.
 - **A grant's `profileId` is the host's to fill in, and no call takes one.** A grant that an invite writes always has it. A grant to `anyone` never does. One written by `setPermission` or `ensureNode` lacks it when the person has no page open and holds no other grant in the tree. Setting the same grant again fills it in once either is so. It is for showing who holds a grant ([`store.lmz.profiles`](#lmzprofiles)), and no permission check reads it.
 - **Every node is held, wherever it sits,** one with no path to the root included.
@@ -1106,7 +1106,7 @@ onBeforeUnmount(() => here[Symbol.dispose]());
 
 **Tag**: `implemented-in-spike`
 
-The store's own top-level names are `resources`, `at`, `queryCurrent`, `queryLatest`, `queryDeleted` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a write under `store.resources._OrgNode` throws (the org tree is changed via [`client.orgTree.*`](#clientorgtree)) and `_About` takes a write beneath an entry's `value` and nothing else, and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which an app reads and never writes. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
+The store's own top-level names are `resources`, `at`, `queryCurrent`, `queryLatest`, `queryDeleted` and `lmz`, and every other top-level name is the app's. "Reserved" doesn't mean read-only. `store.resources.<rt>.<rid>.value.*` is the **primary write surface**: `v-model` and assignments there flow through the synced-state middleware → optimistic apply + transaction (see the `set`-trap note below). What's restricted is narrower: `meta.*` is server-owned (writes pass through but are warned in debug builds), a type whose name starts with `_` is the platform's, so a page writes one only as [that type allows](#platform-types), and an app writes under `store.lmz.*` only by a `push` onto `store.lmz.toasts`; the prefix also holds `store.lmz.connection.*` (connection state) and `store.lmz.profiles`, which an app reads and never writes. For when to read off `store` vs when to call methods on `client`, see [Coding your UI § `store` vs `client`](./coding-your-ui.md#store-vs-client--what-goes-where).
 
 - **`store.resources.*`** — Synced resource snapshots, written by the framework on every server push. `store.resources.{type}.{id}.value` holds the resource value; `store.resources.{type}.{id}.meta` holds the version (`validFrom`), change metadata, etc. Another mesh node's entries are read through [`store.at`](#storeat).
 - **`store.at`** — the store's own function, which no app state can replace.
@@ -1122,6 +1122,26 @@ Every other top-level segment is yours. Common conventions:
 The factory pre-seeds `store.ui` and `store.app` as empty objects so first-level access works with no setup. They are conveniences, not reserved — the framework never touches them after seeding. Deeper intermediate objects are app-created (no auto-vivification under non-reserved prefixes).
 
 The factory's `set` trap routes writes under `store.resources.<rt>.<rid>.value(\.|$)` to the synced-state middleware. Writes to `store.resources.<rt>.<rid>.meta.*` pass through middleware unchanged (server-owned, intentional) — but those paths are still server-managed in practice; user-code writes to `meta.validFrom` will be warned-on in debug builds.
+
+## The platform's types {#platform-types}
+
+**Tag**: `new-in-v3`
+
+A type whose name starts with `_` is the platform's. It is part of every app's ontology, so an app declares none of them and reads each as it reads its own types. A page writes one only as the type allows, and the permission at the resource's node decides the rest, as for an app's own type:
+
+| Type | What one is | What a page's `transaction` may send |
+| --- | --- | --- |
+| `_OrgNode` | A [node of a tree](#orgnode). | Nothing. Change the tree through [`client.orgTree`](#clientorgtree). |
+| `_InviteStatus` | How the email of one [invite](#resourcesinvite) went, at the node the invite named. | Nothing. Invite through [`client.resources.invite`](#resourcesinvite). |
+| `_About` | The name, picture and description of the account, the app or the workspace a tree belongs to, one in each tree, at the id `ABOUT_ID`. | `update` |
+| `_ChatMessage` | One post in a chat with the app's agent, at that chat's node. | `create` |
+| `_ChatRound` | One step of what the agent did about a post. | Nothing. |
+| `_AgentsFile` | A file of what the app's builders tell its agent, such as `AGENTS.md`. Each is on the app's own mesh node, above its workspaces. | `create`, `update`, `delete`, `undelete` |
+| `_AgentSettings` | What the agent does before it is asked, such as the line that opens a chat. One, on the app's own mesh node. | `update` |
+
+- **A type that allows `update` takes a write in the store,** beneath an entry's `value`: `store.resources._About[ABOUT_ID].value.name = 'Groceries'`. Every other change to it is a [`transaction`](#resourcestransaction).
+- **Anything else throws or rejects with `InvalidArgumentError`,** whose message says what to call instead. An assignment in the store throws in the page, and a `transaction` rejects.
+- **Each can be read and written at another mesh node too,** through [`store.at`](#storeat) and [`client.at`](#clientat).
 
 ## `store.queryCurrent`, `queryLatest` and `queryDeleted` {#storequerycurrent}
 
@@ -1167,7 +1187,7 @@ const appRootNode = computed(() => store.at('galaxy')._OrgNode[ROOT_NODE_ID]);
 ```
 
 - **Another mesh node's view holds the platform's types alone,** for the reason `client.at` reaches only those. The page's own tier, `store.at('star')` on a workspace's page, is `store.resources`: the app's types too, and writable.
-- **Another mesh node's view takes what its platform types take.** A write beneath an `_About` entry's `value` is sent to that mesh node, as one under `store.resources` is sent to the page's own. Any other assignment beneath the view throws `InvalidArgumentError`, as one under `store.resources._OrgNode` does, and so does an assignment to the view whole. Change another mesh node's tree with `client.at(target).orgTree.*`.
+- **Another mesh node's view takes what [its platform types](#platform-types) take.** A write beneath an `_About` entry's `value` is sent to that mesh node, as one under `store.resources` is sent to the page's own. An assignment a type does not allow throws `InvalidArgumentError`, as one under `store.resources._OrgNode` does, and so does an assignment to the view whole. Change another mesh node's tree with `client.at(target).orgTree.*`.
 - **An id names one resource per mesh node.** Every tree's root has the id `ROOT_NODE_ID`, so `store.at('galaxy')._OrgNode[ROOT_NODE_ID]` and `store.resources._OrgNode[ROOT_NODE_ID]` are two entries: the app's root and the page's own.
 - **It can be read before the page has connected.** The view is empty until the page's address is known, and a `computed` or a template that read it then fills in when the address arrives.
 - **A tier the page's scope lacks is an empty view.** A read cannot reject, so the `InvalidArgumentError` is logged once at `warn`.

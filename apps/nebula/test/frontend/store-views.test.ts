@@ -165,6 +165,31 @@ describe('a page writes an `_About` only beneath an entry\'s value', () => {
   });
 });
 
+describe('a page changes the other platform types only as each allows', () => {
+  const entry = (typeName: string, value: object) => ({
+    value, meta: { validFrom: '2026-12-06T09:00:00.000Z', nodeId: ROOT_NODE_ID, typeName },
+  }) as never;
+
+  // The advice is the test: the door refuses the same ops, and a page reads why here first.
+  // MUTATIONS: answer every type that takes no `update` with the org tree's advice, and the first
+  // two name client.orgTree. Leave a type's other ops out, and `_AgentsFile` says no page deletes one.
+  it('a post is created through a transaction, no page writes a round, and a file\'s delete is a transaction', () => {
+    const { client, store } = pageAt(STAR);
+    client.simulateFanout('_ChatMessage', 'm1', entry('_ChatMessage', { content: 'Hello.' }));
+    client.simulateFanout('_ChatRound', 'r1', entry('_ChatRound', { text: 'Reading.' }));
+    client.simulateFanoutAt(GALAXY, '_AgentsFile', 'f1', entry('_AgentsFile', { path: 'AGENTS.md', text: 'Be brief.' }));
+    expect(() => { store.resources._ChatMessage.m1.value.content = 'Mine'; })
+      .toThrow('store.resources._ChatMessage is read-only: a page changes one only by create, through client.resources.transaction');
+    expect(() => { store.resources._ChatRound.r1.value.text = 'Mine'; }).toThrow('store.resources._ChatRound is read-only: no page writes one');
+    expect(() => { delete store.at('galaxy')._AgentsFile.f1; })
+      .toThrow('a page sends every other change (create, delete, undelete) through client.resources.transaction');
+    expect(client.writesAt).toEqual([]);
+    expect([store.resources._ChatMessage.m1.value.content, store.resources._ChatRound.r1.value.text]).toEqual(['Hello.', 'Reading.']);
+    store.at('galaxy')._AgentsFile.f1.value.text = 'Be brief, and kind.';
+    expect(client.writesAt).toEqual([{ rt: '_AgentsFile', rid: 'f1', node: 'GALAXY/acme.crm' }]);
+  });
+});
+
 describe('the store owns the name `at`', () => {
   // The compiler's refusal is the assertion: with `at` left out of `NebulaStore`, the index
   // signature takes the assignment, the directive below goes unused, and the type check fails.

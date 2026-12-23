@@ -96,6 +96,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // would not. A person builds through `buildNow`, whose answer reaches no round.
     expect(named.filter((name) => !callable.has(name))).toEqual([
       'readReference', 'buildForTurn', 'invite', 'runInTab', 'runGit', 'listFiles', 'grepFiles', 'removeReference',
+      'readResource', 'queryResources', 'writeResources',
     ]);
     // Each exists, undecorated.
     for (const entry of named) expect(typeof (Galaxy.prototype as unknown as Record<string, unknown>)[entry], entry).toBe('function');
@@ -165,8 +166,8 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // would compare the value with its own source.
     const keys = await callGalaxy(uniqueGalaxyScope(), 'loopToolDepKeysForTest') as string[];
     expect(keys).toEqual([
-      'build', 'edit_file', 'git', 'grep', 'invite', 'keep_attachment', 'list_files', 'read_attachment', 'read_file', 'remove_reference',
-      'run_in_tab', 'write_file',
+      'build', 'edit_file', 'git', 'grep', 'invite', 'keep_attachment', 'list_files', 'query_resources', 'read_attachment', 'read_file',
+      'read_resource', 'remove_reference', 'run_in_tab', 'write_file', 'write_resources',
     ]);
   });
 

@@ -35,6 +35,15 @@ interface GitArgs { args: string[]; }
 interface ListFilesArgs { path: string; }
 interface GrepArgs { pattern: string; path: string; regex?: boolean; ignoreCase?: boolean; limit?: number; }
 interface RemoveReferenceArgs { name: string; }
+interface ReadResourceArgs { id: string; offset?: number; }
+interface QueryResourcesArgs { typeName: string; nodeId: string; filter?: Record<string, any>; allowScan?: boolean; deleted?: boolean; cursor?: string; }
+type ResourceOp =
+  | { op: 'create'; typeName: string; nodeId: string; value: Record<string, any> }
+  | { op: 'update'; ifUnchangedSince: string; value: Record<string, any> }
+  | { op: 'move'; ifUnchangedSince: string; nodeId: string }
+  | { op: 'delete'; ifUnchangedSince: string }
+  | { op: 'undelete'; ifUnchangedSince: string; value?: Record<string, any> };
+interface WriteResourcesArgs { ops: Record<string, ResourceOp>; }
 `;
 
 /**
@@ -51,5 +60,6 @@ interface RemoveReferenceArgs { name: string; }
  * v7: the loop tools lost `postId` (2026-11-12). v8: `run_in_tab` joined (2026-11-14).
  * v10: `read_attachment` and `keep_attachment` joined (2026-12-21). v11: `git` joined (2026-12-21).
  * v12: `list_files`, `grep` and `remove_reference` joined, and `read_file` gained `offset` (2026-12-21).
+ * v13: `read_resource`, `query_resources` and `write_resources` joined (2026-12-23).
  */
-export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v12';
+export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v13';

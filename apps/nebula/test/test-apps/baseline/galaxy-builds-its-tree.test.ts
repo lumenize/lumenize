@@ -15,7 +15,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import type { OrgNodeValue, TransactionResult } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
+import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh';
 import { universeAdminClient, createInvitedClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -96,7 +96,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
   // writes a `Nodes` row.
   it('creates the chat\'s nodes and the agent\'s grant, and a start that finds them writes nothing', async () => {
     const a = await app();
-    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'messages', [ROUNDS_NODE_ID]: 'rounds' });
+    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'messages', [ROUNDS_NODE_ID]: 'rounds', [AGENTS_FILES_NODE_ID]: 'agents-files' });
     expect(await agentGrants(a.scope)).toEqual({ [CHAT_NODE_ID]: 'write' });
     expect(setupFailures(a.scope)).toEqual([]);
 
@@ -115,7 +115,7 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
     await watchTree(a.scope);
     await reset(a.scope);
     expect(await treeWrites(a.scope)).toEqual([]);
-    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'thread', [ROUNDS_NODE_ID]: 'rounds' });
+    expect(await slugs(a.scope)).toEqual({ [ROOT_NODE_ID]: 'root', [ABOUT_NODE_ID]: 'about', [CHAT_NODE_ID]: 'chat', [MESSAGES_NODE_ID]: 'thread', [ROUNDS_NODE_ID]: 'rounds', [AGENTS_FILES_NODE_ID]: 'agents-files' });
     expect(setupFailures(a.scope)).toEqual([]);
     a.admin[Symbol.dispose]();
   });
@@ -252,6 +252,23 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     expect((await a.admin.resources.read('Message', posted))?.meta.nodeId).toBe(MESSAGES_NODE_ID);
     expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }]));
     collaborator[Symbol.dispose](); a.admin[Symbol.dispose]();
+  });
+
+  // Every person in the app reads what is on `agents-files`, through its grant to `anyone`, so the
+  // node comes back with that grant and with the settings on it. MUTATION: leave the node out of the
+  // Galaxy's own nodes → it stays deleted.
+  it('and it is where the agent\'s files are: it comes back with its grant and its settings', async () => {
+    const a = await app();
+    const before = await a.admin.resources.read('_OrgNode', AGENTS_FILES_NODE_ID) as { value: OrgNodeValue };
+    expect(before.value.grants).toEqual({ anyone: { permission: 'read' } });
+
+    await a.admin.orgTree.deleteNode(AGENTS_FILES_NODE_ID);
+
+    await vi.waitFor(async () => expect((await nodeRows(a.scope, AGENTS_FILES_NODE_ID)).slice(-2)
+      .map((r) => [r.deleted, r.sub === `system:${a.scope}`])).toEqual([[true, false], [false, true]]));
+    expect(await a.admin.resources.read('_OrgNode', AGENTS_FILES_NODE_ID)).toMatchObject({ value: before.value });
+    expect(await a.admin.resources.read('_AgentSettings', AGENT_SETTINGS_ID)).toMatchObject({ value: {} });
+    a.admin[Symbol.dispose]();
   });
 
   // A row naming a binding the Worker does not declare makes the commit's send throw. No running

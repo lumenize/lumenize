@@ -1,8 +1,8 @@
 /**
  * The platform's own types: what the Resources plane keeps on every host's data plane, and the
- * shape of the meta every snapshot carries. The plane writes them, except the value of `_About`,
- * which a person writes. Each entry names a type, lists the ops a Client's
- * `transaction` may send for it, and holds its declaration as text. A host compiles the
+ * shape of the meta every snapshot carries. Each entry names a type, lists the ops a Client's
+ * `transaction` may send for it, and holds its declaration as text. The plane writes a type whose
+ * list is empty. A host compiles the
  * declarations beside its app's types into one ontology (ADR-024), so the plane's engine reads
  * them from the same field map as an app's types. This module imports nothing, so a Worker, a
  * page, a build container and a script all take it. `apps/nebula/src/platform-types.ts` says
@@ -23,6 +23,8 @@ export interface PlatformTypeEntry {
    * Empty for a type only the plane writes.
    */
   readonly clientTransaction: readonly ClientTransactionOp[];
+  /** For a type only the plane writes, what a page calls in place of a transaction. Both refusals say it. */
+  readonly instead?: string;
   /** The declaration, as every ontology compiles it. */
   readonly dts: string;
 }
@@ -39,6 +41,7 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
     // `write` at the node, so it would let a member holding `write` there grant themselves `admin`.
     name: '_OrgNode',
     clientTransaction: [],
+    instead: 'a page changes the org tree through client.orgTree, and brings a deleted node back through client.orgTree.undeleteNode',
     dts: `export interface _OrgNode {
   slug: string;
   label: string;
@@ -51,6 +54,7 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
     // declares its index.
     name: '_InviteStatus',
     clientTransaction: [],
+    instead: 'a page invites through client.resources.invite',
     dts: `export interface _InviteStatus {
   /** @index */
   node: _OrgNode;
@@ -101,6 +105,32 @@ export const PLATFORM_RESOURCE_TYPES: readonly PlatformTypeEntry[] = [
     error?: string;
   }>;
   closing?: Array<{ id: string; validFrom: string }>;
+}`,
+  },
+  {
+    // One file of what a user-developer tells the agent in their app, such as `AGENTS.md`. Each is
+    // a Resource on the app's Galaxy, so every Star of the app reads the same one. A path names
+    // one file by convention alone: two people may each create the same path at once, and a reader
+    // takes the newest.
+    name: '_AgentsFile',
+    clientTransaction: ['create', 'update', 'delete', 'undelete'],
+    dts: `export interface _AgentsFile {
+  /** @index */
+  path: string;
+  text: string;
+}`,
+  },
+  {
+    // What a Star acts on before it calls the model, which a sentence in `AGENTS.md` cannot carry.
+    // One Resource at a fixed id, which the Galaxy writes empty. A Client only updates it, as it
+    // does an `_About`.
+    name: '_AgentSettings',
+    clientTransaction: ['update'],
+    dts: `export interface _AgentSettings {
+  tags?: string[];
+  suggestionChance?: number;
+  speaksFirstAfterDays?: number;
+  openingLine?: string;
 }`,
   },
   {
