@@ -35,6 +35,25 @@ Small tasks and ideas for when I have time (evening coding, etc.)
 
 ## Lumenize Mesh
 
+- [ ] **RM400. `lmz.callAll` sends a list of calls, and gives one handler all of their results (Larry, 2026-12-23).** An app's agent asks its Galaxy and a few Profiles before each turn, and its `find_people` tool may ask many Profiles for a name. [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md) waits for those answers in the Star's own code (D74), which this would replace. The name is Claude's. Larry's was `lmz.calls`, which is one letter away from `lmz.call`. It might look like this:
+
+  ```ts
+  const read = this.ctn<Profile>().read();
+  this.lmz.callAll([
+    { bindingName: 'PROFILE', instanceName: 'p-sally…', remote: read },
+    { bindingName: 'PROFILE', instanceName: 'p-sam…', remote: read },
+  ],
+    // Runs once, with a value or an Error for each call, in the order above
+    this.ctn().onNames(chatId),
+    { timeoutMs: 5_000 });
+  ```
+
+  - **No alarm, and nothing stored (Larry).** The node keeps the answers in memory. The last answer runs the handler, or a `setTimeout` does, and a call with no answer by then gets a `TimeoutError` in its place. A pending timer keeps a Durable Object from being hibernated or evicted, for up to 15 minutes ([Cloudflare's page on its lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)). The Gateway already waits for a Client's answer this way.
+  - **What that gives up.** A node that restarts while it waits, as a deploy makes it do, never runs the handler. The handler of a single `lmz.call` survives a restart, because it travels with the call. So the docs have to say that this one does not. A caller that has to go on begins again in its `onStart`, as RM29's turn does.
+  - **Each entry is an ordinary `lmz.call`,** so nothing new crosses the wire, and the node that is called can't tell the difference.
+  - **Only a Durable Object can have it.** An answer to a `MeshWorker` may arrive in another isolate. A page has `Promise.all` over `lmz.callAsync`.
+  - **Open: whether the handler runs under the claims its calls went out under.** The wait is in memory, so they are still at hand. They must be the same whether the last answer or the timer runs it.
+  - **Trigger:** a second kind of node has to wait for several answers.
 - [ ] **RM348. The Profile's reaper keeps a row newer than the push that failed, where the Resources plane removes the address** (found 2026-12-18, building [a-tab-subscribes-in-batches.md](archive/a-tab-subscribes-in-batches.md), Phase 1). `onProfileBroadcastResult` in `packages/mesh/src/auth/profile.ts` drops a subscriber's row only when its `subscribedAt` is no newer than the failed push. The plane's `onPushResult` removes every row of the address and has the tab's connection closed, and the tab's next connection subscribes everything again. That build kept the difference on purpose (its F7), since it changed only the plane. On the plane's rule the Profile would keep no times, and `MeshClient` already sends every profile subscribe again on each new connection.
 - [ ] **RM349. `lmz.broadcast` stops at the first target it cannot route** (found 2026-12-18 by `/simplify`, building [a-tab-subscribes-in-batches.md](archive/a-tab-subscribes-in-batches.md), Phase 5). It checks each target synchronously with no catch around each one. A row naming a binding the Worker does not declare throws out of the loop, and every target after it is skipped. The Resources plane now catches that throw after a commit and logs it, but the row stays and throws again at every commit it covers. A catch around each target in `packages/mesh/src/broadcast.ts` would reach the rest, and could hand the bad target to `onResult` so the broadcaster removes its row. `mesh.md` § *A broadcast target's `bindingName` comes from a source the client cannot write* describes today's behaviour, and changes with it.
 - [ ] **RM340. Explore letting a Mesh node accept a workload's OIDC token as its caller's identity (Larry, 2026-12-16).** Cloudflare now issues OIDC tokens to Workers ([changelog](https://developers.cloudflare.com/changelog/post/2026-12-16-federated-credential-bindings/), [blog post](https://blog.cloudflare.com/oidc-workers-bindings/)). A Worker with an `oidc_tokens` binding calls `env.X.getToken()` and gets a five-minute JWT. Its `iss` is `https://oidc.cloudflare.com/accounts/<ACCOUNT_ID>` and its `sub` is `worker:<WORKER_ID>`. Its `aud` is fixed in the binding's config. A Mesh developer's own Worker could present that token to their Mesh Gateway instead of a shared secret. The node would check the signature against the account's JWKS, check `iss`, `aud` and an exact `sub`, and map the caller to a principal. Nothing would be stored or rotated.
