@@ -150,7 +150,7 @@ describe('a reset of the .dev Star', () => {
     const { client: listener, closes } = await watchedAdmin(galaxy, dev);
     await subscribeRaw(listener, dev, { query: storedFormOf('current', ORG_TREE_QUERY) });
     // The installed version's indexes: the app's, and the platform's own.
-    const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__ChatRound:message', 'idx_Snapshots_q__InviteStatus:node'];
+    const declared = ['idx_Snapshots_q_Child:parent', 'idx_Snapshots_q__AgentsFile:path', 'idx_Snapshots_q__ChatRound:message', 'idx_Snapshots_q__InviteStatus:node'];
     expect(await queryIndexes(dev)).toEqual(declared);
 
     // Through the client's own call, as a page's code sends it; the other limbs send the raw op.
@@ -249,7 +249,7 @@ describe('the reset behind a Galaxy\'s `resources` door', () => {
     const { galaxy } = newDev();
     const owner = await admin(galaxy, galaxy, CHAT_MESSAGE_ONTOLOGY_VERSION);
     const before = await planeRows('GALAXY', galaxy);
-    expect(before.nodes).toBe(5); // the root, `about`, `chat`, and `messages` and `rounds` under it
+    expect(before.nodes).toBe(6); // the root, `about`, `agents-files`, `chat`, and `messages` and `rounds` under it
     await expect(owner.lmz.callAsync('GALAXY', galaxy, owner.ctn<Galaxy>().resources.resetDevData()))
       .rejects.toThrow(/only permitted on the \.dev sandbox Star/);
     expect(await planeRows('GALAXY', galaxy)).toEqual(before);
