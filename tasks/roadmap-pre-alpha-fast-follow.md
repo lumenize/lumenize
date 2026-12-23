@@ -271,7 +271,7 @@ What was passed over:
   - **A post that can be pinned and unpinned.**
   - **A PDF or a printout from a request in the chat.** The PDF itself is RM389's in [roadmap-pre-alpha.md](roadmap-pre-alpha.md), where a page shows a print view and the browser saves it. What is new here is getting there from the chat. The agent could answer with a link to that view (Claude).
 
-**The screens in condition 2 keep the checkbox** (Claude). Condition 3's pinned list has one. If condition 2 had none, people might prefer 3 for the checkbox and not for where the list is shown.
+**The screens in condition 2 keep the checkbox** (Larry, 2026-12-23). Nobody would rather type than tap to check off an item. Condition 3's pinned list has one too, so the two differ only in where the list is shown.
 
 **We run every build ourselves first** (Claude), as RM360's experiments did. A build whose agent cannot do what its missing views did is not worth anyone's time to compare.
 
