@@ -10,9 +10,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { NEBULA_SUB } from '@lumenize/mesh';
 import {
-  AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION as V, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, MESSAGES_NODE_ID,
+  AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION as V, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, MESSAGES_NODE_ID,
 } from '@lumenize/nebula';
-import { ABOUT_ID, ABOUT_NODE_ID, ROOT_NODE_ID, type OrgNodeValue, type Snapshot } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, AGENT_SETTINGS_ID, ROOT_NODE_ID, type OrgNodeValue, type Snapshot } from '@lumenize/resources';
 import { RESULT_MAX_CHARS } from '../../../src/tool-output';
 import { createInvitedClient } from '../../test-helpers';
 import { StudioClientTest } from './index';

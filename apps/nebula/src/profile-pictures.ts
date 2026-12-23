@@ -27,7 +27,7 @@
  */
 import { debug } from '@lumenize/debug';
 import { verifyAccessToken } from '@lumenize/mesh/auth';
-import { PICTURES_PREFIX, isPictureKey } from './picture-path';
+import { PICTURES_PREFIX, isPictureKey } from '@lumenize/resources';
 
 /** A display avatar, not an archive — the SPA downscales before upload, so this is a hard ceiling
  *  against a raw camera file, not a target. */

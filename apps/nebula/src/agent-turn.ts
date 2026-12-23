@@ -18,15 +18,14 @@ import { debug } from '@lumenize/debug';
 import { isPersonSub, toRecordedClaims } from '@lumenize/mesh';
 import type { LmzApi } from '@lumenize/mesh';
 import type { AuthClaims } from '@lumenize/mesh/auth';
-import { postsOf, storedFormOf } from '@lumenize/resources';
+import { byMoment, postsOf, storedFormOf, waitingPosts } from '@lumenize/resources';
 import type { QueryDescriptor, QueryPage, Resources, SnapshotMeta } from '@lumenize/resources';
-import { stepLine, writingLine } from '@lumenize/resources/turn-liveness';
+import { stepLine, TURN_SIGNAL_MS, writingLine } from '@lumenize/resources/turn-liveness';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { MessageSnapshot } from './chat-constants';
 import { parseModelTurn, parseToolCall, ran, roundOf, sentBack, type ModelParams, type StoredCall, type StoredRound } from './model-reply';
 import { callModel, type ModelCaller } from './model-call';
 import { DELTA_BATCH_CHARS, type ModelPiece } from './model-stream';
-import { waitingPosts } from './participants';
 import { toolArgsError } from './tool-args';
 import { modelText } from './tool-output';
 
@@ -101,9 +100,6 @@ export interface TurnParts<Host> {
   deadlineMs: number;
 }
 
-/** The least time between two signals that say only that the model has sent something. */
-const SIGNAL_EVERY_MS = 2_000;
-
 const FAILED_POST = 'Something went wrong, and I couldn\'t finish. Anything I had already changed stays changed. Post again to ask once more.';
 const LATE_POST = 'This took too long, so I stopped. Anything I had already changed stays changed. Post again to ask once more, for a smaller part of it if you can.';
 
@@ -121,10 +117,6 @@ class TurnTooLongError extends Error {
 }
 
 const chatKey = (chat: string): string => `chat:${chat}`;
-
-/** Orders posts as they were written, and by id where one transaction wrote several. */
-const byMoment = (a: MessageSnapshot, b: MessageSnapshot): number =>
-  a.validFrom < b.validFrom ? -1 : a.validFrom > b.validFrom ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /** `round` with its call at `i` replaced. */
 const withCall = (round: StoredRound, i: number, call: StoredCall): StoredRound => ({ ...round, calls: round.calls.map((held, j) => (j === i ? call : held)) });
@@ -188,7 +180,7 @@ class TurnStream {
       this.#out(writingLine());
       return;
     }
-    if (Date.now() - this.#sentAt >= SIGNAL_EVERY_MS) this.signal();
+    if (Date.now() - this.#sentAt >= TURN_SIGNAL_MS) this.signal();
   }
 
   /** The call to the model is over, so nothing more joins the words that wait. */

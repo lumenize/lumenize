@@ -7,6 +7,7 @@ import { addPlatformToast, notePageError, type NebulaStore } from '@lumenize/res
 import ToastList from './ToastList.vue';
 import { LUMENIZE_STORE } from './store-key';
 
+export { default as AppChat } from './AppChat.vue';
 export { default as Modal } from './Modal.vue';
 export { default as FileImage } from './FileImage.vue';
 export { default as FileLink } from './FileLink.vue';

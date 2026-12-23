@@ -6,8 +6,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import { messageByline, toolCallMarks, turnCalls, roundsOf, waitingPosts } from '../src/participants';
-import type { ParticipantRef } from '../src/participants';
+import type { ParticipantRef } from '@lumenize/resources/client';
+import { messageByline, toolCallMarks, turnCalls, roundsOf } from '../src/participants';
 import { ROUNDS_NODE_ID } from '../src/chat-constants';
 import { CODEGEN_TOOLS, DECISION_TOOLS, MESSAGE_ONLY_TOOLS, TOOL_CONTRACT, toolProperties } from '../src/codegen-loop';
 import { unknownKeys } from '../src/tool-args';
@@ -15,32 +15,6 @@ import type { LoopToolDeps } from '../src/codegen-loop';
 import {
   agentMessageValue, renderClosingRequest, renderDecisionRequest,
 } from '../src/codegen-loop';
-
-describe('waitingPosts', () => {
-  // Mutation: treat a post as answered once any agent message follows it → Austen's post,
-  // which "Done, Jennifer" follows and does not name, reads as answered.
-  it('leaves Austen\'s post waiting after an agent message that answers only Jennifer\'s', () => {
-    const thread = [
-      { id: 'j1', sub: 'jennifer' },
-      { id: 'a1', sub: 'austen' },
-      { id: 'reply', sub: NEBULA_SUB, answers: ['j1'] },
-    ];
-    expect(waitingPosts(thread)).toEqual(['a1']);
-  });
-
-  // Mutation: count `answers` whoever wrote the message → Austen's message answers Jennifer's post.
-  it('counts answers only on a message the agent wrote', () => {
-    expect(waitingPosts([{ id: 'j1', sub: 'jennifer' }, { id: 'a1', sub: 'austen', answers: ['j1'] }])).toEqual(['j1', 'a1']);
-  });
-
-  it('never lists the agent\'s own messages, and one message can answer several posts', () => {
-    const thread = [
-      { id: 'j1', sub: 'jennifer' }, { id: 'a1', sub: 'austen' },
-      { id: 'both', sub: NEBULA_SUB, answers: ['j1', 'a1'] }, { id: 'outcome', sub: NEBULA_SUB },
-    ];
-    expect(waitingPosts(thread)).toEqual([]);
-  });
-});
 
 describe('agentMessageValue', () => {
   // Mutation: build `answers` from the named posts alone → the post the turn took up is missing,

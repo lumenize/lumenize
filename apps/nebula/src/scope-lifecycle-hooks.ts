@@ -13,6 +13,7 @@
 import { debug } from '@lumenize/debug';
 import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
 import type { ScopeLifecycleHooks, ScopeTarget } from '@lumenize/mesh/auth';
+import { NEW_AGENT_NAME } from '@lumenize/resources';
 
 /** The Durable Object binding each tier's scope lives at. */
 const BINDING: Record<ScopeTarget['tier'], 'UNIVERSE' | 'GALAXY' | 'STAR'> = {
@@ -31,9 +32,6 @@ function isOrderedReset(err: unknown): boolean {
     && (err as { durableObjectReset?: unknown }).durableObjectReset === true;
 }
 
-/** What a new app's agent is called until the app's admin names it. */
-const NEW_AGENT = { name: 'Agent' };
-
 /**
  * Start the Profile of `app`'s agent over: named as a new app's is, or cleared for a deleted app.
  * A failure is logged and never thrown, as a teardown's is.
@@ -41,7 +39,7 @@ const NEW_AGENT = { name: 'Agent' };
 async function resetAgent(app: string, cause: 'deletion' | 'creation', operationId: string): Promise<void> {
   const profileId = `agent:${app}`;
   try {
-    await rawRpcStub('PROFILE', profileId).reset(cause === 'creation' ? NEW_AGENT : {});
+    await rawRpcStub('PROFILE', profileId).reset(cause === 'creation' ? { name: NEW_AGENT_NAME } : {});
   } catch (err) {
     debug('nebula.scope.teardown').error('agent profile reset failed', { profileId, cause, operationId, error: err });
   }

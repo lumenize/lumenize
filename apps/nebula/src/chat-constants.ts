@@ -62,9 +62,6 @@ export const ROUNDS_NODE_ID = '00000000-0000-4000-8000-000000000003';
  */
 export const AGENTS_FILES_NODE_ID = '00000000-0000-4000-8000-000000000005';
 
-/** The id of the app's one `_AgentSettings`, which the Galaxy writes empty at {@link AGENTS_FILES_NODE_ID}. */
-export const AGENT_SETTINGS_ID = '00000000-0000-4000-8000-000000000006';
-
 /**
  * What an invite to the conversation gives a collaborator: `write` at `messages`, to post, and
  * `read` at `chat`, to read each turn's rounds as well as the thread. One invite names both, so a

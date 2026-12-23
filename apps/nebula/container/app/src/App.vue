@@ -1,16 +1,26 @@
 <script setup lang="ts">
-// Seed App.vue — a standalone boot placeholder so the first build serves a shell
-// BEFORE any codegen turn. The loop's first write_file OVERWRITES this with the
-// generated app.
-import House from '~icons/lucide/house';
+// The page an app starts with: its chat, and nothing else yet. Studio's agent writes the app's own
+// page over this one, and keeps the chat in it.
+import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { AppChat } from '@lumenize/ui';
+
+// The open chat rides the URL, so a shared link opens it and Back returns to the one before.
+const readChat = () => new URLSearchParams(location.search).get('chat') ?? undefined;
+const chatId = ref(readChat());
+watch(chatId, (id) => {
+  if (id === readChat()) return; // Back or Forward put it there
+  const url = new URL(location.href);
+  if (id) url.searchParams.set('chat', id);
+  else url.searchParams.delete('chat');
+  history.pushState(null, '', url);
+});
+const onBack = () => { chatId.value = readChat(); };
+onMounted(() => addEventListener('popstate', onBack));
+onUnmounted(() => removeEventListener('popstate', onBack));
 </script>
 
 <template>
-  <main class="mx-auto max-w-xl p-8 flex flex-col gap-4 items-center text-center">
-    <House class="size-10 text-primary" />
-    <h1 class="text-2xl font-bold">Your app is warming up…</h1>
-    <p class="text-base-content/70">
-      Describe what you want to build in the chat and your app will appear here.
-    </p>
+  <main class="mx-auto h-dvh max-w-5xl p-4">
+    <AppChat v-model:chat="chatId" />
   </main>
 </template>

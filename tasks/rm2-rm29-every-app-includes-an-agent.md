@@ -877,6 +877,10 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D101 | **The query for a chat's posts names the chat's orgTree node in its filter, and scans** (Claude, 2026-12-23). A query reads beneath its node too, and Sally may make a node beneath her chat's and put a post there. The scan is of one chat's posts. | A check in each reader — the Star, `AppChat` and every page that reads a chat would each need it, and one that forgot would show the post. |
 | D102 | **What every app's agent is told says that nobody in the app has seen its guidance** (Claude, 2026-12-23). It follows the guidance, and never mentions it or what it leaves out because of it. | The guidance alone — the first live run told Sally "I don't keep scores or streaks anyway", about a rule she had never heard of. |
 | D103 | **`grant` and `revoke` answer what the person holds at the node now** (Claude, 2026-12-23). A grant at a node above it counts. | An answer that says it is done — a `revoke` changes nothing for someone who reads by a grant above, and the agent would tell Sally that Sam is out while he can still read. |
+| D104 | **`@lumenize/ui` exports `AppChat` alone, and its parts draw what a page hands them** (Claude, 2026-12-23). A post is handed its byline and its picture, and the line is handed what it says. RM401 exports the parts it uses. | Export each part now — a generated app would see names that nothing uses yet. Parts that work out their own words — Studio's line says other things, so RM401 would write both again. |
+| D105 | **What the Star and a page must work out alike about a chat is one function in `packages/resources/src/app-chats.ts`** (Claude, 2026-12-23). That is which chat a set of people have, which posts are answered, the order of the posts, and a new agent's name. | A copy at each end — the first version had one, and the two already differed. A chat that `anyone` may read too was the chat of Sally and Sam on the page, and another one on the Star. |
+| D106 | **`onStreamChunk(hook)` answers a function that takes the hook away, and a page may set several** (Claude, 2026-12-23). It replaces `setOnStreamChunk`, which kept one. | Keep the one hook — a component that sets it would take it from the page around it. |
+| D107 | **The page an app starts with is the chat and nothing else** (Claude, 2026-12-23). Studio's agent is told to keep the chat in phase 12, with the rest of what it is told about it. | A welcome above the chat — Studio's own chat says what to do next, and the agent would have to delete it. |
 
 ## Phases
 
@@ -1018,7 +1022,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
      - The same project gives the component a turn's signals, on a clock the test moves. Each row of DI31's table shows in its turn. Signals two seconds apart for 20 seconds never bring up "This is taking longer than usual". Once that line shows, the next signal takes it away.
      - `npm run audit:dep-direction` passes, and `packages/ui` imports nothing from `apps/`.
      - `drive.ts all` passes, since the image of the build box changes. A capture of the page, on a phone's width and a desktop's, goes in § *Build notes*.
-   - **Mutation note:** asking for the node when Sally picks Sam reds the tree's check. Drawing a post with `v-html` runs the `onerror` in the chromium project, and reds the text of the tags in `/live`. Giving the page's query an option the Star's lacks reds the words that show early. Counting the 10 seconds from the start of the turn, and not from the last signal, reds the 20 seconds of signals. Leaving `marked` out of the image fails every build that has the chat. Fetching the Profile once, and not subscribing, reds the rename. Holding the open chat in the component reds the reload.
+   - **Mutation note:** asking for the node when Sally picks Sam reds the tree's check. Drawing a post with `v-html` runs the `onerror` in the chromium project, and reds the text of the tags in `/live`. Giving the page's query another filter than the Star's reds the words that show early. Counting the 10 seconds from the start of the turn, and not from the last signal, reds the 20 seconds of signals. Leaving `marked` out of the image fails every build that has the chat. Fetching the Profile once, and not subscribing, reds the rename. Holding the open chat in the component reds the reload.
 
 9. **With more people in a chat, the agent answers what is meant for it, and asks the person who can say yes.** *Builds DI10 · DI12. Proves G2 · G12.* The Star matches tags against `@agent` and the list in `_AgentSettings`. It asks Clef 2 about any other post, with the wording and the threshold in `experiments/experiment-clef-in-a-chat/RESULTS.md`. Clef 2 answers over REST as it does over the binding, so a local stack asks it too (checked 2026-12-23). The agent gains `find_people` and `open_chat`.
    - **Success criteria (capable of failing):**
@@ -1447,6 +1451,80 @@ In the unit project, a `skillLine` that:
 
 - **A patch was taken from a clone while a mutation was applied there.** It carried the mutated line into this tree, and six tests of `app-agent.test.ts` failed before the commit. A patch is now taken from a clone's commit, and each file is compared with it.
 - An `npm install` in a scratch clone followed the clone's links into this checkout's `node_modules`, and renamed most of what was there. Every package was put back by name and checked against the lockfile. No tracked file changed. A clone now gets a package from `npm pack`.
+
+### Phase 8
+
+**For the human:** Q28 is still open, so `AppChat` holds the rule for a name a third time. `live-scenarios.md` names `setOnStreamChunk`, which is now `onStreamChunk`, and that edit waits on the same yes as the earlier ones.
+
+**What the phase settled beyond its text:**
+
+- **Which chat belongs to Sally and Sam is worked out in one place** (D105). It goes by every grant on the chat's orgTree node, and not by its people alone.
+- **The parts draw what they are handed** (D104). RM401 says that each page hands the line what to say, so the first version, where the parts chose their own words, was changed before it landed.
+- **A reply shows as plain text while it streams,** as G14 says. The first version drew it as Markdown.
+- **A chat's name is its people's names, unless someone gave the orgTree node a label.** Every chat's node is created with the label "Chat", which shows as no name.
+- **The Star now sends the opening line ahead of Sally's first post.** Phase 7 kept the line, and nothing sent it. In the live run she posts "The second one." after "A crumble, or a pie?", and Basil answers about the pie.
+- **The page that the grocery app lands is made from the page every app starts with,** with two lists added. So the scenario's reload and shared address test the seed's own code.
+- **An app that shows no chat no longer ships the Markdown reader.** `packages/ui/package.json` now says that its files have no side effects. Without that, `createLumenizeUi` alone brought in `marked`, about 20 KB gzipped. Studio's own bundle went from 232 KB to 167 KB.
+- **Two audits had to learn of the moves.** `audit:act-readers` names the file that `deriveParticipants` is in. `audit:classes` dropped the `@` from a container query such as `@3xl:flex`, and so called it missing. `audit:do-http` had been red since phase 5, which moved a `fetch` that is no Durable Object's. It is a call to Workers AI over REST, and is now named `restFetch`. All the audits now run at the end of each phase.
+
+**The page, as Sally sees it** at the end of the live run: [on a desktop](reference/rm29-app-chat/desktop.png), [on a phone](reference/rm29-app-chat/phone.png), and [the phone's list of chats](reference/rm29-app-chat/phone-chats.png).
+
+**Close-out notes:**
+
+- Candidate row: the store walks every reader once for each entry it reads, so a page that reads the whole orgTree pays for its size many times. With 403 nodes, a change of one grant takes 22 ms on a desktop and 90 ms on a slow phone. Reading the tree in a watcher took 4 ms and 15 ms. The fix belongs in the store, where every app gets it (measured 2026-12-23, on a production build in headless Chromium).
+- Candidate row: `AppChat` draws every post of a chat. A person has one chat with the agent, so it only grows. At 1,000 posts the first draw takes 230 ms on a desktop and 800 ms on a slow phone, and each new post takes 34 ms and 137 ms. Drawing the newest 50, with a button for the ones before them, would do.
+- Candidate row: the lines that keep the open chat in the page's URL are in the `App.vue` an app starts with, and Studio's agent writes them again whenever it writes that file. A function such as `useUrlParam('chat')` would carry them, and it is a public name.
+- `client.chats.open` resolves before the page's orgTree holds the new node, so `AppChat` keeps the chats it made until the tree has them. An app that opens a chat on its own meets the same gap. Phase 12 documents the call, so it is the one to decide this.
+- `streamSteps` and `deriveTurnLine` each read a stream's marks, and each knows one the other does not. RM401 puts Studio's line on the same part, and can make them one.
+
+**What was hard:**
+
+- A page's query and the one the Star streams to must be the same text, or no words show while the agent writes. Both now call `postsOf`.
+
+**Mutations run,** each caught:
+
+- **What a page and the Star work out alike:**
+  - the order of posts
+  - the grants that make a chat someone's
+  - a name for a new agent
+  - each row of the line about a turn
+- **The Markdown reader:**
+  - each kind of element, and a line break inside a paragraph
+  - a list's first number
+  - an address that is neither `https:` nor `mailto:`
+  - `v-html` in place of text, and an `<img>` in place of a link
+- **`AppChat`:**
+  - a node made when a person is picked
+  - a post dropped when its write fails
+  - words drawn as Markdown while they stream
+  - a person shown with no name
+  - a page that keeps the open chat to itself
+- **Live:**
+  - the page's query with another filter than the Star's
+  - the open chat kept in the component
+  - a chat of two sent the words
+  - the Profile fetched once
+  - an image without `marked`
+  - a node made as Sam is picked, and a page that makes Sally a node
+  - a picture drawn as an `<img>`
+
+The mutation note for the page's query named an option the Star's query lacks. The first one tried gave it `allowScan: true`, which both already have, so nothing failed. Another filter does.
+
+**The live runs** were local, with the real models. `app-chat-page`, `app-agent-answers` and `app-chats-open` passed together. These then passed on the final code, picked for what the phase changed:
+
+- **An app's own page:** `app-chat-page` · `first-app-built` · `signup-to-first-app` · `toasts-in-an-app` · `persona-tabs`
+- **Studio's chat and its loop:** `studio-codegen-rest` · `closing-step` · `rounds-as-they-land` · `deploy-cuts-a-turn` · `studio-shows-names` · `studio-chat-reload`
+- **The rest:** `agents-files-are-data`, `build-box`
+
+**The suites run:**
+
+- every type-check and every audit
+- Nebula's unit, offline and frontend projects, and the phase's own files in the chromium project
+- in the lanes: `app-agent` · `chat-trigger` · `galaxy-builds-its-tree` · `resource-tools` · `source-chat-floor` · `codegen-loop`
+
+The phase asked for `drive.ts all`. Larry asked on 2026-12-23 to skip the long runs at some phase ends, so that sweep and the rest of the suites wait for the close-out.
+
+**The random file** was `apps/nebula/harness/scenarios/persona-tabs.ts`. It needed no edit.
 
 ## Non-goals
 

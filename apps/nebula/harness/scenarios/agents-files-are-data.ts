@@ -27,10 +27,10 @@
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
-import { ANYONE, isTransactionRefusedError } from '@lumenize/resources/client';
+import { AGENT_SETTINGS_ID, ANYONE, isTransactionRefusedError } from '@lumenize/resources/client';
 import type { NodeInviteAck, OrgNodes, QueryPage } from '@lumenize/resources';
 import {
-  AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, MESSAGES_NODE_ID,
+  AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, MESSAGES_NODE_ID,
 } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';

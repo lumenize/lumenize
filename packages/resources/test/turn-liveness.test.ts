@@ -157,3 +157,29 @@ describe('previewLocked', () => {
     expect((['failed', 'none'] as const).map(previewLocked)).toEqual([false, false]);
   });
 });
+
+describe('which line an app\'s page shows for a turn', () => {
+  it('goes by the newest thing the stream says, and keeps every word that came', async () => {
+    const { deriveTurnLine, stepLine, writingLine } = await import('../src/turn-liveness');
+    const line = (text: string) => deriveTurnLine({ text, quietMs: 0 });
+    expect(line('')).toEqual({ row: 'thinking', words: '' });
+    expect(line(stepLine('Looking something up'))).toEqual({ row: 'step', step: 'Looking something up', words: '' });
+    expect(line(stepLine('Looking something up') + writingLine())).toEqual({ row: 'writing', words: '' });
+    expect(line('Let me look.')).toEqual({ row: 'words', words: 'Let me look.' });
+    // A call after words shows its line, and the words stay. What comes after it is a paragraph of its own.
+    const looked = 'Let me look.' + stepLine('Looking something up');
+    expect(line(looked)).toEqual({ row: 'step', step: 'Looking something up', words: 'Let me look.' });
+    expect(line(looked + 'You have eggs.')).toEqual({ row: 'words', words: 'Let me look.\n\nYou have eggs.' });
+    expect(line('First\n\n- one\n- two').words, 'a line break the model wrote stays').toBe('First\n\n- one\n- two');
+  });
+
+  it('says that the agent is slow, and then that no reply came, whatever the stream said last', async () => {
+    const { deriveTurnLine, stepLine, TURN_SLOW_MS } = await import('../src/turn-liveness');
+    for (const text of ['', 'Let me look.', stepLine('Looking something up')]) {
+      const rows = [TURN_SLOW_MS - 1, TURN_SLOW_MS, TURN_IDLE_MS - 1, TURN_IDLE_MS].map((quietMs) => deriveTurnLine({ text, quietMs }).row);
+      expect(rows.slice(1), text).toEqual(['slow', 'slow', 'failed']);
+      expect(rows[0], text).not.toBe('slow');
+    }
+    expect(deriveTurnLine({ text: 'Let me look.', quietMs: TURN_IDLE_MS }).words, 'the words stay').toBe('Let me look.');
+  });
+});

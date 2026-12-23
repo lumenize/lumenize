@@ -714,7 +714,7 @@ async function connect(n: FactoryResult<StudioClient>) {
   // app's page leaves as a delete of it does, and an account's page for Home.
   setOnHostDeleted(() => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("/"))));
   await n.ready; // rejects with no session, after the client has sent this page to log in
-  n.client.setOnStreamChunk((messageId, text, replyTo) => {
+  n.client.onStreamChunk((messageId, text, replyTo) => {
       // Render EVERY chunk — the thread is shared, so watching another participant's
       // reply appear is the product working. Only MY turn's chunks say my turn is running;
       // another turn's say the agent is busy and my post is waiting its turn, which is a

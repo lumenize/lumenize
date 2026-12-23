@@ -20,14 +20,15 @@ export {
   COLLABORATOR_GRANTS,
   ROUNDS_NODE_ID,
   AGENTS_FILES_NODE_ID,
-  AGENT_SETTINGS_ID,
   CHAT_MESSAGE_ONTOLOGY_VERSION,
   CHAT_MESSAGE_TYPES,
 } from './chat-constants';
 export { chatOntologySeedRow } from './chat-ontology';
 // Participant derivation — display identity from the stamped recordedClaims (client-safe).
-export { deriveKind, deriveParticipants, waitingPosts, toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
-export type { ThreadMessage, ToolCallMark, TurnCall, StoredMessage } from './participants';
+export { deriveKind, deriveParticipants, waitingPosts } from '@lumenize/resources/client';
+export type { ParticipantKind, ParticipantRef, ThreadMessage } from '@lumenize/resources/client';
+export { toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
+export type { ToolCallMark, TurnCall, StoredMessage } from './participants';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,
   type PreviewFrameState, type PreviewFrameEvent, type PreviewFrameAction, type PendingRequest,
@@ -35,7 +36,6 @@ export {
 // The cast an app's `docs/personas.md` names, and how Studio carries a run request to a tab.
 export { parseCast, type CastEntry } from './cast';
 export { TabRunner, ME_TAB, TAB_RUN_BOUND_MS, NO_SESSION_RETRY_MS, type TabPort, type TabMessage } from './tab-runner';
-export type { ParticipantKind, ParticipantRef } from './participants';
 
 // Studio's own Client — a generated app's `NebulaClient` is `@lumenize/resources`'s.
 export { StudioClient } from './studio-client';

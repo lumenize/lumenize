@@ -3,7 +3,7 @@
  * holds, or its slug. Every page that shows a scope reads it through {@link aboutDisplay}, so the
  * rule for a scope with no name sits in one place a test can reach, not in a template.
  */
-import { picturePath } from './picture-path';
+import { picturePath } from '@lumenize/resources/client';
 
 /** What a page renders for one scope. `named` is false while it shows the slug. */
 export interface AboutDisplay {

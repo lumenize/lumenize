@@ -46,7 +46,7 @@ const ALLOWED = [
   { file: 'packages/mesh/src/lmz-api.ts', fn: 'actForRecord', kind: 'record', why: '`lmz.actFor`: nests a stored record\'s chain beneath the node\'s agent principal' },
   { file: 'packages/resources/src/snapshots.ts', fn: 'identityKey', kind: 'record', why: 'compares two records\' chains to tell a caller its own repeat' },
   { file: 'packages/resources/src/new-ontology-version-context.ts', fn: 'creatorsOf', kind: 'record', why: 'names who created a node an app\'s hook found unlike what it asked for, in a log line' },
-  { file: 'apps/nebula/src/participants.ts', fn: 'deriveParticipants', kind: 'record', why: 'walks a stored record\'s chain for a byline' },
+  { file: 'packages/resources/src/app-chats.ts', fn: 'deriveParticipants', kind: 'record', why: 'walks a stored record\'s chain for a byline' },
   { file: 'apps/nebula/src/galaxy.ts', fn: 'commitIdentities', kind: 'record', why: 'names the agent as a commit\'s committer when the agent is the outermost actor' },
   { file: 'packages/mesh/src/auth/worker-token.ts', fn: 'mintImpersonationToken', kind: 'mint', why: 'only a root identity may open an impersonation' },
   { file: 'packages/mesh/src/impersonation.ts', fn: 'assertCanImpersonate', kind: 'client', why: 'mirrors the mint\'s gate so the refusal reads accurately' },

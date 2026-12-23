@@ -9,17 +9,20 @@
  * through Studio's own entry and builds, and invites each persona at the address its host spells.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { Browser, Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
-import { personaAddress } from '@lumenize/mesh/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { hostOrigin, personaAddress } from '@lumenize/mesh/client';
+import { ORG_TREE_QUERY, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
+import { StudioClient } from '@lumenize/nebula/client';
 import type { BuildReport } from '../../src/build-report';
 import { buildIsClean } from '../../src/build-report';
-import { connectDriver, inviteViaMesh, readDevVar } from './harness';
+import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from './harness';
 import type { DevStack, Driver } from './harness';
 import { servedOntologyVersion } from './own-app';
 import { testSlug } from './test-scopes';
-import { provisionAndLogin, refreshAccessToken, refreshCookie, scopeOriginFrom } from '../../test/lib/email-login';
+import { provisionAndLogin, refreshAccessToken, refreshCookie, refreshCookieName } from '../../test/lib/email-login';
 
 /** The orgTree node both lists are on, fixed in the app's own hook. */
 export const HOUSEHOLD_NODE_ID = '5f0b6c1e-8a3d-4c52-9d7e-1b2a3c4d5e6f';
@@ -47,27 +50,29 @@ export async function onNewOntologyVersion({ orgTree, rootNodeId }: NewOntologyV
 }
 `;
 
-const PAGE = `<script setup lang="ts">
-import { computed } from 'vue';
+/** The page every app starts with, and the two lists above its chat, so what it does with the chat is what the seed does. */
+const PAGE = ([
+  ["import { onMounted, onUnmounted, ref, watch } from 'vue';", "import { computed, onMounted, onUnmounted, ref, watch } from 'vue';"],
+  ['</script>', `
 import { store } from './nebula';
-
 const node = '${HOUSEHOLD_NODE_ID}';
-const lists = computed(() => store.queryCurrent({ typeName: 'GroceryList', nodeId: node }));
-const items = computed(() => store.queryCurrent({ typeName: 'Item', nodeId: node }));
-</script>
-
-<template>
-  <main class="mx-auto max-w-xl p-8 flex flex-col gap-4">
+const lists = computed(() => store.queryCurrent({ typeName: 'GroceryList', nodeId: node }).ids ?? []);
+const items = computed(() => (store.queryCurrent({ typeName: 'Item', nodeId: node }).ids ?? [])
+  .map((id) => ({ id, value: store.resources.Item[id]?.value })));
+</script>`],
+  ['<main class="mx-auto h-dvh max-w-5xl p-4">', `<main class="mx-auto flex h-dvh max-w-6xl flex-col gap-4 p-4">
     <h1 class="text-2xl font-bold">Groceries</h1>
-    <section v-for="list in lists" :key="list.resourceId">
-      <h2 class="text-lg">{{ list.value.title }}</h2>
+    <section v-for="id in lists" :key="id" data-testid="grocery-list">
+      <h2 class="text-lg">{{ store.resources.GroceryList[id]?.value?.title }}</h2>
       <ul class="list-disc pl-6">
-        <li v-for="item in items.filter((one) => one.value.list === list.resourceId)" :key="item.resourceId">{{ item.value.name }}</li>
+        <li v-for="item in items.filter((one) => one.value?.list === id)" :key="item.id">{{ item.value?.name }}</li>
       </ul>
-    </section>
-  </main>
-</template>
-`;
+    </section>`],
+  ['<AppChat v-model:chat="chatId" />', '<AppChat v-model:chat="chatId" class="min-h-0 flex-1" />'],
+] as const).reduce((page, [seeded, ours]) => {
+  assert.equal(page.split(seeded).length, 2, `the page an app starts with holds ${JSON.stringify(seeded)} once`);
+  return page.replace(seeded, () => ours);
+}, readFileSync(new URL('../../container/app/src/App.vue', import.meta.url), 'utf8'));
 
 /** How long a persona's host may take to open after its invite: the mail's round trip. */
 const ACCEPT_BY_MAIL_MS = 90_000;
@@ -79,7 +84,7 @@ export interface GroceryApp {
   /** The app's agent, `agent:` and the Galaxy's name. */
   agent: string;
   /** Jennifer in Studio, and each person on the `.dev` Star's page. */
-  studio: Driver;
+  studio: Driver<StudioClient>;
   jennifer: Driver;
   sally: Driver;
   sam: Driver;
@@ -89,25 +94,30 @@ export interface GroceryApp {
   itemsOn(list: string): Promise<string[]>;
   /** Write files, build, and answer the version the `.dev` page then carries. */
   build(files: Record<string, string>): Promise<string>;
+  /**
+   * A page of the app in a browser context of its own, once its Client is connected. A persona's page is opened
+   * in Jennifer's browser, whose session it is, as Studio's tabs open one.
+   */
+  openPage(browser: Browser, as: 'jennifer' | 'sally' | 'sam', search?: string): Promise<Page>;
   dispose(): void;
 }
 
-export async function groceryApp(stack: DevStack, label: string): Promise<GroceryApp> {
+/** `onSeed` runs after a build of the Workspace as it was seeded, before anything is written to it. */
+export async function groceryApp(
+  stack: DevStack, label: string, { onSeed }: { onSeed?: (openPage: GroceryApp['openPage']) => Promise<void> } = {},
+): Promise<GroceryApp> {
   const testToken = readDevVar('TEST_TOKEN');
   const origin = stack.baseUrl.replace(/\/$/, '');
   const galaxy = `${testSlug(label)}.groceries`;
   const dev = `${galaxy}.dev`;
   const drivers: Driver[] = [];
-  const open = async (opts: Parameters<typeof connectDriver>[1]): Promise<Driver> => {
-    const driver = await connectDriver(stack, opts);
-    drivers.push(driver);
-    return driver;
-  };
+  const open = <D extends Driver>(connecting: Promise<D>): Promise<D> => connecting.then((driver) => { drivers.push(driver); return driver; });
   const dispose = (): void => { for (const driver of drivers.reverse()) driver.dispose(); };
 
   try {
     const { session } = await provisionAndLogin({ baseUrl: origin, scope: galaxy, email: uniqueTestEmail(), testToken, nickname: 'Jennifer' });
-    const studio = await open({ scope: galaxy, session: await refreshAccessToken(origin, session, galaxy) });
+    const onGalaxy = await refreshAccessToken(origin, session, galaxy);
+    const studio = await open(connectDriver(stack, { scope: galaxy, Client: StudioClient, session: onGalaxy }));
     const build = async (files: Record<string, string>): Promise<string> => {
       const ask = <T>(remote: unknown, timeoutMs: number) => studio.client.lmz.callAsync('GALAXY', galaxy, remote as never, { timeoutMs }) as Promise<T>;
       for (const [path, text] of Object.entries(files)) await ask(studio.client.ctn<Galaxy>().writeSource(path, text), 30_000);
@@ -117,16 +127,31 @@ export async function groceryApp(stack: DevStack, label: string): Promise<Grocer
       assert.ok(version, 'the .dev page should carry the version the build landed');
       return version;
     };
+    const pageOf = (persona?: string): string => persona ? hostOrigin({ kind: 'persona', persona, scope: dev }, stack.origin, stack.baseUrl) : scopeUrlOf(stack, dev);
+    const openPage: GroceryApp['openPage'] = async (browser, as, search = '') => {
+      const context = await browser.newContext();
+      await context.addCookies([{
+        name: refreshCookieName(session.authScope), value: session.refreshToken, domain: new URL(origin).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax',
+      }]);
+      const page = await context.newPage();
+      await page.goto(`${pageOf(as === 'jennifer' ? undefined : as)}/${search}`, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('app-chat').waitFor({ state: 'visible', timeout: 60_000 });
+      return page;
+    };
+    if (onSeed) {
+      await build({});
+      await onSeed(openPage);
+    }
     const ontologyVersion = await build({ 'src/ontology/types.d.ts': TYPES, 'src/ontology/index.ts': INDEX, 'src/App.vue': PAGE });
     const jennifersDev = await refreshAccessToken(origin, session, dev);
-    const jennifer = await open({ scope: dev, ontologyVersion, session: jennifersDev });
+    const jennifer = await open(connectDriver(stack, { scope: dev, ontologyVersion, session: jennifersDev }));
 
     /** Invite a persona, open its page as Jennifer's browser does, and grant it the household. */
     const persona = async (name: string): Promise<Driver> => {
       const slug = name.toLowerCase();
       const invited = await inviteViaMesh(stack, jennifersDev, dev, [{ email: await personaAddress({ persona: slug, scope: dev }, stack.personaMailDomain) }]);
       assert.deepEqual(invited.errors, [], `the invite of ${name}`);
-      const page = scopeOriginFrom(origin, dev).replace('//dev.', `//${slug}--dev.`);
+      const page = pageOf(slug);
       const refresh = () => fetch(`${origin}/auth/refresh-token`, {
         method: 'POST',
         headers: { Origin: page, Cookie: refreshCookie(session.authScope, session.refreshToken), 'Sec-Fetch-Site': 'same-site' },
@@ -139,7 +164,9 @@ export async function groceryApp(stack: DevStack, label: string): Promise<Grocer
       }
       assert.equal(res.status, 200, `${name}'s page never opened`);
       const { access_token: accessToken, sub } = await res.json() as { access_token: string; sub: string };
-      const driver = await open({ scope: dev, ontologyVersion, session: { accessToken, sub } });
+      const driver = await open(connectDriver(stack, { scope: dev, ontologyVersion, session: { accessToken, sub } }));
+      // A page holds the tree from the moment it connects, and the Star learns whose page it is from that.
+      await driver.client.resources.subscribeCurrent(ORG_TREE_QUERY).ready;
       await driver.client.patchMyProfile({ nickname: name });
       await jennifer.client.orgTree.setPermission(HOUSEHOLD_NODE_ID, sub, 'write');
       return driver;
@@ -153,7 +180,7 @@ export async function groceryApp(stack: DevStack, label: string): Promise<Grocer
       [crypto.randomUUID()]: { op: 'create', typeName: 'Item', nodeId: HOUSEHOLD_NODE_ID, value: { name: 'Milk', bought: false, list: lists.thisWeek } },
     });
     return {
-      galaxy, dev, agent: `agent:${galaxy}`, studio, jennifer, sally, sam, lists, build, dispose,
+      galaxy, dev, agent: `agent:${galaxy}`, studio, jennifer, sally, sam, lists, build, openPage, dispose,
       itemsOn: async (id) => (await jennifer.client.resources.queryCurrent({ typeName: 'Item', nodeId: ROOT_NODE_ID, filter: {} })).snapshots
         .map(({ value }) => value as { name: string; list: string }).filter(({ list: on }) => on === id).map(({ name }) => name).sort(),
     };

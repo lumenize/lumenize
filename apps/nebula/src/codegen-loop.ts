@@ -23,7 +23,7 @@
  * @see tasks/archive/nebula-codegen-loop.md
  */
 import { isOntologyHookError } from '@lumenize/resources/errors';
-import { ABOUT_ID, ABOUT_NODE_ID } from '@lumenize/resources/client';
+import { ABOUT_ID, ABOUT_NODE_ID, AGENT_SETTINGS_ID } from '@lumenize/resources/client';
 import type { InstallOntologyVersionAnswer, WireOperationDescriptor } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import {
@@ -37,7 +37,7 @@ import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-t
 import { ModelRefusedError } from './model-stream';
 import { GREP_LIMIT, modelText } from './tool-output';
 import { resourceToolDefinitions, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
-import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID } from './chat-constants';
+import { AGENTS_FILES_NODE_ID } from './chat-constants';
 import { gitSubcommand, type GitResult } from './git-tool';
 import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
 

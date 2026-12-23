@@ -55,7 +55,7 @@ export async function run(stack: DevStack): Promise<void> {
     let j1: string | undefined;
     let chunkFor: string | undefined;
     const firstChunk = new Promise<void>((resolve) => {
-      jennifer.client.setOnStreamChunk((_messageId, _progress, replyTo) => { chunkFor ??= replyTo; resolve(); });
+      jennifer.client.onStreamChunk((_messageId, _progress, replyTo) => { chunkFor ??= replyTo; resolve(); });
     });
     j1 = await jennifer.client.postUserMessage(
       'Plan only, no code yet: I want the wishlist sorted by when items were added. First read .platform/docs/coding-your-ui.md, then tell me your plan in two sentences.');

@@ -28,7 +28,7 @@ function endpoint(answer: (request: number) => Promise<Response>) {
     lanes: {
       lane: 'rest', headers: {},
       ai: { run: () => { throw new Error('this endpoint is the REST lane'); } },
-      fetch: (_url, init) => { signals.push(init.signal ?? undefined); return answer(signals.length); },
+      restFetch: (_url, init) => { signals.push(init.signal ?? undefined); return answer(signals.length); },
     },
     ...more,
   });

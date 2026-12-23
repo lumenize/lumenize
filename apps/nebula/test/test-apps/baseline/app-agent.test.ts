@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
-import { ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
 import { hear, scriptedStar, type Piece } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
@@ -317,6 +317,31 @@ describe('the names a turn knows people by', { timeout: 60_000 }, () => {
     const [first, second] = await app.requests();
     for (const request of [first, second]) expect(toAnswer(request!)).toContain('"from":"Sal"');
     expect(logged('nebula.Star.firstCalls', 'a call was not answered in time').map(({ data }) => (data as { calls: string[] }).calls)).toEqual([[`profile:${profileId}`]]);
+    app.dispose();
+  });
+});
+
+describe('the line a chat with one person begins with', { timeout: 60_000 }, () => {
+  // MUTATIONS: leave the line out, or put it after her posts. Send it in a chat of two.
+  it('is ahead of that person\'s posts in what the model is sent, and of nobody\'s where two people are in the chat', async () => {
+    const app = await scriptedStar();
+    const alone = await app.sally.client.chats.open([]);
+    const both = await app.sally.client.chats.open([app.sam.sub]);
+    await app.script([{ text: 'A crumble.' }], [{ text: 'Another.' }], [{ text: 'Hello, both.' }]);
+    await app.reply(alone, await app.post(app.sally, alone, 'The second one.'));
+    const { resources } = await app.studio();
+    const { meta } = (await resources.read('_AgentSettings', AGENT_SETTINGS_ID))!;
+    await resources.transaction({
+      [AGENT_SETTINGS_ID]: { op: 'update', typeName: '_AgentSettings', ifUnchangedSince: meta.validFrom, value: { openingLine: 'Want to plan meals, or find a recipe?' } },
+    });
+    await app.reply(alone, await app.post(app.sally, alone, 'And another?'));
+    await app.reply(both, await app.post(app.sally, both, 'Hello.'));
+    const said = (await app.requests()).map((messages) => messages[1]!.content.split('\n').filter((line) => line.startsWith('{')).map((line) => (JSON.parse(line) as { text: string }).text));
+    expect(said).toEqual([
+      ["I'm Agent. What can I do for you?", 'The second one.'],
+      ["I'm Agent. Want to plan meals, or find a recipe?", 'The second one.', 'A crumble.', 'And another?'],
+      ['Hello.'],
+    ]);
     app.dispose();
   });
 });

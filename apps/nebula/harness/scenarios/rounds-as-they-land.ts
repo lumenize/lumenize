@@ -64,7 +64,7 @@ export async function run(stack: DevStack): Promise<void> {
     let messageId: string | undefined;
     let rounds: ReturnType<typeof austen.client.resources.subscribeCurrent> | undefined;
     const chunk = new Promise<string>((resolve) => {
-      austen.client.setOnStreamChunk((id) => { resolve(id); });
+      austen.client.onStreamChunk((id) => { resolve(id); });
     });
     const posted = await jennifer.client.postUserMessage(
       'In ONE reply, call read_file on AGENTS.md and read_file on src/App.vue together. Then reply with the one word READ and nothing else. Do not change any code.');

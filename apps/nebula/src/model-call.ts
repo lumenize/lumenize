@@ -38,7 +38,7 @@ export interface ModelLanes {
    * same reason.
    */
   headers: Record<string, string>;
-  fetch(url: string, init: RequestInit): Promise<Response>;
+  restFetch(url: string, init: RequestInit): Promise<Response>;
 }
 
 /** The lanes as the Worker's own `env` gives them. `cacheKey` names what shares one cached prefix,
@@ -48,7 +48,7 @@ export function modelLanes(env: Env, cacheKey: string): ModelLanes {
     lane: env.WORKERS_AI_TOKEN ? 'rest' : 'binding',
     ai: env.AI as unknown as AiBinding,
     headers: { 'x-session-affinity': cacheKey },
-    fetch: (url, init) => fetch(url, init),
+    restFetch: (url, init) => fetch(url, init),
   };
 }
 
@@ -195,7 +195,7 @@ function overRest(caller: ModelCaller, path: string, body: unknown, extra: Recor
   // The body is text only while it is sent: a turn's pictures can make it 16 MB.
   return {
     path: new URL(url).pathname,
-    send: (signal) => caller.lanes.fetch(url, { method: 'POST', headers, body: JSON.stringify(body), ...(signal ? { signal } : {}) }),
+    send: (signal) => caller.lanes.restFetch(url, { method: 'POST', headers, body: JSON.stringify(body), ...(signal ? { signal } : {}) }),
   };
 }
 

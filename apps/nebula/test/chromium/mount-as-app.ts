@@ -1,5 +1,5 @@
 /** A component mounted as a generated app mounts its root, by `createVaporApp` into a host of its own. */
-import { createVaporApp } from 'vue';
+import { createVaporApp, type Plugin } from 'vue';
 
 /** One mounted root. `unmount` takes the app and its host away, and does nothing a second time. */
 export interface MountedApp {
@@ -9,11 +9,14 @@ export interface MountedApp {
 
 const live = new Set<MountedApp>();
 
-export function mountAsApp(component: Parameters<typeof createVaporApp>[0]): MountedApp {
+export function mountAsApp(
+  component: Parameters<typeof createVaporApp>[0], { props, plugin }: { props?: Record<string, unknown>; plugin?: Plugin } = {},
+): MountedApp {
   const host = document.createElement('div');
   host.id = `app-${crypto.randomUUID()}`;
   document.body.appendChild(host);
-  const app = createVaporApp(component);
+  const app = createVaporApp(component, props);
+  if (plugin) app.use(plugin);
   app.mount(`#${host.id}`);
   const mounted: MountedApp = {
     host,

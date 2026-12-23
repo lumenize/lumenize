@@ -16,7 +16,7 @@ export type { StudioClientConfig } from './studio-client';
 // What a page shows for a scope and for any stored picture: a name or the slug, and a picture only
 // when it is a path the picture route returned. Pure.
 export { aboutDisplay, type AboutDisplay } from './about-display';
-export { picturePath } from './picture-path';
+export { picturePath } from '@lumenize/resources/client';
 
 // Scope-deletion wire types — re-exported so Studio, which depends on `@lumenize/nebula`, can type
 // the confirm screen against the SHARED shape instead of hand-copying it. A hand-copy silently
@@ -28,13 +28,15 @@ export type {
 
 // Chat identity + the platform chat-ontology version label (pure strings — the value a
 // chat client sends as its `ontologyVersion`).
-export { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, AGENTS_FILES_NODE_ID, AGENT_SETTINGS_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from './chat-constants';
+export { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, AGENTS_FILES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from './chat-constants';
 export type { MessageSnapshot } from './chat-constants';
 
 // Participant derivation — display identity from the stamped `meta.recordedClaims`
 // (author from `sub`, kind from whether that subject is the agent). Pure.
-export { deriveKind, deriveParticipants, waitingPosts, toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
-export type { ThreadMessage, ToolCallMark, TurnCall, StoredMessage } from './participants';
+export { deriveKind, deriveParticipants, waitingPosts } from '@lumenize/resources/client';
+export type { ParticipantKind, ParticipantRef, ThreadMessage } from '@lumenize/resources/client';
+export { toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
+export type { ToolCallMark, TurnCall, StoredMessage } from './participants';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,
   type PreviewFrameState, type PreviewFrameEvent, type PreviewFrameAction, type PendingRequest,
@@ -42,4 +44,3 @@ export {
 // The cast an app's `docs/personas.md` names, and how Studio carries a run request to a tab.
 export { parseCast, type CastEntry } from './cast';
 export { TabRunner, ME_TAB, TAB_RUN_BOUND_MS, NO_SESSION_RETRY_MS, type TabPort, type TabMessage } from './tab-runner';
-export type { ParticipantKind, ParticipantRef } from './participants';

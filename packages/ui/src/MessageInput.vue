@@ -4,6 +4,8 @@
  * The `+` button picks files, and dropping files on it or pasting one into it does the same, such
  * as a screenshot from the clipboard. Each file shows as a chip with its name, and uploads at once
  * to the orgTree node `nodeId` names, so a person who may write a post there may attach to it.
+ * `nodeId` may also be a function that answers the id, which is called when files are added, for a
+ * chat whose node is made only once something is stored in it.
  *
  * It emits `send` with the text and each file's `_File` value once every file's bytes are stored,
  * and the caller writes the post. A chip that failed, such as a file over the 25 MiB a file may
@@ -17,7 +19,7 @@ import { computed, inject, reactive, ref } from 'vue';
 import { MAX_FILE_BYTES, clientOf, type _File } from '@lumenize/resources/frontend';
 import { LUMENIZE_STORE } from './store-key';
 
-const props = defineProps<{ nodeId: string; placeholder?: string; disabled?: boolean }>();
+const props = defineProps<{ nodeId: string | (() => Promise<string>); placeholder?: string; disabled?: boolean }>();
 const emit = defineEmits<{ send: [message: { text: string; attachments: _File[] }] }>();
 
 const store = inject(LUMENIZE_STORE, undefined);
@@ -49,6 +51,7 @@ const canSend = computed(() => !locked.value && !chips.value.some((c) => c.error
 
 function add(list: FileList | null | undefined): void {
   if (locked.value) return;
+  let nodeId: Promise<string> | undefined;
   for (const given of Array.from(list ?? [])) {
     // One name for the chip, the stored value and the saved file; a pasted image may have none.
     const file = given.name ? given : new File([given], 'pasted file', { type: given.type });
@@ -57,7 +60,8 @@ function add(list: FileList | null | undefined): void {
       chip.error = TOO_BIG;
     } else {
       chip.uploading = true;
-      chip.stored = files.upload(file, { nodeId: props.nodeId })
+      nodeId ??= typeof props.nodeId === 'string' ? Promise.resolve(props.nodeId) : props.nodeId();
+      chip.stored = nodeId.then((id) => files.upload(file, { nodeId: id }))
         .catch((error: Error) => { chip.error = error.message; return undefined; })
         .finally(() => { chip.uploading = false; });
     }

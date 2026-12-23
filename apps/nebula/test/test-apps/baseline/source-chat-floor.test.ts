@@ -22,9 +22,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
+import { AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, type Snapshot } from '@lumenize/resources';
 import { ROW_PATH } from '../../../src/build-report';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, turnCallsOf } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';

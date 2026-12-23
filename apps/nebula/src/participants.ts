@@ -21,77 +21,9 @@
 
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
-import { isAgentPrincipal, type QueryDescriptor } from '@lumenize/resources/client';
+import { deriveParticipants, waitingPosts } from '@lumenize/resources/client';
+import type { ParticipantRef, QueryDescriptor, ThreadMessage } from '@lumenize/resources/client';
 import { MESSAGES_NODE_ID, ROUNDS_NODE_ID, type MessageSnapshot } from './chat-constants';
-
-/** A message participant's kind: `agent` when the agent wrote the message, else `human`. */
-export type ParticipantKind = 'agent' | 'human';
-
-/** One rendered party: the id display resolves through (`store.lmz.profiles[profileId]`). */
-export interface ParticipantRef {
-  sub: string;
-  kind: ParticipantKind;
-  /** The party's PUBLIC profile address (ADR-012/013 — display-only, stamped at write time).
-   *  Absent only on pre-stamp cold records (pre-alpha degrades to the bare `sub`). */
-  profileId?: string;
-}
-
-/**
- * `kind` from the stamp: a message is the agent's when its recorded SUBJECT is the agent, which
- * posts as itself and with no `act`. A person's write the agent made for them records the person
- * as subject and the agent as `act`, and is that person's. No client can write the agent as a
- * subject: only the Galaxy's own code runs under the agent's claims.
- */
-export function deriveKind(recordedClaims: Pick<RecordedClaims, 'sub'>): ParticipantKind {
-  return recordedClaims.sub === NEBULA_SUB ? 'agent' : 'human';
-}
-
-/**
- * Every party to a record, BYLINE ORDER — the whole chain top-down (`{actor} for
- * {principal}`), every party deliberately shown: the outermost actor first, any deeper actors
- * next (a coach who was impersonating), the SUBJECT last. A subject-only record yields one
- * entry, as an agent message does, and a person's own post. The byline renders each entry's
- * name (resolved via its `profileId`) joined with " for " — *{coach} for {user}* on an
- * impersonated post, no parentheses.
- */
-export function deriveParticipants(recordedClaims: RecordedClaims): ParticipantRef[] {
-  const party = (p: { sub: string; profileId?: string }): ParticipantRef => ({
-    sub: p.sub,
-    kind: deriveKind(p),
-    ...(p.profileId ? { profileId: p.profileId } : {}),
-  });
-  const parties: ParticipantRef[] = [];
-  for (let a = recordedClaims.act; a; a = a.act) parties.push(party(a));
-  parties.push(party(recordedClaims));
-  return parties;
-}
-
-/** What the answered check reads of one message in a thread: its id, who its current snapshot
- *  records as its writer, and the posts its value says it answers. */
-export interface ThreadMessage {
-  id: string;
-  /** The recorded SUBJECT of the message's current snapshot. */
-  sub: string;
-  answers?: readonly string[];
-}
-
-/**
- * The people's posts in `thread` that no agent message has answered, in thread order. This is
- * the one place that decides whether a post is answered, for the Galaxy's decision and for
- * Studio: a post is answered when a message whose recorded subject is the agent names it in
- * `answers`. A person's message naming a post answers nothing, and neither does an agent
- * message a person has since edited, whose current snapshot records that person, so nobody can
- * silence someone else's post. A later agent message that does not name a post leaves it
- * waiting: *Done, Jennifer* follows Austen's post and does not answer it. The turns of an app's
- * agent ask it too, so any agent's reply answers.
- */
-export function waitingPosts(thread: readonly ThreadMessage[]): string[] {
-  const answered = new Set<string>();
-  for (const m of thread) {
-    if (isAgentPrincipal(m.sub)) for (const id of m.answers ?? []) answered.add(id);
-  }
-  return thread.filter((m) => !isAgentPrincipal(m.sub) && !answered.has(m.id)).map((m) => m.id);
-}
 
 /** What Studio marks one tool call with: the id of the person's message it acted for, and whose
  *  claims it ran under, in byline order, the agent first and the person it acted for last. */

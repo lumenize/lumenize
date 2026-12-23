@@ -295,9 +295,9 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#resources.dropStreams(replyTo);
   }
 
-  /** Register the live-progress hook (the UI renders each accumulated chunk). */
-  setOnStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): void {
-    this.#resources.setOnStreamChunk(hook);
+  /** Call `hook` with each accumulated chunk of a running turn, until the function this answers is called. */
+  onStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): () => void {
+    return this.#resources.onStreamChunk(hook);
   }
 
   /**

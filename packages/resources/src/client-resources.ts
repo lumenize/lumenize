@@ -829,7 +829,7 @@ class MeshNodeResources {
   /** `replyTo` is the id of the USER message whose turn is streaming — the chunk rides a
    *  broadcast to the whole chat, so a consumer must compare it against its own last post
    *  before reading the chunk as liveness for its own turn. */
-  #onStreamChunk?: (messageId: string, progress: string, replyTo?: string) => void;
+  readonly #streamHooks = new Set<(messageId: string, progress: string, replyTo?: string) => void>();
 
   constructor(
     client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter,
@@ -2754,7 +2754,7 @@ class MeshNodeResources {
   handleStreamChunk(messageId: string, progress: string, replyTo?: string): void {
     const accumulated = (this.#streamingMessages.get(messageId)?.text ?? '') + progress;
     this.#streamingMessages.set(messageId, { text: accumulated, ...(replyTo ? { replyTo } : {}) });
-    this.#onStreamChunk?.(messageId, accumulated, replyTo);
+    for (const hook of [...this.#streamHooks]) hook(messageId, accumulated, replyTo);
   }
 
   /** The accumulated ephemeral progress for an in-flight assistant `messageId`, or
@@ -2769,10 +2769,12 @@ class MeshNodeResources {
     for (const [id, stream] of this.#streamingMessages) if (stream.replyTo === replyTo) this.#streamingMessages.delete(id);
   }
 
-  /** Register the live-progress hook (the UI renders each accumulated chunk). The
-   *  UI seam; headless clients (tests) read {@link streamingProgress} instead. */
-  setOnStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): void {
-    this.#onStreamChunk = hook;
+  /** Call `hook` with each accumulated chunk, until the function this answers is called. A page may
+   *  have several, one for each chat it shows. Headless clients (tests) may read
+   *  {@link streamingProgress} instead. */
+  onStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): () => void {
+    this.#streamHooks.add(hook);
+    return () => { this.#streamHooks.delete(hook); };
   }
 
 }
@@ -3086,7 +3088,7 @@ export class ClientResources {
   handleStreamChunk(messageId: string, progress: string, replyTo?: string): void { this.#own.handleStreamChunk(messageId, progress, replyTo); }
   streamingProgress(messageId: string): string | undefined { return this.#own.streamingProgress(messageId); }
   dropStreams(replyTo: string): void { this.#own.dropStreams(replyTo); }
-  setOnStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): void { this.#own.setOnStreamChunk(hook); }
+  onStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): () => void { return this.#own.onStreamChunk(hook); }
 }
 
 /** The surface of a mesh node whose instance is in hand. */

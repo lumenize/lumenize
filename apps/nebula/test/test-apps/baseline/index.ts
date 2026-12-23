@@ -260,7 +260,7 @@ export class StarTest extends Star {
     };
     return {
       lane: 'binding', headers: { 'x-session-affinity': cacheKey }, ai: { run },
-      fetch: () => Promise.reject(new Error('the scripted model takes the binding lane')),
+      restFetch: () => Promise.reject(new Error('the scripted model takes the binding lane')),
     };
   }
 

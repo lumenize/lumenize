@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "daisyui": "^5.0.0",
+    "marked": "^18.4.4",
     "vue": "3.6.0-rc.20"
   },
   "devDependencies": {

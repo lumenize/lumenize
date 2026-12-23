@@ -807,7 +807,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     expect(result.toolCalls[0].error).toContain(needle);
     expect(result.appliedPaths).toEqual([]);
     const appVue = await inDO(env.GALAXY, dev, (s) => s.readSource('src/App.vue')) as string;
-    expect(appVue).toContain('Seed App.vue');
+    expect(appVue).toContain('<AppChat v-model:chat="chatId" />');
   });
 
   it('the loop\'s build tool reaches the `buildForTurn` ENTRY (the LOOP_TOOL_ENTRIES table), not a private body', async () => {
@@ -876,7 +876,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     // `bytes` is UTF-8 bytes (the page holds non-ASCII), not UTF-16 code units.
     expect(result.toolCalls[0].result).toEqual({ path: '.platform/docs/resources.md', bytes: new TextEncoder().encode(PLATFORM_FILES['.platform/docs/resources.md']!).length, oid: expect.any(String) });
     expect(result.toolCalls[1].error).toBe(UNIVERSE_RESERVED_MESSAGE);
-    expect(toolMsg('r3').content).toContain('Seed App.vue'); // the Workspace, through readSource
+    expect(toolMsg('r3').content).toContain('<AppChat v-model:chat="chatId" />'); // the Workspace, through readSource
     expect(result.toolCalls[3].error).toBe('no such platform file: .platform/docs/nope.md');
     expect(result.toolCalls[4].error).toBe('no such file: src/nope.vue');
     // The absent-path turn still ends with its reply — mutation: let the throw escape the
@@ -888,15 +888,15 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
   it('edit_file changes ONLY the matched span; zero or two-plus matches are refused with the file unchanged', async () => {
     const dev = uniqueGalaxyScope();
     const seed = await inDO(env.GALAXY, dev, (s) => s.readSource('src/App.vue')) as string;
-    expect(seed).toContain('Your app is warming up…');
-    // "Describe" occurs once in the seed; "class=" occurs several times; "zzz" never.
+    // "max-w-5xl" occurs once in the seed; "chatId" occurs several times; "zzz" never.
+    expect(seed.split('max-w-5xl')).toHaveLength(2);
     const { result } = (await inDO(env.GALAXY, dev, (s) => s.runLoopForTest(
       'edit',
       [
         aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'zzz-absent', replacement: 'x' }, 'e1')]),
-        aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'class=', replacement: 'x' }, 'e2')]),
+        aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'chatId', replacement: 'x' }, 'e2')]),
         aiResp([tc('edit_file', { path: 'src/nope.vue', anchor: 'a', replacement: 'b' }, 'e3')]),
-        aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'warming up…', replacement: 'READY' }, 'e4')]),
+        aiResp([tc('edit_file', { path: 'src/App.vue', anchor: 'max-w-5xl', replacement: 'max-w-2xl' }, 'e4')]),
         aiResp([tc('mark_complete', { message: 'Done.' }, 'c1')]),
       ],
     ))) as any;
@@ -906,9 +906,9 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     expect(result.toolCalls[3]).toMatchObject({ name: 'edit_file', result: { edited: 'src/App.vue' } });
     expect(result.appliedPaths).toEqual(['src/App.vue']); // the two refusals applied nothing
     // Every other byte identical: the edit is the seed with exactly that span replaced —
-    // mutation: drop the anchor count → the FIRST `class=` is edited silently → red.
+    // mutation: drop the anchor count → the FIRST `chatId` is edited silently → red.
     const after = await inDO(env.GALAXY, dev, (s) => s.readSource('src/App.vue')) as string;
-    expect(after).toBe(seed.replace('warming up…', 'READY'));
+    expect(after).toBe(seed.replace('max-w-5xl', 'max-w-2xl'));
   });
 
   it.each([
@@ -967,7 +967,7 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     // src/App.vue at git-init, so ABSENCE is no longer the signal — assert
     // the SEED content is untouched (a landed write would have replaced it).
     const appVue = await inDO(env.GALAXY, dev, (s) => s.readSource('src/App.vue')) as string;
-    expect(appVue).toContain('Seed App.vue');
+    expect(appVue).toContain('<AppChat v-model:chat="chatId" />');
     expect(result.appliedPaths).toEqual([]);
   });
 

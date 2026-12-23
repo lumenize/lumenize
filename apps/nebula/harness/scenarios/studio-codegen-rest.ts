@@ -84,7 +84,7 @@ export async function run(stack: DevStack): Promise<void> {
     // Every chunk of this turn that reaches the poster's own tab.
     let chunks = 0;
     let replyTo: string | undefined;
-    driver.client.setOnStreamChunk((_messageId, _text, chunkReplyTo) => { if (chunkReplyTo === replyTo) chunks += 1; });
+    driver.client.onStreamChunk((_messageId, _text, chunkReplyTo) => { if (chunkReplyTo === replyTo) chunks += 1; });
 
     const t0 = Date.now();
     const userMessageId = await driver.client.postUserMessage(

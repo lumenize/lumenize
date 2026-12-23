@@ -94,7 +94,7 @@ export async function run(stack: DevStack): Promise<void> {
     const thread = studio.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
     await thread.ready;
     let chunked = false;
-    const firstChunk = new Promise<string>((resolve) => { studio.setOnStreamChunk((id) => { chunked = true; resolve(id); }); });
+    const firstChunk = new Promise<string>((resolve) => { studio.onStreamChunk((id) => { chunked = true; resolve(id); }); });
     const posted = await studio.postUserMessage(REQUEST);
     // A turn that ends before it streams anything still commits a reply, which says why. Each look
     // reads from the Galaxy, so the looking stops at the first chunk, before any deploy.

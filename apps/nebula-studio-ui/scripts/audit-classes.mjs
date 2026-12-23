@@ -26,7 +26,7 @@ function* vueFiles(dir) {
   }
 }
 // `:class` bindings carry expressions; only quoted string literals inside them are class lists.
-const tokensOf = (attr) => attr.match(/[A-Za-z0-9_:/.\-\[\]%!#()]+/g) ?? [];
+const tokensOf = (attr) => attr.match(/[A-Za-z0-9_:/.\-\[\]%!#()@]+/g) ?? [];
 const NOISE = /^(-|\]|\[|[a-z]|true|false|\w+\.\w+|[a-z]+\([^)]*\))$/;
 const used = new Map();
 for (const f of [...vueFiles(join(root, 'src')), ...vueFiles(join(root, '..', '..', 'packages', 'ui', 'src'))]) {

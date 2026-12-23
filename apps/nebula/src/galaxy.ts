@@ -61,11 +61,11 @@ import { toolArgsError } from './tool-args';
 import { callModel, modelLanes, runModel, type AiBinding, type ModelCaller, type ModelLanes } from './model-call';
 import { TURN_HEARTBEAT_MS } from '@lumenize/resources/turn-liveness';
 import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
-import { ANYONE, isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf, waitingPosts, writtenByAgent } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
 import type { NodeGrant, QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
-import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
+import { AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
 import { modelInUse } from './studio-model';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -79,7 +79,7 @@ import type { CertificateApi, CertificateState } from './certificate';
 import { PUBLIC_PREFIX, PUBLIC_SCOPE_HEADER } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 import { deploymentOrigin, hostOrigin, personaMailDomain } from '@lumenize/mesh/client';
-import { deriveKind, waitingPosts, roundsOf, messagesOf } from './participants';
+import { roundsOf, messagesOf } from './participants';
 import { SCAFFOLD_FILES } from './scaffold-seed';
 import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
 import type { Snapshot } from '@lumenize/resources/client';
@@ -2739,7 +2739,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // The client reconciles its ephemeral stream against it by id.
     // The other posts the model says its message answers, kept only where they are people's
     // posts in this thread: the model's word is the one source for what a message answers.
-    const posts = new Set(this.#thread().filter(({ snap }) => deriveKind(snap.meta.recordedClaims) === 'human').map(({ id }) => id));
+    const posts = new Set(this.#thread().filter(({ snap }) => !writtenByAgent(snap.meta)).map(({ id }) => id));
     const answers = (result.answers ?? []).filter((id) => posts.has(id));
     // Each post the model was shown, as it was shown: the thread as the turn started, the posts a
     // closing step added, and the post the turn took up as the snapshot it took up.
@@ -2962,7 +2962,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         lane: this.modelLane(),
         ai: this.aiBinding(),
         headers: this.modelCallHeaders(),
-        fetch: (url, init) => this.restFetch(url, init),
+        restFetch: (url, init) => this.restFetch(url, init),
       },
     };
   }
@@ -3002,7 +3002,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   protected modelLane(): 'rest' | 'binding' { return this.#lanes().lane; }
   protected aiBinding(): AiBinding { return this.#lanes().ai; }
   protected modelCallHeaders(): Record<string, string> { return this.#lanes().headers; }
-  protected restFetch(url: string, init: RequestInit): Promise<Response> { return this.#lanes().fetch(url, init); }
+  protected restFetch(url: string, init: RequestInit): Promise<Response> { return this.#lanes().restFetch(url, init); }
 
   /**
    * Start one bounded, self-correcting codegen turn. It walks the guidance tree into the system
@@ -3454,7 +3454,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         answers?: string[];
         codegen?: { stop?: string; rounds?: number; appliedPaths?: string[]; sourceCommit?: string; build?: BuildRecord };
       };
-      const isAgent = deriveKind(snap.meta.recordedClaims) === 'agent';
+      const isAgent = writtenByAgent(snap.meta);
       const cg = v.codegen;
       const problems = problemsOfRecord(cg?.build);
       rows.push({

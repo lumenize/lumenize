@@ -56,7 +56,7 @@ export async function run(stack: DevStack): Promise<void> {
     const { sally, jennifer } = app;
     const chat = await sally.client.chats.open([]);
     const heard: Array<{ text: string; replyTo?: string }> = [];
-    sally.client.setOnStreamChunk((_, text, replyTo) => { heard.push({ text, replyTo }); });
+    sally.client.onStreamChunk((_, text, replyTo) => { heard.push({ text, replyTo }); });
     await sally.client.resources.subscribeCurrent(postsOf(chat)).ready;
 
     /** Post in Sally's chat, and answer the agent's next post there with the rounds behind it. */

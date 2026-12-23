@@ -8,18 +8,8 @@ import { InvalidArgumentError, isPersonSub } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import type { LmzApi } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
-import { APP_CHATS_NODE_ID } from '@lumenize/resources';
-import type { OrgNodeValue, Resources } from '@lumenize/resources';
-
-/** The app a Star belongs to: `acme.groceries` for `acme.groceries.dev`. */
-export function appOfStar(star: string): string {
-  return star.split('.').slice(0, 2).join('.');
-}
-
-/** The agent of the app a Star belongs to: `agent:acme.groceries` for `acme.groceries.dev`. */
-export function agentOfStar(star: string): string {
-  return `agent:${appOfStar(star)}`;
-}
+import { agentOfStar, APP_CHATS_NODE_ID, CHAT_LABEL, chatKeyOf, peopleOf } from '@lumenize/resources';
+import type { GrantedPerson, OrgNodeValue, Resources } from '@lumenize/resources';
 
 /** The `chats` node as the Star hands it to its plane, which writes it wherever it builds a tree
  *  and puts it right again before each chat opens. */
@@ -31,9 +21,9 @@ export function chatsNodeOf(star: string) {
 }
 
 /** The people in a chat: each `sub` its orgTree node grants, with the `profileId` beside it. */
-export function peopleIn(plane: Resources, chat: string): Array<{ sub: string; profileId?: string }> {
-  const grants = (plane.doRead(chat)?.value as OrgNodeValue | undefined)?.grants ?? {};
-  return Object.entries(grants).filter(([sub]) => isPersonSub(sub)).map(([sub, { profileId }]) => ({ sub, ...(profileId ? { profileId } : {}) }));
+export function peopleIn(plane: Resources, chat: string): GrantedPerson[] {
+  const node = plane.doRead(chat)?.value as OrgNodeValue | undefined;
+  return node ? peopleOf(node) : [];
 }
 
 /**
@@ -60,11 +50,10 @@ export function openChat(lmz: LmzApi, plane: Resources, opener: RecordedClaims, 
   return lmz.asAgentPrincipal(agentOfStar(star), () => {
     const tree = plane.requests.orgTree(undefined);
     for (const [nodeId, { value }] of Object.entries(tree.getState())) {
-      const granted = Object.keys(value.grants);
-      if (value.parents.includes(APP_CHATS_NODE_ID) && granted.length === people.size && granted.every((sub) => people.has(sub))) return nodeId;
+      if (value.parents.includes(APP_CHATS_NODE_ID) && chatKeyOf(Object.keys(value.grants)) === chatKeyOf(people)) return nodeId;
     }
     const nodeId = crypto.randomUUID();
-    plane.withProfilesOf([opener], () => tree.ensureNode(nodeId, APP_CHATS_NODE_ID, `chat-${nodeId.slice(-12)}`, 'Chat',
+    plane.withProfilesOf([opener], () => tree.ensureNode(nodeId, APP_CHATS_NODE_ID, `chat-${nodeId.slice(-12)}`, CHAT_LABEL,
       [...people].map((sub) => ({ sub, permission: 'write' as const }))));
     debug('nebula.Star.chats').info('chat created', { name: star, nodeId, people: [...people], recordedClaims: opener });
     return nodeId;

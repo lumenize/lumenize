@@ -29,7 +29,7 @@ export interface Piece { stream: string; text: string; at: number; replyTo?: str
 export async function hear(person: Person, chat: string): Promise<Piece[]> {
   const pieces: Piece[] = [];
   const before = new Map<string, number>();
-  person.client.setOnStreamChunk((stream, whole, replyTo) => {
+  person.client.onStreamChunk((stream, whole, replyTo) => {
     pieces.push({ stream, text: whole.slice(before.get(stream) ?? 0), at: Date.now(), ...(replyTo ? { replyTo } : {}) });
     before.set(stream, whole.length);
   });

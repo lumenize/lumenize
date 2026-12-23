@@ -139,6 +139,53 @@ export function streamSteps(text: string): { count: number; latest?: string } {
   return { count, latest };
 }
 
+/** The least time between two signals that say only that the model has sent something. */
+export const TURN_SIGNAL_MS = 2_000;
+/** How long after a signal the line of an app's page still pulses: one signal's time, and one tick of the page's clock. */
+export const TURN_PULSE_MS = TURN_SIGNAL_MS + 1_000;
+/** How long a page waits for the next signal before it says that the agent is slow. */
+export const TURN_SLOW_MS = 10_000;
+
+/**
+ * What the page of an app says of a running turn. `row` is which of its lines to show:
+ *
+ * - `thinking`, from the moment the turn starts
+ * - `step`, once the model has called a tool, with the tool's own line
+ * - `writing`, while the model writes text the page is not sent
+ * - `words`, while it writes text the page is sent
+ * - `slow` and `failed`, once nothing has come for {@link TURN_SLOW_MS} and {@link TURN_IDLE_MS}
+ *
+ * `words` is all the text the page was sent so far, less the lines our own code put in it. It stays
+ * under every row, since what the model has written stays on the page until the reply is stored.
+ */
+export interface TurnLine { row: 'thinking' | 'step' | 'writing' | 'words' | 'slow' | 'failed'; step?: string; words: string }
+
+/**
+ * Which line an app's page shows for a turn, from the text of its stream and how long ago the last
+ * signal came. The silence outranks what the stream said last: a model that has stalled while it
+ * writes shows as slow, and not as writing.
+ */
+export function deriveTurnLine({ text, quietMs }: { text: string; quietMs: number }): TurnLine {
+  let row: TurnLine['row'] = 'thinking';
+  let step: string | undefined;
+  const words: string[] = [];
+  for (const line of text.split('\n')) {
+    if (line.startsWith(STEP_MARK)) {
+      row = 'step';
+      step = line.slice(STEP_MARK.length);
+      words.push(''); // what is written after a call starts a paragraph of its own
+    } else if (line.startsWith(WRITING_MARK)) {
+      row = 'writing';
+    } else {
+      words.push(line);
+      if (line.trim() !== '') row = 'words';
+    }
+  }
+  if (quietMs >= TURN_IDLE_MS) row = 'failed';
+  else if (quietMs >= TURN_SLOW_MS) row = 'slow';
+  return { row, ...(row === 'step' ? { step } : {}), words: words.join('\n').trim() };
+}
+
 /** Elapsed seconds as a clock: `0:07`, `2:14`, `12:05`. */
 export function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));

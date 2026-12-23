@@ -301,7 +301,7 @@ describe('the commit IS the codegen trigger', () => {
     expect(calls).toHaveLength(1); // one model round for a prose answer
     // Mutation: withhold the current source from the assembly → red. The seed App.vue is
     // what a fresh Galaxy holds, so its text is the witness.
-    expect(calls[0]![1]!.content).toContain('Your app is warming up…');
+    expect(calls[0]![1]!.content).toContain('<AppChat v-model:chat="chatId" />');
     expect(calls[0]![1]!.content).toContain('User request (human 1): what does it do so far?');
     client.callGalaxyTakeSeenToolNames(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     const tools = client.lastResult as string[][];

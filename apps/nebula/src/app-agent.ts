@@ -5,12 +5,12 @@
 import { InvalidArgumentError, isPersonSub, newContinuation } from '@lumenize/mesh';
 import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { ANYONE, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { postsIn, type AgentTool, type Post, type TextMessage } from './agent-turn';
 import { peopleIn } from './app-chats';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
-import { AGENT_SETTINGS_ID, AGENTS_FILES_NODE_ID, type MessageSnapshot } from './chat-constants';
+import { AGENTS_FILES_NODE_ID, type MessageSnapshot } from './chat-constants';
 import { FilesCopy, type CopiedFile } from './files-copy';
 import { FirstCalls } from './first-calls';
 import { APP_AGENT_MD } from './platform-embed';
@@ -217,7 +217,7 @@ export async function appAgentMessages({ plane, sources, agent, chat, post }: {
   await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
     () => sources.ask([agent, ...people.flatMap(({ profileId }) => (profileId ? [profileId] : []))]));
   const nameOf = new Map(people.map(({ sub, profileId }) => [sub, (profileId && sources.nameOn(profileId)) || NAMELESS]));
-  const own = sources.nameOn(agent) || 'Agent';
+  const own = sources.nameOn(agent) || NEW_AGENT_NAME;
 
   const line = ({ validFrom, meta, value }: Post): string => JSON.stringify({
     at: validFrom,
@@ -228,6 +228,8 @@ export async function appAgentMessages({ plane, sources, agent, chat, post }: {
   const answering = posts.find(({ id }) => id === post.id)!;
   // A person's later post waits for a turn of its own, so this one is not sent it.
   const earlier = posts.filter((other) => other.id !== post.id && (writtenByAgent(other.meta) || other.validFrom <= post.validFrom)).map(line);
+  // The page shows a chat with one person under this line, and "the second one" can answer it.
+  if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, sources.settings().openingLine) }));
   let from = earlier.length;
   for (let chars = 0; from > 0 && (chars += earlier[from - 1]!.length) <= EARLIER_POSTS_CHARS;) from--;
 
