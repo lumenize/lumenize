@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI25 and DI26 came after it. No question is open. It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI26 came after it. No question is open. It has no phases yet. RM401 is built first. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -40,7 +40,7 @@ In Studio:
 
 In both chats:
 
-- **G8. The app's chat and Studio's chat are built from the same components, and store their posts as the same types.** Each keeps its own permission model. In neither can anyone change or delete another person's post. What a person sees change in Studio's chat is G14. Its agent also gains tools (DI6, DI16).
+- **G8. The app's chat and Studio's chat are built from the same components, and store their posts as the same types.** Each keeps its own permission model. In neither can anyone change or delete another person's post. Studio's chat has those types already, from RM401. What a person sees change in Studio's chat is G14. Its agent also gains tools (DI6, DI16).
 - **G14. A post shows as Markdown,** and both agents are told to write it. A reply that is still streaming shows as it does today.
 
 How it is checked and taught:
@@ -62,21 +62,17 @@ Studio's agent already does most of what an app's agent does, for the one chat o
 - **B6. An agent's `sub` holds no dot.** `lmz.asAgentPrincipal` refuses `agent:acme.groceries`, and a Profile under that name would refuse every admin of the app. DI16 widens both.
 - **B7. A page of any app can read and rewrite its visitor's private notes.** The Profile checks whose token it is, and not that a page sent the call. The notes are also one string, so the last write wins. DI15 changes both, and says what an app's code can still do.
 - **B8. A grant names a person by `sub` alone,** which neither a page nor a Star can turn into a name. DI17 adds what can.
-- **B9. Studio's posts and rounds are types of its own,** `Message` and `Round`. The shared turn code would have to write two types for one thing. Anyone who can post in Studio's chat can also overwrite another person's message there, and only the lack of an edit button stands in the way. DI25 moves Studio's chat to the types an app's chat uses.
 
 The sections below say what this task depends on and what becomes of the code it starts from. The design begins with the chats themselves, and then follows a post from the page to the reply. After that come the people in a chat, the guidance the user-developer writes, and the pages.
 
 ## Relationships
 
-- **RM50, the wipe,** is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It comes last of the rows there, so it waits for this one. This task has to land first, since it changes the types that Studio's chat is stored as (D9).
-- **RM360, stages for a big build,** in the same file, changes Studio's guidance and the loop in `codegen-loop.ts` while its experiments run. G4 and G7 change the same guidance, and DI22 moves the same code. So that move, and the one in DI25, land between two rounds of those experiments. Neither changes what Studio's agent is told or does. A script that reads a turn's summary has to read it from its new type. RM360 also asks whether the agent may post the next stage to itself. A yes would change how Studio picks its next post, which DI22 leaves to the Galaxy.
-- **RM47, reading turns back from production,** is in the same file. Its tool reads a turn by the types DI25 replaces, so it changes with them.
+- **RM401, [rm401-studios-chat-moves-to-the-shared-post-types.md](rm401-studios-chat-moves-to-the-shared-post-types.md),** is built before this. It gives Studio's chat the types that DI8 uses, and it is the part of this work that has to land before the wipe. It was DI25 here until Larry moved it out (2026-12-23).
+- **RM360, stages for a big build,** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md), changes Studio's guidance and the loop in `codegen-loop.ts` while its experiments run. G4 and G7 change the same guidance, and DI22 moves the same code. So that move lands between two rounds of those experiments. It changes nothing Studio's agent is told or does. RM360 also asks whether the agent may post the next stage to itself. A yes would change how Studio picks its next post, which DI22 leaves to the Galaxy.
 - **RM293** in [roadmap-backlog.md](roadmap-backlog.md) keeps what Studio's agent does with notes. This task builds the Profile's half (D17).
 - **RM6** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) brings the rule for when an agent answers to Studio's chat (D12).
 - **RM15** in the same file keeps the wake check for Studio's chat. An app's chat has one from the start, since each chat's record says which posts are settled (DI10).
 - **RM55** in the same file has the agent ask a permission holder for someone who was refused. DI12 builds that for an app's agent, so the row keeps Studio's.
-- **RM57** in the same file asks that nobody can change another person's message in Studio's chat. DI25 does that. The row keeps `ServedBuild`, the record of a build that `.dev` serves, which anyone who can post can still overwrite.
-- **RM16** in the same file lets a person reply to one post. That will be an optional field on `_ChatMessage`, so an app's chat can have it too.
 - **[request-access.md](on-hold/request-access.md)** left open how such an ask travels and how it is answered, and DI12 settles both. The file keeps what happens when the only holder of a grant has left, and whether to protect the last admin grant on a tree.
 - **RM400** in [roadmap-backlog.md](roadmap-backlog.md) is `lmz.callAll`, one call that takes a list. It would take the place of the wait that DI9 has in the Star's own code (D74).
 - **RM5** in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) serves tenant Stars, which is when G9 is checked in one.
@@ -93,7 +89,7 @@ What this task starts from, and what becomes of each part:
 | The model call and its two lanes | `callModel` and what it calls, in `galaxy.ts` | **Moved** to a module of its own, which the Galaxy and the Star both call. |
 | Streaming and the heartbeat | `model-stream.ts`, `turn-heartbeat.ts` | **Adapted.** The model's stream tells the Star which text is reasoning, so the Star can leave it out of what it sends the page (DI9). |
 | What starts, continues and ends a turn | `#takeUpPosts`, `#wake`, `#endTurn` and their neighbours, in `galaxy.ts` | **Shared, if it holds** (DI22). Either way a Star has a record for each chat (DI10), where Studio has one. |
-| The types Studio's chat is stored as | `CHAT_MESSAGE_TYPES`, in `chat-constants.ts` | **Replaced:** `Message` by `_ChatMessage` and `TurnSummary`, and `Round` by `_ChatRound` (DI25). `Chat` and `ServedBuild` are **carried over**. |
+| The types of a post and a round | `_ChatMessage` and `_ChatRound`, which RM401 adds to `PLATFORM_RESOURCE_TYPES` | **Carried over** unchanged (DI8). |
 | Who wrote a post, and the state of a turn on the page | `participants.ts` and `turn-liveness.ts`, in `apps/nebula/src` | **Moved** to `packages/resources`, since `packages/ui` may import nothing from `apps/`. Each comparison with `agent:lumenize` there becomes one check for a `sub` that starts with `agent:`. Without it, `waitingPosts` would take a reply from `agent:acme.groceries` for a person's post that nobody has answered. |
 | An agent's `sub` | `AGENT_SUB_SHAPE`, in `packages/mesh/src/lmz-api.ts` | **Adapted** to allow an app's scope after `agent:` (DI16). |
 | Acting under a post's claims | `Resources.actUnderClaimsOf` | **Carried over** unchanged. |
@@ -143,7 +139,7 @@ const others = (chat) => Object.keys(chat.value.grants)
 - **Finding her chats is cheap, and what grows is the tree that every page loads.** Take a Star of 100 people and 500 chats. Indexing the tree and searching it took 0.2 ms in Node (measured 2026-12-23). Those 500 nodes add about 380 KB to what each page loads, which is about 50 KB once compressed. At 5,000 chats it is 3.8 MB, or 600 KB compressed. Rows RM221 and RM224 of [roadmap-backlog.md](roadmap-backlog.md) would each make that load smaller.
 - **Adding a person opens another chat** (D1). When Sally picks Sam, her page asks the Star for the chat of the two of them (DI21). The Star finds that chat's node, or creates it with a grant for each. It does this as the agent, which holds `admin` on the node above.
 - **A person's `write` adds nobody to a chat that is already there.** Giving a grant needs `admin`. So the tree itself keeps Sam out of what Sally said before he was there (G3). As on any node, `write` also covers renaming it and deleting it. No page offers to delete a chat.
-- **Sam can't change or delete what Sally posted, even with a call of his own from the browser's console** (D66). The Star lets a page create a post, and refuses anything else a page asks for on one (DI8).
+- **Sam can't change or delete what Sally posted, even with a call of his own from the browser's console.** The Star lets a page create a post, and refuses anything else a page asks for on one (DI8).
 - **A turn's rounds sit on `chats`, where no person holds a grant.** A round records each tool call and what it returned. Say Sally, in her chat with Sam, asks what is left on her private list. Sam sees the answer she asked for, and nothing else the agent read to write it.
 - **The Star hands the plane this node, and the plane writes it wherever it builds the tree,** as it writes `about`:
 
@@ -171,70 +167,19 @@ const others = (chat) => Object.keys(chat.value.grants)
 - **Studio's agent checks the result through the personas' tabs.** The `define-the-cast` skill already has it compare what each persona sees with what was decided. It now also asks each tab for `client.resources.permissionAt(ROOT_NODE_ID)`. Anyone who does not administer the workspace should get `null`, unless `docs/permissions.md` says why they hold the root.
 - **C10. Asked for one list that a whole family shares, Studio's agent grants nobody the root.** None of the 78 orgTrees saved from our live runs of the agent has a grant there. But every run asked for lists shared one at a time, so none tried this case. The build runs it.
 
-**DI8. A post (aka "message") and a round are platform types, so every Star has them and no app declares them.**
+**DI8. An app's chat stores its posts and rounds as the types Studio's chat already has.** RM401 makes both platform types, so every Star has them and no app declares them. [rm401-studios-chat-moves-to-the-shared-post-types.md](rm401-studios-chat-moves-to-the-shared-post-types.md) § *The types* has each field. Here is Sally's post in her own chat, and the agent's reply:
 
 ```ts
-/** One post in a chat, a person's or the agent's. The chat is the node it sits on. */
-interface _ChatMessage {
-  content: string;             // Markdown
-  attachments?: _File[];       // a photo of a receipt
-  answers?: _ChatMessage[];    // on the agent's, each post it answers
-}
+{ content: 'add bananas' }                                  // a _ChatMessage, as Sally
+{ content: 'Added **bananas** to Groceries.',               // another, as the agent
+  answers: ['3f0c…'] }                                      // the id of Sally's post
 ```
 
-```ts
-/** One step of a turn: what the model said, and each tool call with what came back. */
-interface _ChatRound {
-  /** @index */
-  message: _ChatMessage;   // the post this turn will write, whose id is chosen first
-  index: number;         // 1, 2, 3, … within the turn
-  text: string;
-  reasoning?: string;
-  calls: unknown[];      // each as Studio's Round holds it
-  closing?: Array<{ id: string; validFrom: string }>;  // posts read as the turn ended
-}
-```
-
-Each platform type lists the ops a page may send for it, and the mesh node refuses any other, whatever the caller's grant. For a `_ChatMessage` that list is `create` alone, and for a `_ChatRound` it is empty. To let people edit their own posts some day, the list would gain `update`. The mesh node would then also have to check that the post is the caller's own, since everyone in the chat holds `write` at its node.
-
-Who wrote a post is read from the claims the server recorded with it. A `_ChatRound` has the fields of today's `Round`, by the same names, without the chat.
-
-**DI25. Studio's chat moves to the same two types.** An agent's `Message` there also holds what its turn came to. This is where each field goes:
-
-| On a `Message` today | After the move |
-|---|---|
-| `content`, `attachments`, `answers` | the same fields of a `_ChatMessage` |
-| `chat` | nowhere: the posts sit on the `messages` node, and a query names that node |
-| `replyTo`, the post the turn took up | nowhere: it is already the first post in `answers` |
-| `codegen`, what the turn came to | a `TurnSummary`, which gains `detail` |
-| `thought`, what the page shows under "thought process" | nowhere: the page puts it together from the turn's rounds and its `TurnSummary` |
-| `status` | nowhere: no page or server code reads it |
-
-```ts
-/** What one turn of Studio's agent came to. The Galaxy writes it with the reply. */
-interface TurnSummary {
-  /** @index */
-  message: _ChatMessage;    // the reply
-  model: string;
-  scaffold?: string;        // nothing writes it yet
-  sourceCommit?: string;    // the commit the turn started from
-  rounds: number;           // how many it took
-  stop: string;             // 'complete', 'loop-detected', …
-  detail?: string;          // why, such as 'repeated tool call edit_file'
-  appliedPaths: string[];   // ['src/App.vue', …], the files it wrote
-  build?: { checked: string[]; findings: string[]; refusals?: string[] };
-}
-```
-
-- **`TurnSummary` is in the Galaxy's own ontology,** beside `ServedBuild`, since only Studio's agent builds an app. A platform type would be in every app's ontology. It sits on the `rounds` node, which a collaborator can read and not write to. The reply and its `TurnSummary` commit in one transaction.
-- **Nobody can change another person's post in Studio's chat.** The Galaxy refuses it, by the list that DI8 describes. A page can't write a `_ChatRound` at all. Today a collaborator can write a `Round` on the `messages` node, though no turn reads it.
-- **The code for a post that was edited goes.** Today a turn ends when its post is edited while it runs. As its reply commits, the Galaxy also compares each post the reply answers with what the model read, and takes back an answer to one that changed. No post can change after this, so that code goes, with its tests and its scenario. One check stays. A turn acts for Jennifer under the claims on her post, and `Resources.actUnderClaimsOf` still refuses if that post has moved on.
-- **The chat is much smaller to load.** One scenario that builds an app has 33 local runs on disk (measured 2026-12-23). Their median reply kept about 300,000 characters in `thought` and about 2,000 in `content`. A page that opens the chat is sent both for every reply, and the Galaxy reads both into memory at every turn.
-- **What the model thought is still kept, so we can learn where it went wrong.** Each round holds the model's reasoning at that step, what it wrote, and every tool call with its arguments and its result. `thought` runs the reasoning of every step together, and keeps only the last version of each file. The page already reads each turn's rounds. So does `prod.ts turns`, which saves a turn from production for Claude Code to read. The `shared-lists-turn` scenario saves a reply without its rounds, so it changes to save them too. An app's chat keeps its rounds as well, and DI26 has Studio's agent read them.
-- **Why a turn stopped is stored too.** Today some of those reasons are only in `thought`, and others only in a log line, such as `the model call failed: …`. `detail` holds each of them.
-- **A page of the app can post in Studio's chat, as whoever has it open.** That person needs a grant of `write` on `messages`. The app's founder holds none, since they post there by dominion, which a page of the app doesn't have over the Galaxy. A call written by hand can do the same today. The post shows in the chat like any other, and its record names the Star it came from.
-- **No stored chat is carried over,** because this lands before the wipe (D9).
-- **C11. After the move, nothing changes or deletes a post in Studio's chat.** A page may only create one. The Galaxy writes each reply once. The agent's tools make the check that a page's call meets, and write no post (DI6). If someone deletes the `messages` node, the posts on it stay as they were, and the Galaxy brings the node back.
+- **The chat is the node a post sits on,** and `content` is Markdown (G14).
+- **Who wrote a post is read from the claims the Star recorded with it.**
+- **A page may only create a `_ChatMessage`, and may write no `_ChatRound`.** Each platform type lists the ops a page may send for it, and the Star refuses any other, whatever the caller's grant.
+- **A `_ChatRound` is one step of a turn:** what the model said, and each tool call with what came back.
+- **An app's turn has no `TurnSummary`.** That type says what a turn of Studio's agent built. It is in the Galaxy's own ontology.
 
 **DI21. The Star opens a chat, given the people in it.** Sally's page asks for the chat of Sally and Sam like this:
 
@@ -401,7 +346,7 @@ sequenceDiagram
 | The turn in progress | `TURN_ROW_KEY`, `#turnInFlight` | one record | a record for each chat |
 | An answer that comes later | `onTabAnswer`, `onInstallAnswer`, `#waitingOn` | a tab's, and an install's | the Registry's to an `invite`, a Profile's about a note, and the names for `find_people` |
 | What a tool read | `writeBlob`, `readBlob` | a blob in the Workspace's git store | the text on the round itself, and a picture by its `_File` id |
-| The reply | `#commitTurn`, `#commitAnswering` | a `TurnSummary`, to commit beside the `_ChatMessage` | nothing |
+| The reply | `#commitTurn` | a `TurnSummary`, to commit beside the `_ChatMessage` | nothing |
 | The key for the model's cache | `x-session-affinity` | the Galaxy's, as today | one for each chat |
 
 **A part is split when sharing it costs more than it saves.** One sign is a line such as `if (sub === 'agent:lumenize')` in the shared code. Another is a fix for one agent that breaks the other. The Star then gets its own copy of that part, and the rest stays shared. Whoever builds this decides it, at any point up to the last test, and records which part and why.
@@ -543,7 +488,7 @@ return snapshots.map((round) => round.value);
 - **The tools for it exist already, and Studio's guidance is what changes.** Everyone who builds the app administers its `.dev` Star, so their page may read any chat there, a persona's included. The guidance says when to look, and how to find the turn.
 - **It then offers a fix.** That may be a change to `AGENTS.md` or to a skill, shown as a quoted block (G4). It may be a change to the app, such as a grant that is missing.
 - **It can try a change before it says the change worked.** It posts as Sally from her tab, and reads what the app's agent did.
-- **An app's turn has no `TurnSummary`.** A call that was stopped for repeating says so in its round. A turn that ran out of time, or could not call the model, says so in the agent's post.
+- **How a turn ended is in the round or the post,** since an app's turn has no `TurnSummary` (DI8). A call that was stopped for repeating says so in its round. A turn that ran out of time, or could not call the model, says so in the agent's post.
 - **It reads `.dev` alone.** `run_in_tab` runs code only in a page of the `.dev` Star. A turn in a tenant's Star holds the tenant's data, which a collaborator never sees.
 
 ### The pages
@@ -573,8 +518,7 @@ return snapshots.map((round) => round.value);
 **DI24. What could change the design comes first, and what nothing rests on comes last.**
 
 - **Clef 2 was measured before the phases,** since a poor result would have changed DI10. It did not (D62).
-- **Studio's chat moves to the shared types first** (DI25). Its own tests and `/live` scenarios check the move while nothing else depends on it. It also deletes code that the next step would have had to move. About 70 test and harness files name one of the old types, and most need only the new name.
-- **The shared turn code comes next** (DI22), checked the same way.
+- **The shared turn code comes first** (DI22). Studio's own tests and `/live` scenarios check it, while nothing else depends on it.
 - **The Profile's changes land before the agent writes a note** (D17).
 - **G16 and G17 are last** (D57).
 
@@ -593,7 +537,6 @@ return snapshots.map((round) => round.value);
   - **ADR-013:** a grant carries a `profileId` (DI17).
   - **ADR-025** and `docs/vision/auth.md` § *How the claims travel*: an agent's `sub` may name an app, as `agent:acme.groceries` does.
   - **`docs/vision/auth.md`** § *When the agent acts*: an app's agent beside Studio's. § *Why upward exists*: an app's guidance is data on its Galaxy, which each Star reads as a turn starts.
-  - **`docs/vision/_ai-security.md`:** what it says is recorded of a turn names `Message` and its `codegen` (DI25).
   - **`docs/vision/strategy.md`:** its notes that today's code has no app's agent, and shows nobody who can say yes.
   - **`security.md`:** its list of what a host does as its own system principal gains the Star writing back the agent's node and grant, and its daily ask of the Galaxy (DI13). A tool now refuses a write to a platform type, where only the client door does today (DI6).
   - **`mesh.md`** § *Nebula reaches its resources the way an app does*: a node the plane writes because its host asked. Its rule that a node never waits in memory for a call gains an exception, for a wait that a restart begins again (DI9).
@@ -607,7 +550,7 @@ return snapshots.map((round) => round.value);
 - **Private chats and threads in Studio.** A thread would be a session of its own, whose agent is sent only what is in the thread. Everyone who reads the main chat could probably read it. A private chat could not sit beneath `messages`, which every collaborator reads. So where either sits in the Galaxy's tree is left open, and DI7 settles it for an app's chats alone (Larry, 2026-12-22).
 - **Leaving a chat,** or taking someone out of one.
 - **A chat with its agent turned off** (Larry, 2026-12-23). The Star would still open it as the agent, and would give no post there a turn.
-- **Editing your own post.** DI8 says what it would take.
+- **Editing your own post.** RM401's file says what it would take, in its § *Beyond this task*.
 - **The rest of the orgTree in chat:** moving, renaming and deleting a node, and giving one a second parent (D7).
 - **An email the agent sends for a person,** such as Sally's request to Sam. An app has mail of its own once RM370 of [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) is built.
 - **Completing a tag as it is typed,** and turning a typed email address into a tag.
@@ -634,7 +577,7 @@ return snapshots.map((round) => round.value);
 | D6 | **The agent sees pictures the way Studio's agent does,** through the `_File` and R2 storage the files task built (Larry, 2026-12-22). It may also add a posted picture to a resource (Larry, 2026-12-22). A file's bytes are stored under the Star's scope, so the resource takes the post's `_File` value and no bytes move. | — |
 | D7 | **The agent's tools are reading and writing resources, `invite`, giving or removing a grant, and creating an orgTree node** (2026-12-22). Reading and writing resources, `invite` and giving a grant are Larry's. Removing a grant and creating an orgTree node are Claude's. More are added later. An orgTree node is a resource any member may read, so the agent reads the tree with the same tools. | The whole `resources` door, every orgTree change included — Larry chose a smaller set to start. |
 | D8 | **The app's agent runs on Studio's default model, through the same lane** (Claude, 2026-12-22). This task meters nothing per tenant. | — |
-| D9 | **The row's Gate is `data`** (Claude, 2026-12-23). DI25 changes the types that Studio's chat is stored as, so this lands before the wipe, where the row already stands. Everything else the task stores is new or optional. | `deploy` (Claude) — the row said this until Studio's chat was to change types. A migration of the stored chats (Claude) — until the first invite, production holds only Larry's test data. |
+| D9 | **The row's Gate is `deploy`** (Claude, 2026-12-23). Everything this task stores is new or optional, so it can land before the wipe or after it. | `data` (Claude) — the row said this for a day, while Studio's chat was to change types here. RM401 has that now. |
 | D10 | **The app's agent has a name of its own, and is "Agent" until the app gives it one** (Larry, 2026-12-22). `@agent` always works. Every other tag is in one list, the agent's name and its misspellings alike (Larry). This file says *name*, as a Profile does, because a *label* here is an orgTree node's. | `agent:lumenize` — it is Studio's agent, so every app's agent would show as Lumenize. The name as a tag that is not in the list (Claude) — nobody could see or change every tag in one place. |
 | D11 | **The app's agent has a Profile, which holds its name and picture** (Larry, 2026-12-22). Studio's agent has one, which seeds itself. | The name and picture beside the guidance (Claude) — a page already shows who wrote a post by reading a Profile, and it would need a second way for the agent alone. |
 | D12 | **Whether the agent answers depends on who is tagged and who is in the chat** (Larry, 2026-12-22). RM6 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) decided nearly the same rule for Studio, with Cloudflare's Clef as the classifier. It is not built: Studio's agent answers every post. The rule here counts the people in the chat, where RM6 counts those present, since someone away reads the answer later. It asks the classifier about a post that tags someone else, where RM6 leaves that post alone. | Answer every post, as Studio does — the agent would answer what people say to each other. The agent's own model decides (Claude) — each post between people would cost a turn. |
@@ -653,7 +596,7 @@ return snapshots.map((round) => round.value);
 | D25 | **Someone invited is in the chat from the moment of the invite** (Claude, 2026-12-22) (was Q2). The Registry makes their membership then, and its answer names their `sub`, whether or not they accept. So the chat is opened with a grant for Sue before she has ever signed in, and she finds it when she does. Until her Profile has a name, the page shows "Invited", and the agent's first post in the chat says who was invited. | Waiting until she accepts — Sally could not write to her until then. |
 | D26 | **The app's agent creates a chat's orgTree node and its grants, and each person in the chat holds `write`** (Claude, 2026-12-22) (was Q3). The agent holds `admin` on a node above every chat, so it needs no permission that skips the tree's check (ADR-025). | The Star's own system principal — it may not do work that a person asked for. `admin` for each person — anyone in a chat could then add a person to its old posts. |
 | D27 | **Each chat runs one turn at a time, and chats do not wait for each other** (Claude, 2026-12-22) (was Q4). The Galaxy keeps one record of the turn in progress, since it has one chat. A Star keeps one for each chat. | One turn at a time in a Star — Sam would wait for Sally's. |
-| D28 | **Studio's agent adds the agent to an app that lacks one, and nothing is built to convert an app** (Claude, 2026-12-22) (was Q6). Studio's guidance tells it that every app has the agent, so it adds the chat on its next turn there. The wipe (RM50) removes every app made before this task, so few will need it. | Code that changes an existing app's source — it would have almost no app to run on. |
+| D28 | **Studio's agent adds the agent to an app that lacks one, and nothing is built to convert an app** (Claude, 2026-12-22) (was Q6). Studio's guidance tells it that every app has the agent, so it adds the chat on its next turn there. This lands before the first invite, so the only apps made before it are our own. | Code that changes an existing app's source — it would have almost no app to run on. |
 | D29 | **A turn sends the newest posts of the chat, up to a limit, and the agent can look up older ones** (Claude, 2026-12-22) (was Q7). A post is a resource, so the tools it reads the app's data with read old posts too. A person's lasting facts are in their Profile, and do not depend on the limit (D16). So this task does not wait for RM26. | The whole chat on every turn, as Studio does — a chat that never ends would cost more each week, and at last would not fit the model. RM26 first — it is a design of its own. |
 | D30 | **A tag is matched by its text, and a post stores nothing for it** (Claude, 2026-12-22) (was Q9). RM6 matches the same way. Completion, once it is built, can add the person's id as an optional field. | The person's id on each post now — without completion, nobody chooses which Sam they mean. |
 | D31 | **The Profile takes a note only from a call that a mesh node started** (Claude, 2026-12-22) (was Q14). A page and the agent carry the same person's claims, and `callChain` says which of them started the call. The Gateway builds a page's `callChain` from its connection, so a page cannot claim to be a Star. | `@rawRpc()`-decorated methods on the Profile (Claude) — such a call carries no claims, so the Star would have to say whose notes it means. A check for the agent in `act` — ADR-016 forbids deciding access from it. |
@@ -669,7 +612,7 @@ return snapshots.map((round) => round.value);
 | D42 | **The Star hands the plane the node above the chats, and the plane writes it** (Claude, 2026-12-22). | The app's `onNewOntologyVersion` hook, as the roadmap suggests — a model writes that code, and could leave the node out. The Star's `onStart` — a wipe rebuilds the tree with no start. A rule in the plane about Stars — the plane serves any host, and does not know what a Star is. |
 | D43 | **The settings the Star acts on are fields of a type** (Claude, 2026-12-22). A value of the wrong kind is refused as Studio's agent writes it (ADR-001). | Fields at the head of `AGENTS.md`, as a skill's file has its name and description — a mistake in one would go unnoticed, and the agent would just never speak first. |
 | D44 | **A page opens a chat by naming its people, in one call to the Star** (Claude, 2026-12-22). | The page creating the node — it needs `write` above every chat (B4). An id worked out from the people's ids — an id is random, and says nothing about what it names (ADR-010). |
-| D45 | **A post and a round are platform types, `_ChatMessage` and `_ChatRound`** (Claude, 2026-12-22). D67 has Studio's chat use them too. | `Message` and `Round` in each app's ontology — an app may well have a `Message` of its own, and a model that writes the ontology could change ours. |
+| D45 | **A post and a round are platform types, `_ChatMessage` and `_ChatRound`** (Claude, 2026-12-22). RM401 builds them, and Studio's chat uses them too (Larry, 2026-12-23). | `Message` and `Round` in each app's ontology — an app may well have a `Message` of its own, and a model that writes the ontology could change ours. |
 | D46 | **D7's tools are joined by ones that open a chat, find people, keep notes and open a file** (Claude, 2026-12-22). G2, G3, G6 and G13 each need one. | A rule in the Star that opens the chat when it sees a refusal — whether to ask Sam, and what to say to him, is what a model is for. |
 | D47 | **`AppChat` ships in `@lumenize/ui`, and the app's `App.vue` places it** (Claude, 2026-12-22). An app gets our fixes at its next build. The seeded `App.vue` holds it already, so a new app has the chat before Studio's agent has written a page. | A copy of the component in the scaffold — the model could change it, and an app built before a fix would keep the fault. Mounted by `main.ts` over every page — the layout is the user-developer's. |
 | D48 | **The agent speaks first only in a chat with one person** (Claude, 2026-12-22). | In every quiet chat — Sally would find the same post in each chat she is in. |
@@ -685,9 +628,7 @@ return snapshots.map((round) => round.value);
 | D60 | **`_AgentSettings` exists from the start, at a fixed id** (Claude, 2026-12-22). | Created when the user-developer first decides something — two turns could each create one, and the Star would have to choose. |
 | D61 | **A note that an app's code planted is accepted, since it can be seen and removed** (Larry, 2026-12-22) (was Q24). The post that asked for it is in the person's chat, and the note names the app. RM293 asked for the notes to be closed to an app's page, and DI15 closes them to its direct calls. | An agent is sent only the notes its own app wrote (Claude) — nothing planted would be sent to another app's agent, but Sally would tell each app about her allergy again, which G13 and D16 avoid. The notes left open to a page, as today (Claude) — a page could read and write them with nothing in any chat to show it. |
 | D62 | **The classifier is Clef 2** (Larry, 2026-12-22), if it is the successor to Clef. It is: Cloudflare [calls it the second generation of Clef](https://developers.cloudflare.com/changelog/post/2026-12-11-clef-2-workers-ai/), keeps the API and the price, and says how to move over. Measured deployed the same day on 114 posts we wrote, it missed 4 of 57 meant for the agent, and had the agent answer 1 of 57 between people. A call took about 85 ms. | Clef, which RM6 names — Clef 2 replaces it. Clef-flash (Claude) — a smaller and cheaper model, but each call to Clef 2 is already about a two-hundredth of a cent. |
-| D65 | **The node above every chat is `chats`, and code names it `APP_CHATS_NODE_ID`** (Larry named the node, 2026-12-23). The constant is Claude's. It has `APP_` because Studio's own `CHAT_NODE_ID` would be one letter away. An app that wants a node of its own called `chats` puts it somewhere other than right beneath the root, and the wipe (RM50) clears any Star that has one there already. | `agent-chats` (Claude) — a chat may have its agent turned off some day. |
-| D66 | **A page may create a post, and never change or delete one, because the post's type lists `create` alone** (Claude, 2026-12-23). `PLATFORM_RESOURCE_TYPES` already holds such a list for each platform type, and the plane already checks it. Studio's chat gets the same refusal by using the same type (D67). | A `write-once` permission in the orgTree (Larry) — people may want to edit their own posts some day. A node for each post, as row RM57 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md) has it — the tree that every page loads would grow with every post. |
-| D67 | **Studio's chat uses `_ChatMessage` and `_ChatRound` too, and what a turn came to is a type of its own** (Larry, 2026-12-23). He agreed to the name `TurnSummary`. That the move comes first in the build is Claude's. | Studio keeps `Message` and `Round`, because a `Message` holds what a build did (Claude, D45 until this date) — there would be two types for one thing for good, and the code for an edited post would stay. A setting for whether `thought` is kept (Larry, if losing it would cost us the analysis) — the rounds hold the same reasoning, always and in more detail. A build's fields on `_ChatMessage` (Claude) — every app's posts would have them, and no app's agent builds. The list of ops that row RM398 of [roadmap-backlog.md](roadmap-backlog.md) would let any type have (Claude) — it would refuse the edit, and leave the two types. |
+| D65 | **The node above every chat is `chats`, and code names it `APP_CHATS_NODE_ID`** (Larry named the node, 2026-12-23). The constant is Claude's. It has `APP_` because Studio's own `CHAT_NODE_ID` would be one letter away. An app that wants a node of its own called `chats` puts it somewhere other than right beneath the root. A Star that has one there already is one of our own, since this lands before the first invite. | `agent-chats` (Claude) — a chat may have its agent turned off some day. |
 | D68 | **Studio's agent reads the rounds of the app's agent in `.dev`, to help improve its guidance** (Larry, 2026-12-23). That it does so through a tab is Claude's. | A tool on the Galaxy that reads the Star (Claude) — a collaborator's claims on the Galaxy give no way into the Star, and a tab has one already. |
 | D69 | **An ask that has not answered after a few seconds counts as failed, and a `setTimeout` ends the wait** (2026-12-23). The limit is Claude's. That it needs no alarm is Larry's. | Leaving it to the turn's own deadline — Sally would wait 14 minutes because a Profile restarted. An alarm (Claude) — it would still end the wait after the Star restarted, but the restart begins the turn again anyway. |
 | D72 | **An alarm wakes the Star once a day, and the agent speaks first in the chats that have gone quiet** (Larry, 2026-12-23). The post is written before Sally comes back, so she may read it late. | As she comes back (Larry and Claude, 2026-12-22) — the Star would have to sense it. The plane would tell its host who joins a roster, and a page that vanished would have to leave it, which nobody has measured. A page that reconnects by itself would count as a visit. An alarm for each chat (Claude) — every post would set it again, and it would keep the number of days Jennifer had set by then. |
