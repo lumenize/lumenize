@@ -10,6 +10,8 @@ import { APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumen
 import type { SnapshotMeta } from '@lumenize/resources';
 import type { StoredRound } from '../../../src/model-reply';
 import type { ChatRecord } from '../../../src/agent-turn';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
+import { writeAgentsFile } from '../../lib/agents-file';
 import { createInvitedClient, createSubject, uniqueGalaxyScope, universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { ModelStep, StarTest } from './index';
@@ -41,7 +43,9 @@ export async function hear(person: Person, chat: string): Promise<Piece[]> {
  */
 export async function scriptedStar() {
   const { galaxy, dev } = uniqueGalaxyScope();
-  const { client, accessToken, payload } = await universeAdminClient(NebulaClientTest, new Browser(), galaxy, dev, 'jennifer@example.com');
+  // An owner of its own for each app, since one may claim only so many.
+  const owner = `jennifer-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  const { client, accessToken, payload } = await universeAdminClient(NebulaClientTest, new Browser(), galaxy, dev, owner);
   const jennifer: Person = { client, sub: payload.sub, profileId: payload.profileId };
   // A fresh stub for each call, since a restart breaks the ones made before it.
   const star = () => env.STAR.getByName(dev) as unknown as DurableObjectStub<StarTest>;
@@ -65,6 +69,11 @@ export async function scriptedStar() {
     return id;
   };
 
+  // Jennifer's Client on the app's Galaxy, where she tells the agent things. Most tests need none.
+  let galaxyClient: NebulaClientTest | undefined;
+  const studio = async (): Promise<NebulaClientTest> => galaxyClient
+    ??= (await universeAdminClient(NebulaClientTest, new Browser(), galaxy, galaxy, owner, CHAT_MESSAGE_ONTOLOGY_VERSION)).client;
+
   const inside = <T>(fn: (ctx: DurableObjectState) => T): Promise<T> =>
     (runInDurableObject as any)(star(), (_: unknown, ctx: DurableObjectState) => fn(ctx));
 
@@ -73,7 +82,9 @@ export async function scriptedStar() {
       .map(({ resourceId, value, meta }) => ({ id: resourceId, value: value as StoredPost['value'], meta }));
 
   return {
-    dev, agent: `agent:${galaxy}`, jennifer, sally, sam, star, inside, postsOn,
+    galaxy, dev, studio, agent: `agent:${galaxy}`, jennifer, sally, sam, star, inside, postsOn,
+    /** Write a file of what the agent is told. */
+    tell: async (path: string, text: string): Promise<void> => writeAgentsFile(await studio(), path, text),
     lists: await node('lists', sally, sam),
     sams: await node('sams', sam),
     /** What the model does with each of its next requests, one list to a request. */
@@ -106,6 +117,6 @@ export async function scriptedStar() {
       await inside((ctx) => { ctx.abort('an eviction, in a test'); }).catch(() => { /* the abort rejects the call that made it */ });
       await vi.waitFor(() => star().toolRunsForTest());
     },
-    dispose: (): void => { for (const person of [jennifer, sally, sam]) person.client[Symbol.dispose](); },
+    dispose: (): void => { for (const each of [jennifer.client, sally.client, sam.client, galaxyClient]) each?.[Symbol.dispose](); },
   };
 }

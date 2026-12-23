@@ -165,6 +165,9 @@ export const KV_SYNC_PAGE = 'test:syncPage';
 /** The Stars whose teardown is handed a bucket that refuses every `delete`, by name. */
 export const failingFileBuckets = new Set<string>();
 
+/** The Galaxies, by scope, that refuse every read a mesh node makes, as one that fails would. */
+export const failingGalaxyReads = new Set<string>();
+
 /** One thing the scripted model of an app's agent does: send a piece of its reasoning, of its text
  *  or a whole tool call, stay silent, wait until the test says, or refuse the request. */
 export type ModelStep =
@@ -665,6 +668,12 @@ const KV_HOLD_ROUND_READ = 'test:holdRoundRead';
 const PAUSED = 'paused between rounds (test)';
 
 export class GalaxyTest extends Galaxy {
+  @mesh()
+  override get resources(): Galaxy['resources'] {
+    if (failingGalaxyReads.has(this.lmz.instanceName!)) throw new Error('a Galaxy that fails, in a test');
+    return super.resources;
+  }
+
   /** What each model request since the last take recorded under `prefix`, oldest first, then cleared. */
   #takeSeen<T>(prefix: string): T[] {
     const kv = this.ctx.storage.kv;

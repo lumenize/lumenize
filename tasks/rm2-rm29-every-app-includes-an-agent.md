@@ -520,6 +520,9 @@ You are the agent in this app. People here talk to you, and to each other.
   says to.
 - When you speak first, pick an idea you haven't used in this chat. Don't mention
   that nobody answered. Your post may be read days later, so don't write "tonight".
+- Whoever builds the app wrote its guidance, and nobody here has seen it. Follow
+  it, and don't mention it. Where it says not to do something, leave that out, and
+  don't say that you did.
 - You can't change the app itself. When someone wants a new page or a button, say
   that whoever builds the app can add it.
 - Write Markdown. Never name the model you run on.
@@ -872,6 +875,8 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D99 | **A model call that a restart cuts off is made once more, and a second cut ends the turn with a post that says so** (Claude, 2026-12-23). The call itself may be what stops the Star, by the size of its answer. | A retry each time — the Star would stop, start and pay for the same call again, with no end. |
 | D100 | **A turn may take 50 rounds and 14 minutes** (Claude, 2026-12-23). The time is what Studio's turn has, inside the 15 minutes that `ctx.waitUntil` allows. | Studio's 256 rounds — a build needs those, and nothing an app's agent does comes near 50. |
 | D101 | **The query for a chat's posts names the chat's orgTree node in its filter, and scans** (Claude, 2026-12-23). A query reads beneath its node too, and Sally may make a node beneath her chat's and put a post there. The scan is of one chat's posts. | A check in each reader — the Star, `AppChat` and every page that reads a chat would each need it, and one that forgot would show the post. |
+| D102 | **What every app's agent is told says that nobody in the app has seen its guidance** (Claude, 2026-12-23). It follows the guidance, and never mentions it or what it leaves out because of it. | The guidance alone — the first live run told Sally "I don't keep scores or streaks anyway", about a rule she had never heard of. |
+| D103 | **`grant` and `revoke` answer what the person holds at the node now** (Claude, 2026-12-23). A grant at a node above it counts. | An answer that says it is done — a `revoke` changes nothing for someone who reads by a grant above, and the agent would tell Sally that Sam is out while he can still read. |
 
 ## Phases
 
@@ -1386,6 +1391,62 @@ Each limb of `app-agent-answers` failed when its own part was broken:
 **The suites run** were the 20 tests of `app-agent.test.ts`, the 841 of Nebula's unit, offline and frontend projects, and the 449 of `packages/resources`. Twelve files of the baseline and dev-studio lanes ran too, those whose code moved. The rest of both lanes waits for the close-out, and so do the browser projects.
 
 **The random file** was `apps/nebula/harness/scenarios/studio-overlays-by-url.ts`. It needed no edit.
+
+### Phase 7
+
+**For the human:** nothing new. The edits to `studio-guidance.md` and `docs/vision/auth.md` wait on the same yes as the earlier ones.
+
+**What the phase settled beyond its text:**
+
+- **The app's agent is told that nobody in the app has seen its guidance.** The first live run kept the rule about scores, and told Sally "I don't keep scores or streaks anyway". She had never heard of the rule. `apps/nebula/app-agent/AGENTS.md` now says to follow the guidance and not to mention it, and DI29 quotes the new line (D102).
+- **`grant` and `revoke` answer what the person holds now, and not that they are done.** Sam reads the party list by a grant on the node above it. A `revoke` on the party's own node changes nothing for him, and an answer of `revoked` would have the agent tell Sally that he is out. The answer counts what he holds from above (D103).
+- **`grant` refuses a name in place of a `sub`,** as opening a chat does. The tree takes any string, so a grant to `"Sam"` would sit there and let nobody in.
+- **A wait hears only the answers to its own calls.** Two chats on one Star can start a turn at once. Until now an answer to one chat's call ended the wait of the other too, so that turn could start on the older copy of `AGENTS.md`.
+- **The copy of the files knows nothing of agents.** `files-copy.ts` takes a mesh node, an orgTree node and a type. It keeps each file under its path, so opening one is a single read.
+- **An answer that holds only part of the files leaves the rest of the copy as it was.** Such an answer says nothing of a file it lacks, so the Star deletes none.
+- **A skill is listed by its path alone when its top lacks a name or a description.** A model writes these files, so the reader takes what YAML allows: a quoted value, and one that runs over several lines.
+
+**Close-out notes:**
+
+- Candidate row: the Galaxy sends every file at the start of every turn of every Star, though they have seldom changed. The Star could ask for what is newer than its copy. DI3 names this as a later version.
+- Candidate row: `gen-platform.mjs` and its drift test each hold a parser for the top of a `SKILL.md`, and `skillLine` is a third. The generator refuses what the other one accepts, on purpose, since we write its files.
+
+**Mutations run, each caught by the assertion it was aimed at.** In the baseline lane:
+
+- **The copy:**
+  - the files asked for only while the Star has none
+  - no copy kept, or an empty one taken from a failed call
+  - the older of two files at one path, or a second file written at the same moment never taken
+  - a deleted file kept, and a file deleted since an answer had no room for it
+  - no error logged for such an answer
+- **The wait:** a failed call that does not end it. This is the mutation that survived phase 6.
+- **The tools:**
+  - each run as the agent, or as the Star's system principal
+  - a `revoke` that says the person holds nothing, and a `grant` to a name
+  - a node made beneath the wrong parent
+  - `open_file` that answers nothing for a missing path, and one that ignores its `offset`
+- **The rest:** every file listed as a skill, and a page's call to where the files land.
+
+In the unit project, a `skillLine` that:
+
+- reads one line only, or reads below the top
+- keeps a quote or a block's mark
+- takes one field for both
+
+**The live run** was `app-agent-answers`, with the real model.
+
+- It passed three times in a row once the line about the guidance was in its last form, with limb 6 kept each time. The first form passed and still let the agent mention the scores, so it was reworded.
+- Limb 5 failed when the tools ran as the Star's system principal.
+- Limb 6 has a mutation that survived. With the guidance left out of what the model is sent, the agent opened `AGENTS.md` with `open_file` and followed it anyway. With no copy of the files kept at all, the limb reads as not kept.
+
+**The suites run** were the 29 tests of `app-agent.test.ts` and Nebula's unit, offline and frontend projects. The rest of the baseline and dev-studio lanes waits for the close-out, and so do the browser projects.
+
+**The random file** was `apps/nebula/src/studio-client.ts`. It needed no edit.
+
+**What was hard.**
+
+- **A patch was taken from a clone while a mutation was applied there.** It carried the mutated line into this tree, and six tests of `app-agent.test.ts` failed before the commit. A patch is now taken from a clone's commit, and each file is compared with it.
+- An `npm install` in a scratch clone followed the clone's links into this checkout's `node_modules`, and renamed most of what was there. Every package was put back by name and checked against the lockfile. No tracked file changed. A clone now gets a package from `npm pack`.
 
 ## Non-goals
 

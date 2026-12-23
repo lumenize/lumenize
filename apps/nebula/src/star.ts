@@ -18,7 +18,6 @@
 
 import { mesh, toRecordedClaims } from '@lumenize/mesh';
 import type { AuthClaims } from '@lumenize/mesh/auth';
-import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
 import { debug } from '@lumenize/debug';
 import { ScopedMeshDO } from '@lumenize/mesh';
 import { getParserValidatorFacet, type ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
@@ -26,10 +25,9 @@ import { APP_CHATS_NODE_ID, Resources } from '@lumenize/resources';
 import type { Snapshot, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
 import { AgentTurns, type TurnParts } from './agent-turn';
-import { APP_AGENT_TOOLS, appAgentMessages, knownProfile, profileCall, type AppAgentHost } from './app-agent';
+import { APP_AGENT_TOOLS, AppAgentSources, appAgentMessages, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
 import { agentOfStar, appOfStar, chatsNodeOf, openChat, peopleIn } from './app-chats';
 import { removeScopeFiles } from './files';
-import { FirstCalls } from './first-calls';
 import { modelLanes } from './model-call';
 import { STEP_PARAMS } from './model-reply';
 import { APP_AGENT_TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
@@ -47,10 +45,10 @@ const FIRST_CALLS_MS = 5_000;
 /** The most rounds a turn may take. One that needs more is going in circles. */
 const MAX_ROUNDS = 50;
 
-export class Star extends ScopedMeshDO implements ResourcesHost {
+export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
   #resources!: Resources
   #turns!: AgentTurns<AppAgentHost>
-  #firstCalls!: FirstCalls
+  #sources!: AppAgentSources
   #toolArgs?: ParserValidator
 
   onStart() {
@@ -59,7 +57,9 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
     debug('nebula.Star.onStart').debug('started', { name: this.ctx.id.name })
     this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), (mutations) => this.#takeUpPosts(mutations),
       { syncPage: () => this.syncPageFigures(), hostNode: chatsNodeOf(this.ctx.id.name!) })
-    this.#firstCalls = new FirstCalls(this.ctx.storage.kv, 'nebula.Star.firstCalls', FIRST_CALLS_MS)
+    this.#sources = new AppAgentSources({
+      kv: this.ctx.storage.kv, lmz: () => this.lmz, app: appOfStar(this.ctx.id.name!), log: 'nebula.Star', waitMs: FIRST_CALLS_MS,
+    })
     this.#turns = new AgentTurns(this.turnParts())
     this.#turns.resume()
   }
@@ -70,15 +70,14 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
    *  a scripted model. */
   protected turnParts(): TurnParts<AppAgentHost> {
     const plane = this.#resources
+    const sources = this.#sources
     const agent = () => agentOfStar(this.lmz.instanceName!)
     return {
       ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Star', agent,
       // No person holds a grant on `chats` itself, so nobody in a chat reads what the agent looked up.
       roundsOn: APP_CHATS_NODE_ID,
-      tools: APP_AGENT_TOOLS, host: { plane }, toolArgs: () => this.#toolArgsFacet(),
-      firstMessages: (turn) => appAgentMessages({
-        ...turn, plane, agent: agent(), calls: this.#firstCalls, askProfile: (profileId) => this.#askProfile(profileId),
-      }),
+      tools: APP_AGENT_TOOLS, host: { plane, files: sources.files }, toolArgs: () => this.#toolArgsFacet(),
+      firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent() }),
       // With two people in a chat, the words may say what the agent read for one of them, and until
       // a tool call follows them nothing tells them from the reply.
       sendsWords: (chat) => peopleIn(plane, chat).length === 1,
@@ -87,10 +86,6 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
       }),
       maxRounds: MAX_ROUNDS, deadlineMs: TURN_DEADLINE_MS,
     }
-  }
-
-  #askProfile(profileId: string): void {
-    this.lmz.call('PROFILE', profileId, this.ctn<Profile>().read(), this.ctn<Star>().agentResults.onProfileRead(profileId))
   }
 
   /** After each commit: a new post in one of the app's chats gets a turn. A page may create a post
@@ -120,14 +115,10 @@ export class Star extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * Where the answers to the agent's own calls land. No `@mesh()`, as {@link resourcesResults} has
-   * none and for its reason: a page that could call `onProfileRead` would choose the names the agent
-   * knows people by.
+   * none and for its reason: a page that could call `onFiles` would choose what the agent is told.
    */
-  get agentResults(): { onProfileRead(profileId: string, answer?: ProfileSnapshot | Error): void } {
-    return {
-      onProfileRead: (profileId, answer) =>
-        this.#firstCalls.answered(profileCall(profileId), answer instanceof Error ? answer : knownProfile(answer!)),
-    }
+  get agentResults(): AppAgentResults {
+    return this.#sources.results
   }
 
   /**

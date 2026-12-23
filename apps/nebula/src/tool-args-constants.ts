@@ -70,8 +70,13 @@ export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v13';
 /** The arguments of the tools an app's agent has (`APP_AGENT_TOOLS`), compiled as
  *  {@link TOOL_ARGS_TYPES} is, to a module of its own. */
 export const APP_AGENT_TOOL_ARGS_TYPES = `
+interface OpenFileArgs { path: string; offset?: number; }
+interface CreateNodeArgs { parentNodeId: string; slug: string; label: string; }
+interface GrantArgs { nodeId: string; sub: string; permission: 'read' | 'write' | 'admin'; }
+interface RevokeArgs { nodeId: string; sub: string; }
 ${RESOURCE_TOOL_ARGS_TYPES}`;
 
 /** The bundle id of the validator made from {@link APP_AGENT_TOOL_ARGS_TYPES}, which MUST bump
- *  with it, as {@link TOOL_ARGS_BUNDLE_ID} must with Studio's. */
-export const APP_AGENT_TOOL_ARGS_BUNDLE_ID = 'nebula-app-agent-tool-args-v1';
+ *  with it, as {@link TOOL_ARGS_BUNDLE_ID} must with Studio's. v2: `open_file`, `create_node`,
+ *  `grant` and `revoke` joined (2026-12-23). */
+export const APP_AGENT_TOOL_ARGS_BUNDLE_ID = 'nebula-app-agent-tool-args-v2';

@@ -8,9 +8,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { setDebugSink, clearDebugSink, type DebugLogOutput } from '@lumenize/debug';
-import { writtenByAgent } from '@lumenize/resources';
+import { ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
+import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
 import { hear, scriptedStar, type Piece } from './scripted-star';
-import type { ProfileTest, StarTest } from './index';
+import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
 
 let entries: DebugLogOutput[];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e)); });
@@ -296,7 +297,7 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
   // MUTATIONS: decorate `agentResults`, and the first resolves.
   it('refuses a page\'s call to where a Profile\'s answer lands', async () => {
     const app = await scriptedStar();
-    const call = app.sally.client.lmz.callAsync('STAR', app.dev, app.sally.client.ctn<StarTest>().agentResults.onProfileRead(app.sam.profileId, { value: { name: 'Mallory' } } as never));
+    const call = app.sally.client.lmz.callAsync('STAR', app.dev, app.sally.client.ctn<StarTest>().agentResults.onProfileRead('a wait', app.sam.profileId, { value: { name: 'Mallory' } } as never));
     await expect(call).rejects.toThrow(/not mesh-callable|@mesh/i);
     app.dispose();
   });
@@ -316,6 +317,185 @@ describe('the names a turn knows people by', { timeout: 60_000 }, () => {
     const [first, second] = await app.requests();
     for (const request of [first, second]) expect(toAnswer(request!)).toContain('"from":"Sal"');
     expect(logged('nebula.Star.firstCalls', 'a call was not answered in time').map(({ data }) => (data as { calls: string[] }).calls)).toEqual([[`profile:${profileId}`]]);
+    app.dispose();
+  });
+});
+
+const SKILL = `---
+name: add-a-recipe
+description: Turns a recipe someone pasted into one in the app.
+---
+
+Read conversions.md first.
+`;
+
+describe('what the person who builds the app tells its agent', { timeout: 60_000 }, () => {
+  // MUTATIONS: ask for the files as the Star starts and never again. List every file as a skill.
+  it('is in the next turn\'s request, whole for AGENTS.md and by name for a skill', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.tell('AGENTS.md', 'Use no streaks.');
+    await app.script([{ text: 'One.' }], [{ text: 'Two.' }]);
+    await app.reply(chat, await app.post(app.sally, chat, 'Hello?'));
+    await app.tell('AGENTS.md', 'Use no scores.');
+    await app.tell('skills/add-a-recipe/SKILL.md', SKILL);
+    await app.tell('skills/add-a-recipe/conversions.md', 'A cup is 240 ml.');
+    await app.tell('skills/unnamed/SKILL.md', 'No name here.');
+    await app.reply(chat, await app.post(app.sally, chat, 'Hello again?'));
+    const [first, second] = (await app.requests()).map((messages) => messages[0]!.content);
+    expect(first).toContain('Use no streaks.');
+    expect(first).not.toContain('# Skills');
+    expect(second).toContain('Use no scores.');
+    expect(second).not.toContain('Use no streaks.');
+    expect(second!.split('\n').filter((line) => line.includes('skills/'))).toEqual([
+      '- add-a-recipe — Turns a recipe someone pasted into one in the app. (skills/add-a-recipe/SKILL.md)', '- skills/unnamed/SKILL.md',
+    ]);
+    expect(second).not.toMatch(/conversions|240 ml/);
+    app.dispose();
+  });
+
+  // MUTATIONS: keep no copy. Let a call that fails leave the wait running, and the turn waits it out.
+  it('is the copy the Star has, at once, when its Galaxy\'s calls fail', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.tell('AGENTS.md', 'Use no streaks.');
+    await app.script([{ text: 'One.' }], [{ text: 'Two.' }]);
+    await app.reply(chat, await app.post(app.sally, chat, 'Hello?'));
+    failingGalaxyReads.add(app.galaxy);
+    try {
+      await app.reply(chat, await app.post(app.sally, chat, 'Hello again?'));
+    } finally {
+      failingGalaxyReads.delete(app.galaxy);
+    }
+    expect((await app.requests())[1]![0]!.content).toContain('Use no streaks.');
+    expect(logged('nebula.Star.firstCalls', 'a call failed').map(({ data }) => (data as { call: string }).call).sort()).toEqual(['files', 'settings']);
+    expect(logged('nebula.Star.firstCalls', 'a call was not answered in time')).toEqual([]);
+    app.dispose();
+  });
+
+  // MUTATIONS: answer nothing for a path with no file. Read from the start whatever the offset.
+  it('opens a file by its path, and says which there are when there is no such file', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.tell('skills/add-a-recipe/SKILL.md', SKILL);
+    await app.tell('skills/add-a-recipe/conversions.md', 'A cup is 240 ml.\nA stick is 113 g.');
+    await app.script([
+      { tool: 'open_file', args: { path: 'skills/add-a-recipe/SKILL.md' } }, { tool: 'open_file', args: { path: 'conversions.md' } },
+      { tool: 'open_file', args: { path: 'skills/add-a-recipe/conversions.md', offset: 2 } },
+    ], [{ text: 'Done.' }]);
+    await app.reply(chat, await app.post(app.sally, chat, 'Add my recipe.'));
+    const [opened, missing, onward] = (await app.rounds())[0]!.calls;
+    expect(opened!.result).toBe(SKILL);
+    expect(missing!.error).toBe('there is no file at "conversions.md". The files are skills/add-a-recipe/SKILL.md, skills/add-a-recipe/conversions.md');
+    expect(onward!.result).toBe('A stick is 113 g.');
+    app.dispose();
+  });
+
+  // MUTATIONS: take the older of two files at one path. Delete nothing. Compare the moment alone,
+  // and the second of two files written in one transaction is never taken when the first goes.
+  it.each([['one after the other', false], ['in one transaction', true]])(
+    'is the newest file at a path, and the other once that goes, where two were written %s', async (_, together) => {
+      const app = await scriptedStar();
+      const chat = await app.sally.client.chats.open([]);
+      const studio = await app.studio();
+      const file = (text: string) => ({ op: 'create', typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID, value: { path: 'AGENTS.md', text } }) as const;
+      const remove = async (id: string): Promise<void> => {
+        await studio.resources.transaction({ [id]: { op: 'delete', typeName: '_AgentsFile', ifUnchangedSince: (await studio.resources.read('_AgentsFile', id))!.meta.validFrom } });
+      };
+      // The answer has them in the order of their ids, so the newest comes first.
+      const [newest, other] = ['11111111-0000-4000-8000-000000000000', 'ffffffff-0000-4000-8000-000000000000'] as const;
+      if (together) {
+        await studio.resources.transaction({ [other]: file('Use no streaks.'), [newest]: file('Use no scores.') });
+      } else {
+        await studio.resources.transaction({ [other]: file('Use no streaks.') });
+        await studio.resources.transaction({ [newest]: file('Use no scores.') });
+      }
+      const told = async (answer: string): Promise<string[]> => {
+        await app.script([{ text: answer }]);
+        await app.reply(chat, await app.post(app.sally, chat, `${answer}?`));
+        return (await app.requests()).at(-1)![0]!.content.match(/Use no \w+/g) ?? [];
+      };
+      expect(await told('Both')).toEqual(['Use no scores']);
+      await remove(newest);
+      expect(await told('One')).toEqual(['Use no streaks']);
+      await remove(other);
+      expect(await told('None')).toEqual([]);
+      app.dispose();
+    });
+
+  // MUTATIONS: delete what the answer lacks, and the next request has no guidance. Log nothing.
+  it('keeps a file that an answer has no room for, and logs an error', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    const studio = await app.studio();
+    // An answer is read in the order of the ids, and this one is the last.
+    await studio.resources.transaction({
+      'ffffffff-0000-4000-8000-000000000000': { op: 'create', typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID, value: { path: 'AGENTS.md', text: 'Use no streaks.' } },
+    });
+    await app.script([{ text: 'One.' }], [{ text: 'Two.' }]);
+    await app.reply(chat, await app.post(app.sally, chat, 'Hello?'));
+    for (const name of ['a', 'b', 'c']) await app.tell(`${name}.md`, name.repeat(900_000));
+    await app.reply(chat, await app.post(app.sally, chat, 'Hello again?'));
+    expect((await app.requests())[1]![0]!.content).toContain('Use no streaks.');
+    expect(logged('nebula.Star.files', 'one answer does not hold every file, so the copy may be old').map(({ level }) => level)).toEqual(['error']);
+    app.dispose();
+  });
+});
+
+describe('the orgTree an agent may change', { timeout: 60_000 }, () => {
+  const grantsAt = async (app: Awaited<ReturnType<typeof scriptedStar>>, nodeId: string): Promise<OrgNodeValue['grants']> =>
+    ((await app.jennifer.client.resources.read('_OrgNode', nodeId))!.value as unknown as OrgNodeValue).grants;
+
+  // MUTATIONS: run `grant` as the agent, and the grant names no one who asked. Swap `grant` and `revoke`.
+  it('is changed under the claims of the person who posted', async () => {
+    const app = await scriptedStar();
+    const chat = await app.jennifer.client.chats.open([]);
+    await app.script([
+      { tool: 'create_node', args: { parentNodeId: app.lists, slug: 'party', label: 'Party' } },
+      { tool: 'grant', args: { nodeId: app.sams, sub: app.sally.sub, permission: 'read' } },
+      { tool: 'revoke', args: { nodeId: app.lists, sub: app.sam.sub } },
+      { tool: 'grant', args: { nodeId: app.sams, sub: 'Sally', permission: 'read' } },
+    ], [{ text: 'Done.' }]);
+    await app.reply(chat, await app.post(app.jennifer, chat, 'Set up the party.'));
+    const calls = (await app.rounds())[0]!.calls;
+    for (const { claims } of calls) expect(claims).toMatchObject({ sub: app.jennifer.sub, act: { sub: app.agent } });
+    expect(calls.slice(1).map(({ result, error }) => result ?? error)).toEqual([{ holds: 'read' }, { holds: 'none' }, '"Sally" is no person\'s sub, nor "anyone"']);
+    const { nodeId } = calls[0]!.result as { nodeId: string };
+    const made = (await app.jennifer.client.resources.read('_OrgNode', nodeId))!;
+    expect(made.value).toMatchObject({ slug: 'party', label: 'Party', parents: [app.lists] });
+    expect(made.meta.recordedClaims).toMatchObject({ sub: app.jennifer.sub, act: { sub: app.agent } });
+    expect((await grantsAt(app, app.sams))[app.sally.sub]).toMatchObject({ permission: 'read' });
+    expect(await grantsAt(app, app.lists)).not.toHaveProperty(app.sam.sub);
+    app.dispose();
+  });
+
+  // MUTATIONS: answer that the revoke is done, whatever the person still holds.
+  it('says what a person still holds from a node above, after a revoke that changed nothing', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    const party = crypto.randomUUID();
+    await app.jennifer.client.orgTree.ensureNode(party, app.lists, 'party', 'Party');
+    await app.script([{ tool: 'revoke', args: { nodeId: party, sub: app.sam.sub } }], [{ text: 'He still can.' }]);
+    await app.reply(chat, await app.post(app.sally, chat, 'Stop Sam seeing the party list.'));
+    expect((await app.rounds())[0]!.calls[0]!.result).toEqual({ holds: 'write' });
+    app.dispose();
+  });
+
+  // MUTATIONS: run each of the tools as the Star's system principal, and it is refused nothing.
+  it('is not changed for a person who may not, and the turn goes on', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    const before = [await grantsAt(app, app.lists), await grantsAt(app, app.sams)];
+    await app.script([
+      { tool: 'create_node', args: { parentNodeId: app.sams, slug: 'mine', label: 'Mine' } },
+      { tool: 'grant', args: { nodeId: app.sams, sub: app.sally.sub, permission: 'read' } },
+      { tool: 'revoke', args: { nodeId: app.lists, sub: app.sam.sub } },
+      { tool: 'grant', args: { nodeId: ROOT_NODE_ID, sub: 'anyone', permission: 'write' } },
+    ], [{ text: 'I may not.' }]);
+    const reply = await app.reply(chat, await app.post(app.sally, chat, 'Let me in.'));
+    expect(reply.value.content).toBe('I may not.');
+    for (const { error } of (await app.rounds())[0]!.calls) expect(error).toMatch(/permission/i);
+    expect([await grantsAt(app, app.lists), await grantsAt(app, app.sams)]).toEqual(before);
     app.dispose();
   });
 });
