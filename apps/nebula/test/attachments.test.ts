@@ -38,6 +38,14 @@ describe('how the model reads an attached file', () => {
     expect(text.startsWith('a'.repeat(ATTACHMENT_TEXT_LIMIT) + '\n[cut at'), 'the text is cut with a note').toBe(true);
     expect(text.length).toBeLessThan(ATTACHMENT_TEXT_LIMIT + 120);
   });
+
+  it('reads no more of a long text file than it sends', async () => {
+    const asked: Array<number | undefined> = [];
+    const read = async (_id: string, first?: number) => { asked.push(first); return new Uint8Array(first ?? 1); };
+    await promptAttachments([file({ type: 'text/plain' }), file({ type: 'text/plain', size: ATTACHMENT_TEXT_LIMIT * 3 })], read);
+    // Mutation: ask for the whole file each time → both are `undefined`.
+    expect(asked).toEqual([undefined, ATTACHMENT_TEXT_LIMIT + 1]);
+  });
 });
 
 describe('a post\'s files in its turn\'s prompt', () => {

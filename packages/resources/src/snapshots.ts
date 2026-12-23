@@ -26,6 +26,7 @@ import type {
 import { stringify, parse } from '@lumenize/structured-clone';
 import type { OrgTree } from './org-tree';
 import type { PermissionTier } from './org-ops';
+import type { _File } from './file-wire';
 import { ORG_NODE_TYPE } from './org-ops';
 
 // ─── Constants ─────────────────────────────────────────────────────
@@ -753,30 +754,19 @@ export class Snapshots {
   }
 
   /**
-   * The ids of the files the snapshot of `resourceId` at `validFrom` holds in one of `fileFields`,
-   * each a field declared `_File` or `_File[]`: each value's `id` and its `display.id`. `null` when
-   * no snapshot is there, or it is a tombstone. One row, read by the primary key. No permission
-   * check: a caller asks `read` through {@link read} first.
+   * The files the snapshot of `resourceId` at `validFrom` holds in one of `fileFields`, each a field
+   * declared `_File` or `_File[]`. `null` when no snapshot is there, or it is a tombstone. One row,
+   * read by the primary key. No permission check: a caller asks `read` through {@link read} first.
    */
-  fileIdsAt(resourceId: string, validFrom: string, fileFields: string[]): Set<string> | null {
+  filesAt(resourceId: string, validFrom: string, fileFields: string[]): _File[] | null {
     const row = this.#ctx.storage.sql.exec(
       `SELECT value FROM Snapshots WHERE resourceId = ? AND validFrom = ? AND deleted = 0`, resourceId, validFrom,
     ).toArray()[0];
     if (!row) return null;
-    const ids = new Set<string>();
     const value = parse(row.value as string) as Record<string, unknown> | null;
-    if (typeof value !== 'object' || value === null) return ids;
-    const add = (file: unknown): void => {
-      if (typeof file !== 'object' || file === null) return;
-      const f = file as { id?: unknown; display?: { id?: unknown } };
-      if (typeof f.id === 'string') ids.add(f.id);
-      if (typeof f.display?.id === 'string') ids.add(f.display.id);
-    };
-    for (const field of fileFields) {
-      const held = value[field];
-      if (Array.isArray(held)) held.forEach(add); else add(held);
-    }
-    return ids;
+    if (typeof value !== 'object' || value === null) return [];
+    return fileFields.flatMap((field) => value[field] as _File | _File[] | null | undefined)
+      .filter((file): file is _File => typeof file?.id === 'string');
   }
 
   read(resourceId: string): Snapshot | null {

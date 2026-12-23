@@ -13,30 +13,31 @@
  * **A turn can stop between any two steps.** Its record and its rounds are in storage, so the
  * host's next start takes it up again ({@link AgentTurns.resume}). Before each step a turn asks
  * whether it still stands, since a wipe of the host takes the chat's node with it.
+ *
+ * **A tool may ask another mesh node, and its answer comes later** ({@link Later}). The run
+ * ends there, and the answer begins the next one from storage ({@link AgentTurns.answered}).
  */
 import { debug } from '@lumenize/debug';
 import { isPersonSub, toRecordedClaims } from '@lumenize/mesh';
 import type { LmzApi } from '@lumenize/mesh';
 import type { AuthClaims } from '@lumenize/mesh/auth';
 import { byMoment, postsOf, storedFormOf, waitingPosts } from '@lumenize/resources';
-import type { QueryDescriptor, QueryPage, Resources, SnapshotMeta } from '@lumenize/resources';
+import type { _File, QueryDescriptor, QueryPage, Resources, SnapshotMeta } from '@lumenize/resources';
 import { stepLine, TURN_SIGNAL_MS, writingLine } from '@lumenize/resources/turn-liveness';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
+import { attachmentLabel, pictureBytesOf, pictureIn, requireRoom, SHOWN_AFTER, shownPictureMessage, withPictureBytes } from './attachments';
 import type { MessageSnapshot } from './chat-constants';
-import { parseModelTurn, parseToolCall, ran, roundOf, sentBack, type ModelParams, type StoredCall, type StoredRound } from './model-reply';
+import type { ChatMessage, StoredImagePart } from './codegen-loop';
+import { parseModelTurn, parseToolCall, ran, roundOf, sentBack, toolResultMessage, type ModelParams, type StoredCall, type StoredRound } from './model-reply';
 import { callModel, type ModelCaller } from './model-call';
 import { DELTA_BATCH_CHARS, type ModelPiece } from './model-stream';
 import { toolArgsError } from './tool-args';
-import { modelText } from './tool-output';
 
 /** One post of a chat, as a read answers it. `answers` holds ids, since a reference is stored as one. */
 export interface Post extends MessageSnapshot {
   meta: SnapshotMeta;
-  value: { content: string; answers?: string[]; attachments?: unknown[] };
+  value: { content: string; answers?: string[]; attachments?: _File[] };
 }
-
-/** One message to the model. A turn sends text alone. */
-export interface TextMessage { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_calls?: unknown; tool_call_id?: string }
 
 /** The turn in progress in a chat, as its record keeps it. */
 export interface TurnRecord {
@@ -49,10 +50,19 @@ export interface TurnRecord {
   /** The post it answers. */
   post: MessageSnapshot;
   /** What the model is sent ahead of the rounds, kept so that a turn taken up again sends the same. */
-  prompt?: TextMessage[];
+  prompt?: ChatMessage[];
   /** The round whose model call a restart cut off, which is made once more and no more than that. */
   cutAt?: number;
+  /** What the turn waits for ({@link Later}), with the id that the answer brings back and whose
+   *  claims the call ran under. The call is the first in the last round with no outcome. */
+  waiting?: { id: string; waitMs: number; unanswered: Outcome; acted: Attribution };
 }
+
+/** Whose claims a call ran under, as its round records them. */
+type Attribution = Pick<StoredCall, 'messageSnapshot' | 'claims'>;
+
+/** What a call came to, as the model reads it. */
+type Outcome = Pick<StoredCall, 'result' | 'error'>;
 
 /** What a mesh node keeps for each chat, at `chat:` and the id of the chat's orgTree node. */
 export interface ChatRecord {
@@ -64,6 +74,9 @@ export interface ChatRecord {
 /** Where a turn is: the chat, and the post in it that the turn answers. */
 export interface TurnAt { chat: string; post: MessageSnapshot }
 
+/** Where a tool runs: its turn, and an id for the call, which a later answer brings back. */
+export interface CallAt extends TurnAt { call: string }
+
 /** One tool an agent has. `Host` is what its tools are handed to work with. */
 export interface AgentTool<Host> {
   definition: { readonly type: 'function'; readonly function: { readonly name: string; readonly description: string; readonly parameters: { readonly properties: object } } };
@@ -72,8 +85,18 @@ export interface AgentTool<Host> {
   /** What a page shows while it runs. It names the kind of work and nothing the tool was given,
    *  which could tell one person in a chat what the agent read for another. */
   line: string;
-  /** Runs under the claims on the post that `turn` answers, with this agent as their `act`. */
-  run(host: Host, args: any, turn: TurnAt): unknown;
+  /** Runs under the claims on the post its turn answers, with this agent as their `act`. Answers its
+   *  result, or a {@link Later}. */
+  run(host: Host, args: any, at: CallAt): unknown;
+}
+
+/**
+ * What a tool's `run` answers when its result comes from another mesh node later. The turn is then
+ * stored and its run ends, and whoever handles the answer calls {@link AgentTurns.answered}. After
+ * `waitMs` with none, the model reads `unanswered` in its place. The tool sends its call last.
+ */
+export class Later {
+  constructor(readonly waitMs: number, readonly unanswered: Outcome) {}
 }
 
 /** What differs from one agent to the next. */
@@ -95,7 +118,9 @@ export interface TurnParts<Host> {
    *  post passed over leaves no trace in the chat. */
   shouldAnswer: (turn: TurnAt) => Promise<boolean>;
   /** What the model is sent ahead of the rounds. */
-  firstMessages: (turn: TurnAt) => Promise<TextMessage[]>;
+  firstMessages: (turn: TurnAt) => Promise<ChatMessage[]>;
+  /** The bytes of a picture that a post or a tool's result holds, read again for each request. */
+  pictureBytes: (picture: StoredImagePart) => Promise<Uint8Array>;
   /** Whether a chat's pages are sent the model's own words as it writes them. */
   sendsWords: (chat: string) => boolean;
   /** How this agent's model is called in one chat. */
@@ -110,7 +135,7 @@ const FAILED_POST = 'Something went wrong, and I couldn\'t finish. Anything I ha
 const LATE_POST = 'This took too long, so I stopped. Anything I had already changed stays changed. Post again to ask once more, for a smaller part of it if you can.';
 
 /** What the model reads for a call that a restart cut off. */
-const CUT_OFF_CALL = 'The app restarted while this ran, so it may have taken effect or not. Read what it would have changed before you send it again.';
+const CUT_OFF: Outcome = { error: 'The app restarted while this ran, so it may have taken effect or not. Read what it would have changed before you send it again.' };
 
 /** What a step throws once its turn is no longer the chat's, so that nothing after it runs. */
 class TurnOverError extends Error {
@@ -198,10 +223,12 @@ class TurnStream {
   #out(text: string): void { this.#sentAt = Date.now(); this.#send(text); }
 }
 
-/** One run of a turn, from its start or from the restart that took it up again. */
+/** One run of a turn, from its start, from a restart or from an answer it waited for. */
 interface Run {
   chat: string;
   turn: TurnRecord;
+  /** The turn's rounds so far, in order. */
+  rounds: RoundAt[];
   stream: TurnStream;
   /** Who posted what it answers, for the log. */
   sub?: string;
@@ -212,6 +239,8 @@ interface RoundAt { id: string; validFrom: string; round: StoredRound }
 
 export class AgentTurns<Host> {
   readonly #parts: TurnParts<Host>;
+  /** What ends each chat's wait for an answer. In memory, so {@link resume} sets each one again. */
+  readonly #limits = new Map<string, ReturnType<typeof setTimeout>>();
   constructor(parts: TurnParts<Host>) { this.#parts = parts; }
 
   /**
@@ -227,7 +256,7 @@ export class AgentTurns<Host> {
       if (!post) return;
       const turn: TurnRecord = { message: crypto.randomUUID(), post };
       this.#keep(chat, turn);
-      this.#begin(chat, turn, false);
+      this.#begin(chat, turn);
     });
   }
 
@@ -241,12 +270,37 @@ export class AgentTurns<Host> {
       try {
         this.#asAgent(() => {
           if (!this.#nodeStands(chat)) this.#kv.delete(key);
-          else if (turn) this.#begin(chat, turn, true);
+          else if (turn?.waiting) this.#limitWait(chat, turn.waiting);
+          else if (turn) this.#begin(chat, turn, CUT_OFF);
         });
       } catch (error) {
         this.#log.error('a chat was not taken up again', { chat, error });
       }
     }
+  }
+
+  /**
+   * The answer that a turn waits for has come ({@link Later}), so the turn goes on from storage,
+   * whether or not the host has restarted since. `outcome` is what the model reads of it.
+   */
+  answered(chat: string, id: string, outcome: Outcome): void {
+    const turn = this.#record(chat)?.turn;
+    if (turn?.waiting?.id !== id) {
+      this.#log.warn('an answer came after its turn had gone on', { instanceName: this.#parts.lmz().instanceName, chat, ...outcome });
+      return;
+    }
+    clearTimeout(this.#limits.get(chat));
+    const { acted } = turn.waiting;
+    delete turn.waiting;
+    this.#keep(chat, turn);
+    this.#asAgent(() => this.#begin(chat, turn, { ...acted, ...outcome }));
+  }
+
+  /** End the wait once its time is up. It counts in memory, so a host that restarts counts again. */
+  #limitWait(chat: string, { id, waitMs, unanswered }: NonNullable<TurnRecord['waiting']>): void {
+    this.#limits.set(chat, setTimeout(() => {
+      if (this.#record(chat)?.turn?.waiting?.id === id) this.answered(chat, id, unanswered);
+    }, waitMs));
   }
 
   // ─── The chat's record ─────────────────────────────────────────────
@@ -298,26 +352,27 @@ export class AgentTurns<Host> {
 
   // ─── One run ───────────────────────────────────────────────────────
 
-  /** `ctx.waitUntil` is what keeps the host in memory while the run goes on, for up to 15 minutes. */
-  #begin(chat: string, turn: TurnRecord, resumed: boolean): void {
-    this.#parts.ctx.waitUntil(this.#run(chat, turn, resumed));
+  /** `stopped` is what the call that the turn stopped at came to, for a turn that storage holds a
+   *  part of. `ctx.waitUntil` keeps the host in memory while the run goes on, for up to 15 minutes. */
+  #begin(chat: string, turn: TurnRecord, stopped?: Outcome & Attribution): void {
+    this.#parts.ctx.waitUntil(this.#run(chat, turn, stopped));
   }
 
-  async #run(chat: string, turn: TurnRecord, resumed: boolean): Promise<void> {
+  async #run(chat: string, turn: TurnRecord, stopped?: Outcome & Attribution): Promise<void> {
     const { plane, deadlineMs } = this.#parts;
     // A stream's id is made for the run. The reply's own would tell a page the id before the reply is stored.
     const streamId = crypto.randomUUID();
     const run: Run = {
-      chat, turn, sub: plane.doRead(turn.post.id)?.meta.recordedClaims.sub,
+      chat, turn, rounds: [], sub: plane.doRead(turn.post.id)?.meta.recordedClaims.sub,
       stream: new TurnStream((text) => {
         plane.streamProgress(storedFormOf('current', postsOf(chat)), streamId, text, chat, turn.post.id);
       }),
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    this.#log.info(resumed ? 'turn taken up again' : 'turn started', this.#about(run));
+    this.#log.info(!stopped ? 'turn started' : stopped === CUT_OFF ? 'turn taken up again' : 'turn went on', this.#about(run));
     try {
       await Promise.race([
-        this.#steps(run, resumed),
+        this.#steps(run, stopped),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new TurnTooLongError(`the turn ran past its ${deadlineMs} ms`)), deadlineMs);
         }),
@@ -333,13 +388,15 @@ export class AgentTurns<Host> {
     return { instanceName: this.#parts.lmz().instanceName, chat, post: turn.post.id, sub };
   }
 
-  async #steps(run: Run, resumed: boolean): Promise<void> {
-    const { chat, turn } = run;
+  async #steps(run: Run, stopped?: Outcome & Attribution): Promise<void> {
+    const { chat, turn, rounds } = run;
     const { plane, maxRounds } = this.#parts;
-    // The restart may have come between the reply and the record of it.
-    if (resumed && plane.doRead(turn.message)) { this.#settle(run); return; }
-    const rounds = resumed ? this.#roundsOf(turn.message) : [];
-    if (resumed) await this.#noteTheCut(run, rounds);
+    if (stopped) {
+      // The restart may have come between the reply and the record of it.
+      if (plane.doRead(turn.message)) { this.#settle(run); return; }
+      rounds.push(...this.#roundsOf(turn.message));
+      await this.#noteWhatStopped(run, stopped);
+    }
     if (!turn.prompt && !(await this.#parts.shouldAnswer({ chat, post: turn.post }))) {
       this.#log.info('post passed over', this.#about(run));
       this.#settle(run);
@@ -359,6 +416,7 @@ export class AgentTurns<Host> {
         for (let i = 0; i < last.round.calls.length; i++) {
           if (ran(last.round.calls[i]!)) continue;
           const call = await this.#call(run, last.round.calls[i]!);
+          if (!call) return;
           this.#requireStands(run);
           await this.#write(last, withCall(last.round, i, call), turn.message);
         }
@@ -366,7 +424,7 @@ export class AgentTurns<Host> {
       }
       if (rounds.length >= maxRounds) throw new TurnTooLongError(`the turn took ${maxRounds} rounds and had not replied`);
       this.#requireStands(run);
-      const round = await this.#ask(run, [...turn.prompt, ...rounds.flatMap(({ round: said }) => messagesOf(said))], rounds.length + 1);
+      const round = await this.#ask(run);
       this.#requireStands(run);
       const at: RoundAt = { id: crypto.randomUUID(), validFrom: '', round };
       await this.#write(at, round, turn.message);
@@ -375,16 +433,16 @@ export class AgentTurns<Host> {
   }
 
   /**
-   * What a restart cut off. A tool call with no outcome may have taken effect, so it is never run
-   * again, and the model is told. A model call changed nothing, so it is made once more. A second
-   * cut at the same call ends the turn, since the call itself may be what stops the host.
+   * Store what the call that the turn stopped at came to. A tool call that a restart cut off may have
+   * taken effect, so it is never run again, and the model is told. A model call changed nothing, so it
+   * is made once more. A second cut at the same call ends the turn, since the call itself may be what
+   * stops the host.
    */
-  async #noteTheCut(run: Run, rounds: RoundAt[]): Promise<void> {
-    const { chat, turn } = run;
+  async #noteWhatStopped({ chat, turn, rounds }: Run, stopped: Outcome & Attribution): Promise<void> {
     const last = rounds.at(-1);
-    const cut = last?.round.calls.findIndex((call) => !ran(call)) ?? -1;
-    if (last && cut >= 0) {
-      await this.#write(last, withCall(last.round, cut, { ...last.round.calls[cut]!, error: CUT_OFF_CALL }), turn.message);
+    const i = last?.round.calls.findIndex((call) => !ran(call)) ?? -1;
+    if (last && i >= 0) {
+      await this.#write(last, withCall(last.round, i, { ...last.round.calls[i]!, ...stopped }), turn.message);
       return;
     }
     if (last && last.round.calls.length === 0) return;
@@ -395,21 +453,22 @@ export class AgentTurns<Host> {
   }
 
   /** One call to the model, as the round it makes. */
-  async #ask(run: Run, messages: TextMessage[], index: number): Promise<StoredRound> {
-    const { tools, log, model, sendsWords } = this.#parts;
+  async #ask(run: Run): Promise<StoredRound> {
+    const { tools, log, model, sendsWords, pictureBytes } = this.#parts;
+    const index = run.rounds.length + 1;
     const { params, ...caller } = model(run.chat);
     run.stream.ask(sendsWords(run.chat));
     const raw = await callModel({
       ...caller, log, about: { ...this.#about(run), round: index },
       onPiece: (piece) => run.stream.piece(piece),
       onTry: () => run.stream.signal(),
-    }, { messages, tools: tools.map(({ definition }) => definition), params });
+    }, { messages: await withPictureBytes(sentIn(run), pictureBytes), tools: tools.map(({ definition }) => definition), params });
     run.stream.flush();
     return roundOf(index, parseModelTurn(raw));
   }
 
-  /** Run one tool call, and answer it with what it came to. */
-  async #call(run: Run, { raw }: StoredCall): Promise<StoredCall> {
+  /** Run one tool call, and answer it with what it came to, or with nothing where that comes later. */
+  async #call(run: Run, { raw }: StoredCall): Promise<StoredCall | undefined> {
     const { tools, plane, lmz, agent, host, toolArgs } = this.#parts;
     const { name, args, argsParseError } = parseToolCall(raw, 0);
     const tool = tools.find(({ definition }) => definition.function.name === name);
@@ -418,19 +477,30 @@ export class AgentTurns<Host> {
     const misfit = await toolArgsError(toolArgs(), { name, argsType: tool.argsType, properties: tool.definition.function.parameters.properties }, args);
     if (misfit) return { raw, error: misfit };
     run.stream.step(tool.line);
-    const { id, validFrom } = run.turn.post;
-    let acted: Pick<StoredCall, 'messageSnapshot' | 'claims'> = {};
+    const { chat, turn } = run;
+    const { id, validFrom } = turn.post;
+    const call = crypto.randomUUID();
+    let acted: Attribution = {};
+    let result: unknown;
     try {
       // A wipe takes the post with the chat, and then there are no claims to run under.
-      const result = await plane.actUnderClaimsOf(id, validFrom, agent(), () => {
+      result = await plane.actUnderClaimsOf(id, validFrom, agent(), () => {
         acted = { messageSnapshot: { id, validFrom }, claims: toRecordedClaims(lmz().callContext.originAuth!.claims as unknown as AuthClaims) };
-        return tool.run(host, args, { chat: run.chat, post: run.turn.post });
+        return tool.run(host, args, { chat, post: turn.post, call });
       });
-      return { raw, ...acted, result: result ?? null };
+      const shown = pictureIn(result);
+      if (shown) requireRoom(attachmentLabel(shown.file), shown.picture.bytes, pictureBytesOf(sentIn(run)));
     } catch (error) {
       this.#log.debug('a tool was refused or failed', { ...this.#about(run), tool: name, error });
       return { raw, ...acted, error: errorText(error) };
     }
+    if (!(result instanceof Later)) return { raw, ...acted, result: result ?? null };
+    this.#requireStands(run);
+    turn.waiting = { id: call, ...result, acted };
+    this.#keep(chat, turn);
+    this.#log.info('turn waits for an answer', { ...this.#about(run), tool: name });
+    this.#limitWait(chat, turn.waiting);
+    return undefined;
   }
 
   /** The turn's rounds, in order. */
@@ -483,13 +553,18 @@ export class AgentTurns<Host> {
   }
 }
 
-/** A stored round as the model is sent it: what it said, and what each of its calls came to. */
-function messagesOf({ text, calls }: StoredRound): TextMessage[] {
+/** What the model is sent in a turn: the prompt, and each round so far with what its calls came to. */
+const sentIn = ({ turn, rounds }: Run): ChatMessage[] => [...turn.prompt!, ...rounds.flatMap(({ round }) => messagesOf(round))];
+
+/** A stored round as the model is sent it: what it said, what each of its calls came to, and the
+ *  pictures they opened. */
+function messagesOf({ text, calls }: StoredRound): ChatMessage[] {
   const parsed = calls.map(({ raw }, i) => parseToolCall(raw, i));
+  const shown = calls.map(({ result }) => pictureIn(result));
   return [
     { role: 'assistant', content: text, tool_calls: calls.map(({ raw }, i) => sentBack(raw, parsed[i]!)) },
-    ...calls.map(({ result, error }, i): TextMessage => ({
-      role: 'tool', tool_call_id: parsed[i]!.id, content: modelText(error === undefined ? result : { error }),
-    })),
+    ...calls.map(({ result, error }, i) => toolResultMessage(parsed[i]!.id,
+      error !== undefined ? { error } : shown[i] ? { file: shown[i].file, shown: SHOWN_AFTER } : result)),
+    ...shown.flatMap((each) => (each ? [shownPictureMessage(attachmentLabel(each.file), each.picture)] : [])),
   ];
 }

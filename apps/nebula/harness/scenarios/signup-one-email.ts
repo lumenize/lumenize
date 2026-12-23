@@ -50,7 +50,7 @@ import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import {
-  requestUniverseClaim, refreshTokenForScope, setCookieHeaders, consumeLink, refreshFromPage, refreshCookie,
+  requestUniverseClaim, refreshTokenForScope, setCookieHeaders, consumeLink, lookupLink, refreshFromPage, refreshCookie,
   scopeOriginFrom,
 } from '../../test/lib/email-login';
 import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
@@ -107,12 +107,7 @@ export async function run(stack: DevStack): Promise<void> {
     const loaded = await fetch(link);
     await loaded.text();
     assert.deepEqual(setCookieHeaders(loaded), [], "the link page's GET must set no cookie");
-    const lookup = await fetch(`${new URL(link).origin}/auth/magic-link/lookup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-      body: JSON.stringify({ token: new URL(link).searchParams.get('token') }),
-    });
-    const shown = await lookup.json() as { spent?: boolean; pending?: { scope: string; invited: boolean } };
+    const shown = await lookupLink(link);
     assert.equal(shown.spent, false, "the link page's GET spent the link");
     assert.equal(shown.pending?.scope, universe, 'the link page must offer consent to the new universe');
 

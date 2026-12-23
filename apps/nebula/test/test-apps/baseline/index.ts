@@ -7,7 +7,7 @@
 
 import { mesh, rawRpc, splitAddress, requireDominionHere } from '@lumenize/mesh';
 import { debug } from '@lumenize/debug';
-import type { AuthClaims } from '@lumenize/mesh/auth';
+import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { ProfileChannelSnapshot } from '@lumenize/mesh/client';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 
@@ -22,6 +22,7 @@ export {
 // Re-export auth classes (defined in Mesh's auth layer, but wrangler needs them here)
 export { AuthRegistry, AuthEmailSender } from '@lumenize/mesh/auth';
 import { Profile, type ProfilePublicFields, type ProfileSnapshot } from '@lumenize/mesh/auth/profile';
+import { Later, type ChatRecord } from '../../../src/agent-turn';
 import type { ModelLanes } from '../../../src/model-call';
 
 /** A profileId that forces `Profile`'s scoped-admin registry read to throw — the fail-closed probe. */
@@ -188,6 +189,12 @@ const KV_STAR_SCRIPT = 'test:starScript';
 const KV_STAR_REQUEST = 'test:starRequest:';
 const KV_STAR_DEADLINE = 'test:starDeadline';
 const KV_TOOL_RUNS = 'test:toolRuns';
+const KV_WAIT = 'test:wait';
+const KV_KEEP_INVITES = 'test:keepInvites';
+const KV_KEPT_INVITES = 'test:keptInvites';
+
+/** What the Registry answered an invite, and the call that waits for it. */
+export interface KeptInvite { chat: string; call: string; answer: InviteSummary }
 
 export class StarTest extends Star {
   /** What each held step or tool waits on. In memory, so a restart ends the wait and what it held. */
@@ -205,14 +212,42 @@ export class StarTest extends Star {
   clefAskedForTest(): string[] { return this.#sent<string>(KV_CLEF_ASKED); }
   releaseForTest(): void { for (const release of this.#held.splice(0)) release(); }
   setTurnDeadlineForTest(ms: number): void { this.ctx.storage.kv.put(KV_STAR_DEADLINE, ms); }
+  /** Test-only: how long a turn waits for an answer that comes later. */
+  setWaitForTest(ms: number): void {
+    const { kv } = this.ctx.storage;
+    kv.put(KV_WAIT, ms);
+    for (const [key, record] of [...kv.list<ChatRecord>({ prefix: 'chat:' })]) {
+      if (record.turn?.waiting) kv.put(key, { ...record, turn: { ...record.turn, waiting: { ...record.turn.waiting, waitMs: ms } } });
+    }
+  }
+
+  /** Test-only: keep each answer to an invite from its turn until {@link deliverInviteForTest}. The
+   *  invite itself is made. */
+  keepInvitesForTest(): void { this.ctx.storage.kv.put(KV_KEEP_INVITES, true); }
+  keptInvitesForTest(): KeptInvite[] { return this.ctx.storage.kv.get<KeptInvite[]>(KV_KEPT_INVITES) ?? []; }
+  /** Test-only: hand the oldest kept answer to its turn, or `instead` in its place. */
+  deliverInviteForTest(instead?: InviteSummary | Error): void {
+    const [{ chat, call, answer }, ...rest] = this.keptInvitesForTest() as [KeptInvite, ...KeptInvite[]];
+    this.ctx.storage.kv.put(KV_KEPT_INVITES, rest);
+    super.agentResults.onInvited(chat, call, instead ?? answer);
+  }
+  override get agentResults(): Star['agentResults'] {
+    const results = super.agentResults;
+    const { kv } = this.ctx.storage;
+    return kv.get(KV_KEEP_INVITES)
+      ? { ...results, onInvited: (chat, call, answer) => {
+        kv.put(KV_KEPT_INVITES, [...this.keptInvitesForTest(), { chat, call, answer: answer as InviteSummary }]);
+      } }
+      : results;
+  }
   /** Test-only: the messages of each request the model was sent, oldest first. */
   modelRequestsForTest(): Array<Array<{ role: string; content: string }>> {
     return this.#sent(KV_STAR_REQUEST);
   }
 
-  /** The agent's own parts, but for the deadline a test sets, and one tool more, which counts its
-   *  runs in storage and waits to be released: a restart during it leaves a call that took effect
-   *  and has no outcome. */
+  /** The agent's own parts, but for the deadline and the wait a test sets, and one tool more, which
+   *  counts its runs in storage and waits to be released: a restart during it leaves a call that
+   *  took effect and has no outcome. */
   protected override turnParts(): ReturnType<Star['turnParts']> {
     const parts = super.turnParts();
     const { kv } = this.ctx.storage;
@@ -220,7 +255,13 @@ export class StarTest extends Star {
     return {
       ...parts,
       get deadlineMs() { return kv.get<number>(KV_STAR_DEADLINE) ?? parts.deadlineMs; },
-      tools: [...parts.tools, {
+      tools: [...parts.tools.map((tool): typeof tool => ({
+        ...tool,
+        run: (...given) => {
+          const result = tool.run(...given);
+          return result instanceof Later ? new Later(kv.get<number>(KV_WAIT) ?? result.waitMs, result.unanswered) : result;
+        },
+      })), {
         ...read!, line: 'Waiting for the test',
         definition: { ...read!.definition, function: { ...read!.definition.function, name: 'wait_for_test' } },
         run: async () => {

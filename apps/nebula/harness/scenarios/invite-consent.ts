@@ -47,7 +47,7 @@ import { testSlug } from '../lib/test-scopes';
 import { parseJwtUnsafe } from '@lumenize/crypto';
 import type { Profile } from '@lumenize/mesh/auth/profile';
 import {
-  provisionAndLogin, refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink,
+  provisionAndLogin, refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, lookupLink,
   refreshCookie, refreshFromPage, homeSummary, requestMagicLink, nicknameFor, loginViaEmail,
 } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
@@ -79,13 +79,7 @@ export async function run(stack: DevStack): Promise<void> {
   }
 
   // ── LIMB 1: loading the invite's page enrols nothing ───────────────────────────────────────────
-  const lookup = await fetch(`${new URL(link).origin}/auth/magic-link/lookup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-    body: JSON.stringify({ token: new URL(link).searchParams.get('token') }),
-  });
-  assert.equal(lookup.status, 200, `the invite page's lookup refused (${lookup.status})`);
-  const offer = await lookup.json() as { pending?: { scope: string; invited: boolean; invitedByName?: string } };
+  const offer = await lookupLink(link);
   assert.equal(offer.pending?.scope, galaxy, 'the invite page must offer the invited membership');
   assert.equal(offer.pending?.invited, true, 'the invite page must say the membership came by invite');
   assert.equal(offer.pending?.invitedByName, 'Dana Okonkwo', 'the invite page must name its sender');

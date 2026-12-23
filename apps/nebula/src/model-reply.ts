@@ -4,6 +4,8 @@
  */
 import type { RecordedClaims } from '@lumenize/mesh/auth';
 import type { MessageSnapshot } from './chat-constants';
+import type { ChatMessage } from './codegen-loop';
+import { modelText } from './tool-output';
 
 /** The claims a tool call ran under, whole, as a snapshot's `meta.recordedClaims` holds them
  *  (ADR-016). Every subscriber of the chat reads them. */
@@ -132,4 +134,9 @@ export function sentBack(raw: unknown, parsed: ParsedToolCall): unknown {
   if (parsed.args !== undefined) return raw;
   const call = raw as { function?: object } | undefined;
   return { ...call, function: { ...call?.function, arguments: '{}' } };
+}
+
+/** What the tool call `id` came to, as the model is sent it. */
+export function toolResultMessage(id: string, payload: unknown): ChatMessage {
+  return { role: 'tool', tool_call_id: id, content: modelText(payload) };
 }

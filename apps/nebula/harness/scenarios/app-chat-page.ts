@@ -114,12 +114,6 @@ export async function run(stack: DevStack): Promise<void> {
     const { agent, sally: sallyApi, sam: samApi, jennifer } = app;
     const patchAgent = (changes: { nickname?: string; picture?: string }) =>
       app.studio.client.lmz.callAsync('PROFILE', agent, app.studio.client.ctn<Profile>().patchProfile(changes));
-    /** The nodes that are chats, each with who it grants. */
-    const chatNodes = async (): Promise<Array<{ id: string; people: string[] }>> => {
-      const { nodes, childrenByParent } = buildOrgTreeView(await treeOf(jennifer.client, 'STAR', app.dev));
-      return [...childrenByParent.get(APP_CHATS_NODE_ID) ?? []].map((id) => ({ id, people: Object.keys(nodes[id]!.value.grants).sort() }));
-    };
-    const chatOf = async (...people: string[]) => (await chatNodes()).find((node) => isDeepStrictEqual(node.people, people.sort()))?.id;
 
     const sally = await app.openPage(browser, 'sally');
     const opening = sally.getByTestId('opening-line');
@@ -136,7 +130,7 @@ export async function run(stack: DevStack): Promise<void> {
       await writeAgentSettings(app.studio.client, { openingLine: 'A crumble, or a pie?' });
       await sally.reload({ waitUntil: 'domcontentloaded' });
       await until(() => opening.textContent({ timeout: 30_000 }), (text) => !!text?.includes("I'm Basil. A crumble, or a pie?"), 'the app\'s own opening line');
-      assert.deepEqual((await chatNodes()).filter(({ people }) => people.includes(sallyApi.sub)), [], 'the chats that grant Sally anything');
+      assert.deepEqual((await app.chats()).filter(({ people }) => people.includes(sallyApi.sub)), [], 'the chats that grant Sally anything');
     });
 
     await say(sally, 'The second one.');
@@ -160,18 +154,18 @@ export async function run(stack: DevStack): Promise<void> {
 
     let shared: string | undefined;
     await limb('limb 4 — a chat with Sam gets its node with the first file, and not before', async () => {
-      const before = await chatNodes();
+      const before = await app.chats();
       await sally.getByTestId('new-chat').click();
       await sally.getByTestId('person').filter({ hasText: 'Sam' }).getByRole('checkbox').check();
       await sally.getByRole('button', { name: 'Open chat' }).click();
       await sally.getByTestId('chat-name').filter({ hasText: /^Sam$/ }).waitFor({ timeout: 15_000 });
       assert.equal(await posts(sally).count(), 0, 'the posts of a chat nobody has posted in');
-      assert.deepEqual(await chatNodes(), before, 'the chats in the tree once Sam is picked');
+      assert.deepEqual(await app.chats(), before, 'the chats in the tree once Sam is picked');
 
       await sally.getByPlaceholder('Write a message').fill('@agent, our list, on paper.');
       await sally.getByTestId('attach-input').setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('eggs') });
-      shared = await until(() => chatOf(sallyApi.sub, samApi.sub), (id) => id !== undefined, 'the node of the chat with Sam');
-      assert.equal((await chatNodes()).length, before.length + 1, 'the tree gains one chat');
+      shared = (await until(() => app.chats(sallyApi.sub, samApi.sub), (found) => found.length > 0, 'the node of the chat with Sam'))[0]!.id;
+      assert.equal((await app.chats()).length, before.length + 1, 'the tree gains one chat');
       assert.equal(await sally.getByPlaceholder('Write a message').inputValue(), '@agent, our list, on paper.', 'what she had typed stays');
       await until(() => sally.getByTestId('send-button').getAttribute('aria-busy'), (busy) => busy !== 'true', 'the upload');
       assert.equal(await sally.getByTestId('attachment-error').count(), 0, 'an error on the file');

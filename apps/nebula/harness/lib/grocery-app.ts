@@ -13,19 +13,20 @@ import { readFileSync } from 'node:fs';
 import type { Browser, Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import { hostOrigin, personaAddress } from '@lumenize/mesh/client';
-import { APP_CHATS_NODE_ID, ORG_TREE_QUERY, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources/client';
-import type { OrgTreePermissionTier, QueryPage } from '@lumenize/resources/client';
+import { APP_CHATS_NODE_ID, buildOrgTreeView, chatKeyOf, ORG_TREE_QUERY, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources/client';
+import type { _File, OrgTreePermissionTier, QueryPage } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
 import { StudioClient, turnCalls } from '@lumenize/nebula/client';
 import type { BuildReport } from '../../src/build-report';
 import { buildIsClean } from '../../src/build-report';
 import type { StoredRound } from '../../src/model-reply';
-import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf } from './harness';
+import { connectDriver, inviteViaMesh, readDevVar, scopeUrlOf, treeOf } from './harness';
 import type { DevStack, Driver } from './harness';
 import { servedOntologyVersion } from './own-app';
 import { testSlug } from './test-scopes';
 import { until } from './until';
 import { provisionAndLogin, refreshAccessToken, refreshCookie, refreshCookieName } from '../../test/lib/email-login';
+import type { EmailSession } from '../../test/lib/email-login';
 
 /** The orgTree node both lists are on, fixed in the app's own hook. */
 export const HOUSEHOLD_NODE_ID = '5f0b6c1e-8a3d-4c52-9d7e-1b2a3c4d5e6f';
@@ -40,6 +41,12 @@ export interface Item {
   name: string;
   bought: boolean;
   list: GroceryList;
+}
+
+/** A dish the family makes. */
+export interface Recipe {
+  title: string;
+  photo?: _File;
 }
 `;
 
@@ -109,10 +116,12 @@ export interface GroceryApp {
   lists: { thisWeek: string; party: string };
   /** The items on one list, by name. */
   itemsOn(list: string): Promise<string[]>;
-  /** Post in a chat as `person`, and answer the id of the post. */
-  post(person: Driver, chat: string, content: string): Promise<string>;
+  /** Post in a chat as `person`, with files stored at the chat's node, and answer the id of the post. */
+  post(person: Driver, chat: string, content: string, attachments?: _File[]): Promise<string>;
   /** Post in a chat as `person`, and answer the agent's turn for it, once its reply is stored. */
-  ask(person: Driver, chat: string, content: string): Promise<Answered>;
+  ask(person: Driver, chat: string, content: string, attachments?: _File[]): Promise<Answered>;
+  /** The app's chats, or those of exactly these people. */
+  chats(...subs: string[]): Promise<Array<{ id: string; people: string[] }>>;
   /** Every post in a chat, and every round of the agent's turns, as Jennifer reads them. */
   posts(chat: string): Promise<QueryPage['snapshots']>;
   rounds(): Promise<QueryPage['snapshots']>;
@@ -123,9 +132,10 @@ export interface GroceryApp {
   build(files: Record<string, string>): Promise<string>;
   /**
    * A page of the app in a browser context of its own, once its Client is connected. A persona's page is opened
-   * in Jennifer's browser, whose session it is, as Studio's tabs open one.
+   * in Jennifer's browser, whose session it is, as Studio's tabs open one. Anyone else's opens with
+   * the session their own sign-in set.
    */
-  openPage(browser: Browser, as: 'jennifer' | 'sally' | 'sam', search?: string): Promise<Page>;
+  openPage(browser: Browser, as: 'jennifer' | 'sally' | 'sam' | Pick<EmailSession, 'refreshToken' | 'authScope'>, search?: string): Promise<Page>;
   dispose(): void;
 }
 
@@ -157,11 +167,12 @@ export async function groceryApp(
     const pageOf = (persona?: string): string => persona ? hostOrigin({ kind: 'persona', persona, scope: dev }, stack.origin, stack.baseUrl) : scopeUrlOf(stack, dev);
     const openPage: GroceryApp['openPage'] = async (browser, as, search = '') => {
       const context = await browser.newContext();
+      const { authScope, refreshToken } = typeof as === 'object' ? as : session;
       await context.addCookies([{
-        name: refreshCookieName(session.authScope), value: session.refreshToken, domain: new URL(origin).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax',
+        name: refreshCookieName(authScope), value: refreshToken, domain: new URL(origin).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax',
       }]);
       const page = await context.newPage();
-      await page.goto(`${pageOf(as === 'jennifer' ? undefined : as)}/${search}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${pageOf(as === 'sally' || as === 'sam' ? as : undefined)}/${search}`, { waitUntil: 'domcontentloaded' });
       await page.getByTestId('app-chat').waitFor({ state: 'visible', timeout: 60_000 });
       return page;
     };
@@ -207,17 +218,22 @@ export async function groceryApp(
       [crypto.randomUUID()]: { op: 'create', typeName: 'Item', nodeId: HOUSEHOLD_NODE_ID, value: { name: 'Milk', bought: false, list: lists.thisWeek } },
     });
     const { resources } = jennifer.client;
+    const chats: GroceryApp['chats'] = async (...subs) => {
+      const { nodes, childrenByParent } = buildOrgTreeView(await treeOf(jennifer.client, 'STAR', dev));
+      return [...childrenByParent.get(APP_CHATS_NODE_ID) ?? []].map((id) => ({ id, people: Object.keys(nodes[id]!.value.grants).sort() }))
+        .filter(({ people }) => subs.length === 0 || chatKeyOf(people) === chatKeyOf(subs));
+    };
     const posts = async (chat: string) => (await resources.queryCurrent(postsOf(chat))).snapshots;
-    const post = async (person: Driver, chat: string, content: string): Promise<string> => {
+    const post: GroceryApp['post'] = async (person, chat, content, attachments) => {
       const id = crypto.randomUUID();
-      await person.client.resources.transaction({ [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content } } });
-      console.error(`  ${person === sally ? 'Sally' : person === sam ? 'Sam' : 'Jennifer'}: ${JSON.stringify(content)}`);
+      await person.client.resources.transaction({ [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content, ...(attachments ? { attachments } : {}) } } });
+      console.error(`  ${person === sally ? 'Sally' : person === sam ? 'Sam' : 'Jennifer'}: ${JSON.stringify(content)}${attachments ? ` with ${attachments.map(({ name }) => name).join(', ')}` : ''}`);
       return id;
     };
     return {
-      post, posts,
-      ask: async (person, chat, content) => {
-        const asked = await post(person, chat, content);
+      post, posts, chats,
+      ask: async (person, chat, content, attachments) => {
+        const asked = await post(person, chat, content, attachments);
         const [reply] = await until(async () => (await posts(chat)).filter(({ meta, value }) => writtenByAgent(meta) && (value as Answered['said']).answers?.includes(asked)),
           (found) => found.length > 0, `the agent's answer to ${JSON.stringify(content)}`, TURN_MS);
         const said = reply!.value as Answered['said'];

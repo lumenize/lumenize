@@ -64,7 +64,7 @@ const errorOf = (answer: FileTicketAnswer, label?: string) => {
 };
 
 describe('a Star signs a read ticket', () => {
-  // Mutation: drop the `read` check in `#mayReadFile` → the member without `read` gets a ticket.
+  // Mutation: drop the `read` check in `#filesAt` → the member without `read` gets a ticket.
   it('for a member with read at the resource\'s node, and refuses one without it with a typed Error', async () => {
     const { star, admin, accessToken, tickets, write } = await setup();
     const entry = uuid();
@@ -112,7 +112,7 @@ describe('a Star signs a read ticket', () => {
     admin[Symbol.dispose]();
   });
 
-  // Mutation: collect only `id` in `fileIdsAt` → the display id gets none.
+  // Mutation: look for the id alone in `#readableFile`, and not the display copy's → the display id gets none.
   // Mutation: count any field, not only those declared `_File` → the tag's id gets one. An id in a
   // string field is never found, since a scan reads an `id` only on an object.
   it('for a display copy\'s id, and never for an id another field holds', async () => {

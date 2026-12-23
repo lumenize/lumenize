@@ -54,7 +54,7 @@ import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } fro
 import { clipRunResult, readLines } from './tool-output';
 import { queryResources, readResource, writeResources, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
-import { attachmentKind, openAttachment, promptAttachments, withPictureBytes } from './attachments';
+import { attachmentKind, promptAttachments, readAttachment, withPictureBytes, type ReadFile } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { toolArgsError } from './tool-args';
@@ -805,9 +805,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    */
   @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
   async readAttachment(id: string): Promise<AttachmentRead> {
-    const opened = await openAttachment(this.#attachment(id), this.#readFile);
-    if ('unreadable' in opened) throw new InvalidArgumentError(opened.unreadable);
-    return opened;
+    return readAttachment(this.#attachment(id), this.#readFile);
   }
 
   /**
@@ -828,7 +826,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /** A file's bytes, read only under this Galaxy's own name, never one a post or the model gives. */
-  #readFile = (id: string): Promise<Uint8Array> => readScopeFile(this.env.BLOBS, this.lmz.instanceName!, id);
+  #readFile: ReadFile = (id, first) => readScopeFile(this.env.BLOBS, this.lmz.instanceName!, id, first);
 
   /** The file `id` among the attachments of this chat's posts, which the history already reads. */
   #attachment(id: string): _File {

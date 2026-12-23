@@ -27,12 +27,12 @@ import { ABOUT_ID, ABOUT_NODE_ID, AGENT_SETTINGS_ID } from '@lumenize/resources/
 import type { InstallOntologyVersionAnswer, WireOperationDescriptor } from '@lumenize/resources';
 import type { MessageSnapshot } from './chat-constants';
 import {
-  parseModelTurn, parseToolCall, ran, roundOf, sentBack, STEP_PARAMS,
+  parseModelTurn, parseToolCall, ran, roundOf, sentBack, STEP_PARAMS, toolResultMessage,
   type CallClaims, type ModelParams, type ParsedModelTurn, type ParsedToolCall, type StoredCall, type StoredRound,
 } from './model-reply';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from '@lumenize/resources/turn-liveness';
-import { attachmentLabel, pastTurnLimit, type NamedFile } from './attachments';
+import { attachmentLabel, pictureBytesOf, requireRoom, SHOWN_AFTER, shownPictureMessage, withPictures, type NamedFile } from './attachments';
 import type { FileListing, GrepAnswer, GrepOptions, PictureRead } from './file-tools';
 import { ModelRefusedError } from './model-stream';
 import { GREP_LIMIT, modelText } from './tool-output';
@@ -149,7 +149,8 @@ export const CODEGEN_TOOLS = [
       name: 'keep_attachment',
       description:
         'Copy a text, Markdown or SVG file a person attached to a post in this chat into the ' +
-        'workspace at path, byte for byte, so you write none of its words out. It refuses a ' +
+        'workspace at path, byte for byte, so you write none of its words out. A file whose text ' +
+        'was cut when you read it is copied whole. It refuses a ' +
         'picture, a file you cannot read, and a path write_file refuses. Change the copy with ' +
         'edit_file.',
       parameters: {
@@ -817,10 +818,9 @@ export function assembleCodegenPrompt(opts: {
   userParts.push(`User request${opts.posterLabel ? ` (${opts.posterLabel})` : ''}: ${opts.userRequest}`);
   if (opts.attached?.text) userParts.push(opts.attached.text);
   const text = userParts.join('\n\n');
-  const pictures = opts.attached?.pictures ?? [];
   return {
     system: { role: 'system', content: opts.systemBundles.join('\n\n') },
-    user: { role: 'user', content: pictures.length > 0 ? [{ type: 'text', text }, ...pictures] : text },
+    user: { role: 'user', content: withPictures(text, opts.attached?.pictures ?? []) },
   };
 }
 
@@ -1011,10 +1011,6 @@ export function contentText(content: ChatMessage['content']): string {
   return typeof content === 'string' ? content : content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
 }
 
-function toolResultMessage(id: string, payload: unknown): ChatMessage {
-  return { role: 'tool', tool_call_id: id, content: modelText(payload) };
-}
-
 // ─── A turn's stored rounds ──────────────────────────────────────────────
 
 /** What a round write answers: written, or a repeat of a write already made; refused because
@@ -1191,8 +1187,7 @@ export function rebuildTurn(input: {
   const reasoningParts: string[] = [];
   let lastBuild: BuildReport | undefined;
   let containerFailures = 0;
-  let pictureBytes = input.prompt.flatMap((m) => (typeof m.content === 'string' ? [] : m.content))
-    .reduce((sum, p) => sum + ('bytes' in p ? p.bytes : 0), 0);
+  let pictureBytes = pictureBytesOf(input.prompt);
   let output = '';
   let sawError = false;
   let answers: string[] | undefined;
@@ -1216,14 +1211,12 @@ export function rebuildTurn(input: {
     if (cutOff.has(index)) messages.push({ role: 'user', content: INTERRUPTED_ROUND_NOTE });
   };
 
-  // What a round adds as user messages, held until every tool result of the round is in: both
-  // lanes refuse a user message between the results answering one assistant message's calls.
+  // What a round adds as user messages, once every tool result of the round is in.
   const after: ChatMessage[] = [];
-  // A tool's result is text, so the picture rides a user message after the round's results.
   const showPicture = (id: string, label: string, picture: StoredImagePart, named: object) => {
     pictureBytes += picture.bytes;
-    messages.push(toolResultMessage(id, { ...named, shown: 'as the picture in a message after the results' }));
-    after.push({ role: 'user', content: [{ type: 'text', text: `The picture ${label}:` }, picture] });
+    messages.push(toolResultMessage(id, { ...named, shown: SHOWN_AFTER }));
+    after.push(shownPictureMessage(label, picture));
   };
   const flush = (): void => { messages.push(...after.splice(0)); };
 
@@ -1499,11 +1492,6 @@ async function dispatch(
   const failed = (e: unknown): Promise<RoundWriteOutcome> => postMoved(e)
     ? record({ error: POST_MOVED_DETAIL })
     : record({ error: e instanceof Error ? e.message : String(e), ...acted() });
-  /** Throw when a picture would take the turn past what it may be shown. */
-  const requireRoom = (label: string, bytes: number): void => {
-    const refused = pastTurnLimit(bytes, state.pictureBytes);
-    if (refused !== undefined) throw new Error(`${label}: ${refused}`);
-  };
   /** Record what `call` answers as it is, and show `step`. */
   const answered = async <T>(call: () => Promise<T>, step: (result: T) => string) => {
     try {
@@ -1590,7 +1578,7 @@ async function dispatch(
     case 'read_file':
       try {
         const content = await deps.tools.read_file(args.path, args.offset);
-        if (typeof content !== 'string') requireRoom(args.path, content.bytes.length);
+        if (typeof content !== 'string') requireRoom(args.path, content.bytes.length, state.pictureBytes);
         const by = acted();
         deps.onProgress?.(stepLine(`read ${args.path}`));
         if (typeof content !== 'string') {
@@ -1607,7 +1595,7 @@ async function dispatch(
     case 'read_attachment':
       try {
         const read = await deps.tools.read_attachment(args.id);
-        if ('picture' in read) requireRoom(attachmentLabel(read.file), read.picture.bytes);
+        if ('picture' in read) requireRoom(attachmentLabel(read.file), read.picture.bytes, state.pictureBytes);
         const by = acted();
         deps.onProgress?.(stepLine(`opened ${read.file.name}`));
         if ('picture' in read) return record({ result: { ...read.file, picture: read.picture }, ...by });

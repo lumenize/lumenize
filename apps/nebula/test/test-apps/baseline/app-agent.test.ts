@@ -73,7 +73,7 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     const first = await app.post(app.sally, chat, 'First.');
     await untilLogged('nebula.StarTest.hold', 'held');
     const hers = await app.post(app.sally, chat, 'Is there milk?');
-    const his = await app.post(app.sam, chat, 'I think so.', [hers]);
+    const his = await app.post(app.sam, chat, 'I think so.', { answers: [hers] });
     await app.star().releaseForTest();
     await app.reply(chat, first);
     expect((await app.reply(chat, hers)).value.content).toBe('Two.');

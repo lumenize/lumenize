@@ -30,8 +30,6 @@ async function inCompany() {
     both: await app.sally.client.chats.open([app.sam.sub]),
     /** The post each question to Clef 2 was about. */
     askedAbout: async (): Promise<string[]> => (await app.clefAsked()).map((sent) => sent.split('\n').at(-1)!),
-    /** The calls of the turn that wrote `reply`, in order. */
-    callsOf: async (reply: string): Promise<StoredRound['calls']> => (await app.rounds()).filter(({ message }) => message === reply).flatMap(({ calls }) => calls),
     /** The chats beneath the `chats` node, by their ids. */
     chats: async (): Promise<string[]> => Object.values((await app.jennifer.client.resources.queryCurrent(ORG_TREE_QUERY)).snapshots)
       .filter(({ value }) => (value as unknown as OrgNodeValue).label === CHAT_LABEL).map(({ resourceId }) => resourceId).sort(),
@@ -242,7 +240,7 @@ describe('find_people', { timeout: 60_000 }, () => {
     const alone = await app.sally.client.chats.open([]);
     const find = async (args = {}): Promise<unknown> => {
       await app.script([{ tool: 'find_people', args }], [{ text: 'Those.' }]);
-      return (await app.callsOf((await app.reply(alone, await app.post(app.sally, alone, 'who is here?'))).id))[0]!.result;
+      return (await app.ask(app.sally, alone, 'who is here?')).calls[0]!.result;
     };
     const before = await sams.readsForTest();
     const everyone = { people: expect.arrayContaining([{ sub: app.sally.sub, name: 'Sally' }, { sub: app.sam.sub, name: 'Sam' }]) };

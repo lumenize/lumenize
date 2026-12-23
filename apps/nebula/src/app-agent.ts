@@ -4,13 +4,17 @@
  */
 import { InvalidArgumentError, isPersonSub, newContinuation } from '@lumenize/mesh';
 import type { Continuation, LmzApi } from '@lumenize/mesh';
+import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
+import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
 import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
-import { postsIn, type AgentTool, type Post, type TextMessage, type TurnAt } from './agent-turn';
+import { Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
+import { promptAttachments, readAttachment, withPictures, type ReadFile } from './attachments';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
 import { AGENTS_FILES_NODE_ID, type MessageSnapshot } from './chat-constants';
+import type { ChatMessage } from './codegen-loop';
 import { FilesCopy, type CopiedFile } from './files-copy';
 import { FirstCalls } from './first-calls';
 import type { ModelCaller } from './model-call';
@@ -19,14 +23,14 @@ import { CLEF_POSTS, isForAgent, tagsAgent } from './post-for-agent';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
 import { clipValue, readLines } from './tool-output';
 
-/** What an app agent's tools work with: the resource plane of its Star, and what the Star keeps of
- *  the answers other mesh nodes gave. */
-export interface AppAgentHost { plane: Resources; sources: AppAgentSources; lmz: () => LmzApi }
+/** What an app agent's tools work with: the resource plane of its Star, what the Star keeps of the
+ *  answers other mesh nodes gave, and the bytes of the files stored under its name. */
+export interface AppAgentHost { plane: Resources; sources: AppAgentSources; lmz: () => LmzApi; fileBytes: ReadFile }
 
 const [readDefinition, queryDefinition, writeDefinition] = resourceToolDefinitions({
   where: 'It works on this app\'s own data.',
   holds: 'The app\'s types are in types.d.ts. A query is refused at a node the person you answer may not read, which the root often is, so find the nodes they may read in the grants of the _OrgNode resources.',
-  writes: 'It creates, changes, moves and deletes resources of the app\'s types. It changes no orgTree node and no grant.',
+  writes: 'It creates, changes, moves and deletes resources of the app\'s types. It changes no orgTree node and no grant. To keep a file from a post, write its whole entry from the post\'s files into a field declared _File, with nothing changed.',
 });
 
 const tool = (name: string, description: string, properties: Record<string, { type: string; description: string; enum?: string[]; items?: { type: string } }>, optional: string[] = []) => ({
@@ -39,6 +43,9 @@ const tool = (name: string, description: string, properties: Record<string, { ty
 
 /** The `sub` a grant names, as both tools that take one describe it. */
 const GRANTEE = { type: 'string', description: 'The sub of a person, as the grants in the orgTree have it, or "anyone" for everybody who opens the app.' };
+
+/** How long a turn waits to hear what became of an invite. */
+const INVITE_WAIT_MS = 60_000;
 
 /** What `grant` and `revoke` answer: what `sub` may do at the orgTree node now, a grant at a node
  *  above it counted, so a revoke that changed nothing for the person never reads as done. */
@@ -145,6 +152,27 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
       return { opened };
     },
   },
+  {
+    definition: tool('invite',
+      'Invite a person into this app by email, for the person you answer. The answer gives the sub of whoever has that address, and says whether they were invited or are a member already. Either way, call open_chat with that sub before you reply, so a chat with the two of them is there when they come: your post in it says who invited them. An invite lets them see nothing else in the app, which takes a grant.',
+      { email: { type: 'string', description: 'The address, as the person gave it.' } }),
+    argsType: 'InviteArgs', line: 'Inviting someone',
+    run: ({ sources }, { email }, { chat, call }) => {
+      sources.invite(email, chat, call);
+      return new Later(INVITE_WAIT_MS, { error: 'No answer came, so nobody knows whether the invite was sent. Say so, and don\'t send it again unless you are asked to.' });
+    },
+  },
+  {
+    definition: tool('read_attachment',
+      'Open a file that a resource holds, to see a picture or read a text. The files of the post you answer are open already. A post is a resource too: its id is the post\'s id, and its validFrom is the post\'s at. A picture is shown to you in a message after this round\'s results.',
+      {
+        resourceId: { type: 'string', description: 'The id of the resource that holds the file.' },
+        validFrom: { type: 'string', description: 'The validFrom of that resource, as you read it.' },
+        fileId: { type: 'string', description: 'The id of the file, from the _File value that the resource holds.' },
+      }),
+    argsType: 'ReadAttachmentArgs', line: 'Looking at a file',
+    run: ({ plane, fileBytes }, file) => readAttachment(plane.fileIn(file), fileBytes),
+  },
 ];
 
 /** What the Star keeps of a Profile's answer, and when it last wrote it down. */
@@ -158,12 +186,15 @@ export interface AgentSettings { tags?: string[]; suggestionChance?: number; spe
 
 const SETTINGS_KEY = 'agent-settings';
 const profileKey = (profileId: string): string => `profile:${profileId}`;
+const invitedKey = (sub: string): string => `invited:${sub}`;
 
-/** Where the answers to what an app's agent asks land, each with the id of the wait that asked. */
+/** Where the answers to an app's agent's own calls land: to what it asks as a turn starts, each with
+ *  the id of the wait that asked, and to an `invite`, with the chat and the call that wait for it. */
 export interface AppAgentResults {
   onProfileRead(wait: string, profileId: string, answer?: ProfileSnapshot | Error): void;
   onSettings(wait: string, answer?: Snapshot | null | Error): void;
   onFiles(wait: string, answer?: QueryPage | Error): void;
+  onInvited(chat: string, call: string, answer?: InviteSummary | Error): void;
 }
 
 /** The mesh node an app's agent runs on. Its own calls name `agentResults` through this type, so a
@@ -183,7 +214,10 @@ export class AppAgentSources {
   readonly #lmz: () => LmzApi;
   readonly #firstCalls: FirstCalls;
 
-  constructor({ kv, lmz, app, log, waitMs }: { kv: DurableObjectStorage['kv']; lmz: () => LmzApi; app: string; log: string; waitMs: number }) {
+  /** `answered` hands a turn the answer it waits for. */
+  constructor({ kv, lmz, app, log, waitMs, answered }: {
+    kv: DurableObjectStorage['kv']; lmz: () => LmzApi; app: string; log: string; waitMs: number; answered: AgentTurns<AppAgentHost>['answered'];
+  }) {
     this.#kv = kv;
     this.app = app;
     this.#lmz = lmz;
@@ -205,6 +239,7 @@ export class AppAgentSources {
       }),
       onSettings: (wait, answer) => this.#firstCalls.answered(wait, 'settings', answer!, (snapshot) => keep(SETTINGS_KEY, snapshot?.value ?? {})),
       onFiles: (wait, answer) => this.#firstCalls.answered(wait, 'files', answer!, (page) => this.files.take(page)),
+      onInvited: (chat, call, answer) => answered(chat, call, this.#invited(answer!)),
     };
   }
 
@@ -221,6 +256,28 @@ export class AppAgentSources {
     }
     return this.#firstCalls.make(calls);
   }
+
+  /** Ask for an invite into this app, in the name of the person whose claims are in hand. */
+  invite(email: string, chat: string, call: string): void {
+    const lmz = this.#lmz();
+    const { profileId } = lmz.callContext.originAuth!.claims as unknown as AuthClaims;
+    lmz.call('AUTH_FACADE', undefined,
+      (newContinuation() as Continuation<AuthFacade>).invite(lmz.instanceName!, [{ email }], this.nameOn(profileId)),
+      (newContinuation() as Continuation<AppAgentNode>).agentResults.onInvited(chat, call));
+  }
+
+  /** What the model reads of an invite's answer. The Profile it names is kept, for
+   *  {@link invitedProfile}, since the person has no grant yet to hold it. */
+  #invited(answer: InviteSummary | Error): { result: unknown } | { error: string } {
+    if (answer instanceof Error) return { error: answer.message };
+    const [person] = answer.results;
+    if (!person) return { error: answer.errors.map(({ error }) => error).join('\n') };
+    this.#kv.put(invitedKey(person.sub), person.profileId);
+    return { result: { sub: person.sub, outcome: person.outcome } };
+  }
+
+  /** The Profile of someone the agent has invited, as the Registry named it. */
+  invitedProfile(sub: string): string | undefined { return this.#kv.get<string>(invitedKey(sub)); }
 
   settings(): AgentSettings { return this.#kv.get<AgentSettings>(SETTINGS_KEY) ?? {}; }
 
@@ -258,6 +315,9 @@ const NAMELESS = 'someone who has given no name yet';
 
 /** A turn of an app's agent, for what is worked out before its model is called. */
 interface AppTurn extends TurnAt { plane: Resources; sources: AppAgentSources; agent: string }
+
+/** A post's text and the name of each of its files, since a post may hold a file and no text. */
+const withFileNames = ({ content, attachments = [] }: Post['value']): string => [content, ...attachments.map(({ name }) => `[${name}]`)].join(' ').trim();
 
 /** The Profiles these people's grants name. */
 const profilesOf = (people: GrantedPerson[]): string[] => people.flatMap(({ profileId }) => (profileId ? [profileId] : []));
@@ -300,7 +360,7 @@ export async function shouldAnswer({ plane, sources, agent, chat, post }: AppTur
     agentName: own,
     people: people.map(({ sub }) => nameOf(sub)),
     posts: postsUpTo(plane, chat, post).slice(-CLEF_POSTS)
-      .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: value.content })),
+      .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: withFileNames(value) })),
   });
 }
 
@@ -309,19 +369,22 @@ export async function shouldAnswer({ plane, sources, agent, chat, post }: AppTur
  * comes first, since the model's provider keeps the start of a request it has seen. The posts are
  * one JSON object to a line, so no post can be written to look like two.
  */
-export async function appAgentMessages({ plane, sources, agent, chat, post }: AppTurn): Promise<TextMessage[]> {
+export async function appAgentMessages({ plane, sources, agent, chat, post, fileBytes }: AppTurn & Pick<AppAgentHost, 'fileBytes'>): Promise<ChatMessage[]> {
   const people = peopleIn(plane, chat);
   // Under the claims on the post, so each mesh node is asked by the person the turn is for.
   await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
     () => sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] }));
   const { own, nameOf } = namesIn(people, sources, agent);
 
-  const line = ({ validFrom, meta, value }: Post): string => JSON.stringify({
+  const line = ({ id, validFrom, meta, value }: Post): string => JSON.stringify({
     at: validFrom,
     ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
     text: value.content,
+    ...(value.attachments?.length ? { id, files: value.attachments } : {}),
   });
-  const earlier = postsUpTo(plane, chat, post).map(line);
+  const posts = postsUpTo(plane, chat, post);
+  const attached = await promptAttachments(posts.at(-1)!.value.attachments ?? [], fileBytes);
+  const earlier = posts.map(line);
   const answering = earlier.pop()!;
   // The page shows a chat with one person under this line, and "the second one" can answer it.
   if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, sources.settings().openingLine) }));
@@ -346,11 +409,12 @@ export async function appAgentMessages({ plane, sources, agent, chat, post }: Ap
     },
     {
       role: 'user',
-      content: [
+      content: withPictures([
         `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
         ...(from < earlier.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${earlier.slice(from).join('\n')}`] : []),
         `# The post to answer\n\n${answering}`,
-      ].join('\n\n'),
+        ...(attached.text ? [attached.text] : []),
+      ].join('\n\n'), attached.pictures),
     },
   ];
 }

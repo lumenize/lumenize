@@ -3,6 +3,8 @@
  * as its text, and any other file as a line naming it unreadable. The turn that takes up the post
  * gets each file this way, and `read_attachment` answers one the same way on a later turn.
  */
+import { Buffer } from 'node:buffer';
+import { InvalidArgumentError } from '@lumenize/mesh/client';
 import type { _File } from '@lumenize/resources';
 import { firstBytes } from './tool-output';
 import type { AttachmentRead, ChatMessage, SentImagePart, SentMessage, StoredImagePart } from './codegen-loop';
@@ -18,8 +20,7 @@ const TEXT_EXTENSIONS = /\.(md|markdown|txt|svg|json|csv)$/i;
 
 /**
  * The most bytes of a text file the model is handed in one piece. A file past it is cut there, with a
- * line that says so, and `keep_attachment` still copies it whole. A Markdown spec runs to a few
- * KiB, and 64 KiB is about 16,000 tokens.
+ * line that says so. A Markdown spec runs to a few KiB, and 64 KiB is about 16,000 tokens.
  */
 export const ATTACHMENT_TEXT_LIMIT = 64 * 1024;
 
@@ -40,6 +41,9 @@ export const ATTACHMENT_PICTURE_LIMIT = 3.75 * 1024 * 1024;
  * window does.
  */
 export const TURN_PICTURE_LIMIT = 12 * 1024 * 1024;
+
+/** The bytes of the stored file `id`, or no more than the `first` of them. */
+export type ReadFile = (id: string, first?: number) => Promise<Uint8Array>;
 
 /** A file as the model's lines name it. */
 export type NamedFile = Pick<_File, 'id' | 'name' | 'type'>;
@@ -75,15 +79,35 @@ export function pastTurnLimit(bytes: number, shown: number): string | undefined 
   return `this picture is ${bytes} bytes, and the pictures of this turn already come to ${shown} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown. Work from those you have seen, and say which you have not: a later turn can open them.`;
 }
 
+/** Throw where a picture of `bytes`, named by `label`, would take a turn past what it may be shown. */
+export function requireRoom(label: string, bytes: number, shown: number): void {
+  const refused = pastTurnLimit(bytes, shown);
+  if (refused !== undefined) throw new Error(`${label}: ${refused}`);
+}
+
+/** The size of every picture in `messages`, together. */
+export function pictureBytesOf(messages: ChatMessage[]): number {
+  return messages.flatMap(({ content }) => (typeof content === 'string' ? [] : content))
+    .reduce((sum, part) => sum + ('bytes' in part ? part.bytes : 0), 0);
+}
+
+/** The picture that a tool's result shows the model, if it shows one. */
+export function pictureIn(result: unknown): PictureOpened | undefined {
+  const { file, picture } = (result ?? {}) as Partial<PictureOpened>;
+  return file && picture?.type === 'image' ? { file, picture } : undefined;
+}
+type PictureOpened = Extract<AttachmentRead, { picture: unknown }>;
+
 /** What the model is told of a file it cannot read, and what to ask for instead. */
 export function cannotRead(file: NamedFile): string {
   return `${attachmentLabel(file)}: you cannot read this kind of file. Ask for it as Markdown or text.`;
 }
 
-/** A text file's content for the model, cut at {@link ATTACHMENT_TEXT_LIMIT} with a line saying so. */
-export function attachmentText(bytes: Uint8Array): string {
+/** A text file's content for the model, cut at {@link ATTACHMENT_TEXT_LIMIT} with a line saying so.
+ *  `bytes` may stop just past the limit, where the file runs on to `size`. */
+export function attachmentText(bytes: Uint8Array, size = bytes.length): string {
   const head = firstBytes(bytes, ATTACHMENT_TEXT_LIMIT);
-  return bytes.length <= ATTACHMENT_TEXT_LIMIT ? head : `${head}\n[cut at ${ATTACHMENT_TEXT_LIMIT} of ${bytes.length} bytes; keep_attachment copies the whole file]`;
+  return size <= ATTACHMENT_TEXT_LIMIT ? head : `${head}\n[cut at ${ATTACHMENT_TEXT_LIMIT} of ${size} bytes]`;
 }
 
 /**
@@ -91,9 +115,7 @@ export function attachmentText(bytes: Uint8Array): string {
  * something the model sees, whether it came from a post or from a reference.
  */
 export function picturePart(bytes: Uint8Array, mediaType: string): SentImagePart {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { type: 'image', mediaType, data: btoa(binary) };
+  return { type: 'image', mediaType, data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64') };
 }
 
 /**
@@ -102,7 +124,7 @@ export function picturePart(bytes: Uint8Array, mediaType: string): SentImagePart
  * cannot differ.
  */
 export async function openAttachment(
-  file: _File, read: (id: string) => Promise<Uint8Array>,
+  file: _File, read: ReadFile,
 ): Promise<AttachmentRead | { file: NamedFile; unreadable: string }> {
   const named: NamedFile = { id: file.id, name: file.name, type: file.type };
   const kind = attachmentKind(file);
@@ -111,8 +133,32 @@ export async function openAttachment(
     if (picture.bytes > ATTACHMENT_PICTURE_LIMIT) return { file: named, unreadable: tooLargeToShow(named) };
     return { file: named, picture };
   }
-  if (kind === 'text') return { file: named, text: attachmentText(await read(file.id)) };
+  if (kind === 'text') {
+    const cut = file.size > ATTACHMENT_TEXT_LIMIT;
+    return { file: named, text: attachmentText(await read(file.id, cut ? ATTACHMENT_TEXT_LIMIT + 1 : undefined), cut ? file.size : undefined) };
+  }
   return { file: named, unreadable: cannotRead(named) };
+}
+
+/** `file` as `read_attachment` answers it, which refuses one the model cannot read. */
+export async function readAttachment(file: _File, read: ReadFile): Promise<AttachmentRead> {
+  const opened = await openAttachment(file, read);
+  if ('unreadable' in opened) throw new InvalidArgumentError(opened.unreadable);
+  return opened;
+}
+
+/** `text`, with the pictures it speaks of after it where there are any. */
+export function withPictures(text: string, pictures: StoredImagePart[]): ChatMessage['content'] {
+  return pictures.length > 0 ? [{ type: 'text', text }, ...pictures] : text;
+}
+
+/** What a tool's result says of a picture, which is no part of a result: a result is text. */
+export const SHOWN_AFTER = 'as the picture in a message after the results';
+
+/** The message a picture a tool opened rides in, sent after every result of its round: both lanes
+ *  refuse a user message between the results that answer one message's calls. */
+export function shownPictureMessage(label: string, picture: StoredImagePart): ChatMessage {
+  return { role: 'user', content: withPictures(`The picture ${label}:`, [picture]) };
 }
 
 /** `text` in a fence no line of it can close. */
@@ -127,7 +173,7 @@ function fenced(text: string): string {
  * and the lines its log records, which name each file and hold none of its content.
  * `read` answers the bytes of a text file.
  */
-export async function promptAttachments(files: readonly _File[], read: (id: string) => Promise<Uint8Array>): Promise<{
+export async function promptAttachments(files: readonly _File[], read: ReadFile): Promise<{
   text: string; pictures: StoredImagePart[]; lines: string[];
 }> {
   const items: string[] = [];

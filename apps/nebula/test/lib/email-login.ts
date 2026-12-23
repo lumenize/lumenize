@@ -178,6 +178,27 @@ export function refreshTokenForScope(headers: string[], scope: string): string |
   return undefined;
 }
 
+/** The token a link carries, and where its page's requests go. */
+function linkParts(link: string): { origin: string; token: string } {
+  const url = new URL(link);
+  const token = url.searchParams.get('token');
+  if (!token) throw new Error(`no token in the link's ${url.pathname}`);
+  return { origin: url.origin, token };
+}
+
+const FROM_THE_PAGE = { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' };
+
+/** What a link's page asks as it loads, `POST /auth/magic-link/lookup`: whether the link is spent, and
+ *  the pending membership it opens. It consumes nothing. */
+export async function lookupLink(link: string, fetchImpl: FetchLike = fetch): Promise<{
+  spent?: boolean; pending?: { scope: string; invited: boolean; invitedByName?: string };
+}> {
+  const { origin, token } = linkParts(link);
+  const res = await fetchImpl(`${origin}/auth/magic-link/lookup`, { method: 'POST', headers: FROM_THE_PAGE, body: JSON.stringify({ token }) });
+  if (res.status !== 200) throw new Error(`the link page's lookup answered ${res.status}`);
+  return res.json();
+}
+
 /**
  * Press a link's page's button — the page's same-origin `POST /auth/magic-link`, on the host the
  * link names, as sent. The page's own `GET` changes nothing, so this is the one request that
@@ -187,14 +208,8 @@ export function refreshTokenForScope(headers: string[], scope: string): string |
 export async function consumeLink(
   link: string, fetchImpl: FetchLike = fetch, body: Record<string, unknown> = {},
 ): Promise<Response> {
-  const url = new URL(link);
-  const token = url.searchParams.get('token');
-  if (!token) throw new Error(`no token in the link's ${url.pathname}`);
-  return fetchImpl(`${url.origin}/auth/magic-link`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' },
-    body: JSON.stringify({ token, ...body }),
-  });
+  const { origin, token } = linkParts(link);
+  return fetchImpl(`${origin}/auth/magic-link`, { method: 'POST', headers: FROM_THE_PAGE, body: JSON.stringify({ token, ...body }) });
 }
 
 /** The nickname a caller of {@link acceptMembership} sends when it names none. */

@@ -28,7 +28,7 @@
 import { env } from 'cloudflare:workers';
 import { FILE_TYPE } from './platform-types';
 import { signFileTicket } from './file-tickets';
-import { isFileId, MAX_FILE_BYTES } from './file-wire';
+import { isFileId, MAX_FILE_BYTES, type _File } from './file-wire';
 import type { FileTicketOp } from './file-tickets';
 import { debug } from '@lumenize/debug';
 import { addressOf, newContinuation, requireDominionHere, splitAddress } from '@lumenize/mesh';
@@ -732,6 +732,7 @@ export class Resources {
   #onInviteOutcome: ((outcome: NodeInviteOutcome) => void | Promise<void>) | undefined;
   /** The host's own node, which every tree the plane builds here holds beside `about`. */
   #hostNode: PlatformNode | undefined;
+  #hostProfileIdOf: ((sub: string) => string | undefined) | undefined;
   /** Smaller figures for a batch's pages, which only a test's host passes ({@link doSync}). */
   #syncPage: (() => SyncPageFigures | undefined) | undefined;
   #orgTree!: OrgTree;
@@ -782,6 +783,8 @@ export class Resources {
    *   `hostNode`: an orgTree node every tree of this host's holds, which the plane writes beneath
    *   the root wherever it builds a tree, as it writes `about`. A host whose node's grants spell its
    *   own name reads `ctx.id.name`, since no call has stamped one when `onStart` builds the plane.
+   *   `profileIdOf`: the Profile of a `sub` that the host has met and the plane has not, such as
+   *   someone the host has invited. A grant that names no other Profile takes this one.
    *   `syncPage`: smaller figures for a batch's pages than {@link SYNC_PAGE_BYTES} and
    *   {@link SYNC_PAGE_ROWS}, read at each page, so a test can end a page without writing 4 MB.
    *   No running system passes it.
@@ -794,6 +797,7 @@ export class Resources {
     options: {
       onInviteOutcome?: (outcome: NodeInviteOutcome) => void | Promise<void>;
       hostNode?: PlatformNode;
+      profileIdOf?: (sub: string) => string | undefined;
       syncPage?: () => SyncPageFigures | undefined;
     } = {},
   ) {
@@ -803,6 +807,7 @@ export class Resources {
     this.#onCommitted = onCommitted;
     this.#onInviteOutcome = options.onInviteOutcome;
     this.#hostNode = options.hostNode;
+    this.#hostProfileIdOf = options.profileIdOf;
     this.#syncPage = options.syncPage;
     this.#build();
     this.requests = this.#buildRequests();
@@ -869,8 +874,8 @@ export class Resources {
   /**
    * The Profile a grant to `sub` names, taken from where the `sub` came from: what the call in
    * hand brought, as the Registry's answer to an invite does, the claims of the person's own call,
-   * a grant they hold already in `view`, or a subscription of theirs. An agent's Profile is named
-   * by its `sub`. `undefined` for `anyone`, and for a `sub` this host has not met.
+   * a grant they hold already in `view`, a subscription of theirs, or what the host knows of them.
+   * An agent's Profile is named by its `sub`. `undefined` for `anyone`, and for a `sub` this host has not met.
    */
   #profileIdOf(sub: string, view: OrgTreeView): string | undefined {
     if (isAgentPrincipal(sub)) return sub;
@@ -878,7 +883,7 @@ export class Resources {
     if (inHand !== undefined) return inHand;
     const claims = this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined;
     if (claims?.sub === sub) return claims.profileId;
-    return profileIdInTree(view, sub) ?? this.#subscriptions.profileIdOf(sub);
+    return profileIdInTree(view, sub) ?? this.#subscriptions.profileIdOf(sub) ?? this.#hostProfileIdOf?.(sub);
   }
 
   /**
@@ -1139,8 +1144,8 @@ export class Resources {
       try { judge(); return undefined; } catch (error) { return error instanceof Error ? error : new Error(String(error)); }
     };
     // A page asks for many files of one version at once, so each version is judged once.
-    const heldByVersion = new Map<string, Set<string> | Error>();
-    const readRefusals = reads.map((r) => refusal(() => this.#mayReadFile(r, heldByVersion)));
+    const heldByVersion = new Map<string, _File[] | Error>();
+    const readRefusals = reads.map((r) => refusal(() => { this.#readableFile(r, heldByVersion); }));
     const storeRefusals = stores.map((r) => refusal(() => this.#mayStoreFile(r)));
     const sign = async (refused: Error | undefined, ticket: { id: string; op: FileTicketOp; size?: number }): Promise<FileTicketAnswer> =>
       refused ? { error: refused } : { ticket: await signFileTicket(env, { scope, ...ticket }) };
@@ -1157,10 +1162,21 @@ export class Resources {
   }
 
   /**
-   * Throws unless the caller may read `resourceId` and its version at `validFrom` holds `fileId` in
-   * a `_File` field. `heldByVersion` keeps each version's answer for the rest of one call.
+   * The `_File` that a version of a resource holds, for host code that reads the bytes itself, as an
+   * agent's `read_attachment` does. It asks what a page's file ticket asks ({@link FileRequests}),
+   * under the claims in hand, and it is on neither surface a host hands the wire.
    */
-  #mayReadFile(request: FileReadRequest, heldByVersion: Map<string, Set<string> | Error>): void {
+  fileIn(request: FileReadRequest): _File {
+    return this.#readableFile(request, new Map());
+  }
+
+  /**
+   * The file `fileId` names, itself or by its display copy, in the version of `resourceId` at
+   * `validFrom`. `heldByVersion` keeps each version's files for the rest of one call.
+   *
+   * @throws unless the caller may read `resourceId` and that version holds the file in a `_File` field.
+   */
+  #readableFile(request: FileReadRequest, heldByVersion: Map<string, _File[] | Error>): _File {
     const { resourceId, validFrom, fileId } = request ?? ({} as FileReadRequest);
     if (typeof resourceId !== 'string' || typeof validFrom !== 'string' || !isFileId(fileId)) {
       throw new InvalidArgumentError('A file read names a resource id, the validFrom of the version shown, and the file\'s id, a v4 UUID');
@@ -1168,27 +1184,29 @@ export class Resources {
     const key = JSON.stringify([resourceId, validFrom]);
     let held = heldByVersion.get(key);
     if (!held) {
-      try { held = this.#fileIdsAt(resourceId, validFrom); } catch (error) { held = error instanceof Error ? error : new Error(String(error)); }
+      try { held = this.#filesAt(resourceId, validFrom); } catch (error) { held = error instanceof Error ? error : new Error(String(error)); }
       heldByVersion.set(key, held);
     }
     if (held instanceof Error) throw held;
-    if (!held.has(fileId)) throw new InvalidArgumentError(`The version of resource '${resourceId}' at ${validFrom} holds no file '${fileId}'`);
+    const file = held.find(({ id, display }) => id === fileId || display?.id === fileId);
+    if (!file) throw new InvalidArgumentError(`The version of resource '${resourceId}' at ${validFrom} holds no file '${fileId}'`);
+    return file;
   }
 
   /**
-   * The ids of every file the version of `resourceId` at `validFrom` holds, once the caller's `read`
+   * Every file the version of `resourceId` at `validFrom` holds, once the caller's `read`
    * there passes. A past version counts, so a page showing history shows its pictures.
    */
-  #fileIdsAt(resourceId: string, validFrom: string): Set<string> {
+  #filesAt(resourceId: string, validFrom: string): _File[] {
     // `read` at the resource's node, a deleted one's included, as a read by id asks it.
     const latest = this.#snapshots.read(resourceId);
     // No page's write lands before an ontology is installed, so nothing here holds a file yet.
-    if (!latest || !this.#installedVersion()) return new Set();
+    if (!latest || !this.#installedVersion()) return [];
     const fields = this.#ensureFacet().row.fields?.[latest.meta.typeName] ?? {};
     const fileFields = Object.entries(fields)
       .filter(([, info]) => info.declared === FILE_TYPE || info.declared === `${FILE_TYPE}[]`)
       .map(([name]) => name);
-    const held = this.#snapshots.fileIdsAt(resourceId, validFrom, fileFields);
+    const held = this.#snapshots.filesAt(resourceId, validFrom, fileFields);
     if (!held) throw new InvalidArgumentError(`Resource '${resourceId}' has no version at ${validFrom}`);
     return held;
   }

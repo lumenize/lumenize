@@ -26,7 +26,8 @@ import type { Galaxy } from './galaxy';
 import { AgentTurns, type TurnParts } from './agent-turn';
 import { APP_AGENT_TOOLS, AppAgentSources, appAgentMessages, shouldAnswer, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
 import { chatsNodeOf, openChat, peopleIn } from './app-chats';
-import { removeScopeFiles } from './files';
+import type { ReadFile } from './attachments';
+import { readScopeFile, removeScopeFiles } from './files';
 import { modelLanes, type ModelLanes } from './model-call';
 import { STEP_PARAMS } from './model-reply';
 import { APP_AGENT_TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
@@ -54,10 +55,13 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
     // Construction is observable: `ctx.id.name`, since `onStart` runs before any identity is
     // stamped. A route that refuses a binding before routing proves itself by this never appearing.
     debug('nebula.Star.onStart').debug('started', { name: this.ctx.id.name })
-    this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), (mutations) => this.#takeUpPosts(mutations),
-      { syncPage: () => this.syncPageFigures(), hostNode: chatsNodeOf(this.ctx.id.name!) })
+    // Before the plane, which asks it for a Profile as it writes its first grants.
     this.#sources = new AppAgentSources({
       kv: this.ctx.storage.kv, lmz: () => this.lmz, app: appOfStar(this.ctx.id.name!), log: 'nebula.Star', waitMs: FIRST_CALLS_MS,
+      answered: (chat, call, outcome) => this.#turns.answered(chat, call, outcome),
+    })
+    this.#resources = new Resources(this.ctx, () => this.lmz, this.#ontologySource(), (mutations) => this.#takeUpPosts(mutations), {
+      syncPage: () => this.syncPageFigures(), hostNode: chatsNodeOf(this.ctx.id.name!), profileIdOf: (sub) => this.#sources.invitedProfile(sub),
     })
     this.#turns = new AgentTurns(this.turnParts())
     this.#turns.resume()
@@ -76,15 +80,19 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
     const plane = this.#resources
     const sources = this.#sources
     const agent = () => agentOfStar(this.lmz.instanceName!)
+    // Read under this Star's own name, never one a file or the model gives.
+    const fileBytes: ReadFile = (id, first) => readScopeFile(this.env.BLOBS, this.lmz.instanceName!, id, first)
     return {
       ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Star', agent,
       // No person holds a grant on `chats` itself, so nobody in a chat reads what the agent looked up.
       roundsOn: APP_CHATS_NODE_ID,
-      tools: APP_AGENT_TOOLS, host: { plane, sources, lmz: () => this.lmz }, toolArgs: () => this.#toolArgsFacet(),
+      tools: APP_AGENT_TOOLS, host: { plane, sources, lmz: () => this.lmz, fileBytes }, toolArgs: () => this.#toolArgsFacet(),
       shouldAnswer: ({ chat, post }) => shouldAnswer({ chat, post, plane, sources, agent: agent() }, {
         env: this.env, lanes: this.modelLanesFor(chat), log: 'nebula.Star', about: { instanceName: this.lmz.instanceName, chat, post: post.id },
       }),
-      firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent() }),
+      firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent(), fileBytes }),
+      // Every picture on a Star is a stored file. Only a Galaxy's Workspace keeps one by its `oid`.
+      pictureBytes: (picture) => fileBytes((picture as { fileId: string }).fileId),
       // With two people in a chat, the words may say what the agent read for one of them, and until
       // a tool call follows them nothing tells them from the reply.
       sendsWords: (chat) => peopleIn(plane, chat).length === 1,

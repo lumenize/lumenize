@@ -103,10 +103,10 @@ function scopeFilesPrefix(scope: string): string {
 /**
  * The bytes of the file `id` stored under `scope`, for the mesh node of that scope alone, which
  * names itself: a Galaxy reads a file a post in its chat holds, to hand it to its model. Throws when
- * no such file is stored.
+ * no such file is stored. `first` reads no more than that many of them.
  */
-export async function readScopeFile(bucket: R2Bucket, scope: string, id: string): Promise<Uint8Array> {
-  const object = await bucket.get(`${scopeFilesPrefix(scope)}${id}`);
+export async function readScopeFile(bucket: R2Bucket, scope: string, id: string, first?: number): Promise<Uint8Array> {
+  const object = await bucket.get(`${scopeFilesPrefix(scope)}${id}`, first === undefined ? undefined : { range: { offset: 0, length: first } });
   if (!object) throw new Error(`no stored file ${id}`);
   return new Uint8Array(await object.arrayBuffer());
 }

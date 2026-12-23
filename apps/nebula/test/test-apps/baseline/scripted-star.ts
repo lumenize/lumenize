@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { clearDebugSink, setDebugSink, type DebugLogOutput } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
-import type { SnapshotMeta } from '@lumenize/resources';
+import type { _File, SnapshotMeta } from '@lumenize/resources';
 import type { StoredRound } from '../../../src/model-reply';
 import type { ChatRecord } from '../../../src/agent-turn';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
@@ -17,11 +17,14 @@ import { createInvitedClient, createSubject, uniqueGalaxyScope, universeAdminCli
 import { NebulaClientTest } from './index';
 import type { ClefStep, ModelStep, StarTest } from './index';
 
-export interface Person { client: NebulaClientTest; sub: string; profileId: string }
-export interface StoredPost { id: string; value: { content: string; answers?: string[] }; meta: SnapshotMeta }
+export interface Person { client: NebulaClientTest; sub: string; profileId: string; email: string }
+type PostValue = { content: string; answers?: string[]; attachments?: _File[] };
+export interface StoredPost { id: string; value: PostValue; meta: SnapshotMeta }
 export type AskedModel = Array<{ role: string; content: string }>;
 
 const TYPES = 'interface Item { name: string; bought: boolean; }';
+/** Those, and a type that holds a file, for {@link scriptedStar}. */
+export const WITH_RECIPES = `${TYPES}\ninterface Recipe { title: string; photo?: _File; }`;
 
 /** The lines each test of a file logs, for its assertions. Call it once, at the top of the file. */
 export function watchLogs() {
@@ -57,15 +60,15 @@ export async function hear(person: Person, chat: string): Promise<Piece[]> {
  * Jennifer's app, with Sally and Sam in it. `lists` is an orgTree node both may write, and `sams`
  * one that Sam alone may. Each holds an `Item` when the test creates one.
  */
-export async function scriptedStar() {
+export async function scriptedStar(types = TYPES) {
   const { galaxy, dev } = uniqueGalaxyScope();
   // An owner of its own for each app, since one may claim only so many.
   const owner = `jennifer-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const { client, accessToken, payload } = await universeAdminClient(NebulaClientTest, new Browser(), galaxy, dev, owner);
-  const jennifer: Person = { client, sub: payload.sub, profileId: payload.profileId };
+  const jennifer: Person = { client, sub: payload.sub, profileId: payload.profileId, email: owner };
   // A fresh stub for each call, since a restart breaks the ones made before it.
   const star = () => env.STAR.getByName(dev) as unknown as DurableObjectStub<StarTest>;
-  client.callStarInstallOntology(dev, { version: 'v1', types: TYPES });
+  client.callStarInstallOntology(dev, { version: 'v1', types });
   await vi.waitFor(() => { expect(client.callCompleted).toBe(true); });
   expect(client.lastError).toBeUndefined();
 
@@ -74,7 +77,7 @@ export async function scriptedStar() {
     const email = `${name.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}@example.com`;
     await createSubject(browser, dev, accessToken, email);
     const { client: theirs, payload: claims } = await createInvitedClient(NebulaClientTest, browser, dev, dev, email);
-    return { client: theirs, sub: claims.sub, profileId: claims.profileId };
+    return { client: theirs, sub: claims.sub, profileId: claims.profileId, email };
   };
   const sally = await join('Sally');
   const sam = await join('Sam');
@@ -99,6 +102,25 @@ export async function scriptedStar() {
 
   const record = (chat: string): Promise<ChatRecord | undefined> => inside((ctx) => ctx.storage.kv.get<ChatRecord>(`chat:${chat}`));
 
+  const post = async (person: Person, chat: string, content: string, more: Omit<PostValue, 'content'> = {}): Promise<string> => {
+    const id = crypto.randomUUID();
+    await person.client.resources.transaction({
+      [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content, ...more } },
+    });
+    return id;
+  };
+  const reply = (chat: string, answers: string): Promise<StoredPost> => vi.waitFor(async () => {
+    const found = (await postsOn(chat)).find(({ meta, value }) => writtenByAgent(meta) && value.answers?.includes(answers));
+    expect(found, `a reply to ${answers}`).toBeDefined();
+    return found!;
+  }, { timeout: 20_000, interval: 50 });
+  const rounds = async (): Promise<Array<StoredRound & { message: string }>> =>
+    (await client.resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: {} })).snapshots
+      .map(({ value }) => value as unknown as StoredRound & { message: string })
+      .sort((a, b) => a.index - b.index);
+  const callsOf = async (written: string): Promise<StoredRound['calls']> =>
+    (await rounds()).filter(({ message }) => message === written).flatMap(({ calls }) => calls);
+
   return {
     galaxy, dev, studio, agent: `agent:${galaxy}`, jennifer, sally, sam, star, inside, postsOn,
     /** Write a file of what the agent is told. */
@@ -118,24 +140,18 @@ export async function scriptedStar() {
     settled: (chat: string, post: string): Promise<void> => vi.waitFor(async () => {
       expect(await record(chat)).toEqual({ settledThrough: { id: post, validFrom: expect.any(String) } });
     }, { timeout: 15_000 }),
-    post: async (person: Person, chat: string, content: string, answers?: string[]): Promise<string> => {
-      const id = crypto.randomUUID();
-      await person.client.resources.transaction({
-        [id]: { op: 'create', typeName: '_ChatMessage', nodeId: chat, value: { content, ...(answers ? { answers } : {}) } },
-      });
-      return id;
+    post,
+    /** The agent's post that answers a post, once it is there. */
+    reply,
+    /** Post as `person`, and answer the reply with the calls of its turn. */
+    ask: async (person: Person, chat: string, text: string, more?: Omit<PostValue, 'content'>): Promise<{ said: string; calls: StoredRound['calls'] }> => {
+      const { id, value } = await reply(chat, await post(person, chat, text, more));
+      return { said: value.content, calls: await callsOf(id) };
     },
-    /** The agent's post that answers `post`, once it is there. */
-    reply: (chat: string, post: string): Promise<StoredPost> => vi.waitFor(async () => {
-      const found = (await postsOn(chat)).find(({ meta, value }) => writtenByAgent(meta) && value.answers?.includes(post));
-      expect(found, `a reply to ${post}`).toBeDefined();
-      return found!;
-    }, { timeout: 20_000, interval: 50 }),
     /** Every round of the app's turns, by its index, for a test whose app has run one turn. */
-    rounds: async (): Promise<Array<StoredRound & { message: string }>> =>
-      (await client.resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: {} })).snapshots
-        .map(({ value }) => value as unknown as StoredRound & { message: string })
-        .sort((a, b) => a.index - b.index),
+    rounds,
+    /** The calls of the turn that wrote a reply, in order. */
+    callsOf,
     items: async (nodeId: string): Promise<Array<{ id: string; name: string }>> =>
       (await client.resources.queryCurrent({ typeName: 'Item', nodeId, filter: {} })).snapshots
         .map(({ resourceId, value }) => ({ id: resourceId, name: (value as { name: string }).name })),
