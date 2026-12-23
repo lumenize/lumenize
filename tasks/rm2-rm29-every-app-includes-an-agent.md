@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI25 and DI26 came after it. One question is open, Q25. It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Pass 1, written on 2026-12-22. Its framing review has run twice, and DI25 to DI27 came after it. No question is open. It has no phases yet. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -78,6 +78,7 @@ The sections below say what this task depends on and what becomes of the code it
 - **RM57** in the same file asks that nobody can change another person's message in Studio's chat. DI25 does that. The row keeps `ServedBuild`, the record of a build that `.dev` serves, which anyone who can post can still overwrite.
 - **RM16** in the same file lets a person reply to one post. That will be an optional field on `_ChatMessage`, so an app's chat can have it too.
 - **[request-access.md](on-hold/request-access.md)** left open how such an ask travels and how it is answered, and DI12 settles both. The file keeps what happens when the only holder of a grant has left, and whether to protect the last admin grant on a tree.
+- **RM43, durable calls,** in [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) stores a call and sends it again until it is answered. `lmz.callAll` stores answers alone, and sends each call once.
 - **RM5** in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) serves tenant Stars, which is when G9 is checked in one.
 - **RM322, the wallet,** in [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), had an agent in every app as its trigger. Nobody pays yet, and Larry chooses the first users, so this task moves the trigger to the first app that charges, or a bill for app agents we no longer want to carry (D8). Each model call's log line names the person whose post it answers, so the bill can be added up.
 - **RM294** in [roadmap-backlog.md](roadmap-backlog.md) gives a persona of a deleted app's name to whoever claims the name next, with its Profile. That Profile can now hold notes. We accept it, since a persona's notes are test data.
@@ -284,8 +285,8 @@ sequenceDiagram
 ```
 
 - **The Star hears of a post because it gives the plane a function to call after each commit,** as the Galaxy does.
-- **The asks go out together, and the turn goes on when each has answered.** Each is an `lmz.call` under the claims on the post. The Star keeps the last answer to each in its own storage, and uses it when one fails. The notes are the exception. The Star drops them when the turn ends, and a turn whose ask for them fails goes on without them.
-- **An ask with no answer after a few seconds counts as failed** (D69). A Profile that restarts after it takes a call never answers it. So the turn's record names the asks still out, and an alarm ends the wait. Q25 asks whether this part belongs in Mesh.
+- **The asks go out together, and the turn goes on when each has answered.** They are one `lmz.callAll` (DI27), and each call runs under the claims on the post. The Star keeps the last answer to each in its own storage, and uses it when one fails. The notes are the exception. The Star drops them when the turn ends, and a turn whose ask for them fails goes on without them.
+- **An ask with no answer after a few seconds counts as failed** (D69). A Profile that restarts after it takes a call never answers it. The turn then goes on as it does for any ask that failed.
 - **What the model is sent,** in this order:
   - the guidance for every app's agent, which ships with the platform
   - the agent's own name, the app's `AGENTS.md`, and the name and description of each skill
@@ -294,7 +295,7 @@ sequenceDiagram
   - the newest posts that fit, each with its time
 - **A Profile is a Durable Object, and each person has one of their own.** It is the class `Profile` in Mesh, and each object is named by a `profileId`. The app's agent has one too (DI16). So the diagram shows Basil's and Sally's, and a chat with Sam in it would ask his as well.
 - **Asking a Profile is cheap, and none of these asks goes to the Registry.** A Profile gives its public fields to any caller, and gives Sally her own notes. It reads both from its own storage. A call from one Durable Object to another takes about 5 to 12 ms, plus the distance if the two are far apart. A turn's calls to the model take seconds.
-- **The Star keeps each person's name beside the `profileId` it came from.** A turn asks again for the people in its chat, so a changed name is right on their next turn. `find_people` looks through every grant in the Star, and asks for each name the Star lacks or has held for more than a day. The first search of the day in a Star of 100 people makes up to 100 calls, and the next makes few or none.
+- **The Star keeps each person's name beside the `profileId` it came from.** A turn asks again for the people in its chat, so a changed name is right on their next turn. `find_people` looks through every grant in the Star, and asks for each name the Star lacks or has held for more than a day, in one `lmz.callAll`. The first search of the day in a Star of 100 people makes up to 100 calls, and the next makes few or none.
 - **The guidance for every app's agent says how it behaves.** It offers a way forward after a refusal, writes Markdown, and never names the model. In a chat with more than one person, it says whose access it used when that isn't obvious, as `docs/vision/auth.md` § *When the agent acts* asks. It remembers that everyone in the chat reads what it writes, a person's notes included. So it shares a person's data there only when that person asked for it or agreed.
 - **Each round is stored before the turn goes on,** as Studio's is. A turn that is cut off continues from its last round when the Star starts again.
 - **A turn that can't finish ends with a post that says so,** as Studio's does when it runs past its deadline or fails. So Sally is never left waiting for a reply that is not coming.
@@ -401,7 +402,7 @@ sequenceDiagram
 | What the model is sent first | `#guidanceBundles`, `#historyBundle` | Studio's guidance, the app's files, the chat | the list in DI9 |
 | The next post | `#decisionFor` | the model picks one of those waiting | the oldest that DI10 says to answer, or none (DI13) |
 | The turn in progress | `TURN_ROW_KEY`, `#turnInFlight` | one record | a record for each chat |
-| An answer that comes later | `onTabAnswer`, `onInstallAnswer`, `#waitingOn` | a tab's, and an install's | the Registry's to an `invite`, and a Profile's about a note |
+| An answer that comes later | `onTabAnswer`, `onInstallAnswer`, `#waitingOn` | a tab's, and an install's | the Registry's to an `invite`, a Profile's about a note, and the names for `find_people` |
 | What a tool read | `writeBlob`, `readBlob` | a blob in the Workspace's git store | the text on the round itself, and a picture by its `_File` id |
 | The reply | `#commitTurn`, `#commitAnswering` | a `TurnSummary`, to commit beside the `_ChatMessage` | nothing |
 | The key for the model's cache | `x-session-affinity` | the Galaxy's, as today | one for each chat |
@@ -570,6 +571,32 @@ return snapshots.map((round) => round.value);
 - **It also has Studio's agent set the app's agent up.** It asks about suggestions and about speaking first, and describes the app in the agent's `AGENTS.md`.
 - **What it says about being refused changes too.** `api-reference.md` § *Show the refusal, and offer to ask* leaves how the ask travels to the app, and `apps/nebula/platform/AGENTS.md` says to offer one. Both now say to open a chat with `client.chats.open`.
 
+### In Mesh
+
+**DI27. `lmz.callAll` sends a list of calls, and gives one handler all of their results.** This is `find_people` asking for two names:
+
+```ts
+const read = this.ctn<Profile>().read();
+this.lmz.callAll([
+  { bindingName: 'PROFILE', instanceName: 'p-sally…', remote: read },
+  { bindingName: 'PROFILE', instanceName: 'p-sam…', remote: read },
+],
+  this.ctn().onNames(chatId),
+  { timeoutMs: 5_000 });
+
+// Runs once. Each result is a value or an Error, in the order of the calls.
+onNames(chatId: string, results?: Array<ProfileSnapshot | Error>): void { … }
+```
+
+- **Each entry is an ordinary `lmz.call`,** to any mesh node, with a remote continuation of its own. So nothing new crosses the wire, and the node that is called can't tell the difference.
+- **The node stores each answer as it comes.** Each arrives by itself, and the node may be evicted between two of them. When the last one is in, the node removes what it stored and runs the handler.
+- **An alarm ends the wait.** A call with no answer by then gets a `TimeoutError` in its place in the list. An answer that comes later is dropped. The wait is 30 seconds unless the caller says otherwise, as it is for a page's `lmz.callAsync`.
+- **C12. The handler runs once,** whatever order the answers and the alarm come in, and even if the node was evicted while it waited.
+- **The handler is given no claims, and takes what it needs as arguments** (D71). The alarm may be what runs it, and an alarm carries none. Reading `callContext` there throws either way, so a handler that needs it fails in its first test. A turn needs none, because it acts from the claims on its post.
+- **A list that names a binding the Worker lacks throws at the call,** before anything is sent. An empty list runs the handler with an empty list.
+- **Only a Durable Object has it,** a `ScopedMeshDO` or an `UnscopedMeshDO`, because it needs storage and an alarm (ADR-007). A page can use `Promise.all` over `lmz.callAsync`.
+- **It is documented with Mesh's other calls,** in `website/docs/mesh/calls.mdx` and `mesh-api.mdx`.
+
 ### The order of the build
 
 **DI24. What could change the design comes first, and what nothing rests on comes last.**
@@ -577,6 +604,7 @@ return snapshots.map((round) => round.value);
 - **Clef 2 was measured before the phases,** since a poor result would have changed DI10. It did not (D62).
 - **Studio's chat moves to the shared types first** (DI25). Its own tests and `/live` scenarios check the move while nothing else depends on it. It also deletes code that the next step would have had to move. About 70 test and harness files name one of the old types, and most need only the new name.
 - **The shared turn code comes next** (DI22), checked the same way.
+- **`lmz.callAll` lands before the Star's first turn** (DI27). It needs nothing else here, and Mesh has tests of its own for it.
 - **The Profile's changes land before the agent writes a note** (D17).
 - **G16 and G17 are last** (D57). The roster's fix (D64) lands just before them.
 
@@ -584,6 +612,7 @@ return snapshots.map((round) => round.value);
 
 - **ADR-003:** the Star holds no reply Promise open across a hop. Each answer from the Galaxy, the Registry or a Profile arrives in a result handler, and the turn goes on from storage.
 - **ADR-005:** a write the agent makes names the moment it read, as a page's does.
+- **ADR-007:** the core that every kind of mesh node shares needs no storage. `lmz.callAll` does, so it is a Durable Object's alone (DI27).
 - **ADR-008:** every member of the Star can read who is in each chat. What was said in one can be read by the people in it, by an admin, and by anyone granted the root (DI23).
 - **ADR-016:** what the agent writes for Sally records her claims with the agent in `act`, and no check reads `act`.
 - **ADR-023:** the hooks that write a new app's agent's Profile and clear a deleted one's are our own code alone, so what they call is `@rawRpc()`-decorated.
@@ -598,7 +627,7 @@ return snapshots.map((round) => round.value);
   - **`docs/vision/_ai-security.md`:** what it says is recorded of a turn names `Message` and its `codegen` (DI25).
   - **`docs/vision/strategy.md`:** its notes that today's code has no app's agent, and shows nobody who can say yes.
   - **`security.md`:** its list of what a host does as its own system principal gains the Star writing back the agent's node and grant. A tool now refuses a write to a platform type, where only the client door does today (DI6).
-  - **`mesh.md`** § *Nebula reaches its resources the way an app does*: a node the plane writes because its host asked.
+  - **`mesh.md`** § *Nebula reaches its resources the way an app does*: a node the plane writes because its host asked. Its section on `call()` gains `lmz.callAll`.
   - **`studio-guidance.md`:** a home for what every app's agent is told, and one for what a user-developer tells theirs.
 
 ## Beyond this task
@@ -623,32 +652,6 @@ return snapshots.map((round) => round.value);
 - **A script in place of a tool for each operation.** It is RM30 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). An experiment found that it gains little on Studio's default model.
 - **An agent that wakes with nobody there,** such as when a memory's season comes round. It is RM396 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md).
 - **A long chat compacted.** It is RM26 in the same file.
-
-## Open questions
-
-**Q25. Should this task add a call to Mesh that sends several calls and gives one handler all of the results?** The idea is Larry's (2026-12-23). A turn's asks need it (DI9), and so does `find_people`, which may ask many Profiles for a name. It might look like this:
-
-```ts
-const read = this.ctn<Profile>().read();
-this.lmz.callAll([
-  { bindingName: 'PROFILE', instanceName: 'agent:acme.groceries', remote: read },
-  { bindingName: 'PROFILE', instanceName: 'p-sally…', remote: read },
-],
-  // Runs once, with a value or an Error for each call, in the order above
-  this.ctn().onNames(chatId),
-  { timeoutMs: 5_000 });
-```
-
-- **It is more than a loop over `lmz.call`.** Each answer arrives by itself, and the node may have been evicted between two of them. So the node stores the answers until the last one is in, and sets an alarm for one that never comes. `lmz.broadcast` stores nothing, because it only hears of failures.
-- **Only a Durable Object would have it.** A page can already use `Promise.all` over `lmz.callAsync`. A `MeshWorker` has no storage.
-
-| Option | For | Against |
-|---|---|---|
-| **In Mesh, in this task** (recommended) | The Star needs the same storage and alarm either way. Any Durable Object on Mesh could then use them. | Mesh gains a method to document, and tests of its own. |
-| In the Star's own code, with a roadmap row for Mesh | This task stays smaller. | The Star's code is replaced once Mesh has it. |
-| One ask after another | No list of answers to keep. | Each still needs the alarm. In a Star of 100 people, `find_people` could take a second or more. |
-
-The name in the example is Claude's. Larry's was `lmz.calls`, which is one letter away from `lmz.call`.
 
 ## Decisions
 
@@ -720,3 +723,5 @@ The name in the example is Claude's. Larry's was `lmz.calls`, which is one lette
 | D67 | **Studio's chat uses `_ChatMessage` and `_ChatRound` too, and what a turn came to is a type of its own** (Larry, 2026-12-23). He agreed to the name `TurnSummary`. That the move comes first in the build is Claude's. | Studio keeps `Message` and `Round`, because a `Message` holds what a build did (Claude, D45 until this date) — there would be two types for one thing for good, and the code for an edited post would stay. A setting for whether `thought` is kept (Larry, if losing it would cost us the analysis) — the rounds hold the same reasoning, always and in more detail. A build's fields on `_ChatMessage` (Claude) — every app's posts would have them, and no app's agent builds. The list of ops that row RM398 of [roadmap-backlog.md](roadmap-backlog.md) would let any type have (Claude) — it would refuse the edit, and leave the two types. |
 | D68 | **Studio's agent reads the rounds of the app's agent in `.dev`, to help improve its guidance** (Larry, 2026-12-23). That it does so through a tab is Claude's. | A tool on the Galaxy that reads the Star (Claude) — a collaborator's claims on the Galaxy give no way into the Star, and a tab has one already. |
 | D69 | **An ask that has not answered after a few seconds counts as failed** (Claude, 2026-12-23). | Leaving it to the turn's own deadline — Sally would wait 14 minutes because a Profile restarted. |
+| D70 | **Mesh gains a call that takes a list, and this task builds it** (Larry, 2026-12-23) (was Q25). The start of a turn and `find_people` both need it. The name `lmz.callAll` is Claude's. | `lmz.calls` (Larry) — one letter away from `lmz.call`. The Star's own code, and Mesh later (Claude) — it needs the same storage and alarm, and would be replaced. One call after another (Claude) — each still needs the alarm, and `find_people` could take a second or more in a Star of 100 people. |
+| D71 | **The handler of `lmz.callAll` never has claims to read** (Claude, 2026-12-23). | The claims of whichever answer came last — the handler would work until the first timeout, and then throw. The caller's claims, stored with the list — a node acts from claims it stored in one way alone, from the record of a post or another write (ADR-025). |
