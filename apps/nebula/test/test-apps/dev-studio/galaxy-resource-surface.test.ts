@@ -147,7 +147,7 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     // Every public method is wire-reachable as `resources.orgTree().<name>`; each checks itself.
     expect(surfaces.orgTreeMethods).toEqual([
       'addEdge', 'checkPermission', 'deleteNode', 'ensureNode', 'evaluatePermissions', 'getEffectivePermission',
-      'getNodeAncestors', 'getNodeDescendants', 'getState', 'nodesAtOrAbove', 'nodesAtOrBelow', 'relabelNode', 'removeEdge', 'renameNode',
+      'getNodeAncestors', 'getNodeDescendants', 'getState', 'grantsOf', 'nodesAtOrAbove', 'nodesAtOrBelow', 'relabelNode', 'removeEdge', 'renameNode',
       'reparentNode', 'requirePermission', 'revokePermission', 'setPermission', 'undeleteNode',
     ]);
   });

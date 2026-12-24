@@ -643,4 +643,15 @@ export class OrgTree {
     if (!nodeOf(this.#view, nodeId)) return null
     return [nodeId, ...getNodeAncestorsPure(this.#view, nodeId)]
   }
+
+  /**
+   * Every grant `sub` holds, each with the node it sits on. It asks for no caller, for the reason
+   * {@link nodesAtOrBelow} gives, and each entry is a copy.
+   */
+  grantsOf(sub: string): Array<{ nodeId: string } & OrgNodeValue['grants'][string]> {
+    return Object.entries(this.#view.nodes).flatMap(([nodeId, { value }]) => {
+      const grant = grantIn(value.grants, sub)
+      return grant ? [{ nodeId, ...grant }] : []
+    })
+  }
 }

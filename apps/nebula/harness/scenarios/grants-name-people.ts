@@ -11,16 +11,19 @@
  *  2. **A starting grant Austen gives herself, on an orgTree node she makes, holds it too.** *Reds
  *     if `ensureNode` stores its starting grants without looking.* That her own claims are read is
  *     the baseline lane's to show, since here her invite's grant holds the id already.
- *  3. **A grant Jennifer makes later holds it, once Austen's page is closed and no subscription of
- *     hers is left**, from the grants Austen already holds in the tree. Closing a page removes no
- *     row, so Jennifer makes the second orgTree node first: that write is sent to Austen's tab, and
- *     the limb waits for the line that says the tab's rows were removed. Jennifer's page then shows
- *     the grant as "Austen". *Reds if the plane does not look through the tree's other grants, or
- *     if it takes the id from the caller's claims for every grant.*
+ *  3. **A grant Jennifer makes later holds it, once Austen's page is closed**, from the grants
+ *     Austen already holds in the tree. The limb first waits for the line that says her tab's rows
+ *     were removed, since an open page would have the grant labelled for her. Jennifer's page then
+ *     shows the grant as "Austen". *Reds if the plane does not look through the tree's other grants,
+ *     or if it takes the id from the caller's claims for every grant.*
+ *  4. **A grant made before the Galaxy had met its person is labelled when they arrive.** Jennifer
+ *     makes Sam a member with no grant, which the Galaxy hears nothing of, then grants him `read`. The
+ *     grant holds no id, and her page shows nobody's name. Sam accepts and opens a page, and hers
+ *     shows "Sam" with nothing done on it. *Reds if the plane does not write a caller's own
+ *     `profileId` beside their grants as their page connects.*
  *
  * It runs on a Galaxy, which always has its chat's ontology, since a Star with no build refuses an
- * invite. `needsContainer = false`. `packages/resources/test/org-tree.test.ts` holds the case this
- * one cannot reach, a tree where the `sub` holds no other grant.
+ * invite. `needsContainer = false`.
  */
 import assert from 'node:assert/strict';
 import { effect, effectScope } from '@vue/reactivity';
@@ -28,6 +31,7 @@ import { createNebulaClient } from '@lumenize/resources/frontend';
 import type { NodeInviteAck } from '@lumenize/resources';
 import { ROOT_NODE_ID, type OrgNodes } from '@lumenize/resources/client';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
+import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, treeOf } from '../lib/harness';
@@ -71,6 +75,33 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(austensId, 'Austen\'s session carries a profileId claim');
     assert.notEqual(austensId, jennifer.client.claims.profileId, 'the two must be different people, or no limb can tell whose id a grant holds');
 
+    /** What a page of Jennifer's shows for the grant `sub` holds, read as a component's render does,
+     *  from the grant to the name. The page holds the tree by the time this resolves. */
+    const nameOnJennifersPage = async (nodeId: string, sub: string): Promise<() => string | undefined> => {
+      const ctx = jennifer.browser.context(scopeUrlOf(stack, galaxy));
+      const page = createNebulaClient({
+        baseUrl: scopeUrlOf(stack, galaxy), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
+        fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
+        onShouldRefreshUI: () => {},
+      });
+      closers.push(() => page.client[Symbol.dispose]());
+      await page.ready;
+      let shown: string | undefined;
+      let granted = false;
+      const scope = effectScope();
+      closers.push(() => scope.stop());
+      scope.run(() => {
+        effect(() => {
+          const grant = (page.store.resources._OrgNode as unknown as OrgNodes | undefined)?.[nodeId]?.value.grants[sub];
+          const profiles = page.store.lmz.profiles as Record<string, { value?: { nickname?: string } } | null | undefined>;
+          granted = grant !== undefined;
+          shown = grant?.profileId === undefined ? undefined : profiles[grant.profileId]?.value?.nickname;
+        });
+      });
+      await until(() => granted, (held) => held, 'the grant on Jennifer\'s page');
+      return () => shown;
+    };
+
     await limb('limb 1 — an invite\'s grant holds the profileId in Austen\'s own claims', async () => {
       const grant = await until(() => grantAt(family, austenSub), (held) => held !== undefined, 'the invite\'s grant');
       assert.deepEqual(grant, { permission: 'admin', profileId: austensId }, 'the invited grant');
@@ -82,7 +113,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual(await grantAt(own, austenSub), { permission: 'admin', profileId: austensId }, 'the grant Austen gave herself');
     });
 
-    await limb('limb 3 — a later grant holds it with no subscription of Austen\'s left, and Jennifer\'s page shows her name', async () => {
+    await limb('limb 3 — a later grant holds it with Austen\'s page closed, and Jennifer\'s page shows her name', async () => {
       const austensTab = austen.client.lmz.instanceName;
       const itsRowsWent = (line: DebugLine) => line.message === 'rows removed' && clientIdIn(line.data) === austensTab;
       austen.dispose();
@@ -95,27 +126,29 @@ export async function run(stack: DevStack): Promise<void> {
       await jennifer.client.orgTree.setPermission(second, austenSub, 'read');
       assert.deepEqual(await grantAt(second, austenSub), { permission: 'read', profileId: austensId }, 'the grant Jennifer made later');
 
-      const ctx = jennifer.browser.context(scopeUrlOf(stack, galaxy));
-      const page = createNebulaClient({
-        baseUrl: scopeUrlOf(stack, galaxy), platformOrigin: stack.baseUrl, ontologyVersion: CHAT_MESSAGE_ONTOLOGY_VERSION,
-        fetch: ctx.fetch, sessionStorage: ctx.sessionStorage, BroadcastChannel: ctx.BroadcastChannel,
-        onShouldRefreshUI: () => {},
+      const shown = await nameOnJennifersPage(second, austenSub);
+      await until(shown, (name) => name !== undefined, 'the grant to show a name on Jennifer\'s page');
+      assert.equal(shown(), 'Austen', 'the name the page shows for the grant');
+    });
+
+    await limb('limb 4 — a grant made before the Galaxy met Sam is labelled when he arrives, and Jennifer\'s page shows his name', async () => {
+      let samSub = '';
+      let shown: () => string | undefined = () => undefined;
+      const samsSession = await joinByEmail(stack, testToken, galaxy, 'Sam', async (email) => {
+        const invited = await jennifer.client.lmz.callAsync('AUTH_FACADE', undefined,
+          jennifer.client.ctn<AuthFacade>().invite(galaxy, [{ email }]));
+        samSub = invited.results[0]!.sub;
+        await jennifer.client.orgTree.setPermission(second, samSub, 'read');
+        assert.deepEqual(await grantAt(second, samSub), { permission: 'read' }, 'the grant, before the Galaxy has met Sam');
+        shown = await nameOnJennifersPage(second, samSub);
       });
-      closers.push(() => page.client[Symbol.dispose]());
-      await page.ready;
-      // Read as a component's render does, from the grant to the name.
-      let shown: string | undefined;
-      const scope = effectScope();
-      closers.push(() => scope.stop());
-      scope.run(() => {
-        effect(() => {
-          const grant = (page.store.resources._OrgNode as unknown as OrgNodes | undefined)?.[second]?.value.grants[austenSub];
-          const profiles = page.store.lmz.profiles as Record<string, { value?: { nickname?: string } } | null | undefined>;
-          shown = grant?.profileId === undefined ? undefined : profiles[grant.profileId]?.value?.nickname;
-        });
-      });
-      await until(() => shown, (name) => name !== undefined, 'the grant to show a name on Jennifer\'s page');
-      assert.equal(shown, 'Austen', 'the name the page shows for the grant');
+      assert.equal(shown(), undefined, 'the name on Jennifer\'s page before Sam has opened one');
+      const sam = await connectDriver(stack, { scope: galaxy, session: samsSession, onTree: () => {} });
+      closers.push(() => sam.dispose());
+      assert.equal(sam.client.claims.sub, samSub, 'the session is of the membership the invite made');
+      await until(shown, (name) => name !== undefined, 'the grant to show a name on Jennifer\'s page');
+      assert.equal(shown(), 'Sam', 'the name the page shows for the grant');
+      assert.deepEqual(await grantAt(second, samSub), { permission: 'read', profileId: sam.client.claims.profileId }, 'the grant once Sam has arrived');
     });
 
     // The shared app is the run's, and a deployed target keeps it, so this run's nodes go.

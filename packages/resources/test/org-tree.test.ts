@@ -13,8 +13,8 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { mesh } from '@lumenize/mesh/client';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ABOUT_NODE_ID, ANYONE, buildOrgTreeView, END_OF_TIME, NebulaClient, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
-import type { OrgNodes, OrgNodeValue, OrgTreeView, PushMessage, TransactionResult } from '@lumenize/resources';
+import { ABOUT_NODE_ID, ANYONE, buildOrgTreeView, END_OF_TIME, NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedFormOf } from '@lumenize/resources/client';
+import type { OrgNodes, OrgNodeValue, OrgTreeView, PushMessage, QueryReadResult, SyncPage, TransactionResult } from '@lumenize/resources';
 import { CURRENT_NODES_SQL, LATEST_MOMENT_KEY } from '../src/snapshots';
 import type { OperationDescriptor } from '../src/snapshots';
 import { PLATFORM } from '../../mesh/test/auth/test-helpers';
@@ -278,26 +278,93 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     await vi.waitFor(async () => expect(await admin.orgTree.getState()).toEqual(host), { timeout: 10000 });
   });
 
-  // A tree where the `sub` holds no other grant, which the `/live` scenario `grants-name-people`
-  // cannot reach. MUTATIONS: leave out the look at the subscriptions, and the watcher's grant names
-  // no Profile. Compare a repeated grant by its permission alone, and the late grant keeps none.
-  it('a grant names the Profile of a member with a page open, and names none for one the host has not met', async () => {
+  /** The tree in the answer to a page's first batch. The page holds no tree of its own, so this batch is the first. */
+  const firstAnswer = async (page: NebulaClient, universe: string): Promise<OrgNodes> => {
+    const answer = await page.lmz.callAsync('STAR', universe,
+      client_sync(page, { subscriptions: [{ query: storedFormOf('current', ORG_TREE_QUERY) }] })) as SyncPage;
+    const [read] = Object.values(answer.queries) as unknown as [QueryReadResult];
+    return Object.fromEntries(read.snapshots.map(({ resourceId, value }) => [resourceId, { value }]));
+  };
+  /** The latest grant `sub` holds at a node, as stored. */
+  const grantAt = async (universe: string, nodeId: string, sub: string) => (await rowsOf(universe, nodeId)).at(-1)!.value.grants[sub];
+
+  // MUTATIONS, each in `#healGrantLabels` or at its call: drop the call, and no grant is labelled.
+  // Call it after the batch is answered, and the page's own tree lacks the label. Drop the system
+  // principal, and a member who holds `read` is refused. Heal the first grant alone, and the second
+  // stays bare. Heal the first grant of anyone, and a stranger's is given this person's Profile.
+  // Drop the filter, and the second connection says it labelled them again.
+  it('a page that connects has its person\'s own grants labelled, once, and no one else\'s', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const [late, absent] = [await loginAt(universe), await loginAt(universe)];
+    const kid = uuid();
+    await admin.orgTree.ensureNode(kid, ROOT_NODE_ID, 'kid', 'Kid', [{ sub: late.sub, permission: 'write' }]);
+    await admin.orgTree.setPermission(ROOT_NODE_ID, late.sub, 'read');
+    await admin.orgTree.setPermission(ROOT_NODE_ID, absent.sub, 'read');
+    expect([await grantAt(universe, kid, late.sub), await grantAt(universe, ROOT_NODE_ID, late.sub)], 'the fixture: grants made before the host met their person')
+      .toStrictEqual([{ permission: 'write' }, { permission: 'read' }]);
+
+    const labelled: unknown[] = [];
+    setDebugSink((entry) => { if (entry.message === 'grants were given their holder\'s profileId') labelled.push(entry.data); });
+    using page = await pageClient(late, 'tab1', false);
+    const { profileId } = page.claims;
+    const held = await firstAnswer(page, universe);
+    expect([held[kid]!.value.grants[late.sub], held[ROOT_NODE_ID]!.value.grants[late.sub]], 'the tree the page was answered with')
+      .toStrictEqual([{ permission: 'write', profileId }, { permission: 'read', profileId }]);
+    expect(await grantAt(universe, ROOT_NODE_ID, absent.sub), 'a grant whose person has not come').toStrictEqual({ permission: 'read' });
+    expect((await rowsOf(universe, kid)).at(-1)!.sub, 'who the write is recorded as').toBe(`system:${universe}`);
+
+    const rows = await rowCount(universe);
+    using again = await pageClient(late, 'tab2', false);
+    expect((await firstAnswer(again, universe))[kid]!.value.grants[late.sub], 'a second tab').toStrictEqual({ permission: 'write', profileId });
+    expect(await rowCount(universe), 'a connection whose labels agree writes nothing').toBe(rows);
+    clearDebugSink();
+    expect(labelled, 'the lines that say so').toEqual([{ instanceName: universe, sub: late.sub, nodeIds: expect.toSatisfy((ids: string[]) => ids.length === 2 && ids.includes(kid) && ids.includes(ROOT_NODE_ID)) }]);
+  });
+
+  // The grant's message brings the open page back to the host. MUTATION: drop the call to
+  // `#healGrantLabels` → the grant stays bare.
+  it('a grant to a member with a page open is labelled without them doing anything', async () => {
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     using watcher = await pageClient(await loginAt(universe));
-    using late = await pageClient(await loginAt(universe), 'tab1', false);
-    const [watching, unmet] = [watcher.claims, late.claims];
-    const grant = async (sub: string) => (await rowsOf(universe, ROOT_NODE_ID)).at(-1)!.value.grants[sub];
+    const { sub, profileId } = watcher.claims;
+    await admin.orgTree.setPermission(ROOT_NODE_ID, sub, 'read');
+    await vi.waitFor(async () => expect(await grantAt(universe, ROOT_NODE_ID, sub)).toStrictEqual({ permission: 'read', profileId }), { timeout: 10000 });
+  });
 
-    await admin.orgTree.setPermission(ROOT_NODE_ID, watching.sub, 'read');
-    expect(await grant(watching.sub), 'the member whose page holds the tree').toStrictEqual({ permission: 'read', profileId: watching.profileId });
-    await admin.orgTree.setPermission(ROOT_NODE_ID, unmet.sub, 'read');
-    expect(await grant(unmet.sub), 'the member with no subscription').toStrictEqual({ permission: 'read' });
+  // The grant is written as an invite writes one, with the Profile its address had then.
+  // MUTATION: heal only a grant with no label → the old Profile stays.
+  it('a grant that names another Profile is given the one its person\'s token names', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const late = await loginAt(universe);
+    await (runInDurableObject as any)(env.STAR.getByName(universe), (host: any) => host.lmz.asSystemPrincipal(() =>
+      host.plane.withProfilesOf([{ sub: late.sub, profileId: 'an-earlier-profile' }],
+        () => host.plane.requests.orgTree(ONTOLOGY_VERSION).setPermission(ROOT_NODE_ID, late.sub, 'write'))));
+    expect(await grantAt(universe, ROOT_NODE_ID, late.sub), 'the fixture').toStrictEqual({ permission: 'write', profileId: 'an-earlier-profile' });
 
-    // Once their page holds the tree, the same grant again fills it in.
-    await late.orgTree.open();
-    await admin.orgTree.setPermission(ROOT_NODE_ID, unmet.sub, 'read');
-    expect(await grant(unmet.sub), 'the same grant, once the host has met them').toStrictEqual({ permission: 'read', profileId: unmet.profileId });
+    using page = await pageClient(late);
+    expect(await grantAt(universe, ROOT_NODE_ID, late.sub)).toStrictEqual({ permission: 'write', profileId: page.claims.profileId });
+    expect(admin.claims.sub).not.toBe(late.sub);
+  });
+
+  // MUTATION: let the throw out of `#healGrantLabels` → the page's tree never opens.
+  it('a label that cannot be written is logged, and the page still opens', async () => {
+    const universe = uniqueScope('t');
+    using admin = await pageClient(await loginAt(universe));
+    const late = await loginAt(universe);
+    await admin.orgTree.setPermission(ROOT_NODE_ID, late.sub, 'read');
+    await (runInDurableObject as any)(env.STAR.getByName(universe), (host: any) => {
+      host.plane.withProfilesOf = () => { throw new Error('no label today'); };
+    });
+    const logged: string[] = [];
+    setDebugSink((entry) => { if (entry.level === 'error') logged.push(entry.message); });
+    try {
+      using page = await pageClient(late, 'tab1', false);
+      expect((await firstAnswer(page, universe))[ROOT_NODE_ID]!.value.grants[late.sub]).toStrictEqual({ permission: 'read' });
+    } finally { clearDebugSink(); }
+    expect(logged).toEqual(['a grant\'s profileId could not be written']);
   });
 
   // MUTATION: drop the agent's case from the plane's lookup → the agent's grant names no Profile.

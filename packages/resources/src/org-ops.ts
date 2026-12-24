@@ -69,8 +69,8 @@ export const ORG_TREE_QUERY = { typeName: ORG_NODE_TYPE, nodeId: ROOT_NODE_ID, f
  * node has each parent once and a grantee one permission at a node, by construction.
  *
  * A grant's `profileId` names the Profile of who holds it, so a page can show their name. The host
- * fills it in, and it is absent for {@link ANYONE} and for a `sub` whose Profile the host has not
- * met. It is for display: no check reads it (ADR-013).
+ * fills it in. It is absent for {@link ANYONE}, and for a person the host has not met, until a page
+ * of theirs is next open. It is for display: no check reads it (ADR-013).
  */
 export interface OrgNodeValue {
   slug: string;

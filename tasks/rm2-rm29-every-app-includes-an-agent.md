@@ -495,7 +495,7 @@ grants: {
 - **`profileId` is optional, since a grant to `anyone` has none.** An agent's is its `sub` (D36).
 - **A page goes from a grant to a Profile, and so to a name and a picture** (D21, D24).
 - **It comes from where the `sub` came from.** The answer to an invite carries both, once the Registry adds it. A person's own call carries theirs in its claims. Another grant they hold in the same tree has it already.
-- **When none of those has it, the plane looks for a page the person has open in that Star,** since a subscription's row holds both ids. That covers a `setPermission` that names a member who holds no other grant. If they have no page open, the grant is written without it, and a page shows no name for them.
+- **When none of those has it, the grant is written without it, and the person's own page fills it in** (D129). Each page starts with a batch that asks for what it subscribes to. The mesh node then compares the `profileId` in the caller's claims with the one beside each of their grants, and writes any that is missing or different. Say Jennifer grants Sam `read` before he has ever opened the app. Her page shows "Someone" for him until he opens it, and then "Sam".
 - **Grants stay keyed on `sub`,** and no permission check reads the `profileId`.
 
 ### What the app's agent is told
@@ -746,7 +746,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 - **No approval step** (`docs/vision/_ai-security.md`). Sam's yes in DI12 is how the agent comes to hold claims that can read his list.
 - **What this changes elsewhere:**
   - **ADR-012** and `docs/vision/auth.md` § *Profiles*: whose notes an agent is sent, and that a page is refused them (DI15), and who may change an agent's Profile (DI16).
-  - **ADR-013:** a grant carries a `profileId` (DI17).
+  - **ADR-013:** a grant carries a `profileId`, which joins the copies that heal themselves (DI17, D129).
   - **ADR-025** and `docs/vision/auth.md` § *How the claims travel*: an agent's `sub` may name an app, as `agent:acme.groceries` does.
   - **`docs/vision/auth.md`** § *When the agent acts*: an app's agent beside Studio's. § *Why upward exists*: an app's guidance is data on its Galaxy, which each Star reads as a turn starts.
   - **`docs/vision/strategy.md`:** its notes that today's code has no app's agent, and shows nobody who can say yes. It also says the agent names whose authority it uses, which an app's agent does only when that isn't obvious (DI29).
@@ -807,7 +807,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D21 | **The chat component subscribes to the Profile of each person in the chat** (Larry, 2026-12-22). A name or a picture that changes then shows at once, in the posts and in the list. The subscription carries the public fields alone, and never the private notes (ADR-012). | The Profiles of those who have posted, as Studio does — a person who has said nothing yet would have no name. |
 | D22 | **Sam's yes shares the list once, and the agent may offer to share it from now on** (Larry, 2026-12-22) (was Q13). DI12 says when it offers and what the offer names. Sam's yes to the offer is again his own post, so the grant needs `admin` on the list's node. | From now on, at any yes — someone who agreed to one look would have given more. Once, with no offer — Sally and Sam would go through it every time. |
 | D23 | **The agent may speak first** (Larry, 2026-12-22) (was Q16). A turn already runs as the agent, and only its tool calls run under a person's claims. So it can read the chat and post in it, and cannot read the person's data until they answer. It does this only where the user-developer asked for it (Claude). D72 says when. | Leaving it for later (Claude) — a chat already holds all that such a turn needs. |
-| D24 | **A grant in the orgTree carries the person's `profileId` beside their `sub`** (Larry, 2026-12-22) (was Q15). Every member's page holds the whole orgTree, so it can go from any grant to that person's Profile. The chat component finds each person's Profile there, and the agent can say that Sam may approve. An app can name everyone a list is shared with, which it cannot do today. ADR-013 turned this copy down, so this task amends it. Someone who administers the Star and holds no grant is not covered, and the agent calls them an admin. Where the `profileId` comes from is Claude's (DI17). | A record in each Star of every member's two ids (Claude) — Larry read it as a point solution. The two ids of each person on a resource for each chat (Claude) — a second list of who is in a chat, beside the grants. Filling in a missing one when the person arrives (Claude) — each grant is written where the `profileId` is nearly always at hand. |
+| D24 | **A grant in the orgTree carries the person's `profileId` beside their `sub`** (Larry, 2026-12-22) (was Q15). Every member's page holds the whole orgTree, so it can go from any grant to that person's Profile. The chat component finds each person's Profile there, and the agent can say that Sam may approve. An app can name everyone a list is shared with, which it cannot do today. ADR-013 turned this copy down, so this task amends it. Someone who administers the Star and holds no grant is not covered, and the agent calls them an admin. Where the `profileId` comes from is Claude's (DI17). | A record in each Star of every member's two ids (Claude) — Larry read it as a point solution. The two ids of each person on a resource for each chat (Claude) — a second list of who is in a chat, beside the grants. Filling in a missing one when the person arrives (Claude) was turned down here, and D129 takes it up. |
 | D25 | **Someone invited is in the chat from the moment of the invite** (Claude, 2026-12-22) (was Q2). The Registry makes their membership then, and its answer names their `sub`, whether or not they accept. So the chat is opened with a grant for Sue before she has ever signed in, and she finds it when she does. Until her Profile has a name, the page shows "Invited", and the agent's first post in the chat says who was invited. | Waiting until she accepts — Sally could not write to her until then. |
 | D26 | **The app's agent creates a chat's orgTree node and its grants, and each person in the chat holds `write`** (Claude, 2026-12-22) (was Q3). The agent holds `admin` on a node above every chat, so it needs no permission that skips the tree's check (ADR-025). | The Star's own system principal — it may not do work that a person asked for. `admin` for each person — anyone in a chat could then add a person to its old posts. |
 | D27 | **Each chat runs one turn at a time, and chats do not wait for each other** (Claude, 2026-12-22) (was Q4). The Galaxy keeps one record of the turn in progress, since it has one chat. A Star keeps one for each chat. | One turn at a time in a Star — Sam would wait for Sally's. |
@@ -904,6 +904,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D126 | **An error thrown by an app the model is still writing fails no scenario.** A scenario whose app the real model writes exports `modelWritesTheApp`. An error from code on that app's own `.dev` page is then printed, and one from Studio's page still fails the run (Claude, 2026-12-23). | Failing the run, as for any other page — Studio's agent tries its own page in a tab and mends what breaks, and one run went red on a mistake the agent had found and fixed. Declaring the error — nobody can name what a model will get wrong. |
 | D127 | **A tool that is running when its turn runs out of time may still make its change** (Claude, 2026-12-23). Nothing else starts, and the post that says the agent stopped says too that what it changed stays changed. | A look at the turn inside each tool, after each of its waits — the change could still land as the look is taken, and every new tool would need the same looks. |
 | D128 | **A turn cut off five times before it has a prompt ends with a post that says so** (Claude, 2026-12-23). Fewer than that are taken for deploys. | No limit — a post whose prompt stops the Star would stop it again each time the Star starts. A limit of one, as at a call to the model — two deploys in a row would end a turn that had done nothing. |
+| D129 | **A grant's `profileId` heals itself from the person's own token** (Larry, 2026-12-24). Larry asked whether healing would be better than a copy that is written once. A page's first batch brings its person's verified claims, so the mesh node rewrites any grant of theirs whose `profileId` is missing or different. The write is recorded as its system principal's, `system:acme.crm.jen`, and leaves the permission alone. That it runs in the batch, ahead of the read, is Claude's: the healed grant is in the answer to that same batch. | Asking the Registry when a Profile reads as not set up (Larry's sketch) — that state mostly means someone was invited and has not accepted, and it would put a call to a singleton behind each name a page shows (ADR-018). The lookup in the open pages' subscriptions (Claude) — it covered part of the same case, so it is gone. |
 
 ## Phases
 
@@ -918,18 +919,18 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
 - **A stored shape that a kept app holds changes in phase 1,** which raises `KEPT_GENERATION`. A later phase raises it again only if a deployed run happened in between.
 
 1. **Every grant in an orgTree holds a permission and, where one is known, a `profileId`.** *Builds DI17.* `'8d2f…': 'write'` becomes `'8d2f…': { permission: 'write', profileId: 'p-sally…' }` in `_OrgNode`, in what the plane stores, and in everything that reads it. What a page sends stays as it is. The harness, the docs in `website/docs/nebula` and Studio's guidance change with it, wherever they read a grant. These scripts then write the generated files again: `gen-platform-fields.ts` in `packages/resources`, and `gen-validator-seeds.ts` and `gen-platform.mjs` in `apps/nebula`. Phases 3 and 4 run the first two again, since each adds platform types.
-   - **Where a grant's `profileId` comes from.** The plane takes it from where the `sub` came from: the Registry's answer to an invite, the claims of the person's own call, or a grant they hold already in that tree. Failing those, it looks for a subscription's row with that `sub`. An agent's is its `sub`, and `anyone` has none. The Registry's answer gains it on `InviteeSummary`.
+   - **Where a grant's `profileId` comes from.** The plane takes it from where the `sub` came from: the Registry's answer to an invite, the claims of the person's own call, or a grant they hold already in that tree. Failing those, the person's own page fills it in (D129). An agent's is its `sub`, and `anyone` has none. The Registry's answer gains it on `InviteeSummary`.
    - **No page can choose it.** No public member of `OrgTree` takes a `profileId`, because a page may call each of them. The plane hands `OrgTree`'s constructor a function that answers the `profileId` for a `sub`. That function looks first at what the call in hand brought.
    - **Success criteria (capable of failing):**
      - A container-free `/live` scenario, `grants-name-people`, with two real logins. It runs on the orgTree of the shared app's Galaxy. A Star with no build refuses an invite, and a Galaxy always runs its chat's ontology. Jennifer makes an orgTree node and invites Austen to it with `admin`, and the stored grant holds the `profileId` in Austen's own claims. A node that Austen then makes beneath it through `ensureNode`, with a starting grant to herself, holds it too.
      - In the same scenario, Jennifer grants Austen a second node with `setPermission`, and that grant holds it as well. The page turns the grant into Austen's name through `store.lmz.profiles`.
-     - `packages/resources/test/org-tree.test.ts` holds what is left, since it needs a tree where a `sub` has no other grant. With a subscription's row for that `sub`, the grant holds the `profileId`. With none, the grant is written without the field.
+     - `packages/resources/test/org-tree.test.ts` holds what is left, since it needs a tree where a `sub` has no other grant. A grant made before the person has opened a page is written without the field, and their first page fills it in.
      - In the baseline lane, a Client's own `lmz.call` of `setPermission` adds someone else's `profileId` as one more argument. One of `ensureNode` puts it in a starting grant. The stored grant holds the right one, or none.
      - Every existing permission test passes with only its fixtures changed.
      - No code compares a grant with a permission. This prints nothing: `git grep -nE "grants(\??\.)?\[[^]]+\]\)? *(===|!==) *('|level)" -- packages apps website/docs/nebula ':!apps/nebula/src/platform-embed.ts'`. Run on 2026-12-23, before this phase, it prints a line in each of `org-tree.ts`, `access-control.md` and `for-docs.test.ts`. It also prints the scenarios `grant-needs-a-new-subscribe` and `toasts-in-an-app`. A read that goes through a variable, as `highestGrant` in `org-ops.ts` has it, is caught by `npm run type-check`, since a grant is then an object.
      - `npm run type-check`, `npm test` and `drive.ts all` pass. The full registry runs because this changes every orgTree, and the types a built app is checked against.
-   - **Mutation note:** leaving `profileId` off `InviteeSummary` reds the invited grant. Reading it from the caller's claims for every grant puts Jennifer's id on Austen's second node. Dropping the look through the tree's other grants reds that node as well, but only once no subscription's row of hers is left. Closing her page does not remove the row. So the limb closes it, and Jennifer makes the second node, which sends to Austen's tab. The limb then waits, with `LOG_WAIT_MS`, for the `nebula.Resources.reap` line `rows removed` that names that tab, and only then calls `setPermission`. The scenario's `bootVars` turn that line on. An argument on `setPermission` for the `profileId` stores what a page sent. Dropping the subscription's row reds the lane's first case.
-   - **Standing guidance, changed here because no later phase changes a grant:** ADR-013 § *Decision* gains a third licensed copy, a grant's `profileId`. It is for display, it comes from where the `sub` came from, and no check reads it. If an address is ever given another Profile, a grant shows the old name until it is written again. The ADR's row that turned this copy down changes to match, and so does its line in `workflow.md`.
+   - **Mutation note:** leaving `profileId` off `InviteeSummary` reds the invited grant. Reading it from the caller's claims for every grant puts Jennifer's id on Austen's second node. Dropping the look through the tree's other grants reds that node as well, but only once her page is gone, since an open one fills it in. Closing her page does not remove its rows at once. So the limb closes it, and Jennifer makes the second node, which sends to Austen's tab. The limb then waits, with `LOG_WAIT_MS`, for the `nebula.Resources.reap` line `rows removed` that names that tab, and only then calls `setPermission`. The scenario's `bootVars` turn that line on. An argument on `setPermission` for the `profileId` stores what a page sent.
+   - **Standing guidance, changed here because no later phase changes a grant:** ADR-013 § *Decision* names a grant's `profileId` among the copies that heal themselves. It is for display, its source is the person's own token, and no check reads it. If an address is ever given another Profile, a grant shows the old name until that person next opens a page (D129). The ADR's row that turned this copy down changes to match.
 
 2. **An app's agent has a `sub` and a Profile.** *Builds DI16. Proves C6.* `parseAgentId` takes an app's scope after `agent:`, and replaces the pattern `AGENT_SUB_SHAPE`. The `teardown` hook in `scope-lifecycle-hooks.ts` gains a step for each target whose tier is `galaxy`: it clears the Profile `agent:acme.groceries`, and when the cause is `creation` it then writes the name "Agent" there (D88). Both go to `reset`, a `@rawRpc()`-decorated method of `Profile` (D96). The step has a `try` of its own, since `teardownScope()` always rejects and nothing after it in the same `try` runs. So it runs whether or not the Galaxy's teardown finished. A failure is logged as a failed teardown is, and the other targets still run. The JSDoc of `parseAgentId`, and the message of the Error that refuses a `sub`, say what the new form is. A Profile whose own name spells an app takes a change from a caller with dominion over that app. Every other Profile keeps the rule it has, `agent:lumenize` included.
    - **Success criteria (capable of failing):**
@@ -1153,7 +1154,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 
 **For the human:**
 
-- **ADR-013 and its line in `workflow.md` are not changed yet.** The phase asks for both. The session's permission check refused the edit, so it waits for Larry's yes. The text is written. Larry was asked on 2026-12-23 about these two and about every other guidance file a later phase names.
+- **ADR-013 is not changed yet.** The phase asks for it. The session's permission check refused the edit, so it waits for Larry's yes. The text is written. Larry was asked on 2026-12-23 about it and about every other guidance file a later phase names.
 - **Q28 and Q29 each ask for a public name** (§ *Open questions*).
 
 **What the phase settled beyond its text:**
@@ -1161,7 +1162,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 - **`#withProfilesOf(people, write)` in `resources.ts` is how a call hands in the Profiles it knows.** The invite's answer uses it, and phase 3's `open` has the same need: inside `asAgentPrincipal` the claims are the agent's, so the lookup cannot find the caller by them.
 - **`nameOf` lives once, in `api-reference.md` § *`store.lmz.profiles`*.** It answers `nickname`, then `name`, then "Someone", as Studio's `participantName` does. A grant can lack a `profileId`, and `store.lmz.profiles[undefined]` would subscribe to a Profile named `"undefined"`, so it asks first.
 - **The docs no longer say that an agent's grant is never looked up as a Profile.** It now has a `profileId`, and phase 2 gives that Profile a name an admin can change.
-- **An invite to someone who already holds the permission writes nothing, as before.** So it does not fill in a missing `profileId`, and a repeated `setPermission` does.
+- **An invite to someone who already holds the permission writes nothing, as before.** So it does not fill in a missing `profileId`. The person's own page does (D129).
 
 **Retro notes:**
 
@@ -2020,6 +2021,29 @@ The closing suites had one failure, a test that read the invites before the rest
 **At a phone's size, but not on a phone:** the steps below ran in Chromium set to an iPhone 15's screen and touch, on a local stack. Sally posted and was answered, sent a photo that the agent looked at, then picked Sam and posted to him. Nothing ran off the side of the screen. This Mac has no iOS Simulator, and its copy of WebKit is too old for our Playwright, so Safari itself is unchecked.
 
 **Still owed:** someone on the team opens the grocery app on a real phone, posts, attaches a photo and picks a second person.
+
+### The label that heals itself
+
+Built on 2026-12-24, after the closing sweep, on Larry's answer while reviewing ADR-013 (D129).
+
+**What changed:**
+
+- `Resources.#healGrantLabels` runs as a batch arrives, before anything is read. It uses `setPermission` and `withProfilesOf`, so there is no second way to write a label.
+- `OrgTree.grantsOf(sub)` is new, and answers each grant one `sub` holds. A page may call it, since the tree is visible to every member (ADR-008).
+- `Subscriptions.profileIdOf` is gone. It found the Profile of a member with a page open, and that page now heals the grant: the grant's own message brings it back to the mesh node.
+
+**Worth knowing:**
+
+- A healed orgTree node counts as written, so a chat whose grant is healed moves once to the top of `AppChat`'s list.
+- Nothing moves an address to another Profile today, so only a missing label is healed in practice. If something ever does, two tabs of one person could hold tokens that differ, and each would rewrite the label until the older token is refreshed.
+
+**Mutations**, each caught, in `org-tree.test.ts` unless it says otherwise:
+
+- the call left out, the call made after the batch is read, and the write made as the caller
+- only the first grant healed, only a missing label healed, and anyone's grant healed
+- no filter, so a page whose labels agree writes again
+- the error let out, and the error not logged
+- the caller's own claims not read: the baseline lane's `org-tree.test.ts`
 
 ## Phase Retro
 

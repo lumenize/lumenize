@@ -875,8 +875,9 @@ export class Resources {
   /**
    * The Profile a grant to `sub` names, taken from where the `sub` came from: what the call in
    * hand brought, as the Registry's answer to an invite does, the claims of the person's own call,
-   * a grant they hold already in `view`, a subscription of theirs, or what the host knows of them.
-   * An agent's Profile is named by its `sub`. `undefined` for `anyone`, and for a `sub` this host has not met.
+   * a grant they hold already in `view`, or what the host knows of them. An agent's Profile is named
+   * by its `sub`. `undefined` for `anyone`, and for a `sub` this host has not met, whose grant
+   * {@link #healGrantLabels} labels once they come.
    */
   #profileIdOf(sub: string, view: OrgTreeView): string | undefined {
     if (isAgentPrincipal(sub)) return sub;
@@ -884,7 +885,33 @@ export class Resources {
     if (inHand !== undefined) return inHand;
     const claims = this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined;
     if (claims?.sub === sub) return claims.profileId;
-    return profileIdInTree(view, sub) ?? this.#subscriptions.profileIdOf(sub) ?? this.#hostProfileIdOf?.(sub);
+    return profileIdInTree(view, sub) ?? this.#hostProfileIdOf?.(sub);
+  }
+
+  /**
+   * Write the caller's own `profileId` beside each grant they hold here that lacks it or names
+   * another. The label is a self-healing copy (ADR-013): the caller's verified claims are the
+   * source, and a page brings them each time it connects. So a grant written before the host had
+   * met its person shows their name from then on, and no page asks the Registry for it.
+   *
+   * It writes nothing where every label agrees. A write is the host's own bookkeeping, recorded as
+   * its system principal, and leaves the permission as it was. Nothing may escape, since a label is
+   * for display and the caller's batch is not.
+   */
+  #healGrantLabels(): void {
+    const { sub, profileId } = this.#lmz().callContext.originAuth!.claims as unknown as AuthClaims;
+    try {
+      const stale = this.#orgTree.grantsOf(sub).filter((grant) => grant.profileId !== profileId);
+      if (stale.length === 0) return;
+      this.#lmz().asSystemPrincipal(() => this.withProfilesOf([{ sub, profileId }], () => {
+        for (const { nodeId, permission } of stale) this.#orgTree.setPermission(nodeId, sub, permission);
+      }));
+      debug('nebula.Resources.tree').info('grants were given their holder\'s profileId', {
+        instanceName: this.#hostName(), sub, nodeIds: stale.map(({ nodeId }) => nodeId),
+      });
+    } catch (error) {
+      debug('nebula.Resources.tree').error('a grant\'s profileId could not be written', { instanceName: this.#hostName(), sub, error });
+    }
   }
 
   /**
@@ -1090,6 +1117,8 @@ export class Resources {
         const stale = this.#gateClientOp(ontologyVersion, () => []);
         this.#syncArrived(request, address, stale);
         if (stale) throw stale;
+        // Before the batch reads: its first page takes the host's latest moment as its end.
+        this.#healGrantLabels();
         return this.doSync(request, address, hasVersion(ontologyVersion)
           ? undefined
           : (typeName) => this.#gateClientOp(ontologyVersion, () => [typeName]));
