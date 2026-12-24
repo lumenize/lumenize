@@ -38,7 +38,7 @@ import { joinByEmail } from '../lib/join-by-email';
 import { limbs } from '../lib/limbs';
 import { servedOntologyVersion } from '../lib/own-app';
 import { rejectionOf } from '../lib/rejection-of';
-import { waitForDebugLines } from '../lib/stdio';
+import { waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import { provisionAndLogin, refreshAccessToken } from '../../test/lib/email-login';
@@ -112,9 +112,10 @@ export async function run(stack: DevStack): Promise<void> {
         [sam.sub]: { permission: 'write', profileId: sam.client.claims.profileId },
       }, 'who the chat of two grants');
       await until(() => samsTree, (tree) => pair in tree, 'Sam\'s page to hold the chat in its tree');
-      const lines = await waitForDebugLines(stack, (all) => all.some((l) => l.namespace === 'nebula.Star.chats' && l.data.nodeId === pair),
-        'the Star\'s line for the chat of two');
-      const line = lines.find((l) => l.data.nodeId === pair)!;
+      // By its namespace too. A deployed target logs them all, and the plane's lines also name a node.
+      const saysOpened = (l: DebugLine) => l.namespace === 'nebula.Star.chats' && l.data.nodeId === pair;
+      const lines = await waitForDebugLines(stack, (all) => all.some(saysOpened), 'the Star\'s line for the chat of two');
+      const line = lines.find(saysOpened)!;
       assert.equal(line.data.recordedClaims?.sub, sally.sub, 'the line must name who asked');
       assert.deepEqual([...line.data.people].sort(), [sally.sub, sam.sub].sort(), 'the line must name who the node grants');
     });
