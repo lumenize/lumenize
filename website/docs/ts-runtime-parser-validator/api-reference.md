@@ -60,7 +60,7 @@ The source returned from `generateParseModule()` has two named exports:
 
 ## `getParserValidatorFacet()`
 
-Mount the generated module as a DO facet and get a typed stub back. Wraps the `ctx.facets.get` + `env.LOADER.get` setup so per-request code stays a single call.
+Mount the generated module as a DO facet and get a validator back. Wraps the `ctx.facets.get` + `env.LOADER.get` setup so per-request code stays a single call.
 
 ```typescript @check-example('packages/ts-runtime-parser-validator/src/facet-helper.ts')
 export function getParserValidatorFacet(
@@ -79,7 +79,7 @@ export function getParserValidatorFacet(
 - `bundleId` — stable identifier for the generated module. Re-use to re-use the cached Worker and facet; change to swap in a new validator.
 - `loadModuleSource` — callback returning the module source string produced by [`generateParseModule()`](#generateparsemodule). Sync or async — `ctx.storage.kv` is sync; KV-namespace bindings, R2, and cross-Worker RPC are async. Only invoked when Cloudflare needs to (re)build the Worker for this `bundleId`; per-request calls with a matching, already-loaded `bundleId` skip it entirely.
 
-**Returns:** a [`ParserValidator`](#parservalidatorparse) stub with one method — `parse(value, typeName): Promise<ParseResult>`.
+**Returns:** a [`ParserValidator`](#parservalidatorparse), which you call as `parse(value, typeName): Promise<ParseResult>`. You can keep it for as long as your Durable Object lives. The runtime can reset a facet, and a facet's own stub throws on every call after that. This validator asks for the facet again on each call, and makes a call once more when a reset cut it off.
 
 The type signatures use the global `DurableObjectState` and `WorkerLoader` types that `wrangler types` generates. No additional type imports are needed on the caller side.
 
@@ -110,7 +110,7 @@ See [Getting Started](./getting-started) for the complete wiring pattern includi
 
 ## `ParserValidator.parse()`
 
-The method you'll actually call at request time. `getParserValidatorFacet()` returns a `ParserValidator` stub whose one method — `parse(value, typeName)` — returns `Promise<ParseResult>` because it crosses the facet's RPC boundary. (On the generated class itself the method is synchronous; the RPC proxy wraps it in a Promise.)
+The method you'll actually call at request time. `getParserValidatorFacet()` returns a `ParserValidator` whose method — `parse(value, typeName)` — returns `Promise<ParseResult>` because it crosses the facet's RPC boundary. (On the generated class itself the method is synchronous; the RPC proxy wraps it in a Promise.)
 
 ```typescript @check-example('packages/ts-runtime-parser-validator/src/facet-helper.ts')
 parse(value: unknown, typeName: string): Promise<ParseResult>;

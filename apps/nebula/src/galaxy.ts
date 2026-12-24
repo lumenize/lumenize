@@ -1689,6 +1689,23 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     }
   }
 
+  /**
+   * Lets both validators' facets go just before the box does. Each starts again at its next call:
+   * `getParserValidatorFacet` asks for it anew, and repeats a call that this cuts off.
+   *
+   * ⚠️ TEMP, for local stacks. A facet that began while the box ran has a call of its own waiting
+   * for the box to end. `workerd` drops a facet after ten idle seconds. When that falls inside the
+   * box's `destroy`, the waiting call is cancelled and never hands on its turn in the local
+   * container client's queue. From then on this Galaxy starts no facet and no box until it
+   * restarts, and its turn dies on an `internal error`. `experiments/facet-dropped-with-its-box`
+   * shows it, and says when to delete this.
+   */
+  #releaseValidators(): void {
+    const reset = Object.assign(new Error('The validators start again, since the build box is going'), { durableObjectReset: true });
+    this.ctx.facets.abort(TOOL_ARGS_BUNDLE_ID, reset);
+    this.ctx.facets.abort(this.#chatOntologySource().bundleId(this.chatOntology().version), reset);
+  }
+
   /** Fresh-container teardown — tolerate every failure shape (nothing running, the
    *  capnweb 1006 from tearing the session being discarded), then drop the cached
    *  transport (see {@link #constructWorkspace}).
@@ -1702,6 +1719,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // follows a warm" is asserted on it in-lane, where there is no container to destroy. A run's
     // own teardown names the run; a build's names none.
     debug('nebula.Galaxy.teardown').info('build container destroyed', { instanceName: this.lmz.instanceName, ...(run ? { run } : {}) });
+    if (this.ctx.container) this.#releaseValidators();
     try {
       void this.ctx.container?.destroy()?.catch(() => { /* tolerated — incl. the 1006 */ });
     } catch { /* a synchronous throw from destroy() itself */ }

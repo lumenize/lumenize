@@ -69,6 +69,34 @@ export class PrimaryDO extends DurableObject<Env> {
     const facet = getParserValidatorFacet(this.ctx, this.env.LOADER, bundleId, () => moduleSource);
     return await facet.parse(value, typeName);
   }
+
+  /** Keeps one validator across a reset of its facet, as a Durable Object that holds it in a field does. */
+  async parseAfterReset(typeDefinitions: string, typeName: string, value: unknown): Promise<ParseResult> {
+    const kept = this.#getFacetForBundle(typeDefinitions, 'kept');
+    await kept.parse(value, typeName);
+    this.ctx.facets.abort('kept', new Error('the facet is gone'));
+    return await kept.parse(value, typeName);
+  }
+
+  /**
+   * Calls a validator whose facet resets under its first `resets` calls. `calls` counts them all.
+   * The count is the module's own, since a reset takes the facet and leaves its isolate.
+   */
+  async parseThroughResets(resets: number): Promise<{ result?: ParseResult; error?: string; calls: unknown }> {
+    const facet = getParserValidatorFacet(this.ctx, this.env.LOADER, `resets-${resets}`, () => `
+      import { DurableObject } from 'cloudflare:workers';
+      let calls = 0;
+      export class ParserValidator extends DurableObject {
+        parse(value, typeName) {
+          if (typeName === 'calls') return { valid: true, data: calls };
+          if (calls++ < ${resets}) this.ctx.abort('reset under the call');
+          return { valid: true, data: value };
+        }
+      }`);
+    const outcome = await facet.parse('eggs', 'Item').then((result) => ({ result }), (error) => ({ error: String(error) }));
+    const count = await facet.parse(null, 'calls');
+    return { ...outcome, calls: count.valid && count.data };
+  }
 }
 
 export default {

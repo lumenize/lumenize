@@ -58,8 +58,14 @@ export type ParserValidator = {
 
 /**
  * Mount the `ParserValidator` class from a pre-generated module as a DO
- * facet, returning a typed stub whose `parse()` method you can call
+ * facet, returning an object whose `parse()` method you can call
  * directly.
+ *
+ * **You can keep the object for as long as the Durable Object lives.** `workerd` can reset a
+ * facet, and your own `ctx.facets.abort()` ends one. From then on every call through the stub you
+ * had throws. So each call here asks for the facet again. A call that was cut off is made once
+ * more, when its error carries `durableObjectReset`. A validator holds nothing, so running it
+ * twice changes nothing.
  *
  * Both `ctx.facets.get()` and `loader.get()` are cache lookups — neither
  * setup callback runs on the hot path once a `bundleId` is active. The
@@ -86,7 +92,7 @@ export function getParserValidatorFacet(
   bundleId: string,
   loadModuleSource: () => string | Promise<string>,
 ): ParserValidator {
-  const stub = ctx.facets.get<ParserValidatorClass>(bundleId, async () => {
+  const facet = () => ctx.facets.get<ParserValidatorClass>(bundleId, async () => {
     const worker = loader.get(bundleId, async () => {
       const moduleSource = await loadModuleSource();
       return {
@@ -100,5 +106,16 @@ export function getParserValidatorFacet(
       class: worker.getDurableObjectClass<ParserValidatorClass>('ParserValidator'),
     };
   });
-  return stub as unknown as ParserValidator;
+  const call = async <T>(run: (validator: ParserValidator) => Promise<T>): Promise<T> => {
+    try {
+      return await run(facet() as unknown as ParserValidator);
+    } catch (error) {
+      if ((error as { durableObjectReset?: unknown } | undefined)?.durableObjectReset !== true) throw error;
+      return run(facet() as unknown as ParserValidator);
+    }
+  };
+  return {
+    parse: (value, typeName) => call((validator) => validator.parse(value, typeName)),
+    parseBatch: (items) => call((validator) => validator.parseBatch(items)),
+  };
 }
