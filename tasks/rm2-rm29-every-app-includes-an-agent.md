@@ -1,6 +1,6 @@
 # Every app includes an agent
 
-**Status:** The design was written on 2026-12-22, and Larry has read it. Its framing review has run three times, the last on 2026-12-23. The phases were written that day, and Stage 2 of `/review-task` ran on them the same day. Its findings are applied, and D89 to D93 are the decisions it led to. Larry then settled what a page shows while a turn runs (DI31, D93 to D95), and no review has read that part. Next is the build, once he says go. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
+**Status:** Built, on 2026-12-23. All of its phases are in, and § *Build notes* says what each one found. What is left is a check on a real phone, Larry's yes to the edits of standing guidance, and the walk through § *Phase Retro* with him. The file is archived after that. RM401 follows it, and moves Studio's own chat onto what this builds. It builds row RM29 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md) and row RM2 of [roadmap-agent-generalization.md](roadmap-agent-generalization.md). It lands before the first invite.
 
 ## Conventions
 
@@ -1986,6 +1986,71 @@ The closing suites had one failure, a test that read the invites before the rest
 - **The page:** the chat kept as it first showed · its node taken without a look at the tree
 - **The daily run and the turn:** a failed read let through · cuts before the prompt counted without end · ended at the second
 - **The harness's readers:** a question that opens with "Or" · two in one sentence · "and" between two names · the first address anywhere in a stack
+
+### Phase 15
+
+**The suites and the sweep,** all on the tree of `42070fd`:
+
+- `npm run type-check` and `npm run test:doc` passed. So did every package's own suite, on `911b31a`. After that commit only `apps/nebula` and `packages/ui` changed, so the suites of those ran again.
+- Nebula's own run had 2,085 tests pass and 2 skipped. The `chromium` and `ui-smoke` projects had 88 pass.
+- `drive.ts all` passed, 121 of 121 in 81 minutes, with no flake. `deploy-cuts-a-turn` and `redeploy-strands-no-client` are parked there, since each redeploys the test Worker.
+
+**The audits:**
+
+- `do-http`, `act-readers` and `dep-direction` pass, and `mesh-vocab` reports its one line in `rm28-time-series-cube.md`.
+- `.actFor(` prints the plane's one call.
+- `.asSystemPrincipal(` prints four files: `galaxy.ts` · `resources.ts` · `new-ontology-version-context.ts` · `app-agent.ts`. `security.md` names all but the last, and its edit waits for Larry's yes.
+- No line this task added to source holds a task handle.
+
+**The rows:**
+
+- RM2 and RM29 are shipped.
+- Every row and file that § *Relationships* names says what this task left it, and so do RM56, RM57, RM60 and RM61.
+- RM401's file has what this build left for it.
+- The new rows RM409 to RM412 hold what was found on the way and left alone.
+
+**The deployed pass,** on the night of 2026-12-23:
+
+- `deploy-test.sh` printed that the test Worker matched `42070fd`. Each scenario this task wrote or changed then passed against it, two at a time.
+- One needed a fix first. `app-chats-open` took the first log line that named the chat's node, whatever part of the Star wrote it. A deployed target logs every namespace, so there it read a line of the plane's. It now asks for the Star's own line, and passed alone (`1ae1d88`).
+- `deploy-cuts-a-turn` ran last, since it redeploys. The turn was cut at its sixth call to the model and still ended in its reply.
+- `scripts/issues.mjs` showed no new issue. The three it lists are older than this task. Two are the aborts that end a teardown and a reset, and the third is row RM177 of [roadmap-backlog.md](roadmap-backlog.md).
+- The runs ordered 27 certificate packs. About 40 of the week's 50 are used, so a second full pass has to wait until 2026-12-31.
+
+**At a phone's size, but not on a phone:** the steps below ran in Chromium set to an iPhone 15's screen and touch, on a local stack. Sally posted and was answered, sent a photo that the agent looked at, then picked Sam and posted to him. Nothing ran off the side of the screen. This Mac has no iOS Simulator, and its copy of WebKit is too old for our Playwright, so Safari itself is unchecked.
+
+**Still owed:** someone on the team opens the grocery app on a real phone, posts, attaches a photo and picks a second person.
+
+## Phase Retro
+
+**What we learned:**
+
+- **A plane's answer of "no rows" may mean "not allowed".** The turn read a denied query as an empty chat, so an app's agent fell silent everywhere, with nothing in the log. Whoever reads a query for the Star now looks at `deniedNodes` first.
+- **A call that an alarm starts has no call context.** Work that nobody asked for has to name the principal it runs as.
+- **Our own guidance is hard to test sentence by sentence.** The model asked for a name, tags and suggestions with any one of our sentences taken away. A live run shows that the guidance works as a whole.
+- **A local `workerd` breaks an object's container for good** when it drops one of the object's facets while that container is being destroyed. `experiments/facet-dropped-with-its-box` shows it with a few lines of code.
+
+**What we struggled with:**
+
+- **Restarts and time limits.** Most of what the reviews found was a turn cut off at a moment nobody had tested, such as before its prompt or between an answer and the record of it.
+- **An `npm install` in a scratch clone changed this checkout's `node_modules`,** through links the clone had. Everything was put back and checked against the lockfile.
+
+**Which tests failed unexpectedly:**
+
+- **Two tests that list what a node holds,** once phases 4 and 12 had made those lists longer. The narrow runs of those phases missed them.
+- **A test that read the invites before the restarted Star had answered.** The full suite found it, under load.
+
+**Impact on follow-on work:**
+
+- RM401 starts from code that a Star runs, and its file says what this build left for it.
+- RM409, RM410, RM411 and RM412 of [roadmap-backlog.md](roadmap-backlog.md) hold what was found and left.
+
+**Process changes, each for Larry to take or leave:**
+
+- **`build-task` runs its panel before the last phase when that phase is only a close-out.** It did here, and its fixes then needed no second sweep.
+- **`build-task` has one reader look at the commit that holds the panel's fixes.** That read found a regression which every suite had passed.
+- **`testing.md` says that a scratch clone never runs `npm install`.** `npm pack` gets it a package.
+- **`build-task` 2c names the lists a phase can make longer:** the indexes a plane holds, a Galaxy's own nodes, and Studio's tools. A phase that adds to one runs the test that lists it.
 
 ## Non-goals
 

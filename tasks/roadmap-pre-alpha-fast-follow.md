@@ -41,7 +41,7 @@
 
 On 2026-12-05 Larry split this file, and each part has a branch and a pull request of its own. This file comes first. [roadmap-agent-generalization.md](roadmap-agent-generalization.md) follows it, then [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md), and [roadmap-mesh-1-alpha.md](roadmap-mesh-1-alpha.md) comes after them all. An item keeps its number and its name where it went:
 
-- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM2, RM6, RM15, RM16 and RM26. RM30 is there. RM29, an agent in every app, was there until 2026-12-19, when Larry moved it to pre-alpha.
+- **In [roadmap-agent-generalization.md](roadmap-agent-generalization.md):** RM6, RM15, RM16 and RM26. RM30 is there. RM2 and RM29, an agent in every app, have shipped ([roadmap-pre-alpha.md](roadmap-pre-alpha.md) § *Shipped*).
 - **In [roadmap-after-agent-generalization.md](roadmap-after-agent-generalization.md):** RM10, RM14, RM27 and RM28. RM3 was there until 2026-12-19, when it came back here, split.
 - **In [roadmap-pre-alpha.md](roadmap-pre-alpha.md):** RM1, media storage, moved on 2026-12-19, since Jennifer is ready to start Gigi Kaizen and an `Entry` in it needs a photo. RM24, anonymous visitors, moved there the same day and came back the same day: see § *RM24: Anonymous visitors read what anyone may*.
 - **In [roadmap-backlog.md](roadmap-backlog.md) § *Other Nebula backlog*:** RM11, the R2 archive for the build box's deps, deferred indefinitely, and RM31, ontology migration, which expand and contract replaced on 2026-12-05.
@@ -137,7 +137,7 @@ This item replaces [icebox/ontology-history-file.md](icebox/ontology-history-fil
 
 **A publish sends no reload push** (Larry, 2026-08-26). Correctness is the ontology version gate's job, and a publish that changes only code is picked up at the next natural reload, as on any website. A push that reloaded every live client at once would have each fetch `index.html` and its assets from the one Galaxy, so one added later ships with client-side jitter or a measurement behind it.
 
-**This is also where an app's agent is checked in a tenant Star.** RM29 builds the agent and can check it only in `.dev`. So this row is done only when a published tenant Star passes this too. A member who is no persona opens the app's chat, and the agent answers them. Then the user-developer changes what the agent is told, and that member's next turn follows it with no publish.
+**This is also where an app's agent is checked in a tenant Star.** RM29 built the agent, and could check it only in `.dev`. So this row is done only when a published tenant Star passes this too. A member who is no persona opens the app's chat, and the agent answers them. Then the user-developer changes what the agent is told, and that member's next turn follows it with no publish.
 
 **Open: privacy of a user-developer's source.** If that demand appears, the design restarts here under two constraints (Larry, 2026-08-24): no cookies, and browsers send no `Authorization` on a document or sub-asset load. Together they likely mean the serve itself is never gated, since a published app's end users need `index.html` before they can log in.
 

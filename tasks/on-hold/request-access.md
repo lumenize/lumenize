@@ -6,7 +6,7 @@
 
 Every user starts with **zero** grants and acquires access via **request-access**: from a node they can't reach, climb the orgTree to the nearest ancestor carrying an `admin` grant and ask that admin to grant them. The whole tree — structure **and** the full permissions table (`sub → tier` per node) — is **universally visible** ([resources.md](../../website/docs/nebula/resources.md)), specifically so the client can resolve *who to ask* locally with no server round-trip. The flow is driven by `'permission-denied'` transaction outcomes: a per-op `'permission-denied'` in `outcome.resources` tells the client to climb to the nearest admin and request access ([api-reference.md](../../website/docs/nebula/api-reference.md), [nebula-frontend.md](../archive/nebula-frontend.md) § conflict-outcome). The grant itself is `orgTree.setPermission(node, requesterSub, tier)`, performed by an admin who holds `admin` at or above that node.
 
-The **notify/request transport** — how the ask actually reaches the admin (in-app inbox, email, …) and how the admin approves/denies — is the unspecced part. To be designed.
+**How the ask travels was settled by RM29, on 2026-12-23.** The app's agent asks in a chat it shares with the person who can say yes, and acts on that person's reply under their claims. `website/docs/nebula/access-control.md` says how an app's own page names whom to ask. What this file keeps is below: where a climb ends when nobody holds an `admin` grant, a holder who has left, and whether to protect the last one.
 
 ## Open question — where a climb ends when root holds no admin grant
 

@@ -11,7 +11,7 @@
 - **RM27, retiring an old platform shape.** It waits for the first platform type that must drop, rename or retype a field.
 - **RM10, Studio drives the preview.** The agent loop's tools change under RM29 and RM30.
 - **RM14 and RM28.** Nothing forces them earlier. Each keeps the trigger it had.
-- **RM322, the wallet.** The cost it exists to cover is a model call an app's own agent makes. RM29 adds that agent before the first invite, when nobody pays and Larry chooses the users. So an app that charges, or a bill we no longer want to carry, moves it earlier.
+- **RM322, the wallet.** The cost it exists to cover is a model call an app's own agent makes. RM29 added that agent before the first invite, when nobody pays and Larry chooses the users. So an app that charges, or a bill we no longer want to carry, moves it earlier.
 
 ## RM27: Retiring the code that writes an old platform shape
 
