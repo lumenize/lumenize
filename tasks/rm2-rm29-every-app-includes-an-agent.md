@@ -2045,6 +2045,10 @@ Built on 2026-12-24, after the closing sweep, on Larry's answer while reviewing 
 - the error let out, and the error not logged
 - the caller's own claims not read: the baseline lane's `org-tree.test.ts`
 
+**The full local sweep** ran on this commit: 120 of 121 scenarios passed in 80.6 minutes, and the one that failed passed on the rerun.
+
+- **`display-names-reach-subscribers` is a flake.** `wrangler dev` exited as it booted, before the scenario's own code ran. Cloudflare's API had refused to authenticate its remote session, with code 10000. The boots before and after it were let in, with nothing changed between them.
+
 ## Phase Retro
 
 **What we learned:**
