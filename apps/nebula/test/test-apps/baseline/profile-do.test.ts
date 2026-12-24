@@ -431,7 +431,7 @@ describe('Profile DO', () => {
   // enforced at the mint instead, so a token carrying somebody's `profileId` cannot exist unless they
   // took their membership up — and an impersonated session is therefore that person at their own
   // profile, exactly as it is everywhere else in the system. ADR-012 § *Alternatives considered*
-  // carries the retired clause and why; `security.md` rule (1) says why it is not a worked case.
+  // turns that conjunct down and says why; `security.md` rule (1) says why it is not a worked case.
   //
   // With a NON-admin subject the minted token carries no `scopeAdmin` claim, so branch (2) would
   // reject and branch (4) is never reached — the owner branch is the ONLY thing that can admit this

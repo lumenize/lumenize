@@ -18,7 +18,7 @@
  * AuthZ (ADR-012):
  *  - **Public read/subscribe is OPEN** — any authenticated caller holding the `profileId` reads the
  *    public fields. No gate, NO registry read on the hot path. AuthN + the `PUBLIC_FIELDS` allow-list
- *    are what carry the trust; unguessability only bounds enumeration (ADR-012, re-weighted 2026-08-20).
+ *    are what carry the trust; unguessability only bounds enumeration.
  *  - **A built app's page is refused the notes**, even those about its own visitor. The app's code runs
  *    there with that visitor's token, so it could change them with nothing in any chat to show it. Each
  *    app's agent has a text of its own, and the Star that calls says which agent asks
@@ -587,8 +587,7 @@ export class Profile extends UnscopedMeshDO<Env> {
     //
     // ⚠️ So: do NOT "optimize" the registry call into a plain `profileId → scopes` lookup, and do not
     // widen this branch to unaccepted memberships. Two residuals are accepted deliberately in ADR-012
-    // (this points sideways across the scope tree, and reaches every scope the person belongs to);
-    // scope-keying the public fields is the deferred structural answer if they ever bite.
+    // (this points sideways across the scope tree, and covers every scope the person belongs to).
     let scopes: string[];
     try {
       // Marker: the ONLY place a Profile authz check reads the registry (the read-counter the

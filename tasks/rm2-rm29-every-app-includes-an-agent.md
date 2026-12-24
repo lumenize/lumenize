@@ -906,6 +906,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D128 | **A turn cut off five times before it has a prompt ends with a post that says so** (Claude, 2026-12-23). Fewer than that are taken for deploys. | No limit — a post whose prompt stops the Star would stop it again each time the Star starts. A limit of one, as at a call to the model — two deploys in a row would end a turn that had done nothing. |
 | D129 | **A grant's `profileId` heals itself from the person's own token** (Larry, 2026-12-24). Larry asked whether healing would be better than a copy that is written once. A page's first batch brings its person's verified claims, so the mesh node rewrites any grant of theirs whose `profileId` is missing or different. The write is recorded as its system principal's, `system:acme.crm.jen`, and leaves the permission alone. That it runs in the batch, ahead of the read, is Claude's: the healed grant is in the answer to that same batch. | Asking the Registry when a Profile reads as not set up (Larry's sketch) — that state mostly means someone was invited and has not accepted, and it would put a call to a singleton behind each name a page shows (ADR-018). The lookup in the open pages' subscriptions (Claude) — it covered part of the same case, so it is gone. |
 | D130 | **Only a built app's page is refused the private notes, and the owner may see and edit theirs on our own pages** (Larry, 2026-12-24). This is the rule RM293 had, and D17 had widened it to every page without asking him. The risk comes from whose code runs on a page. On a built app's page that is the user-developer's, with its visitor's token, and it could change the notes with nothing in any chat to show it. The methods that a page of ours calls come with RM293's profile form. | Every page refused (Claude, D17) — people could learn what is noted about them only by asking each app's agent. The harm RM293 named, one app planting a line that another app's agent follows, had ended with D77. |
+| D131 | **An admin gets only the notes of the apps they administer** (Larry, 2026-12-24, on applying ADR-012). The people in an app may work for other companies too, and an admin of one app has no business with what another app's agent noted. What Studio's agent notes about a person belongs to no app, so under this rule no admin gets it. | Every note, to an admin of any scope where the person accepted a membership (ADR-012 until then) — an admin of one company's app would read what another company's agent noted. |
 
 ## Phases
 
@@ -1667,7 +1668,7 @@ The whole suites and the full sweep wait for the close-out, as Larry asked on 20
 
 ### Phase 11
 
-**For the human:** two of the guidance files wait on this phase, ADR-012 and `docs/vision/auth.md`. Each says today that whoever reads a private field may write it, and that a page may do both.
+**For the human:** ADR-012 is changed (Larry, 2026-12-24; D130 and D131). `docs/vision/auth.md` still waits for Larry's yes. It says today that the owner reads and writes the private data from any page, and that an admin gets all of it.
 
 **What the phase settled beyond its text:** D116 to D118, and these:
 
