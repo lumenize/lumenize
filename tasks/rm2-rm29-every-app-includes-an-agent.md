@@ -2081,6 +2081,7 @@ With the check dropped, only the limb about Sally's page went red in `app-agent-
 
 - **Restarts and time limits.** Most of what the reviews found was a turn cut off at a moment nobody had tested, such as before its prompt or between an answer and the record of it.
 - **An `npm install` in a scratch clone changed this checkout's `node_modules`,** through links the clone had. Everything was put back and checked against the lockfile.
+- **Edits to our own guidance came up after the build, and not in the review.** Two ADRs had been padded with history. One decision under Claude's name had widened a rule that Larry wrote, and kept a person from seeing their own notes on any page (D130).
 
 **Which tests failed unexpectedly:**
 
@@ -2091,6 +2092,8 @@ With the check dropped, only the limb about Sally's page went red in `app-agent-
 
 - RM401 starts from code that a Star runs, and its file says what this build left for it.
 - RM409, RM410, RM411 and RM412 of [roadmap-backlog.md](roadmap-backlog.md) hold what was found and left.
+
+**Process change made (Larry, 2026-12-24):** `review-task` raises each edit to standing guidance as an item of its own, with its words.
 
 **Process changes, each for Larry to take or leave:**
 
