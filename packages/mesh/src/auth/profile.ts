@@ -19,9 +19,10 @@
  *  - **Public read/subscribe is OPEN** — any authenticated caller holding the `profileId` reads the
  *    public fields. No gate, NO registry read on the hot path. AuthN + the `PUBLIC_FIELDS` allow-list
  *    are what carry the trust; unguessability only bounds enumeration (ADR-012, re-weighted 2026-08-20).
- *  - **A page is refused the notes**, its own visitor's included. A built app's code holds its
- *    visitor's token, so it would read what every agent noted. Each app's agent has a text of its own,
- *    and the Star that calls says which agent asks ({@link Profile.readPrivateNotes}).
+ *  - **A built app's page is refused the notes**, even those about its own visitor. The app's code runs
+ *    there with that visitor's token, so it could change them with nothing in any chat to show it. Each
+ *    app's agent has a text of its own, and the Star that calls says which agent asks
+ *    ({@link Profile.readPrivateNotes}).
  *  - **`requireOwnerOrAdmin` gates a write of the public fields, and the notes where an app's agent
  *    asks** — EXACTLY two capability levels, never per-field roles. Owner (JWT `profileId` === this instance — an impersonation token included,
  *    because acceptance is enforced where that token is minted) and
@@ -419,11 +420,12 @@ export class Profile extends UnscopedMeshDO<Env> {
    * its first write that is an empty text and no moment. Another app's agent has a text of its own,
    * which this never answers.
    *
-   * @throws where a page started the call, or its claims are neither the owner's nor an admin's.
+   * @throws where a built app's page started the call, where no app's agent made it, or where its
+   *   claims are neither the owner's nor an admin's.
    */
   @mesh()
   async readPrivateNotes(): Promise<{ text: string; validFrom?: string }> {
-    this.#refuseAPage();
+    this.#refuseABuiltAppsPage();
     const agent = this.#callersAgent();
     await this.#requireOwnerOrAdmin();
     return this.#notesOf(agent);
@@ -441,7 +443,7 @@ export class Profile extends UnscopedMeshDO<Env> {
    */
   @mesh()
   async writePrivateNotes(text: string, ifUnchangedSince?: string): Promise<{ written: boolean; text: string; validFrom?: string }> {
-    this.#refuseAPage();
+    this.#refuseABuiltAppsPage();
     const agent = this.#callersAgent();
     await this.#requireOwnerOrAdmin();
     const now = this.#notesOf(agent);
@@ -458,11 +460,16 @@ export class Profile extends UnscopedMeshDO<Env> {
     return { written: true, text, validFrom };
   }
 
-  /** A page's code would read what the agent of every app its visitor uses has noted. A turn is a
-   *  chain its Star started, so its chain names no Client. */
-  #refuseAPage(): void {
-    if (this.lmz.callContext.callChain[0]?.type === 'LumenizeClient') {
-      throw new Error('Forbidden: a page may not read or write what an agent has noted about a person');
+  /**
+   * A built app's page is served on its Star's host, which `aud` spells, and the code there is the
+   * user-developer's. A page on any other host runs ours, so the person it belongs to may be answered
+   * there. A turn of the app's agent has that same `aud`, and its Star started the chain.
+   */
+  #refuseABuiltAppsPage(): void {
+    const { callChain, originAuth } = this.lmz.callContext;
+    const aud = (originAuth?.claims as AuthClaims | undefined)?.aud;
+    if (callChain[0]?.type === 'LumenizeClient' && parseId(aud ?? '').tier === 'star') {
+      throw new Error('Forbidden: a built app\'s page may not read or write what an agent has noted about a person');
     }
   }
 
@@ -471,9 +478,11 @@ export class Profile extends UnscopedMeshDO<Env> {
    * `acme.groceries.dev`. The mesh stamps who called, so nothing in the call can name another.
    */
   #callersAgent(): string {
-    const caller = this.lmz.callContext.callChain.at(-1)?.instanceName;
-    const { universe, galaxy, tier } = parseId(caller ?? '');
-    if (tier !== 'star') throw new Error(`Forbidden: ${caller} runs no app's agent, so it has no notes about a person`);
+    const caller = this.lmz.callContext.callChain.at(-1);
+    // A Client's name spells no scope, so `parseId` would refuse it with a message about slugs.
+    if (caller?.type === 'LumenizeClient') throw new Error('Forbidden: a page runs no app\'s agent, so it has no notes about a person');
+    const { universe, galaxy, tier } = parseId(caller?.instanceName ?? '');
+    if (tier !== 'star') throw new Error(`Forbidden: ${caller?.instanceName} runs no app's agent, so it has no notes about a person`);
     return `agent:${universe}.${galaxy}`;
   }
 

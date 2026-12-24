@@ -340,9 +340,10 @@ describe('Profile DO', () => {
   });
 
   describe('what an app\'s agent has noted about a person', () => {
-    // MUTATIONS: check the owner and not who started the call, and the page is let in. Drop the check
-    // for the owner or an admin, and the stranger's Star reads and writes.
-    it('is for a Star under the claims of the person or of their admin, and for no page', async () => {
+    // MUTATIONS: check the owner and not who started the call, and the page of the app gets another
+    // refusal. Refuse every page, and so does the page of ours. Drop the check for the owner or an
+    // admin, and the stranger's Star reads and writes.
+    it('is for a Star under the claims of the person or of their admin, and for no page of the app', async () => {
       const pid = uuid();
       const owner = claimsOf({ profileId: pid });
       const { validFrom } = (await notesOn(pid, owner, { write: ['- Hers.'] }));
@@ -353,8 +354,14 @@ describe('Profile DO', () => {
 
       using page = await makeClient({ profileId: pid });               // the owner's own page, of the same app
       await expect(read(page, pid)).resolves.toBeDefined();            // it reads the public fields
-      await expect(page.lmz.callAsync('PROFILE', pid, page.ctn<Profile>().readPrivateNotes())).rejects.toThrow(/a page may not/i);
-      await expect(page.lmz.callAsync('PROFILE', pid, page.ctn<Profile>().writePrivateNotes('- Planted.', validFrom))).rejects.toThrow(/a page may not/i);
+      await expect(page.lmz.callAsync('PROFILE', pid, page.ctn<Profile>().readPrivateNotes())).rejects.toThrow(/built app's page may not/i);
+      await expect(page.lmz.callAsync('PROFILE', pid, page.ctn<Profile>().writePrivateNotes('- Planted.', validFrom))).rejects.toThrow(/built app's page may not/i);
+
+      // A page on the Galaxy's host is ours, so it is not refused as the app's is. These two methods
+      // answer an agent about its own notes, though, and a page runs none.
+      using ours = await makeClient({ profileId: pid, activeScope: 'acme.app' });
+      await expect(ours.lmz.callAsync('PROFILE', pid, ours.ctn<Profile>().readPrivateNotes())).rejects.toThrow(/a page runs no app's agent/i);
+      await expect(ours.lmz.callAsync('PROFILE', pid, ours.ctn<Profile>().writePrivateNotes('- Planted.', validFrom))).rejects.toThrow(/a page runs no app's agent/i);
 
       expect(await notesOn(pid, owner)).toEqual({ text: '- Hers.', validFrom });
       await seedIdentity(pid, 'acme.app.tenant');                      // now an admin who may
