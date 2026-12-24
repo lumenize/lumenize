@@ -11,7 +11,7 @@ A person's public profile (`name`/`nickname`/`picture`) must resolve from a bare
 
 ADR-008 established "identity is not confidential" but is **explicitly intra-Star** and disclaims cross-tenant visibility, so it does not by itself license a global read. A scope-intersection gate on the profile read would break exactly the cross-scope resolution the feature exists for.
 
-⚠️ **Not to be confused with [ADR-013](013-identity-profileid-resolution.md), its same-day sibling**. **This ADR is AUTHZ: who may read and write a profile.** ADR-013 is the **DATA MODEL: where the `profileId` lives, and what may key on it.** When the question is *"may this caller see or change it?"* it is answered here; when it is *"where is it stored, may I copy it, may I key or FK on it?"* it is answered there. They meet at one place: the owner short-circuit below reads the JWT `profileId` claim, which is one of ADR-013's licensed copies.
+**This ADR is authorization: who may read and write a profile.** Where the `profileId` lives, what may copy it, and what may key on it is [ADR-013](013-identity-profileid-resolution.md)'s.
 
 ## Decision
 
@@ -29,11 +29,11 @@ This **generalizes** ADR-008's principle from within-a-Star to a global handle, 
 
 **Exactly two capability levels — no finer-grained model.** (1) **Read the public fields** — any authenticated caller holding the `profileId`, per the paragraph above. (2) **Read and write the private fields, and write the public ones** — the owner, and an admin whose page holds dominion over a scope in which this profile holds an **accepted** membership. Anyone who can read a private field can also write it and write every public field; do not introduce per-field roles or a permission matrix.
 
-**A page is refused the private notes, its own visitor's included.** A built app's code runs with its visitor's token, so it could otherwise read what every agent had noted about them. Only a Star may ask, on a call chain no page started, and the claims it carries must still pass the second level. The Profile works out which agent is asking from the Star that called. A call from `acme.groceries.dev` gets what `agent:acme.groceries` noted about Sally, and never what another app's agent did.
+- **An app's agent has a Profile too, named by its `sub`, such as `agent:acme.groceries`.** It holds no membership, so its second level is dominion over the app that name spells.
+- **A built app's page is refused the private fields, even its own visitor's,** because the user-developer's code runs there with that visitor's token. The owner reads and writes them on Lumenize's own pages.
+- **Each app's agent has notes of its own about a person.** Its Star reads and writes those alone, under claims that pass the second level. An admin gets only the notes of the apps they administer.
 
-**An app's agent has a Profile too, named by its `sub`.** That of the groceries app is `agent:acme.groceries`. It holds no membership, so the Registry has no scope to answer with. Its Profile reads the app from its own name instead, and takes a change only from a caller with dominion over `acme.groceries`. A page of the app has its Star as `aud`, so no page of the app can rename the agent, whoever is on it.
-
-**Private-by-default, DERIVED not enumerated.** The public set is an allow-list (`PUBLIC_FIELDS` — `name`/`nickname`/`picture`); **every other field is private by construction**. What each app's agent has noted about the person is simply the first of them. A newly added field is therefore private without anyone deciding, and **cannot leak into a snapshot by omission** — the pushed/subscribed `Snapshot.value` is built from the allow-list, never by removing known-private keys from the stored record.
+**Private-by-default, DERIVED not enumerated.** The public set is an allow-list (`PUBLIC_FIELDS` — `name`/`nickname`/`picture`); **every other field is private by construction**. A newly added field is therefore private without anyone deciding, and **cannot leak into a snapshot by omission** — the pushed/subscribed `Snapshot.value` is built from the allow-list, never by removing known-private keys from the stored record.
 
 **Every site that reads a membership to confer authority requires an ACCEPTED one.** That is a property, not a list. Two of them are this ADR's: the scoped-admin branch here, and the narrower mint's subject read. `requireOwnerOrAdmin` qualifies the owner (JWT `profileId` claim) and a scoped admin with dominion (`hasDominionOver`, read from the host's scope) over a scope returned by `getScopesForProfile(profileId)` — which counts **only memberships the person actually took up**. A superuser qualifies the same way, from the page they are on ([ADR-015](015-passage-and-dominion.md)). The system's own Profile belongs to no scope, so it is the one a superuser's membership alone qualifies for. Acceptance is what makes that branch safe, and it is not a tidy-up:
 
@@ -45,40 +45,27 @@ This **generalizes** ADR-008's principle from within-a-Star to a global handle, 
 1. **Direction.** A `profileId` is global and scope-free by this ADR's own decision, while a scope admin's dominion is scope-local (ADR-015: dominion flows strictly downward *within a scope tree*). This branch therefore points **sideways**, across the tree. Acceptance bounds *who* can point sideways to people who genuinely joined; it does not make the direction downward.
 2. **Extent.** One profile per person means it touches **every scope that person belongs to**, so an admin of any one of them can write a *global* object — including for someone whose profile also spans Stars that admin has nothing to do with.
 
-Both are the price of admins curating a member's private fields at all, the capability this branch exists for. **Scope-keyed private fields are the answer if it ever bites** — see § *Alternatives considered*; that change makes the object scope-local, at which point the authority points downward and the residual disappears.
+Both are the price of admins curating a member's profile at all, the capability this branch exists for. Neither holds for an agent's notes, which are kept apart by app. What is at stake is a profile, never the contents of a Universe, Galaxy or Star.
 
-**An impersonation token is the owner, because acceptance is enforced where that token is born.** The impersonation mint issues a token whose `sub` and `profileId` claim are the subject's, so the owner branch — a zero-read equality on that claim — fires for it. An admin impersonating someone therefore has exactly that person's access to their own profile, as impersonation means everywhere else. The manufacture above would defeat that, so the mint resolves its subject through a read answering **only for an accepted membership**:
-
-```typescript
-if (claims?.profileId && claims.profileId === profileId) return;
-```
-
-A caller who claims a Universe and invites an address they guessed therefore gets no token at all, and nothing reaches this branch carrying the victim's `profileId`.
-
-**Blast radius:** the profile holds display fields plus the private set and nothing else, never Universe, Galaxy or Star contents. This is a correctness boundary, not a data-plane one.
-
-**Accepted cost:** the scoped-admin branch keeps the Profile DO's one registry read and the fail-closed complexity around it, so the write path is **not** gate-free like the read path. It is on an authz path, so it wants an index on the reverse `profileId` lookup.
+**An impersonation token is the owner, because acceptance is enforced where that token is born.** The impersonation mint issues a token whose `sub` and `profileId` claim are the subject's, so the owner branch — a zero-read equality on that claim — fires for it. An admin impersonating someone therefore has exactly that person's access to their own profile, as impersonation means everywhere else. The manufacture above would defeat that, so the mint resolves its subject through a read answering **only for an accepted membership**. A caller who claims a Universe and invites an address they guessed therefore gets no token at all.
 
 ## Alternatives considered
 
 | Approach | Why rejected |
 |---|---|
-| **Scope-intersection gate** on the profile read | § *Context* says what it breaks. It is the designated **fallback if this ADR is ever un-ratified**, and the profile-store build's tests pin which paths would flip. |
-| **A guessable handle, such as a username** | Any authenticated caller could crawl the whole display-fields directory, one mesh call per guess. That bulk-enumeration bound is all unguessability buys (§ *Decision*), and a guessable handle spends it for nothing. ADR-010 rules out keying on a natural attribute anyway. |
+| **A scope-intersection gate on the read** | A roster in one scope could not name a person whose profile lives in another, which is the resolution this exists for. |
+| **A guessable handle, such as a username** | Any authenticated caller could crawl the whole display-fields directory, one mesh call per guess. ADR-010 rules out keying on a natural attribute anyway. |
 | **Per-scope profile copies** | Re-introduces the stale-copy / re-key problem [ADR-013](013-identity-profileid-resolution.md) exists to avoid, and defeats "one profile a person edits once." |
-| **Retire the scoped-admin branch entirely** (owner + super-admin only) | It was the decision here until 2026-08-04, on the grounds that scope-local authority over a global object points sideways and can be manufactured. The manufacture half is answered by requiring an **accepted** membership; the sideways half is real and is accepted above. What settles it is that admins curating a member's private fields is a **wanted capability**, not an oversight — retiring the branch removes it with no replacement short of super-admin, and the read it deletes is a cost worth paying for the capability. |
-| **Per-scope (scope-keyed) private fields** | ⏳ **Deferred, not rejected — and it is the designated answer if the sideways residual bites.** Keying the private set by scope makes the object scope-local, so an admin writing it holds ordinary downward dominion (ADR-015) and the residual disappears structurally rather than by gate. Declined for now because the only private data is the agents' notes, which are already kept apart by app and closed to pages, and because one person holding many scopes — the case that makes it hurt — does not exist at this population. |
-| **Per-field roles / a permission matrix** on the private set | Two levels is the decision (§ *Decision*); a finer model buys nothing today and is a surface every future field has to be classified against. |
-| **`&& !claims.act` on the owner branch** (the decision here 2026-07-28 to 2026-09-08) | It closed the manufacture at the wrong end. The mint would issue a token over a membership nobody had accepted, so the dangerous token existed and this clause stopped it owning the profile; requiring acceptance at the mint stops it existing. That closes the class rather than one branch, and it costs nothing to keep closed — where the clause, while it stood, was an `act`-presence test inside a read-side authz decision, and took a person's own profile away from an admin whose accepted membership already gave them dominion over it. |
+| **No scoped-admin branch** (owner and superuser only) | An admin could then curate no member's profile, which is a capability we want. |
+| **Per-field roles / a permission matrix** on the private set | It buys nothing, and every future field would have to be classified against it. |
+| **Refuse an impersonation token as the owner** | It closes this one branch and leaves the dangerous token in existence, where requiring acceptance at the mint stops it being issued. It would also decide access by reading `act`, which [ADR-016](016-record-the-acting-principal.md) rules out. |
 
 ## Consequences
 
 ### Positive
 - `sub → display` resolves uniformly wherever a handle is legitimately held; the hot path is gate-free (zero registry reads on read/subscribe).
-- **Open-resolution ≠ enumeration** — a caller can only resolve handles the mesh actually handed them; there is no directory to crawl.
 
 ### Negative / mitigations
-- The trust rests on the **public/private field split being enforced at the DO**, and on the mesh admitting no anonymous caller (§ *Decision*).
-- **An admin of one intersecting scope can write a global object.** Accepted in § *Decision*. The mitigation that matters meanwhile is that acceptance requires mailbox proof, so the population holding this is people the person actually joined.
-- **Acceptance is load-bearing AUTHZ and it lives in a query rather than a gate** — a place nobody expects to find a security control. Each conjunct must therefore be pinned by a test that reds when it is dropped: `getScopesForProfile`'s by the manufacture test in `packages/mesh/test/auth/identity-mint-point.test.ts`, `getIdentityScope`'s by the acceptance test in `packages/mesh/test/auth/impersonation-mint.test.ts`.
+- The scoped-admin branch costs a write one Registry read, and refuses when that read fails.
+- **Acceptance is load-bearing AUTHZ and it lives in a query rather than a gate** — a place nobody expects to find a security control. Each conjunct must therefore be pinned by a test that reds when it is dropped, and **Evidence** names them.
 - A future *protected-class public field* would need its own gate — the open read is public-fields-**only** by construction, not a blanket "the Profile DO is open."
