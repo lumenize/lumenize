@@ -66,6 +66,15 @@ Run the Workflow below with `args.stage = 'framing'`. This is the altitude pass:
 ### 3. Gate — resolve Stage 1 and edit the file (this is the cure, not the catch-net)
 Present the Stage-1 synthesis, then work through it one finding per turn as `workflow.md` § *Teeing up decisions for Larry* sets out, and **make the edits**: positive rewrites, scope-cuts, deferrals to on-hold files with a one-line pointer left behind. The file should leave this gate clean and correctly scoped. If Stage 1 surfaced nothing structural, say so and proceed.
 
+**Each edit the task makes to standing guidance is an item of that walkthrough, whether or not a finding names it** (Larry, 2026-12-24). That covers an ADR, a vision doc, a rule, a skill and `CLAUDE.md`. Collect them from the file's *Constraints*, its Decisions and its phases. For each one:
+
+- **Ask first whether it is needed.** Quote the sentence the task makes false. Where there is none, propose no edit, since a design the ADR already allows needs no mention in it.
+- **Show Larry the words, and what they replace.** An ADR states the decision as it now stands. Its *Alternatives considered* holds other decisions we could have made, never how the text or the code changed.
+- **Only Larry decides to change an ADR.** A Decisions row that changes one under Claude's name is an open question.
+- **Record his answer as a Decisions row that holds the approved words,** so that `/build-task` applies them without asking again.
+
+Bit 2026-12-24: RM29's *Constraints* listed the guidance it would change, and neither stage raised those edits as items. One row under Claude's name changed ADR-012 so that no page could show a person their own private notes. Larry first saw that after the build, and took it back.
+
 ⚠️ **Before moving on, walk your own DIFF the way you told the panel to walk the file.** Step 1.5 tells the lenses to *"verify every cited symbol's stated PROPERTY against disk, not merely that it exists"* — that instruction applies to the sentences **you just wrote**, and holding the panel to it while exempting yourself is a live defect, not a hypothetical one. Re-read the diff and, for **every new sentence asserting something about existing code**, either cite the check you ran or run it now. Diff-scoped, so it is a dozen lines and not a file.
 
 **The discriminator is sharp enough to trust** (2026-07-30, `nebula-impersonation-client`): of the claims written at that gate, **every one verified with a targeted tool call was right, and every one inferred from adjacent context was wrong** — five of them, all caught later by Stage 2, one of which reintroduced *the exact defect class the file was in review for* (a criterion in a phase that cannot satisfy it). ⚠️ **"I already read that file" is NOT the check.** In the worst instance the disproving line (`const browserB = new Browser()` — a cookie-less browser under a claim about a refresh cookie) was **in the session's own earlier tool output**; the failure was not looking, it was not asking what the read implied for the claim being written. So the check is per-*claim*, not per-file.
@@ -81,7 +90,7 @@ Present the Stage-1 synthesis, then work through it one finding per turn as `wor
 ### 4. Stage 2 — Conformance (Workflow), against the revised file
 Run the **same** Workflow with `args.stage = 'conformance'` and the re-scouted spec. This is the technical trio — architecture/mesh+DO, security, test-strategy — each handed its rule file as the checklist (the rules are the single source of truth). Now they review clean, correctly-scoped prose: no findings anchored to text that was about to change.
 
-**Stage 2 is the only review the phases get.** Larry stops reading at the end of Stage 1 (2026-10-11; `/write-task` § *Where the review stages go*), so at Stage 2's gate tee up only what is genuinely his, meaning a decision Pass 1 lacks, and apply the rest yourself.
+**Stage 2 is the only review the phases get.** Larry stops reading at the end of Stage 1 (2026-10-11; `/write-task` § *Where the review stages go*), so at Stage 2's gate tee up only what is genuinely his, and apply the rest yourself. His are a decision Pass 1 lacks, and an edit to standing guidance whose words he has not approved. The phases often name such edits first, so collect them again here.
 
 Both stages share one Workflow body (Review → Verify → Synthesize) and are invoked separately because the human gate between them requires edits a workflow can't pause for. The verify pass is tuned to err toward *keeping* (it only drops clear false positives), and every dropped finding is reported back so you can veto an over-eager refutation. Pass `args` as `{ taskFile, spec, priorFindings, stage }` — the script normalizes it whether the harness delivers an object or a JSON-encoded string.
 
