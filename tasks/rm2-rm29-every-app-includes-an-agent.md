@@ -1154,7 +1154,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 
 **For the human:**
 
-- **ADR-013 is not changed yet.** The phase asks for it. The session's permission check refused the edit, so it waits for Larry's yes. The text is written. Larry was asked on 2026-12-23 about it and about every other guidance file a later phase names.
+- **ADR-013 is changed** (Larry, 2026-12-24), and says that a grant's `profileId` heals itself. The other guidance files that later phases name each wait for Larry's yes, one at a time. The session's permission check had refused those edits.
 - **Q28 and Q29 each ask for a public name** (§ *Open questions*).
 
 **What the phase settled beyond its text:**
