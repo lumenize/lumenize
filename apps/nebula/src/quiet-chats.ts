@@ -23,8 +23,19 @@ const RUN_MS = 10 * 60_000;
  * person is in it, and since `last`, their newest post, the agent has not spoken first too often. A
  * post of the agent's that answers no other is one where it spoke first. An hour more counts, since
  * the run of the same time on a later day finds such a post a few seconds short of a day old.
+ *
+ * A chat that the agent may not read counts 0 as well, such as one an admin moved out from under
+ * `chats`, so it never keeps the others from their turns.
  */
 function daysQuiet(plane: Resources, chat: string, last: MessageSnapshot): number {
+  try {
+    return daysQuietIn(plane, chat, last);
+  } catch (error) {
+    debug('nebula.Star.quietChats').warn('a chat was left out, since its posts could not be read', { chat, error });
+    return 0;
+  }
+}
+function daysQuietIn(plane: Resources, chat: string, last: MessageSnapshot): number {
   const daysSince = ({ validFrom }: { validFrom: string }) => (Date.now() - Date.parse(validFrom) + HOUR_MS) / DAY_MS;
   // The chat's newest post is no older than `last`, so where that is from today, nothing is read.
   if (daysSince(last) < 1 || peopleIn(plane, chat).length !== 1) return 0;

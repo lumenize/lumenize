@@ -7,7 +7,7 @@
  * `app-agent-suggests` asks the real model for a suggestion.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { APP_CHATS_NODE_ID, writtenByAgent } from '@lumenize/resources';
+import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
 import type { RecordedClaims } from '@lumenize/mesh';
 import { notesOn } from './agent-notes';
 import type { StarTest } from './index';
@@ -166,6 +166,21 @@ describe('the daily run', { timeout: 60_000 }, () => {
     await app.jennifer.client.orgTree.revokePermission(APP_CHATS_NODE_ID, app.agent);
     await app.script([{ text: 'Plan the week?' }]);
     expect(await app.run()).toEqual(['Plan the week?']);
+    app.dispose();
+  });
+
+  // MUTATION: let what a chat's read throws end the run, and Sally hears nothing.
+  it('leaves out a chat that the agent may no longer read, and speaks first in the rest', async () => {
+    const app = await quietApp();
+    const sams = await app.sam.client.chats.open([]);
+    await app.script([{ text: 'Yes.' }]);
+    await app.ask(app.sam, sams, 'Can I freeze bread?');
+    app.at(2);
+    await app.settings({ speaksFirstAfterDays: 1 });
+    await app.jennifer.client.orgTree.reparentNode(sams, APP_CHATS_NODE_ID, ROOT_NODE_ID);
+    await app.script([{ text: 'Plan the week?' }]);
+    expect(await app.run()).toEqual(['Plan the week?']);
+    expect(logged('nebula.Star.quietChats').map(({ level, data }) => [level, (data as { chat: string }).chat])).toContainEqual(['warn', sams]);
     app.dispose();
   });
 

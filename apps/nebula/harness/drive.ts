@@ -1077,7 +1077,7 @@ async function main(): Promise<void> {
     // What the pages said that the scenario did not declare (`lib/page-check.ts`).
     const findings = pageCheck(pageCapture, scenario);
     if (scenario.modelWritesTheApp) {
-      for (const line of pageCapture.errors.filter(isFromDevApp)) console.error(`  ⚠️ the app the model wrote threw: ${line.slice(0, 200)}`);
+      for (const line of pageCapture.errors.filter(isFromDevApp)) console.error(`  ⚠️ an error on the page of the app that the model writes: ${line.slice(0, 200)}`);
     }
     if (process.env.HARNESS_PAGE_CHECK === 'record') for (const f of findings) console.log(`[page-check] ${f}`);
     else if (findings.length > 0) throw new Error(`the pages said what "${name}" does not declare:\n  - ${findings.join('\n  - ')}`);

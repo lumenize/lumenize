@@ -88,7 +88,8 @@ function start(): void {
 
 /** The id of the chat's orgTree node, which is made here the first time something is stored in it. */
 async function nodeFor(one: Chat): Promise<string> {
-  const stored = one.nodeId ?? storedAs(one.key)?.nodeId;
+  // The node the chat had may be gone since, and another made for the same people.
+  const stored = one.nodeId && chats.value.has(one.nodeId) ? one.nodeId : storedAs(one.key)?.nodeId;
   if (stored) return stored;
   const nodeId = await client.chats.open(othersIn(one).map(({ sub }) => sub));
   if (!chats.value.has(nodeId)) made.value.push({ ...one, nodeId, validFrom: new Date().toISOString() });
@@ -99,11 +100,14 @@ async function nodeFor(one: Chat): Promise<string> {
 
 /**
  * The chats this page has shown. Each keeps a text box of its own while another chat shows, so a
- * draft is still there on the way back, and a post whose file is still uploading is still sent.
+ * draft is still there on the way back, and a post whose file is still uploading is still sent. Two
+ * orgTree nodes with the same people share a box, which writes to the one on show.
  */
 const shownSoFar = ref<Chat[]>([]);
 watch(chat, (one) => {
-  if (one && !shownSoFar.value.some(({ key }) => key === one.key)) shownSoFar.value.push(one);
+  if (!one) return;
+  const at = shownSoFar.value.findIndex(({ key }) => key === one.key);
+  shownSoFar.value.splice(at < 0 ? shownSoFar.value.length : at, 1, one);
 }, { immediate: true });
 
 // ─── The posts ──────────────────────────────────────────────────────────────

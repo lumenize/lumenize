@@ -11,8 +11,8 @@ import { debug } from '@lumenize/debug';
 import { agentOfStar, APP_CHATS_NODE_ID, CHAT_LABEL, chatKeyOf, peopleOf } from '@lumenize/resources';
 import type { GrantedPerson, OrgNodeValue, Resources } from '@lumenize/resources';
 
-/** The `chats` node as the Star hands it to its plane, which writes it wherever it builds a tree
- *  and puts it right again before each chat opens. */
+/** The `chats` node as the Star hands it to its plane, which writes it wherever it builds a tree,
+ *  and puts it right again before each chat opens and before the agent does anything in one. */
 export function chatsNodeOf(star: string) {
   return {
     nodeId: APP_CHATS_NODE_ID, slug: 'chats', label: 'Chats',

@@ -29,13 +29,16 @@ const asksAgain = (question: string, again: string): boolean => {
 
 const ASKS = /\?\)?$/;
 /** Words that open a possible answer: "What else should it answer to? A nickname, or a misspelling?" */
-const OFFERS_AN_ANSWER = /^(?:an?|or|maybe|perhaps|such as)\b/i;
+const OFFERS_AN_ANSWER = /^(?:an?|maybe|perhaps|such as|or(?! (?:what|which|who|should|shall|would|do|does|is|are|can|could|may)\b))\b/i;
+/** Where one sentence goes on to ask a second thing: "What's its name, and what may it suggest?" */
+const ASKS_MORE = /,? and (?=(?:what|which|who|should|shall|would|do|does|is|are|can|could)\b)/i;
 
 /** What the reply asks in its own words. A question it puts twice is given once, and one that only offers
  *  an answer to the question before it is left out. So is an item of a list: an idea offered there may be
  *  worded as the question the app's agent would ask. */
 export const questionsIn = (reply: string): string[] => proseOf(reply)
   .filter((sentence, at, all) => ASKS.test(sentence) && !(OFFERS_AN_ANSWER.test(sentence) && ASKS.test(all[at - 1] ?? '')))
+  .flatMap((sentence) => sentence.split(ASKS_MORE))
   .filter((question, at, all) => !all.slice(at + 1).some((later) => asksAgain(question, later)));
 
 /** The items that ask something, which are questions of the reply's own unless the list is of ideas. */

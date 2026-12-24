@@ -95,7 +95,13 @@ describe('hearContext', () => {
   it('names the host whose code threw, so an app\'s error can be told from Studio\'s', () => {
     const { c, throwOnPage } = heard();
     throwOnPage('boom', 'Error: boom\n    at https://sam--dev.groceries.acme.lumenize.dev/assets/index.js:1:2');
-    expect(c.errors).toEqual(['pageerror: boom (from //sam--dev.groceries.acme.lumenize.dev)']);
+    const framed = 'Failed to frame https://dev.groceries.acme.lumenize.dev/ in the preview';
+    throwOnPage(framed, `Error: ${framed}\n    at show (https://groceries.acme.lumenize.dev/assets/index.js:1:2)`);
+    expect(c.errors).toEqual([
+      'pageerror: boom (from //sam--dev.groceries.acme.lumenize.dev)',
+      `pageerror: ${framed} (from //groceries.acme.lumenize.dev)`,
+    ]);
+    expect(pageCheck(c, { modelWritesTheApp: true }), 'Studio\'s, though it names the app\'s host').toHaveLength(1);
   });
 
   // Mutation: keep the toast line whole → the message carries the prefix.

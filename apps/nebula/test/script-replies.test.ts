@@ -34,6 +34,12 @@ describe('the questions of a reply', () => {
     expect(questionsIn('**What else should it answer to?** A nickname, or a misspelling people are likely to type?')).toEqual(['What else should it answer to?']);
     expect(questionsIn('It is called Basil now. A nickname as well?')).toEqual(['A nickname as well?']);
     expect(questionsIn('What is its name? And what may it suggest?')).toHaveLength(2);
+    expect(questionsIn('What is its name? Or should we add the pantry first?')).toHaveLength(2);
+  });
+
+  it('count each of two that one sentence asks', () => {
+    expect(questionsIn('What is its name, and what would you like to build next?')).toHaveLength(2);
+    expect(questionsIn('Should it answer to @bazil and @basel?')).toHaveLength(1);
   });
 
   it('count one that is named and then put as one, and two that turn on other words as two', () => {

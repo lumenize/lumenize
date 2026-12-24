@@ -60,6 +60,8 @@ export interface TurnRecord {
   prompt?: ChatMessage[];
   /** The round whose model call a restart cut off, which is made once more and no more than that. */
   cutAt?: number;
+  /** How many restarts cut it off before it had a prompt. */
+  cutsBeforePrompt?: number;
   /** What the turn waits for ({@link Later}), with the id that the answer brings back and whose
    *  claims the call ran under. The call is the first in the last round with no outcome. */
   waiting?: { id: string; waitMs: number; unanswered: Outcome; acted: Attribution };
@@ -140,6 +142,8 @@ export interface TurnParts<Host> {
   deadlineMs: number;
 }
 
+/** How many restarts a turn may have before its prompt is built. Each is likely a deploy's. */
+const MOST_CUTS_BEFORE_PROMPT = 4;
 const FAILED_POST = 'Something went wrong, and I couldn\'t finish. Anything I had already changed stays changed. Post again to ask once more.';
 const LATE_POST = 'This took too long, so I stopped. Anything I had already changed stays changed. Post again to ask once more, for a smaller part of it if you can.';
 
@@ -256,7 +260,8 @@ interface Run {
   stream: TurnStream;
   /** Who posted what it answers, for the log. */
   sub?: string;
-  /** Whether it has given up. A step that was under way then goes no further. */
+  /** Whether it has given up, so no other step starts. A tool that was running then may still make its
+   *  change, and {@link LATE_POST} says that a change stays made. */
   over?: true;
 }
 
@@ -327,11 +332,12 @@ export class AgentTurns<Host> {
       this.#log.warn('an answer came after its turn had gone on', { instanceName: this.#parts.lmz().instanceName, chat, ...outcome });
       return;
     }
+    // Ahead of the record, since it can throw, and a turn that no longer waits is begun by nobody else.
+    this.#parts.plane.restoreHostNode();
     clearTimeout(this.#limits.get(chat));
     const { acted } = turn.waiting;
     delete turn.waiting;
     this.#keep(chat, turn);
-    this.#parts.plane.restoreHostNode();
     this.#asAgent(() => this.#begin(chat, turn, { ...acted, ...outcome }));
   }
 
@@ -491,7 +497,9 @@ export class AgentTurns<Host> {
    * Store what the call that the turn stopped at came to. A tool call that a restart cut off may have
    * taken effect, so it is never run again, and the model is told. A model call changed nothing, so it
    * is made once more. A second cut at the same call ends the turn, since the call itself may be what
-   * stops the host. A turn with no prompt yet had not come to its first call, and begins again.
+   * stops the host. A turn with no prompt yet had not come to its first call, and begins again. After
+   * {@link MOST_CUTS_BEFORE_PROMPT} of those it ends too, or a post that stops the host as its prompt
+   * is built would stop it at every start.
    */
   async #noteWhatStopped(run: Run, stopped: Outcome & Attribution): Promise<void> {
     const { chat, turn, rounds } = run;
@@ -501,7 +509,13 @@ export class AgentTurns<Host> {
       await this.#write(run, last, withCall(last.round, i, { ...last.round.calls[i]!, ...stopped }));
       return;
     }
-    if (!turn.prompt || (last && last.round.calls.length === 0)) return;
+    if (last && last.round.calls.length === 0) return;
+    if (!turn.prompt) {
+      turn.cutsBeforePrompt = (turn.cutsBeforePrompt ?? 0) + 1;
+      if (turn.cutsBeforePrompt > MOST_CUTS_BEFORE_PROMPT) throw new Error(`the turn was cut off ${turn.cutsBeforePrompt} times before it had a prompt`);
+      this.#keep(chat, turn);
+      return;
+    }
     const at = rounds.length + 1;
     if (turn.cutAt === at) throw new Error(`the model call of round ${at} was cut off twice`);
     turn.cutAt = at;

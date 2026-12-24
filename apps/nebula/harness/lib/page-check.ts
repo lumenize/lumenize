@@ -18,6 +18,8 @@
  * **Where the model writes the app, its code may throw while the model still tries it,** and the
  * model then mends it. A scenario of that kind exports `modelWritesTheApp`, and an error thrown by
  * code of the app's own `.dev` page is printed and fails nothing. One from Studio's page still does.
+ * Our own components are part of that `.dev` page's code, so an error in `AppChat` is printed there
+ * too. `app-chat-page` has it on a page nobody is writing, and fails on it.
  *
  * `HARNESS_PAGE_CHECK=record` prints the findings and fails nothing, for one
  * scenario at a time: a sweep refuses it.
@@ -51,7 +53,8 @@ export function hearContext(context: BrowserContext, capture: PageCapture = page
   heard.add(context);
   context.on('weberror', (e) => {
     const { message, stack } = e.error();
-    const host = stack && /https?:(\/\/[^/:\s]+)/.exec(stack)?.[1];
+    // From an `at` line, since the stack begins with the message, which may name a host of its own.
+    const host = stack && /^\s*at .*?https?:(\/\/[^/:\s]+)/m.exec(stack)?.[1];
     capture.errors.push(`pageerror: ${message}${host ? ` (from ${host})` : ''}`);
   });
   context.on('console', (m) => {

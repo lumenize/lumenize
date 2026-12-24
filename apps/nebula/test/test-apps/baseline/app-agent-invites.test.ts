@@ -42,6 +42,8 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     const post = await app.post(app.sally, app.chat, `add my sister, ${app.sue}`);
     await untilWaiting();
     await app.restart();
+    // The Registry's answer comes on its own, before the restart or after it.
+    await expect.poll(async () => (await app.star().keptInvitesForTest()).length).toBe(1);
     const kept = await app.star().keptInvitesForTest();
     const { sub, profileId, outcome } = kept[0]!.answer.results[0]!;
     expect(outcome).toBe('invited');

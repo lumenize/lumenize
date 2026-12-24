@@ -900,8 +900,10 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D122 | **The Star sets its daily job after the first post in a chat** (Claude, 2026-12-23). The agent writes only to people who have posted (D83), so before that there is nothing for the run to find. | As it opens its first chat, as DI13 first had it — a page can open a chat that nobody then posts in, and the Star would wake once a day for nothing. |
 | D123 | **A `499` from the model's service is tried again** (Claude, 2026-12-23). Workers AI answers it when it gave up on a call that we still had open, so it says nothing about the request. | As a request that is wrong in itself, as `model-call.ts` had it — the turn ends at once, and its reply tells the person that asking again may end the same way. |
 | D124 | **The Galaxy lets its validators' facets go just before it destroys its build box, and a validator asks for its facet anew at each call** (Claude, 2026-12-23). On a local stack, `workerd` breaks a Galaxy's containers and facets until it restarts, when it drops an idle facet while the box is being destroyed. `experiments/facet-dropped-with-its-box` shows it, and row RM356 of `tasks/roadmap-backlog.md` says when this goes. The Star, the Galaxy and the resources plane each keep a validator for as long as they run, so what they keep must survive its facet's end. | Try the call again — it was tried, and every later call failed too. Give the Galaxy no facets at all — the plane would need a second way to check a value, for a bug that newer versions of `workerd` may not have. |
-| D125 | **A post written before the agent's question is no answer to it** (Claude, 2026-12-23). The model and Clef 2 are told which of the agent's posts came after the post they judge. | The posts in the order they were stored — Sam's "sure" to somebody else would then read as his yes to the agent. |
+| D125 | **A post written before the agent's question is no answer to it** (Claude, 2026-12-23). The model is told which of the agent's posts came after the post it answers, and Clef 2 is sent none of those. | The posts in the order they were stored — Sam's "sure" to somebody else would then read as his yes to the agent. |
 | D126 | **An error thrown by an app the model is still writing fails no scenario.** A scenario whose app the real model writes exports `modelWritesTheApp`. An error from code on that app's own `.dev` page is then printed, and one from Studio's page still fails the run (Claude, 2026-12-23). | Failing the run, as for any other page — Studio's agent tries its own page in a tab and mends what breaks, and one run went red on a mistake the agent had found and fixed. Declaring the error — nobody can name what a model will get wrong. |
+| D127 | **A tool that is running when its turn runs out of time may still make its change** (Claude, 2026-12-23). Nothing else starts, and the post that says the agent stopped says too that what it changed stays changed. | A look at the turn inside each tool, after each of its waits — the change could still land as the look is taken, and every new tool would need the same looks. |
+| D128 | **A turn cut off five times before it has a prompt ends with a post that says so** (Claude, 2026-12-23). Fewer than that are taken for deploys. | No limit — a post whose prompt stops the Star would stop it again each time the Star starts. A limit of one, as at a call to the model — two deploys in a row would end a turn that had done nothing. |
 
 ## Phases
 
@@ -1966,6 +1968,24 @@ The panel read the build before phase 15, while phase 14's scenario ran. Only ph
 - **The page:** one text box for every chat · the upload's post sent to the chat on show · each way a deep nest was let through · a definition in Markdown dropped
 - **The reader of replies,** each of its functions both ways
 - **Live, on `app-agent-profile`:** an app's agent looked up in the Registry as a person is (limb 2) · any member of the app let through (limb 3) · a picture kept through the app's deletion (limbs 5 and 6). A push sent as the Profile is cleared survived, since the app's Stars are wiped at that same moment and it arrived first. Sent a second and a half later, it built the `.dev` Star again, and limb 5 caught it.
+
+**A second read,** of the commit that held these fixes, by one reviewer who had not seen the build. It found faults in the fixes themselves:
+
+- **A post could go to a chat that was gone, or to the wrong one.** The text box that each chat keeps also kept the orgTree node the chat had when it first showed. It now asks for the node of the chat on show.
+- **One chat that the agent could no longer read ended the daily run for every other.** An admin can move a chat out from under `chats`. Such a chat is now left out, with a warning in the log.
+- **A post whose prompt stops the Star would have stopped it for ever** (D128).
+- **An answer from another mesh node could leave its turn waiting for a restart,** where the `chats` node could not be put right as it came.
+- **The check of a page's errors took its host from the error's own message.** An error of Studio's that named the app's address was let through. It now reads the first line of code in the stack.
+- **The reader of replies counted one question** in "What's its name, and what would you like to build next?".
+- **D125 said that Clef 2 is told of later posts of the agent's.** It is sent none of them.
+
+The closing suites had one failure, a test that read the invites before the restarted Star had answered. It waits for them now.
+
+**Mutations run for it,** each caught:
+
+- **The page:** the chat kept as it first showed · its node taken without a look at the tree
+- **The daily run and the turn:** a failed read let through · cuts before the prompt counted without end · ended at the second
+- **The harness's readers:** a question that opens with "Or" · two in one sentence · "and" between two names · the first address anywhere in a stack
 
 ## Non-goals
 

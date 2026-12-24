@@ -178,8 +178,9 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     app.dispose();
   });
 
-  // MUTATION: count a cut before the first call to the model, and the second one ends the turn.
-  it('goes on however often it is cut off before it has asked the model', async () => {
+  // MUTATIONS: count a cut before the first call to the model as one at it, and the second ends the
+  // turn. Count none of them, and a post whose prompt stops the Star stops it at every start.
+  it('goes on when it is cut off before it has asked the model, and ends the fifth time', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
     await app.script([{ text: 'Hello.' }]);
@@ -194,6 +195,19 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     await app.star().releaseForTest();
     expect((await app.reply(chat, post)).value.content).toBe('Hello.');
     expect((await app.requests()).length).toBe(1);
+
+    await app.star().holdSettingsForTest();
+    const next = await app.post(app.sally, chat, 'And now?');
+    await untilLogged('nebula.StarTest.hold', 'held', 4);
+    for (const held of [5, 6, 7, 8]) {
+      await app.star().holdSettingsForTest();
+      await app.restart();
+      await untilLogged('nebula.StarTest.hold', 'held', held);
+    }
+    await app.star().holdSettingsForTest();
+    await app.restart();
+    expect((await app.reply(chat, next)).value.content).toMatch(/^Something went wrong/);
+    expect((await app.requests()).length, 'the model was never asked').toBe(1);
     app.dispose();
   });
 

@@ -191,6 +191,52 @@ describe('a chat the person leaves for another', () => {
   });
 });
 
+describe('a chat whose orgTree node was deleted, and then made again', () => {
+  // MUTATIONS: take a chat's id without asking whether the tree has it, and the post that is sent again
+  // goes to the node that is gone. Keep the chat as it was first shown, and the last goes to the second.
+  it('sends the next post to the new node, and the one that failed too', async () => {
+    unmountAll();
+    const given = shallowRef<string>();
+    const { transaction } = standInForWrites();
+    host = mountAsApp(AppChat, { plugin: createLumenizeUi({ store: page.store }), props: { $: [() => ({ chat: given.value })] } }).host;
+    await untilShown('own-chat');
+    const friend = crypto.randomUUID();
+    const opened = async (): Promise<string> => {
+      const id = await page.client.chats.open([friend]);
+      await vi.waitFor(() => { expect(treeOf(page)[id]).toBeTruthy(); }, { timeout: 15_000 });
+      given.value = id;
+      await vi.waitFor(() => { expect(shown('chat-name')?.textContent).toBe('Someone'); }, { timeout: 15_000 });
+      return id;
+    };
+    const nodes = () => transaction.mock.calls.flatMap(([ops]) => Object.values(ops)).map((op) => (op as { nodeId: string }).nodeId);
+
+    const first = await opened();
+    transaction.mockRejectedValueOnce(new Error('the network is down'));
+    await write('Are you coming?');
+    await untilShown('post-error', 'the network is down');
+    await page.client.orgTree.deleteNode(first);
+    await untilShown('no-such-chat');
+    const second = await opened();
+    expect(second).not.toBe(first);
+    await write('Hello?');
+    await vi.waitFor(() => { expect(nodes()).toEqual([first, second]); });
+    (await untilShown('post-error')).parentElement!.querySelector('button')!.click();
+    await vi.waitFor(() => { expect(nodes()).toEqual([first, second, second]); });
+
+    // Another node may hold a chat of the same two people, and a post goes to the one on show.
+    const third = crypto.randomUUID();
+    const { value } = treeOf(page)[second]!;
+    await page.client.orgTree.ensureNode(third, APP_CHATS_NODE_ID, third.slice(0, 8), value.label as string,
+      Object.entries(value.grants as Record<string, { permission: 'write' }>).map(([sub, { permission }]) => ({ sub, permission })));
+    await vi.waitFor(() => { expect(treeOf(page)[third]).toBeTruthy(); }, { timeout: 15_000 });
+    given.value = third;
+    await untilShown('own-chat');
+    await vi.waitFor(() => { expect(shown('chat-name')?.textContent).toBe('Someone'); });
+    await write('And here?');
+    await vi.waitFor(() => { expect(nodes()).toEqual([first, second, second, third]); });
+  });
+});
+
 describe('a post that was not stored', () => {
   // MUTATIONS: drop the post when its write fails. Give the second try an id of its own.
   it('says why, and goes out again under the same id', async () => {
