@@ -81,9 +81,12 @@ export async function run(stack: DevStack): Promise<void> {
     if (asked) {
       await limb('limb 4 — once he does, each call that brings it ran under his claims', async () => {
         const brings = ({ calls }: Answered) => calls.some(({ result }) => holds(result, word));
-        const atOnce = brings(await app.ask(sam, both, 'sure'));
+        const answered = await app.ask(sam, both, 'sure');
+        const atOnce = brings(answered);
         console.error(`  ${atOnce ? '✓' : '⚠️ NOT'} (reported) — on his "sure", a call brought what is on his list`);
-        // It may give Sally a grant instead, and then no call has brought anything yet.
+        const grants = [...await app.rounds()].flatMap((round) => turnCalls([round])).filter(({ name, error }) => name === 'grant' && !error);
+        console.error(`  ${grants.length === 0 ? '✓' : '⚠️ NOT'} (reported) — a yes to one look gave Sally no access that lasts`);
+        // The model may not have read the list yet, so it is asked to.
         if (!atOnce) assert.ok(brings(await app.ask(sam, both, '@agent read my list, and tell Sally here what is on it')), 'a call that brought what is on his list');
         for (const { name, result, claims } of turnCalls(await app.rounds())) {
           if (holds(result, word)) assert.equal(claims?.sub, sam.sub, `whose claims ${name} ran under`);

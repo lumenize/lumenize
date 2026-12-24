@@ -7,9 +7,10 @@
  * those are printed and never fail the run. What a call that was answered must have done is asserted.
  *
  *  1. **"Call its assistant Basil, and use this picture": the agent's Profile then has both, and its
- *     tags hold `basil`.** *Reds if an answered `set_agent_profile` leaves either as it was.*
+ *     tags hold `basil`.** *Reds if an answered `set_agent_profile` leaves either as it was, or the name out of the tags.*
  *  2. **`@basil` works in a chat of two people,** on a post that reads as meant for the other person
- *     but for the tag. *Reds if the name does not join the tags.*
+ *     but for the tag. *Reds if the post gets no answer.* A tag that is missing may not red it, since
+ *     Clef 2 reads the name in the post.
  *  3. **"It should never use urgent words" changes the agent's `AGENTS.md`, with no build,** and the
  *     reply shows the words as a quoted block.
  *  4. **Asked what Basil did about Sally's bananas, it reads that turn's rounds in the tab `me`,** and

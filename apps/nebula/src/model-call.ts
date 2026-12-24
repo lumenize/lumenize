@@ -254,12 +254,16 @@ export function unwrapWorkersAiRest(json: unknown): unknown {
   return json;
 }
 
+/** Whether a refusal with this status may pass on another try. */
+const mayPass = (status: number): boolean => [408, 429, 499].includes(status) || status >= 500;
+
 /**
  * Send one model call on any lane, and answer what `read` makes of the provider's response once it
  * is a good one. A failure that may pass is tried again, up to {@link ModelCaller.tries} times in
  * all, after what `Retry-After` says or else 5 s and then 15 s: Workers AI answers 429 when it is out
- * of capacity, and the Messages API 529. A try that hears nothing within the caller's limit is such a
- * failure.
+ * of capacity, and the Messages API 529. Workers AI answers 499, "Client Closed Request", when it gave
+ * up inside itself on a call that we still had open, after a minute with no reply (2026-12-23). A try
+ * that hears nothing within the caller's limit is such a failure too.
  *
  * A call that still failed is logged and thrown. The log holds the provider's whole body, beside
  * identifiers and nothing from the request's headers, because a nested `AiError` runs past any
@@ -277,11 +281,15 @@ async function tryModel<T>(
       Number.isFinite(retryAfter) && retryAfter >= 0 ? Math.min(retryAfter, 30) * 1000 : [5_000, 15_000][attempt]!));
     caller.onTry?.();
     let heard = false;
-    let answer: { read: T } | { refused: Response };
+    let answer: { read: T } | { refused: Response; text: string };
     try {
       answer = await untilSilent(caller.silentMs, async (hear, signal) => {
         const resp = await send(signal);
-        if (!resp.ok) return { refused: resp };
+        if (!resp.ok) {
+          // The body is read here, so one that stops partway is given up like any other silence.
+          const triedAgain = mayPass(resp.status) && attempt < last;
+          return { refused: resp, text: triedAgain ? '' : await resp.text().catch(() => '') };
+        }
         return { read: await read(resp, { signal, onPiece: (piece) => { heard = true; hear(); caller.onPiece?.(piece); } }) };
       });
     } catch (error) {
@@ -292,14 +300,12 @@ async function tryModel<T>(
       continue;
     }
     if ('read' in answer) return answer.read;
-    const resp = answer.refused;
-    const mayPass = resp.status === 408 || resp.status === 429 || resp.status >= 500;
-    if (mayPass && attempt < last) {
+    const { refused: resp, text } = answer;
+    if (mayPass(resp.status) && attempt < last) {
       await resp.body?.cancel().catch(() => { /* nothing to free */ });
       await backOff(Number(resp.headers.get('retry-after') ?? NaN));
       continue;
     }
-    const text = await resp.text().catch(() => '');
     log.warn('model call refused', {
       ...caller.about,
       status: resp.status,
@@ -310,7 +316,7 @@ async function tryModel<T>(
       body: text,
     });
     const detail = `${api} ${resp.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`;
-    throw mayPass ? new Error(detail) : new ModelRefusedError(detail);
+    throw mayPass(resp.status) ? new Error(detail) : new ModelRefusedError(detail);
   }
 }
 

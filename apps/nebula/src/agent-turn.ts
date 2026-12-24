@@ -17,6 +17,9 @@
  * host's next start takes it up again ({@link AgentTurns.resume}). Before each step a turn asks
  * whether it still stands, since a wipe of the host takes the chat's node with it.
  *
+ * **An admin may take the agent's own grant away, or the node it is on.** Without them it reads no
+ * post and writes no reply, so the host's node is put right again before a turn starts or goes on.
+ *
  * **A tool may ask another mesh node, and its answer comes later** ({@link Later}). The run
  * ends there, and the answer begins the next one from storage ({@link AgentTurns.answered}).
  */
@@ -26,6 +29,7 @@ import type { LmzApi } from '@lumenize/mesh';
 import type { AuthClaims } from '@lumenize/mesh/auth';
 import { byMoment, postsOf, storedFormOf, waitingPosts } from '@lumenize/resources';
 import type { _File, QueryDescriptor, QueryPage, Resources, SnapshotMeta } from '@lumenize/resources';
+import { PermissionDeniedError, StaleMidTransactionError } from '@lumenize/resources/errors';
 import { stepLine, TURN_SIGNAL_MS, writingLine } from '@lumenize/resources/turn-liveness';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import { attachmentLabel, pictureBytesOf, pictureIn, requireRoom, SHOWN_AFTER, shownPictureMessage, withPictureBytes } from './attachments';
@@ -179,13 +183,18 @@ export function actForPost<T>(plane: Resources, agent: string, post: MessageSnap
   return post ? plane.actUnderClaimsOf(post.id, post.validFrom, agent, fn) : fn();
 }
 
-/** Every result of a query, read in one synchronous step, so nothing is written between its pages. An
- *  agent that may not read its chats learns it before this, from the read of the chat's own node. */
+/**
+ * Every result of a query, read in one synchronous step, so nothing is written between its pages.
+ *
+ * @throws PermissionDeniedError where the caller may not read there. The query itself answers no
+ *   result and the node it refused, which would read as a chat with no posts.
+ */
 function everyPage(plane: Resources, query: QueryDescriptor): QueryPage['snapshots'] {
   const snapshots: QueryPage['snapshots'] = [];
   let cursor: string | undefined;
   do {
     const page = plane.doQueryCurrent(query, cursor);
+    if (page.deniedNodes) throw new PermissionDeniedError('read', page.deniedNodes[0]!);
     snapshots.push(...page.snapshots);
     cursor = page.cursor;
   } while (cursor !== undefined);
@@ -247,6 +256,8 @@ interface Run {
   stream: TurnStream;
   /** Who posted what it answers, for the log. */
   sub?: string;
+  /** Whether it has given up. A step that was under way then goes no further. */
+  over?: true;
 }
 
 /** A round and the place it is stored. */
@@ -267,6 +278,7 @@ export class AgentTurns<Host> {
    * Answers the run of the turn it began, for a caller that has it begin one after another.
    */
   start(chat: string, speaksFirst?: () => boolean): Promise<void> | undefined {
+    this.#parts.plane.restoreHostNode();
     return this.#asAgent(() => {
       if (!this.#nodeStands(chat)) { this.#kv.delete(chatKey(chat)); return undefined; }
       const { turn: inProgress, settledThrough } = this.#record(chat) ?? {};
@@ -279,8 +291,10 @@ export class AgentTurns<Host> {
     });
   }
 
-  /** Each chat with no turn in progress, and the last post taken up there. */
+  /** Each chat with no turn in progress, and the last post taken up there. The caller goes on to read
+   *  their posts, so the host's node is put right first. */
   idle(): Array<{ chat: string; last: MessageSnapshot }> {
+    this.#parts.plane.restoreHostNode();
     return this.#records().flatMap(([chat, { turn, settledThrough: last }]) => (!turn && last ? [{ chat, last }] : []));
   }
 
@@ -291,6 +305,7 @@ export class AgentTurns<Host> {
   resume(): void {
     for (const [chat, { turn }] of this.#records()) {
       try {
+        this.#parts.plane.restoreHostNode();
         this.#asAgent(() => {
           if (!this.#nodeStands(chat)) this.#kv.delete(chatKey(chat));
           else if (turn?.waiting) this.#limitWait(chat, turn.waiting);
@@ -316,6 +331,7 @@ export class AgentTurns<Host> {
     const { acted } = turn.waiting;
     delete turn.waiting;
     this.#keep(chat, turn);
+    this.#parts.plane.restoreHostNode();
     this.#asAgent(() => this.#begin(chat, turn, { ...acted, ...outcome }));
   }
 
@@ -367,15 +383,21 @@ export class AgentTurns<Host> {
 
   /** Asked before each step that reads, writes or runs something. */
   #requireStands(run: Run): void {
-    if (!this.#stands(run)) throw new TurnOverError('this turn is no longer the one in progress in its chat');
+    if (!this.#goesOn(run)) throw new TurnOverError('this turn is no longer the one in progress in its chat');
   }
+
+  #goesOn(run: Run): boolean { return !run.over && this.#stands(run); }
 
   /** The turn is over: its post is taken up, and the next one gets its turn. */
   #settle({ chat, turn }: Run): void {
     const record = this.#record(chat);
     if (record?.turn?.message !== turn.message) return;
     this.#kv.put(chatKey(chat), { settledThrough: turn.post ?? record.settledThrough } satisfies ChatRecord);
-    this.start(chat);
+    try {
+      this.start(chat);
+    } catch (error) {
+      this.#log.error('the next post was not taken up', { instanceName: this.#parts.lmz().instanceName, chat, error });
+    }
   }
 
   // ─── One run ───────────────────────────────────────────────────────
@@ -394,15 +416,16 @@ export class AgentTurns<Host> {
     // A stream's id is made for the run. The reply's own would tell a page the id before the reply is stored.
     const streamId = crypto.randomUUID();
     const run: Run = {
-      chat, turn, rounds: [], sub: post && plane.doRead(post.id)?.meta.recordedClaims.sub,
+      chat, turn, rounds: [],
       // Nobody waits for a turn that answers no post, so a page hears nothing of it until it posts.
       stream: new TurnStream(!post ? () => {} : (text) => {
         plane.streamProgress(storedFormOf('current', postsOf(chat)), streamId, text, chat, post.id);
       }),
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    this.#log.info(!stopped ? 'turn started' : stopped === CUT_OFF ? 'turn taken up again' : 'turn went on', this.#about(run));
     try {
+      run.sub = post && plane.doRead(post.id)?.meta.recordedClaims.sub;
+      this.#log.info(!stopped ? 'turn started' : stopped === CUT_OFF ? 'turn taken up again' : 'turn went on', this.#about(run));
       await Promise.race([
         this.#steps(run, stopped),
         new Promise<never>((_, reject) => {
@@ -450,7 +473,7 @@ export class AgentTurns<Host> {
           const call = await this.#call(run, last.round.calls[i]!);
           if (!call) return;
           this.#requireStands(run);
-          await this.#write(last, withCall(last.round, i, call), turn.message);
+          await this.#write(run, last, withCall(last.round, i, call));
         }
         if (last.round.calls.length === 0) { await this.#reply(run, last.round.text); return; }
       }
@@ -459,7 +482,7 @@ export class AgentTurns<Host> {
       const round = await this.#ask(run);
       this.#requireStands(run);
       const at: RoundAt = { id: crypto.randomUUID(), validFrom: '', round };
-      await this.#write(at, round, turn.message);
+      await this.#write(run, at, round);
       rounds.push(at);
     }
   }
@@ -468,16 +491,17 @@ export class AgentTurns<Host> {
    * Store what the call that the turn stopped at came to. A tool call that a restart cut off may have
    * taken effect, so it is never run again, and the model is told. A model call changed nothing, so it
    * is made once more. A second cut at the same call ends the turn, since the call itself may be what
-   * stops the host.
+   * stops the host. A turn with no prompt yet had not come to its first call, and begins again.
    */
-  async #noteWhatStopped({ chat, turn, rounds }: Run, stopped: Outcome & Attribution): Promise<void> {
+  async #noteWhatStopped(run: Run, stopped: Outcome & Attribution): Promise<void> {
+    const { chat, turn, rounds } = run;
     const last = rounds.at(-1);
     const i = last?.round.calls.findIndex((call) => !ran(call)) ?? -1;
     if (last && i >= 0) {
-      await this.#write(last, withCall(last.round, i, { ...last.round.calls[i]!, ...stopped }), turn.message);
+      await this.#write(run, last, withCall(last.round, i, { ...last.round.calls[i]!, ...stopped }));
       return;
     }
-    if (last && last.round.calls.length === 0) return;
+    if (!turn.prompt || (last && last.round.calls.length === 0)) return;
     const at = rounds.length + 1;
     if (turn.cutAt === at) throw new Error(`the model call of round ${at} was cut off twice`);
     turn.cutAt = at;
@@ -515,6 +539,8 @@ export class AgentTurns<Host> {
     if (args === undefined) return { raw, error: `the arguments of ${name} are not JSON: ${argsParseError}` };
     const misfit = await toolArgsError(toolArgs(), { name, argsType: tool.argsType, properties: tool.definition.function.parameters.properties }, args);
     if (misfit) return { raw, error: misfit };
+    // The turn may have run out of time during that check, and its post then says that it stopped.
+    this.#requireStands(run);
     run.stream.step(tool.line);
     const call = crypto.randomUUID();
     let acted: Attribution = {};
@@ -551,12 +577,12 @@ export class AgentTurns<Host> {
   }
 
   /** Store a round, a new one or one with another call's outcome. The agent writes it as itself. */
-  async #write(at: RoundAt, round: StoredRound, message: string): Promise<void> {
+  async #write(run: Run, at: RoundAt, round: StoredRound): Promise<void> {
     const { plane, roundsOn } = this.#parts;
-    const value = { message, ...round };
-    const result = await plane.doTransaction({
+    const value = { message: run.turn.message, ...round };
+    const result = await this.#stored(() => plane.doTransaction({
       [at.id]: at.validFrom ? { op: 'update', ifUnchangedSince: at.validFrom, value } : { op: 'create', typeName: '_ChatRound', nodeId: roundsOn, value },
-    }, '');
+    }, ''), () => this.#goesOn(run));
     if (!result.ok) throw new Error(`round ${round.index} was not stored: ${JSON.stringify(result.errors)}`);
     at.validFrom = result.validFrom;
     at.round = round;
@@ -565,23 +591,40 @@ export class AgentTurns<Host> {
   async #reply(run: Run, content: string): Promise<void> {
     if (content.trim() === '') throw new Error('the model replied with no text and no tool call');
     this.#requireStands(run);
-    await this.#post(run, content);
+    await this.#post(run, content, () => this.#goesOn(run));
     this.#log.info('turn replied', this.#about(run));
     this.#settle(run);
   }
 
-  #post({ chat, turn }: Run, content: string): Promise<void> {
-    return this.#parts.plane.ensureResource(turn.message, '_ChatMessage', chat, { content, ...(turn.post ? { answers: [turn.post.id] } : {}) });
+  /** Store the agent's post, unless a person's own post has ended the turn by the time it is written. */
+  #post({ chat, turn }: Run, content: string, wanted: () => boolean): Promise<void> {
+    const value = { content, ...(turn.post ? { answers: [turn.post.id] } : {}) };
+    return this.#stored(() => this.#parts.plane.ensureResource(turn.message, '_ChatMessage', chat, value, wanted), wanted);
+  }
+
+  /** Make a write, and make it again where a new version of the app's ontology landed as it was
+   *  checked, as each build of the app in a `.dev` Star brings one. Such a write has stored nothing. */
+  async #stored<T>(write: () => Promise<T>, wanted: () => boolean): Promise<T> {
+    for (;;) {
+      try {
+        return await write();
+      } catch (error) {
+        if (!(error instanceof StaleMidTransactionError)) throw error;
+        if (!wanted()) throw new TurnOverError('this turn ended while it was writing');
+      }
+    }
   }
 
   /** End a turn that can't finish, with a post that says so where somebody waits for its answer. */
   async #giveUp(run: Run, error: unknown): Promise<void> {
     // A wipe takes the chat from under a step, which then throws, and nobody is waiting.
     if (!this.#stands(run)) return;
+    run.over = true;
     run.stream.close();
     this.#log.error('turn failed', { ...this.#about(run), error });
     try {
-      if (run.turn.post) await this.#post(run, error instanceof TurnTooLongError ? LATE_POST : FAILED_POST);
+      this.#parts.plane.restoreHostNode();
+      if (run.turn.post) await this.#post(run, error instanceof TurnTooLongError ? LATE_POST : FAILED_POST, () => this.#stands(run));
     } catch (postError) {
       this.#log.error('the post that says so was not written', { ...this.#about(run), error: postError });
     }

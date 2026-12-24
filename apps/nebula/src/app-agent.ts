@@ -7,7 +7,7 @@ import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, isAgentPrincipal, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, byMoment, everyoneIn, isAgentPrincipal, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
@@ -43,6 +43,11 @@ const tool = (name: string, description: string, properties: Record<string, { ty
 
 /** The `sub` a grant names, as both tools that take one describe it. */
 const GRANTEE = { type: 'string', description: 'The sub of a person, as the grants in the orgTree have it, or "anyone" for everybody who opens the app.' };
+
+/** Refuse a value that names nobody, such as a person's name, before a grant is looked for under it. */
+function requireGrantee(sub: string): void {
+  if (sub !== ANYONE && !isPersonSub(sub)) throw new InvalidArgumentError(`${JSON.stringify(sub)} is no person's sub, nor "${ANYONE}"`);
+}
 
 /** How long a turn waits to hear what became of an invite. */
 const INVITE_WAIT_MS = 60_000;
@@ -95,7 +100,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
   },
   {
     definition: tool('grant',
-      'Give someone a permission at an orgTree node and everything beneath it, in place of the one granted to them at that node. The answer says what they hold there now. The person you answer needs admin on the node.',
+      'Give someone a permission at an orgTree node and everything beneath it, in place of the one granted to them at that node. The answer says what they hold there now. The person you answer needs admin on the node. It lasts until someone takes it away, so a yes to tell something once is no yes to this.',
       {
         nodeId: { type: 'string', description: 'The id of the node.' },
         sub: GRANTEE,
@@ -103,7 +108,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
       }),
     argsType: 'GrantArgs', line: 'Saving a change',
     run: ({ plane }, { nodeId, sub, permission }) => {
-      if (sub !== ANYONE && !isPersonSub(sub)) throw new InvalidArgumentError(`${JSON.stringify(sub)} is no person's sub, nor "${ANYONE}"`);
+      requireGrantee(sub);
       const tree = plane.requests.orgTree(undefined);
       tree.setPermission(nodeId, sub, permission);
       return holdsNow(tree, nodeId, sub);
@@ -115,6 +120,7 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
       { nodeId: { type: 'string', description: 'The id of the node.' }, sub: GRANTEE }),
     argsType: 'RevokeArgs', line: 'Saving a change',
     run: ({ plane }, { nodeId, sub }) => {
+      requireGrantee(sub);
       const tree = plane.requests.orgTree(undefined);
       tree.revokePermission(nodeId, sub);
       return holdsNow(tree, nodeId, sub);
@@ -189,10 +195,12 @@ export const APP_AGENT_TOOLS: ReadonlyArray<AgentTool<AppAgentHost>> = [
 export interface NotesEdit { anchor?: string; replacement: string }
 
 /**
- * The notes with an edit made in them, or as they are where they already hold what it asks for. A
- * turn that is cut off after its write makes the same edit again, and must not add the line twice.
+ * The notes with an edit made in them, or as they are where they already hold what it adds. A turn
+ * that is cut off after its write makes the same edit again, and must not add the line twice.
  *
- * @throws where the notes hold the anchor more than once, or lack both it and its replacement.
+ * @throws where the notes hold the anchor more than once, or lack both it and its replacement. A
+ *   passage to remove that they lack is refused too, since the model may have copied it wrong, and
+ *   would tell the person that it is gone.
  */
 export function withEdit(notes: string, { anchor, replacement }: NotesEdit): string {
   const wanted = replacement.trim();
@@ -202,8 +210,8 @@ export function withEdit(notes: string, { anchor, replacement }: NotesEdit): str
   }
   const found = notes.split(anchor).length - 1;
   // Made already: the anchor is gone, or it stands inside what took its place.
-  if (wanted === '' ? found === 0 : (found === 0 || replacement.includes(anchor)) && notes.includes(wanted)) return notes;
-  if (found === 0) throw new InvalidArgumentError('Your notes don\'t hold that passage, and nothing was changed. Copy it exactly as they have it');
+  if (wanted !== '' && (found === 0 || replacement.includes(anchor)) && notes.includes(wanted)) return notes;
+  if (found === 0) throw new InvalidArgumentError('Your notes don\'t hold that passage, and nothing was changed. Copy it exactly as they have it, unless you have removed it already');
   if (found > 1) throw new InvalidArgumentError(`Your notes hold that ${found} times, and nothing was changed. Name a longer passage that they hold once`);
   const edited = notes.replace(anchor, () => replacement);
   // What an emptied line leaves behind, a bullet say, goes with it.
@@ -240,8 +248,10 @@ export interface AppAgentNode { readonly agentResults: AppAgentResults }
 
 /**
  * What an app's agent asks other mesh nodes for as each turn starts, and what the Star keeps of each
- * answer: the app's settings and files from its Galaxy, and people's names from their Profiles.
- * It also reads and edits the agent's notes about a person, and the Star keeps none of those.
+ * answer: the app's settings and files from its Galaxy, and people's names from their Profiles. The
+ * daily run that looks for quiet chats asks for the settings too.
+ * It also reads and edits the agent's notes about a person. Nothing here stores those, and the turn
+ * they are read for keeps them in its record, inside the prompt, until it ends.
  */
 export class AppAgentSources {
   /** The app's Galaxy, such as `acme.groceries`. */
@@ -304,8 +314,7 @@ export class AppAgentSources {
 
   /**
    * The notes about the person whose claims are in hand, or `undefined` where nothing is noted or
-   * their Profile gave no answer. They stay out of the Star's storage, where an admin of the Star
-   * could read them.
+   * their Profile gave no answer.
    */
   async notes(): Promise<string | undefined> {
     try {
@@ -427,15 +436,20 @@ function namesIn(people: GrantedPerson[], sources: AppAgentSources, agent: strin
   return { own: sources.nameOn(agent) || NEW_AGENT_NAME, nameOf: (sub: string): string => names.get(sub) || NAMELESS };
 }
 
-/** The chat's posts up to the one a turn answers, which is last, or all of them where it answers none.
- *  A person's later post waits for a turn of its own, so this one is not sent it. */
-function postsUpTo(plane: Resources, chat: string, post?: MessageSnapshot): Post[] {
+/**
+ * A chat's posts as a turn is told of them: the ones before the post it answers, that post, and what
+ * the agent itself wrote after it, such as its reply to an earlier one. Those are kept apart, since
+ * a "sure" written before the agent asked for something is no answer to it. A person's later post is
+ * left out, and waits for a turn of its own. A turn that answers no post has them all before it.
+ */
+function postsAround(plane: Resources, chat: string, post?: MessageSnapshot): { before: Post[]; asked?: Post; after: Post[] } {
   const posts = postsIn(plane, chat);
-  if (!post) return posts;
-  return [
-    ...posts.filter((other) => other.id !== post.id && (writtenByAgent(other.meta) || other.validFrom <= post.validFrom)),
-    ...posts.filter(({ id }) => id === post.id),
-  ];
+  if (!post) return { before: posts, after: [] };
+  return {
+    before: posts.filter((other) => byMoment(other, post) < 0),
+    asked: posts.find(({ id }) => id === post.id),
+    after: posts.filter((other) => byMoment(other, post) > 0 && writtenByAgent(other.meta)),
+  };
 }
 
 /**
@@ -443,7 +457,8 @@ function postsUpTo(plane: Resources, chat: string, post?: MessageSnapshot): Post
  * the agent, and one that Clef 2 takes to be for the agent.
  *
  * Every post in a chat that people share comes through here, so it asks other mesh nodes only for
- * what this choice needs: the app's own tags where the post holds an `@`, and the names it lacks.
+ * what this choice needs: the app's own tags where the post holds an `@`, the agent's name, which its
+ * user-developer may have changed since the last turn, and the people's names it lacks.
  */
 export async function shouldAnswer({ plane, sources, agent, chat, post }: Required<AppTurn>, caller: ModelCaller): Promise<boolean> {
   const people = peopleIn(plane, chat);
@@ -451,15 +466,16 @@ export async function shouldAnswer({ plane, sources, agent, chat, post }: Requir
   const { content } = plane.doRead(post.id)!.value as Post['value'];
   const mayTag = content.includes('@');
   await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
-    () => sources.ask({ settings: mayTag, names: sources.oldNames([agent, ...profilesOf(people)]) }));
+    () => sources.ask({ settings: mayTag, names: [agent, ...sources.oldNames(profilesOf(people))] }));
   if (mayTag && tagsAgent(content, sources.settings().tags)) return true;
   const { own, nameOf } = namesIn(people, sources, agent);
+  const { before, asked } = postsAround(plane, chat, post);
   return isForAgent(caller, {
     app: sources.app.split('.')[1]!,
     types: Object.keys(plane.installedOntology().fields ?? {}).filter((name) => !name.startsWith('_')),
     agentName: own,
     people: people.map(({ sub }) => nameOf(sub)),
-    posts: postsUpTo(plane, chat, post).slice(-CLEF_POSTS)
+    posts: [...before, asked!].slice(-CLEF_POSTS)
       .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: withFileNames(value) })),
   });
 }
@@ -487,10 +503,9 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
     text: value.content,
     ...(value.attachments?.length ? { id, files: value.attachments } : {}),
   });
-  const posts = postsUpTo(plane, chat, post);
-  const asked = post && posts.pop()!;
+  const { before, asked, after } = postsAround(plane, chat, post);
   const attached = await promptAttachments(asked?.value.attachments ?? [], fileBytes);
-  const earlier = posts.map(line);
+  const earlier = before.map(line);
   // The page shows a chat with one person under this line, and "the second one" can answer it.
   const { openingLine, suggestionChance = 0, tags } = sources.settings();
   if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, openingLine) }));
@@ -521,6 +536,7 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
         ...(!asked ? [SPEAK_FIRST] : [
           ...(notes ? [`# Your notes about ${nameOf(asked.meta.recordedClaims.sub)}\n\n${notes}`] : []),
           `# The post to answer\n\n${line(asked)}`,
+          ...(after.length > 0 ? [`# What you wrote after that post\n\nWhoever wrote the post had not read any of this, so the post answers none of it.\n\n${after.map(line).join('\n')}`] : []),
           ...(attached.text ? [attached.text] : []),
           draw < suggestionChance ? SUGGEST_NOW : SUGGEST_NONE,
         ]),

@@ -9,7 +9,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { AppChat, createLumenizeUi } from '@lumenize/ui';
-import { APP_CHATS_NODE_ID, buildOrgTreeView, ROOT_NODE_ID, type FactoryResult, type OrgNodes } from '@lumenize/resources/frontend';
+import { APP_CHATS_NODE_ID, buildOrgTreeView, ROOT_NODE_ID, type FactoryResult, type OrgNodes, type _File } from '@lumenize/resources/frontend';
 import { stepLine, writingLine } from '@lumenize/resources/turn-liveness';
 import { bootstrapFactory, pageEndpoints, PAGE_STAR } from './factory-harness';
 import { chatsIn, chatWith } from '../../../../packages/ui/src/chat-people';
@@ -58,17 +58,21 @@ function standInForWrites() {
   return { transaction, posts: () => transaction.mock.calls.map(([ops]) => Object.keys(ops)[0]!) };
 }
 
-async function write(text: string): Promise<void> {
-  const box = await vi.waitFor(() => {
-    const found = host.querySelector('textarea');
-    expect(found, 'the message box').toBeTruthy();
-    return found!;
-  }, { timeout: 15_000 });
+/** The form of the chat on show. Each chat the page has shown keeps one, and the rest are hidden. */
+const formOnShow = (): Promise<HTMLFormElement> => vi.waitFor(() => {
+  const found = [...host.querySelectorAll('form')].filter((form) => form.querySelector('textarea') && form.checkVisibility());
+  expect(found, 'the message box').toHaveLength(1);
+  return found[0]!;
+}, { timeout: 15_000 });
+async function type(text: string): Promise<HTMLFormElement> {
+  const form = await formOnShow();
+  const box = form.querySelector('textarea')!;
   box.value = text;
   box.dispatchEvent(new Event('input'));
   await nextTick();
-  shown('send-button')!.click();
+  return form;
 }
+const write = async (text: string): Promise<void> => (await type(text)).querySelector<HTMLElement>('[data-testid="send-button"]')!.click();
 
 describe('the chats a page finds in the orgTree', () => {
   // MUTATION: name a chat by its people alone, and the page shows Ann a chat that anyone may read as
@@ -140,6 +144,50 @@ describe('a chat with someone who was invited', () => {
     expect(shown('turn-line')).toBeUndefined();
     page.client.handleStreamChunk('a stream', '', posts()[0]);
     await untilShown('turn-line', 'is thinking…');
+  });
+});
+
+describe('a chat the person leaves for another', () => {
+  // MUTATIONS: keep one box for whichever chat shows, and the post is never sent. Send it to the chat
+  // on show. Keep the box inside the part that a chat nobody can read takes away.
+  it('still sends the post whose file was uploading, and keeps what was half written in each', async () => {
+    unmountAll();
+    const given = shallowRef<string>();
+    let stored!: (file: _File) => void;
+    vi.spyOn(page.client.resources.files, 'upload').mockReturnValue(new Promise((resolve) => { stored = resolve; }));
+    const { transaction } = standInForWrites();
+    host = mountAsApp(AppChat, { plugin: createLumenizeUi({ store: page.store }), props: { $: [() => ({ chat: given.value })] } }).host;
+    await untilShown('own-chat');
+    const mine = await page.client.chats.open([]);
+    const other = await page.client.chats.open([crypto.randomUUID()]);
+    await vi.waitFor(() => { expect(treeOf(page)[other]).toBeTruthy(); }, { timeout: 15_000 });
+
+    const form = await type('Look at this');
+    const files = new DataTransfer();
+    files.items.add(new File(['eggs'], 'list.txt', { type: 'text/plain' }));
+    const picker = form.querySelector<HTMLInputElement>('input[type="file"]')!;
+    picker.files = files.files;
+    picker.dispatchEvent(new Event('change'));
+    await nextTick();
+    form.querySelector<HTMLElement>('[data-testid="send-button"]')!.click();
+    await nextTick();
+    expect(transaction, 'nothing is sent before the bytes are stored').not.toHaveBeenCalled();
+
+    given.value = other;
+    await vi.waitFor(() => { expect(shown('chat-name')!.textContent).toBe('Someone'); });
+    await type('Are you');
+    given.value = crypto.randomUUID();
+    await untilShown('no-such-chat', 'isn\'t here any more');
+    given.value = other;
+    await vi.waitFor(async () => { expect((await formOnShow()).querySelector('textarea')!.value).toBe('Are you'); });
+    const file = { __lmz: 'file', fileId: crypto.randomUUID(), name: 'list.txt', type: 'text/plain', size: 4 } as unknown as _File;
+    stored(file);
+    await vi.waitFor(() => { expect(transaction).toHaveBeenCalledTimes(1); });
+    expect(Object.values(transaction.mock.calls[0]![0])).toEqual([expect.objectContaining({ nodeId: mine, value: { content: 'Look at this', attachments: [file] } })]);
+    expect(all('post-on-its-way'), 'her post is in the other chat').toHaveLength(0);
+    given.value = undefined;
+    await untilShown('post-on-its-way', 'Look at this');
+    expect((await formOnShow()).querySelector('textarea')!.value).toBe('');
   });
 });
 

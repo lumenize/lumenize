@@ -38,6 +38,27 @@ describe('the Markdown of a post', () => {
     expect(elements(draw(text))).toEqual(expected);
   });
 
+  // MUTATION: draw nothing for a `def` token, and the bubble is empty while the agent reads the words.
+  it('shows as text what Markdown would read as the definition of a link', () => {
+    for (const text of ['[Sam]: yes', '[x]: a "hidden words"']) expect(draw(text).textContent).toBe(text);
+  });
+
+  // MUTATIONS, for each row: draw it however deep it goes. Leave out what sits in a table's cells.
+  it.each<[string, string]>([
+    ['two hundred quoted blocks', `${'>'.repeat(200)} deep`],
+    ['more than `marked` can read', `${'>'.repeat(20_000)} deep`],
+    ['emphasis in a table', `| a |\n|---|\n| ${'*a **b '.repeat(60)}deep${'***'.repeat(60)} |`],
+  ])('shows a text as it was typed where it nests too deep: %s', (_what, text) => {
+    const host = draw(text);
+    expect(host.textContent).toBe(text);
+    expect(elements(host)).toEqual([]);
+  });
+
+  it('draws what a person may well nest', () => {
+    const host = draw(Array.from({ length: 10 }, (_, level) => `${'  '.repeat(level)}- level ${level}`).join('\n'));
+    expect(host.querySelectorAll('ul')).toHaveLength(10);
+  });
+
   it('starts a numbered list where the text does', () => {
     expect(draw('3. eggs').querySelector('ol')!.start).toBe(3);
   });

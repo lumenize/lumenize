@@ -241,6 +241,7 @@ const KV_KEEP_INVITES = 'test:keepInvites';
 const KV_KEPT_INVITES = 'test:keptInvites';
 const KV_HOLD_SETTINGS = 'test:holdSettings';
 const KV_DRAWS = 'test:draws';
+const KV_HOLD_ARGS = 'test:holdArgs';
 
 /** What the Registry answered an invite, and the call that waits for it. */
 export interface KeptInvite { chat: string; call: string; answer: InviteSummary }
@@ -280,6 +281,8 @@ export class StarTest extends Star {
     this.#notesAsked.get(id)!(answer instanceof Error ? { refused: answer.message } : answer);
   }
 
+  /** Test-only: hold the next check of a tool's arguments until {@link releaseForTest}. */
+  holdArgsForTest(): void { this.ctx.storage.kv.put(KV_HOLD_ARGS, true); }
   setTurnDeadlineForTest(ms: number): void { this.ctx.storage.kv.put(KV_STAR_DEADLINE, ms); }
   /** Test-only: how long a turn waits for an answer that comes later. */
   setWaitForTest(ms: number): void {
@@ -342,6 +345,11 @@ export class StarTest extends Star {
     return {
       ...parts,
       get deadlineMs() { return kv.get<number>(KV_STAR_DEADLINE) ?? parts.deadlineMs; },
+      toolArgs: () => {
+        const validator = parts.toolArgs();
+        if (!kv.delete(KV_HOLD_ARGS)) return validator;
+        return { ...validator, parse: async (...given) => { await this.#hold(); return validator.parse(...given); } };
+      },
       tools: [...parts.tools.map((tool): typeof tool => ({
         ...tool,
         run: (...given) => {

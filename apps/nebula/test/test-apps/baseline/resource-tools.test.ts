@@ -105,6 +105,8 @@ describe('what write_resources refuses', { timeout: 60_000 }, () => {
       ['a create of a Message', { 'new:post': { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'Hello.' } } }, refusedMessage],
       ['an update of a Message', { [post]: { op: 'update', ifUnchangedSince: message.meta.validFrom, value: { ...message.value as object, content: 'Not what I said.' } } }, refusedMessage],
       ['a delete of a Message', { [post]: { op: 'delete', ifUnchangedSince: message.meta.validFrom } }, refusedMessage],
+      ['a move of a Message', { [post]: { op: 'move', ifUnchangedSince: message.meta.validFrom, nodeId: AGENTS_FILES_NODE_ID } }, refusedMessage],
+      ['an undelete of a Message', { [post]: { op: 'undelete', ifUnchangedSince: message.meta.validFrom } }, refusedMessage],
     ];
     await a.probe((g) => g.takeSeenMessagesForTest());
     const calls = await a.turn(rows.map(([, ops]) => write(ops)));

@@ -31,7 +31,7 @@
  *
  * Requires the `env.AI`-free REST lane: `WORKERS_AI_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in
  * `.dev.vars` (`runModel` prefers REST whenever the token is present). `CF_AI_GATEWAY` is
- * OPTIONAL and unset by default — see `workersAiRest`'s JSDoc there for why that default is a
+ * OPTIONAL and unset by default — see `overRest`'s JSDoc there for why that default is a
  * decision rather than an omission.
  */
 import { problemsOfRecord } from '../../src/build-report';

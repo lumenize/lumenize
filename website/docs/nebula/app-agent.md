@@ -77,7 +77,7 @@ async function ask(sam: string, content: string) {
 ```
 
 - **A repeat answers the same chat,** so a page keeps no id of its own.
-- **Sam sees the post when he next opens the app.** He can say yes there, and the agent then makes the grant for him.
+- **Sam sees the post when he next opens the app.** He can say yes there, and the agent then tells Sally what she asked for. It makes a grant only where he agreed to access that lasts.
 - **The agent answers every post in a chat with one person.** Where there are more, it answers a post that names it, such as `@basil`, and any other that is meant for it.
 - **A page creates a `_ChatMessage` and never changes one.** What someone posted stays as they posted it.
 
@@ -91,7 +91,24 @@ What an app's agent says and avoids is guidance, held as records on the app's ow
 | --- | --- |
 | The `_AgentsFile` whose `path` is `AGENTS.md` | What the agent is sent on every turn: what the app is for, how to talk, what to avoid. |
 | An `_AgentsFile` whose `path` is `skills/add-a-recipe/SKILL.md` | One procedure, which the agent opens when a request calls for it. It starts with a `name` and a `description`, and the agent is sent those two on every turn. |
-| The one `_AgentSettings` | What a workspace acts on before it calls the model: `tags` are the names a post can call it by, and `openingLine` is what a new chat says after "I'm Basil." |
+| The one `_AgentSettings` | What a workspace acts on before it calls the model. The next table has its fields. |
+
+Each field of `_AgentSettings` can be left out:
+
+| Field | What it does |
+| --- | --- |
+| `tags` | The names a post can call the agent by, in lower case: `['basil', 'bazil']`. |
+| `openingLine` | What a chat with one person says after "I'm Basil.", above their first post: "Want to plan this week's meals?" |
+| `speaksFirstAfterDays` | How many days a chat with one person is quiet before the agent speaks first there. After three with no answer it waits until they post. Left out, it never speaks first. |
+| `suggestionChance` | How many of its replies get a suggestion: `0.2` is one in five. Left out, none does. |
+
+**An update writes the whole value,** so read it first, and keep the fields you are not changing.
+
+**What the agent suggests is in its `AGENTS.md`, with when it applies.** The two numbers say only how often, and the agent makes no suggestion that the file doesn't hold:
+
+- **In a quiet chat:** "When you speak first in a quiet chat, suggest one of these: planning the week's meals, or a recipe for something that's in season." It speaks before anybody has asked it for anything, so an idea can't rest on what is on their list. It can offer to look.
+- **In some replies:** "In some of your replies, suggest a recipe." `suggestionChance` picks the replies.
+- **On a condition, with no number:** "When a fruit has just come into season, say so at the end of a reply about food."
 
 The agent's name and picture are its Profile's, `store.lmz.profiles['agent:acme.groceries']`. Studio's agent sets both.
 
@@ -131,4 +148,4 @@ It answers the turn's rounds in order, shortened here. The model looked for a li
 - **A call that was refused has an `error` in place of a `result`,** in the words the model read.
 - **How a turn ended is in its last round or in the post.** A call stopped for repeating says so in its round. A turn that ran out of time, or could not call its model, says so in the agent's post.
 - **To try a change, ask again as a persona.** Post in the persona's own chat from their tab, with `client.chats.open([])` and a `create` of a `_ChatMessage`. In the same run, look every second or two for the reply, whose `answers` hold your post's id. A turn takes some seconds, and a run ends after 20, so look again in a second run if none has come. Then read its rounds as above.
-- **It reads the `.dev` workspace alone.** What the agent did in a workspace people use belongs to them, and nobody who builds the app sees it.
+- **It reads the `.dev` workspace alone.** Somebody who collaborates on the app sees nothing of a workspace that people use. An admin of the app can open that workspace's page, and may read every chat there.

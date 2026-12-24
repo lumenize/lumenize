@@ -45,8 +45,9 @@ export async function speakInQuietChats({ star, plane, sources, turns }: {
   const idle = turns.idle();
   if (!idle.some(({ chat, last }) => daysQuiet(plane, chat, last) >= 1)) return;
   await sources.ask({ settings: true });
-  const { speaksFirstAfterDays } = sources.settings();
-  if (!speaksFirstAfterDays) return;
+  const { speaksFirstAfterDays = 0 } = sources.settings();
+  // A negative number, as someone may write for "never", would pass for every chat below.
+  if (!(speaksFirstAfterDays > 0)) return;
   const due = idle
     .map(({ chat, last }) => ({ chat, last, days: daysQuiet(plane, chat, last) }))
     .filter(({ days }) => days >= speaksFirstAfterDays)

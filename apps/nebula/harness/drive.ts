@@ -99,6 +99,7 @@ import * as firstAppBuilt from './scenarios/first-app-built';
 import * as broadcast120Subscribers from './scenarios/broadcast-120-subscribers';
 import * as studioGuidanceLoop from './scenarios/studio-guidance-loop';
 import * as studioKeepsOrDropsTheChat from './scenarios/studio-keeps-or-drops-the-chat';
+import * as studioSetsUpTheAgent from './scenarios/studio-sets-up-the-agent';
 import * as studioShapesTheAgent from './scenarios/studio-shapes-the-agent';
 import * as meshEntryReach from './scenarios/mesh-entry-reach';
 import * as reaperVictimIsTheAddress from './scenarios/reaper-victim-is-the-address';
@@ -174,7 +175,7 @@ import * as studioBuildsPhotoJournal from './scenarios/studio-builds-photo-journ
 import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from '../scripts/test-deploy-config.mjs';
-import { pageCapture, pageCheck, type PageExpectations } from './lib/page-check';
+import { isFromDevApp, pageCapture, pageCheck, type PageExpectations } from './lib/page-check';
 
 /** This checkout's root, which the path of every workerd it started begins with. */
 const CHECKOUT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -291,6 +292,7 @@ const SCENARIOS: Record<string, Scenario> = {
   // ── the guidance tree: the MODEL in the loop, observed — limbs reported, never gated ───────
   'studio-guidance-loop': studioGuidanceLoop,   // a stated convention lands in AGENTS.md and holds; a data-bound request uses resources; skills activate (no Docker; REST lane; ~10 real turns)
   'studio-keeps-or-drops-the-chat': studioKeepsOrDropsTheChat, // the real model writes a family's app with its chat and no grant at the root, then takes the chat out for good (Docker; ~5 real turns)
+  'studio-sets-up-the-agent': studioSetsUpTheAgent,  // Studio's agent sets an app's agent up from a script, and asks nothing that was already said (Docker: two apps built)
   'studio-shapes-the-agent': studioShapesTheAgent, // the real model names an app's agent, changes what it is told, and reads back what it did (Docker: one build; ~3 real turns)
   // ── what a logged-in browser session reaches past `@mesh` — red until the executor closes it ──
   'mesh-entry-reach': meshEntryReach,           // every chain a remote caller must not run, refused past a real gate (no Docker)
@@ -1074,6 +1076,9 @@ async function main(): Promise<void> {
     await scenario.run(stack);
     // What the pages said that the scenario did not declare (`lib/page-check.ts`).
     const findings = pageCheck(pageCapture, scenario);
+    if (scenario.modelWritesTheApp) {
+      for (const line of pageCapture.errors.filter(isFromDevApp)) console.error(`  ⚠️ the app the model wrote threw: ${line.slice(0, 200)}`);
+    }
     if (process.env.HARNESS_PAGE_CHECK === 'record') for (const f of findings) console.log(`[page-check] ${f}`);
     else if (findings.length > 0) throw new Error(`the pages said what "${name}" does not declare:\n  - ${findings.join('\n  - ')}`);
     if (stoppedBy === undefined && rejected === undefined) console.log(`✅ harness scenario "${name}" PASSED (${secs()}s)`);

@@ -288,7 +288,7 @@ export class Profile extends UnscopedMeshDO<Env> {
 
   /**
    * Read the DISPLAY NAMES on behalf of a person the AUTH WORKER has already authenticated — the
-   * accept-membership seam, and the only non-`@mesh` door onto a public field.
+   * accept-membership seam. {@link reset} is the one other non-`@mesh` door onto a public field.
    *
    * ⚠️ **Trust boundary, named (security.md § trust-boundary crossings).** This pair cannot
    * re-validate its caller: the proof is a `refresh-token` cookie, which lives in the Worker's hands
@@ -350,8 +350,10 @@ export class Profile extends UnscopedMeshDO<Env> {
    * nothing. Our own code calls it for an app's agent, as the app is created and as it is deleted, so
    * an app claimed again never shows what its last owner chose.
    *
-   * It pushes nothing. Its subscribers are the deleted app's own pages, and a push is sent through
-   * the mesh node that hosts the page, so it would construct a Star the deletion had just wiped.
+   * It pushes nothing. Most subscribers are the deleted app's own pages, and a push is sent through
+   * the mesh node that hosts the page. The app's Stars are wiped at the same time as this runs, so a
+   * push that arrived after a Star's wipe would construct it again. A page on another host shows the
+   * old name until it subscribes again.
    */
   @rawRpc()
   async reset(fields: ProfilePublicFields = {}): Promise<void> {
@@ -451,6 +453,8 @@ export class Profile extends UnscopedMeshDO<Env> {
       `INSERT OR REPLACE INTO AgentNotes (agent, text, validFrom, recordedClaims) VALUES (?, ?, ?, ?)`,
       agent, text, validFrom, JSON.stringify(toRecordedClaims(this.lmz.callContext.originAuth!.claims as unknown as AuthClaims)),
     );
+    // How much is noted and never what, since an admin of the deployment may read the log.
+    debug('nebula-auth.Profile.notes').debug('written', { profileId: this.#profileId(), agent, chars: text.length });
     return { written: true, text, validFrom };
   }
 

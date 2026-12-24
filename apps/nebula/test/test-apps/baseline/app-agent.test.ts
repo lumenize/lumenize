@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import { ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
+import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
 import { hear, scriptedStar, watchLogs, type Piece } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
@@ -178,6 +178,25 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     app.dispose();
   });
 
+  // MUTATION: count a cut before the first call to the model, and the second one ends the turn.
+  it('goes on however often it is cut off before it has asked the model', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.script([{ text: 'Hello.' }]);
+    await app.star().holdSettingsForTest();
+    const post = await app.post(app.sally, chat, 'Hello?');
+    await untilLogged('nebula.StarTest.hold', 'held');
+    for (const held of [2, 3]) {
+      await app.star().holdSettingsForTest();
+      await app.restart();
+      await untilLogged('nebula.StarTest.hold', 'held', held);
+    }
+    await app.star().releaseForTest();
+    expect((await app.reply(chat, post)).value.content).toBe('Hello.');
+    expect((await app.requests()).length).toBe(1);
+    app.dispose();
+  });
+
   it('ends with a post that says so when the model fails, and answers the next post', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
@@ -206,6 +225,89 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     await app.reply(chat, await app.post(app.sally, chat, 'Hello again?'));
     expect((await app.rounds()).map(({ text }) => text)).toEqual(['In time.']);
     expect(words(pieces)).toBe('In time.');
+    app.dispose();
+  });
+
+  // MUTATIONS: ask whether the turn stands before the check of the arguments alone. Ask only whether
+  // its record is still there, which it is until the post that says it stopped is stored.
+  it('runs no tool once its post says that it stopped, where the time ran out as the arguments were checked', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.star().setTurnDeadlineForTest(1_000);
+    await app.star().holdArgsForTest();
+    await app.script([{ tool: 'wait_for_test', args: { id: 'x' } }]);
+    const post = await app.post(app.sally, chat, 'Hello?');
+    await untilLogged('nebula.StarTest.hold', 'held');
+    // The post that says it stopped takes two seconds to store, and the tool's check ends in them.
+    await app.land('slow', 2_000);
+    await untilLogged('nebula.Star.turn', 'turn failed');
+    await app.star().releaseForTest();
+    await app.land('v1'); // so that her page may read again
+    expect((await app.reply(chat, post)).value.content).toMatch(/^This took too long, so I stopped/);
+    // The same check in a turn after it is as long, so the late one had its chance to run the tool.
+    await app.script([{ tool: 'open_file', args: { path: 'types.d.ts' } }], [{ text: 'In time.' }]);
+    await app.reply(chat, await app.post(app.sally, chat, 'Hello again?'));
+    expect(await app.star().toolRunsForTest()).toBe(0);
+    app.dispose();
+  });
+
+  // Each build of the app brings its `.dev` Star a version, and a write that is being checked as one
+  // lands is refused. MUTATIONS: make the write of a round once. Make the write of the reply once.
+  it('makes a write again where a new version of the app landed as it was checked', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.script([{ hold: true }, { text: 'Hello.' }]);
+    await app.post(app.sally, chat, 'Hello?');
+    await untilLogged('nebula.StarTest.hold', 'held');
+    await app.land('slow-1', 2_000);
+    await app.star().releaseForTest();
+    const stored = (typeName: string): Promise<number> => app.inside((ctx) =>
+      ctx.storage.sql.exec(`SELECT COUNT(*) AS n FROM Snapshots WHERE typeName = ?`, typeName).one().n as number);
+    // The version's validator loads as the write of the round comes to its check, which then waits.
+    await vi.waitFor(() => {
+      expect(logged('nebula.Resources.ontology', 'facet cold load').map(({ data }) => (data as { version: string }).version)).toContain('slow-1');
+    }, { timeout: 15_000, interval: 20 });
+    await app.land('slow-2', 2_000);
+    await vi.waitFor(async () => { expect(await stored('_ChatRound')).toBe(1); }, { timeout: 15_000, interval: 20 });
+    expect(await stored('_ChatMessage'), 'the reply is still being checked').toBe(1);
+    await app.land('last');
+    await untilLogged('nebula.Star.turn', 'turn replied');
+    expect([await stored('_ChatRound'), await stored('_ChatMessage')]).toEqual([1, 2]);
+    expect(logged('nebula.Star.turn', 'turn failed')).toEqual([]);
+    app.dispose();
+  });
+});
+
+describe('the agent\'s own grant', { timeout: 60_000 }, () => {
+  // An admin may take either away, and without it the agent reads no post and writes no reply.
+  // MUTATION: put them back only as a chat is opened.
+  it.each<[string, (app: Awaited<ReturnType<typeof scriptedStar>>) => Promise<unknown>]>([
+    ['its grant was revoked', (app) => app.jennifer.client.orgTree.revokePermission(APP_CHATS_NODE_ID, app.agent)],
+    ['its node was deleted', (app) => app.jennifer.client.orgTree.deleteNode(APP_CHATS_NODE_ID)],
+  ])('is put back before a post is taken up, where %s', async (_what, takeAway) => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await takeAway(app);
+    await app.script([{ text: 'Hello.' }]);
+    expect((await app.reply(chat, await app.post(app.sally, chat, 'Hello?'))).value.content).toBe('Hello.');
+    expect((await app.requests())[0]![1]!.content).toContain('Hello?');
+    app.dispose();
+  });
+
+  // MUTATIONS: take a refused read for a chat with no posts, and the model is asked about nothing. Put
+  // the grant back only as a turn starts, and nobody is told.
+  it('ends the turn with a post that says so where it is revoked as the turn runs', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    await app.star().holdSettingsForTest();
+    await app.script([{ text: 'Hello.' }]);
+    const post = await app.post(app.sally, chat, 'Hello?');
+    await untilLogged('nebula.StarTest.hold', 'held');
+    await app.jennifer.client.orgTree.revokePermission(APP_CHATS_NODE_ID, app.agent);
+    await app.star().releaseForTest();
+    expect((await app.reply(chat, post)).value.content).toMatch(/^Something went wrong/);
+    expect(await app.requests()).toEqual([]);
+    expect(logged('nebula.Star.turn', 'turn failed')[0]).toMatchObject({ data: { error: { name: 'PermissionDeniedError' } } });
     app.dispose();
   });
 });
@@ -468,11 +570,12 @@ describe('the orgTree an agent may change', { timeout: 60_000 }, () => {
       { tool: 'grant', args: { nodeId: app.sams, sub: app.sally.sub, permission: 'read' } },
       { tool: 'revoke', args: { nodeId: app.lists, sub: app.sam.sub } },
       { tool: 'grant', args: { nodeId: app.sams, sub: 'Sally', permission: 'read' } },
+      { tool: 'revoke', args: { nodeId: app.sams, sub: 'Sam' } },
     ], [{ text: 'Done.' }]);
     await app.reply(chat, await app.post(app.jennifer, chat, 'Set up the party.'));
     const calls = (await app.rounds())[0]!.calls;
     for (const { claims } of calls) expect(claims).toMatchObject({ sub: app.jennifer.sub, act: { sub: app.agent } });
-    expect(calls.slice(1).map(({ result, error }) => result ?? error)).toEqual([{ holds: 'read' }, { holds: 'none' }, '"Sally" is no person\'s sub, nor "anyone"']);
+    expect(calls.slice(1).map(({ result, error }) => result ?? error)).toEqual([{ holds: 'read' }, { holds: 'none' }, '"Sally" is no person\'s sub, nor "anyone"', '"Sam" is no person\'s sub, nor "anyone"']);
     const { nodeId } = calls[0]!.result as { nodeId: string };
     const made = (await app.jennifer.client.resources.read('_OrgNode', nodeId))!;
     expect(made.value).toMatchObject({ slug: 'party', label: 'Party', parents: [app.lists] });

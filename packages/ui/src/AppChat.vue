@@ -88,13 +88,23 @@ function start(): void {
 
 /** The id of the chat's orgTree node, which is made here the first time something is stored in it. */
 async function nodeFor(one: Chat): Promise<string> {
-  if (one.nodeId) return one.nodeId;
+  const stored = one.nodeId ?? storedAs(one.key)?.nodeId;
+  if (stored) return stored;
   const nodeId = await client.chats.open(othersIn(one).map(({ sub }) => sub));
   if (!chats.value.has(nodeId)) made.value.push({ ...one, nodeId, validFrom: new Date().toISOString() });
   // The person may have opened another chat while the node was made.
   if (starting.value?.key === one.key) openId.value = nodeId;
   return nodeId;
 }
+
+/**
+ * The chats this page has shown. Each keeps a text box of its own while another chat shows, so a
+ * draft is still there on the way back, and a post whose file is still uploading is still sent.
+ */
+const shownSoFar = ref<Chat[]>([]);
+watch(chat, (one) => {
+  if (one && !shownSoFar.value.some(({ key }) => key === one.key)) shownSoFar.value.push(one);
+}, { immediate: true });
 
 // ─── The posts ──────────────────────────────────────────────────────────────
 interface Post { content: string; attachments?: _File[]; answers?: string[] }
@@ -150,8 +160,8 @@ async function deliver(post: Sent): Promise<void> {
     post.error = (error as Error).message;
   }
 }
-function send({ text, attachments }: { text: string; attachments: _File[] }): void {
-  const post = reactive<Sent>({ id: crypto.randomUUID(), to: chat.value!, content: text, attachments });
+function send(to: Chat, { text, attachments }: { text: string; attachments: _File[] }): void {
+  const post = reactive<Sent>({ id: crypto.randomUUID(), to, content: text, attachments });
   sent.value.push(post);
   void deliver(post);
 }
@@ -230,8 +240,12 @@ const opening = computed(() => chat.value?.people.length === 1 && settings.value
               </template>
             </div>
           </div>
-          <MessageInput :key="chatKey" :node-id="() => nodeFor(chat!)" placeholder="Write a message" @send="send" />
         </template>
+        <!-- Outside the branches above, since a chat that can't be read would take every other's box away. -->
+        <MessageInput
+          v-for="one in shownSoFar" v-show="one.key === chatKey && treeRead && !query?.readError" :key="one.key"
+          :node-id="() => nodeFor(one)" placeholder="Write a message" @send="send(one, $event)"
+        />
       </div>
     </div>
   </section>

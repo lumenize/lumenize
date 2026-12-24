@@ -7,7 +7,10 @@
  * `app-agent-suggests` asks the real model for a suggestion.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { writtenByAgent } from '@lumenize/resources';
+import { APP_CHATS_NODE_ID, writtenByAgent } from '@lumenize/resources';
+import type { RecordedClaims } from '@lumenize/mesh';
+import { notesOn } from './agent-notes';
+import type { StarTest } from './index';
 import { hear, scriptedStar, watchLogs } from './scripted-star';
 
 const { logged, untilLogged } = watchLogs();
@@ -86,6 +89,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     const app = await quietApp();
     await app.settings({ speaksFirstAfterDays: 1 });
     await app.tell('ideas.md', 'Ask whether they want to plan the week.');
+    await notesOn(app.sally.profileId, app.sally.client.claims as unknown as RecordedClaims, { star: app.dev, write: ['- Her knee is bad.'] });
     const heard = await hear(app.sally, app.alone);
     await app.script(
       [{ tool: 'open_file', args: { path: 'ideas.md' } }, { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } }],
@@ -103,6 +107,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     expect(sent).toContain('# You speak first');
     expect(sent).toContain('What can I bake?');
     expect(sent).not.toContain('Your notes about');
+    expect(sent).not.toContain('Her knee is bad.');
     expect(sent).not.toContain('# The post to answer');
     expect(heard).toEqual([]);
     app.dispose();
@@ -141,6 +146,53 @@ describe('the daily run', { timeout: 60_000 }, () => {
     await app.star().releaseForTest();
     expect(await last).toEqual(['Plan the week?']);
     expect(await app.spokeFirst(sams)).toEqual([]);
+    app.dispose();
+  });
+
+  // MUTATION: count a chat as due whenever its days are no fewer than the setting's.
+  it('speaks first nowhere where the setting is below nothing, as someone may write for "never"', async () => {
+    const app = await quietApp();
+    await app.settings({ speaksFirstAfterDays: -1 });
+    await app.script([{ text: 'Not wanted.' }], [{ text: 'Not wanted.' }]);
+    expect(await app.run()).toEqual([]);
+    expect(await app.spokeFirst(app.both)).toEqual([]);
+    app.dispose();
+  });
+
+  // MUTATION: put its grant back only as a turn starts.
+  it('speaks first although an admin took the agent\'s grant away since', async () => {
+    const app = await quietApp();
+    await app.settings({ speaksFirstAfterDays: 1 });
+    await app.jennifer.client.orgTree.revokePermission(APP_CHATS_NODE_ID, app.agent);
+    await app.script([{ text: 'Plan the week?' }]);
+    expect(await app.run()).toEqual(['Plan the week?']);
+    app.dispose();
+  });
+
+  // The person's post may commit while the agent's own is checked, with nothing left between the two
+  // to ask. MUTATION: ask whether the turn stands only before that check, and both posts are there.
+  it('posts nothing where the person posts as its own post is being stored', async () => {
+    const app = await quietApp();
+    await app.settings({ speaksFirstAfterDays: 1 });
+    await app.script([{ text: 'Plan the week?' }], [{ text: 'Spelt.' }]);
+    // Each check takes two seconds: the round's, then the post's. Hers starts halfway into the first.
+    await app.land('slow', 2_000);
+    const run = app.star().runDueJobsForTest();
+    await vi.waitFor(() => {
+      expect(logged('nebula.Resources.ontology', 'facet cold load').map(({ data }) => (data as { version: string }).version)).toContain('slow');
+    }, { timeout: 15_000, interval: 20 });
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // Her page still runs the version before, so this names none, as a call for a platform type may.
+    const { client } = app.sally;
+    const hers = crypto.randomUUID();
+    await client.lmz.callAsync('STAR', app.dev, client.ctn<StarTest>().resources.transaction(undefined, {
+      [hers]: { op: 'create', typeName: '_ChatMessage', nodeId: app.alone, value: { content: 'And which flour?' } },
+    }), { timeoutMs: 30_000 });
+    await run;
+    await app.land('v1'); // so that her page may read again
+    expect((await app.reply(app.alone, hers)).value.content).toBe('Spelt.');
+    expect(await app.spokeFirst(app.alone)).toEqual([]);
+    expect((await app.rounds()).map(({ text }) => text)).toContain('Plan the week?');
     app.dispose();
   });
 

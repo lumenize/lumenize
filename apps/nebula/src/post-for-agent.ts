@@ -40,6 +40,13 @@ export function tagsAgent(text: string, tags: readonly string[] = []): boolean {
   return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])@(?:${names.join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'iu').test(text.normalize('NFC'));
 }
 
+/** Whether `name` is one of the tags already, whatever its letter case and with or without its spaces.
+ *  A tag that is only its first word is another tag, so `@basilrathbone` needs one of its own. */
+export function isTag(name: string, tags: readonly string[] = []): boolean {
+  const bare = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+  return tagsOf(tags).some((tag) => bare(tag) === bare(name));
+}
+
 /** A chat as Clef 2 is told of it. */
 export interface ChatForClef {
   /** The app's slug, and the names of its types, which say what the app is for. */

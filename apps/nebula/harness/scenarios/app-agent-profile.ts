@@ -45,7 +45,7 @@ import { foundTenantStar, provisionAndLogin, refreshAccessToken } from '../../te
 
 /** Auth, the scope hooks and the Profile, never a build, so the boot skips Docker. */
 export const needsContainer = false;
-export const bootVars = { DEBUG: 'nebula.Star.onStart,nebula-auth.facade.executeScopeDeletion' };
+export const bootVars = { DEBUG: 'nebula.Star.onStart,nebula.scope.teardown,nebula-auth.facade.executeScopeDeletion' };
 
 const agentOf = (app: string) => `agent:${app}`;
 
@@ -126,20 +126,23 @@ export async function run(stack: DevStack): Promise<void> {
 
       const deletionOf = (all: DebugLine[], target: string) => all.find((line) => line.namespace === 'nebula-auth.facade.executeScopeDeletion'
         && line.message === 'deleted' && line.data.target === target);
+      // The facade logs its own line once every wipe is done, and a push would arrive before that.
+      const wipeOf = (all: DebugLine[]) => all.find((line) => line.namespace === 'nebula.scope.teardown'
+        && line.message === 'tearing down' && line.data.instanceName === dev && line.data.cause === 'deletion');
       const starts = (all: DebugLine[]) => all.filter((line) => line.namespace === 'nebula.Star.onStart' && line.data.name === dev);
       // A Star's start before the deletion shows that a later one would be seen.
       await waitForDebugLines(stack, (all) => {
-        const deleted = deletionOf(all, app);
-        return deleted !== undefined && starts(all).some((start) => loggedAfter(deleted, start));
-      }, 'the deletion\'s line, and a start of the .dev Star before it');
+        const wiped = wipeOf(all);
+        return wiped !== undefined && starts(all).some((start) => loggedAfter(wiped, start));
+      }, 'the .dev Star\'s own wipe, and a start of it before that');
       // The second app's deletion logs after any push the first one's made, so it is the barrier.
       await onAccount.client.scopes.delete(second);
       await waitForDebugLines(stack, (all) => deletionOf(all, second) !== undefined,
         'the second app\'s deletion');
       await settleForAbsence();
       const all = debugLines(stack.logs());
-      const rebuilt = starts(all).filter((start) => loggedAfter(start, deletionOf(all, app)!));
-      assert.equal(rebuilt.length, 0, `${dev} must not start after its app was deleted`);
+      const rebuilt = starts(all).filter((start) => loggedAfter(start, wipeOf(all)!));
+      assert.equal(rebuilt.length, 0, `${dev} must not start again once it was wiped`);
     });
 
     await limb('limb 6 — the app claimed again has an agent called "Agent", with no picture', async () => {

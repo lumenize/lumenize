@@ -2,7 +2,9 @@
 /**
  * Draws `marked`'s tokens, one element for each, and itself for the tokens inside one.
  *
- * - HTML shows as the text it is, and so does any token this does not know.
+ * - HTML shows as the text it is, and so does any token this does not know. So does a definition of
+ *   a link, such as `[Sam]: yes`, since whoever wrote it may have meant the words, and the agent of
+ *   the chat is sent them.
  * - A link opens only an `https:` or a `mailto:` address, in a tab of its own. Any other shows as
  *   the text it was written as.
  * - A picture shows as a link to it, since a page draws no picture from another site.
@@ -26,7 +28,7 @@ function addressOf(href: string | undefined): string | undefined {
 
 <template>
   <template v-for="(token, i) in all(tokens)" :key="i">
-    <template v-if="token.type === 'space' || token.type === 'def'"></template>
+    <template v-if="token.type === 'space'"></template>
     <component :is="`h${token.depth}`" v-else-if="token.type === 'heading'" class="font-bold"><MarkdownTokens :tokens="token.tokens!" /></component>
     <p v-else-if="token.type === 'paragraph'"><MarkdownTokens :tokens="token.tokens!" /></p>
     <blockquote v-else-if="token.type === 'blockquote'" class="flex flex-col gap-2 border-l-4 border-current/30 pl-3"><MarkdownTokens :tokens="token.tokens!" /></blockquote>

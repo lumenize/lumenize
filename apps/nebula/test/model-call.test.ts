@@ -137,7 +137,55 @@ describe('a limit on how long the model may send nothing', () => {
   });
 });
 
+describe('a call the service gave up on', () => {
+  // 499 names a client that closed its call. We had not, so it says nothing about the request.
+  it('is tried again', async () => {
+    const { signals, caller } = endpoint(async (request) => request === 1
+      ? new Response('{"errors":[{"message":"AiError: Client Closed Request","code":6001}]}', { status: 499 })
+      : replyOf([{ afterMs: 0, bytes: delta({ content: 'Hi.' }, 'stop') }, { afterMs: 0, bytes: DONE }], 'end'));
+    const outcome = call(caller({ silentMs: LIMIT_MS }));
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]);
+    expect(outcome.error?.message, 'the call is not refused').toBeUndefined();
+    expect(outcome.value, 'the second try is answered').toMatchObject({ choices: [{ message: { content: 'Hi.' } }] });
+    expect(signals.length).toBe(2);
+  });
+
+  // MUTATION: read the refusal's body once the limit no longer counts, and the call never ends.
+  it('is given up like a silent one when the refusal itself stops partway', async () => {
+    const { caller } = endpoint(async () => {
+      const { body } = replyOf([{ afterMs: 0, bytes: new TextEncoder().encode('{"errors":') }], 'stall');
+      return new Response(body, { status: 400 });
+    });
+    const outcome = call(caller({ silentMs: LIMIT_MS, tries: 1 }));
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect(outcome.error?.name).toBe('ModelSilentError');
+  });
+
+  it('is refused at once when the request itself is wrong', async () => {
+    const { signals, caller } = endpoint(async () => new Response('too large', { status: 413 }));
+    const outcome = call(caller({ silentMs: LIMIT_MS }));
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0] + BACKOFF_MS[1]);
+    expect(outcome.error?.name).toBe('ModelRefusedError');
+    expect(signals.length, 'nothing is sent again').toBe(1);
+  });
+});
+
 describe('what the caller hears', () => {
+  // MUTATION: read a reply although its call was given up on before it came.
+  it('is no piece of a try that was given up, and answered later', async () => {
+    const { caller } = endpoint(async (request) => {
+      if (request === 1) await new Promise((r) => setTimeout(r, LIMIT_MS + BACKOFF_MS[0] + 10));
+      return request === 1
+        ? replyOf([{ afterMs: 0, bytes: delta({ content: 'Late.' }) }, { afterMs: 0, bytes: DONE }], 'end')
+        : replyOf([{ afterMs: 0, bytes: delta({ content: 'Hi.' }, 'stop') }, { afterMs: 20, bytes: DONE }], 'end');
+    });
+    const pieces: string[] = [];
+    const outcome = call(caller({ silentMs: LIMIT_MS, onPiece: ({ text }) => pieces.push(text) }));
+    await vi.advanceTimersByTimeAsync(LIMIT_MS + BACKOFF_MS[0] + 100);
+    expect(outcome.settled).toBe(true);
+    expect(pieces).toEqual(['Hi.']);
+  });
+
   it('hears of each try of a call the service refused for now', async () => {
     const { signals, caller } = endpoint(async (request) => request < 3
       ? new Response('busy', { status: 429 })

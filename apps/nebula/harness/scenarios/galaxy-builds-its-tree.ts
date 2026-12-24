@@ -1,6 +1,6 @@
 /**
- * A Galaxy builds its own tree: the `chat` node with `messages` and `rounds` beneath it, and the
- * agent's `write` at `chat`, which an admin can revoke and the Galaxy writes back.
+ * A Galaxy builds its own tree: the `chat` node with `messages` and `rounds` beneath it, the node
+ * that holds what the app's own agent is told, and the agent's `write` at `chat`, which an admin can revoke and the Galaxy writes back.
  *
  * The agent, `agent:lumenize`, holds no membership anywhere, so its `write` on the `chat` node is
  * the only thing that lets it read the thread, post and store its rounds (ADR-025). Nobody's
@@ -15,7 +15,8 @@
  * invite, so nothing here is built for an assertion to be wrong about.
  *
  *  1. **A new Galaxy has its tree, and a Star's holds only a root, its about node and its chats node.** `chat` hangs under the root,
- *     `messages` and `rounds` under `chat`, the agent holds `write` at `chat` and nothing at the
+ *     `messages` and `rounds` under `chat`, and `agents-files` under `messages`, where anyone reads.
+ *     The agent holds `write` at `chat` and nothing at the
  *     root, and no grant names a system principal. The Galaxy logged no failed setup step. The
  *     owner's page asks `client.orgTree.checkPermission` for the agent's `write` at `chat`, and
  *     it resolves true. Mutations: drop a create from the Galaxy's start, and its node is
@@ -54,7 +55,7 @@ import { uniqueTestEmail, waitForEmail } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { ABOUT_NODE_ID, ANYONE, APP_CHATS_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { NodeInviteAck, OrgNodes } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
+import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
@@ -109,10 +110,13 @@ export async function run(stack: DevStack): Promise<void> {
       const tree = await galaxyTree();
       assert.equal(tree[CHAT_NODE_ID]?.value.slug, 'chat', 'the Galaxy\'s tree must hold its chat node');
       assert.ok((tree[CHAT_NODE_ID]?.value.parents.includes(ROOT_NODE_ID) ?? false), 'the chat node must hang under the root');
-      for (const [child, slug] of [[MESSAGES_NODE_ID, 'messages'], [ROUNDS_NODE_ID, 'rounds']] as const) {
+      for (const [child, slug, parent] of [
+        [MESSAGES_NODE_ID, 'messages', CHAT_NODE_ID], [ROUNDS_NODE_ID, 'rounds', CHAT_NODE_ID], [AGENTS_FILES_NODE_ID, 'agents-files', MESSAGES_NODE_ID],
+      ] as const) {
         assert.equal(tree[child]?.value.slug, slug, `the Galaxy's tree must hold its ${slug} node`);
-        assert.ok((tree[child]?.value.parents.includes(CHAT_NODE_ID) ?? false), `the ${slug} node must hang under chat`);
+        assert.deepEqual(tree[child]?.value.parents, [parent], `the ${slug} node must hang under the node named for it, and no other`);
       }
+      assert.deepEqual(tree[AGENTS_FILES_NODE_ID]!.value.grants, { [ANYONE]: { permission: 'read' } }, 'anyone reads what the app\'s agent is told, and nobody is granted more');
       assert.equal(agentTierIn(tree), 'write', 'the agent must hold write on chat');
       assert.equal(tree[ROOT_NODE_ID]?.value.grants[NEBULA_SUB], undefined, 'the agent holds nothing on the root');
       const grantees = Object.values(tree).flatMap((node) => Object.keys(node.value.grants));

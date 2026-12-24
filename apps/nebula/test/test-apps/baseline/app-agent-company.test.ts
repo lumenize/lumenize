@@ -112,6 +112,18 @@ describe('which posts the agent answers where two people are', { timeout: 60_000
     app.dispose();
   });
 
+  // MUTATION: ask for its name once a day, as for a person's.
+  it('are told by the name the agent has now, though it was another a moment ago', async () => {
+    const app = await inCompany();
+    await app.clef(0, 0);
+    await app.settled(app.both, await app.post(app.sally, app.both, 'I am so tired'));
+    const studio = await app.studio();
+    await studio.lmz.callAsync('PROFILE', app.agent, studio.ctn<ProfileTest>().patchProfile({ name: 'Basil' }));
+    await app.settled(app.both, await app.post(app.sally, app.both, 'basil is all we need'));
+    expect((await app.clefAsked()).map((sent) => /assistant: (\w+)/.exec(sent)![1])).toEqual(['Agent', 'Basil']);
+    app.dispose();
+  });
+
   // MUTATIONS: send every post there is. Leave out the app's types. Ask for the settings each time.
   it('are told from the rest by what Clef 2 is sent: the app, who is there, and the last few posts', async () => {
     const app = await inCompany();
@@ -183,6 +195,28 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
     expect(JSON.stringify(read!.result)).toContain('quinoa');
     expect((await app.clefAsked()).at(-1)).toContain(`Agent: ${QUESTION}\nSam: sure`);
     expect((await app.requests())[5]![1]!.content).toContain(QUESTION);
+    app.dispose();
+  });
+
+  // MUTATIONS: send Clef 2 or the model what the agent wrote later, as if it came first. Leave it out
+  // of the model's request, and the agent asks him the same thing again.
+  it('is not answered by a post that he wrote before the agent asked', async () => {
+    const app = await inCompany();
+    await app.script([{ hold: true }, { text: QUESTION }], [{ text: 'Sure what?' }]);
+    const hers = await app.post(app.sally, app.both, '@agent what is on his list?');
+    await untilHeld();
+    const his = await app.post(app.sam, app.both, 'sure');
+    await app.star().releaseForTest();
+    expect((await app.reply(app.both, hers)).value.content).toBe(QUESTION);
+    expect((await app.reply(app.both, his)).value.content).toBe('Sure what?');
+    const [toClef] = await app.clefAsked();
+    expect(toClef).toMatch(/list\?\nSam: sure$/);
+    expect(toClef).not.toContain(QUESTION);
+    const [, { content }] = (await app.requests())[1] as [unknown, { content: string }];
+    const [soFar, after] = content.split('# The post to answer');
+    expect(soFar).not.toContain(QUESTION);
+    expect(after!.indexOf('"sure"')).toBeLessThan(after!.indexOf('# What you wrote after that post'));
+    expect(after!.indexOf(QUESTION)).toBeGreaterThan(after!.indexOf('# What you wrote after that post'));
     app.dispose();
   });
 

@@ -166,7 +166,7 @@ describe('an edit in the notes', () => {
   });
 
   it('changes nothing that is there already, as when it is made a second time', () => {
-    for (const edit of [{ replacement: '- Cooks for two.' }, { replacement: '' }, { anchor: 'Cooks for four', replacement: 'Cooks for two' }, { anchor: '- Vegan.', replacement: '' }]) {
+    for (const edit of [{ replacement: '- Cooks for two.' }, { replacement: '' }, { anchor: 'Cooks for four', replacement: 'Cooks for two' }]) {
       expect(withEdit(notes, edit)).toBe(notes);
     }
     // Each of these still finds what it asks for in the text it made.
@@ -179,6 +179,8 @@ describe('an edit in the notes', () => {
 
   it('is refused where its passage is not there, or is there twice', () => {
     expect(() => withEdit(notes, { anchor: '- Vegan.', replacement: '- Vegetarian.' })).toThrow(/don't hold that passage/);
+    // To remove one that isn't there, too: the model may have copied it wrong, and would say that it is gone.
+    expect(() => withEdit(notes, { anchor: '- Allergic to peanut.', replacement: '' })).toThrow(/don't hold that passage/);
     expect(() => withEdit(notes, { anchor: '- ', replacement: '* ' })).toThrow(/hold that 2 times/);
   });
 });

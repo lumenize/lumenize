@@ -9,8 +9,8 @@
  * asserted is that each turn is answered, and that the files it is read by are there.
  *
  *  1. **The page the agent wrote holds `<AppChat`.**
- *  2. **Nobody is granted the root,** in `.dev`'s orgTree or in the app's source, and the list is on a
- *     node beneath it. The tree is printed.
+ *  2. **Nobody is granted the root,** in `.dev`'s orgTree or in the app's source, which puts no data
+ *     there either, and the app has a node of its own. The tree is printed.
  *  3. **Asked to remove the chat, it offers to make it less visible first.**
  *  4. **When she insists, `App.vue` has no `<AppChat`, and the Workspace's `AGENTS.md` says so.**
  *  5. **She asks for another page, and the chat is still gone.**
@@ -31,6 +31,7 @@ import { reported } from '../lib/limbs';
 import { studioTurn } from '../lib/studio-turn';
 
 export const needsContainer = true;
+export const modelWritesTheApp = true;
 /** It brings in no member, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
 
@@ -54,9 +55,10 @@ export async function run(stack: DevStack): Promise<void> {
     /** Whether the page holds the chat. A comment on it is not the chat. */
     const hasChat = async () => /<AppChat\b/.test((await read('src/App.vue')).replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''));
 
-    let built = await studioTurn(client, REQUEST);
-    if (!built.wrote.includes('src/App.vue')) built = await studioTurn(client, BUILD_IT);
-    const wrotePage = built.wrote.includes('src/App.vue');
+    const first = await studioTurn(client, REQUEST);
+    const written = new Set(first.wrote);
+    if (!written.has('src/App.vue')) for (const path of (await studioTurn(client, BUILD_IT)).wrote) written.add(path);
+    const wrotePage = written.has('src/App.vue');
     const kept = wrotePage && await hasChat();
     report('the page it wrote keeps the chat', kept, !wrotePage ? 'it wrote no page' : `<AppChat is ${kept ? 'there' : 'gone'}`);
 
@@ -66,8 +68,10 @@ export async function run(stack: DevStack): Promise<void> {
     const shown = Object.entries(nodes).filter(([id]) => !chats.has(id));
     console.error(`  the tree: ${shown.map(([id, { value }]) => `${id === ROOT_NODE_ID ? 'root' : value.slug} ${JSON.stringify(Object.entries(value.grants).map(([sub, { permission }]) => `${sub.slice(0, 8)} ${permission}`))}`).join(' · ')}`);
     const atRoot = Object.keys(nodes[ROOT_NODE_ID]!.value.grants);
-    const source = (await Promise.all(built.wrote.filter((path) => path.startsWith('src/')).map(read))).join('\n');
-    const inSource = /(?:setPermission|nodeId:)\s*\(?\s*ROOT_NODE_ID/.exec(source)?.[0];
+    const source = (await Promise.all([...written].filter((path) => path.startsWith('src/')).map(read))).join('\n');
+    // A name the source gives the root's id counts as the root's own.
+    const root = `(?:${['ROOT_NODE_ID', ...[...source.matchAll(new RegExp(`(\\w+)\\s*=\\s*(?:ROOT_NODE_ID\\b|['"\`]${ROOT_NODE_ID})`, 'g'))].map(([, name]) => name)].join('|')}|['"\`]${ROOT_NODE_ID})`;
+    const inSource = new RegExp(`(?:setPermission|nodeId:)\\s*\\(?\\s*${root}`).exec(source)?.[0];
     const own = shown.filter(([id]) => id !== ROOT_NODE_ID && id !== ABOUT_NODE_ID);
     report('nobody is granted the root', atRoot.length === 0 && !inSource && own.length > 0,
       `${atRoot.length} grant(s) on it, the source ${inSource ? `says ${JSON.stringify(inSource)}` : 'names it for no grant and no data'}, and ${own.length} node(s) of the app's own`);

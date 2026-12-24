@@ -13,7 +13,13 @@
  * A scenario exports what it causes on purpose, `expectedPageErrors` and `expectedToasts`, and
  * `drive.ts` runs {@link pageCheck} once it ends, so no scenario calls it. A line no pattern
  * matches fails the scenario, and so does a pattern no line matched, so a declaration cannot
- * outlive its cause. `HARNESS_PAGE_CHECK=record` prints the findings and fails nothing, for one
+ * outlive its cause.
+ *
+ * **Where the model writes the app, its code may throw while the model still tries it,** and the
+ * model then mends it. A scenario of that kind exports `modelWritesTheApp`, and an error thrown by
+ * code of the app's own `.dev` page is printed and fails nothing. One from Studio's page still does.
+ *
+ * `HARNESS_PAGE_CHECK=record` prints the findings and fails nothing, for one
  * scenario at a time: a sweep refuses it.
  */
 import type { Browser, BrowserContext } from 'playwright';
@@ -29,6 +35,7 @@ export interface PageCapture {
 export interface PageExpectations {
   expectedPageErrors?: RegExp[];
   expectedToasts?: RegExp[];
+  modelWritesTheApp?: boolean;
 }
 
 /** The capture of the one scenario this process runs. */
@@ -42,7 +49,11 @@ const heard = new WeakSet<BrowserContext>();
 export function hearContext(context: BrowserContext, capture: PageCapture = pageCapture): void {
   if (heard.has(context)) return;
   heard.add(context);
-  context.on('weberror', (e) => capture.errors.push(`pageerror: ${e.error().message}`));
+  context.on('weberror', (e) => {
+    const { message, stack } = e.error();
+    const host = stack && /https?:(\/\/[^/:\s]+)/.exec(stack)?.[1];
+    capture.errors.push(`pageerror: ${message}${host ? ` (from ${host})` : ''}`);
+  });
   context.on('console', (m) => {
     const text = m.text();
     if (text.startsWith(UNCAUGHT)) capture.errors.push(text);
@@ -64,6 +75,10 @@ export function hearBrowser(browser: Browser, capture: PageCapture = pageCapture
   return browser;
 }
 
+/** Whether a page error was thrown by code served from an app's `.dev` Star, a persona's page included.
+ *  A host the message merely names doesn't count. */
+export const isFromDevApp = (line: string): boolean => /(?:^\s*at [^\n]*?|\(from )\/\/(?:[\w-]+--)?dev\./m.test(line);
+
 /**
  * One sentence per line no pattern declared, and per declared pattern no line matched; empty when
  * the capture holds exactly what the scenario declared.
@@ -80,7 +95,7 @@ export function pageCheck(capture: PageCapture, expected: PageExpectations): str
     }
     for (const p of patterns) if (!matched.has(p)) findings.push(`a declared ${kind} never arrived: ${p}`);
   };
-  judge('page error', capture.errors, expected.expectedPageErrors);
+  judge('page error', expected.modelWritesTheApp ? capture.errors.filter((line) => !isFromDevApp(line)) : capture.errors, expected.expectedPageErrors);
   judge('toast', capture.toasts, expected.expectedToasts);
   return findings;
 }

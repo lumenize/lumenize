@@ -836,8 +836,9 @@ export class Resources {
   #build(): void {
     const getCallContext = () => this.#lmz().callContext;
     const getHostName = () => this.#hostName();
-    // Fires only AFTER construction — on a real tree mutation — so the registry, assigned below,
-    // exists by then.
+    // Fires on a real tree mutation, never while the tree is built, so the registry, assigned below,
+    // exists by then. The host may not hold this plane yet, though: writing the platform's own nodes
+    // is part of building it, and the host's commit observer hears of those.
     // The tree's nodes are stored in `Snapshots`, so it is built first and reaches the tree
     // through a thunk; the tree holds its storage as closures, since the wire holds the tree.
     this.#snapshots = new Snapshots(this.#ctx, getCallContext, () => this.#orgTree, () => this.#installedVersion());
@@ -2212,9 +2213,13 @@ export class Resources {
    * the chat's node, or on one above it, admits the write. A write the transaction refuses throws, for want of the
    * permission or for a value its type rejects: nothing waits on this call's answer, so a
    * refusal returned as a value would be dropped unseen.
+   *
+   * `stillWanted` is asked once the value has been checked, in the same synchronous step as the
+   * write. Throws `StaleMidTransactionError`, having written nothing, where it answers no, and
+   * where a wipe or an install landed during that check.
    */
   async ensureResource(
-    resourceId: string, typeName: string, nodeId: string, value: Record<string, unknown>,
+    resourceId: string, typeName: string, nodeId: string, value: Record<string, unknown>, stillWanted: () => boolean = () => true,
   ): Promise<void> {
     // Existence alone, with no permission check: a second ensure of the same id does nothing.
     if (this.#snapshots.currentTypeName(resourceId) !== undefined) return;
@@ -2227,7 +2232,7 @@ export class Resources {
       {
         fields,
         onMutations: (mutations) => this.#announce(mutations),
-        stillCurrent: () => this.#generation === generation,
+        stillCurrent: () => this.#generation === generation && stillWanted(),
       },
     );
     if (result.ok) return;

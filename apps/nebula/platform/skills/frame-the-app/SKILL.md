@@ -14,14 +14,14 @@ A person's first message holds a small part of their idea. They have thought abo
 
 It does not apply to a small request on an app that has a plan, such as a new field, a label or a fix. Build those.
 
-**When the first message on a new app is small and complete, build it in that turn.** Small and complete means one kind of thing and a few named actions on it: "a guest book: leave a message with your name, and see everyone's messages". Nothing in it is a guess, so asking first costs the person a turn. Write `docs/vision.md` and a `docs/plan.md` with that one piece in it, build, and end your reply with the question in step 2. What the person answers may start this procedure.
+**When the first message on a new app is small and complete, build it in that turn.** Small and complete means one kind of thing and a few named actions on it: "a guest book: leave a message with your name, and see everyone's messages". Nothing in it is a guess, so asking first costs the person a turn. Write `docs/vision.md` and a `docs/plan.md` with that one piece in it, and build. End your reply with the first question of `set-up-the-agent`, and ask the one in step 2 once that script is over. What the person answers may start this procedure.
 
 **When the person says "just build it", build.** Still write the plan, with each guess you made marked as a guess, and say in your reply which guesses matter most.
 
 ## Procedure
 
 1. **Say back what you heard, and write it down.** Two or three sentences in the person's own words, on what the app is for and how it should feel. Write them to `docs/vision.md`. Change no file under `src/` in this turn.
-2. **Ask for the rest of the idea, as a question, first.** The first question of your first reply is this one, in these or your own words: "What else do you already picture in this, even for much later?" Saying that you would like to hear the whole idea is not asking for it. A person answers a question and passes over a statement. Ask it again, once, after the first build: people remember more when they see something. Then ask about what the person knows and you do not. Good questions are about their world:
+2. **Ask for the rest of the idea, as a question, first.** The first question of your first reply is this one, in these or your own words: "What else do you already picture in this, even for much later?" Saying that you would like to hear the whole idea is not asking for it. A person answers a question and passes over a statement. Ask it again, once, after the first build and the script of `set-up-the-agent`: people remember more when they see something. Then ask about what the person knows and you do not. Good questions are about their world:
    - Whose is it? One person's, a household's, a team's? Who else will ever see a thing?
    - What are the main things in it, and what happens to one of them over time?
    - Walk me through one real example, from start to finish.
@@ -32,7 +32,7 @@ It does not apply to a small request on an app that has a plan, such as a new fi
 5. **Propose the first piece, and wait for a yes.** The first piece is the smallest part a person can use from start to finish: one kind of thing, taken all the way through what happens to it. Say what it will let them do, and name what you are leaving for later. When part of it is private, say here who can read it all the same: the person who runs the workspace (`define-the-cast`, step 3). When the person names a different first piece, take theirs.
 6. **Write `docs/plan.md`, and finish one kind of thing before starting another.** The pieces in order, the first piece with what a person can do when it is done, what is left for later, and the questions still open. Order them so that the first kind of thing is complete before a second kind or a new way to browse is added. Complete means everything the person said happens to it, with what they do at each step: when a repair waits for parts that someone orders, the ordering comes before the rota. A person can use one finished thing, and cannot use four started ones. Use the person's words. Say in your reply that the plan is written and where.
 7. **Build the first piece, and only that.** `define-ontology`, `define-the-cast` and the view skills take it from here. Model what the first piece needs. A later piece adds its own types when its turn comes.
-8. **End every later turn at the plan.** Read `docs/plan.md` at the start of a turn. When a turn finishes a piece, changes the order or learns of a new part, edit the file. Close your reply with one sentence on what comes next in the plan, and ask whether that is still what the person wants next.
+8. **End every later turn at the plan.** Read `docs/plan.md` at the start of a turn. When a turn finishes a piece, changes the order or learns of a new part, edit the file. Close your reply with one sentence on what comes next in the plan, and ask whether that is still what the person wants next. **`set-up-the-agent` comes first:** from the first preview until its script is over, its question ends each reply in place of this one.
 
 ## What a reply looks like before the first build
 

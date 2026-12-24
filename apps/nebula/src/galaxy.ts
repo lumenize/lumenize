@@ -56,7 +56,7 @@ import { clipRunResult, readLines } from './tool-output';
 import { queryResources, readResource, writeResources, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
 import type { AgentSettings } from './app-agent';
-import { tagsAgent } from './post-for-agent';
+import { isTag } from './post-for-agent';
 import { PICTURE_MAX_BYTES, storePicture } from './profile-pictures';
 import { attachmentKind, promptAttachments, readAttachment, shownPicture, withPictureBytes, type ReadFile } from './attachments';
 import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
@@ -2041,7 +2041,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   async #tagAgent(name: string): Promise<string[]> {
     const { value, meta: { validFrom } } = this.#resources.doRead(AGENT_SETTINGS_ID)!;
     const { tags = [] } = value as AgentSettings;
-    if (tagsAgent(`@${name}`, tags)) return tags;
+    if (isTag(name, tags)) return tags;
     const more = [...tags, name.toLowerCase()];
     await this.writeResources({ [AGENT_SETTINGS_ID]: { op: 'update', ifUnchangedSince: validFrom, value: { ...(value as AgentSettings), tags: more } } });
     return more;

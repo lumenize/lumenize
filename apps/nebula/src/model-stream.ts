@@ -158,6 +158,8 @@ export async function assembleStream(
   const decoder = new TextDecoder();
   const reader = body.getReader();
   const giveUp = (reason: unknown) => { reader.cancel(reason).catch(() => { /* already gone */ }); };
+  // A call may be answered after it was given up on, and then the signal has nothing more to say.
+  if (reading.signal?.aborted) giveUp(reading.signal.reason);
   reading.signal?.addEventListener('abort', () => giveUp(reading.signal!.reason));
   let carry = '';
   try {

@@ -158,6 +158,10 @@ export async function scriptedStar(types = TYPES) {
     items: async (nodeId: string): Promise<Array<{ id: string; name: string }>> =>
       (await client.resources.queryCurrent({ typeName: 'Item', nodeId, filter: {} })).snapshots
         .map(({ resourceId, value }) => ({ id: resourceId, name: (value as { name: string }).name })),
+    /** Bring the Star a version of the app, as each build does in `.dev`. With `holdMs`, each check of
+     *  a write against it takes that long. */
+    land: (version: string, holdMs?: number): Promise<unknown> => jennifer.client.lmz.callAsync('STAR', dev,
+      jennifer.client.ctn<StarTest>().applyOntologyForTest({ version, types: 'interface Item { name: string; bought: boolean; }' }, holdMs), { timeoutMs: 30_000 }),
     /** Restart the Star, as an eviction would, and wake it: storage stays, and nothing else. */
     restart: async (): Promise<void> => {
       await inside((ctx) => { ctx.abort('an eviction, in a test'); }).catch(() => { /* the abort rejects the call that made it */ });

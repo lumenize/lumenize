@@ -48,6 +48,14 @@ describe('pageCheck', () => {
     expect(pageCheck(capture({ errors: ['pageerror: boom 1', 'pageerror: boom 2'] }), { expectedPageErrors: [/boom/] })).toEqual([]);
   });
 
+  it('passes an error of an app that the model writes, and none of Studio\'s', () => {
+    const inApp = '[lumenize] uncaught TypeError: s.value.trim is not a function\n    at u (http://sam--dev.groceries.acme.lumenize.localhost:5174/assets/index.js:1:2)';
+    const inStudio = '[lumenize] uncaught TypeError: no such tab as //sam--dev.groceries.acme\n    at u (http://groceries.acme.lumenize.localhost:5174/src/App.vue:1:2)';
+    expect(pageCheck(capture({ errors: [inApp, 'pageerror: boom (from //dev.groceries.acme.lumenize.dev)'] }), { modelWritesTheApp: true })).toEqual([]);
+    expect(pageCheck(capture({ errors: [inApp] }), {})).toHaveLength(1);
+    expect(pageCheck(capture({ errors: [inStudio] }), { modelWritesTheApp: true })).toHaveLength(1);
+  });
+
   it('refuses a pattern with the g flag, whose test() changes with each call', () => {
     expect(() => pageCheck(capture({}), { expectedToasts: [/x/g] })).toThrow(/g flag/);
   });
@@ -63,7 +71,7 @@ describe('hearContext', () => {
     const c = capture({});
     hearContext(context as unknown as BrowserContext, c);
     const say = (type: string, text: string) => context.emit('console', { type: () => type, text: () => text });
-    const throwOnPage = (message: string) => context.emit('weberror', { error: () => new Error(message) });
+    const throwOnPage = (message: string, stack?: string) => context.emit('weberror', { error: () => (stack ? Object.assign(new Error(message), { stack }) : new Error(message)) });
     return { c, say, throwOnPage };
   };
 
@@ -82,6 +90,12 @@ describe('hearContext', () => {
     say('error', '[lumenize] uncaught Error: row 3 broke');
     throwOnPage('boom');
     expect(c.errors).toEqual(['[lumenize] uncaught Error: row 3 broke', 'pageerror: boom']);
+  });
+
+  it('names the host whose code threw, so an app\'s error can be told from Studio\'s', () => {
+    const { c, throwOnPage } = heard();
+    throwOnPage('boom', 'Error: boom\n    at https://sam--dev.groceries.acme.lumenize.dev/assets/index.js:1:2');
+    expect(c.errors).toEqual(['pageerror: boom (from //sam--dev.groceries.acme.lumenize.dev)']);
   });
 
   // Mutation: keep the toast line whole → the message carries the prefix.

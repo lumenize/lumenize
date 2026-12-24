@@ -10,7 +10,7 @@
  *  2. **Sally opens her own chat and posts, and then the chat of herself and Sam, which is another
  *     orgTree node.** It is labelled `Chat`, grants the two of them `write` with a `profileId` each,
  *     and is in the tree Sam's page holds. The Star's log line for it carries Sally's `sub`, since
- *     the node's own record names the agent. *Reds if the line is made inside the agent's block.*
+ *     the node's own record names the agent. *Reds if the claims are read inside the agent's block.*
  *  3. **Sally posts there with a file, and Sam's page gets its bytes.** His call for the file in her
  *     own chat is refused. *Reds if a platform type's fields hold no file.*
  *  4. **Sam's query for the posts of Sally's own chat is refused, naming that chat's node, and so is

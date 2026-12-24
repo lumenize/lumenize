@@ -898,6 +898,10 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D120 | **Studio's agent checks the root by reading its grants, once, in the tab `me`** (Claude, 2026-12-23). | `permissionAt(ROOT_NODE_ID)` in each persona's tab, as DI23 first had it — it takes a run for each persona. It also answers `admin` for someone who administers the workspace and holds no grant. |
 | D121 | **G18 asks that the reply say what the agent did, and not that it name a tool** (Claude, 2026-12-23). Studio's agent is told to speak in the person's own words. | The name of a tool in the reply — the guidance forbids what the criterion would ask for. |
 | D122 | **The Star sets its daily job after the first post in a chat** (Claude, 2026-12-23). The agent writes only to people who have posted (D83), so before that there is nothing for the run to find. | As it opens its first chat, as DI13 first had it — a page can open a chat that nobody then posts in, and the Star would wake once a day for nothing. |
+| D123 | **A `499` from the model's service is tried again** (Claude, 2026-12-23). Workers AI answers it when it gave up on a call that we still had open, so it says nothing about the request. | As a request that is wrong in itself, as `model-call.ts` had it — the turn ends at once, and its reply tells the person that asking again may end the same way. |
+| D124 | **The Galaxy lets its validators' facets go just before it destroys its build box, and a validator asks for its facet anew at each call** (Claude, 2026-12-23). On a local stack, `workerd` breaks a Galaxy's containers and facets until it restarts, when it drops an idle facet while the box is being destroyed. `experiments/facet-dropped-with-its-box` shows it, and row RM356 of `tasks/roadmap-backlog.md` says when this goes. The Star, the Galaxy and the resources plane each keep a validator for as long as they run, so what they keep must survive its facet's end. | Try the call again — it was tried, and every later call failed too. Give the Galaxy no facets at all — the plane would need a second way to check a value, for a bug that newer versions of `workerd` may not have. |
+| D125 | **A post written before the agent's question is no answer to it** (Claude, 2026-12-23). The model and Clef 2 are told which of the agent's posts came after the post they judge. | The posts in the order they were stored — Sam's "sure" to somebody else would then read as his yes to the agent. |
+| D126 | **An error thrown by an app the model is still writing fails no scenario.** A scenario whose app the real model writes exports `modelWritesTheApp`. An error from code on that app's own `.dev` page is then printed, and one from Studio's page still fails the run (Claude, 2026-12-23). | Failing the run, as for any other page — Studio's agent tries its own page in a tab and mends what breaks, and one run went red on a mistake the agent had found and fixed. Declaring the error — nobody can name what a model will get wrong. |
 
 ## Phases
 
@@ -1063,7 +1067,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
     - **Success criteria (capable of failing):** a `/live` scenario, `app-agent-sees-and-invites`, on the grocery app with the real model.
       - G5: Sally attaches a picture of a drawn word and asks what it says, and the reply holds the word. She posts another "for the cobbler recipe", and that recipe then holds the post's own `_File`, with the same id. In her chat with Sam, which holds no picture, she asks the agent what the cobbler recipe's picture says. The reply holds that picture's word, and that turn's rounds hold an answered `read_attachment` that names the recipe's `_File`.
       - G6: Sally says "add my sister", with an address of the test domain. The mail arrives. Before Sue accepts, a chat grants Sally and Sue, and the agent's first post there says who was invited. Sue accepts, and the chat is in her list with that post in it.
-      - Sally asks the same about someone who is already a member. The chat that opens grants the `sub` they had.
+      - Sam asks the same about Sue, who is a member by then. The chat that opens grants the `sub` she had. Sally's own chat with Sue is open already, so she can't be the one who asks.
       - The rest is in the baseline lane, since the running system can't be asked for it.
         - `read_attachment` for a file on a resource that Sally can't read is refused under her claims. So is one that names a resource she can read, and a file that only Sam's holds.
         - The Star restarts between the invite and its answer. The turn still goes on, and opens the chat once.
@@ -1113,7 +1117,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
       - That test also reads what a first-speaking turn was sent. It holds no notes, and its tools are `find_people` and `open_file` alone. A page with that chat open is sent no signal while the turn runs.
     - **Mutation note:** counting from the agent's own post to the second reds the second day of C13. Counting every post of the agent's, its answers included, stops it a day early. Not checking the chat again after the settings arrive reds Sally's post. Setting the job under an id of its own for each chat makes two. Leaving the agent's `AGENTS.md` out of what the model is sent reds G16. Taking "when you speak first in a quiet chat" off the idea reds C17.
     - **Standing guidance, changed here because this is the last phase that adds to each:**
-      - `security.md`'s list of what a mesh node does as its own system principal gains a bullet for `star.ts`. It names the write that brings back `chats` or the agent's grant, and the daily run. The run covers the read of the settings and the files, which `anyone` may make, and the read of public names. The turn itself, and the post it writes, run as the agent. ADR-025's bullet on work that no person asked for says the same.
+      - `security.md`'s list of what a mesh node does as its own system principal gains a bullet for `apps/nebula/src/app-agent.ts`, whose `AppAgentSources.ask` makes the calls. It names the daily run. The run covers the read of the settings and the files, which `anyone` may make, and the read of public names. The turn itself, and the post it writes, run as the agent. ADR-025's bullet on work that no person asked for says the same.
       - In that list, the bullet for `galaxy.ts` gains the empty `_AgentSettings`. The one for `resources.ts` gains the node a host hands the plane, and so does the one on what every tree holds.
       - `live-scenarios.md`'s list of what a reset leaves alone gains whatever a `.dev` Star keeps outside its Resources plane. Its copy of the agent's files is one such thing, and so are the names it fetched and its daily job.
       - `docs/vision/auth.md` § *When the agent acts* describes an app's agent beside Studio's.
@@ -1125,7 +1129,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
       - Jennifer's first post says that the agent must never speak first. No reply offers it, `speaksFirstAfterDays` is absent, and the Workspace's `AGENTS.md` says so. This is a second limb (D90), on a new app.
       - After the script, a build that adds a pantry is followed by an offer of a suggestion about it. The scenario prints this, since the model decides whether the app gained something new.
       - `first-app-built` and `studio-guidance-loop` pass.
-    - **Mutation note:** without the change to `frame-the-app`, a reply ends with its question and the script's. Without the skill's first step, Jennifer is offered what she ruled out. A script that writes the name to the Profile alone leaves the tags empty.
+    - **Mutation note:** without the change to `frame-the-app`, a reply ends with its question and the script's. Without the skill's first step, Jennifer is offered what she ruled out. A script that writes the name to the Profile alone leaves the tags empty. (None of the three did, in one run each. § *Build notes* has why each sentence stays.)
     - **Standing guidance, changed here because it is the last phase:** `docs/vision/agent-first-ui.md` gains the agent's own `AGENTS.md`, the request about departments as a change to it, and the exchange that names the agent.
 
 15. **Close-out.** The registry is swept, the task's scenarios run deployed, and the rows are settled.
@@ -1396,7 +1400,7 @@ Limb 4 checks Mesh's own passage check, and its first half is the same call answ
 
 One survives: a first call that fails, and does not end the wait. No Profile fails on demand. Phase 7's failed call to the Galaxy covers it.
 
-**What the mutations removed.** Two checks went because nothing could fail without them. A tool runs under the claims on the post, and a wipe takes the post, so no second look at the chat's record is needed before it. The agent reads the chat's node ahead of its posts, so a query it may not make is refused there first.
+**What the mutations removed.** Two checks went because no test could fail without them. Both were needed, and the verifiers found it. § *What the verifiers found* has the cases, and both checks are back.
 
 **The live run** was these scenarios, with the real model. Each passed, in 2.2 minutes.
 
@@ -1556,7 +1560,7 @@ The phase asked for `drive.ts all`. Larry asked on 2026-12-23 to skip the long r
 **What the live runs showed:**
 
 - In each run Clef 2 gave "@sam can you stop for milk?" a chance under 0.02, and the agent left it alone.
-- In each run the agent offered to ask Sam, and opened the chat once Sally agreed. In two of the three, it then read his list under his claims. In the other it asked Sam to grant Sally access, which is a fair answer too.
+- In each run the agent offered to ask Sam, and opened the chat once Sally agreed. In two of the three, it then read his list under his claims. In the other it asked Sam to grant Sally access. That was taken for a fair answer here, and D22 says otherwise: § *What the verifiers found* has the fix.
 - **The agent told Sally about "its own node" and "a grant".** Nobody in an app knows those words. Phase 10 adds a line to the guidance that every app's agent gets, and its scenarios run again there.
 
 **What was hard:**
@@ -1855,6 +1859,113 @@ Mutations that survived at first showed a test with no scripted reply, a test th
 The whole suites and the full sweep wait for the close-out.
 
 **The random file** was `apps/nebula/src/about-display.ts`. How it reads a store entry is shorter, in a commit of its own.
+
+### Phase 14
+
+**For the human:**
+
+- **Studio's agent says that it answers to @luminize and @nebula, and no code knows those names.** Today every post in Studio's chat goes to its model, which judges for itself whom a post is for, so they work. RM401 moves that chat onto tags, and has to give Studio's agent these.
+- **`docs/vision/agent-first-ui.md` waits for your yes,** with the other guidance files.
+
+**What the phase settled beyond its text:**
+
+- **The later offer is said in the guidance that is read on every turn,** and not only in the skill. In one of the runs, the turn that built the pantry never opened the skill, and its reply offered nothing. Three runs then started over on the new text.
+- **The docs page `app-agent.md` has a table of what `_AgentSettings` holds,** and says that an update writes the whole value. The skill points there, and says only what each answer sets.
+- **When Jennifer names ideas and no time, the agent takes the once a day it proposed, and says so.** An app whose chat was taken out is asked nothing.
+- **Studio's agent tells the app's agent what the app is for, in the turn that makes the first preview** (DI20). No guidance said so until the verifiers looked, though the model did it on its own in the run they read.
+- **Asked to hide the chat, Studio's agent also asks whether to turn off speaking first** (DI20), where the app's settings have it.
+
+**A local stack could break a Galaxy for good, and the cause is known now** (D124):
+
+- **What was seen:** two runs of the scenario ended when the check of a tool's arguments threw `internal error` with `durableObjectReset: true`. Row RM356 of `tasks/roadmap-backlog.md` had it from 2026-12-18.
+- **The first fix was wrong.** The helper asked for the facet again and repeated the call. The next run failed all the same, since every later call failed too.
+- **What found it was the runtime's own error line,** which `wrangler dev` drops, even from its debug log. A script put in place of the `workerd` binary kept it. A small Worker with a container and a facet then broke the same way each time.
+- **The cause:** `workerd` drops a facet after ten idle seconds. If the build box is being destroyed at that moment, the container client's queue is broken. The Galaxy then starts no facet and no box until it restarts. `experiments/facet-dropped-with-its-box/RESULTS.md` has the steps and the runs.
+- **It is a bug of the local runtime alone.** The code is `workerd`'s stand-in for Cloudflare's container service. Its `main` branch has a new one, so a toolchain bump may end this, and RM356 now waits for that.
+- **Larry asked whether sessions between an object and its facet were behind it.** They were not. In this version each call to a facet is an RPC session of its own over Cap'n Proto.
+
+**The runs of `studio-sets-up-the-agent`,** three in a row on the final text. Every limb of the script held in each, once two of the runs were read again:
+
+- **Each reply asked one thing.** The scenario read one reply of the first run as asking twice, and that reply had only named its question and then put it: "Next question, the last one: what may Basil suggest?", and after the explanation, "What would you like it to suggest?" The scenario's reader now counts those as one. It also counts "What else should it answer to? A nickname, or a misspelling?" as one.
+- **The second run ended red after its limbs, on an error of the app's own page.** Studio's agent had written `.trim()` on the value of a number box, met the error in its tab, and fixed it before it replied. An error of that kind is printed now, and fails nothing (D126). `first-app-built` and `shared-lists-turn` have a page the model writes too, and could take the same line.
+- **So two of the three were judged again after the scenario changed, and nothing that the agent is sent changed.** The closing sweep and the deployed pass run it twice more on the scenario as it is now.
+- **The offer after the pantry came in one of the three.** That limb is one the criteria have printed only. It is T16 of `tasks/tweaks-from-driving.md`, and the text stays as it is, since Studio's guidance waits for Jennifer's own turns.
+- **Told at the start that the agent never speaks first, it asked for a name and nothing about suggestions,** in all three.
+
+**Found, and left alone:**
+
+- **Studio's `list_files` and `grep` say that `.platform/docs` is no folder, though `read_file` opens a file in it.** One turn of this scenario lost about two minutes to that. The model took it for a passing fault, tried again, and then read a page of 140 KB whole. Row RM392 of `tasks/roadmap-backlog.md` had it already, as a thing nobody had felt yet.
+
+**Mutations run,** each by hand on the real model, since what they change is guidance. The three that the phase named did not make the scenario report anything:
+
+- **The old `frame-the-app`, and no word in the script about its question being the only one:** each reply still asked one thing, and it was the script's. The edit stays, since the two skills would otherwise ask for different last questions.
+- **No first step in the script, which looks for what the person has said already:** Jennifer was still offered nothing she had ruled out. The first turn had put that in the Workspace's `AGENTS.md`, which the agent reads on every turn. The step stays, for an app where no turn wrote it down.
+- **A name written to the Profile alone:** the tags were set all the same. The Galaxy adds the name's own tag, and the docs page has the agent add the rest.
+
+So these limbs show that the guidance works as a whole, and not that each sentence of it is needed. The functions that read a reply were mutated in their unit test, and each was caught.
+
+**The suites run:**
+
+- every type-check and every audit, the check of the docs' examples, and the drift tests of the guidance
+- `unit`, `offline` and `frontend` on the tree this commits
+- live, one pass each: `first-app-built` · `studio-guidance-loop` · `dev-star-follows-the-build` · `app-agent-profile` · `app-agent-in-company` · `app-agent-remembers` · `app-agent-answers` · `app-chat-page` · `app-chats-open` · `galaxy-builds-its-tree` · `studio-keeps-or-drops-the-chat` · `studio-shapes-the-agent` · `studio-codegen-rest`
+- on the tree of phase 13, all of Nebula's projects that `npm test` runs, and all of `packages/mesh` and `packages/resources`
+
+That run was the first of the whole Nebula suite since phase 3. It found lists that phases 4 and 12 had made longer: the indexes a plane holds, the nodes a Galaxy keeps for itself, and the tools Studio's agent has. Each is corrected in a commit of its own.
+
+**The random file** was `apps/nebula/harness/scenarios/signup-to-first-app.ts`, with no edit. Only a live run checks a scenario, and nothing in it was worth one.
+
+**`/simplify` was one read by the builder, and not four reviewers.** The phase adds one scenario and no code that ships.
+
+### What the verifiers found
+
+The panel read the build before phase 15, while phase 14's scenario ran. Only phases 4 and 5 conformed as they stood. No finding was a security hole. Every fix below landed after phase 14, with a test and a mutation wherever a test can see it.
+
+**For the human:**
+
+- **The agent now does what D22 decided: a yes shares a thing once.** Nothing had told it so. In one live run it turned "yes, tell her" into a grant that lasts, and phase 9's note took that for a fair answer.
+- **When nobody the agent can find may say yes, it says that an admin of the workspace can help.** An admin of the whole workspace may hold no grant, so the agent has no name to give.
+
+**What people would have met:**
+
+- **A post was lost** when someone opened another chat while its file uploaded. Each chat shown now keeps its own text box.
+- **An app's agent went silent** in every chat once an admin revoked its grant or deleted the `chats` node, and nothing was logged. The plane answers such a query with no rows and the nodes it denied, and the turn read that as a chat with no posts. The Star now puts the grant back before each turn, and a denied query fails the turn.
+- **An early "sure" counted as a yes** to a question the agent asked after it was written (D125).
+- **A turn ended with "Something went wrong"** when a new build of the app landed while one of its writes was checked, or after two restarts before it had asked the model anything.
+- **A tool could run after the turn's own post said that it had stopped,** when the time ran out as the tool's arguments were checked.
+- **A removal of a note that wasn't there read as done.** The agent would have said that it forgot something it still had.
+- **A setting of `-1` days, as someone may write for "never", made the agent speak first in every chat.**
+- **A new name such as "Basil Rathbone" got no tag of its own,** since "basil" was one.
+- **A long nest of quotes in a post stopped the page from drawing the chat.** Past forty levels it now shows as typed.
+
+**What a scenario or a test could not have failed on:**
+
+- `app-agent-profile`, limb 5: whether an app's deletion builds its Star again
+- `studio-sets-up-the-agent`: how many questions a reply asks, both ideas, the misspellings and the pantry. The functions that read a reply are now a module with a unit test, `harness/lib/script-replies.ts`.
+- `app-agent-suggests.test.ts`: that a turn which speaks first is sent no notes, since nobody there had any
+
+**Recorded, and left alone:**
+
+- **Two chats can grant exactly the same people,** if one of them deletes the chat's node, another opens a chat with the same person, and the first is then undeleted. `open` answers one of the two for good. Nothing is lost, and no page offers that delete.
+- **Someone added to a chat of one person while the model writes is sent the rest of that call's words.** The next call sends none.
+- **After a chat's node was deleted and undeleted, a post whose turn stored nothing is taken up again.**
+
+**Mutations run,** each caught unless it says otherwise:
+
+- **The turn:**
+  - a cut before the first call counted · a tool run without a second look at the turn · that look at the record alone
+  - a round written once · the reply written once · a denied query read as no rows
+  - the grant put back only as a chat opens, not before the failure's post, and not before the daily run
+  - the person's own post not asked about as a suggestion is stored
+- **What it is sent, and what its tools do:**
+  - a later post of the agent's sent as an earlier one, or not at all · its name asked for once a day
+  - notes sent in a turn that speaks first · a negative number of days taken as one
+  - a revoke that names no one · the removal of a note that isn't there
+  - a new name matched as a tag in a post is, or with its case
+- **Calls:** a late answer kept over a newer one, and none kept late · one from before a restart kept over a newer one · a refusal's body read outside the limit · a piece of an abandoned try passed on
+- **The page:** one text box for every chat · the upload's post sent to the chat on show · each way a deep nest was let through · a definition in Markdown dropped
+- **The reader of replies,** each of its functions both ways
+- **Live, on `app-agent-profile`:** an app's agent looked up in the Registry as a person is (limb 2) · any member of the app let through (limb 3) · a picture kept through the app's deletion (limbs 5 and 6). A push sent as the Profile is cleared survived, since the app's Stars are wiped at that same moment and it arrived first. Sent a second and a half later, it built the `.dev` Star again, and limb 5 caught it.
 
 ## Non-goals
 

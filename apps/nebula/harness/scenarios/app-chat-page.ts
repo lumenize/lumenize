@@ -49,7 +49,7 @@ export const needsContainer = true;
 export const bootVars = { DEBUG: 'nebula.Star' };
 
 /** A line that says what the agent is doing, in words our own code holds. */
-const OUR_LINE = /^(.+ is (thinking|writing)…|Looking something up|Saving a change|Inviting someone|Looking at a file|Opening a chat|This is taking longer than usual)$/;
+const OUR_LINE = /^(.+ is (thinking|writing)…|Looking something up|Saving a change|Inviting someone|Looking at a file|Opening a chat|Making a note|This is taking longer than usual)$/;
 
 const FOREIGN = 'pies.example';
 const HOSTILE = [
@@ -88,9 +88,13 @@ export async function run(stack: DevStack): Promise<void> {
   const shots = resolve(ARTIFACTS_DIR, 'app-chat-page');
   mkdirSync(shots, { recursive: true });
 
+  /** The form of the chat on show. Each chat a page has shown keeps one of its own. */
+  const form = (page: Page) => page.locator('form').filter({ has: page.getByPlaceholder('Write a message'), visible: true });
+  const box = (page: Page) => form(page).getByPlaceholder('Write a message');
+  const sendButton = (page: Page) => form(page).getByTestId('send-button');
   const say = async (page: Page, text: string): Promise<void> => {
-    await page.getByPlaceholder('Write a message').fill(text);
-    await page.getByTestId('send-button').click();
+    await box(page).fill(text);
+    await sendButton(page).click();
   };
   const posts = (page: Page) => page.getByTestId('chat-post');
   /** The agent's reply to the last post, once the page shows it: the count of posts it then has is `count`. */
@@ -162,14 +166,14 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await posts(sally).count(), 0, 'the posts of a chat nobody has posted in');
       assert.deepEqual(await app.chats(), before, 'the chats in the tree once Sam is picked');
 
-      await sally.getByPlaceholder('Write a message').fill('@agent, our list, on paper.');
-      await sally.getByTestId('attach-input').setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('eggs') });
+      await box(sally).fill('@agent, our list, on paper.');
+      await form(sally).getByTestId('attach-input').setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('eggs') });
       shared = (await until(() => app.chats(sallyApi.sub, samApi.sub), (found) => found.length > 0, 'the node of the chat with Sam'))[0]!.id;
       assert.equal((await app.chats()).length, before.length + 1, 'the tree gains one chat');
-      assert.equal(await sally.getByPlaceholder('Write a message').inputValue(), '@agent, our list, on paper.', 'what she had typed stays');
-      await until(() => sally.getByTestId('send-button').getAttribute('aria-busy'), (busy) => busy !== 'true', 'the upload');
+      assert.equal(await box(sally).inputValue(), '@agent, our list, on paper.', 'what she had typed stays');
+      await until(() => sendButton(sally).getAttribute('aria-busy'), (busy) => busy !== 'true', 'the upload');
       assert.equal(await sally.getByTestId('attachment-error').count(), 0, 'an error on the file');
-      await sally.getByTestId('send-button').click();
+      await sendButton(sally).click();
       await posts(sally).first().waitFor({ state: 'visible', timeout: 30_000 });
       const { snapshots } = await samApi.client.resources.queryCurrent(postsOf(shared!));
       const { value, meta, resourceId } = snapshots[0]!;
