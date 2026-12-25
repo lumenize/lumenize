@@ -109,6 +109,7 @@ export {
   hasDominionOver,
   hasPassageInto,
   noPassageMessage,
+  isAgentSub,
 } from './auth/parse-id';
 export type { VerdictClaims } from './auth/parse-id';
 export { parseHost, platformOrigin, deploymentOrigin, hostOrigin, checkedReturnTo, isPersonaSlug, personaAddress, personaMailDomain, personaSlugOfAddress, PERSONA_STAR_SLUGS } from './auth/hosts';

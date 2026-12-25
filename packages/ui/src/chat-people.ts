@@ -2,7 +2,7 @@
  * Who is in an app's chats, and what a page shows of each: read from the orgTree the page holds, and
  * from the Profiles its grants name.
  */
-import { agentOfStar, APP_CHATS_NODE_ID, CHAT_LABEL, chatKeyOf, displayNameOf, isAgentPrincipal, NEW_AGENT_NAME, peopleOf, picturePath } from '@lumenize/resources/frontend';
+import { agentOfStar, APP_CHATS_NODE_ID, CHAT_LABEL, chatKeyOf, displayNameOf, isAgentSub, NEW_AGENT_NAME, peopleOf, picturePath } from '@lumenize/resources/frontend';
 import type { GrantedPerson, NebulaStore, OrgTreeView } from '@lumenize/resources/frontend';
 
 /** What a page shows of a person or an agent. `picture` is absent where their Profile has none. */
@@ -47,7 +47,7 @@ export function chatsIn(tree: OrgTreeView): Map<string, StoredChat> {
 export function shownOf(store: NebulaStore, { sub, profileId }: GrantedPerson): Shown {
   const entry = profileId ? store.lmz.profiles[profileId] as { value?: { picture?: string } } | undefined : undefined;
   const known = picturePath(entry?.value?.picture);
-  const agent = isAgentPrincipal(sub);
+  const agent = isAgentSub(sub);
   return {
     name: displayNameOf(store, profileId) ?? (!profileId ? 'Someone' : !entry?.value ? '' : agent ? NEW_AGENT_NAME : 'Invited'),
     agent, ...(known ? { picture: known } : {}),

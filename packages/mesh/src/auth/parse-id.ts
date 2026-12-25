@@ -168,6 +168,15 @@ export function parseAgentId(id: string): ParsedId | undefined {
 }
 
 /**
+ * Whether a `sub` is an agent principal's, `agent:lumenize` or `agent:acme.groceries` (ADR-025), as
+ * `isPersonSub` asks of a person's. An id no agent can act under, such as `agent:Lumenize`, answers
+ * false, and so does anything that is not a string.
+ */
+export function isAgentSub(sub: unknown): boolean {
+  return parseAgentId(sub as string) !== undefined;
+}
+
+/**
  * The app whose agent `id` names, or `undefined` for any other id: `acme.groceries` for
  * `agent:acme.groceries`, and nothing for `agent:lumenize`, a person's id or a scope. An app's
  * agent has the one string as its `sub` and its `profileId`.

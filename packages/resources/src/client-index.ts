@@ -77,7 +77,7 @@ export type { QueryDescriptor, QueryPage, QueryReadResult, SyncPage, SyncQueryEn
 export { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 export {
   AGENT_SETTINGS_ID, agentOfStar, answeredPosts, byMoment, CHAT_LABEL, chatKeyOf, deriveKind, deriveParticipants, everyoneIn,
-  isAgentPrincipal, NEW_AGENT_NAME, openingLineOf, peopleOf, postsOf, waitingPosts, writtenByAgent,
+  NEW_AGENT_NAME, openingLineOf, peopleOf, postsOf, waitingPosts, writtenByAgent,
 } from './app-chats';
 export type { GrantedPerson, ParticipantKind, ParticipantRef, ThreadMessage } from './app-chats';
 export { picturePath } from './picture-path';

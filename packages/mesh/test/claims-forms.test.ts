@@ -4,6 +4,7 @@ import { preprocess } from '@lumenize/structured-clone';
 import type { CallEnvelope } from '../src/lmz-api';
 import { rawRpcStub } from '../src/raw-rpc';
 import { isPersonSub } from '../src/auth/types';
+import { isAgentSub } from '../src/auth/parse-id';
 
 /**
  * Running a block under claims: `lmz.actFor` (a node acts for a person under a stored record),
@@ -22,7 +23,7 @@ import { isPersonSub } from '../src/auth/types';
  * refusals name kinds of node no product path runs it on. On the running system, the
  * `app-creates-its-nodes` scenario drives the carried claims, in the landing's call to `.dev`,
  * and `galaxy-builds-its-tree` reads the claims a Galaxy's own writes record.
- * `isPersonSub` is a pure predicate over a string, so it needs no running system.
+ * `isPersonSub` and `isAgentSub` are pure predicates over a string, so they need no running system.
  */
 
 const PERSON = { sub: 'person-1', profileId: 'profile-1', aud: 'acme.crm', access: { authScope: 'acme', scopeAdmin: true } };
@@ -346,5 +347,23 @@ describe('isPersonSub — a person\'s key is a UUID, and nothing else is', () =>
     ['an object whose string form is a UUID', { toString: (): string => '7c1e2f3a-4b5c-4d6e-8f70-112233445566' }],
   ])('answers false for %s', (_what, sub) => {
     expect(isPersonSub(sub)).toBe(false);
+  });
+});
+
+describe('isAgentSub — the ids an agent can act under, and no other', () => {
+  it.each(['agent:lumenize', 'agent:acme.groceries'])('answers true for %s', (sub) => {
+    expect(isAgentSub(sub)).toBe(true);
+  });
+
+  // Mutation: answer from the `agent:` prefix alone, and each id Mesh refuses as a principal is an agent's.
+  it.each([
+    ['a capital, which would read as the first agent', 'agent:Lumenize'],
+    ['a Star, for which no agent is named', 'agent:acme.groceries.dev'],
+    ['no name', 'agent:'],
+    ['a system principal', 'system:acme.crm'],
+    ['a person', '7c1e2f3a-4b5c-4d6e-8f70-112233445566'],
+    ['no string at all', undefined],
+  ])('answers false for %s', (_what, sub) => {
+    expect(isAgentSub(sub)).toBe(false);
   });
 });

@@ -40,7 +40,7 @@ import type { NebulaClient } from './nebula-client';
 import { getParserValidatorFacet } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
-import { toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
+import { isAgentSub, toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { NodeGrant, OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
 import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
@@ -50,7 +50,6 @@ import { Subscriptions } from './subscriptions';
 import type { QuerySubscriberRow } from './subscriptions';
 import { compileIndex, compileQuery, compileWhere, QUERY_INDEX_PREFIX, resolveField } from './query';
 import type { CompiledQuery, CompiledWhere, Filter } from './query';
-import { isAgentPrincipal } from './app-chats';
 import { canonicalQueryHash, LARGE_QUERY_BYTES, QUERY_PAGE_BYTES, storedFormOf, storedHashOf, SYNC_PAGE_BYTES, SYNC_PAGE_ROWS, SYNC_SUBSCRIPTIONS_MAX } from './query-hash';
 import type { ReadCall } from './query-hash';
 import type { PushMessage, QueryDescriptor, QueryPage, QueryReadResult, SubscriberEntry, SyncPage, SyncPageFigures, SyncQueryEntry, SyncRequest, SyncResourceEntry } from './query-hash';
@@ -880,7 +879,7 @@ export class Resources {
    * {@link #healGrantLabels} labels once they come.
    */
   #profileIdOf(sub: string, view: OrgTreeView): string | undefined {
-    if (isAgentPrincipal(sub)) return sub;
+    if (isAgentSub(sub)) return sub;
     const inHand = this.#profilesInHand.get(sub);
     if (inHand !== undefined) return inHand;
     const claims = this.#lmz().callContext.originAuth?.claims as AuthClaims | undefined;

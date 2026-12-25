@@ -367,14 +367,17 @@ describe('each node is one _OrgNode resource the host writes and reads', { timeo
     expect(logged).toEqual(['a grant\'s profileId could not be written']);
   });
 
-  // MUTATION: drop the agent's case from the plane's lookup → the agent's grant names no Profile.
-  it('an agent\'s grant names the Profile its sub names, and a grant to anyone names none', async () => {
+  // MUTATIONS: drop the agent's case from the plane's lookup → the agent's grant names no Profile.
+  // Answer it from the `agent:` prefix alone → `agent:Lumenize` names a Profile nobody has.
+  it('an agent\'s grant names the Profile its sub names, and a grant to anyone or to an id no agent has names none', async () => {
     const universe = uniqueScope('t');
     using admin = await pageClient(await loginAt(universe));
     await admin.orgTree.setPermission(ROOT_NODE_ID, 'agent:lumenize', 'write');
     await admin.orgTree.setPermission(ROOT_NODE_ID, ANYONE, 'read');
+    await admin.orgTree.setPermission(ROOT_NODE_ID, 'agent:Lumenize', 'read');
     expect((await rowsOf(universe, ROOT_NODE_ID)).at(-1)!.value.grants).toStrictEqual({
       'agent:lumenize': { permission: 'write', profileId: 'agent:lumenize' }, [ANYONE]: { permission: 'read' },
+      'agent:Lumenize': { permission: 'read' },
     });
   });
 

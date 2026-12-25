@@ -15,9 +15,9 @@
 // types, org-ops, ontology config.
 export * from './client-index';
 
-// Whether a grantee's key is a person's. Mesh owns it, and it is re-exported here because this
-// is the one Lumenize entry a generated app imports.
-export { isPersonSub } from '@lumenize/mesh/client';
+// Whether a grantee's key is a person's, or an agent's. Mesh owns both, and they are re-exported
+// here because this is the one Lumenize entry a generated app imports.
+export { isAgentSub, isPersonSub } from '@lumenize/mesh/client';
 
 // Vue-reactive factory + helpers (this entry pulls in `vue`).
 export { createNebulaClient, clientOf } from './frontend/create-nebula-client';

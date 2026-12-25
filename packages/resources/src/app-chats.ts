@@ -2,7 +2,7 @@
  * An app's chats, for the two ends that must agree on them: the Star that runs the agent's turns,
  * and a page that shows a chat.
  */
-import { isPersonSub } from '@lumenize/mesh/client';
+import { isAgentSub, isPersonSub } from '@lumenize/mesh/client';
 import type { RecordedClaims } from '@lumenize/mesh/client';
 import type { OrgNodes, OrgNodeValue } from './org-ops';
 import type { QueryDescriptor } from './query-hash';
@@ -85,12 +85,7 @@ export function postsOf(chatNodeId: string): QueryDescriptor {
  * keeps that person's `sub`, with its own in `act`, so what it writes that way is the person's.
  */
 export function writtenByAgent(meta: Pick<SnapshotMeta, 'recordedClaims'>): boolean {
-  return isAgentPrincipal(meta.recordedClaims.sub);
-}
-
-/** Whether `sub` names an agent principal, such as `agent:acme.groceries` (ADR-025). */
-export function isAgentPrincipal(sub: string): boolean {
-  return sub.startsWith('agent:');
+  return isAgentSub(meta.recordedClaims.sub);
 }
 
 /** A party to a snapshot: `agent` when an agent wrote it as itself, else `human`. */
@@ -112,7 +107,7 @@ export interface ParticipantRef {
  * host's own code runs under an agent's claims.
  */
 export function deriveKind(recordedClaims: Pick<RecordedClaims, 'sub'>): ParticipantKind {
-  return isAgentPrincipal(recordedClaims.sub) ? 'agent' : 'human';
+  return isAgentSub(recordedClaims.sub) ? 'agent' : 'human';
 }
 
 /**
@@ -153,11 +148,11 @@ export interface ThreadMessage {
  * leaves it waiting: *Done, Jennifer* follows Austen's post and does not answer it.
  */
 export function answeredPosts(thread: readonly ThreadMessage[]): Set<string> {
-  return new Set(thread.flatMap(({ sub, answers }) => (isAgentPrincipal(sub) ? answers ?? [] : [])));
+  return new Set(thread.flatMap(({ sub, answers }) => (isAgentSub(sub) ? answers ?? [] : [])));
 }
 
 /** The people's posts in `thread` that no agent has answered ({@link answeredPosts}), in thread order. */
 export function waitingPosts(thread: readonly ThreadMessage[]): string[] {
   const answered = answeredPosts(thread);
-  return thread.filter((m) => !isAgentPrincipal(m.sub) && !answered.has(m.id)).map((m) => m.id);
+  return thread.filter((m) => !isAgentSub(m.sub) && !answered.has(m.id)).map((m) => m.id);
 }

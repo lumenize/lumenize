@@ -909,6 +909,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D131 | **An admin gets only the notes of the apps they administer** (Larry, 2026-12-24, on applying ADR-012). The people in an app may work for other companies too, and an admin of one app has no business with what another app's agent noted. What Studio's agent notes about a person belongs to no app, so under this rule no admin gets it. | Every note, to an admin of any scope where the person accepted a membership (ADR-012 until then) — an admin of one company's app would read what another company's agent noted. |
 | D132 | **A Durable Object may wait in memory for a mesh call's answer, as a general rule and not an exception for `first-calls.ts`** (Larry, 2026-12-25). `mesh.md` gives the conditions: a median under 100 ms, 30 s at most, nothing lost but the wait. `callAsync` stays the Client's alone. In the same edit, `mesh.md` lets our own code keep orgTree nodes, resources and plane methods of its own, in place of lists that went stale. | An exception for the one file (Claude) — each new case would need another. Each answer's handler making the next call, or the last one going on with the turn (Larry) — the wait is used in five places, and each would need a stored stopping point of its own. `callAsync` on a Durable Object (Larry) — the code after an `await` is lost in a restart, and nothing shows it. |
 | D133 | **`@lumenize/resources/frontend` exports `displayNameOf(store, profileId)`** (Larry, 2026-12-25; was Q28). It answers the nickname, else the full name, else `undefined`, so each caller says what stands in for a name. Studio, `AppChat` and the docs all call it. | A copy in each app, as the docs taught — an app keeps the rule it was built with when ours changes. A method on the store, `store.lmz.displayName(profileId)` — the paths under `store.lmz` hold data and no method. |
+| D134 | **Mesh exports `isAgentSub(sub)` beside `isPersonSub`, and `isAgentPrincipal` of `@lumenize/resources` is gone** (Larry, 2026-12-25; was Q29). It answers from the check that Mesh already made of a principal, so `agent:Lumenize` is no agent's anywhere. | `isAgentPrincipal` kept beside it — two answers to one question, and they had already differed. |
 
 ## Phases
 
@@ -1159,7 +1160,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 **For the human:**
 
 - **ADR-013 is changed** (Larry, 2026-12-24), and says that a grant's `profileId` heals itself. The other guidance files that later phases name were each changed on Larry's own yes, one at a time, on 2026-12-24 and 2026-12-25. Where a phase's notes said that a file waited, that wait is over.
-- **Q28 and Q29 each asked for a public name.** Q28 is answered in D133, and Q29 is in § *Open questions*.
+- **Q28 and Q29 each asked for a public name.** D133 and D134 answer them.
 
 **What the phase settled beyond its text:**
 
@@ -1368,7 +1369,7 @@ Limb 4 checks Mesh's own passage check, and its first half is the same call answ
 
 **What the phase settled beyond its text:**
 
-- **One check now decides whether a post is answered, for Studio and for every app.** `waitingPosts` counted only `agent:lumenize`, and now counts any agent. So `packages/resources` exports `isAgentPrincipal` as well as the check of who wrote a post.
+- **One check now decides whether a post is answered, for Studio and for every app.** `waitingPosts` counted only `agent:lumenize`, and now counts any agent. So `packages/resources` exported `isAgentPrincipal` as well as the check of who wrote a post, until D134.
 - **What both agents share moved out of `codegen-loop.ts` and the Galaxy.** `model-reply.ts` reads a model's reply and says what a round holds. `tool-args.ts` checks a call's arguments. Studio's loop imports both.
 - **The wait of DI9 is `first-calls.ts`.** It holds the calls, their answers and the last answer kept. It knows nothing of names, so phases 7 and 11 add their calls to it.
 - **The Star has one method that says what its agent's turns are made of.** A test's Star replaces the model there, and nothing else.
@@ -2119,6 +2120,4 @@ Everything in § *Beyond this task* stays out, each with the row or the reason i
 
 ## Open questions
 
-This was raised in phase 1, and asks Larry for a public name. It holds no phase up.
-
-- **Q29: does Mesh export `isAgentSub(sub)` beside `isPersonSub`?** The plane asks whether a `sub` is an agent's by its `agent:` prefix, while Mesh's `parseAgentId` says what the whole form is. So `agent:Lumenize`, which Mesh refuses as a principal, would be given a `profileId` nobody has. Phase 2 widens that form, so its builder has both places open.
+None. Q28 became D133, and Q29 became D134.

@@ -2,12 +2,12 @@
  * app-agent — what the agent of an app has of its own: its tools, what it asks other mesh nodes for,
  * and what its model is sent first. Its turns run on `agent-turn.ts`, on the app's Star.
  */
-import { InvalidArgumentError, isPersonSub, newContinuation } from '@lumenize/mesh';
+import { InvalidArgumentError, isAgentSub, isPersonSub, newContinuation } from '@lumenize/mesh';
 import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, byMoment, everyoneIn, isAgentPrincipal, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, byMoment, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
@@ -309,7 +309,7 @@ export class AppAgentSources {
     const make = () => this.#firstCalls.make(calls);
     // An agent principal's claims never leave its mesh node, so where a turn answers nobody the Star
     // asks as itself.
-    await (isAgentPrincipal(lmz.callContext.originAuth!.sub) ? lmz.asSystemPrincipal(make) : make());
+    await (isAgentSub(lmz.callContext.originAuth!.sub) ? lmz.asSystemPrincipal(make) : make());
   }
 
   /**

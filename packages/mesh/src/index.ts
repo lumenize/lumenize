@@ -109,6 +109,7 @@ export {
   hasDominionOver,
   hasPassageInto,
   noPassageMessage,
+  isAgentSub,
 } from './auth/parse-id';
 export type { VerdictClaims } from './auth/parse-id';
 export { signDeploymentJwt, verifyDeploymentJwt } from './auth/deployment-keys';
