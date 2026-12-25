@@ -49,9 +49,13 @@ only the test deploy's config turns it on. What keeps the reset honest is
 `apps/nebula/test/test-apps/baseline/galaxy-reset.test.ts`, which compares a reset Galaxy's
 storage with a fresh claim's, table by table. It leaves out the Clients connected at the time,
 empty tables and the Workspace's clock columns. A change to what a claim writes MUST keep that
-test passing, or the leased scenarios run on a Galaxy no claim leaves. A scenario that reads or
-changes what a reset leaves alone MUST keep claiming its own app: the owner's Profile, a persona
-or any other member in the Registry, or the `.dev` Star's own row, which a deletion removes.
+test passing, or the leased scenarios run on a Galaxy no claim leaves.
+
+**A lease puts back the Galaxy's own storage, the `.dev` Star's resources, and the account's and
+app's names. It leaves everything else as the last scenario left it.** So a scenario that reads or
+changes anything else MUST keep claiming its own app. Examples are a row in the Registry, such as a
+persona's or the `.dev` Star's own; a Profile, the owner's or the app's agent's; and what the `.dev`
+Star keeps outside its resources, such as its copy of the agent's files.
 
 **A scenario MAY hold back a page's frames to choose which of two answers arrives first.** That is
 not compensating: the network can deliver either order in either venue, every frame is the
@@ -92,7 +96,7 @@ scenarios, and a scenario that needs an object's id reads it from Workers Logs, 
 - **A scenario MUST NOT time an action off a log line of a turn still running.** Deployed, that
   line arrives when the turn's invocation ends, so the action lands after the turn. Take the
   sign from what a client receives: `closing-step` posts on the turn's first stream chunk
-  (`setOnStreamChunk`). Bit 2026-11-11, when it posted Austen's message after the turn it was
+  (`onStreamChunk`). Bit 2026-11-11, when it posted Austen's message after the turn it was
   meant to interrupt.
 - **Lines MUST be counted by when they were logged, never by how many arrived.** A deployed
   capture can hold one line twice, from the tail and from Workers Logs, and the two copies can
@@ -183,7 +187,7 @@ where a reload can come before the mark.
 
 ## What the harness constructs, and what each limb proves
 
-**A scenario MUST export, as `expectedPageErrors` and `expectedToasts`, each page error and platform toast its pages cause on purpose.** `drive.ts` fails a scenario at its end on a line no pattern declares, and on a pattern no line matched (`harness/lib/page-check.ts`). A page error is a throw no handler caught, or a `[lumenize] uncaught` line; a platform toast is a `[lumenize] toast` line. Every browser comes from `launchChromium`, which hears every page in every context. `toasts-in-an-app` is the example.
+**A scenario MUST export, as `expectedPageErrors` and `expectedToasts`, each page error and platform toast its pages cause on purpose.** `drive.ts` fails a scenario at its end on a line no pattern declares, and on a pattern no line matched (`harness/lib/page-check.ts`). A page error is a throw no handler caught, or a `[lumenize] uncaught` line; a platform toast is a `[lumenize] toast` line. Every browser comes from `launchChromium`, which hears every page in every context. `toasts-in-an-app` is the example. Where the model writes the app, its code may throw until the model mends it. Such a scenario exports `modelWritesTheApp`, and an error from the app's own `.dev` page is then printed and fails nothing. One from Studio's page still fails the run.
 
 **Check what the harness CONSTRUCTS, not only what a scenario asserts.** A helper that builds
 the credential is a mock wearing a helper's name, and every scenario riding it asserts over a
