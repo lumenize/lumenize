@@ -1,10 +1,10 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. One question is open, Q2 in DI13. Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. No question is open. Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
-Each list item carries an ID: `G` for a goal, `B` for something in today's code that stands in the way, `DI` for an item of design intent, `C` for a claim that can be checked, `Q` for an open question and `D` for a decision. Each series is numbered in the order its items were raised, and a number is never reused. So D2 is the second decision made, wherever its row sits, and a gap is an item removed. These are this file's own series. RM29's file has a D2 of its own.
+Each list item carries an ID: `G` for a goal, `B` for something in today's code that stands in the way, `DI` for an item of design intent, `C` for a claim that can be checked and `D` for a decision. Each series is numbered in the order its items were raised, and a number is never reused. So D2 is the second decision made, wherever its row sits, and a gap is an item removed. These are this file's own series. RM29's file has a D2 of its own.
 
 ## Objective
 
@@ -21,7 +21,6 @@ What changes in Studio's chat:
 - **G7. A post shows as Markdown,** as it does in an app's chat, and Studio's agent is told to write it.
 - **G9. A post that a restart left waiting gets its turn.** Say Austen posts while we deploy. Today nothing answers that post until someone posts again (DI13).
 - **G10. A turn whose reply came back empty says that it failed.** Today the chat then shows "See the thought process." (D18).
-- **G11. One turn can take care of several posts.** Say Jennifer asked for photos, and Austen asked what the app does so far. The turn that adds the photos also answers Austen (D24).
 
 What stays as it is:
 
@@ -53,6 +52,7 @@ It comes right after RM29, because until it lands each fix to one agent's turns 
 - **RM6** in the same file lets a person say whom a post is for, with a tag such as `@lumenize`. Until then every post in Studio's chat goes to its agent (D17). It also puts a model in front of the turns, which decides as each post arrives whether the agent answers it.
 - **RM407** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) fixes what a keyboard or a screen reader can't do with our components. After this, Studio's page gets each of those fixes too.
 - **RM22** in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) records what misled the model. Its field was to go on the agent's `Message`, and goes on `TurnSummary` instead.
+- **RM413** in the same file lets one turn do what several people asked for, in both chats. It also brings DI13's way of deciding what comes next to an app's agent.
 - **RM398** in [roadmap-backlog.md](roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. `ServedBuild` and `TurnSummary` could then have such a list.
 - **RM392** in the same file asks for one check, for all of Studio's source tools, that the person may post in the chat. The tools become one list here (DI9), so this task does that line of the row and leaves the rest.
 - **RM394** in the same file changes how a local Studio calls its model. It names `Galaxy.modelLane()`, which this task replaces, so the row's words change.
@@ -219,7 +219,6 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 - **C4. This task leaves Studio's guidance, its tools and what its model is sent as they are, except for these** (D22):
   - The guidance gains one line, which asks for Markdown.
   - Two errors take the shared code's words. One is for a tool that doesn't exist, and the other for a tool call that a restart cut off.
-  - The model is told which other posts are still waiting as a turn starts (DI13).
   - When a restart cuts off a call to the model, the call is made again and the model isn't told. Today it is told.
 - **A few small things move with it.** The Galaxy has several methods that say how a call to a model leaves the Worker, and gets one in their place, as a Star has. `ChatMessage` and the types of an image that the model is sent move from `codegen-loop.ts` to `model-reply.ts`, since both agents use them.
 
@@ -264,8 +263,7 @@ It goes like this:
   - The turn before it runs out of time, or stops on an error in our code.
 - **The agent's grant is put back in the same synchronous step as the post's commit** (D19). An admin may take away the agent's `write` on the `chat` orgTree node, and without it the agent can't read a post. Today the Galaxy puts it back with a call that it awaits, before it reads the posts.
 - **The model's own suggestion counts too.** Its last reply may have ended "Shall I add photos next?", and that reply is in the chat it reads. It still needs a person's yes, since all work on the app runs under the claims on a person's post. Jennifer's post "yes, do that" is one.
-- **One turn can take care of several posts** (D24). The model is told which post the turn is for, and which others are still waiting. It may do what the same person asked for in another, and answer a question from anyone. Its reply names each post it took care of. Today a turn is not told that other posts are still waiting.
-- **Q2. May one turn also do the work of two people?** Say Jennifer asks for photos and Austen for a search box. Each tool call would then have to say whose post it is for, and run under the claims on that one. Today every tool call in a turn runs under the claims on one post, so this is two turns.
+- **One turn can take care of several posts,** as today (D24). The turn reads the whole chat, where each reply names the posts it answered, so it can tell which ones still wait. It may do what the same person asked for in another post, and answer a question from anyone. Its reply names each post it took care of. What two people asked for is two turns, until RM413 (D25).
 
 ### The page
 
@@ -330,7 +328,8 @@ Only the first of these changes how the chat is stored, so it is the only one th
 | D18 | **A turn whose reply is empty ends as one that failed,** with the `stop` `empty-reply` (Claude, 2026-12-25). It says that something went wrong and to post again, and it raises an issue for us to look at. | "See the thought process.", as today — it reads like an answer, and nothing tells us of it. Ask the model once more first, as T10 has it — a good fix, and one change for both agents once this has landed. |
 | D19 | **The Resources plane creates the `chat` orgTree node and puts back the agent's grant on it, as it does for an app's chats** (Claude, 2026-12-25). The Galaxy still looks after the nodes beneath it. | The Galaxy's own code, as today — it awaits a call, so a restart could come after a post commits and before the record has its turn. |
 | D20 | **Studio's turns move to the shared code at once, when that code has every row of DI12's table that can be shared** (Claude, 2026-12-25). | A row at a time (Claude, 2026-12-23) — a turn runs either on Studio's code or on the shared code, so there is no half of it to move. |
-| D21 | **An app's agent uses none of what DI12 adds, for now** (Claude, 2026-12-25). | Turn on what would suit it too, such as the stop on a repeated call — it was built and tested without, so each is a change of its own. |
+| D21 | **An app's agent uses none of what DI12 adds, for now** (Claude, 2026-12-25). RM413 brings it the way Studio's decides what comes next. | Turn on what would suit it too, such as the stop on a repeated call — it was built and tested without, so each is a change of its own. |
 | D22 | **After a restart, Studio's model reads the shared code's words** (Claude, 2026-12-25). | Hand in Studio's own — they say much the same, and the turn would have to keep a list of the calls that were cut off. |
 | D23 | **`Chat` stays in the Galaxy's ontology for now** (Claude, 2026-12-25). | Delete it, since only tests and scenarios write one — each would need another record to edit. Production stores none, so it can go at any time. |
-| D24 | **One turn can take care of several posts** (Larry, 2026-12-25). | One turn for each, as an app's agent does — two small requests would take two builds, and a question would wait behind a build. |
+| D24 | **One turn can take care of several posts, as today** (Larry, 2026-12-25). | One turn for each, as an app's agent does — two small requests would take two builds, and a question would wait behind a build. |
+| D25 | **What two people asked for stays two turns here, and RM413 changes it for both agents** (Larry, 2026-12-25). | Do it here — every tool that acts for a person would have to name a post, while the code that runs it moves. |

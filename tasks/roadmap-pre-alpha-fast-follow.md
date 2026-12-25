@@ -25,7 +25,8 @@
 | | RM406 A Star's data is kept safe, and a person can take all of theirs. Recovery comes after RM5 and before real users sign up. The ZIP waits until someone asks | Needed |
 | Once RM5 serves a tenant Star | RM397 An app leans on its chat, and has fewer views | Needed |
 | Before wrangler's support ends | RM12 `cf` replaces `wrangler` | Needed |
-| When users ask, or a problem shows | RM25 The build checks templates | Needed |
+| When users ask, or a problem shows | RM413 One turn does what several people asked for, in both chats, after RM401 | Needed |
+| | RM25 The build checks templates | Needed |
 | | RM403 An app has tests that run by themselves | Needed |
 | | RM3 An app's server code runs on its Star, after RM30 | Needed. It and RM367 to RM370 each start from [rm3-an-app-reaches-the-outside-world.md](rm3-an-app-reaches-the-outside-world.md) |
 | | RM367 An app calls an outside API with a key it keeps, after RM3 | Needed |
@@ -412,6 +413,32 @@ What was passed over:
 - **Vue Router or a module** is settled here, for good.
 - **How a variable's scope works** when an app's pages sit on more than one host.
 - **Studio's preview address bar is the store's second consumer** (Larry, 2026-11-17). The preview is drawn as a browser window. Its address bar shows where a tab was opened, `sally--dev.crm.acme.lumenize.dev/`, never where the person has since gone inside the app, because the app runs on another host and Studio cannot read its location. So its copy-link control copies the app's front page. The store's one writer is where the fix goes. On each change it posts the app's path and query to the window that framed it. Studio shows that in the bar and copies it, and a pasted address travels back the same way.
+
+## RM413: One turn does what several people asked for, in both chats
+
+**Goal:** as a turn ends, the agent decides what to do next from everything it has: the chat so far, its own last suggestion, and each post still waiting. One turn may then take care of several of those posts, whoever wrote them. This is for Studio's agent and for an app's agent alike (Larry, 2026-12-25).
+
+**An example:** Jennifer asks Studio for photos on a recipe, and Austen asks for a search box. The two don't conflict, so one turn builds both, and its reply answers both.
+
+**After:** RM401 ([rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md)), which has both agents' turns run on one class.
+
+**Where each agent starts:**
+
+- **Studio's agent** decides what comes next in this way already. One turn can do several things that one person asked for, and answer a question from anyone. What two people asked for is two turns, since every tool call in a turn runs under the claims on one post.
+- **An app's agent** takes the oldest post first and gives each a turn of its own. That turn is not shown what people posted after the post it answers (`postsAround`, in `apps/nebula/src/app-agent.ts`).
+
+**What it takes:**
+
+- **Each tool call says which post it is for,** and runs under the claims on that post. A round already stores a post and its claims for each call.
+- **An app's agent decides what comes next as Studio's does,** and its turn is shown the posts still waiting.
+- **`docs/vision/auth.md`** § *When the agent acts* changes, since it says that all of a turn's work runs under the claims of one post.
+
+**To settle in its design:**
+
+- **What a reply may say.** A turn for both Sam and Sally would hold what the agent read for each of them, and its notes about each. Today the notes about a person are in no other person's turn.
+- **What happens when the model names the wrong post.** The record would then say that Austen asked for Jennifer's change. A choice of post on each tool was turned down on 2026-11-12, as D7 of [nebula-agent-acts-on-a-posts-record.md](archive/nebula-agent-acts-on-a-posts-record.md). It was turned down because the poster's permission was not checked on a change to the source, and now it is.
+- **When a "sure" counts.** An app's agent is shown apart what it wrote after the post it answers, so that a "sure" from before its question is not taken as a yes. With several posts in one turn, that has to hold for each.
+- **Its place beside RM6** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md), where the agent hands long work to sub-agents and decides between them.
 
 ## RM25: The build checks templates
 
