@@ -102,11 +102,11 @@ Each of these is written down as an Architecture Decision Record, a short commit
 
 ### Secure and agentic are one claim
 
-**An agent on Lumenize can never read what the asking user can't read.** The agent has no login and no access of its own to an app's data. It works under the permissions of the person whose message it is answering, and it says so in the chat: *"I'm going to proceed under Austen's authority because she asked."* Everyone else bolts AI on afterward, and the model sees more than the user should.
+**An agent on Lumenize can never read what the asking user can't read.** The agent has no login and no access of its own to an app's data. It works under the permissions of the person whose message it is answering. Where it isn't obvious whose those are, it says so in the chat: *"I'm going to proceed under Austen's authority because she asked."* Everyone else bolts AI on afterward, and the model sees more than the user should.
 
 The agent runs in a pair of places, under the same rule. In Studio it builds the app with the user-developer. In a finished app it answers that app's end users from their own data.
 
-> **Today's code differs.** Studio's agent works this way. An app's own agent is not built yet. It is to come before the first invite, made from the same components as Studio's.
+> **Today's code differs.** An app can't be published yet (`tasks/roadmap-pre-alpha-fast-follow.md`, row RM5). So its agent answers only the people who try the app while it is being built, and no end user.
 
 **State the claim exactly that way.** It is the bounded, defensible one. Prompt injection can still misuse data inside the user's legitimate reach. What the platform guarantees is that the damage from any such attack stops at what that user could already see. "An AI that can't leak", unqualified, is an absolute that a CISO-grade reviewer will break.
 
@@ -117,11 +117,11 @@ The agent runs in a pair of places, under the same rule. In Studio it builds the
 The obvious objection is that an agent which sees only what the user may see gives worse answers than one which sees everything. These answer it:
 
 - **The user's legitimate reach is precise, not coarse.** A graph of relationships gives a person everything their relationships entitle them to. So the agent rarely lacks data it should have had.
-- **A refusal is a junction, not a dead end.** Every member can see who holds which grant. So when Sam asks a shopping app's agent for a list he can't read, the agent knows whom to ask. The owner's yes adds Sam to that list. An owner can also share a single answer without granting access to the data behind it.
+- **A refusal is a junction, not a dead end.** Every member can see who holds which grant. So when Sam asks a shopping app's agent for a list he can't read, the agent knows whom to ask. The owner's yes shares that one answer, and grants no access to the data behind it. The owner can also agree to add Sam to the list for good.
 
 Secure-by-default and best-answer stop being a tradeoff. Competitors with no real access model can't follow.
 
-> **Today's code differs.** A generated app does not yet show a person what they cannot read or who can grant it. The request flow is designed in `tasks/on-hold/request-access.md`.
+> **Today's code differs.** Where nobody holds the grant that would allow it, neither the agent nor a page of the app can name whom to ask. `tasks/on-hold/request-access.md` holds that question.
 
 ### Independent corroboration: YC's Fall 2026 RFS
 
