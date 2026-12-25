@@ -1,6 +1,9 @@
 ---
 paths:
   - "apps/nebula/platform/**"
+  - "apps/nebula/app-agent/**"
+  - "apps/nebula/src/app-agent.ts"
+  - "apps/nebula/src/resource-tools.ts"
   - "apps/nebula/src/codegen-loop.ts"
   - "apps/nebula/src/galaxy.ts"
   - "apps/nebula/src/git-tool.ts"
@@ -22,7 +25,7 @@ Every Studio turn assembles a tree of guidance for the model: the tool contract,
 | Kind | Example | Home |
 |---|---|---|
 | Identity | "You are Studio, an assistant that builds one user-developer's web app…" | `TOOL_CONTRACT`'s first line, `apps/nebula/src/codegen-loop.ts` |
-| Tool mechanics — what a tool does and when to pick it over its sibling | `edit_file` for a change, `write_file` for a new file or a rewrite; `read_file` names `.platform/` | that tool's `description` in `CODEGEN_TOOLS`, sent as `tools` every round |
+| Tool mechanics — what a tool does and when to pick it over its sibling | `edit_file` for a change, `write_file` for a new file or a rewrite; `read_file` names `.platform/` | that tool's `description`, sent as `tools` every round: in `CODEGEN_TOOLS` for Studio's agent, in `APP_AGENT_TOOLS` for an app's, and once in `apps/nebula/src/resource-tools.ts` for a tool both have |
 | State-dependent result reading | "likely the build timeout; retrying the same code will time out again" | the build report itself, on the step that failed (`galaxy.ts`, `#buildOnce`) |
 | Cross-turn harness policy | findings are advisory and the model judges; tools, not prose; every file, then one build; whose claims a tool runs under, and what a turn's message must answer | `TOOL_CONTRACT`, beside `CODEGEN_TOOLS` — the first system bundle |
 | What is waiting right now | the posts waiting for a decision; the posts that arrived while a turn ran | `renderDecisionRequest` and `renderClosingRequest` in `codegen-loop.ts`: each is a step's request. Nothing lists which posts can be acted on, since every waiting post can |
@@ -32,13 +35,15 @@ Every Studio turn assembles a tree of guidance for the model: the tool contract,
 | Reference | the resources API, the store in a component | `website/docs/nebula/*.md`, embedded as `.platform/docs/` |
 | App conventions | "only the organizer sees the draw" | the Workspace's `AGENTS.md`, seeded from `apps/nebula/container/app/AGENTS.md` |
 | App declarations | vision, personas, permissions | the Workspace's `docs/`, seeded from `apps/nebula/container/app/docs/` |
+| What every app's own agent is told | share a person's data only when that person said yes | `apps/nebula/app-agent/AGENTS.md`; what holds for one turn alone, such as that it speaks first, is added by `appAgentMessages` (`apps/nebula/src/app-agent.ts`) |
+| What a user-developer tells their app's agent | "never use urgent words" | the `_AgentsFile` resources in that app's Galaxy, which Studio's agent writes with `write_resources` and no build; never the Workspace's `AGENTS.md`, which Studio's agent follows |
 | Org practices | later | `.universe/AGENTS.md` — reserved; no Universe layer exists yet |
 
 The self-correction message after a failed build says "Fix and call build again." and nothing else — except when the CONTAINER step failed, where the message says the box did not run and not to build again this turn, because the model's code cannot fix that (a second failed container step ends the turn `build-unavailable`). How to read a failed step lives on the step; how to override the preview lives on the `build` tool; a "simplify" instruction MUST NOT be added to either, because a partial build is a product gap (`tasks/roadmap-backlog.md` § *Other Nebula backlog*), not prompt text.
 
 ## How the homes ship
 
-- **The platform layer is generated, never hand-edited in `src/`.** `apps/nebula/scripts/gen-platform.mjs` embeds `apps/nebula/platform/` and `website/docs/nebula/*.md` into `src/platform-embed.ts` and renders the skills catalog from each `SKILL.md`'s frontmatter into the one marker line in `platform/AGENTS.md`. After editing either source you MUST run it and commit the embed; `--check` in the package `test` script reds on drift, and `test/platform-embed-drift.test.ts` reds on a hand-edited catalog or a dangling `.platform/` path. A skill's catalog line MUST NOT be hand-written — its `description` is the line.
+- **The platform layer is generated, never hand-edited in `src/`.** `apps/nebula/scripts/gen-platform.mjs` embeds `apps/nebula/platform/`, `apps/nebula/app-agent/AGENTS.md` and `website/docs/nebula/*.md` into `src/platform-embed.ts` and renders the skills catalog from each `SKILL.md`'s frontmatter into the one marker line in `platform/AGENTS.md`. After editing any of these sources you MUST run it and commit the embed; `--check` in the package `test` script reds on drift, and `test/platform-embed-drift.test.ts` reds on a hand-edited catalog or a dangling `.platform/` path. A skill's catalog line MUST NOT be hand-written — its `description` is the line.
 - **The Galaxy seed rides the scaffold.** A file added under `apps/nebula/container/app/` reaches every new Workspace through `scripts/gen-scaffold.mjs`; the same regenerate-and-commit rule applies, and `test/scaffold-seed-drift.test.ts` pins the file set.
 - **The docs ship as-is.** `website/docs/nebula/*.md` is already the model's reference; an "LLM edition" MUST NOT be forked from it. A doc edit is a platform-layer change: regenerate the embed.
 - **The Workspace files are the user-developer's.** `AGENTS.md` and `docs/*` are written by the model through `edit_file`, under the claims of the person whose post the call acts for, with the agent as actor, at the chat floor (`security.md`). Platform prose MUST NOT be copied into the seed — the seed carries headings and a "write this when" line, and the platform layer is read first on every turn.
@@ -50,4 +55,4 @@ The self-correction message after a failed build says "Fix and call build again.
 
 ## Changing what the model is told
 
-There is no procedure yet for judging a guidance change, because "did this change help" is not answerable until the eval exists (`tasks/on-hold/studio-self-improvement.md`). Until then the steps are the generator, the drift tests, and the `/live` criteria — `studio-guidance-loop`, `four-party-chat`, `first-app-built` — which `/build-task` already runs; a change that moves a limb's outcome MUST be recorded in `tasks/roadmap-pre-alpha-fast-follow.md` § *RM20: Data-bound generation* as a dated findings line.
+There is no procedure yet for judging a guidance change, because "did this change help" is not answerable until the eval exists (`tasks/on-hold/studio-self-improvement.md`). Until then the steps are the generator, the drift tests and the `/live` scenarios, which `/build-task` already runs. For Studio's agent those are `studio-guidance-loop`, `four-party-chat` and `first-app-built`. For an app's agent they are the `app-agent-…` ones. A change that moves a limb's outcome MUST be recorded in `tasks/roadmap-pre-alpha-fast-follow.md` § *RM20: Data-bound generation* as a dated findings line.
