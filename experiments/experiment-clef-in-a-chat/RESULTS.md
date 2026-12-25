@@ -4,7 +4,7 @@
 
 ## Why it was asked
 
-In a chat with several people, an app's agent answers a post that tags it. For any other post, such as "@sam can you stop for milk?", a cheap model decides. `tasks/rm2-rm29-every-app-includes-an-agent.md` rests on that model, and nobody here had run it. A poor result would have changed the rule.
+In a chat with several people, an app's agent answers a post that tags it. For any other post, such as "@sam can you stop for milk?", a cheap model decides. `tasks/archive/rm2-rm29-every-app-includes-an-agent.md` rests on that model, and nobody here had run it. A poor result would have changed the rule.
 
 ## The setup
 

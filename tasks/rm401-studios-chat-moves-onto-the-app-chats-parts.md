@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1, written on 2026-12-23, and its Stage 1 review ran the same day. Larry then read it through and had no comments. RM29 is built (2026-12-23), so the review runs again now, before any phase is written. It began as DI25 of [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), and Larry moved it out that day. No question is open. What this file says of RM29's code comes from RM29's task file, and nobody has checked it against the code yet. RM29's § *Build notes* also left a few things for this task. They are one method that answers all of the Galaxy's lanes · `ChatMessage` and the types of a picture's part, which belong in `model-reply.ts` · one reader for the marks in a stream, in place of `streamSteps` and `deriveTurnLine` · a turn that ends with an empty message, which shows as "See the thought process." It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It is built right after RM29, and before the wipe (RM50).
+**Status:** Pass 1, written on 2026-12-23, and its Stage 1 review ran the same day. Larry then read it through and had no comments. RM29 is built (2026-12-23), so the review runs again now, before any phase is written. It began as DI25 of [rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md), and Larry moved it out that day. No question is open. What this file says of RM29's code comes from RM29's task file, and nobody has checked it against the code yet. RM29's § *Build notes* also left a few things for this task. They are one method that answers all of the Galaxy's lanes · `ChatMessage` and the types of a picture's part, which belong in `model-reply.ts` · one reader for the marks in a stream, in place of `streamSteps` and `deriveTurnLine` · a turn that ends with an empty message, which shows as "See the thought process." · the tags `@luminize` and `@nebula`, which Studio's agent says it answers to and no code sets. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md). It is built right after RM29, and before the wipe (RM50).
 
 ## Conventions
 
@@ -38,7 +38,7 @@ It comes right after RM29, because until then each fix to one agent's turns may 
 
 ## Relationships
 
-- **RM29, an agent in every app,** is [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18, DI19 and DI31 the parts of the page.
+- **RM29, an agent in every app,** is [rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18, DI19 and DI31 the parts of the page.
 - **RM50, the wipe,** is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). DI11 says which part of this it has to wait for.
 - **RM360, stages for a big build,** is done for now (Larry, 2026-12-23). It is in the same file's § *Shipped*, and its experiments on Studio's agent have stopped. If they start again, this lands between two rounds of them. This task changes nothing the agent is told, except to write Markdown (C4). A script of theirs that reads a turn's summary has to read it from its new type.
 - **RM47, reading turns back from production,** is in the same file. Its tool, `prod.ts turns`, reads a turn by the types this replaces, so it changes with them.
@@ -77,7 +77,7 @@ grep -rlE "'Message'|'Round'|messagesOf\(|roundsOf\(" apps/nebula/test apps/nebu
 
 ### The types
 
-**DI1. Studio's posts and rounds are stored as `_ChatMessage` and `_ChatRound`.** RM29 made both platform types, so the Galaxy has them already. The fields of each are in DI8 of [rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md). A `_ChatRound` has the fields of today's `Round`, by the same names, without `chat`.
+**DI1. Studio's posts and rounds are stored as `_ChatMessage` and `_ChatRound`.** RM29 made both platform types, so the Galaxy has them already. The fields of each are in DI8 of [rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md). A `_ChatRound` has the fields of today's `Round`, by the same names, without `chat`.
 
 They stay where they are. This is the chat's part of the Galaxy's orgTree once RM29 is built. Each line is an orgTree node, with its grants and what is stored on it:
 

@@ -199,7 +199,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Goal:** an app's agent starts a conversation at a time it chose, such as when a memory's season comes round (Larry, 2026-12-22). The person finds the post when they next open the page.
 
-**What RM29 does first.** An alarm wakes each Star once a day, and the agent speaks first in a chat that has gone quiet, where the user-developer asked for that ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), D72).
+**What RM29 does first.** An alarm wakes each Star once a day, and the agent speaks first in a chat that has gone quiet, where the user-developer asked for that ([rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md), D72).
 
 **What is open:**
 
@@ -215,7 +215,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Goal:** when Studio's chat has gone quiet, Studio's agent posts a suggestion there, as an app's agent does in an app (Larry, 2026-12-23). What it suggests is about the app's own agent: "Basil has been suggesting the same two things for a month. Want to add another?"
 
-**What RM29 does first.** Studio's agent offers such an idea at the end of a reply, when the app has gained something new ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), D80). That takes guidance alone.
+**What RM29 does first.** Studio's agent offers such an idea at the end of a reply, when the app has gained something new ([rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md), D80). That takes guidance alone.
 
 **Trigger:** RM401 has landed. Studio's turns then run on code that can take a turn with no post to answer.
 
@@ -229,7 +229,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **Goal:** a person asks for a view, and it appears in the chat (Larry, 2026-12-23). Sally asks "how much have we spent on groceries each month?", and the reply holds a chart. Today a chart has a fixed place in an app, and Studio's agent builds it there. Larry expects that charts and read-only layouts will mostly be put into the chat as they are asked for. That takes `docs/vision/agent-first-ui.md`'s chat over components further, and leaves an app with fewer views still (RM397).
 
-**It is feasible on what RM29 built.** A post is Markdown, and `marked` hands over each fenced block with the label on its fence. A block labelled `chart` could hold a few lines of JSON, and a component of ours would draw them. A block labelled `mermaid` would be drawn by Mermaid, for a sequence diagram. RM29 left a place to add such a label, and shows one it does not know as code ([rm2-rm29-every-app-includes-an-agent.md](rm2-rm29-every-app-includes-an-agent.md), DI19).
+**It is feasible on what RM29 built.** A post is Markdown, and `marked` hands over each fenced block with the label on its fence. A block labelled `chart` could hold a few lines of JSON, and a component of ours would draw them. A block labelled `mermaid` would be drawn by Mermaid, for a sequence diagram. RM29 left a place to add such a label, and shows one it does not know as code ([rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md), DI19).
 
 **HTML is allowed in Markdown, and is not the way here** (Claude). RM29 shows it as text. Put into the page, HTML that a model or another person wrote would sit beside the reader's own session. An app's `Content-Security-Policy` would also refuse its inline scripts and styles.
 
