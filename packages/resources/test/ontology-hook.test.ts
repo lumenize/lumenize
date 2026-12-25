@@ -449,7 +449,7 @@ describe('a Star runs an app hook before it records the version', { timeout: 600
       made: true,
       elsewhere: {
         name: 'InvalidArgumentError',
-        message: `getState through at("galaxy") in onNewOntologyVersion names a mesh node other than ${universe}, the one the hook runs in, and a mesh node never awaits another`,
+        message: `getState through at("galaxy") in onNewOntologyVersion names a mesh node other than ${universe}, the one the hook runs in, and a mesh node has no awaitable call to another`,
       },
       read: 'InvalidArgumentError',
     });

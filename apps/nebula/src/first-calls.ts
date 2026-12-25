@@ -4,11 +4,11 @@
  * The daily run that looks for quiet chats waits for the settings here too, before any turn.
  * Whoever asked may keep what an answer brings, so a turn has the last one when a node gives none.
  *
- * **A mesh node otherwise never waits in memory.** One that restarts after it takes a call never
- * answers it, so {@link FirstCalls.make} waits a few seconds and no longer. A host that restarts
- * while it waits loses the wait, and its start takes the turn up again: from the beginning before
- * the model was asked, and otherwise with the tool's call marked as cut off. A daily run that is
- * lost this way comes again the next day.
+ * **Each answer comes from the other node's own storage, so it is quick.** A node that restarts
+ * after it takes a call never answers it, so {@link FirstCalls.make} waits a few seconds and no
+ * longer. A host that restarts while it waits loses the wait, and its start takes the turn up
+ * again: from the beginning before the model was asked, and otherwise with the tool's call marked
+ * as cut off. A daily run that is lost this way comes again the next day.
  */
 import { debug } from '@lumenize/debug';
 

@@ -145,7 +145,7 @@ describe('newOntologyVersionContext', () => {
   const elsewhere = (call: string, target: unknown, host: string) => ({
     name: 'InvalidArgumentError',
     message: `${call} through at(${JSON.stringify(target)}) in onNewOntologyVersion names a mesh node other than ${host}, `
-      + 'the one the hook runs in, and a mesh node never awaits another',
+      + 'the one the hook runs in, and a mesh node has no awaitable call to another',
   });
   /** A Star's and a Galaxy's host, each named as its tier is. A host's tier is its name's segments. */
   const hosts = () => { const universe = uniqueScope('ctx'); return { galaxy: `${universe}.app`, star: `${universe}.app.tenant` }; };

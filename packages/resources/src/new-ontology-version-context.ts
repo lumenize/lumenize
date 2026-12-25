@@ -90,7 +90,7 @@ class Calls {
 /**
  * The calls made through `at` for any mesh node but the host: each rejects with
  * `InvalidArgumentError` and is logged and listed as the host's own refusals are. A mesh node
- * never awaits a call to another (ADR-003), so the hook has no call there to wait on.
+ * has no awaitable call to another, so the hook has none to wait on there.
  */
 class CallsElsewhere extends Calls {
   readonly #target: unknown;
@@ -103,7 +103,7 @@ class CallsElsewhere extends Calls {
   override run<T>(call: string, _fn: () => T): T {
     return super.run(call, () => {
       throw new InvalidArgumentError(`${call} through at(${JSON.stringify(this.#target)}) in onNewOntologyVersion names a mesh node other than `
-        + `${this.plane.hostName()}, the one the hook runs in, and a mesh node never awaits another`);
+        + `${this.plane.hostName()}, the one the hook runs in, and a mesh node has no awaitable call to another`);
     });
   }
 }
@@ -276,7 +276,7 @@ export class NewOntologyVersionContextTarget extends RpcTarget implements NewOnt
   /**
    * A page's `at`, for a hook: the host's own tier or pair is this object's `resources` and
    * `orgTree`. It never throws. Any other target, a malformed one included, hands back an object
-   * whose every call rejects with `InvalidArgumentError`, since a mesh node never awaits another.
+   * whose every call rejects with `InvalidArgumentError`, since a mesh node has no awaitable call to another.
    */
   at(target: MeshNodeTarget): ContextMeshNode {
     const { plane } = this.#calls;

@@ -96,7 +96,7 @@ export interface NewOntologyVersionContext {
   orgTree: Omit<NebulaClient['orgTree'], 'open'>;
   rootNodeId: string;
   /** A page's `at`. The hook's own mesh node is `resources` and `orgTree` above; a call naming
-   *  any other rejects with `InvalidArgumentError`, since a mesh node never awaits another. */
+   *  any other rejects with `InvalidArgumentError`, since a mesh node has no awaitable call to another. */
   at(target: MeshNodeTarget): Pick<NewOntologyVersionContext, 'resources' | 'orgTree'>;
 }
 
