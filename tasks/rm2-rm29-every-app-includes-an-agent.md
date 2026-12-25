@@ -2104,6 +2104,7 @@ With the check dropped, only the limb about Sally's page went red in `app-agent-
 - **`build-task` has one reader look at the commit that holds the panel's fixes.** That read found a regression which every suite had passed.
 - **`testing.md` says that a scratch clone never runs `npm install`.** `npm pack` gets it a package.
 - **`build-task` 2c names the lists a phase can make longer:** the indexes a plane holds, a Galaxy's own nodes, and Studio's tools. A phase that adds to one runs the test that lists it.
+- **`live-scenarios.md` says that a read of the logs matches a line's namespace as well as its id.** `app-chats-open` passed locally and failed deployed on that.
 
 ## Non-goals
 
