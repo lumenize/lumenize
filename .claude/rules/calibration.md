@@ -172,7 +172,7 @@ when its own message lands durably, so nothing ever cleared it, and the banner w
 forever. That is the "thinking… forever" hang the phase existed to kill, wearing a half-written
 answer instead of a spinner. Every unit test passed, the live scenario passed, and the build note
 claimed *"the reducer owns every decision"* — false, because the template owned one too. Extracting
-`deriveTurnDisplay` (`apps/nebula/src/turn-liveness.ts`) made the precedence assertable; the original
+`deriveTurnDisplay` (`packages/resources/src/turn-liveness.ts`) made the precedence assertable; the original
 bug now reds a named test.
 
 **How to catch yourself:** you are writing a second `v-else-if` whose branches are not mutually
