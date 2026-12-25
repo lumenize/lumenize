@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. One question is open, Q1 in DI13. Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. One question is open, Q2 in DI13. Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
@@ -21,6 +21,7 @@ What changes in Studio's chat:
 - **G7. A post shows as Markdown,** as it does in an app's chat, and Studio's agent is told to write it.
 - **G9. A post that a restart left waiting gets its turn.** Say Austen posts while we deploy. Today nothing answers that post until someone posts again (DI13).
 - **G10. A turn whose reply came back empty says that it failed.** Today the chat then shows "See the thought process." (D18).
+- **G11. One turn can take care of several posts.** Say Jennifer asked for photos, and Austen asked what the app does so far. The turn that adds the photos also answers Austen (D24).
 
 What stays as it is:
 
@@ -218,6 +219,7 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 - **C4. This task leaves Studio's guidance, its tools and what its model is sent as they are, except for these** (D22):
   - The guidance gains one line, which asks for Markdown.
   - Two errors take the shared code's words. One is for a tool that doesn't exist, and the other for a tool call that a restart cut off.
+  - The model is told which other posts are still waiting as a turn starts (DI13).
   - When a restart cuts off a call to the model, the call is made again and the model isn't told. Today it is told.
 - **A few small things move with it.** The Galaxy has several methods that say how a call to a model leaves the Worker, and gets one in their place, as a Star has. `ChatMessage` and the types of an image that the model is sent move from `codegen-loop.ts` to `model-reply.ts`, since both agents use them.
 
@@ -241,7 +243,7 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 - **The model is offered no tool that acts while it reads new posts,** as today. Those are the call at the end of a turn, and the pick. A turn acts for one person, under the claims on that person's post. So what Austen has just asked for is not done in Jennifer's name.
 - **What ends a turn, and what the model is sent, are each worked out from the rounds in storage.** So a run that goes on after a restart comes to the same answer as the run that was cut off.
 
-**DI13. A restart leaves no post behind.** `AgentTurns` keeps a record of each chat in the mesh node's storage, which says what is in progress there. In Studio's chat that is a turn, or a pick:
+**DI13. As a turn ends, the model decides what to do next, and a restart loses none of it.** It decides with everything in front of it: the chat so far, its own last reply, and each post still waiting (D13). `AgentTurns` keeps a record of each chat in the mesh node's storage, which says what is in progress there. In Studio's chat that is a turn, or a pick:
 
 ```ts
 { turn: { message: '7c0e…', post: { id: '41bc…', validFrom: '2026-12-25T18:04:11.302Z' } } }
@@ -261,7 +263,9 @@ It goes like this:
   - The post comes while the model picks, and the model picks none.
   - The turn before it runs out of time, or stops on an error in our code.
 - **The agent's grant is put back in the same synchronous step as the post's commit** (D19). An admin may take away the agent's `write` on the `chat` orgTree node, and without it the agent can't read a post. Today the Galaxy puts it back with a call that it awaits, before it reads the posts.
-- **Q1. Does the model still pick the next post?** An app's agent takes the oldest. If Studio's did too, there would be no pick to record, and one call to the model less after a turn. Larry chose the pick on 2026-11-11, before an app had an agent.
+- **The model's own suggestion counts too.** Its last reply may have ended "Shall I add photos next?", and that reply is in the chat it reads. It still needs a person's yes, since all work on the app runs under the claims on a person's post. Jennifer's post "yes, do that" is one.
+- **One turn can take care of several posts** (D24). The model is told which post the turn is for, and which others are still waiting. It may do what the same person asked for in another, and answer a question from anyone. Its reply names each post it took care of. Today a turn is not told that other posts are still waiting.
+- **Q2. May one turn also do the work of two people?** Say Jennifer asks for photos and Austen for a search box. Each tool call would then have to say whose post it is for, and run under the claims on that one. Today every tool call in a turn runs under the claims on one post, so this is two turns.
 
 ### The page
 
@@ -318,7 +322,7 @@ Only the first of these changes how the chat is stored, so it is the only one th
 | D10 | **The line that shows a turn at work is one component, and Studio's still shows what the model is thinking** (Claude, 2026-12-23). | The app's line as it is — a build takes minutes, and Jennifer would no longer see what the agent is doing. Studio's own strip, kept beside the shared one — there would be two of them to fix. |
 | D11 | **The page loads every `TurnSummary` with the chat** (Claude, 2026-12-23). It then knows which replies have a thought process, for about 600 characters each. | Load it with the rounds, and let every reply be opened — a reply with no turn would open on nothing. |
 | D12 | **Studio's page follows a turn by the post it answers** (Claude, 2026-12-23). | The id of the stream, as today — each run has a new one, so the clock and the text would start again in the middle of a turn. Stream under the reply's id — an app's chat must not send it, since someone there could then take it, so the two chats would stream in different ways. |
-| D13 | **The model's pick of the next post is recorded before the model is asked** (Claude, 2026-12-25). A restart then finds the pick, so no post is left behind by one. | A look at each start for a post that was left waiting, with the moment of the newest post the model was last shown kept beside it (Claude, 2026-12-23) — it works out again what a record can say, and is one more thing to keep right. Only a turn that was cut off, as today, with RM15 left as it is — a post would still wait until someone posts again. |
+| D13 | **The model picks what to do next, as today** (Larry, 2026-12-25). The pick is recorded before the model is asked (Claude, the same day), so a restart finds it. | The oldest post first, as an app's agent does (Claude, 2026-12-25) — nothing would be weighed against the rest, such as an "undo that" posted after another request. A look at each start for a post that was left waiting (Claude, 2026-12-23) — it works out again what a record can say. Only a turn that was cut off, as today, with RM15 left as it is — a post would still wait until someone posts again. |
 | D14 | **`ServedBuild` loses its `chat`** (Claude, 2026-12-23). Its orgTree node says which chat it is in, as for a post. | Keep it — dropping it is free now, and takes a migration once there is data to keep. |
 | D15 | **The heart of the turn code has to be shared, and a split there goes to Larry** (Claude, 2026-12-23). | Let the build split any part — it could then finish with little shared, and G8 is what the task is for. |
 | D16 | **A collaborator can still take a reply's id before the reply is stored** (Claude, 2026-12-23). It costs one reply, and shows who did it. | Keep the id off the rounds — a turn that goes on after a restart finds its rounds by it. |
@@ -329,3 +333,4 @@ Only the first of these changes how the chat is stored, so it is the only one th
 | D21 | **An app's agent uses none of what DI12 adds, for now** (Claude, 2026-12-25). | Turn on what would suit it too, such as the stop on a repeated call — it was built and tested without, so each is a change of its own. |
 | D22 | **After a restart, Studio's model reads the shared code's words** (Claude, 2026-12-25). | Hand in Studio's own — they say much the same, and the turn would have to keep a list of the calls that were cut off. |
 | D23 | **`Chat` stays in the Galaxy's ontology for now** (Claude, 2026-12-25). | Delete it, since only tests and scenarios write one — each would need another record to edit. Production stores none, so it can go at any time. |
+| D24 | **One turn can take care of several posts** (Larry, 2026-12-25). | One turn for each, as an app's agent does — two small requests would take two builds, and a question would wait behind a build. |
