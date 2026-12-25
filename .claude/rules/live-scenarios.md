@@ -150,6 +150,12 @@ it. Bit 2026-10-15: `build-reaches-every-studio` limb 2 counted reap lines after
 took limb 3's closed tab's reap for P's, and passed under a mutation that stopped P re-subscribing;
 it now matches P's tab id, which the page keeps under `lmz_tab`.
 
+**A limb MUST pick its line by the line's namespace as well as the id it names, with the same test it
+waited by.** Several parts of the Worker can log one id, and a deployed target logs more of them than a local
+stack whose `bootVars` name only a few. Bit 2026-12-23: `app-chats-open` waited for the Star's line
+about a chat's node, then took the first line naming that node. Deployed, that was a line of the
+plane's.
+
 **A debug entry MUST be read through `debugLines` (`harness/lib/stdio.ts`), never matched line by
 line.** wrangler prints each entry as a multi-line JSON block, its `namespace` and its `data` on
 different lines, so a test for both on one line is false on every tree. Bit 2026-10-06:
