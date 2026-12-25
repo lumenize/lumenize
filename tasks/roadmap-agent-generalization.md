@@ -169,7 +169,7 @@ const { respond } = await env.AI.run('typesafe/jev', {
 
 **What the turn-stored build settled, for a turn that has a row** ([archive/nebula-turn-stored-round-by-round.md](archive/nebula-turn-stored-round-by-round.md)). The Galaxy's `onStart` continues a turn an eviction cut off, whatever runs its constructor: a Studio reconnecting, a page load, an alarm, a teardown. A turn that cannot go on ends in a line of ours. Our own code writes the post that ends a turn whose run passed the deadline or threw, and ends a turn whose model call was cut off twice at one round. The deadline frees the latch by ending the turn and deleting its row.
 
-**An app's chat has this check from the start (RM29, 2026-12-23).** Each chat's record on the Star says which posts are settled. So the Star's `onStart` goes on with whatever is left, a post that no turn had taken up included. Studio's chat gets the same once RM401 moves it onto that code.
+**An app's chat has this check from the start (RM29, 2026-12-23).** A post's turn is written to the chat's record on the Star in the same synchronous step as the post's commit, and the next one's in the step that ends the turn before it. So the Star's `onStart` finds every turn that is due. RM401 does the same for Studio's chat.
 
 **What is left, for Studio's chat:**
 
