@@ -908,6 +908,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
 | D130 | **Only a built app's page is refused the private notes, and the owner may see and edit theirs on our own pages** (Larry, 2026-12-24). This is the rule RM293 had, and D17 had widened it to every page without asking him. The risk comes from whose code runs on a page. On a built app's page that is the user-developer's, with its visitor's token, and it could change the notes with nothing in any chat to show it. The methods that a page of ours calls come with RM293's profile form. | Every page refused (Claude, D17) — people could learn what is noted about them only by asking each app's agent. The harm RM293 named, one app planting a line that another app's agent follows, had ended with D77. |
 | D131 | **An admin gets only the notes of the apps they administer** (Larry, 2026-12-24, on applying ADR-012). The people in an app may work for other companies too, and an admin of one app has no business with what another app's agent noted. What Studio's agent notes about a person belongs to no app, so under this rule no admin gets it. | Every note, to an admin of any scope where the person accepted a membership (ADR-012 until then) — an admin of one company's app would read what another company's agent noted. |
 | D132 | **A Durable Object may wait in memory for a mesh call's answer, as a general rule and not an exception for `first-calls.ts`** (Larry, 2026-12-25). `mesh.md` gives the conditions: a median under 100 ms, 30 s at most, nothing lost but the wait. `callAsync` stays the Client's alone. In the same edit, `mesh.md` lets our own code keep orgTree nodes, resources and plane methods of its own, in place of lists that went stale. | An exception for the one file (Claude) — each new case would need another. Each answer's handler making the next call, or the last one going on with the turn (Larry) — the wait is used in five places, and each would need a stored stopping point of its own. `callAsync` on a Durable Object (Larry) — the code after an `await` is lost in a restart, and nothing shows it. |
+| D133 | **`@lumenize/resources/frontend` exports `displayNameOf(store, profileId)`** (Larry, 2026-12-25; was Q28). It answers the nickname, else the full name, else `undefined`, so each caller says what stands in for a name. Studio, `AppChat` and the docs all call it. | A copy in each app, as the docs taught — an app keeps the rule it was built with when ours changes. A method on the store, `store.lmz.displayName(profileId)` — the paths under `store.lmz` hold data and no method. |
 
 ## Phases
 
@@ -1158,7 +1159,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 **For the human:**
 
 - **ADR-013 is changed** (Larry, 2026-12-24), and says that a grant's `profileId` heals itself. The other guidance files that later phases name were each changed on Larry's own yes, one at a time, on 2026-12-24 and 2026-12-25. Where a phase's notes said that a file waited, that wait is over.
-- **Q28 and Q29 each ask for a public name** (§ *Open questions*).
+- **Q28 and Q29 each asked for a public name.** Q28 is answered in D133, and Q29 is in § *Open questions*.
 
 **What the phase settled beyond its text:**
 
@@ -1480,7 +1481,7 @@ In the unit project, a `skillLine` that:
 
 ### Phase 8
 
-**For the human:** Q28 is still open, so `AppChat` holds the rule for a name a third time. `live-scenarios.md` named `setOnStreamChunk`, which is now `onStreamChunk`, until the close-out.
+**For the human:** nothing new. `AppChat` held the rule for a name a third time until D133. `live-scenarios.md` named `setOnStreamChunk`, which is now `onStreamChunk`, until the close-out.
 
 **What the phase settled beyond its text:**
 
@@ -2118,7 +2119,6 @@ Everything in § *Beyond this task* stays out, each with the row or the reason i
 
 ## Open questions
 
-Both were raised in phase 1, and each asks Larry for a public name. Neither holds a phase up.
+This was raised in phase 1, and asks Larry for a public name. It holds no phase up.
 
-- **Q28: does `@lumenize/resources/frontend` export the function that turns a `profileId` into a name?** Today the docs teach `nameOf` as code to copy, and Studio's `App.vue` has its own `participantName` with the same rule. Phase 8's `AppChat` needs it a third time. A name such as `displayNameOf(store, profileId)`, which answers `undefined` when there is no name to show, would serve all three, and a later fix would then change every app. Until this is answered, `AppChat` holds its own copy.
 - **Q29: does Mesh export `isAgentSub(sub)` beside `isPersonSub`?** The plane asks whether a `sub` is an agent's by its `agent:` prefix, while Mesh's `parseAgentId` says what the whole form is. So `agent:Lumenize`, which Mesh refuses as a principal, would be given a `profileId` nobody has. Phase 2 widens that form, so its builder has both places open.

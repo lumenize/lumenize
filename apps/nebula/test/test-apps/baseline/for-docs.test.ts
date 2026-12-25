@@ -28,7 +28,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID, buildOrgTreeView, postsOf, type SubscriberEntry } from '@lumenize/resources';
-import { ABOUT_ID, APP_CHATS_NODE_ID, createNebulaClient, isPermissionDeniedError, isPersonSub, textMerge } from '@lumenize/resources/frontend';
+import { ABOUT_ID, APP_CHATS_NODE_ID, createNebulaClient, displayNameOf, isPermissionDeniedError, isPersonSub, textMerge } from '@lumenize/resources/frontend';
 import { computed, shallowRef } from '@vue/reactivity';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { effect, effectScope } from '@vue/reactivity';
@@ -178,11 +178,8 @@ describe('for-docs runtime examples (real Star)', () => {
 
     // ── api-reference § store.lmz.profiles ──
     // @doc api-reference.md § `store.lmz.profiles`
-    // The name to show for a `profileId`. A grant can lack one, so ask before reading by it.
-    function nameOf(profileId?: string): string {
-      const profile = profileId ? store.lmz.profiles[profileId]?.value : undefined;
-      return profile?.nickname || profile?.name || 'Someone';
-    }
+    // The name to show for a `profileId`: the nickname, else the full name, else yours.
+    const nameOf = (profileId?: string) => displayNameOf(store, profileId) ?? 'Someone';
     // @end-doc
     {
       // The template's scope: a profile is subscribed only for a read a component makes.

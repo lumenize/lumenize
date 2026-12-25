@@ -52,6 +52,7 @@ Each surface below carries one tag describing its provenance. The tags captured 
 | `client.resources.resetDevData()` (a dev workspace only) | new-in-v3 | [resources.resetDevData](#resourcesresetdevdata) |
 | `client.resources.files.upload(file, { nodeId })` and `files.url({ id, validFrom }, file, options?)` (a file a version of a resource holds) | new-in-v3 | [resources.files](#resourcesfiles) |
 | `store.lmz.profiles[profileId].value.{name, nickname, picture}` | new-in-v3 | [store.lmz.profiles](#lmzprofiles) |
+| `displayNameOf(store, profileId)` (the name to show for a person or an agent) | new-in-v3 | [store.lmz.profiles](#lmzprofiles) |
 | `store.lmz.toasts`, the toasts a page shows | new-in-v3 | [Coding your UI § Toasts](./coding-your-ui.md#toasts) |
 | `client.subscribeCurrentSubscribers(query)` (a current list's roster, on its handle) | new-in-v3 | [subscribeCurrentSubscribers](#subscribecurrentsubscribers) |
 | `textMerge(server, local, base)` helper | new-in-v3 | [textMerge](#textmerge) |
@@ -1251,14 +1252,11 @@ Public profiles keyed by `profileId`, delivered on a dedicated channel (never `s
 | `store.lmz.profiles[profileId].value.picture` | `string \| undefined` | Avatar image URL. |
 
 ```typescript @check-example('apps/nebula/test/test-apps/baseline/for-docs.test.ts')
-// The name to show for a `profileId`. A grant can lack one, so ask before reading by it.
-function nameOf(profileId?: string): string {
-  const profile = profileId ? store.lmz.profiles[profileId]?.value : undefined;
-  return profile?.nickname || profile?.name || 'Someone';
-}
+// The name to show for a `profileId`: the nickname, else the full name, else yours.
+const nameOf = (profileId?: string) => displayNameOf(store, profileId) ?? 'Someone';
 ```
 
-Call it from a template or a `computed`, and what it shows follows the profile as it changes.
+`displayNameOf(store, profileId)` comes from `@lumenize/resources/frontend`. It answers `undefined` when there is no name to show: the grant has no `profileId`, the profile has not answered yet, or it holds neither name. Call it from a template or a `computed`, and what it shows follows the profile as it changes.
 
 Read-only through the store. Resolve `profileId`s you already hold — `client.claims.profileId` for the current user, the `profileId` in a grant of the [org tree](#orgnode), or the ids in a roster. See [`client.subscribeProfile`](#subscribeprofile).
 

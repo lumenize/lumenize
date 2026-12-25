@@ -107,7 +107,7 @@ const sharedWith = computed(() =>
 
 - **The tree is the only record of who has access.** Keep no `members` or `sharedWith` field in a resource's value. A second copy drifts from the grants, and it is the grants that are enforced.
 - **A grant's key is a person's only when `isPersonSub` says so.** Any other key is no person's: `agent:lumenize` is an agent's, and `anyone` is anyone at all. A roster of the people something is shared with skips it. A count of admins skips it, and so does a climb to the nearest admin to ask for access, since nobody reads a request sent there.
-- **Show who holds a grant by name, and never by their `sub`.** `nameOf(person.profileId)`, from [`store.lmz.profiles`](./api-reference.md#lmzprofiles), is the name of one entry of `sharedWith`. It serves an agent's grant too, in a view that lists every grant.
+- **Show who holds a grant by name, and never by their `sub`.** [`displayNameOf(store, person.profileId)`](./api-reference.md#lmzprofiles) is the name of one entry of `sharedWith`. It serves an agent's grant too, in a view that lists every grant.
 - **`meta.nodeId` is on every store entry**, a resource the page has just created included, so the page never stores a node's id in a value either.
 - **When you have a person's address and not their `sub`**, `client.resources.invite([{ email, grants: [{ nodeId, permission }] }])` makes the same grant, and makes them a member of the app first if they are not one. One invite can name several nodes for one person, `read` on a list and `write` on its items say, and sends one email.
 

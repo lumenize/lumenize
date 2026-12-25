@@ -30,7 +30,7 @@ import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
 import { FileImage, FileLink, MessageInput, Modal } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
-import { ABOUT_ID, ABOUT_NODE_ID, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
+import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
 import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
@@ -180,8 +180,8 @@ function participantPicture(p: { kind: "agent" | "human"; profileId?: string }):
   return picturePath(prof?.picture);
 }
 function participantName(p: { kind: "agent" | "human"; profileId?: string }): string {
-  const prof = p.profileId ? (nebula.value?.store.lmz.profiles as Record<string, { value?: { name?: string; nickname?: string } }>)?.[p.profileId]?.value : undefined;
-  return prof?.nickname || prof?.name || (p.kind === "agent" ? "Lumenize" : "Someone");
+  const store = nebula.value?.store;
+  return (store && displayNameOf(store, p.profileId)) ?? (p.kind === "agent" ? "Lumenize" : "Someone");
 }
 const thread = computed<ThreadMsg[]>(() => {
   const store = nebula.value?.store;

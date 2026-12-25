@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { setupVueStore, loadVue } from './vue-harness';
+import { displayNameOf } from '../../../../packages/resources/src/frontend/display-name';
 
 describe('Profile store-wiring — store.lmz.profiles[id] on the dedicated channel', () => {
   it('reading store.lmz.profiles[id].value auto-subscribes via subscribeProfile (NOT a resource sub); push lands; unmount → unsubscribe after grace', async () => {
@@ -107,6 +108,33 @@ describe('Profile store-wiring — store.lmz.profiles[id] on the dedicated chann
     const distinct = new Set(client.profileSubscribes.map((s) => s.profileId));
     expect(distinct.size).toBe(25);             // exactly the rendered window, not all 100
     expect(client.subscribes).toHaveLength(0);  // profiles only — no resource subs
+
+    app.unmount();
+  });
+
+  it('displayNameOf answers the nickname, else the full name, else nothing, and a page follows each change', async () => {
+    const { store, client } = setupVueStore({ unsubscribeGraceMs: 100 });
+    const { createApp, nextTick } = await loadVue();
+    const pid = crypto.randomUUID();
+
+    document.body.innerHTML = `
+      <div id="app"><span id="shown">{{ displayNameOf(store, '${pid}') ?? 'Someone' }}</span></div>
+    `;
+    const app = createApp({ setup() { return { store, displayNameOf }; } });
+    app.mount('#app');
+    await nextTick();
+    const shows = (name: string, why: string) => vi.waitFor(
+      () => expect(document.getElementById('shown')!.textContent, why).toBe(name), { timeout: 5000 });
+
+    await shows('Someone', 'before the profile answers');
+    expect(client.profileSubscribes.map((s) => s.profileId), 'reading the name subscribes to the profile').toEqual([pid]);
+    client.simulateProfileFanout(pid, { value: { name: 'Ada Lovelace', nickname: 'Ada' }, meta: { eTag: 'e1' } });
+    await shows('Ada', 'the nickname wins');
+    client.simulateProfileFanout(pid, { value: { name: 'Ada Lovelace', nickname: '' }, meta: { eTag: 'e2' } });
+    await shows('Ada Lovelace', 'an empty nickname is none');
+    client.simulateProfileFanout(pid, { value: { name: '' }, meta: { eTag: 'e3' } });
+    await shows('Someone', 'an empty name is none');
+    expect(displayNameOf(store, undefined), 'a grant with no profileId').toBeUndefined();
 
     app.unmount();
   });
