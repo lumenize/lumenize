@@ -27,7 +27,7 @@ How the agent should measure its work on trying to achieve the human's goals. So
 
 ### Standing guidance
 
-Skills, workflows, rules, docs, etc. that guide a body of work; essentially criteria across many goals. Each app keeps its own in an `AGENTS.md` that Studio's agent reads on every turn, one line per convention, such as "input goes through the app's chat unless I ask for a control".
+Skills, workflows, rules, docs, etc. that guide a body of work; essentially criteria across many goals. Each app keeps its own in an `AGENTS.md` that Studio's agent reads on every turn, one line per convention, such as "input goes through the app's chat unless I ask for a control". The app's own agent has an `AGENTS.md` too. Studio's agent writes it when asked, and a change to it takes no build.
 
 ### Ontology
 
@@ -52,11 +52,15 @@ In each scene, Studio's chat is flush left. The app's own chat, inside the previ
 
 **Jennifer:** build me a grocery list app
 
-**Studio's agent:** *(thinking... codegen...)* Here is a preview of your app. Notice how it has read only views and all input is done via chat.
+**Studio's agent:** *(thinking... codegen...)* Here is a preview of your app. Notice how it has read only views and all input is done via chat. Next, let's set up the agent in your app. What's its name? People can always call it @agent.
+
+**Jennifer:** Basil
+
+**Studio's agent:** Basil it is, so @basil works too.
 
 **Jennifer:** How do I add an item?
 
-**Studio's agent:** Tell the app's agent what you want, in the chat inside your app's preview, not this one.
+**Studio's agent:** Tell Basil what you want, in the chat inside your app's preview, not this one.
 
 *Jennifer tries it.*
 
@@ -72,7 +76,7 @@ In each scene, Studio's chat is flush left. The app's own chat, inside the previ
 
 > **Jennifer:** Add a department value to each item.
 >
-> **The app's agent:** I did my best to identify the department for existing grocery items.
+> **Basil:** I did my best to identify the department for existing grocery items.
 >
 > *Jennifer adds a new item. It gets added, but without a department.*
 
@@ -82,7 +86,7 @@ In each scene, Studio's chat is flush left. The app's own chat, inside the previ
 
 **Jennifer:** free-form text
 
-**Studio's agent:** *(thinking... codegen...)* Done. Try it out.
+**Studio's agent:** Done, with no build. I told Basil: *"When someone adds an item with no department, choose the one that fits."* Try it out.
 
 > **Jennifer:** Add "bananas" to the list
 >
