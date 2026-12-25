@@ -752,7 +752,7 @@ This is what comes back, shortened. The model queried a list by a name that isn'
   - **`docs/vision/strategy.md`:** its notes that today's code has no app's agent, and shows nobody who can say yes. It also says the agent names whose authority it uses, which an app's agent does only when that isn't obvious (DI29).
   - **`docs/vision/agent-first-ui.md`:** the app's agent has an `AGENTS.md` of its own beside the Workspace's (C14). Jennifer's request that it sort each new item into a department becomes a change to that file, with no build. It gains a short exchange where the agent is given a name.
   - **`security.md`:** its list of what a host does as its own system principal gains the Star writing back the agent's node and grant, and its daily run (DI13). A tool now refuses a write to a platform type, where only the client door does today (DI11).
-  - **`mesh.md`** § *Nebula reaches its resources the way an app does*: a node the plane writes because its host asked. Its rule that a node never waits in memory for a call gains an exception, for a wait that a restart begins again (DI9).
+  - **`mesh.md`** § *Nebula reaches its resources the way an app does*: a node the plane writes because its host asked. Its rule on waiting in memory now lets a Durable Object wait briefly, which covers DI9's wait (D132).
   - **`studio-guidance.md`:** a home for what every app's agent is told, and one for what a user-developer tells theirs.
 
 ## Beyond this task
@@ -1021,7 +1021,7 @@ The order is DI24's. Each phase ends with its own tests green and a commit. A `/
      - `four-party-chat` still passes, since the plane and the client changed under Studio's chat.
    - **Mutation note:** running the tools as the Star's system principal answers the query at Sam's node. Running them as the agent leaves its `sub` on each call. Starting a turn from the commit without the chat's record reds C4. Checking the record only as a turn starts reds C5. Taking `agent:lumenize` as the only agent makes the reply a waiting post, and the agent then answers itself. Starting a turn for any `_ChatMessage` that commits reds the post on the app's own node. Reading `answers` without asking who wrote the post leaves Sally's unanswered.
    - **Mutation note, for the stream:** sending it whole shows the reasoning. Streaming under the reply's own id reds the check that no piece names it. Sending the words without asking how many people are in the chat reds C19, and so does a tool's line made from its arguments. A signal on a timer goes on through the quiet seconds.
-   - **Standing guidance:** `mesh.md`'s rule that a mesh node never waits in memory for a call gains the exception in DI9. Its note on who calls `ensureResource`, and that method's JSDoc, say that host code calls it for what an agent writes as itself and for a `ServedBuild`. `studio-guidance.md` gains a home for what every app's agent is told. Its row on tool mechanics says that a tool's description lives in the list of the agent that has it, `CODEGEN_TOOLS` or `APP_AGENT_TOOLS`. A tool that both have is described once, in the module of phase 4. Its `paths:` gain `apps/nebula/app-agent/**` and the file that holds `APP_AGENT_TOOLS`.
+   - **Standing guidance:** `mesh.md` lets a Durable Object wait briefly for a mesh call's answer, which covers DI9's wait (D132). Its note on who calls `ensureResource`, and that method's JSDoc, say that host code calls it for what an agent writes as itself and for a `ServedBuild`. `studio-guidance.md` gains a home for what every app's agent is told. Its row on tool mechanics says that a tool's description lives in the list of the agent that has it, `CODEGEN_TOOLS` or `APP_AGENT_TOOLS`. A tool that both have is described once, in the module of phase 4. Its `paths:` gain `apps/nebula/app-agent/**` and the file that holds `APP_AGENT_TOOLS`.
 
 7. **The agent follows what the user-developer told it, and changes the orgTree.** *Builds DI3 · DI11. Proves C7 · C8.* The Star's first calls gain the ones to its Galaxy, for the settings and for every `_AgentsFile`, and the Star keeps a copy of both. An answer that carries a `cursor` holds only part of the files, which takes about 2 MB of them. The Star logs an error then, and uses what came. The agent gains `open_file`, `create_node`, `grant` and `revoke`.
    - **Success criteria (capable of failing):**
@@ -1157,7 +1157,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 
 **For the human:**
 
-- **ADR-013 is changed** (Larry, 2026-12-24), and says that a grant's `profileId` heals itself. The other guidance files that later phases name each wait for Larry's yes, one at a time. The session's permission check had refused those edits.
+- **ADR-013 is changed** (Larry, 2026-12-24), and says that a grant's `profileId` heals itself. The other guidance files that later phases name were each changed on Larry's own yes, one at a time, on 2026-12-24 and 2026-12-25. Where a phase's notes said that a file waited, that wait is over.
 - **Q28 and Q29 each ask for a public name** (§ *Open questions*).
 
 **What the phase settled beyond its text:**
@@ -1212,7 +1212,7 @@ Written as the build runs, one entry per phase. The hand-off and the retro work 
 **For the human:**
 
 - **`Profile.reset` is a new method on a class of Mesh's** (D96). No page can call it, so it adds nothing to what a developer sees. Its name is still Larry's to change.
-- **The guidance this phase names is not changed yet:** ADR-025, `docs/vision/auth.md`, and lines in `security.md` and `live-scenarios.md`. They wait on the same yes as phase 1's.
+- **The guidance this phase names was changed at the close-out:** ADR-025, `docs/vision/auth.md`, and lines in `security.md` and `live-scenarios.md`.
 
 **What the phase settled beyond its text:**
 
@@ -1251,7 +1251,7 @@ Mesh's whole suite passed, 1177 tests. The whole Nebula suite and the full sweep
 
 **For the human:**
 
-- **The guidance this phase names is not changed yet:** `mesh.md` § *Nebula reaches its resources the way an app does*, and ADR-025's bullet on an agent's grant that comes back. Both wait on the same yes.
+- **The guidance this phase names was changed at the close-out:** `mesh.md` § *Nebula reaches its resources the way an app does*, and ADR-025's bullet on an agent's grant that comes back.
 
 **What the phase settled beyond its text:**
 
@@ -1292,7 +1292,7 @@ Mesh's whole suite passed, 1177 tests. The whole Nebula suite and the full sweep
 **For the human:**
 
 - **The model's tools gained an argument each** (D97).
-- **The guidance this phase names is not changed yet:** the line in `security.md` about platform types at the client's door, and `mesh.md` § *Nebula reaches its resources the way an app does*. Both wait on the same yes. The docs pages and the comments in the code are changed.
+- **The guidance this phase names was changed at the close-out:** the line in `security.md` about platform types at the client's door, and `mesh.md` § *Nebula reaches its resources the way an app does*. The docs pages and the comments in the code are changed.
 
 **What the phase settled beyond its text:**
 
@@ -1334,7 +1334,7 @@ Limb 4 checks Mesh's own passage check, and its first half is the same call answ
 
 ### Phase 5
 
-**For the human:** `calibration.md` still names the old place of `turn-liveness.ts`, in the entry this phase names. The edit waits on the same yes, so the `git grep` of the last criterion prints that one line until then.
+**For the human:** nothing new. `calibration.md` named the old place of `turn-liveness.ts` until the close-out.
 
 **What the phase settled beyond its text:**
 
@@ -1363,7 +1363,7 @@ Limb 4 checks Mesh's own passage check, and its first half is the same call answ
 
 ### Phase 6
 
-**For the human:** nothing new. The edits to `mesh.md` and `studio-guidance.md` wait on the same yes as the earlier ones.
+**For the human:** nothing new. `mesh.md` and `studio-guidance.md` were changed at the close-out.
 
 **What the phase settled beyond its text:**
 
@@ -1424,7 +1424,7 @@ Each limb of `app-agent-answers` failed when its own part was broken:
 
 ### Phase 7
 
-**For the human:** nothing new. The edits to `studio-guidance.md` and `docs/vision/auth.md` wait on the same yes as the earlier ones.
+**For the human:** nothing new. `studio-guidance.md` and `docs/vision/auth.md` were changed at the close-out.
 
 **What the phase settled beyond its text:**
 
@@ -1480,7 +1480,7 @@ In the unit project, a `skillLine` that:
 
 ### Phase 8
 
-**For the human:** Q28 is still open, so `AppChat` holds the rule for a name a third time. `live-scenarios.md` names `setOnStreamChunk`, which is now `onStreamChunk`, and that edit waits on the same yes as the earlier ones.
+**For the human:** Q28 is still open, so `AppChat` holds the rule for a name a third time. `live-scenarios.md` named `setOnStreamChunk`, which is now `onStreamChunk`, until the close-out.
 
 **What the phase settled beyond its text:**
 
@@ -1554,7 +1554,7 @@ The phase asked for `drive.ts all`. Larry asked on 2026-12-23 to skip the long r
 
 ### Phase 9
 
-**For the human:** `docs/vision/strategy.md` still says that no app has an agent and that nobody is shown who can say yes. That edit waits on the same yes as the earlier ones.
+**For the human:** nothing new. `docs/vision/strategy.md` said until the close-out that no app has an agent and that nobody is shown who can say yes.
 
 **What the phase settled beyond its text:**
 
@@ -1669,7 +1669,7 @@ The whole suites and the full sweep wait for the close-out, as Larry asked on 20
 
 ### Phase 11
 
-**For the human:** ADR-012 is changed (Larry, 2026-12-24; D130 and D131). `docs/vision/auth.md` still waits for Larry's yes. It says today that the owner reads and writes the private data from any page, and that an admin gets all of it.
+**For the human:** ADR-012 is changed (Larry, 2026-12-24; D130 and D131). `docs/vision/auth.md` follows it since the close-out.
 
 **What the phase settled beyond its text:** D116 to D118, and these:
 
@@ -1736,7 +1736,7 @@ The whole suites and the full sweep wait for the close-out.
 
 ### Phase 12
 
-**For the human:** nothing new waits here. The file `studio-guidance.md` gains a home for what a person tells their app's agent, with the other guidance files that wait for your yes.
+**For the human:** nothing new waits here. `studio-guidance.md` gained a home for what a person tells their app's agent at the close-out.
 
 **What the phase settled beyond its text:** D119 to D121, and these:
 
@@ -1808,7 +1808,7 @@ The whole suites and the full sweep wait for the close-out.
 
 ### Phase 13
 
-**For the human:** the guidance files under *Standing guidance* above wait for your yes, with the others.
+**For the human:** nothing. The guidance files under *Standing guidance* above were changed at the close-out.
 
 **What the phase settled beyond its text:** D122, and these:
 
@@ -1871,7 +1871,7 @@ The whole suites and the full sweep wait for the close-out.
 **For the human:**
 
 - **Studio's agent says that it answers to @luminize and @nebula, and no code knows those names.** Today every post in Studio's chat goes to its model, which judges for itself whom a post is for, so they work. RM401 moves that chat onto tags, and has to give Studio's agent these.
-- **`docs/vision/agent-first-ui.md` waits for your yes,** with the other guidance files.
+- **`docs/vision/agent-first-ui.md`** was changed at the close-out.
 
 **What the phase settled beyond its text:**
 
@@ -2003,7 +2003,7 @@ The closing suites had one failure, a test that read the invites before the rest
 
 - `do-http`, `act-readers` and `dep-direction` pass, and `mesh-vocab` reports its one line in `rm28-time-series-cube.md`.
 - `.actFor(` prints the plane's one call.
-- `.asSystemPrincipal(` prints four files: `galaxy.ts` · `resources.ts` · `new-ontology-version-context.ts` · `app-agent.ts`. `security.md` names all but the last, and its edit waits for Larry's yes.
+- `.asSystemPrincipal(` prints four files: `galaxy.ts` · `resources.ts` · `new-ontology-version-context.ts` · `app-agent.ts`. `security.md` named all but the last until the close-out.
 - No line this task added to source holds a task handle.
 
 **The rows:**
