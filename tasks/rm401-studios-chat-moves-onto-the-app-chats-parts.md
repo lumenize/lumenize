@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. No question is open. Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. No question is open. RM413 is built first (Larry, 2026-12-25), and this file is then checked against its code, as it was against RM29's. RM413 is expected to replace Studio's pick of the next post. What describes that pick is rewritten then. That is DI13 and the first rows of DI12's table, with the decisions behind them (D13, D21, D24 and D25). Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
@@ -42,6 +42,7 @@ It comes right after RM29, because until it lands each fix to one agent's turns 
 ## Relationships
 
 - **RM29, an agent in every app,** is [rm2-rm29-every-app-includes-an-agent.md](archive/rm2-rm29-every-app-includes-an-agent.md). Its DI8 has the two types, its DI22 the turn code, and its DI18, DI19 and DI31 the parts of the page.
+- **RM413** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) comes first. After it, one turn of an app's agent takes in every post that waits, and each tool call names the post it is for. This task then gives Studio's agent the same.
 - **RM50, the wipe,** is in [roadmap-pre-alpha.md](roadmap-pre-alpha.md). DI11 says which part of this it has to wait for.
 - **RM360, stages for a big build,** is done for now (Larry, 2026-12-23). It is in the same file's § *Shipped*, and its experiments on Studio's agent have stopped. If they start again, this lands between two rounds of them, since it changes a little of what the model is sent (C4). A script of theirs that reads a turn's summary has to read it from its new type.
 - **RM47, reading turns back from production,** is in the same file. Its tool, `prod.ts turns`, reads a turn by the types this replaces, so it changes with them.
@@ -53,7 +54,6 @@ It comes right after RM29, because until it lands each fix to one agent's turns 
 - **RM6** in the same file lets a person say whom a post is for, with a tag such as `@lumenize`. Until then every post in Studio's chat goes to its agent (D17). It also puts a model in front of the turns, which decides as each post arrives whether the agent answers it.
 - **RM407** in [roadmap-pre-alpha.md](roadmap-pre-alpha.md) fixes what a keyboard or a screen reader can't do with our components. After this, Studio's page gets each of those fixes too.
 - **RM22** in [roadmap-pre-alpha-fast-follow.md](roadmap-pre-alpha-fast-follow.md) records what misled the model. Its field was to go on the agent's `Message`, and goes on `TurnSummary` instead.
-- **RM413** in the same file lets one turn do what several people asked for, in both chats. It also brings DI13's way of deciding what comes next to an app's agent.
 - **RM398** in [roadmap-backlog.md](roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. `ServedBuild` and `TurnSummary` could then have such a list.
 - **RM392** in the same file asks for one check, for all of Studio's source tools, that the person may post in the chat. The tools become one list here (DI9), so this task does that line of the row and leaves the rest.
 - **RM394** in the same file changes how a local Studio calls its model. It names `Galaxy.modelLane()`, which this task replaces, so the row's words change.

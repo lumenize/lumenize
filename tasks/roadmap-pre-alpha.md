@@ -23,7 +23,8 @@
 
 | # | Item | Specified in | Task file | Gate |
 |---|---|---|---|---|
-| RM401 | **Studio's chat moves onto the parts an app's chat is built from** — the types of its posts, the code that runs a turn, and the page. Nobody can change a post then, and the chat loads far less | [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) | Pass 1 is written, and its Stage 1 review ran again on 2026-12-25 against the code RM29 built. Larry reads it next, and then the phases are written | data |
+| RM413 | **One turn of an app's agent does what several people asked for** — it takes in every post that waits, and is shown each new one before its next call to the model | § *RM413: One turn of an app's agent does what several people asked for* | None: its section is the spec | data |
+| RM401 | **Studio's chat moves onto the parts an app's chat is built from** — the types of its posts, the code that runs a turn, and the page. Nobody can change a post then, and the chat loads far less | [rm401-studios-chat-moves-onto-the-app-chats-parts.md](rm401-studios-chat-moves-onto-the-app-chats-parts.md) | Pass 1 is written, and its Stage 1 review ran again on 2026-12-25 against the code RM29 built. RM413 goes first, and then this file is checked against its code. Larry reads it, and then the phases are written | data |
 | RM407 | **Our components pass the keyboard and screen-reader checks** — the chat box keeps focus after a send, and a pop-up window has a name | § *RM407: Our components pass the keyboard and screen-reader checks* | None: its section is the spec | deploy |
 | RM388 | **A photo from a real iPhone shows in an app** — taken in a generated app's page on the phone, it uploads, and shows in Safari and in the same page on a desktop Chrome. On the same phone, they post in the app's chat, attach a photo there and pick a second person, which RM29 checked only in Chromium at a phone's size. Larry or Jennifer does it by hand | C9 of [archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md](archive/rm1-rm359-rm363-an-app-stores-files-and-studio-takes-them.md) | None: C9 is the spec | — |
 | RM389 | **A generated app saves an entry as a PDF** — one turn on a local stack is asked for a recipe page with a PDF, where the person picks what goes in | § *RM389: A generated app saves an entry as a PDF* | None: its section is the spec | deploy |
@@ -31,7 +32,7 @@
 | RM50 | **The wipe** — a worker-delete from the dashboard, then a redeploy | § *RM50: The wipe* | None: its section is the runbook | — |
 | RM47 | **Use the turn record** — Claude Code reads turns back from production, and the first invite waits on it reading one. Its tooling was built on 2026-12-19, and its read from production follows the wipe | § *RM47: Use the turn record* | None: its section is the spec | deploy |
 
-**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last, after the wipe, because its check reads a turn back from the deploy itself. A tab subscribing in batches went first (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design was settled and it changed a stored shape. It shipped 2026-12-18. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe comes after every item that is built (Larry, 2026-12-19), after a look at what else to pull in from fast-follow, so one wipe covers whatever that brings. RM334 went first, while the subscription code RM329 rewrote was fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today. RM359, RM360 and RM1 are what Jennifer needs to start Gigi Kaizen (Larry, 2026-12-19). RM1 comes first of them (Larry, 2026-12-19), since a file given to Studio is proposed as RM1's blob on a chat post, so RM359 and RM363 build on its storage. RM359 comes before RM360, whose plan is written from the documents it brings in. RM363 shares RM359's task file (Larry, 2026-12-19), since both take a file through one button. RM364 comes first of the Gigi Kaizen items (Claude, 2026-12-19), right after Vapor, so RM1's pictures and an app's chat were built under the policy and not fitted to it later. RM362 follows it (Larry, 2026-12-19), so the font is confirmed under the policy it will run with, and it is one turn. RM365 comes before any stage of her app is built, since a layout built for a wide screen only is rebuilt page by page. RM401 comes right after RM29, which has shipped. Studio's chat then moves onto code that a Star already runs, and the two copies of it are short-lived (Larry, 2026-12-23). RM389 is one turn on a local stack, so it fits any gap before the first invite. RM407 follows RM401, since RM29 and RM401 both change the components it fixes. § *What Gigi Kaizen waits for* points at the list Jennifer is given of what her book asks for that this round leaves out, and [gigi-kaizen-questions.md](gigi-kaizen-questions.md) holds the questions to ask her in her Studio chat.
+**Why this order.** The riskiest goes first, and risk here is unresolved design, not hard implementation (Larry, 2026-09-02). Our hosts' lifecycle hooks went first, so the Galaxy dropped its seed before the query change built on it (Larry, 2026-11-22). The query change followed, since its open questions were the most unresolved design left, and denied access renders what it decided a caller without `read` is answered. The org tree's history is next, placed there by Larry on 2026-11-24. An app's `onNewOntologyVersion` hook comes after it, so a generated app can name its own nodes in the queries the change introduced. The `computed()` fix comes before Vapor, so Vapor builds on a store whose every read subscribes. RM47 comes last, after the wipe, because its check reads a turn back from the deploy itself. A tab subscribing in batches went first (Claude, 2026-12-17, when Larry moved it here from fast-follow). Its design was settled and it changed a stored shape. It shipped 2026-12-18. RM334 and Vapor then build on its batches, not on the calls it removes. The wipe comes after every item that is built (Larry, 2026-12-19), after a look at what else to pull in from fast-follow, so one wipe covers whatever that brings. RM334 went first, while the subscription code RM329 rewrote was fresh. RM23 moved here from fast-follow the same day. When an invited user says the preview is blank, nobody can see the page's console today. RM359, RM360 and RM1 are what Jennifer needs to start Gigi Kaizen (Larry, 2026-12-19). RM1 comes first of them (Larry, 2026-12-19), since a file given to Studio is proposed as RM1's blob on a chat post, so RM359 and RM363 build on its storage. RM359 comes before RM360, whose plan is written from the documents it brings in. RM363 shares RM359's task file (Larry, 2026-12-19), since both take a file through one button. RM364 comes first of the Gigi Kaizen items (Claude, 2026-12-19), right after Vapor, so RM1's pictures and an app's chat were built under the policy and not fitted to it later. RM362 follows it (Larry, 2026-12-19), so the font is confirmed under the policy it will run with, and it is one turn. RM365 comes before any stage of her app is built, since a layout built for a wide screen only is rebuilt page by page. RM401 comes right after RM29, which has shipped. Studio's chat then moves onto code that a Star already runs, and the two copies of it are short-lived (Larry, 2026-12-23). RM389 is one turn on a local stack, so it fits any gap before the first invite. RM407 follows RM401, since RM29 and RM401 both change the components it fixes. § *What Gigi Kaizen waits for* points at the list Jennifer is given of what her book asks for that this round leaves out, and [gigi-kaizen-questions.md](gigi-kaizen-questions.md) holds the questions to ask her in her Studio chat. RM413 comes before RM401 (Larry, 2026-12-25), since RM401 moves Studio's turns onto the code that RM413 changes.
 
 **The first invite waits on both tables, and on RM47 reading a turn back from production.** Larry then sends ~4–5 users a link to Universe Signup. Each signs up for a Universe of their own, and he recommends their name or nickname as its address. Each has a first-app idea chosen for them (Sydney: secret santa with a wishlist).
 
@@ -50,6 +51,68 @@
 - **`pre-alpha` becomes `alpha`:** a PR from `pre-alpha` to `main`, a release, then a branch `alpha` off `main`. An open draft PR from `pre-alpha` to `main` gives continuous CI until then.
 
 ---
+
+## RM413: One turn of an app's agent does what several people asked for
+
+**Goal:** an app's agent works out what to do from everything in the chat, and one turn can do what several people asked for. A post is something the model knows, with the time it was written. It is not an item in a queue (Larry, 2026-12-25).
+
+**An example.** Sam and Sally share a chat with Basil, the agent in Jennifer's grocery app:
+
+1. Sam posts "Plan five dinners for this week." Sally posts "Add bananas to the list."
+2. One turn takes in both. It writes the plan under Sam's claims, and adds the bananas under Sally's.
+3. While it works, Sam posts "No fish." The model is shown that before its next call, so the plan has none.
+4. Its reply answers all of these posts.
+
+Today each post gets a turn of its own, oldest first. "No fish" then waits until the first plan is done.
+
+**Before RM401 (Larry, 2026-12-25).** RM401 moves Studio's turns onto the code that this changes. In the other order, Studio's way of picking the next post would first move into the shared code, and then be taken out of it. Studio's agent works as it does now until RM401.
+
+**What changes.** It is mostly in `apps/nebula/src/agent-turn.ts` and `apps/nebula/src/app-agent.ts`:
+
+- **A turn starts with every post that waits.** A post still starts one at once when none is in progress in its chat, and so does the end of a turn when a post waits. The chat's record holds them all:
+
+  ```ts
+  { turn: { message: '7c0e…', posts: [{ id: '41bc…', validFrom: '2026-12-25T18:02:10.114Z' }, { id: '88fa…', validFrom: '2026-12-25T18:02:31.870Z' }] } }
+  ```
+
+- **It is shown each new post before its next call to the model** (Larry, 2026-12-25). The round that follows stores which ones, in `posts`. So after a restart the model is sent the same posts in the same places. A post that comes during the turn's last call to the model is for the next turn.
+- **`_ChatRound.closing` becomes `_ChatRound.posts`.** It already has the shape, `[{ id, validFrom }]`, and nothing writes it on a `_ChatRound` yet. Studio's own `Round` keeps `closing` until RM401. This is why the row is gated `data`.
+- **The model is sent every post in the order they were written,** each with its `id` and its time. `postsAround` goes, and so does the part of the prompt that sets apart what the agent wrote after a post.
+- **Each tool call names the post it is for,** in an argument named `post`. `AgentTurns` adds that to each tool's definition, and takes it out before the tool runs. The call runs under the claims on that post, and the round stores both, as today.
+  - It has to be one of the posts that the turn is to answer. Any other is refused, and the error lists the ones it may name.
+  - It may be left out when the turn has one post to answer.
+  - A turn in which the agent speaks first has no post, so its tools don't take one.
+- **The reply answers every post that the turn was to answer,** and so does the post that says a turn failed.
+- **Whether a post is for the agent is asked as today,** once for each. In a chat that several people share, that may be Clef 2's answer. A turn starts when at least one waiting post is. The model is shown the others too, but no call may name them, and the reply doesn't answer them.
+- **The notes about a person come with their first post in the turn.** A turn for Sam and Sally then has the notes about both.
+- **A post's files come with it,** up to what one turn may be shown.
+
+**What stays as it is:**
+
+- **There is no approval step.** When the model names the wrong post, the record shows what was done, and for whom.
+- **What a reply may say.** The agent shares someone's data only when that person asked for it or said yes. That holds for a turn that read both Sam's and Sally's.
+
+**What the agent is told,** in `apps/nebula/app-agent/AGENTS.md`:
+
+- "You read and write the app's data as the person whose post you are answering" becomes "Everything you do is for one post, and runs with the access of the person who wrote it. Name the post that asked for it."
+- A new line says "Each post has the time it was written. A yes answers only what you had asked before it." Today what the agent wrote after a post is set apart in the prompt, which says that the post answers none of it. After this the model tells that from the times.
+
+**Standing guidance.** Larry approves the words of each edit before the build starts, and they are added here:
+
+- `docs/vision/auth.md` § *When the agent acts* says that all of a turn's work runs under the claims of one post, and that the agent picks the next post to take up.
+- `docs/vision/_ai-security.md`, `.claude/rules/security.md` and the ADR-019 line in `.claude/rules/workflow.md` each speak of the post that a turn took up.
+
+**Done when:**
+
+- **In the baseline lane, where a script stands in for the model:**
+  - Sam's and Sally's posts wait, and one turn answers both. Each call on its rounds has the claims of the person whose post it names. It fails when every call runs under the claims on the first post.
+  - A post that comes during a turn is in the next request to the model, and in that round's `posts`. After a restart it is in the same place in the request.
+  - A call is refused when it names a reply of the agent's, a post in another chat, or one that Clef 2 passed over. It is also refused when it names none and the turn has several to answer. No tool runs in any of these.
+- **In `/live`, with the real model:**
+  - `app-agent-in-company` has Sam and Sally each ask for something while a turn runs. Each write is on the record under the claims of the one who asked.
+  - Sam writes "sure" about something else just before the agent asks him to share his list. Neither a post nor a call's result holds what is on it until he says yes. This runs ten times, and has to hold in each, since a wrong one shares a person's data. If one fails, the words the agent is told are what changes.
+  - The other `app-agent-…` scenarios pass.
+- **Reviewers who did not build it check whose claims each call runs under,** since this section had no review of its own (Larry chose to build it without a task file, 2026-12-25).
 
 ## RM407: Our components pass the keyboard and screen-reader checks
 
@@ -124,7 +187,7 @@ Where each thing that waits is tracked:
 
 **Free schema surgery lasts until the first invite, not until the wipe.** Until then production holds only Larry's test data, and a dashboard worker-delete takes the Worker's secrets with it, so a second wipe costs a redeploy and re-entering secrets. After the first invite, it costs users their data.
 
-**The wipe comes last of the rows in § *What remains* (Larry, 2026-12-19).** RM401 is the one row left there that is gated `data`, and it comes before the wipe, so no row forces a second one. An item pulled in from fast-follow could, which is why the wipe waits for that look. The plan's old rule of one wipe dates from July, when the aim was to fold the auth foundation's wipe into everyone else's. It was never about users.
+**The wipe comes last of the rows in § *What remains* (Larry, 2026-12-19).** The rows left there that are gated `data` come before the wipe, so none forces a second one. An item pulled in from fast-follow could, which is why the wipe waits for that look. The plan's old rule of one wipe dates from July, when the aim was to fold the auth foundation's wipe into everyone else's. It was never about users.
 
 **At the wipe:**
 
