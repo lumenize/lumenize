@@ -425,19 +425,18 @@ What was passed over:
 **Where each agent starts:**
 
 - **Studio's agent** decides what comes next in this way already. One turn can do several things that one person asked for, and answer a question from anyone. What two people asked for is two turns, since every tool call in a turn runs under the claims on one post.
-- **An app's agent** takes the oldest post first and gives each a turn of its own. That turn is not shown what people posted after the post it answers (`postsAround`, in `apps/nebula/src/app-agent.ts`).
+- **An app's agent** takes the oldest post first and gives each a turn of its own. That turn is given the time of each post, but not what people posted after the post it answers (`postsAround`, in `apps/nebula/src/app-agent.ts`).
 
 **What it takes:**
 
 - **Each tool call says which post it is for,** and runs under the claims on that post. A round already stores a post and its claims for each call.
-- **An app's agent decides what comes next as Studio's does,** and its turn is shown the posts still waiting.
+- **An app's agent decides what comes next as Studio's does.** Each post is context for it, with the time it was written, and none is left out (Larry, 2026-12-25). So it can tell for itself that a "sure" came before its question. A yes there can share a person's data, so a `/live` scenario has to show that the model gets this right.
 - **`docs/vision/auth.md`** § *When the agent acts* changes, since it says that all of a turn's work runs under the claims of one post.
 
 **To settle in its design:**
 
 - **What a reply may say.** A turn for both Sam and Sally would hold what the agent read for each of them, and its notes about each. Today the notes about a person are in no other person's turn.
 - **What happens when the model names the wrong post.** The record would then say that Austen asked for Jennifer's change. A choice of post on each tool was turned down on 2026-11-12, as D7 of [nebula-agent-acts-on-a-posts-record.md](archive/nebula-agent-acts-on-a-posts-record.md). It was turned down because the poster's permission was not checked on a change to the source, and now it is.
-- **When a "sure" counts.** An app's agent is shown apart what it wrote after the post it answers, so that a "sure" from before its question is not taken as a yes. With several posts in one turn, that has to hold for each.
 - **Its place beside RM6** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md), where the agent hands long work to sub-agents and decides between them.
 
 ## RM25: The build checks templates

@@ -21,6 +21,7 @@ What changes in Studio's chat:
 - **G7. A post shows as Markdown,** as it does in an app's chat, and Studio's agent is told to write it.
 - **G9. A post that a restart left waiting gets its turn.** Say Austen posts while we deploy. Today nothing answers that post until someone posts again (DI13).
 - **G10. A turn whose reply came back empty says that it failed.** Today the chat then shows "See the thought process." (D18).
+- **G12. Studio's agent knows when each post was written.** Say Jennifer writes "Sure" while a turn runs, and the turn's reply ends "Shall I add photos?" Today the agent is shown that "Sure" after its question, as if it were a yes (C3).
 
 What stays as it is:
 
@@ -68,7 +69,7 @@ What this task starts from, and what becomes of each part:
 | The types | `CHAT_MESSAGE_TYPES`, in `chat-constants.ts` | **Replaced:** `Message` by `_ChatMessage` and `TurnSummary`, and `Round` by `_ChatRound`. `ServedBuild` is **carried over** without its `chat` (D14). `Chat` is **carried over** for the tests and the scenarios, which are all that write one (D23). |
 | The code that starts, runs and ends a turn | `runCodegenLoop` in `codegen-loop.ts`, and `#takeUpPosts`, `#wake`, `#endTurn` and their neighbours in `galaxy.ts` | **Left behind,** for `AgentTurns` in `agent-turn.ts` (DI9). What is only Studio's is **adapted,** and the Galaxy hands it in (DI12). |
 | The commit of a reply | `#commitTurn`, `#commitAnswering`, `commitAgentMessage` and `agentMessageValue` | **Adapted** to what the shared code hands it. It writes the reply and its `TurnSummary` together, and no longer looks for an edited post (DI6). |
-| What the model is sent of the chat so far | `#historyBundle`, in `galaxy.ts` | **Adapted.** It reads each turn's summary from its `TurnSummary`, and writes the same text (C3). |
+| What the model is sent of the chat so far | `#historyBundle`, in `galaxy.ts` | **Adapted.** It gives each post in the order it was written, with its time, and reads each turn's summary from its `TurnSummary` (C3). |
 | The thought process on the page | `App.vue`, in `apps/nebula-studio-ui` | **Adapted.** It is put together from the turn's rounds as someone opens it (DI5). |
 | The line that shows a turn at work | the strip in `App.vue`, `turn-heartbeat.ts`, and `turn-liveness.ts` in `packages/resources` | **Adapted.** A component in `@lumenize/ui` draws the line, and what it says stays Studio's (DI10). |
 | The rest of the chat page | `App.vue` | **Adapted.** It draws each post with the components in `@lumenize/ui` (DI10). |
@@ -163,14 +164,17 @@ interface TurnSummary {
 - **It sits on the `rounds` orgTree node,** which a collaborator can read and not write to. A collaborator could still create a `TurnSummary` of their own on `messages`. So every reader names `rounds` in its query, as it does for a round.
 - **C2. A turn's reply and its `TurnSummary` commit in one transaction,** and a turn that failed has both too. So a restart leaves both or neither. If someone took the reply's id (D16), neither is stored, and the Galaxy logs what the summary would have said.
 - **`detail` says why a turn stopped.** Today a reason such as `repeated tool call edit_file` is only in `thought`. The model service's own error text is the exception. It stays in the Galaxy's log, as today, since it can name our Cloudflare account and everyone in the chat could read it here. The `stop` still says that the call failed.
-- **C3. The model is sent the same text about the chat so far.** A turn's reply is one line of it, such as this:
+- **C3. The model is sent every post of the chat, in the order they were written, each with its time** (D26). It looks like this:
 
   ```text
-  - agent (answers 41bc…): Added the list page. [stop=complete rounds=6 applied=src/App.vue sourceCommit=9f3c…]
+  - 2026-12-25T18:02:10.114Z human 1 (post 41bc…): Add a list page.
+  - 2026-12-25T18:04:31.870Z human 1 (post 88fa…): Sure.
+  - 2026-12-25T18:06:02.395Z agent (answers 41bc…): Added the list page. Shall I add photos? [stop=complete rounds=6 applied=src/App.vue sourceCommit=9f3c…]
   ```
 
-  - **What is in the brackets comes from the `TurnSummary`s,** which the Galaxy reads in one query as a turn starts. They also give what the last build found, when it found something.
-  - **A reply with a `TurnSummary` goes right after the post its turn took up.** One without stays where it was posted.
+  - **So the model can tell that this "Sure" came before its question.** Today it is sent no times, and each reply is moved up to sit under the post it answers. The "Sure" would then come right after "Shall I add photos?".
+  - **A post that the model is asked about has its time too.** That is the post a turn is for, each post it can pick from, and each one it is shown at the end of a turn.
+  - **What is in the brackets is the same as today.** It comes from the `TurnSummary`s, which the Galaxy reads in one query as a turn starts. They also give what the last build found, when it found something.
 
 ### What the page loads
 
@@ -218,6 +222,7 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 - **Any other part is split when handing it in doesn't work** (D9). That is when the shared code would have to ask which agent it is running, as in `if (sub === 'agent:lumenize')`, or when a fix for one agent breaks the other. Studio then keeps its own copy of that part. Whoever builds this decides it, at any point up to the last test. They record which part and why, and tell Larry when the build is done.
 - **C4. This task leaves Studio's guidance, its tools and what its model is sent as they are, except for these** (D22):
   - The guidance gains one line, which asks for Markdown.
+  - Each post has its time, and the posts are in the order they were written (C3).
   - Two errors take the shared code's words. One is for a tool that doesn't exist, and the other for a tool call that a restart cut off.
   - When a restart cuts off a call to the model, the call is made again and the model isn't told. Today it is told.
 - **A few small things move with it.** The Galaxy has several methods that say how a call to a model leaves the Worker, and gets one in their place, as a Star has. `ChatMessage` and the types of an image that the model is sent move from `codegen-loop.ts` to `model-reply.ts`, since both agents use them.
@@ -262,7 +267,8 @@ It goes like this:
   - The post comes while the model picks, and the model picks none.
   - The turn before it runs out of time, or stops on an error in our code.
 - **The agent's grant is put back in the same synchronous step as the post's commit** (D19). An admin may take away the agent's `write` on the `chat` orgTree node, and without it the agent can't read a post. Today the Galaxy puts it back with a call that it awaits, before it reads the posts.
-- **The model's own suggestion counts too.** Its last reply may have ended "Shall I add photos next?", and that reply is in the chat it reads. It still needs a person's yes, since all work on the app runs under the claims on a person's post. Jennifer's post "yes, do that" is one.
+- **A post is something the model knows, and not an item in a queue.** One is waiting only in that no reply has answered it yet.
+- **The model's own suggestion counts too.** Its last reply may have ended "Shall I add photos next?", and that reply is in the chat it reads. It still needs a person's yes, since all work on the app runs under the claims on a person's post. Jennifer's "yes, do that" is one, if it came after the question.
 - **One turn can take care of several posts,** as today (D24). The turn reads the whole chat, where each reply names the posts it answered, so it can tell which ones still wait. It may do what the same person asked for in another post, and answer a question from anyone. Its reply names each post it took care of. What two people asked for is two turns, until RM413 (D25).
 
 ### The page
@@ -333,3 +339,4 @@ Only the first of these changes how the chat is stored, so it is the only one th
 | D23 | **`Chat` stays in the Galaxy's ontology for now** (Claude, 2026-12-25). | Delete it, since only tests and scenarios write one — each would need another record to edit. Production stores none, so it can go at any time. |
 | D24 | **One turn can take care of several posts, as today** (Larry, 2026-12-25). | One turn for each, as an app's agent does — two small requests would take two builds, and a question would wait behind a build. |
 | D25 | **What two people asked for stays two turns here, and RM413 changes it for both agents** (Larry, 2026-12-25). | Do it here — every tool that acts for a person would have to name a post, while the code that runs it moves. |
+| D26 | **Each post is context for the model, with the time it was written** (Larry, 2026-12-25). | Each reply under the post it answers, with no times, as today — it was done so that the model could tell which post a reply answers, and each reply now names those. |
