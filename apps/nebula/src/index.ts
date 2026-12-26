@@ -4,7 +4,7 @@
 
 // DO classes
 export { Universe } from './universe';
-export { Galaxy, requireChatFloor, LOOP_TOOL_ENTRIES } from './galaxy';
+export { Galaxy, requireChatFloor } from './galaxy';
 export { assertModelPath } from './model-paths';
 export type { MessageSnapshot, TurnSummary } from './chat-constants';
 export { Star } from './star';

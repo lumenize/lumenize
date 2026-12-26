@@ -12,7 +12,7 @@
  * already-shown `failed` (reconciliation), with recovery otherwise manual-only.
  */
 import { describe, it, expect } from 'vitest';
-import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, TURN_IDLE_MS } from '@lumenize/resources/turn-liveness';
+import { startTurn, signalTurn, settleTurn, evaluateTurn, deriveTurnDisplay, readTurnStream, stepLine, streamedText, watchTurn, TURN_IDLE_MS, type WatchedTurn } from '@lumenize/resources/turn-liveness';
 
 describe('turn liveness', () => {
   it('a genuinely silent turn fails within one idle window — not a hang', () => {
@@ -92,36 +92,23 @@ describe('deriveTurnDisplay', () => {
   });
 });
 
-describe('a post waiting behind another post\'s turn', () => {
-  // Mutation: let another turn's chunk leave my turn as it was → nothing re-arms the window, and
-  // my post reads `failed` while the agent is plainly alive.
-  it('stays out of failed, however long the other turn streams, and shows as waiting', () => {
-    let t = startTurn(0);
-    const gap = TURN_IDLE_MS / 2;
-    for (let now = gap; now <= TURN_IDLE_MS * 4; now += gap) {
-      t = evaluateTurn(t, now);
-      t = signalOtherTurn(t, now);
-    }
-    expect(t.phase).toBe('waiting');
-    // Between that turn's chunks nothing streams: the bubble says waiting, not thinking.
-    expect(deriveTurnDisplay({ streaming: false, phase: t.phase, awaitingReply: true })).toBe('waiting');
-    // While it streams, the shared stream shows, as it does for everyone.
-    expect(deriveTurnDisplay({ streaming: true, phase: t.phase, awaitingReply: true })).toBe('streaming');
+describe('the turn a page watches', () => {
+  const chunks = (...all: Array<[post: string, stream: string, text: string, now: number]>) =>
+    all.reduce<WatchedTurn | null>((held, [post, stream, text, now]) => watchTurn(held, { post, stream, text, now }), null)!;
+
+  // MUTATION: follow the stream's own id → the second run starts the clock and the count again.
+  it('keeps its clock and its steps where one run ends and the next begins', () => {
+    const turn = chunks(['jennifer', 'run 1', stepLine('running code in the preview…'), 1_000], ['jennifer', 'run 2', '', 9_000], ['jennifer', 'run 2', stepLine('building…'), 12_000]);
+    expect(turn.since).toBe(1_000);
+    expect(readTurnStream(streamedText(turn))).toMatchObject({ steps: 2, latest: 'building…' });
   });
 
-  // Mutation: exempt a waiting post from the idle check → it waits for ever in silence.
-  it('fails like any other once a whole idle window passes with no signal at all', () => {
-    let t = signalOtherTurn(startTurn(0), 1000);
-    t = evaluateTurn(t, 1000 + TURN_IDLE_MS + 1);
-    expect(t.phase).toBe('failed');
-  });
-
-  it('becomes my own turn when its chunks arrive, and settles when the answer lands', () => {
-    let t = signalOtherTurn(startTurn(0), 1000);
-    t = signalTurn(t, 2000);
-    expect(t.phase).toBe('awaiting');
-    t = settleTurn(t);
-    expect(signalOtherTurn(t, 3000).phase).toBe('settled');
+  // MUTATIONS: add each chunk's text to what is held → the step counts twice, since a chunk brings all
+  // that its run has streamed. Keep what is held for another post → the next turn starts at the last one's clock.
+  it('holds what each run has streamed once, and starts again with a turn that began with another post', () => {
+    const one = chunks(['jennifer', 'run 1', stepLine('building…'), 1_000], ['jennifer', 'run 1', `${stepLine('building…')}Built.`, 2_000]);
+    expect(readTurnStream(streamedText(one))).toMatchObject({ steps: 1, latest: 'Built.' });
+    expect(watchTurn(one, { post: 'austen', stream: 'run 3', text: '', now: 5_000 })).toEqual({ post: 'austen', since: 5_000, runs: [{ stream: 'run 3', text: '' }] });
   });
 });
 
@@ -129,7 +116,7 @@ describe('what a running turn\'s stream says it is doing', () => {
   // MUTATIONS: take one mark out of the list the reader knows, for each of the three. Count a call
   // the model has begun to write as a step.
   it('reads every mark that a page of ours knows, and counts only the steps', async () => {
-    const { readTurnStream, stepLine, pendingLine, writingLine } = await import('../src/turn-liveness');
+    const { pendingLine, writingLine } = await import('../src/turn-liveness');
     const stream = ['I will write the view.', pendingLine('write_file'), stepLine('wrote src/App.vue'), 'Now the build.', stepLine('building…'), writingLine(), 'It is\nbuilt.'];
     const saysAfter = stream.map((_, i) => {
       const { row, steps, latest } = readTurnStream(stream.slice(0, i + 1).join(''));
@@ -147,8 +134,7 @@ describe('what a running turn\'s stream says it is doing', () => {
     expect(readTurnStream(stream.join('')).words, 'no line of ours is among the words').toBe('I will write the view.\n\n\n\nNow the build.\n\n\n\nIt is\nbuilt.');
   });
 
-  it('takes a mark only at the start of a line, and a step\'s line starts one whatever came before', async () => {
-    const { readTurnStream, stepLine } = await import('../src/turn-liveness');
+  it('takes a mark only at the start of a line, and a step\'s line starts one whatever came before', () => {
     expect(readTurnStream('')).toEqual({ row: 'thinking', steps: 0, latest: '', words: '' });
     expect(readTurnStream('use ▸ as a bullet')).toMatchObject({ row: 'words', steps: 0, latest: 'use ▸ as a bullet' });
     expect(readTurnStream('thinking with no newline' + stepLine('read src/App.vue')).steps).toBe(1);
@@ -162,9 +148,9 @@ describe('what a running turn\'s stream says it is doing', () => {
 });
 
 describe('previewLocked', () => {
-  it('locks while a turn runs or waits its turn, and never on a failed or settled one', async () => {
+  it('locks while a turn runs, and never on a failed or settled one', async () => {
     const { previewLocked } = await import('../src/turn-liveness');
-    expect((['streaming', 'thinking', 'waiting'] as const).map(previewLocked)).toEqual([true, true, true]);
+    expect((['streaming', 'thinking'] as const).map(previewLocked)).toEqual([true, true]);
     // A lost turn must not leave the preview locked: `failed` is what the idle window turns a hang into.
     expect((['failed', 'none'] as const).map(previewLocked)).toEqual([false, false]);
   });

@@ -162,13 +162,11 @@ The agent neither refuses nor answers quietly. Austen's access stops at the test
 
 **Austen:** And show who shared each list, with their picture.
 
-*Austen's post shows as waiting its turn, not as thinking.*
+*Austen's post joins the turn that is running.*
 
-**Studio's agent:** Done, Jennifer: the lists page opens with a "Shared with me" section.
+**Studio's agent:** *(codegen...)* Done, Jennifer: the lists page opens with a "Shared with me" section. Austen, each list there now shows who shared it, with their picture. I made that change under your authority.
 
-**Studio's agent:** Responding to what Austen said, I'm going to proceed under Austen's authority because she asked. *(codegen...)* Each shared list now shows who shared it, with their picture.
-
-Austen's post doesn't interrupt Jennifer's turn, and nobody has to repeat it. When the turn ends, the agent reads both posts, sees one goal, and takes Austen's next, saying whose authority it is using.
+Austen's post doesn't interrupt the turn, and nobody has to repeat it. The agent reads it before its next step, sees one goal, and builds both changes at once. Its one reply answers both of them, and says whose authority it used.
 
 ### Two people, different goals
 

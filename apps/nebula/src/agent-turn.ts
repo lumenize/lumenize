@@ -37,14 +37,13 @@ import type { AuthClaims } from '@lumenize/mesh/auth';
 import { byMoment, postsOf, storedFormOf, waitingPosts } from '@lumenize/resources';
 import type { _File, QueryDescriptor, QueryPage, Resources, SnapshotMeta } from '@lumenize/resources';
 import { PermissionDeniedError, StaleMidTransactionError } from '@lumenize/resources/errors';
-import { stepLine, TURN_SIGNAL_MS, writingLine } from '@lumenize/resources/turn-liveness';
+import { pendingLine, stepLine, TURN_SIGNAL_MS, writingLine } from '@lumenize/resources/turn-liveness';
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 import { attachmentLabel, pictureBytesOf, pictureIn, requireRoom, SHOWN_AFTER, shownPictureMessage, withPictureBytes } from './attachments';
 import type { MessageSnapshot } from './chat-constants';
-import { stableStringify, type ChatMessage, type StopReason, type StoredImagePart } from './codegen-loop';
-import { parseModelTurn, parseToolCall, ran, roundOf, sentBack, toolResultMessage, type ModelParams, type StoredCall, type StoredRound } from './model-reply';
+import { CUT_OFF, parseModelTurn, parseToolCall, ran, roundOf, sentBack, toolResultMessage, type ChatMessage, type ModelParams, type StoredCall, type StoredImagePart, type StoredRound } from './model-reply';
 import { callModel, type ModelCaller } from './model-call';
-import { DELTA_BATCH_CHARS, ModelRefusedError, type ModelPiece } from './model-stream';
+import { ModelRefusedError, type ModelPiece } from './model-stream';
 import { roundsOf } from './participants';
 import { toolArgsError } from './tool-args';
 
@@ -58,8 +57,8 @@ export interface Post extends MessageSnapshot {
 export interface TurnRecord {
   /**
    * The id the agent's post will have, chosen as the turn starts, so that a turn taken up again
-   * writes the same post. It is in no message to a page until that post is stored: anyone in the
-   * chat may create a post, and one created under this id first would take the reply's place.
+   * writes the same post. Each round names it as the round is stored, and anyone in the chat may
+   * create a post, so somebody can take the id first. The reply is then not stored (`#post`).
    */
   message: string;
   /**
@@ -127,6 +126,19 @@ export interface CallAt { chat: string; call: string }
 
 /** A call that ran, as the tool that ran it reads it again from the turn's rounds. */
 export interface RanCall { name: string; args: any; result?: any; error?: string }
+
+/** Why a turn stopped. */
+export type StopReason =
+  | 'complete'          // a call to a tool that ends a turn ({@link AgentTool.ends})
+  | 'no-tool-calls'     // the model replied with text and called no tool
+  | 'empty-reply'       // it did neither
+  | 'loop-detected'     // it made the same call again, or wrote the same words
+  | 'max-depth'         // the turn took all its rounds
+  | 'deadline'          // one run of it took all its time
+  | 'interrupted'       // a restart cut off the same step twice
+  | 'build-unavailable' // a tool could not build, twice in one turn
+  | 'model-refused'     // the model service refused the request, and would again
+  | 'error';            // the model service did not answer, or our own code failed
 
 /** How a turn ended. */
 export interface TurnEnd {
@@ -253,7 +265,7 @@ export interface TurnParts<Host> {
   eachRun?: (chat: string) => () => void | Promise<void>;
   /** How often a chat's pages are told that a run goes on, for tools that send nothing for a long time. */
   signalMs?: number;
-  /** Whether a chat's pages are sent the model's reasoning as it comes. */
+  /** Whether a chat's pages are sent the model's reasoning as it comes, and which tool call it has begun to write. */
   sendsReasoning?: true;
 }
 
@@ -269,10 +281,11 @@ const POST_PARAMETER = {
   description: 'The id of the post that asks for this call. The call runs with the access of whoever wrote it. A yes asks only for what you had asked its writer before it. When a call is refused, name no other post to get past that.',
 };
 
-/** What the model reads for a call that a restart cut off. */
-const CUT_OFF = 'The app restarted while this ran, so it may have taken effect or not. Read what it would have changed before you send it again.';
 /** What a round holds for a call that ended its turn, since the turn had made it before. */
 const REPEATED = 'The turn had made this call before, so it did not run, and the turn ended.';
+
+/** The `detail` of a turn that a call to the model failed. */
+export const MODEL_CALL_FAILED = 'the call to the model failed';
 
 /** The ends that {@link LATE_POST} is for. */
 const TOO_LONG: ReadonlySet<StopReason> = new Set(['deadline', 'max-depth']);
@@ -307,7 +320,7 @@ function nextCall(rounds: readonly RoundAt[]): { at: RoundAt; i: number } | unde
 const ranCalls = new WeakMap<StoredCall, RanCall>();
 /** A stored call as its tool reads it, parsed once: a call may hold a whole file, and is asked about again
  *  before each later call to the model. */
-function asRan(call: StoredCall): RanCall {
+export function asRan(call: StoredCall): RanCall {
   const { raw, result, error } = call;
   let made = ranCalls.get(call);
   if (!made) {
@@ -345,6 +358,14 @@ function postOf(posts: readonly MessageSnapshot[], args: unknown): { post?: Mess
   if (post) return { post, args: own };
   const why = named === undefined ? 'is missing, and it has to be a post you are to answer' : `is ${JSON.stringify(named)}, which is no post you are to answer`;
   return { named, error: `${POST_ARGUMENT} ${why}, so make this call only if one of these asks for it, and name that one: ${posts.map(({ id }) => id).join(', ')}` };
+}
+
+/** A value's text with its object keys sorted, so that two values that say the same give the same text. */
+function stableStringify(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'undefined';
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
+  const keys = Object.keys(v).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify((v as Record<string, unknown>)[k])}`).join(',')}}`;
 }
 
 /** The posts a call to `tool` may name, which are none where it takes no such argument. */
@@ -396,6 +417,9 @@ export function everyPage(plane: Resources, query: QueryDescriptor): QueryPage['
   return snapshots;
 }
 
+/** How much text joins up before a page is sent it, so that it hears a few times a second and not once a token. */
+const DELTA_BATCH_CHARS = 32;
+
 /**
  * What a page is sent while a turn runs: a line for each step, and the model's own words where
  * {@link TurnParts.sendsWords} says so. Its reasoning is sent only where {@link TurnParts.sendsReasoning}.
@@ -422,14 +446,18 @@ class TurnStream {
 
   step(line: string): void { this.#out(stepLine(line)); }
 
-  piece({ kind, text }: ModelPiece): void {
-    if (kind === 'text' ? this.#words : kind === 'reasoning' && this.#reasoning) {
+  piece({ kind, text, begins }: ModelPiece): void {
+    // A call's arguments come in silence, a whole file sometimes, so a page that is sent the reasoning is
+    // also told which call has begun.
+    if (begins !== undefined && this.#reasoning) {
+      this.#unsent += pendingLine(begins);
+      this.signal();
+    } else if (kind === 'text' ? this.#words : kind === 'reasoning' && this.#reasoning) {
       this.#unsent += text;
-      if (this.#unsent.length >= DELTA_BATCH_CHARS || text.includes('\n')) { this.signal(); return; }
+      if (this.#unsent.length >= DELTA_BATCH_CHARS || text.includes('\n')) this.signal();
     } else if (kind === 'text' && !this.#announced && text.trim() !== '') {
       this.#announced = true;
       this.#out(writingLine());
-      return;
     }
     if (Date.now() - this.#sentAt >= TURN_SIGNAL_MS) this.signal();
   }
@@ -645,7 +673,8 @@ export class AgentTurns<Host> {
 
   /**
    * Begin a run of a turn. It starts at once, unless the chat's last run has done its last step and is not
-   * over yet. `ctx.waitUntil` keeps the host in memory while the run goes on, for up to 15 minutes.
+   * over yet. It is on `#runs` before its first step, since that step can settle the turn and so begin the
+   * next run, which has to find this one there. `ctx.waitUntil` keeps the host in memory while the run goes on, for up to 15 minutes.
    */
   #begin(chat: string, turn: TurnRecord, begun: Begun): Promise<void> {
     const { plane, ctx, sendsReasoning } = this.#parts;
@@ -658,12 +687,14 @@ export class AgentTurns<Host> {
       // join it. Nobody waits for a turn that answers none, so a page hears nothing of that until it posts.
       stream: new TurnStream((text) => {
         const [first] = turn.posts;
-        if (first) plane.streamProgress(query, streamId, text, chat, first.id);
+        if (!first) return;
+        // A page that hears nothing still gets the reply, so a send that fails costs the turn nothing.
+        try { plane.streamProgress(query, streamId, text, chat, first.id); } catch (error) { this.#log.warn('a page was not sent what a turn streamed', { ...this.#about(run), error }); }
       }, sendsReasoning),
     };
     const last = this.#runs.get(chat);
     const start = () => this.#run(run, begun);
-    const over = (last?.run.ending ? last.over.then(start, start) : start()).finally(() => {
+    const over = (last?.run.ending ? last.over : Promise.resolve()).then(start, start).finally(() => {
       if (this.#runs.get(chat)?.run === run) this.#runs.delete(chat);
     });
     this.#runs.set(chat, { run, over });
@@ -959,7 +990,7 @@ export class AgentTurns<Host> {
         tools: this.#toolsOf(run.turn).map((tool) => (postsToName(tool, run.turn).length > 0 ? takingPost(tool.definition) : tool.definition)),
       });
     } catch (cause) {
-      throw new TurnStoppedError(cause instanceof ModelRefusedError ? 'model-refused' : 'error', 'the call to the model failed', { cause });
+      throw new TurnStoppedError(cause instanceof ModelRefusedError ? 'model-refused' : 'error', MODEL_CALL_FAILED, { cause });
     }
     run.stream.flush();
     const first = shownAhead(run.turn, index).flatMap((each) => each.posts);
@@ -976,7 +1007,7 @@ export class AgentTurns<Host> {
     if (!later || later.more.first) await this.#write(run, at, withCall(at.round, i, { raw, ...outcome }));
     if (!later) return true;
     this.#requireStands(run);
-const { waitMs, unanswered, more } = later;
+    const { waitMs, unanswered, more } = later;
     this.#wait(run, { id, call: i, waitMs, unanswered, acted: { messageSnapshot: outcome.messageSnapshot, claims: outcome.claims } }, more);
     return false;
   }
@@ -1077,7 +1108,8 @@ const { waitMs, unanswered, more } = later;
     const { content, creates } = (replyFor ?? plainReply)({ ...end, message, kept, rounds: at.map(({ round }) => round) });
     const value = { content, ...(posts.length > 0 ? { answers: posts.map(({ id }) => id) } : {}) };
     const stored = await this.#stored(() => plane.ensureResources({ [message]: { typeName: '_ChatMessage', nodeId: chat, value }, ...creates }, { stillWanted: wanted }), wanted);
-    if (!stored) this.#log.warn('the id of a reply was taken, so the reply was not stored', { instanceName: lmz().instanceName, chat, message });
+    // What the reply came with is stored nowhere now, so the log keeps it.
+    if (!stored) this.#log.warn('the id of a reply was taken, so the reply was not stored', { instanceName: lmz().instanceName, chat, message, creates: Object.values(creates ?? {}).map((one) => one.value) });
     return stored;
   }
 

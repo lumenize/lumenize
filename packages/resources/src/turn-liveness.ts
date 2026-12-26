@@ -11,13 +11,12 @@
  * `failed` is always a MANUAL re-prompt — a fresh user message, a new turn — never an
  * automatic retry, so a spurious `failed` can never double-generate on its own.
  *
- * One turn runs at a time, so a post sent while another person's turn runs is `waiting`: the
- * agent gets to it when that turn ends. The other turn's chunks keep it out of `failed`, since
- * they show the agent is alive and busy, and a post still waiting with no signal for a whole
- * idle window fails like any other.
+ * One turn runs at a time in a chat, and it takes in each post that comes while it runs. So every
+ * chunk of the chat's stream is a signal for whoever waits for an answer there, whichever post the
+ * turn began with.
  */
 
-export type TurnPhase = 'awaiting' | 'waiting' | 'failed' | 'settled';
+export type TurnPhase = 'awaiting' | 'failed' | 'settled';
 
 export interface TurnLiveness {
   phase: TurnPhase;
@@ -34,7 +33,7 @@ export interface TurnLiveness {
 export const TURN_IDLE_MS = 90_000;
 
 /**
- * How often the server beats through a running turn (`turn-heartbeat.ts`): four beats per idle
+ * How often the server beats through a running turn (`agent-turn.ts` in `apps/nebula`): four beats per idle
  * window, so a turn survives three consecutive dropped chunks — chunks are best-effort and a WS
  * reconnect or a slept tab loses them — before the window can elapse on a turn that is alive.
  * Derived, not chosen independently: it is a property of the window, and moving one without the
@@ -52,31 +51,25 @@ export function signalTurn(t: TurnLiveness, now: number): TurnLiveness {
   return t.phase === 'settled' ? t : { phase: 'awaiting', lastSignalAt: now };
 }
 
-/** A chunk of ANOTHER post's turn arrived: the agent is alive and working on someone else's
- *  post, so mine is waiting its turn. Never unsettles. */
-export function signalOtherTurn(t: TurnLiveness, now: number): TurnLiveness {
-  return t.phase === 'settled' ? t : { phase: 'waiting', lastSignalAt: now };
-}
-
 /** The durable reply landed on the subscription — truth. Clears `failed` (reconciliation). */
 export function settleTurn(t: TurnLiveness): TurnLiveness {
   return { ...t, phase: 'settled' };
 }
 
-/** Periodic check: a turn awaited or waited for, with no signal inside `idleMs`, is `failed`. */
+/** Periodic check: a turn awaited, with no signal inside `idleMs`, is `failed`. */
 export function evaluateTurn(t: TurnLiveness, now: number, idleMs: number = TURN_IDLE_MS): TurnLiveness {
-  return (t.phase === 'awaiting' || t.phase === 'waiting') && now - t.lastSignalAt > idleMs ? { ...t, phase: 'failed' } : t;
+  return t.phase === 'awaiting' && now - t.lastSignalAt > idleMs ? { ...t, phase: 'failed' } : t;
 }
 
 /** Which single status bubble the thread shows beneath the durable messages. */
-export type TurnDisplay = 'streaming' | 'failed' | 'waiting' | 'thinking' | 'none';
+export type TurnDisplay = 'streaming' | 'failed' | 'thinking' | 'none';
 
 /**
  * The rendered status, derived — so PRECEDENCE lives here rather than in a template's
  * `v-if`/`v-else-if` order, where it is invisible to a test.
  *
  * ⚠️ **`failed` outranks `streaming`, and that ordering is the whole point.** A transient
- * stream clears only when its own message lands durably, so a generation that emits
+ * stream clears only when the reply to its post lands durably, so a generation that emits
  * chunks and then dies uncommitted leaves a frozen partial reply with nothing to clear
  * it — and if that outranked `failed`, it would hide the banner forever. That is the
  * "thinking… forever" hang this module exists to kill, wearing a half-written answer
@@ -84,7 +77,7 @@ export type TurnDisplay = 'streaming' | 'failed' | 'waiting' | 'thinking' | 'non
  * so a turn that is merely slow goes back to showing its stream.
  */
 export function deriveTurnDisplay(o: {
-  /** A transient stream is in flight whose message has not yet landed durably. */
+  /** A turn has streamed something, and no reply answers the post its stream names. */
   streaming: boolean;
   /** The liveness phase of my in-flight turn, if I have one. */
   phase?: TurnPhase;
@@ -93,8 +86,6 @@ export function deriveTurnDisplay(o: {
 }): TurnDisplay {
   if (o.phase === 'failed') return 'failed';
   if (o.streaming) return 'streaming';
-  // Between another turn's chunks nothing streams, and my post is waiting, not being thought about.
-  if (o.phase === 'waiting' && o.awaitingReply) return 'waiting';
   return o.awaitingReply ? 'thinking' : 'none';
 }
 
@@ -104,21 +95,43 @@ export function deriveTurnDisplay(o: {
  * race it. A `failed` turn unlocks, so a lost turn never leaves the preview locked for good.
  */
 export function previewLocked(display: TurnDisplay): boolean {
-  return display === 'streaming' || display === 'thinking' || display === 'waiting';
+  return display === 'streaming' || display === 'thinking';
 }
 
+/** The turn a page watches, by the first post it answers, which stays the first however many join it. */
+export interface WatchedTurn {
+  post: string;
+  /** Epoch ms from which the page counts how long the turn has run. */
+  since: number;
+  /** What each run of the turn has streamed so far, oldest first. */
+  runs: ReadonlyArray<{ stream: string; text: string }>;
+}
+
+/**
+ * What a page holds of the turn it watches, once `text` has come under the id `stream`. A turn that waits
+ * for a tab or for `.dev` ends its run and goes on in another, whose stream has a new id and starts with
+ * no text. So a page that went by that id would set its clock and its steps back in the middle of a turn.
+ */
+export function watchTurn(held: WatchedTurn | null, { post, stream, text, now }: { post: string; stream: string; text: string; now: number }): WatchedTurn {
+  if (held?.post !== post) return { post, since: now, runs: [{ stream, text }] };
+  return { ...held, runs: [...held.runs.filter((run) => run.stream !== stream), { stream, text }] };
+}
+
+/** All that a turn has streamed, a line break between its runs. */
+export const streamedText = ({ runs }: WatchedTurn): string => runs.map(({ text }) => text).join('\n');
+
 // ── What a running turn's stream says it is doing ──
-// The stream is text: the model's thinking as it arrives, and a line for each step the loop
+// The stream is text: the model's thinking as it arrives, and a line for each step the turn
 // takes. Between them come long silences — the model writing a whole file as one tool call, a
 // build — so a page shows a clock, and the newest thing the text says ({@link readTurnStream}).
 
-/** Starts the line of a step the loop took: a file written, a build started. Counted. */
-export const STEP_MARK = '▸ ';
+/** Starts the line of a step the turn took: a file written, a build started. Counted. */
+const STEP_MARK = '▸ ';
 /** Starts the line saying the model has begun writing a tool call. Not counted: its step line follows. */
-export const PENDING_MARK = '◦ ';
+const PENDING_MARK = '◦ ';
 
 /** Starts the line saying the model is writing text, sent where the words themselves are not. */
-export const WRITING_MARK = '✎ ';
+const WRITING_MARK = '✎ ';
 
 /** A step's line in the stream, on a line of its own whatever came before it. */
 export function stepLine(step: string): string { return `\n${STEP_MARK}${step}\n`; }

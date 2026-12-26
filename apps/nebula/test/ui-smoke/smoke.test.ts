@@ -141,7 +141,7 @@ describe.runIf(HAS_DOCKER)('Studio UI smoke (wrangler dev + Docker)', () => {
   // disk, so real processes see it). With WS_ROOT paths the full build runs under local
   // `wrangler dev` + Docker — harness/scenarios/build-box.ts passes its whole contract
   // locally. Timeout 240s: the inner waitForFunction budget is 180s.
-  it('prompt → Galaxy chat codegen loop + build updates the preview (env.AI + Docker)', { timeout: 240_000 }, async () => {
+  it('prompt → a turn of the agent and its build updates the preview (env.AI + Docker)', { timeout: 240_000 }, async () => {
     expect(authed, 'login step must have established a session').not.toBeNull();
     const { page } = authed!;
 

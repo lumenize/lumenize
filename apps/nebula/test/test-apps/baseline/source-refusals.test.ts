@@ -142,7 +142,7 @@ describe('the source check refusals reach every reader', () => {
     await t.turn([text('ok')], 'thanks');
     const history = await t.history();
     // An entry's content can span lines (the reply's held-back line), so split on entries.
-    const lines = history.split('\n- ').filter((l) => l.startsWith('agent'));
+    const lines = history.split('\n- ').filter((l) => /^\S+ agent/.test(l));
     expect(lines[0]).toContain('refusals=[v-memo] src/App.vue:2');
     expect(lines).toHaveLength(2);
     expect(lines[1]).not.toContain('refusals=');

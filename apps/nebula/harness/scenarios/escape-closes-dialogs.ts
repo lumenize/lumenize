@@ -27,6 +27,7 @@ import type { Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
+import { limbs } from '../lib/limbs';
 import { testSlug } from '../lib/test-scopes';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser, answerAboutForm } from '../lib/browser';
 
@@ -62,16 +63,7 @@ async function escapeCloses(page: Page, testId: string, param: string): Promise<
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
-  const failures: string[] = [];
-  const limb = async (name: string, checks: () => Promise<void>) => {
-    try {
-      await checks();
-      console.error(`  ✓ ${name}`);
-    } catch (e) {
-      failures.push(`${name}: ${(e as Error).message}`);
-      console.error(`  ✗ ${name}: ${(e as Error).message}`);
-    }
-  };
+  const { limb, finish } = limbs();
 
   const browser = await launchChromium();
   const vite = await bootStudioVite(stack.baseUrl);
@@ -113,5 +105,5 @@ export async function run(stack: DevStack): Promise<void> {
     await vite.close();
     await browser.close();
   }
-  if (failures.length) throw new Error(`${failures.length} limb(s) failed:\n  ${failures.join('\n  ')}`);
+  finish();
 }

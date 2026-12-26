@@ -1,5 +1,5 @@
 /**
- * The Messages-API mapping — pure, so this is its tier: a request built from the loop's messages,
+ * The Messages-API mapping — pure, so this is its tier: a request built from a turn's messages,
  * and a stream folded into the completion `parseModelTurn` reads. The stream sample is the event
  * shape the Messages API streamed on 2026-12-07, trimmed. The live runs of the build scenarios on
  * the second model are what show the lane works end to end; this pins the cases a run reaches only
@@ -9,7 +9,6 @@ import { describe, it, expect } from 'vitest';
 import { assembleStream, type ModelPiece } from '../src/model-stream';
 import { chatUsageOf, toMessagesRequest, type MessagesUsage } from '../src/messages-api';
 import { reduceMessagesEvent } from '../src/messages-api';
-import { pendingLine } from '@lumenize/resources/turn-liveness';
 import { HISTORY_HEADER } from '../src/codegen-loop';
 
 const ev = (type: string, body: Record<string, unknown>) => `event: ${type}\ndata: ${JSON.stringify({ type, ...body })}\n\n`;
@@ -45,8 +44,7 @@ function streamOf(text: string, pieces = 9): ReadableStream<Uint8Array> {
 
 describe('a Messages stream folded into a completion', () => {
   it('keeps the thinking, the text, each tool call whole, the finish and the usage', async () => {
-    const shown: string[] = [];
-    const out = await assembleStream(streamOf(SAMPLE), (t) => shown.push(t), reduceMessagesEvent);
+    const out = await assembleStream(streamOf(SAMPLE), reduceMessagesEvent);
     const choice = out.choices[0]!;
     expect(choice.finish_reason).toBe('tool_calls');
     expect(choice.message.reasoning_content).toBe('Read the file first.');
@@ -56,26 +54,24 @@ describe('a Messages stream folded into a completion', () => {
       { id: 'toolu_2', type: 'function', function: { name: 'mark_complete', arguments: '{}' } },
     ]);
     expect(out.usage).toEqual({ input_tokens: 4, cache_creation_input_tokens: 2165, cache_read_input_tokens: 8288, output_tokens: 170 });
-    expect(shown.join('')).toContain(pendingLine('read_file'));
-    expect(shown.join('')).toContain('Read the file first.Reading it.');
   });
 
   it('says which piece is reasoning, which is the reply\'s text, and which is part of a tool call', async () => {
     const pieces: ModelPiece[] = [];
-    await assembleStream(streamOf(SAMPLE), undefined, reduceMessagesEvent, { onPiece: (p) => pieces.push(p) });
+    await assembleStream(streamOf(SAMPLE), reduceMessagesEvent, { onPiece: (p) => pieces.push(p) });
     expect(pieces).toEqual([
       { kind: 'reasoning', text: 'Read the file first.' },
       { kind: 'text', text: 'Reading it.' },
-      { kind: 'tool', text: '' },
+      { kind: 'tool', text: '', begins: 'read_file' },
       { kind: 'tool', text: '{"path"' },
       { kind: 'tool', text: ': "src/App.vue"}' },
-      { kind: 'tool', text: '' },
+      { kind: 'tool', text: '', begins: 'mark_complete' },
     ]);
   });
 
   it('fails the call on an error event', async () => {
     const text = ev('message_start', { message: { usage: {} } }) + ev('error', { error: { type: 'overloaded_error', message: 'Overloaded' } });
-    await expect(assembleStream(streamOf(text, 2), undefined, reduceMessagesEvent)).rejects.toThrow('overloaded_error: Overloaded');
+    await expect(assembleStream(streamOf(text, 2), reduceMessagesEvent)).rejects.toThrow('overloaded_error: Overloaded');
   });
 
   it('reports usage in the chat-completions names, keeping the cache split', () => {
@@ -86,7 +82,7 @@ describe('a Messages stream folded into a completion', () => {
   });
 });
 
-describe('the loop\'s messages as a Messages request', () => {
+describe('a turn\'s messages as a Messages request', () => {
   const tools = [{ type: 'function', function: { name: 'read_file', description: 'Read one file.', parameters: { type: 'object', properties: { path: { type: 'string' } } } } }];
 
   it('lifts the system layer, merges a tool result with the feedback after it, and drops an empty text', () => {

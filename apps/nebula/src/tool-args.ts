@@ -5,7 +5,7 @@
 import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runtime';
 
 /** The keys of `args` that `properties`, a tool's declared ones, does not hold. Sorted. */
-export function unknownKeys(properties: object, args: unknown): string[] {
+function unknownKeys(properties: object, args: unknown): string[] {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) return [];
   return Object.keys(args).filter((key) => !Object.hasOwn(properties, key)).sort();
 }

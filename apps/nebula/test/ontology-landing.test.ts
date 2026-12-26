@@ -9,7 +9,8 @@
  * drives the landing through a real build and a real Star.
  */
 import { describe, it, expect } from 'vitest';
-import { decideLanding, heldBackLine, isDevStarCall, stepLimitFallback, unbuiltWrites } from '../src/galaxy';
+import { decideLanding, isDevStarCall } from '../src/galaxy';
+import { heldBackLine, stepLimitLine, unbuiltWrites } from '../src/studio-agent';
 import { SKIPPED_FOR_ONTOLOGY, SKIPPED_FOR_SOURCE_CHECK } from '../src/build-report';
 import type { BuildReport } from '../src/build-report';
 
@@ -133,12 +134,13 @@ describe('heldBackLine', () => {
   });
 });
 
-describe('stepLimitFallback', () => {
+const WRITE = { name: 'write_file', args: { path: 'src/App.vue' }, result: { written: 'src/App.vue' } };
+const BUILD = { name: 'build', args: {}, result: {} };
+
+describe('stepLimitLine', () => {
   // What a turn stopped at the step limit says when the model wrote nothing. Pure, so it needs no
   // running system. Mutations: drop the unbuilt arm and its row claims the preview is current.
   const landed = report({ preview: { refreshed: true, why: 'clean build, landed' } });
-  const WRITE = { name: 'write_file' };
-  const BUILD = { name: 'build' };
   const git = (args: string[], exitCode = 0) => ({ name: 'git', args: { args }, result: { stdout: '', stderr: '', exitCode } });
   it.each([
     { name: 'nothing written', calls: [], r: undefined, state: 'I changed no files.' },
@@ -156,14 +158,14 @@ describe('stepLimitFallback', () => {
     { name: 'a clone into a reference', calls: [git(['clone', 'https://host.invalid/a', '.references/a'])], r: undefined, state: 'I changed no files.' },
     { name: 'a pull in a reference', calls: [git(['-C', '.references/a', 'pull'])], r: undefined, state: 'I changed no files.' },
   ])('$name', ({ calls, r, state }) => {
-    expect(stepLimitFallback(calls, r)).toBe(`I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`);
+    expect(stepLimitLine(calls, r)).toBe(`I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`);
   });
 
   it('a write counts as unbuilt only when it follows the last build and did not fail', () => {
-    expect(unbuiltWrites([{ name: 'write_file' }, { name: 'build' }])).toBe(false);
-    expect(unbuiltWrites([{ name: 'build' }, { name: 'edit_file' }])).toBe(true);
-    expect(unbuiltWrites([{ name: 'build' }, { name: 'write_file', error: 'malformed' }])).toBe(false);
-    expect(unbuiltWrites([{ name: 'write_file' }])).toBe(true);
+    expect(unbuiltWrites([WRITE, BUILD])).toBe(false);
+    expect(unbuiltWrites([BUILD, { ...WRITE, name: 'edit_file' }])).toBe(true);
+    expect(unbuiltWrites([BUILD, { ...WRITE, error: 'malformed' }])).toBe(false);
+    expect(unbuiltWrites([WRITE])).toBe(true);
     expect(unbuiltWrites([])).toBe(false);
   });
 });

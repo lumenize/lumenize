@@ -205,8 +205,8 @@ describe('a Galaxy builds its tree at every start', { timeout: 60_000 }, () => {
 
 describe('a post finds the agent\'s grant revoked', { timeout: 60_000 }, () => {
   // No reset here: the Galaxy that took the revoke is the one that takes the post. MUTATIONS: drop
-  // the trigger's restore, and the grant stays missing and the post is not waiting. Restore after
-  // the trigger reads the waiting posts, and no turn starts, so no model call is held. Await before the
+  // the restore a post brings, and the grant stays missing and no turn starts. Restore after the
+  // agent reads the waiting posts, and no turn starts, so no model call is held. Await before the
   // restore, and the grant is not back as the Galaxy finishes hearing of the post.
   it('writes it back before the agent reads the thread, so the post starts its turn', async () => {
     const a = await app();

@@ -18,6 +18,9 @@ const ran = (): Array<[tool: string, path: string]> => logged('nebula.StarTest.p
 /** Each time a run of a turn in this chat began or was over, in order. */
 const runs = (chat: string): string[] => logged('nebula.StarTest.parts')
   .filter(({ data }) => (data as { chat?: string }).chat === chat).map(({ message }) => message!);
+/** What the turns logged at `error`, each with its detail. */
+const errorsOfTurns = () => logged('nebula.Star.turn').filter(({ level }) => level === 'error')
+  .map(({ message, data }) => [message, (data as { detail: string }).detail]);
 const done = (message = 'Done.') => ({ tool: 'mark_complete', args: { message } });
 const write = (path: string, more: object = {}) => ({ tool: 'write_test', args: { path, ...more } });
 const read = (path: string) => ({ tool: 'read_test', args: { path } });
@@ -98,6 +101,21 @@ describe('what the model is sent', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
+  // A turn may read a file early and make many calls after it. MUTATION: ask the tool for the content each
+  // time the model is sent it.
+  it('is content that was read once for the whole run, as it is a file\'s of that moment', async () => {
+    const app = await appWithParts();
+    const path = `once-${crypto.randomUUID()}.md`;
+    await app.script([read(path)], [read('b.md')], [write('c.md')], [done()]);
+    await app.reply(app.chat, await app.say('Go.'));
+    const requests = await app.requests() as Array<Array<{ content: unknown }>>;
+    const held = requests.map((messages) => messages.filter(({ content }) => typeof content === 'string' && content.includes(`what oid-of-${path} holds`)).length);
+    expect(held, 'each request after the call holds it').toEqual([0, 1, 1, 1]);
+    const asked = logged('nebula.StarTest.parts').filter(({ data }) => (data as { tool?: string; path?: string }).tool === 'content' && (data as { path?: string }).path === path);
+    expect(asked, 'and it was read once').toHaveLength(1);
+    app.dispose();
+  });
+
   // MUTATION: give the tool that ends a turn the argument too.
   it('is each tool with the post its call is for, but for the one that ends a turn, which answers every post', async () => {
     const app = await appWithParts();
@@ -114,7 +132,7 @@ describe('what the model is sent', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
-  // MUTATION: leave the host's words out.
+  // MUTATIONS: leave the host's words out. Send the call back as the model wrote it.
   it('is the host\'s own words after what is wrong with arguments that are not JSON, where it has some', async () => {
     const [app, plain] = await Promise.all([appWithParts(), scriptedStar()]);
     await app.script([{ tool: 'write_test', args: '{"path":' }], [done()]);
@@ -122,6 +140,9 @@ describe('what the model is sent', { timeout: 60_000 }, () => {
     const chat = await plain.sally.client.chats.open([]);
     await plain.script([{ tool: 'open_file', args: '{"path":' }], [{ text: 'Done.' }]);
     const without = (await plain.ask(plain.sally, chat, 'Go.')).calls[0]!.error!;
+    // The model service refuses a request that holds such arguments, so its own call goes back without them.
+    const sentBack = (await app.requests())[1]!.find(({ role }) => role === 'assistant') as unknown as { tool_calls: Array<{ function: { arguments: string } }> };
+    expect(sentBack.tool_calls.map((call) => call.function.arguments)).toEqual(['{}']);
     expect(without).toMatch(/^the arguments of open_file are not JSON: .*[^.]$/);
     expect(error).toBe(`${without.replace('open_file', 'write_test')}. Write a smaller file.`);
     app.dispose();
@@ -185,6 +206,7 @@ describe('a call made before in its turn', { timeout: 60_000 }, () => {
     await app.script([write('a')], [{ text: 'Hm.' }, write('b')], [write('c')], [{ text: 'Hm. ' }, write('d')]);
     const post = await app.say('Go.');
     expect(await app.said(post)).toBe('Hm. \nStopped by loop-detected: repeated model text.');
+    expect(errorsOfTurns()).toEqual([['turn failed: loop-detected', 'repeated model text']]);
     expect(ran().map(([, path]) => path)).toEqual(['a', 'b', 'c']);
     app.dispose();
   });
@@ -192,12 +214,13 @@ describe('a call made before in its turn', { timeout: 60_000 }, () => {
 
 describe('a turn that a tool ends', { timeout: 60_000 }, () => {
   // MUTATIONS: hand `ends` no calls that came before. Run what follows the call that ended it.
-  it('stops at the second build whose box did not run, and runs nothing after it', async () => {
+  it('stops at the second build whose box did not run, runs nothing after it, and logs that once', async () => {
     const app = await appWithParts();
     await app.script([build({ box: false })], [build()], [build({ box: false }), write('a')]);
     const post = await app.say('Go.');
     expect(await app.said(post)).toBe('Stopped by build-unavailable: the box failed twice.');
     expect(ran()).toEqual([]);
+    expect(errorsOfTurns()).toEqual([['turn failed: build-unavailable', 'the box failed twice']]);
     app.dispose();
   });
 
@@ -248,8 +271,7 @@ describe('a turn that can\'t finish', { timeout: 60_000 }, () => {
     const post = await app.say('Go.');
     if (during) { await untilHeld(); await during(app); }
     expect(await app.said(post)).toBe(`Let me see.\nStopped by ${stop}: ${detail}.`);
-    const errors = logged('nebula.Star.turn').filter(({ level }) => level === 'error');
-    expect(errors.map(({ message, data }) => [message, (data as { detail: string }).detail])).toEqual([[`turn failed: ${stop}`, detail]]);
+    expect(errorsOfTurns()).toEqual([[`turn failed: ${stop}`, detail]]);
     app.dispose();
   });
 });
@@ -295,7 +317,32 @@ describe('what is stored with a turn\'s reply', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
-  // MUTATIONS: store what goes with a reply whose id is taken. Go on with the turn there.
+  // A turn that is taken up again with its reply stored is over at its first step, and the next turn begins
+  // inside that step.
+  // MUTATION: put a run on `#runs` once its first step is done → the next run finds none there, and
+  // begins before this one is over.
+  it('leaves the next turn to begin once that run is over, where a restart hid that the reply was stored', async () => {
+    const app = await appWithParts();
+    await app.script([{ hold: true }, done('First.')]);
+    const first = await app.say('Go.');
+    await untilHeld();
+    const before = (await app.record(app.chat)) as ChatRecord;
+    await app.star().releaseForTest();
+    expect(await app.said(first)).toBe('First.');
+    await vi.waitFor(() => expect(runs(app.chat)).toEqual(['run began', 'run over']));
+    await app.star().putChatRecordForTest(app.chat, before);
+    // The record has a turn at work, so this one waits.
+    const second = await app.say('And this.');
+    expect(runs(app.chat)).toHaveLength(2);
+    await app.script([done('Second.')]);
+    await app.restart();
+    expect(await app.said(second)).toBe('Second.');
+    await vi.waitFor(() => expect(runs(app.chat).slice(2), 'each run is over before the next begins').toEqual(['run began', 'run over', 'run began', 'run over']));
+    app.dispose();
+  });
+
+  // MUTATIONS: store what goes with a reply whose id is taken. Go on with the turn there. Log the line
+  // without what was to be stored, or with the ids alone.
   it('is not stored where somebody took the reply\'s id first, and the turn is over', async () => {
     const id = crypto.randomUUID();
     const app = await appWithParts({ creates: { id, nodeId: APP_CHATS_NODE_ID } });
@@ -311,7 +358,8 @@ describe('what is stored with a turn\'s reply', { timeout: 60_000 }, () => {
     expect(await app.items(APP_CHATS_NODE_ID), 'what the next turn stored with its reply').toMatchObject([{ id }]);
     expect((await app.items(APP_CHATS_NODE_ID))[0]!.meta.validFrom).toBe((await app.reply(app.chat, message)).meta.validFrom);
     expect((await app.postsOn(app.chat)).filter(({ value }) => value.answers?.includes(post))).toEqual([]);
-    expect(logged('nebula.Star.turn', 'the id of a reply was taken, so the reply was not stored').length).toBe(1);
+    expect(logged('nebula.Star.turn', 'the id of a reply was taken, so the reply was not stored').map(({ data }) => data))
+      .toMatchObject([{ chat: app.chat, message, creates: [{ name: 'complete', bought: false }] }]);
     app.dispose();
   });
 });
@@ -447,13 +495,40 @@ describe('what goes on around each run of a turn', { timeout: 60_000 }, () => {
 });
 
 describe('what a page is sent', { timeout: 60_000 }, () => {
-  // MUTATIONS: send a tool's own words before it has run. Send no reasoning.
-  it('is the reasoning, and a tool\'s words about what it did once it has done it, where the host sends those', async () => {
+  // MUTATIONS: send a tool's own words before it has run. Send no reasoning. Say nothing as a call begins.
+  it('is the reasoning, which call has begun, and a tool\'s words about what it did once it has done it, where the host sends those', async () => {
     const app = await appWithParts();
     const pieces = await hear(app.sally, app.chat);
     await app.script([{ reasoning: 'A file is missing.' }, write('a.md')], [done()]);
     await app.reply(app.chat, await app.say('Go.'));
-    expect(words(pieces)).toMatch(/A file is missing\.\s*\n\S* wrote a\.md as oid-of-a\.md/);
+    expect(words(pieces)).toMatch(/A file is missing\.\s*\n\S* preparing write_test…\s*\n\S* wrote a\.md as oid-of-a\.md/);
+    app.dispose();
+  });
+
+  // A page is sent words from a timer as well as from the turn's own steps. MUTATION: let a send that fails throw.
+  it('costs the turn nothing where it cannot be sent', async () => {
+    const app = await appWithParts({ signalMs: 20, sendsFail: true });
+    await app.script([{ hold: true }, { reasoning: 'A file is missing.\n' }, write('a.md')], [done()]);
+    const post = await app.say('Go.');
+    await untilHeld();
+    await untilLogged('nebula.StarTest.parts', 'a send failed', 3); // of the timer's, since the model has said nothing
+    await app.star().releaseForTest();
+    expect(await app.said(post)).toBe('Done.');
+    expect(logged('nebula.Star.turn', 'a page was not sent what a turn streamed').length).toBeGreaterThan(3);
+    app.dispose();
+  });
+
+  // MUTATION: send each piece as it comes.
+  it('is joined up from the model\'s small pieces, so that a page hears a few times a second', async () => {
+    const app = await appWithParts();
+    const pieces = await hear(app.sally, app.chat);
+    const thought = 'First I read the file, then I look at what it lacks, and then I write it.';
+    await app.script([...thought.split(/(?<= )/).map((reasoning) => ({ reasoning })), ...[done()].flat()]);
+    await app.reply(app.chat, await app.say('Go.'));
+    expect(words(pieces)).toContain(thought);
+    // Its longest word and the space after it are 6 characters, so a page that heard every piece heard none this long.
+    const said = pieces.filter(({ text }) => text !== '' && thought.includes(text));
+    expect(said.map(({ text }) => text.length >= 32)).toEqual([true, true]);
     app.dispose();
   });
 });

@@ -11,7 +11,7 @@
  *  - the command surface is **admin-gated** (the guard's operands, tested pure).
  *
  * The source-of-truth git round-trip (writeSource distinct oids / readSource latest) is
- * exercised as a fixture step here and end-to-end by the codegen-loop integration tests.
+ * exercised as a fixture step here, and through the agent's own tools by `studio-tools.test.ts`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
@@ -43,7 +43,7 @@ const uniqueGalaxyScope = () => `u${crypto.randomUUID().slice(0, 8)}.app`;
 const versionOf = scaffoldVersionWith;
 
 // Direct in-DO call, which returns the method's result where the mesh's early-ack path returns
-// only {$ack}. It runs under an admin's call context (`asCaller`): a loop tool runs only under
+// only {$ack}. It runs under an admin's call context (`asCaller`): a tool of Studio's agent runs only under
 // the claims recorded on a post, which a probe writes itself, as its caller (`as-caller.ts`).
 const inDO = (binding: any, instance: string, fn: (inst: any) => unknown) =>
   (runInDurableObject as any)(binding.getByName(instance), (inst: any) => asCaller(instance, () => fn(inst), inst));
@@ -359,7 +359,7 @@ describe('the .dev Star runs the last landed build\'s row; nothing else moves it
     await inDO(env.GALAXY, galaxy, (s) => s.writeSource(TYPES_PATH, TODO_V1));
     // A turn's build lands the row and, in this lane's probe, sends `.dev` no install, so the pull
     // is the only way in. A direct `buildNow` sends one, which installs whether or not the pull works.
-    await inDO(env.GALAXY, galaxy, (s) => s.buildForTurn({}));
+    await inDO(env.GALAXY, galaxy, (s) => s.buildForTurn({}, { chat: 'a-chat', call: 'a-call' }));
     const version = (await devRowVersion(galaxy))!;
     expect(await inDO(env.STAR, star, (s) => s.inspectOntologyIndex())).toEqual([]);
     // A data op naming the landed version, from a plain MEMBER at the star — no `scopeAdmin`
@@ -506,40 +506,5 @@ describe('requireDominionHere, tested pure', () => {
     // the caller gets the clean scope-naming denial. Mutation: drop the truthiness guard in
     // `hasDominionOver` → this reds with a TypeError instead.
     expect(guard({ access: { scopeAdmin: true } })).toThrow('Admin access required for');
-  });
-});
-
-describe('Galaxy turn runner — single-flight latch + generation deadline', () => {
-  // The criterion the deadline exists for: a NEVER-RESOLVING model call must not wedge the
-  // core loop with every suite green — the latch would refuse every later message forever.
-  // Driven through the REAL early-ack envelope path; the probe captures commits + timings
-  // in storage, polled here.
-  it('a hung generation is deadline-released, the latch refuses DURING it, and a post-deadline fresh trigger generates', async () => {
-    const scope = uniqueGalaxyScope();
-    // The scenario writes its three posts itself, through the plane, which takes a write only
-    // from a Client's call and records that call's claims: so the call names a Client as its
-    // origin and carries a subject.
-    await fire(env.GALAXY_DEADLINE, 'GALAXY_DEADLINE', scope, 'chatDeadlineScenario', [],
-      { sub: 'admin', aud: scope, profileId: 'p-admin', access: { scopeAdmin: true, authScope: scope.split('.')[0] } },
-      [{ type: 'LumenizeClient', bindingName: 'GALAXY_DEADLINE', instanceName: `${scope}/admin.tab` }]);
-    const outcome = await vi.waitFor(async () => {
-      const o = await inDO(env.GALAXY_DEADLINE, scope,
-        (inst: any) => inst.ctx.storage.kv.get('probe:scenario'));
-      expect(o).toBeTruthy();
-      return o as { busyMs: number; hungMs: number; committed: { messageId: string; content: string; answers: string[] }[] };
-    }, { timeout: 15000 });
-
-    // (2) The single-flight refusal returned AT ONCE (no model round, no deadline wait).
-    expect(outcome.busyMs).toBeLessThan(300);
-    // (3) The hung turn released at the deadline (~800ms), not at the model (never).
-    expect(outcome.hungMs).toBeGreaterThanOrEqual(700);
-    expect(outcome.hungMs).toBeLessThan(5000);
-    // (4) THE CRITERION: the hung turn ends in our own line at the deadline, and the fresh
-    // post-deadline turn commits its own reply. The busy turn (refused) committed nothing.
-    // Mutation: leave a turn the deadline cuts off without a message → only the fresh one commits.
-    expect(outcome.committed).toHaveLength(2);
-    expect(outcome.committed[0]!.answers).toEqual(['m-hung']);
-    expect(outcome.committed[0]!.content.endsWith('This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.')).toBe(true);
-    expect(outcome.committed[1]).toMatchObject({ content: 'fresh turn ran', answers: ['m-fresh'] });
   });
 });

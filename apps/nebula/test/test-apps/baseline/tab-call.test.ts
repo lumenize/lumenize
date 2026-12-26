@@ -1,6 +1,6 @@
 /**
- * A turn's `run_in_tab` call leaves the Galaxy by its result handler, and nothing waits for it:
- * the run that sends it ends, and the tab's answer, written on the round, starts the next run.
+ * A turn waits for a tab's answer without holding the Galaxy awake: the run that asks ends, and the
+ * answer, stored on the round, starts the next run.
  *
  * Two people share one chat, as in `run-in-tab.test.ts`: the app's owner, Jennifer, and a
  * collaborator, Austen, each with Studio open. Every test drives real clients, real posts and
@@ -10,18 +10,19 @@
  * model, a real browser and real frames.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { postsOf } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
 import type { RunAnswer } from '@lumenize/resources/frontend';
-import { INTERRUPTED_CALL_ERROR } from '../../../src/codegen-loop';
 import type { StoredRound } from '../../../src/model-reply';
-import { universeAdminClient, createSubject, createInvitedClient, turnSummaryOf, agentPostSaying, turnRoundsOf } from '../../test-helpers';
+import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, turnSummaryOf, replyTo, agentPostSaying, turnRoundsOf } from '../../test-helpers';
+import { evict } from './scripted-app';
+import { call } from './scripted-reply';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
+import type { TurnRecord } from '../../../src/agent-turn';
 
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uniqueScope = () => `tc-${crypto.randomUUID().slice(0, 8)}.app`;
@@ -34,13 +35,6 @@ beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown a
 afterEach(() => clearDebugSink());
 const lineAt = (namespace: string, message: string, match: (d: Record<string, unknown>) => boolean = () => true) =>
   entries.findIndex((e) => e.namespace === namespace && e.message === message && match(e.data ?? {}));
-
-/** One model round that calls one tool, with `content` beside the call. */
-const call = (name: string, args: object, content = '') => ({
-  choices: [{ message: { content, reasoning_content: '', tool_calls: [
-    { id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(args) } },
-  ] } }],
-});
 
 /** An answer a test lets go of when it chooses. */
 function held<T>(value: () => T | Promise<T>): { answer: () => Promise<T>; release: () => void } {
@@ -80,7 +74,8 @@ async function cast(scope: string) {
     j, a, ran, answers, probe, message, rounds,
     seed: (script: unknown[]) => probe((g) => g.seedChatScriptForTest(script)),
     calls: (): Promise<number> => probe((g) => g.modelCallsForTest()),
-    row: (): Promise<{ message: string; interrupted: number[] } | undefined> => probe((g) => g.turnRowForTest()),
+    turn: (): Promise<TurnRecord | undefined> => probe((g) => g.turnForTest()),
+    requests: (): Promise<Array<Array<{ role: string; content?: unknown }>>> => probe((g) => g.takeSeenMessagesForTest()),
     dispose: () => { thread[Symbol.dispose](); j[Symbol.dispose](); a[Symbol.dispose](); },
   };
 }
@@ -88,72 +83,65 @@ async function cast(scope: string) {
 /** Wait until the tab call is out: the Studio tab has been asked to run the code. */
 const asked = (c: { ran: unknown[] }, n = 1) => vi.waitFor(() => expect(c.ran.length).toBeGreaterThanOrEqual(n), { timeout: 15_000 });
 
-describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => {
-  // MUTATION: let the trigger ignore the row → Austen's post starts a turn while the call is out.
-  it('a second person\'s post waits while a tab call is out, and a decision takes it up once the first turn commits', async () => {
+describe('a turn waits for a tab without holding the Galaxy awake', { timeout: 120_000 }, () => {
+  // MUTATION: go on with only the posts the turn had as it asked → Austen's post waits for a turn of its own.
+  it('and a post that comes meanwhile joins the turn, whose next request has the answer and the post', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    const tab = held<RunAnswer>(() => ({ ok: true, value: 'ran' }));
+    const tab = held<RunAnswer>(() => ({ ok: true, value: 'ran in her tab' }));
     c.answers(c.j, 'jennifer', tab.answer);
-    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' })]);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran it, Jennifer. Austen, yours is next.' })]);
     const j1 = await c.j.postUserMessage('Run something in my tab.');
     await asked(c);
     const a1 = await c.a.postUserMessage('And something for me, please.');
-    await vi.waitFor(() => expect(lineAt('nebula.Galaxy.trigger', 'waiting: a turn\'s row is open', (d) => d.resourceId === a1)).toBeGreaterThan(-1), { timeout: 15_000 });
     expect(await c.calls()).toBe(1);
 
-    await c.seed([
-      call('mark_complete', { message: 'Ran it.' }),
-      // The closing step sees Austen's post and answers nobody.
-      call('mark_complete', { message: 'Ran it, and saw your post, Austen.' }),
-      call('take_up', { postId: a1 }),
-      call('mark_complete', { message: 'Done for Austen.' }),
-    ]);
     tab.release();
-    const first = await c.message('Ran it, and saw your post, Austen.');
-    expect((first.value as { answers?: string[] }).answers?.[0]).toBe(j1);
-    const second = await c.message('Done for Austen.');
-    expect((second.value as { answers?: string[] }).answers?.[0]).toBe(a1);
-    expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.turn' && e.message === 'decision').map((e) => e.data?.postId)).toEqual([a1]);
-    expect(await c.calls()).toBe(5);
+    expect((await replyTo(c.j, a1)).value).toEqual({ content: 'Ran it, Jennifer. Austen, yours is next.', answers: [j1, a1] });
+    const [, second] = await c.requests();
+    expect(second!.filter((m) => m.role === 'tool').map((m) => m.content)).toEqual(['{"ok":true,"value":"ran in her tab"}']);
+    expect(JSON.stringify(second!.at(-1))).toContain('And something for me, please.');
+    expect(await c.calls()).toBe(2);
     c.dispose();
   });
 
-  // MUTATION: run the cut call again on the wake → Jennifer's tab is asked twice.
-  it('a reset before the tab answers: the call holds the interrupted error, and the model is called once for the next round', async () => {
+  // MUTATIONS: ask the tab again as the turn is taken up → Jennifer's tab runs the code twice. End the
+  // call as the turn is taken up → the model reads an error, and the tab's answer goes nowhere.
+  it('and a reset before the tab answers loses nothing: the answer that comes after it is the call\'s result', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    c.answers(c.j, 'jennifer', () => new Promise<RunAnswer>(() => { /* never answers */ }));
+    c.answers(c.j, 'jennifer', () => new Promise<RunAnswer>(() => { /* its answer is given by hand below */ }));
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Done after the reset.' })]);
-    await c.probe((g) => g.holdModelCallForTest(2));
-    await c.j.postUserMessage('Run something in my tab.');
+    const j1 = await c.j.postUserMessage('Run something in my tab.');
     await asked(c);
-    const { message } = (await c.row())!;
-    await (runInDurableObject as any)(env.GALAXY.getByName(scope), (_i: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
-      .catch(() => { /* the abort rejects the call that made it */ });
-    await vi.waitFor(() => expect(entries.some((e) => e.namespace === 'nebula.GalaxyTest.hold' && e.data?.call === 2)).toBe(true), { timeout: 15_000 });
+    const waiting = await vi.waitFor(async () => { const turn = await c.turn(); expect(turn?.waiting).toBeDefined(); return turn!.waiting!; }, { timeout: 15_000 });
+    await evict(scope);
+    await vi.waitFor(async () => { expect((await c.turn())?.waiting).toEqual(waiting); }, { timeout: 15_000 });
+    expect(await c.calls()).toBe(1);
 
-    expect((await c.row())!.interrupted).toEqual([]);
-    expect(await c.calls()).toBe(2);
-    expect((await c.rounds(message))[0]!.round.calls[0]!.error).toBe(INTERRUPTED_CALL_ERROR);
-    await c.probe((g) => g.releaseForTest());
-    await c.message('Done after the reset.');
+    await c.probe((g) => g.tabAnswersForTest({ call: waiting.id, tab: 'me', code: 'return 1' }, addressOfClient(c.j), { ok: true, value: 'late' }));
+    const reply = await replyTo(c.j, j1);
+    expect((reply.value as { content: string }).content).toBe('Done after the reset.');
+    const [first] = await c.rounds(reply.id);
+    expect([first!.round.calls[0]!.result, first!.round.calls[0]!.error]).toEqual([{ ok: true, value: 'late' }, undefined]);
     expect(c.ran).toHaveLength(1);
+    expect(await c.calls()).toBe(2);
     c.dispose();
   });
 
-  // MUTATION: write the answer whatever the round's version → the repeat adds a snapshot.
-  it('the same answer delivered twice adds one snapshot, and the model is called once', async () => {
+  // MUTATION: store an answer whether or not its call still waits → the repeat adds a snapshot.
+  it('and the same answer delivered twice adds one snapshot, and the model is called once', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Answered once.' })]);
     await c.probe((g) => g.holdModelCallForTest(2));
     await c.j.postUserMessage('Run something in my tab.');
     await vi.waitFor(() => expect(entries.some((e) => e.namespace === 'nebula.GalaxyTest.hold' && e.data?.call === 2)).toBe(true), { timeout: 15_000 });
-    const { message } = (await c.row())!;
+    const { message } = (await c.turn())!;
     const [round] = await c.rounds(message);
 
     await c.probe((g) => g.replayTabAnswerForTest());
+    expect(lineAt('nebula.Galaxy.runInTab', 'a tab answered a call that no turn waits on')).toBeGreaterThan(-1);
     expect(await c.probe((g) => g.snapshotRowsForTest(round!.id))).toHaveLength(2);
     await c.probe((g) => g.releaseForTest());
     await c.message('Answered once.');
@@ -162,8 +150,28 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     c.dispose();
   });
 
-  // MUTATION: give the warm latch and the teardown to the turn rather than the run → run 1 keeps
-  // the box through the tab call, and its teardown comes after the answer.
+  // A tab whose host reports it gone after its call's wait has ended: the Galaxy would ask Jennifer's next
+  // tab. MUTATION: ask the next tab before reading whether the turn still waits → the code runs in it.
+  it('and an answer that comes once its wait has ended sends the code nowhere', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'All done.' })]);
+    await c.j.postUserMessage('Run something in my tab.');
+    await c.message('All done.');
+    expect(c.ran).toHaveLength(1);
+
+    // It comes from an address ahead of every tab, so that a next one is there to ask.
+    await c.probe((g) => g.tabAnswersForTest({ call: 'gone', tab: 'me', code: 'return "late"' }, '', Object.assign(new Error('that tab has gone'), { name: 'ClientDisconnectedError' })));
+    expect(lineAt('nebula.Galaxy.runInTab', 'a tab answered a call that no turn waits on', (d) => d.call === 'gone')).toBeGreaterThan(-1);
+    expect(lineAt('nebula.Galaxy.runInTab', 'passed over a tab that ran nothing')).toBe(-1);
+    // Whatever was sent to her tab has come by now, since this call to the same client goes and comes back.
+    await c.j.orgTree.ensureNode(crypto.randomUUID(), MESSAGES_NODE_ID, 'after', 'After');
+    expect(c.ran).toHaveLength(1);
+    c.dispose();
+  });
+
+  // MUTATION: give the warm start and the teardown to the turn rather than the run → run 1 keeps
+  // the box through the wait, and its teardown comes after the answer.
   it('run 1 warms and tears down before the tab answers, and run 2 tears down only', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
@@ -197,6 +205,35 @@ describe('a tab call leaves by its result handler', { timeout: 120_000 }, () => 
     expect(others).toEqual([]);
     expect(run2).toBeDefined();
     expect(warms().map((e) => e.data!.run)).toEqual([run1]);
+    c.dispose();
+  });
+
+  // `git` asks for the box once its command has answered, so it is the tool that can ask too late.
+  // MUTATION: leave `#run` as it is when a run ends → the late answer starts a box that nothing destroys.
+  it('a git command that answers after its run ended starts no build box', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const warms = () => entries.filter((e) => e.namespace === 'nebula.Galaxy.warm' && e.data?.instanceName === scope);
+    const stage = call('git', { args: ['add', '-A'] });
+    // The control: such a command starts it while its run is at work.
+    await c.seed([stage, call('mark_complete', { message: 'Staged.' })]);
+    await c.j.postUserMessage('Stage it.');
+    await c.message('Staged.');
+    expect(warms()).toHaveLength(1);
+
+    await c.probe((g) => g.setGenerationDeadlineForTest(1_000));
+    await c.probe((g) => g.slowGitForTest(2_500));
+    await c.seed([stage, call('mark_complete', { message: 'never sent' })]);
+    await c.j.postUserMessage('Stage it again.');
+    await c.message(DEADLINE);
+    expect(lineAt('nebula.GalaxyTest.git', 'git answered'), 'the run is over before git answers').toBe(-1);
+    await vi.waitFor(() => expect(lineAt('nebula.GalaxyTest.git', 'git answered')).toBeGreaterThan(-1), { timeout: 10_000 });
+    // One more turn, so that whatever followed git's answer has been logged.
+    await c.probe((g) => g.slowGitForTest(0));
+    await c.seed([call('mark_complete', { message: 'All quiet.' })]);
+    await c.j.postUserMessage('Anything else?');
+    await c.message('All quiet.');
+    expect(warms(), 'the late answer started a build box').toHaveLength(1);
     c.dispose();
   });
 

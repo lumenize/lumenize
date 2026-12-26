@@ -28,7 +28,7 @@ The container app runs the `durable_object` scheduling policy, so the Galaxy sta
 own container and names the image (`build-box`, from `wrangler.jsonc`'s `images` map) and
 the size at each start.
 
-One build = one container: the loop's `build` tool (or the admin `buildNow()`) runs
+One build = one container: a turn's `build` tool (or the admin `buildNow()`) runs
 the build job (`node /build/job.cjs`); computer's `ContainerBackend` starts the container,
 health-probes readiness, and attaches `ctx.container.monitor()` on every start (the
 containers.md homework, done by the vendor); the exec's own sync bracket lands `dist/`

@@ -20,23 +20,30 @@ const [OWN_POSTS, OWN_CHARS, THEIR_POSTS, THEIR_CHARS] = [5, 1_000, 10, 200];
  * wrote. A post that no turn answers was for someone else, and is said to be: Sam's "sure" may be to
  * Sally, who had asked him to fetch the kids. Only those who wrote a post for this turn to answer are
  * told of, because a call can use nobody else's yes.
+ *
+ * A post to answer that came before one of the agent's own is quoted there first, and the model is told not
+ * to take it for an answer. Told only that Sam had written nothing since, Studio's agent took a "sure" that
+ * was its one post to answer for the yes in 43 turns of 60. Told this, it did in none of 160
+ * (`experiments/app-agent-early-yes/RESULTS.md`).
  */
 export function writtenSince({ plane, chat, posts, thread }: TurnAt & { plane: Resources; thread: Post[] }, nameOf: (sub: string) => string): string[] {
   // A post after the last one in `thread` is for the next message, so nobody has said yet whom it is for.
   const all = postsIn(plane, chat).filter((post) => byMoment(post, thread.at(-1)!) <= 0);
   const answered = new Set([...posts.map(({ id }) => id), ...answeredPosts(asMessages(all))]);
   const askers = new Set(all.filter(({ id }) => posts.some((post) => post.id === id)).map(({ meta }) => meta.recordedClaims.sub));
-  const own = all.flatMap((post, i) => (writtenByAgent(post.meta) ? [{ said: post.value.content, after: all.slice(i + 1) }] : [])).slice(-OWN_POSTS);
+  const own = all.flatMap((post, i) => (writtenByAgent(post.meta) ? [{ said: post.value.content, before: all.slice(0, i), after: all.slice(i + 1) }] : [])).slice(-OWN_POSTS);
   if (own.length === 0) return [];
-  const told = own.map(({ said, after }) => {
-    const lines = [...askers].map((sub) => {
+  const quote = ({ id, value }: Post): string => {
+    const text = withFileNames(value);
+    return `${JSON.stringify(text.length > THEIR_CHARS ? `${text.slice(0, THEIR_CHARS)}…` : text)}, in the post \`${id}\``;
+  };
+  const told = own.map(({ said, before, after }) => {
+    const lines = [...askers].flatMap((sub) => {
       const theirs = after.filter(({ meta }) => meta.recordedClaims.sub === sub);
-      if (theirs.length === 0) return `- ${nameOf(sub)} has written nothing since, so has not answered it.`;
-      const quoted = theirs.slice(-THEIR_POSTS).map(({ id, value }) => {
-        const text = withFileNames(value);
-        return `${JSON.stringify(text.length > THEIR_CHARS ? `${text.slice(0, THEIR_CHARS)}…` : text)}, in the post \`${id}\`${answered.has(id) ? '' : ', which was for someone else'}`;
-      });
-      return `- ${nameOf(sub)} has written ${theirs.length > THEIR_POSTS ? `${theirs.length} posts since, and these are the newest` : 'this since'}: ${quoted.join('; then ')}`;
+      const since = theirs.length === 0 ? 'nothing since, so has not answered it.'
+        : `${theirs.length > THEIR_POSTS ? `${theirs.length} posts since, and these are the newest` : 'this since'}: ${theirs.slice(-THEIR_POSTS).map((post) => `${quote(post)}${answered.has(post.id) ? '' : ', which was for someone else'}`).join('; then ')}`;
+      const early = before.filter(({ id, meta }) => meta.recordedClaims.sub === sub && posts.some((post) => post.id === id));
+      return [...early.map((post) => `- ${nameOf(sub)} wrote ${quote(post)}, before you posted that. It is no answer to it, so do not take it for one.`), `- ${nameOf(sub)} has written ${since}`];
     });
     return `You posted this:\n\n${JSON.stringify(said.length > OWN_CHARS ? `…${said.slice(-OWN_CHARS)}` : said)}\n\n${lines.join('\n')}`;
   });

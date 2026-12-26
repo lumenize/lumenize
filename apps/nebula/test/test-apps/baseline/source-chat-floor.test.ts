@@ -16,6 +16,8 @@
  *    lands: no commit, and no row file where a build reads its compiled row back;
  *    `./src/App.vue` normalises and lands.
  *  - F3 retired with the wipe bit it tested: installing a version no longer wipes.
+ *  - F5 every tool of Studio's agent that names a post makes the same check as it runs, under the
+ *    claims on that post.
  *  - F4 a direct write is RECORDED: `writeSource`'s debug line carries the caller's
  *    projection (ADR-016 — a direct edit answers "who and when" as a turn's does).
  */
@@ -26,6 +28,7 @@ import { AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, 
 import type { Galaxy } from '@lumenize/nebula';
 import { AGENT_SETTINGS_ID } from '@lumenize/resources';
 import { ROW_PATH } from '../../../src/build-report';
+import { STUDIO_TOOLS } from '../../../src/studio-agent';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, turnCallsOf, replyTo } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
@@ -168,32 +171,37 @@ describe('the source entries sit at the chat floor', () => {
     owner[Symbol.dispose](); member[Symbol.dispose]();
   });
 
-  it('F5: the poster\'s grant revoked mid-turn refuses the turn\'s source write, which meets the chat floor as it runs, and not the reply, which is the agent\'s own write', async () => {
-    // The agent posts as itself, on its own grant at `chat`, so what happens to the
-    // poster's grant after the post cannot refuse the reply: the scripted model pauses two
-    // seconds before its reply, the OWNER revokes the member's chat-node write inside that
-    // window, and the agent reply commits regardless. Observed on the owner's subscription —
-    // the member's own read goes with the grant, which the tail proves. Mutation: commit the
-    // reply under the turn's own context, the poster's → the commit is refused at the chat
-    // node, no reply lands, the wait reds.
+  it('F5: the poster\'s grant revoked mid-turn refuses every tool that names their post, each as it runs, and not the reply, which is the agent\'s own write', async () => {
+    // The agent posts as itself, on its own grant at `chat`, so what happens to the poster's grant after
+    // the post cannot refuse the reply. The scripted model pauses two seconds before its reply, and the
+    // OWNER revokes the member's `write` inside that window. Read from the owner's side, since the
+    // member's own read goes with the grant, which the tail proves. Mutation: store the reply under the
+    // claims of the post it answers → it is refused at `chat`, no reply lands, and the wait reds.
     //
-    // The turn's source write after the revoke is refused: each source tool makes the chat
-    // floor's check as it runs, under the poster's recorded claims, so taking away a person's
-    // `write` stops the agent working for them. The model reads the refusal as the call's error.
-    // Mutation: skip the check in-process, as a decorator's guard is skipped → the write commits.
+    // Each tool that names a post checks the chat floor just before it runs, under the claims on that post.
+    // So taking away a person's `write` stops the agent working for them, and the model reads the
+    // refusal as the call's error. Mutation: leave the check out of the list, or let any one tool of it
+    // past → that tool runs, or fails in some words of its own.
     const scope = uniqueScope();
     const { owner, member, payload, grantWrite } = await ownerAndMember(scope);
     await grantWrite();
+    // Arguments that fit each tool, since a call that does not fit is refused for that alone.
+    const args: Record<string, object> = {
+      write_file: { path: 'src/after-revoke.txt', content: 'written after the revoke' },
+      edit_file: { path: 'src/App.vue', anchor: '<template>', replacement: '<template><!-- after the revoke -->' },
+      read_file: { path: 'src/App.vue' }, list_files: { path: 'src' }, grep: { pattern: 'a', path: 'src' }, git: { args: ['init', 'after-revoke'] },
+      remove_reference: { name: 'after-revoke' }, build: {},
+      read_attachment: { id: crypto.randomUUID() }, keep_attachment: { id: crypto.randomUUID(), path: 'docs/after-revoke.md' },
+      invite: { email: 'after-revoke@example.com' }, set_agent_profile: { name: 'after-revoke' }, run_in_tab: { tab: 'me', code: 'return 1' },
+      read_resource: { id: AGENT_SETTINGS_ID }, query_resources: { typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID },
+      write_resources: { ops: { 'new:a': { op: 'create', typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID, value: { path: 'a.md', text: 'a' } } } },
+    };
+    // From the list the turn itself has, so a tool added there is tested here.
+    const names = STUDIO_TOOLS.filter(({ namesNoPost }) => !namesNoPost).map(({ definition }) => definition.function.name);
+    expect(Object.keys(args).sort(), 'each tool needs arguments here').toEqual([...names].sort());
     owner.callGalaxySeedChatScript(scope, [
       { __delayMs: 2000 },
-      { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
-        { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/after-revoke.txt', content: 'written after the revoke' }) } },
-        { id: 'g1', type: 'function', function: { name: 'git', arguments: JSON.stringify({ args: ['init', 'after-revoke'] }) } },
-        ...([['read_file', { path: 'src/App.vue' }], ['list_files', { path: 'src' }], ['grep', { pattern: 'a', path: 'src' }], ['remove_reference', { name: 'a' }],
-          ['read_resource', { id: AGENT_SETTINGS_ID }], ['query_resources', { typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID }],
-          ['write_resources', { ops: { 'new:a': { op: 'create', typeName: '_AgentsFile', nodeId: AGENTS_FILES_NODE_ID, value: { path: 'a.md', text: 'a' } } } }]] as const)
-          .map(([name, args]) => ({ id: name, type: 'function', function: { name, arguments: JSON.stringify(args) } })),
-      ] } }] },
+      { choices: [{ message: { content: '', reasoning_content: '', tool_calls: names.map((name) => ({ id: name, type: 'function', function: { name, arguments: JSON.stringify(args[name]) } })) } }] },
       { choices: [{ message: { content: 'Still here after the revoke.', reasoning_content: '', tool_calls: [] } }] },
     ]);
     const posted = await member.postUserMessage('are you there?');
@@ -201,18 +209,13 @@ describe('the source entries sit at the chat floor', () => {
     try {
       const { id, value } = await replyTo(owner, posted);
       expect(value.content).toBe('Still here after the revoke.');
-      // The write the turn tried after the revoke: under the member's claims, and refused with
-      // the message a direct call gets, naming the `messages` node.
-      const [write, ...others] = await turnCallsOf(owner, scope, id);
-      expect([write!.name, write!.error, write!.claims?.sub]).toEqual(['write_file', `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub]);
-      expect(write!.result).toBeUndefined();
-      // Mutation: hand the loop any of these entries without the floor's check → it answers.
-      expect(others.map((c) => [c.name, c.error, c.claims?.sub, c.result])).toEqual(
-        ['git', 'read_file', 'list_files', 'grep', 'remove_reference', 'read_resource', 'query_resources', 'write_resources']
-          .map((name) => [name, `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub, undefined]));
+      // Under the member's claims, and refused with the message a direct call gets, naming `messages`.
+      const calls = await turnCallsOf(owner, scope, id);
+      expect(calls.map((c) => [c.name, c.error, c.claims?.sub, c.result])).toEqual(
+        names.map((name) => [name, `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub, undefined]));
     } catch (e) {
       // A red says WHY: the Galaxy's own turn entries ride the sink.
-      const turn = entries.filter((x) => /nebula\.Galaxy\.(trigger|stream)/.test(x.namespace))
+      const turn = entries.filter((x) => /nebula\.Galaxy\.(trigger|turn)/.test(x.namespace))
         .map((x) => `${x.level} ${x.namespace} ${x.message} ${(x.data?.error as { message?: string } | undefined)?.message ?? JSON.stringify(x.data?.error ?? '')}`);
       throw new Error(`${e instanceof Error ? e.message : String(e)} — the Galaxy's turn entries: ${turn.join(' | ').slice(0, 1500)}`);
     }

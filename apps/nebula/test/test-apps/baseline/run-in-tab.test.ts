@@ -4,7 +4,7 @@
  *
  * Two people share one chat, each with Studio open: the app's owner, here Jennifer, and a
  * collaborator holding `write` at the `messages` node and no admin bit, here Austen. Every test drives
- * real clients, real Messages and the real commit hook, with only the model scripted
+ * real clients, real posts and the real commit hook, with only the model scripted
  * (`GalaxyTest.seedChatScriptForTest`), and each Studio answers a run with a handler the test
  * set, where the product's holds the preview's frames. That is why these run here and not
  * against a running stack: the real model cannot be made to call `run_in_tab` on demand, or to
@@ -23,9 +23,11 @@ import { postsOf } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import { NO_STUDIO_TAB, TAB_STAYED_SILENT } from '../../../src/galaxy';
+import { NO_PREVIEW_ERROR } from '../../../src/studio-client';
 import type { StoredRound } from '../../../src/model-reply';
 import { RESULT_MAX_CHARS, RUN_ERROR_MAX_CHARS } from '../../../src/tool-output';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN, turnCallsSaying, agentPostSaying, turnRoundsOf } from '../../test-helpers';
+import { call } from './scripted-reply';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
@@ -37,13 +39,6 @@ type SinkEntry = { namespace: string; level: string; message: string; data?: Rec
 let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
 afterEach(() => clearDebugSink());
-
-/** One model round that calls one tool, with `content` beside the call. */
-const call = (name: string, args: object, content = '') => ({
-  choices: [{ message: { content, reasoning_content: '', tool_calls: [
-    { id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(args) } },
-  ] } }],
-});
 
 type Ran = [who: string, tab: string, code: string];
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: Record<string, unknown>; error?: string; claims?: { sub: string } };
@@ -96,7 +91,7 @@ const toolCallsOf = async (client: StudioClientTest, content: string, timeout?: 
   await turnCallsSaying(client, client.claims!.aud, content, timeout) as ToolCall[];
 
 const turnUnderWay = (scope: string) => vi.waitFor(() => expect(entries.some((e) =>
-  e.namespace === 'nebula.Galaxy.turn' && e.message === 'request' && e.data?.instanceName === scope && e.data?.step === 'turn')).toBe(true));
+  e.namespace === 'nebula.Galaxy.turn' && e.message === 'request' && e.data?.instanceName === scope)).toBe(true));
 
 describe('run_in_tab runs in a Studio tab of the person the turn is working for', () => {
   // Mutations: drop the `sub` filter in `Resources.subscriberAddresses` → one of the two turns
@@ -344,6 +339,33 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     expect(c.ran).toEqual([['silent', 'me', 'return 1']]);
     // The fixture did wait out the Gateway's bound.
     expect(Date.now() - started).toBeGreaterThan(25_000);
+    // The turn still waited when the Gateway gave the tab up, so the wait is longer than that bound.
+    // Mutation: a wait shorter than the bound → the turn goes on by itself, and the answer comes late.
+    const answers = entries.filter((e) => e.namespace === 'nebula.Galaxy.runInTab' && e.data?.instanceName === scope).map((e) => e.message);
+    expect(answers).toEqual(['a tab answered']);
     c.j[Symbol.dispose](); first![Symbol.dispose](); second![Symbol.dispose]();
   }, 90_000);
+
+  // Two windows again. The first says after 25 s that it shows no preview, and the second takes 25 s to
+  // run the code. Each is within the 30 s a tab has, and together they are longer than the wait for one.
+  // Mutation: leave the wait as it began when the next tab is asked → the turn goes on without the
+  // second window's answer, and the tool says the tab stayed silent.
+  it('the wait starts again for the next tab asked', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const a2 = await studioTab(c.austenBrowser, scope);
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    const s1 = c.a.resources.subscribeCurrent(chatQuery); await s1.ready;
+    const s2 = a2.resources.subscribeCurrent(chatQuery); await s2.ready;
+    const [first, second] = [c.a, a2].sort((x, y) => addressOfClient(x) < addressOfClient(y) ? -1 : 1);
+    const slowly = () => new Promise((r) => setTimeout(r, 25_000));
+    c.answers(first!, 'no-preview', async () => { await slowly(); throw Object.assign(new Error('no preview here'), { name: NO_PREVIEW_ERROR }); });
+    c.answers(second!, 'slow', async () => { await slowly(); return { ok: true, value: 'ran' }; });
+    await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'The second tab ran it.' })]);
+    await second!.postUserMessage('Make my sample data.');
+    const [run] = await toolCallsOf(c.j, 'The second tab ran it.', 90_000);
+    expect(run).toMatchObject({ name: 'run_in_tab', result: { ok: true, value: 'ran' } });
+    expect(c.ran.map(([who]) => who)).toEqual(['no-preview', 'slow']);
+    c.j[Symbol.dispose](); first![Symbol.dispose](); second![Symbol.dispose]();
+  }, 120_000);
 });

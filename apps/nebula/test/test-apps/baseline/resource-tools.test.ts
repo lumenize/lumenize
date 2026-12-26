@@ -1,6 +1,6 @@
 /**
  * Studio's agent works on the app's own resources: `read_resource`, `query_resources` and
- * `write_resources`, each run under the claims of the person whose post the turn took up.
+ * `write_resources`, each run under the claims of the person whose post the call names.
  *
  * Why this lane: which tool the real model calls, and with which op, cannot be asked of it, so a
  * refusal here could not fail against a running stack. The page's half, who may read and write
@@ -92,7 +92,9 @@ describe('what write_resources refuses', { timeout: 60_000 }, () => {
     const a = await scriptedApp();
     const node = await stored(a, '_OrgNode', AGENTS_FILES_NODE_ID);
     const settings = await stored(a, '_AgentSettings', AGENT_SETTINGS_ID);
-    const post = await a.client.postUserMessage('A post to leave alone.');
+    // Off the `messages` node, so that it starts no turn.
+    const post = crypto.randomUUID();
+    await a.client.resources.transaction({ [post]: { op: 'create', typeName: '_ChatMessage', nodeId: AGENTS_FILES_NODE_ID, value: { content: 'A post to leave alone.' } } });
     const message = await stored(a, '_ChatMessage', post);
     const chatId = crypto.randomUUID();
     await a.client.resources.transaction({ [chatId]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'A chat' } } });
@@ -107,7 +109,7 @@ describe('what write_resources refuses', { timeout: 60_000 }, () => {
       ['a post', { 'new:post': { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'Hello.' } } }, /^write_resources writes no post/],
       ['an edit of a post', { [post]: { op: 'update', ifUnchangedSince: message.meta.validFrom, value: { content: 'Not what I said.' } } }, createOnly],
       ['a delete of a post', { [post]: { op: 'delete', ifUnchangedSince: message.meta.validFrom } }, createOnly],
-      ['a move of a post', { [post]: { op: 'move', ifUnchangedSince: message.meta.validFrom, nodeId: AGENTS_FILES_NODE_ID } }, createOnly],
+      ['a move of a post', { [post]: { op: 'move', ifUnchangedSince: message.meta.validFrom, nodeId: MESSAGES_NODE_ID } }, createOnly],
       ['a create of a Chat', { 'new:chat': { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'Mine' } } }, notPlatform],
       ['an update of a Chat', { [chatId]: { op: 'update', ifUnchangedSince: chat.meta.validFrom, value: { title: 'Mine' } } }, notPlatform],
       ['a delete of a Chat', { [chatId]: { op: 'delete', ifUnchangedSince: chat.meta.validFrom } }, notPlatform],

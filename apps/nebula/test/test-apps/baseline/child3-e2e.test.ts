@@ -15,13 +15,13 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { postsOf } from '@lumenize/resources';
 import type { Snapshot } from '@lumenize/resources';
-import { universeAdminClient, turnSummaryOf } from '../../test-helpers';
+import { universeAdminClient, replyTo, turnSummaryOf } from '../../test-helpers';
 import { deriveKind, TURN_SUMMARIES } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
+import { STUDIO_MODEL } from '../../../src/studio-model';
 import { StudioClientTest } from './index';
 
 const uniqueChatScope = () => `c3e-${crypto.randomUUID().slice(0, 8)}.app`;
@@ -91,58 +91,32 @@ describe('child3 Phase 6 — history-restore + multi-participant e2e', () => {
   it('CODEGEN CORPUS: what a turn came to is stored whole beside its reply, in one transaction, and a person\'s post has none', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-
-    const u1 = await client.postUserMessage('add a ping button');
-    // The commit initiator carries the summary, since the model is unreachable in this lane; the
-    // `/live` scenario `studio-codegen-rest` reads one a real turn stored.
-    const summary = {
-      model: 'test-model', rounds: 1, stop: 'complete',
-      appliedPaths: ['src/App.vue', 'src/ping.ts'],
-      build: { checked: ['src/App.vue'], findings: [], refusals: [] },
-    };
-    const a1 = crypto.randomUUID();
-    client.callGalaxyCommitAgent(scope, a1, 'Added it.', [u1], summary);
+    const calls = (...made: Array<[name: string, args: object]>) => ({ choices: [{ message: { content: '', reasoning_content: '', tool_calls:
+      made.map(([name, args], i) => ({ id: `t${i}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) } }] });
+    const u1 = crypto.randomUUID();
+    client.callGalaxyChatScripted(scope, 'add a ping button', [
+      calls(['write_file', { path: 'src/App.vue', content: '<template><p>ping</p></template>' }], ['write_file', { path: 'src/ping.ts', content: 'export const ping = 1;' }]),
+      calls(['build', {}]),
+      calls(['mark_complete', { message: 'Added it.' }]),
+    ], u1);
     await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     expect(client.lastError).toBeUndefined();
 
-    expect(await turnSummaryOf(client, a1)).toEqual({ message: a1, ...summary });
+    const { id: replyId, value } = await replyTo(client, u1);
+    expect(value.content).toBe('Added it.');
+    // Mutation: leave the build out of what a turn's reply hands over → the outcome a reader joins to the reply lacks it.
+    expect(await turnSummaryOf(client, replyId)).toEqual({
+      message: replyId, model: STUDIO_MODEL, sourceCommit: expect.stringMatching(/^[0-9a-f]{40}$/), rounds: 3, stop: 'complete', detail: 'mark_complete',
+      appliedPaths: ['src/App.vue', 'src/ping.ts'],
+      build: { checked: expect.any(Array), findings: [], refusals: [] },
+    });
     // One transaction writes both, so there is never a reply without its summary. MUTATION: write
     // the summary in a transaction of its own → its `validFrom` differs.
-    const reply = await client.resources.read('_ChatMessage', a1) as Snapshot;
+    const reply = await client.resources.read('_ChatMessage', replyId) as Snapshot;
     const stored = (await client.resources.queryCurrent(TURN_SUMMARIES)).snapshots;
     expect(stored.map(({ meta }) => meta.validFrom)).toEqual([reply.meta.validFrom]);
     expect(await turnSummaryOf(client, u1)).toBeUndefined();
 
-    client[Symbol.dispose]();
-  });
-
-  // The turn's rounds name its reply's id while it runs, so a collaborator can post at that id
-  // first, which nobody would do by accident and `/live` cannot time.
-  // MUTATION: store the summary whether or not the reply was → a `TurnSummary` names the person's
-  // post, and Studio shows a turn's outcome under it.
-  it('a reply whose id someone took is not stored, nor is its summary, and one log line holds what it would have said', async () => {
-    const scope = uniqueChatScope();
-    const { client } = await devClient(scope);
-    const taken = crypto.randomUUID();
-    expect((await client.resources.transaction({
-      [taken]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'I took the reply\'s id.' } },
-    })).kind).toBe('committed');
-
-    const summary = { model: 'test-model', rounds: 2, stop: 'complete', appliedPaths: ['src/App.vue'] };
-    const warned: Array<Record<string, unknown> | undefined> = [];
-    setDebugSink((e) => {
-      const entry = e as unknown as { namespace: string; level: string; data?: Record<string, unknown> };
-      if (entry.namespace === 'nebula.Galaxy.chat' && entry.level === 'warn') warned.push(entry.data);
-    });
-    try {
-      client.callGalaxyCommitAgent(scope, taken, 'Added it.', [taken], summary);
-      await vi.waitFor(() => expect(client.callCompleted).toBe(true));
-      expect(client.lastError).toBeUndefined();
-    } finally { clearDebugSink(); }
-
-    expect(warned).toEqual([{ instanceName: scope, messageId: taken, answers: [taken], summary }]);
-    expect((await client.resources.queryCurrent(TURN_SUMMARIES)).snapshots).toEqual([]);
-    expect((await client.resources.read('_ChatMessage', taken) as Snapshot).value).toEqual({ content: 'I took the reply\'s id.' });
     client[Symbol.dispose]();
   });
 });

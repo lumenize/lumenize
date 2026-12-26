@@ -52,7 +52,7 @@ export class StudioClient extends NebulaClient {
   /**
    * Run `code` in one of this Studio's preview tabs and answer with what the page said. The
    * Galaxy calls it for the agent's `run_in_tab`, on a Studio tab of the person whose post the
-   * turn took up, so the code runs with that person's own session, or a persona's they opened.
+   * call names, so the code runs with that person's own session, or a persona's they opened.
    *
    * `@mesh()`-decorated because a node calls it. No other Client can: a Client refuses a call whose
    * last hop is a Client (`MeshClient.onBeforeCall`). It throws, which the Galaxy hears as the

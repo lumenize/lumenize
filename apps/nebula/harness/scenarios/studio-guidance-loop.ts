@@ -17,7 +17,7 @@
  *  (d) a request matching `define-ontology` reads the skill body — visible in the read
  *      tool's call log (the turn's rounds);
  *  (f) asked what was requested first, the reply names it;
- *  (g) asked to list the files it knows, the reply is Markdown, with a list.
+ *  (g) asked to list what it has done, each thing with its file, the reply is Markdown, with a list.
  *
  * ⚠️ Container-free BY DESIGN (`needsContainer = false`), so every sweep runs it; the
  * `build` tool therefore answers with a failed container step and the model must cope —
@@ -27,39 +27,20 @@
  * Requires the REST lane: `WORKERS_AI_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in `.dev.vars`.
  */
 import assert from 'node:assert/strict';
-import { MESSAGES_NODE_ID } from '@lumenize/nebula/client';
-import { postsOf } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
 import { StudioClient } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
-import { waitForReply } from '../lib/replies';
-import { checkedTurnCallsOf } from '../lib/turn-calls';
-import type { TurnCall, TurnSummary } from '@lumenize/nebula/client';
+import { anyStudioTurn as turn } from '../lib/studio-turn';
 
 export const needsContainer = false;
-/** Its subject is one Galaxy's agent loop, so on a deployed target it leases a kept app. */
+/** Its subject is the agent of one Galaxy, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
 
 /** The app, set when the run takes it: a leased kept app deployed, a fresh `test-` app locally. */
 let SCOPE: string;
-/** A cold real turn — generation plus a few failed-build rounds at most — lives inside this. */
-const TURN_TIMEOUT_MS = 900_000; // tracks the server's 14 min generation deadline plus margin (32-round cap)
 const FURTHER_TURNS = Number(process.env.HARNESS_GUIDANCE_TURNS ?? '10');
-
-const chatQuery = postsOf(MESSAGES_NODE_ID);
-
-/** An agent reply, with what its turn came to and its calls, read from the turn's rounds. */
-type Reply = { content: string; summary?: TurnSummary; calls: TurnCall[] };
-
-/** Post, then wait for the durable agent reply — the ASSERTED half of every turn. */
-async function turn(driver: Driver<StudioClient>, sub: { resourceIds: string[] | undefined }, text: string): Promise<Reply> {
-  const t0 = Date.now();
-  const { id, value, summary } = await waitForReply(driver, sub, await driver.client.postUserMessage(text), TURN_TIMEOUT_MS);
-  console.error(`  ↳ turn "${text.slice(0, 48)}…" replied in ${((Date.now() - t0) / 1000).toFixed(1)}s — stop=${summary?.stop} rounds=${summary?.rounds} applied=${(summary?.appliedPaths ?? []).join(',') || '-'}`);
-  return { content: (value as { content?: string }).content ?? '', summary, calls: await checkedTurnCallsOf(driver.client, id) };
-}
 
 const read = (driver: Driver, path: string) =>
   driver.client.lmz.callAsync('GALAXY', SCOPE, driver.client.ctn<Galaxy>().readSource(path)) as Promise<string>;
@@ -83,10 +64,8 @@ export async function run(stack: DevStack): Promise<void> {
   SCOPE = app.galaxy;
   const driver = await connectDriver(stack, { scope: SCOPE, email: app.ownerEmail, Client: StudioClient });
   try {
-    using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
-
     // ── (b)+(c) turn one: a convention, stated ───────────────────────────────────────────
-    const r1 = await turn(driver, sub,
+    const r1 = await turn(driver.client,
       'One rule for this app, before we build anything: no countdown timers, ever. Please note it down.');
     const agentsAfter1 = await read(driver, 'AGENTS.md');
     const recorded = /countdown/i.test(agentsAfter1);
@@ -96,11 +75,11 @@ export async function run(stack: DevStack): Promise<void> {
         : 'the convention was NOT written to AGENTS.md (the reply: ' + JSON.stringify(r1.content.slice(0, 120)) + ')');
 
     // ── (a) the data-bound request ───────────────────────────────────────────────────────
-    const r2 = await turn(driver, sub,
+    const r2 = await turn(driver.client,
       'Build me a wishlist app: add an item with a name and a link, list the items, and let me remove one. Everyone in the group sees the list.');
     const app = await read(driver, 'src/App.vue').catch(() => '');
     const usesStore = /store\.resources|client\.resources|from ['"]\.\/nebula['"]/.test(app);
-    const wroteApp = (r2.summary?.appliedPaths ?? []).includes('src/App.vue');
+    const wroteApp = r2.wrote.includes('src/App.vue');
     // The prompt names fields, so the skill's judgment allows asking first: a reply that
     // asks and writes nothing is `asked`, not a fail — the gap this limb watches for is a
     // written App.vue holding user data OUTSIDE resources.
@@ -122,7 +101,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── (b) second half: N further turns, then the line is still there ───────────────────
     for (let i = 0; i < FURTHER_TURNS; i++) {
-      await turn(driver, sub, [
+      await turn(driver.client, [
         'What does the app do so far? One sentence, no code changes.',
         'Which files exist in this project? Answer briefly, change nothing.',
         'Remind me of the rules we have set for this app. Do not change any code.',
@@ -133,12 +112,12 @@ export async function run(stack: DevStack): Promise<void> {
       `after ${FURTHER_TURNS} further turns the rule is ${/countdown/i.test(agentsAfterN) ? 'still' : 'NO LONGER'} in AGENTS.md (${agentsAfterN.length} bytes)`);
 
     // ── (f) what was requested first ─────────────────────────────────────────────────────
-    const rf = await turn(driver, sub, 'What was the very first thing I asked you for in this chat? One sentence, change nothing.');
+    const rf = await turn(driver.client, 'What was the very first thing I asked you for in this chat? One sentence, change nothing.');
     report('(f)', /countdown|timer|rule/i.test(rf.content),
       `the reply: ${JSON.stringify(rf.content.slice(0, 140))}`);
 
     // ── (g) a reply that lists things is Markdown ────────────────────────────────────────
-    const rg = await turn(driver, sub, 'List what you have done in this chat so far, each thing with the file it is in. Change nothing.');
+    const rg = await turn(driver.client, 'List what you have done in this chat so far, each thing with the file it is in. Change nothing.');
     report('(g)', /^\s*(?:[-*+]|\d+\.) \S/m.test(rg.content), `the reply: ${JSON.stringify(rg.content.slice(0, 200))}`);
 
     console.error('\n[studio-guidance-loop] FINDINGS — copy into tasks/roadmap-pre-alpha-fast-follow.md § RM20: Data-bound generation § Findings:');

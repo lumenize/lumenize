@@ -8,8 +8,7 @@
  */
 import { debug } from '@lumenize/debug';
 import { chatCompletionsMessages } from './attachments';
-import type { SentMessage } from './codegen-loop';
-import type { ModelParams } from './model-reply';
+import type { ModelParams, SentMessage } from './model-reply';
 import { chatUsageOf, reduceMessagesEvent, toMessagesRequest, type DeclaredTool, type MessagesUsage } from './messages-api';
 import { assembleStream, ModelRefusedError, type AssembledCompletion, type ModelPiece, type StreamReading } from './model-stream';
 import { modelInUse, STUDIO_ALT_MODEL, STUDIO_MODEL, STUDIO_MODEL_OPTIONS } from './studio-model';
@@ -107,27 +106,22 @@ async function untilSilent<T>(limitMs: number | undefined, run: (hear: () => voi
  * step offers. The reply is in the chat-completions shape `parseModelTurn` reads, whichever model
  * gave it. A boot that sets `STUDIO_ALT_MODEL_EFFORT` sends every call to `STUDIO_ALT_MODEL`
  * instead, to compare the two on the same scenarios.
- *
- * `run` is the seam for a script in place of the model: {@link runModel} unless a caller overrides it.
  */
 export async function callModel(caller: ModelCaller, request: {
-  messages: SentMessage[]; tools: ReadonlyArray<DeclaredTool>; params: ModelParams; onDelta?: (text: string) => void;
-  run?: (model: string, body: Record<string, unknown>, onDelta?: (text: string) => void) => Promise<unknown>;
+  messages: SentMessage[]; tools: ReadonlyArray<DeclaredTool>; params: ModelParams;
 }): Promise<unknown> {
-  const { messages, tools, params, onDelta } = request;
-  // What this request offers the model: a decision and a closing step are offered no tool that acts.
+  const { messages, tools, params } = request;
   debug(`${caller.log}.turn`).debug('request', { ...caller.about, tools: tools.map((tool) => tool.function.name) });
   const altEffort = caller.env.STUDIO_ALT_MODEL_EFFORT;
-  const run = request.run ?? ((model, body, delta) => runModel(caller, model, body, delta));
   const reply = altEffort
-    ? await callMessagesModel(caller, messages, tools, params, altEffort, onDelta)
-    : await run(STUDIO_MODEL, {
+    ? await callMessagesModel(caller, messages, tools, params, altEffort)
+    : await runModel(caller, STUDIO_MODEL, {
       ...STUDIO_MODEL_OPTIONS,
       messages: chatCompletionsMessages(messages),
       tools,
       temperature: params.temperature,
       max_tokens: params.max_tokens,
-    }, onDelta);
+    });
   // How each call ended, which no other record keeps: a round with no tool call and no text is a
   // stop, and only its finish reason and token counts say whether the budget ran out.
   // `cachedTokens` of `promptTokens` were read from the provider's cache, and `cacheWriteTokens`
@@ -153,12 +147,12 @@ export async function callModel(caller: ModelCaller, request: {
  * parses. Otherwise the call is one whole response.
  */
 export async function runModel(
-  caller: ModelCaller, model: string, body: Record<string, unknown>, onDelta?: (text: string) => void,
+  caller: ModelCaller, model: string, body: Record<string, unknown>,
 ): Promise<unknown> {
-  const streams = !!onDelta || !!caller.onPiece || caller.silentMs !== undefined;
+  const streams = !!caller.onPiece || caller.silentMs !== undefined;
   if (streams) body = { ...body, stream: true };
   return onItsLane(caller, model, body, async (resp, reading) =>
-    streams && resp.body ? assembleStream(resp.body, onDelta, undefined, reading) : unwrapWorkersAiRest(await resp.json()));
+    streams && resp.body ? assembleStream(resp.body, undefined, reading) : unwrapWorkersAiRest(await resp.json()));
 }
 
 /**
@@ -323,10 +317,9 @@ async function tryModel<T>(
 /**
  * One call to `STUDIO_ALT_MODEL` over the Messages API, at the effort the boot's
  * `STUDIO_ALT_MODEL_EFFORT` names. It always streams, so a long reply is held to no single
- * response's timeout, and `onDelta` hears the thinking summary and the text as they arrive. It
- * sends no temperature, which the model refuses, and asks the provider to cache the prefix, so a
- * round reads back what the round before it sent. The reply comes back in the chat-completions
- * shape `parseModelTurn` reads, its usage in the names the `reply` log reads.
+ * response's timeout. It sends no temperature, which the model refuses, and asks the provider to
+ * cache the prefix, so a round reads back what the round before it sent. The reply comes back in
+ * the chat-completions shape `parseModelTurn` reads, its usage in the names the `reply` log reads.
  *
  * The call goes through AI Gateway's Messages endpoint with `WORKERS_AI_TOKEN`, and Cloudflare
  * bills it from the account's AI Gateway credits, so no Anthropic key is involved. That endpoint
@@ -341,7 +334,6 @@ async function tryModel<T>(
  */
 async function callMessagesModel(
   caller: ModelCaller, messages: SentMessage[], tools: ReadonlyArray<DeclaredTool>, params: ModelParams, effort: string,
-  onDelta?: (text: string) => void,
 ): Promise<unknown> {
   const body = {
     model: STUDIO_ALT_MODEL,
@@ -356,7 +348,7 @@ async function callMessagesModel(
   const out = await tryModel<AssembledCompletion>(caller, 'Messages API', body, send,
     async (resp, reading) => {
       if (!resp.body) throw new Error('Messages API answered with no body');
-      return assembleStream(resp.body, onDelta, reduceMessagesEvent, reading);
+      return assembleStream(resp.body, reduceMessagesEvent, reading);
     }, path);
   return { ...out, usage: chatUsageOf(out.usage as MessagesUsage | undefined) };
 }

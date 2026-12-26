@@ -36,7 +36,7 @@ const uniqueTestEmail = () => `test-${crypto.randomUUID().slice(0, 8)}@lumenize-
 import { parseJwtUnsafe } from '@lumenize/crypto';
 
 export const needsContainer = false;
-/** Its subject is one Galaxy's agent loop, so on a deployed target it leases a kept app. */
+/** Its subject is the agent of one Galaxy, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
 
 /** The bootstrap (coach) email, re-pointed at the catch-all so the login is a REAL loop. */
@@ -134,9 +134,8 @@ export async function run(stack: DevStack): Promise<void> {
     using austenSub = austen.client.resources.subscribeCurrent(chatQuery); await austenSub.ready;
 
     // ── The messages: owner, coach, then AUSTEN — SEQUENTIAL, awaiting each reply.
-    // One turn runs at a time, and a post sent during one waits for the decision that
-    // follows it, so this scenario waits out each turn and every reply is to the post just
-    // sent (`waiting-posts-answered` drives posts that overlap).
+    // A post sent while a turn runs joins it, so this scenario waits out each turn and every
+    // reply is to the post just sent (`studio-takes-in-new-posts` drives posts that overlap).
     const ownerMsg = await owner.client.postUserMessage('Welcome to the build thread. Do not change any code yet.');
     await waitForReply(owner, ownerSub, ownerMsg, REPLY_TIMEOUT_MS);
     const coachMsg = await coach.client.postUserMessage('Coach here — looks good so far. No code changes needed.');

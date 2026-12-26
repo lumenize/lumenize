@@ -85,7 +85,7 @@ describe('Studio\'s agent gives an app\'s agent its name and its picture', { tim
     const app = await appWithAgent();
     const austen = await collaboratorOf(app);
     const [call] = await app.turnBy(austen.client, [setProfile({ name: 'Austen\'s agent' })]);
-    expect(call!.error).toBe('Changing the app\'s agent needs one of the app\'s admins, and the person this turn is working for is not one. Nothing was changed. Say so, and ask an admin in the chat to ask for it.');
+    expect(call!.error).toBe('Changing the app\'s agent needs one of the app\'s admins, and whoever wrote the post this call names is not one. Nothing was changed. Say so, and ask an admin in the chat to ask for it.');
     expect([await app.shown(), await app.tags()]).toEqual([{ name: 'Agent' }, undefined]);
     austen.client[Symbol.dispose]();
     app.dispose();

@@ -43,12 +43,11 @@
  *     Galaxy's start, and the grant stays revoked.
  *  6. **The owner's next post restores it.** Revoked again, the grant is back with one snapshot of
  *     `chat`, written by the system principal, and the tree pushed to the owner's open tab shows it.
- *     The trigger then logs the post, which it does only for a post the agent read as waiting, and the
- *     post gets its reply with no second post. Mutations: drop the restore from the post's trigger,
- *     and the grant never comes back; restore after the trigger reads the thread, and the trigger
- *     never logs the post.
+ *     A turn then starts on the post, which it does only for a post the agent read as waiting, and the
+ *     post gets its reply with no second post. Mutations: drop the restore that a post brings, and the
+ *     grant never comes back; restore after the agent reads the thread, and no turn starts on the post.
  *  7. **A post leaves a higher grant as it stands.** The owner raises the agent to `admin` at
- *     `chat` and posts, and once the trigger has logged the post, the agent still holds `admin`.
+ *     `chat` and posts, and once a turn has started on the post, the agent still holds `admin`.
  *     Mutation: drop the check before the restore, and the agent's `admin` becomes `write`.
  *  8. **`chat` deleted while a turn runs is back at once.** The owner deletes it once the agent has begun
  *     on a post, and nobody posts again. The node is back with the agent's grant and the
@@ -70,7 +69,7 @@ import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { waitForReply } from '../lib/replies';
-import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
+import { debugLines, newestLogged, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { testSlug } from '../lib/test-scopes';
 import { until } from '../lib/until';
 import { provisionAndLogin, refreshAccessToken, consumeLink, setCookieHeaders, refreshTokenForScope } from '../../test/lib/email-login';
@@ -253,8 +252,10 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 5: the Galaxy's next start restores it ──────────────────────────────────────────
     {
-      const [started] = startsIn(debugLines(stack.logs())).slice(-1);
-      const [restored] = restoresIn(debugLines(stack.logs())).slice(-1);
+      // A deployed capture brings lines late, and out of the order they were logged in.
+      await settleForAbsence();
+      const started = newestLogged(startsIn(debugLines(stack.logs())));
+      const restored = newestLogged(restoresIn(debugLines(stack.logs())));
       // Cloudflare drops an object with nothing to do from memory after some seconds, its sockets held.
       // Each read wakes it, so each wait is longer than the last.
       let again: DebugLine[] = [];
@@ -295,11 +296,10 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await agentTier(), 'write', 'the agent\'s write at chat must be back in the tree');
       assert.deepEqual((await chatSnapshots()).slice(before.length).map(({ recordedClaims }) => recordedClaims.sub), [`system:${galaxy}`],
         'one post must restore the grant once, as the Galaxy\'s system principal');
-      // The agent reads the thread only after the restore, so it finds the post waiting, and the
-      // trigger logs the post as a turn starting or waiting. A read made before the restore finds
-      // the thread closed to the agent, and the trigger never logs the post.
-      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post),
-        'the trigger\'s line for the post, logged only for a post the agent read as waiting');
+      // The agent reads the thread only after the restore, so it finds the post waiting, and a turn
+      // starts on it. A read made before the restore finds the thread closed to the agent, and none does.
+      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.turn' && line.message === 'turn started' && line.data.posts?.includes(post)),
+        'the start of the turn on the post, which the agent read as waiting');
       await waitForReply(owner, thread, post, 180_000);
       console.error('  ✓ limb 6 — the owner\'s next post brought the agent\'s grant back, as the Galaxy\'s system principal, before the agent read the thread, and got its reply');
     }
@@ -309,9 +309,9 @@ export async function run(stack: DevStack): Promise<void> {
       await owner.client.orgTree.setPermission(CHAT_NODE_ID, NEBULA_SUB, 'admin');
       assert.equal(await agentTier(), 'admin', 'the owner must be able to raise the agent to admin at chat');
       const post = await say('And again? Change no code.');
-      // The trigger logs the post only after the restore has run, whether a turn starts or waits.
-      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post),
-        'the trigger\'s line for the post');
+      // A turn starts on the post only after the restore has run.
+      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.turn' && line.message === 'turn started' && line.data.posts?.includes(post)),
+        'the start of the turn on the post');
       assert.equal(await agentTier(), 'admin', 'a post must leave the agent\'s admin at chat as it stands');
       await waitForReply(owner, thread, post, 180_000);
       console.error('  ✓ limb 7 — the owner raised the agent to admin at chat, and a post left it so');
@@ -322,8 +322,13 @@ export async function run(stack: DevStack): Promise<void> {
       await owner.client.orgTree.setPermission(CHAT_NODE_ID, collaboratorSub, 'read');
       const { value } = (await galaxyTree())[CHAT_NODE_ID]!;
       const before = await chatSnapshots();
+      // The first words the page is sent say that the turn is at work. A log line can't be that sign on a
+      // deployed target, where a turn's lines arrive when its invocation ends.
+      const words: Array<string | undefined> = [];
+      const unhook = owner.client.onStreamChunk((_stream, _text, answers) => { words.push(answers); });
       const post = await say('Read src/App.vue and tell me in one sentence what it shows. Change no code.');
-      await waitForDebugLines(stack, (lines) => lines.some((line) => line.namespace === 'nebula.Galaxy.trigger' && line.data.resourceId === post), 'the start of the turn');
+      await until(() => words.includes(post), Boolean, 'the first words of the turn on the post', 90_000);
+      unhook();
       await owner.client.orgTree.deleteNode(CHAT_NODE_ID);
       const written = (await chatSnapshots()).slice(before.length);
       assert.deepEqual(written.map(({ deleted, recordedClaims }) => [deleted, recordedClaims.sub]), [[true, owner.client.claims.sub], [false, `system:${galaxy}`]],

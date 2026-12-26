@@ -2,7 +2,7 @@
  * THE URL — read in one place, written by one function (ADR-017; `.claude/rules/ui-routing.md`).
  *
  * What a person is LOOKING AT rides the URL: the scope in the HOST (`crm.acme.lumenize.dev` is
- * `acme.crm`, ADR-021), the overlays in the query (`?profile`, `?transcript={messageId}`,
+ * `acme.crm`, ADR-021), the overlays in the query (`?profile`, `?transcript={postId}`,
  * `?create`, `?app`, `?about`), and the preview's tabs and size (`?tab=mary&closed=gerry&size=phone`). An overlay someone would send a
  * link to has the URL as its ONLY opener: a button navigates, Back closes, a reload keeps it, and
  * the page renders it from the URL — or declines it when the state does not allow. What a person
@@ -24,7 +24,7 @@
 import { readonly, shallowRef } from 'vue';
 import { deploymentOriginOfPage, hostOrigin, isPersonaSlug, isValidSlug, parseHost, type HostTarget } from '@lumenize/mesh/client';
 
-/** Every overlay the shell knows. `transcript` carries the message id whose stream it shows. */
+/** Every overlay the shell knows. `transcript` carries the first post of the turn whose stream it shows. */
 export interface Overlay {
   profile: boolean;
   transcript?: string;

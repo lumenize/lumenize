@@ -4,7 +4,7 @@
  *  - the container job (`container/compiler/job.ts`) PRODUCES the middle steps
  *    ({@link JobReport}) and prints them on one stdout line behind
  *    {@link REPORT_MARKER};
- *  - the Worker (`galaxy.ts` / `codegen-loop.ts`) wraps `container` and `preview`
+ *  - the Galaxy (`galaxy.ts`) wraps `container` and `preview`
  *    around them into the full {@link BuildReport} the model reads as a tool result.
  */
 
@@ -106,14 +106,13 @@ export function problemsOf(report: Pick<JobReport, 'typeCheck' | 'sourceCheck'> 
   return { findings: report?.typeCheck.findings ?? [], refusals: s?.ran === true ? s.refusals : [] };
 }
 
-/** The problems of a turn's last build, as its `TurnSummary` stores them and as the history's
- *  manifest carries them, which leaves out each that is empty. */
+/** The problems of a turn's last build, as its `TurnSummary` stores them, which leaves out each that is empty. */
 export interface BuildRecord {
   findings?: Finding[];
   refusals?: string[];
 }
 
-/** The problems of a stored `TurnSummary.build`, or of the history manifest made from one. */
+/** The problems of a stored `TurnSummary.build`. */
 export function problemsOfRecord(record: BuildRecord | undefined): BuildProblems {
   return { findings: record?.findings ?? [], refusals: record?.refusals ?? [] };
 }
@@ -207,3 +206,13 @@ export function wsPath(rel: string): string {
 /** The report's stdout marker — the one line the host parses out of the job's
  *  output; everything else on stdio is human/debug noise. */
 export const REPORT_MARKER = '__NEBULA_BUILD_REPORT__';
+
+/** The report of a build whose job never ran. `tail` says why, as the box's own output would. */
+export function buildNeverRan(tail: string): BuildReport {
+  const why = 'the build job did not run';
+  return {
+    container: { ran: true, ok: false, tail },
+    ontology: { ran: false, why }, typeCheck: { ran: false, checked: [], findings: [] }, sourceCheck: { ran: false, why },
+    bundle: { ran: false, why }, preview: { refreshed: false, why },
+  };
+}

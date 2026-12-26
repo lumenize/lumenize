@@ -17,7 +17,7 @@
  *     again to find the word.*
  *  4. **The model removes the reference.** The rounds hold a `remove_reference` with no error, and the
  *     `list_files` a last post asks for answers no entry. *Reds when the folder stays.*
- *  5. **Every git call ran under the poster's claims,** with the agent as actor. *Reds when the loop
+ *  5. **Every git call ran under the poster's claims,** with the agent as actor. *Reds when a turn
  *     runs a tool without the post's claims, or when the `clone` or the `pull` is missing.*
  *
  * Which command the model picks cannot be asked of it, so the git tool's refusals gate in the lane
@@ -105,7 +105,7 @@ export async function run(stack: DevStack): Promise<void> {
         assert.deepEqual(listed.map((c) => (c.result as { entries?: string } | undefined)?.entries), listed.map(() => ''), 'the mount after the removal');
       });
 
-      // Mutation: run a loop tool without `actUnder` → its record holds no claims.
+      // Mutation: run a tool without `actForPost` → its record holds no claims.
       await limb('every git call ran under the owner\'s claims, with the agent as actor', async () => {
         const sub = chat.owner.client.claims!.sub;
         for (const command of ['clone', 'pull']) assert.ok(gitCalls(all, command).length > 0, `no ${command} was recorded`);

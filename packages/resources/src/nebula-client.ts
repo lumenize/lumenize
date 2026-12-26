@@ -280,23 +280,23 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     await super.dispose();
   }
 
-  /** The accumulated progress for an in-flight assistant `messageId`, or `undefined` once the
-   *  durable post superseded it (or nothing streamed). */
-  streamingProgress(messageId: string): string | undefined {
-    return this.#resources.streamingProgress(messageId);
+  /** What the run of an agent's turn that streams under `streamId` has streamed so far, or `undefined`
+   *  once {@link dropStreams} forgot it (or nothing streamed). */
+  streamingProgress(streamId: string): string | undefined {
+    return this.#resources.streamingProgress(streamId);
   }
 
   /**
-   * Forget what the turn that answers the post `replyTo` has streamed. A turn of an app's agent
-   * streams under an id made for each run, and its reply is stored under another, so no resource
-   * with a stream's id ever arrives to end it: the page calls this once it holds the agent's reply.
+   * Forget what the turn that answers the post `replyTo` has streamed. A turn streams under an id made
+   * for each run, and its reply is stored under another, so no resource with a stream's id ever arrives
+   * to end it: the page calls this once it holds the agent's reply.
    */
   dropStreams(replyTo: string): void {
     this.#resources.dropStreams(replyTo);
   }
 
   /** Call `hook` with each accumulated chunk of a running turn, until the function this answers is called. */
-  onStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): () => void {
+  onStreamChunk(hook: (streamId: string, progress: string, replyTo?: string) => void): () => void {
     return this.#resources.onStreamChunk(hook);
   }
 
@@ -422,10 +422,10 @@ export class NebulaClient extends MeshClient<AuthClaims> {
     this.#resources.handleQuerySubscribersUpdate(from, queryHash, result);
   }
 
-  /** A transient assistant-progress chunk for `messageId`, the Client's end of `streamProgress`. */
+  /** A transient chunk of what an agent's turn streams, the Client's end of `streamProgress`. */
   @mesh()
-  handleStreamChunk(messageId: string, progress: string, replyTo?: string): void {
-    this.#resources.handleStreamChunk(messageId, progress, replyTo);
+  handleStreamChunk(streamId: string, progress: string, replyTo?: string): void {
+    this.#resources.handleStreamChunk(streamId, progress, replyTo);
   }
 
   // ─── A subscribe's result handlers, sent `onErrorOnly` ─────────────────────

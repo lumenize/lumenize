@@ -1,6 +1,6 @@
 /**
  * Run `fn` under the call context a covering admin's Client call carries, for the `dev-studio`
- * lane's direct in-DO calls. A loop tool runs under the claims recorded on a post, and a probe
+ * lane's direct in-DO calls. A tool of Studio's agent runs under the claims recorded on a post, and a probe
  * here writes that post itself, through the Resources plane, which records the claims of the
  * call it runs in and takes a write only from a Client's call. With no call context there is
  * neither, so the probe's own call stands in as that Client's.

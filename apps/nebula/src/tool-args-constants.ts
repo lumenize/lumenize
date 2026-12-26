@@ -1,6 +1,6 @@
 /**
  * The SOURCE + bundle id of each agent's tool-args validator, Studio's and an app's — a Node-safe
- * LEAF (no imports at all), shared by `codegen-loop.ts` and `app-agent.ts` (the tool surfaces) and
+ * LEAF (no imports at all), shared by `galaxy.ts` and `star.ts` (whose agents call the tools) and
  * `scripts/gen-validator-seeds.ts` (which compiles them to the committed validator
  * literal under tsx) without either dragging the other's graph. The
  * `chat-constants.ts` / `chat-ontology.ts` split is the precedent.
@@ -25,11 +25,11 @@ interface WriteResourcesArgs { ops: Record<string, ResourceOp>; }
  *  only when it has no type findings, `true` lands one whose findings the model judges
  *  harmless, `false` holds a clean one back, and a build not previewed is served nowhere
  *  (never landing when the bundle failed — no `dist` exists). `EditFileArgs`
- *  names one span: `anchor` must occur exactly once. No loop tool names a post: each runs
- *  under the claims recorded on the post its turn took up, and the model cannot choose another.
- *  `TakeUpArgs` is a decision's pick. `MarkCompleteArgs.message` is the message everyone in the
+ *  names one span: `anchor` must occur exactly once. Every tool but `mark_complete` also takes
+ *  `post`, which `agent-turn.ts` adds to each definition, and checks and takes off before these types
+ *  are read. `MarkCompleteArgs.message` is the message everyone in the
  *  chat reads, an argument because a model fills a required argument and may leave out text beside
- *  a call, and `answers` the posts that message answers. ⚠️ The facet is `createValidate`,
+ *  a call. ⚠️ The facet is `createValidate`,
  *  which IGNORES excess keys — `toolArgsError` refuses them by name against
  *  the tool's declared properties, so a stale `publish` key cannot be silently dropped. */
 export const TOOL_ARGS_TYPES = `
@@ -37,8 +37,7 @@ interface WriteFileArgs { path: string; content: string; }
 interface ReadFileArgs { path: string; offset?: number; }
 interface EditFileArgs { path: string; anchor: string; replacement: string; }
 interface BuildArgs { preview?: boolean; }
-interface MarkCompleteArgs { message: string; answers?: string[]; }
-interface TakeUpArgs { postId: string; }
+interface MarkCompleteArgs { message: string; }
 interface InviteArgs { email: string; scopeAdmin?: boolean; }
 interface SetAgentProfileArgs { name?: string; pictureId?: string; }
 interface RunInTabArgs { tab: string; code: string; }
@@ -59,15 +58,14 @@ ${RESOURCE_TOOL_ARGS_TYPES}`;
  * bump with it: `getParserValidatorFacet` caches by id, so a changed module under a
  * reused id serves the STALE validator — and nothing catches a stale id the way the
  * generator's `--check` catches a stale literal. v4: `read_file` + `edit_file` joined,
- * `BuildArgs.publish` became `preview` (2026-09-05). v5: each loop tool's optional `postId`,
- * `take_up`, and `mark_complete`'s `answers` (2026-11-11). v6: `invite` joined (2026-11-11).
- * v7: the loop tools lost `postId` (2026-11-12). v8: `run_in_tab` joined (2026-11-14).
+ * `BuildArgs.publish` became `preview` (2026-09-05). v6: `invite` joined (2026-11-11). v8: `run_in_tab` joined (2026-11-14).
  * v10: `read_attachment` and `keep_attachment` joined (2026-12-21). v11: `git` joined (2026-12-21).
  * v12: `list_files`, `grep` and `remove_reference` joined, and `read_file` gained `offset` (2026-12-21).
  * v13: `read_resource`, `query_resources` and `write_resources` joined (2026-12-23).
- * v14: `set_agent_profile` joined (2026-12-23).
+ * v14: `set_agent_profile` joined (2026-12-23). v15: `mark_complete` lost `answers`, and the tool that
+ * picked a post to take up went (2026-12-26).
  */
-export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v14';
+export const TOOL_ARGS_BUNDLE_ID = 'nebula-devstudio-tool-args-v15';
 
 /** The arguments of the tools an app's agent has (`APP_AGENT_TOOLS`), compiled as
  *  {@link TOOL_ARGS_TYPES} is, to a module of its own. */

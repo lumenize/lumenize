@@ -42,7 +42,7 @@ import type { ParserValidator } from '@lumenize/ts-runtime-parser-validator/runt
 import type { InviteSummary, InviteeError, AuthClaims } from '@lumenize/mesh/auth';
 import { isAgentSub, toRecordedClaims, InvalidArgumentError, createQuotaExceededError, createTimeoutError } from '@lumenize/mesh/client';
 import type { NodeGrant, OrgNodes, OrgNodeValue, OrgTreeView, PermissionTier } from './org-ops';
-import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
+import { ABOUT_ID, ABOUT_NODE_ID, ABOUT_TYPE, ANYONE, buildOrgTreeView, checkSlugUniqueness, getNodeAncestors, getNodeDescendants, isPermissionTier, isV4Uuid, nodeOf, profileIdInTree, resolveOwnPermission, ROOT_NODE_ID } from './org-ops';
 import { OrgTree } from './org-tree';
 import type { TreeChange } from './org-tree';
 import { AS_LATEST_COLUMNS, END_OF_TIME, LATEST_ROW_SQL, metaOfRow, MOMENT_SHAPE, OLDEST_MOMENT_KEY, ORG_NODE_TYPE, SNAPSHOT_COLUMNS, Snapshots, snapshotOfRow } from './snapshots';
@@ -1324,6 +1324,9 @@ export class Resources {
    * `deleteNode`'s checks, the root's included, and an `undelete` would bring a node back past
    * `undeleteNode`'s check of the tree's shape. A `create` that names a `_` type the list does not hold is refused as well,
    * since the prefix is reserved for the platform.
+   *
+   * A `create` must name a v4 UUID (ADR-010). A post's id is printed beside its writer in what an agent's
+   * model reads, so one that a Client made up could hold a line that reads as another person's post.
    */
   #refusePlatformTypes(ops: Record<string, OperationDescriptor>): void {
     if (typeof ops !== 'object' || ops === null) return;
@@ -1337,7 +1340,11 @@ export class Resources {
           `so no transaction may name '${resourceId}'`);
       }
       const kind = (op as { op?: unknown } | undefined)?.op;
-      if (entry.clientTransaction.includes(kind as ClientTransactionOp)) continue;
+      if (entry.clientTransaction.includes(kind as ClientTransactionOp)) {
+        if (kind !== 'create' || isV4Uuid(resourceId)) continue;
+        throw new InvalidArgumentError(
+          `A ${typeName} is created under a v4 UUID, as crypto.randomUUID() makes, and ${JSON.stringify(resourceId)} is not one`);
+      }
       if (entry.clientTransaction.length > 0) {
         throw new InvalidArgumentError(
           `${typeName} is a platform type a Client may only ${entry.clientTransaction.join(' or ')}, ` +
@@ -2073,11 +2080,11 @@ export class Resources {
   }
 
   /**
-   * Push ONE transient progress chunk to the subscribers of `query`, given as its subscriptions
-   * store it ({@link storedFormOf}), who may read `nodeId` — the
-   * node the resource the progress is for will be written under, so delivery honors the same read
-   * check the committed resource will. No Resource write and no reaper: a missed chunk drops only
-   * the animation, and the committed resource still arrives through the query's own update.
+   * Push ONE transient chunk of what a turn streams, under the id `streamId`, to the subscribers of
+   * `query`, given as its subscriptions store it ({@link storedFormOf}), who may read `nodeId`: the
+   * orgTree node the reply will be written under, so that delivery honors the same read check the
+   * reply will. No Resource write and no reaper: a missed chunk drops only the animation, and the
+   * reply still arrives through the query's own update.
    *
    * `replyTo` ATTRIBUTES the chunk: it goes to every subscriber of the query, so without it a
    * recipient cannot tell whose request the progress answers, and would read every chunk as
@@ -2086,12 +2093,12 @@ export class Resources {
    * else's request.
    */
   streamProgress(
-    query: QueryDescriptor, resourceId: string, progress: string, nodeId: string, replyTo: string,
+    query: QueryDescriptor, streamId: string, progress: string, nodeId: string, replyTo: string,
   ): void {
     const targets = this.#targetsForQuery(query, nodeId);
     // Log identifiers/counts only — never the progress body.
-    debug('nebula.Resources.stream').debug('chunk', { resourceId, targets: targets.length, len: progress.length });
-    this.#send(targets, this.#ctn<NebulaClient>().handleStreamChunk(resourceId, progress, replyTo),
+    debug('nebula.Resources.stream').debug('chunk', { streamId, targets: targets.length, len: progress.length });
+    this.#send(targets, this.#ctn<NebulaClient>().handleStreamChunk(streamId, progress, replyTo),
       this.#ctn<ResourcesHost>().resourcesResults.onPushUndelivered('stream chunk'));
   }
 

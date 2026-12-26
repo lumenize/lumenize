@@ -5,7 +5,7 @@
  * the round small, and the turn's `TurnSummary` too. Driven through the REAL commit
  * path: a scripted turn whose only tool call reads that page, then its round and its reply read back.
  *
- * Mutation-validated (testing.md): record the read's `content` in the loop instead of its
+ * Mutation-validated (testing.md): record the read's `content` on the call instead of its
  * length → the serialized round is two orders of magnitude over the bound → red.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -15,7 +15,7 @@ import { universeAdminClient, turnCallsOf, turnSummaryOf, replyTo } from '../../
 import { NebulaClientTest } from './index';
 
 const uniqueScope = () => `rrd-${crypto.randomUUID().slice(0, 8)}.app`;
-/** A read of the biggest platform page, then a text-only round (the loop's safe stop). */
+/** A read of the biggest platform page, then a text-only round, which ends the turn. */
 const READ_THEN_ANSWER = [
   { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
     { id: 'r1', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: '.platform/docs/api-reference.md' }) } },

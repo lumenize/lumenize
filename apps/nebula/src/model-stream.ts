@@ -1,8 +1,8 @@
 /**
- * Streamed model completions — the SSE chunks reassembled into the whole-response shape the
- * codegen loop already parses, with the text deltas handed out live along the way.
+ * Streamed model completions — the SSE chunks reassembled into the whole-response shape that
+ * `parseModelTurn` reads, with each piece handed out as it arrives.
  *
- * Why reassemble rather than teach the loop to stream: the loop needs the COMPLETE `tool_calls`
+ * Why reassemble rather than have a turn read the stream: a turn needs the COMPLETE `tool_calls`
  * to act (an argument string is JSON only once every fragment has arrived), so streaming buys
  * display, not decisions. `parseModelTurn` stays untouched; this module produces exactly what the
  * non-streaming call returned, from a stream. Shape measured 2026-09-03 against
@@ -13,11 +13,7 @@
  * `[DONE]`. The `env.AI` binding streams the same bytes. GLM-5.3, Studio's model from
  * 2026-11-20, streamed deltas with the same keys plus a `reasoning` beside `reasoning_content`.
  * The model since 2026-12-14 (`studio-model.ts`) streams the keys this reducer reads.
- *
- * Deltas are BATCHED by size (never by timer — the reducer is pure), so a 50-token-per-second
- * thought reaches the transient channel a few times a second instead of fifty.
  */
-import { pendingLine } from '@lumenize/resources/turn-liveness';
 
 export interface StreamedToolCall { id?: string; type?: string; function: { name?: string; arguments: string } }
 
@@ -31,8 +27,9 @@ export interface AssembledCompletion {
 }
 
 /** One piece of a reply as the model sends it: its reasoning, the reply's own text, or part of a
- *  tool call, whose `text` is a fragment of the arguments and empty where the call only begins. */
-export interface ModelPiece { kind: 'reasoning' | 'text' | 'tool'; text: string }
+ *  tool call, whose `text` is a fragment of the arguments. The first piece of a call names its tool in
+ *  `begins`, once, though some lanes repeat the name on every fragment. */
+export interface ModelPiece { kind: 'reasoning' | 'text' | 'tool'; text: string; begins?: string }
 
 /** What a caller watches while a stream is read. */
 export interface StreamReading {
@@ -56,22 +53,16 @@ export interface StreamAccumulator {
   toolCalls: Map<number, StreamedToolCall>;
   finishReason: string | null;
   usage?: unknown;
-  /** Text since the last emission — batched by {@link DELTA_BATCH_CHARS} or a newline. */
-  pendingDelta: string;
   onPiece?: (piece: ModelPiece) => void;
 }
 
-/** Emit once this much text (or a newline) has accumulated — a few pushes a second at token pace. */
-export const DELTA_BATCH_CHARS = 32;
-
 export function newAccumulator(onPiece?: (piece: ModelPiece) => void): StreamAccumulator {
-  return { content: '', reasoning: '', toolCalls: new Map(), finishReason: null, pendingDelta: '', onPiece };
+  return { content: '', reasoning: '', toolCalls: new Map(), finishReason: null, onPiece };
 }
 
 /** Take in one piece of the model's reasoning or of the reply's text. Both lanes' reducers call it. */
 export function takeText(acc: StreamAccumulator, kind: 'reasoning' | 'text', text: string): void {
   acc[kind === 'text' ? 'content' : 'reasoning'] += text;
-  acc.pendingDelta += text;
   acc.onPiece?.({ kind, text });
 }
 
@@ -81,14 +72,11 @@ export function takeCall(acc: StreamAccumulator, index: number, part: { id?: str
   const call = acc.toolCalls.get(index) ?? { function: { arguments: '' } };
   if (part.id) call.id = part.id;
   if (part.type) call.type = part.type;
-  if (part.name) {
-    // A call's arguments stream in silence, a whole file sometimes, so say which call has begun.
-    if (!call.function.name) acc.pendingDelta += pendingLine(part.name);
-    call.function.name = part.name;
-  }
+  const begins = part.name && !call.function.name ? part.name : undefined;
+  if (part.name) call.function.name = part.name;
   call.function.arguments += part.text ?? '';
   acc.toolCalls.set(index, call);
-  acc.onPiece?.({ kind: 'tool', text: part.text ?? '' });
+  acc.onPiece?.({ kind: 'tool', text: part.text ?? '', ...(begins ? { begins } : {}) });
 }
 
 /** Fold ONE parsed SSE payload into the accumulator. */
@@ -142,15 +130,12 @@ export function* sseEvents(text: string): Generator<unknown> {
 }
 
 /**
- * Drain an SSE byte stream into a completion, calling `onDelta` with batched text along the way.
+ * Drain an SSE byte stream into a completion, calling `reading.onPiece` with each piece on the way.
  * A line split across two reads is kept back until its remainder arrives. `reduce` folds one
- * event; a Messages stream passes `reduceMessagesEvent` (`messages-api.ts`). `onDelta` hears what
- * Studio's live view shows, reasoning and text alike. A caller that must tell them apart, or hear of
- * a tool call's arguments, listens to `reading.onPiece`.
+ * event; a Messages stream passes `reduceMessagesEvent` (`messages-api.ts`).
  */
 export async function assembleStream(
   body: ReadableStream<Uint8Array>,
-  onDelta?: (text: string) => void,
   reduce: (acc: StreamAccumulator, payload: unknown) => void = reduceChunk,
   reading: StreamReading = {},
 ): Promise<AssembledCompletion> {
@@ -168,18 +153,12 @@ export async function assembleStream(
       const text = carry + (value ? decoder.decode(value, { stream: !done }) : '');
       const cut = done ? text.length : text.lastIndexOf('\n') + 1;
       carry = text.slice(cut);
-      for (const payload of sseEvents(text.slice(0, cut))) {
-        reduce(acc, payload);
-        if (acc.pendingDelta.length >= DELTA_BATCH_CHARS || acc.pendingDelta.includes('\n')) {
-          onDelta?.(acc.pendingDelta); acc.pendingDelta = '';
-        }
-      }
+      for (const payload of sseEvents(text.slice(0, cut))) reduce(acc, payload);
       if (done) break;
     }
   } catch (error) {
     giveUp(error);
     throw error;
   }
-  if (acc.pendingDelta.length > 0) { onDelta?.(acc.pendingDelta); acc.pendingDelta = ''; }
   return finishAccumulator(acc);
 }

@@ -14,12 +14,13 @@ import { openChat, peopleIn, postAsAgent } from './app-chats';
 import { promptAttachments, readAttachment, withPictures, type ReadFile } from './attachments';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
 import { AGENTS_FILES_NODE_ID, type MessageSnapshot } from './chat-constants';
-import type { ChatMessage, StoredImagePart } from './codegen-loop';
 import { FilesCopy, type CopiedFile } from './files-copy';
 import { FirstCalls } from './first-calls';
 import type { ModelCaller } from './model-call';
+import type { ChatMessage, StoredImagePart } from './model-reply';
 import { APP_AGENT_MD } from './platform-embed';
 import { CLEF_POSTS, isForAgent, tagsAgent, tagsOf } from './post-for-agent';
+import { oneLine } from './prompt-text';
 import { queryResources, readResource, resourceToolDefinitions, writeResources } from './resource-tools';
 import { clipValue, readLines } from './tool-output';
 import { withFileNames, writtenSince } from './written-since';
@@ -280,8 +281,9 @@ export class AppAgentSources {
     };
     this.results = {
       onProfileRead: (wait, profileId, answer) => this.#firstCalls.answered(wait, profileKey(profileId), answer!, ({ value: { nickname, name } }) => {
-        // Most turns hear the name they had, and write nothing.
-        const shown = nickname || name;
+        // Most turns hear the name they had, and write nothing. A person chooses their own.
+        const chosen = nickname || name;
+        const shown = chosen && oneLine(chosen);
         if (this.#nameIsOld(profileId) || this.nameOn(profileId) !== shown) {
           kv.put(profileKey(profileId), { ...(shown ? { name: shown } : {}), keptAt: new Date().toISOString() } satisfies KnownProfile);
         }

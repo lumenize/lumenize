@@ -1,25 +1,26 @@
 /**
- * Studio's second model, which speaks the Messages API rather than chat completions. The loop, its
- * stored rounds and its tools all stay in the chat-completions shape: this module turns the loop's
+ * Studio's second model, which speaks the Messages API rather than chat completions. A turn, its
+ * stored rounds and its tools all stay in the chat-completions shape: this module turns a turn's
  * messages into a Messages request, and folds the Messages stream into the completion
  * `parseModelTurn` already reads, so nothing outside the model call (`model-call.ts`) knows there are two.
  *
  * Measured 2026-12-07 against the model `STUDIO_ALT_MODEL` names: a round may drop the model's
- * earlier thinking blocks and is still accepted, and a closing step may offer fewer tools than its
+ * earlier thinking blocks and is still accepted, and a call may offer fewer tools than its
  * history called. So a replay sends text and tool calls only, and every round's request is a prefix
  * of the next one's, which is what the cache reads.
  */
-import { HISTORY_HEADER, contentText, type SentMessage } from './codegen-loop';
+import { HISTORY_HEADER } from './codegen-loop';
+import { contentText, type SentMessage } from './model-reply';
 import { takeCall, takeText, type StreamAccumulator } from './model-stream';
 
 type Block = Record<string, unknown>;
 interface Turn { role: 'user' | 'assistant'; content: Block[] }
 
-/** A tool as the loop declares it, in the chat-completions shape. */
+/** A tool as an agent declares it, in the chat-completions shape. */
 export interface DeclaredTool { function: { name: string; description?: string; parameters?: unknown } }
 
 /**
- * The loop's conversation as a Messages request body, less the model and its knobs. Every leading
+ * A turn's conversation as a Messages request body, less the model and its knobs. Every leading
  * `system` message joins the top-level `system`, whose last block before the chat history carries
  * the request's one explicit cache breakpoint; consecutive turns of one role merge, since a
  * `tool` result and the feedback after it are both the user's turn there; an empty text is dropped,
@@ -148,7 +149,7 @@ export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): v
       break;
     }
     case 'content_block_stop': {
-      // A call with no arguments streams no JSON at all, and the loop parses '' as malformed.
+      // A call with no arguments streams no JSON at all, and `parseModelTurn` reads '' as malformed.
       const call = acc.toolCalls.get(i);
       if (call && call.function.arguments === '') call.function.arguments = '{}';
       break;
@@ -163,7 +164,7 @@ export function reduceMessagesEvent(acc: StreamAccumulator, payload: unknown): v
 }
 
 /**
- * A Messages usage in the chat-completions names the loop's log reads, keeping the cache split:
+ * A Messages usage in the chat-completions names that `callModel` logs, keeping the cache split:
  * `prompt_tokens` counts every input token however it was billed, `cached_tokens` the ones read
  * from the cache, and `cache_creation_input_tokens` the ones written to it.
  */

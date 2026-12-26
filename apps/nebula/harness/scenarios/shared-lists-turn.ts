@@ -44,6 +44,7 @@ import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
+import { until } from '../lib/until';
 import { waitForPost, waitForReply } from '../lib/replies';
 import { readTurns, writeTurns } from '../lib/turn-corpus';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
@@ -52,7 +53,7 @@ import { refreshAccessToken } from '../../test/lib/email-login';
 
 export const needsContainer = true;
 
-/** The loop's own backstop is fourteen minutes, and the reply lands after it. */
+/** A turn's own time limit is fourteen minutes, and its reply lands after it. */
 // `HARNESS_TURN_TIMEOUT_MIN` lengthens the wait, to get the record of a turn that ran past it.
 const TURN_TIMEOUT_MS = Number(process.env.HARNESS_TURN_TIMEOUT_MIN ?? 16) * 60_000;
 const COMPOSER = 'Describe a change…';
@@ -61,7 +62,7 @@ const BASE_REQUEST = 'I want to build a shopping list app. I want users to have 
 
 const REQUEST = BASE_REQUEST + (process.env.HARNESS_TURN_REQUEST_EXTRA ?? '');
 
-/** What O says when the first turn asks before building: the plainest reading of the request. */
+/** What O says to a turn that asks before it builds: the plainest reading of the request. */
 const ANSWER = "The owner manages the list and who it is shared with. Someone with write access can add, change and check off items, and nothing else. Someone with read-only access can only look. A list shared with me shows under a 'Shared with me' heading. Use your judgment on anything else, and build it.";
 
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: any; error?: string };
@@ -69,13 +70,6 @@ type ToolCall = { name: string; args?: Record<string, unknown>; result?: any; er
 type Answer = { content?: string; summary?: TurnSummary; calls: ToolCall[] };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const until = async (ms: number, check: () => Promise<boolean>): Promise<boolean> => {
-  for (const deadline = Date.now() + ms; ;) {
-    if (await check()) return true;
-    if (Date.now() > deadline) return false;
-    await sleep(2_000);
-  }
-};
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -148,14 +142,13 @@ export async function run(stack: DevStack): Promise<void> {
       return { ...(value as { content?: string }), summary, calls: await checkedTurnCallsOf(watcher.client, id,
         () => treeOf(driver.client, 'STAR', `${galaxy}.dev`)) as ToolCall[] };
     };
-    const wrote = ({ calls }: Answer) => calls.some((tc) => tc.name === 'write_file' || tc.name === 'edit_file');
+    const built = ({ calls }: Answer) => calls.some((tc) => tc.name === 'build');
     let reply = await ask(REQUEST);
-    // Asking first is the `define-ontology` skill's own judgment. The answer is what Larry would
-    // say, and the turn that builds is the one the findings read.
-    let asked: string | undefined;
-    if (!wrote(reply)) {
-      asked = reply.content ?? '';
-      console.error(`\n[shared-lists-turn] the first turn wrote nothing and asked: ${asked.slice(0, 900)}`);
+    // The skills have it write the vision down and ask, and may have it ask about the ontology too. The
+    // answer is what Larry would say, and the turn that builds is the one the findings read.
+    let asked = 0;
+    while (!built(reply) && asked < 3) {
+      console.error(`\n[shared-lists-turn] turn ${++asked} built nothing and said: ${(reply.content ?? '').slice(0, 900)}`);
       reply = await ask(ANSWER);
     }
     const minutes = ((Date.now() - started) / 60_000).toFixed(1);
@@ -224,7 +217,7 @@ export async function run(stack: DevStack): Promise<void> {
       ['(j)', 'see fonts', seen ? `headings ${JSON.stringify(seen.headings)} body ${JSON.stringify(seen.body)} loaded ${JSON.stringify(seen.loaded)} refused ${JSON.stringify(seen.refusals)}` : 'the page did not answer'],
       ['(f)', 'see tree', JSON.stringify(tree ?? 'the page did not answer').slice(0, 1200)],
     ];
-    console.error(`\n[shared-lists-turn] ${asked === undefined ? 'the turn' : 'the two turns, the first of which asked,'} took ${minutes} min and said: ${(reply.content ?? '').slice(0, 400)}`);
+    console.error(`\n[shared-lists-turn] ${asked === 0 ? 'the turn' : `the ${asked + 1} turns`} took ${minutes} min and said: ${(reply.content ?? '').slice(0, 400)}`);
     for (const [limb, pass, note] of findings) console.error(`  ${limb} ${pass === true ? 'pass' : pass === false ? 'FAIL' : pass} · ${note}`);
     for (const tc of calls) {
       if (tc.name === 'run_in_tab') {
@@ -253,7 +246,7 @@ export async function run(stack: DevStack): Promise<void> {
     const holdFile = process.env.HARNESS_HOLD_FILE;
     if (holdFile) {
       console.error(`[shared-lists-turn] holding until ${holdFile} exists; Studio is at ${o.page.url()}`);
-      await until(90 * 60_000, async () => existsSync(holdFile));
+      await until(() => existsSync(holdFile), Boolean, `${holdFile} to exist`, 90 * 60_000);
     }
   } finally {
     for (const d of disposers.reverse()) { try { d(); } catch { /* already released */ } }

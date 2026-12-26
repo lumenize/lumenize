@@ -96,15 +96,19 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
     // tab's own claims, so a row planted before that batch lands is undone. The batch is what
     // brings the post, so the plant waits until `denied` holds it.
     await vi.waitFor(() => expect(sd.resourceIds?.length, 'fixture guard: denied holds the post').toBe(1));
+    // The turn has sent chunks already, as it began and as it called the model, and `denied` could read
+    // then. Its own read is answered on the connection those chunks came on, after them.
+    await denied.resources.queryCurrent(query);
+    const chunksBefore = denied.streamChunkCount;
     await plantRowThatReadsNothing(scope, denied);
     const deniedMessages = denied.pushes.length;
     await galaxy((g) => g.releaseForTest());
-    await vi.waitFor(() => expect(admin.streamChunkCount, 'the admin must receive a chunk through dominion').toBeGreaterThanOrEqual(1));
-    await vi.waitFor(() => expect(granted.streamChunkCount).toBeGreaterThanOrEqual(1));  // resolvePermission operand
+    await vi.waitFor(() => expect(admin.streamChunkCount, 'the admin must receive a chunk through dominion').toBeGreaterThan(chunksBefore));
+    await vi.waitFor(() => expect(granted.streamChunkCount).toBeGreaterThan(chunksBefore));  // resolvePermission operand
     // A same-connection barrier before the negative: the turn's commit sends `denied` a message,
     // after every chunk was sent.
     await vi.waitFor(() => expect(denied.pushes.length).toBeGreaterThan(deniedMessages));
-    expect(denied.streamChunkCount, 'denied must receive no chunk').toBe(0);
+    expect(denied.streamChunkCount, 'denied must receive no chunk').toBe(chunksBefore);
 
     admin[Symbol.dispose](); granted[Symbol.dispose](); denied[Symbol.dispose]();
   });

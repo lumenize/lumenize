@@ -1,14 +1,14 @@
 /**
  * The call to the model (`src/model-call.ts`), against an endpoint of its own. The real model can't
  * be made to hang, so no running system can show what happens when it does, and the limit on a
- * silent model is what this file is about. The lanes' headers and their retries of a refused call
- * are covered where a Galaxy sends them (`test-apps/dev-studio/codegen-loop.test.ts`), and the
- * `/live` scenario `studio-codegen-rest` calls the real endpoint.
+ * silent model is what most of this file is about. Nor can it be made to refuse a call with a body of
+ * our choosing. The `/live` scenario `studio-codegen-rest` calls the real endpoint.
  *
  * The clock is the test's, so "just inside the limit" is exact and no case waits.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runModel, type ModelCaller } from '../src/model-call';
+import { clearDebugSink, setDebugSink, type DebugLogOutput } from '@lumenize/debug';
+import { modelLanes, runModel, unwrapWorkersAiRest, workersAiRestHeaders, type ModelCaller } from '../src/model-call';
 import type { ModelPiece } from '../src/model-stream';
 
 const LIMIT_MS = 60_000;
@@ -195,5 +195,88 @@ describe('what the caller hears', () => {
     await vi.advanceTimersByTimeAsync(BACKOFF_MS[0] + BACKOFF_MS[1]);
     expect({ tries, requests: signals.length }).toEqual({ tries: 3, requests: 3 });
     expect(outcome.value).toMatchObject({ choices: [{ message: { content: 'Hi.' } }] });
+  });
+});
+
+// A deployed Worker calls the model through the binding and a local stack over REST, so each promise is
+// asked of both.
+describe.each([['rest', 'Workers AI REST'], ['binding', 'Workers AI']] as const)('a call on the %s lane', (lane, api) => {
+  const sent: Array<{ headers?: HeadersInit; options?: unknown }> = [];
+  const lanes = (answers: Array<number | { status: number; body: string }>): ModelCaller['lanes'] => {
+    const answer = async (): Promise<Response> => {
+      const next = answers.shift() ?? 200;
+      const { status, body } = typeof next === 'number' ? { status: next, body: 'refused' } : next;
+      if (status !== 200) return new Response(body, { status, headers: { 'retry-after': '0' } });
+      // The binding answers the bare value, and REST the value in an envelope.
+      return Response.json(lane === 'rest' ? { success: true, result: { response: 'stub' } } : { response: 'stub' });
+    };
+    return {
+      ...modelLanes({} as Env, 'u.g:main'), lane,
+      ai: { run: async (_model, _body, options) => { sent.push({ options }); return answer(); } },
+      restFetch: async (_url, { headers }) => { sent.push({ headers }); return answer(); },
+    };
+  };
+  const answered = async (answers: Parameters<typeof lanes>[0], token = 'token-for-test') => {
+    sent.length = 0;
+    const env = { CLOUDFLARE_ACCOUNT_ID: 'account-for-test', WORKERS_AI_TOKEN: token } as unknown as Env;
+    const ran = runModel({ env, log: 'nebula.test', about: { step: 1 }, lanes: lanes(answers) }, '@cf/test/model', { messages: [{ role: 'user', content: 'hi' }] })
+      .then((reply) => ({ reply }), (error: Error) => ({ error }));
+    await vi.runAllTimersAsync();
+    return { calls: sent.length, ...await ran as { reply?: unknown; error?: Error } };
+  };
+
+  // MUTATION: never try again → one call, and its 429 is thrown.
+  it('is made three times at most where a refusal may pass', async () => {
+    expect(await answered([429, 200])).toEqual({ calls: 2, reply: { response: 'stub' } });
+    const { calls, error } = await answered([429, 503, 408, 200]);
+    expect([calls, error?.name, error?.message]).toEqual([3, 'Error', `${api} 408: refused`]);
+  });
+
+  // MUTATION: throw a plain Error for it → the person is told to try again, and the same request fails again.
+  it('is made once where the request itself was refused', async () => {
+    const { calls, error } = await answered([400, 200]);
+    expect([calls, error?.name, error?.message]).toEqual([1, 'ModelRefusedError', `${api} 400: refused`]);
+  });
+
+  // Two sweeps' turns ended on a 400 whose cause was cut at 300 characters (2026-10-12). MUTATIONS: bound the
+  // body that is logged; log the request's headers.
+  it('that was refused is logged with the whole of what the service said, and never the token', async () => {
+    const token = `token-${crypto.randomUUID()}`;
+    const inner = JSON.stringify({ error: { message: `${'x'.repeat(400)} — the cause is at the end`, code: 'invalid' } });
+    const body = JSON.stringify({ errors: [{ message: `AiError: AiError: ${inner}`, code: 3030 }], success: false, result: {}, messages: [] });
+    const entries: DebugLogOutput[] = [];
+    setDebugSink((entry) => entries.push(entry));
+    let error: Error | undefined;
+    try { ({ error } = await answered([{ status: 400, body }], token)); } finally { clearDebugSink(); }
+    expect(error?.message, 'an Error can reach a person, so it is bounded').not.toContain('the cause is at the end');
+    expect(entries.filter(({ namespace, level }) => namespace === 'nebula.test.model' && level === 'warn').map(({ data }) => data)).toEqual([{
+      step: 1, status: 400, ...(lane === 'rest' ? { path: '/client/v4/accounts/account-for-test/ai/run/@cf/test/model' } : {}),
+      attempts: 1, requestBytes: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }).length, messages: 1, body,
+    }]);
+    expect(JSON.stringify(entries)).not.toContain(token);
+  });
+
+  // MUTATIONS: leave the lane's headers out of the call; ask the binding for its parsed answer, which has no
+  // status to tell a refusal from an outage.
+  it('carries the header that sends it where the model last ran for this agent', async () => {
+    await answered([200]);
+    const [{ headers, options }] = sent as [typeof sent[number]];
+    if (lane === 'rest') expect(new Headers(headers).get('x-session-affinity')).toBe('u.g:main');
+    else expect(options).toEqual({ extraHeaders: { 'x-session-affinity': 'u.g:main' }, returnRawResponse: true });
+  });
+});
+
+describe('a call over REST', () => {
+  it('names the gateway where one is set', () => {
+    expect(workersAiRestHeaders({ token: 't', gateway: 'g1', extra: { a: 'b' } })).toMatchObject({ Authorization: 'Bearer t', 'cf-aig-gateway-id': 'g1', a: 'b' });
+    expect(workersAiRestHeaders({ token: 't', extra: {} })).not.toHaveProperty('cf-aig-gateway-id');
+  });
+
+  // MUTATION: answer `result` whatever `success` says → the turn reads a reply with nothing in it.
+  it('is answered in an envelope, or bare by a gateway, and an envelope that says it failed throws', () => {
+    const reply = { choices: [{ message: { content: 'Hi.' } }] };
+    expect(unwrapWorkersAiRest({ result: reply, success: true, errors: [], messages: [] })).toBe(reply);
+    expect(unwrapWorkersAiRest(reply)).toBe(reply);
+    expect(() => unwrapWorkersAiRest({ result: null, success: false, errors: [{ message: 'boom' }] })).toThrow(/success=false.*boom/);
   });
 });

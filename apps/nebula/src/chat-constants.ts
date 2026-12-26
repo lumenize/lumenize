@@ -99,7 +99,7 @@ export interface TurnSummary {
   sourceCommit?: string;
   /** How many rounds the turn took. */
   rounds: number;
-  /** Why the turn stopped, as `StopReason` in `codegen-loop.ts` names it. */
+  /** Why the turn stopped, as `StopReason` in `agent-turn.ts` names it. */
   stop: string;
   /** What stopped it, in words our own code wrote. Everyone in the chat can read it, so the text of
    *  a caught Error never goes here: the model service's can name our Cloudflare account. */

@@ -12,7 +12,7 @@ import { gitSubcommand } from '../../src/git-tool';
 
 /** The tools whose calls run under the post's claims: each one a turn is offered but `mark_complete`,
  *  which ends the turn and calls nothing. */
-export const LOOP_TOOLS: readonly string[] = CODEGEN_TOOLS.map((tool) => tool.function.name).filter((name) => name !== 'mark_complete');
+export const POST_TOOLS: readonly string[] = CODEGEN_TOOLS.map((tool) => tool.function.name).filter((name) => name !== 'mark_complete');
 
 /** The `git` calls among `calls` whose subcommand is `command`. */
 export const gitCalls = (calls: TurnCall[], command: string): TurnCall[] =>

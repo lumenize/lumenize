@@ -10,6 +10,7 @@ import { Browser } from '@lumenize/testing';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { _File } from '@lumenize/resources';
 import { createInvitedClient, universeAdminClient, turnCallsSaying } from '../../test-helpers';
+import { calls } from './scripted-reply';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 export { PNG } from './png';
@@ -23,11 +24,11 @@ export type Call = [name: string, args: object];
 export const uploader = (client: StudioClientTest) => (bytes: Uint8Array | string, name: string, type: string): Promise<_File> =>
   client.resources.files.upload(new File([bytes as BlobPart], name, { type }), { nodeId: MESSAGES_NODE_ID });
 
-/** One model round that makes `calls`. */
-const round = (calls: Call[]) => ({
-  choices: [{ message: { content: '', reasoning_content: '', tool_calls: calls.map(([name, args]) => (
-    { id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(args) } })) } }],
-});
+/** End the Galaxy at `scope` as an eviction does: what it stored stays, and what it held in memory goes. */
+export const evict = (scope: string): Promise<void> =>
+  (runInDurableObject as any)(env.GALAXY.getByName(scope), (_i: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
+    .catch(() => { /* the abort rejects the call that made it */ });
+
 
 /** An owner of a fresh app with Studio open. */
 export async function scriptedApp() {
@@ -42,7 +43,7 @@ export async function scriptedApp() {
     (runInDurableObject as any)(env.GALAXY.getByName(scope), fn);
   const turnBy = async (poster: Pick<StudioClientTest, 'postUserMessage'>, ...rounds: Call[][]): Promise<ToolCall[]> => {
     const message = `done ${crypto.randomUUID()}`;
-    await probe((g) => g.seedChatScriptForTest([...rounds.map(round), round([['mark_complete', { message }]])]));
+    await probe((g) => g.seedChatScriptForTest([...rounds.map((made) => calls(made)), calls([['mark_complete', { message }]])]));
     await poster.postUserMessage('Go.');
     return (await turnCallsSaying(client, scope, message, 30_000) as ToolCall[]).slice(0, -1);
   };

@@ -10,8 +10,8 @@ import { postsOf } from '@lumenize/resources/client';
 import type { Driver } from './harness';
 import type { Reader } from './turn-calls';
 
-/** An agent's post, with, where a turn wrote it, what the turn came to. */
-export type Reply = StudioPost & { summary?: TurnSummary };
+/** A turn's reply, with what the turn came to. */
+export type Reply = StudioPost & { summary: TurnSummary };
 
 /**
  * What the turn that wrote `reply` came to, `undefined` for a post of the agent's that no turn wrote,
@@ -59,12 +59,14 @@ export async function firstPost(
 export const waitForPost = async (driver: Driver, sub: { resourceIds: string[] | undefined }, by: string, text: string): Promise<string> =>
   (await firstPost(driver, sub, ({ meta, value }) => meta.recordedClaims.sub === by && value.content === text, `no post of "${text.slice(0, 60)}" by ${by}`, 120_000)).id;
 
-/** The agent's reply that answers the post `repliedTo`, once it lands. One reply can answer several
- *  posts, so it may be a turn's that took up another. */
+/** The agent's reply that answers the post `repliedTo`, once it lands, with what its turn came to. One reply
+ *  can answer several posts. A reply with no `TurnSummary` fails, since every reply ends a turn. */
 export async function waitForReply(
   driver: Driver, sub: { resourceIds: string[] | undefined }, repliedTo: string, timeoutMs: number,
 ): Promise<Reply> {
   const reply = await firstPost(driver, sub, ({ meta, value }) => deriveKind(meta.recordedClaims) === 'agent' && !!value.answers?.includes(repliedTo),
     `the triggered turn is silent server-side: no agent reply to ${repliedTo}`, timeoutMs);
-  return { ...reply, summary: await summaryOf(driver.client, reply) };
+  const summary = await summaryOf(driver.client, reply);
+  assert.ok(summary, `reply ${reply.id} answers a post, so a turn wrote it, and its TurnSummary is missing`);
+  return { ...reply, summary };
 }

@@ -817,19 +817,16 @@ class MeshNodeResources {
   #querySubscriberEntries = new Map<string, QuerySubscriberEntry>();
 
   /**
-   * Ephemeral assistant-progress streams, keyed by `assistantMessageId`.
-   * Accumulates the transient `handleStreamChunk` pushes for the
-   * in-flight reply — a **deliberate ephemeral cache** (client-side, not a DO, so
-   * mutable instance state is fine): loss on reload/disconnect just drops the live
-   * animation; the durable post arrives via the query sub regardless. Reconciled
-   * (dropped) when the durable post lands in `applyResourceUpdate` — so the UI
-   * renders the durable content, never a duplicate. No pending-Promise dependency.
+   * What each run of an agent's turn has streamed, by the id the run streams under, which no stored
+   * resource has. A **deliberate ephemeral cache** (client-side, not a DO, so mutable instance state is
+   * fine): loss on reload/disconnect just drops the live animation, and the reply arrives by the query's
+   * subscription regardless. A page that sees the reply drops them ({@link dropStreams}).
    */
   #streamingMessages = new Map<string, { text: string; replyTo?: string }>();
   /** `replyTo` is the id of the USER message whose turn is streaming, and the first of them for a
    *  turn that answers several. The chunk rides a broadcast to the whole chat, so a consumer that
    *  wants its own turn alone has to compare it against the posts that turn answers. */
-  readonly #streamHooks = new Set<(messageId: string, progress: string, replyTo?: string) => void>();
+  readonly #streamHooks = new Set<(streamId: string, progress: string, replyTo?: string) => void>();
 
   constructor(
     client: NebulaClient, node: MeshNodeRef, ownAddress: OwnAddress, storeAdapter: NebulaStoreAdapter,
@@ -1908,8 +1905,6 @@ class MeshNodeResources {
     this.#held.set(this.#key(resourceId), snapshot);
     this.#applyReadable(typeName, resourceId);
     this.#engine.notifyFanout(typeName, resourceId, snapshot as unknown as EngineSnapshot);
-    // The durable post supersedes any progress streamed for it.
-    this.#streamingMessages.delete(resourceId);
   }
 
   /** Replace what a query holds, count each id's holders, and tell its listeners. */
@@ -2636,8 +2631,6 @@ class MeshNodeResources {
     // Write-through via the engine (hold-pending-fanouts).
     this.#applyReadable(resourceType, resourceId);
     this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
-    // The durable post supersedes any ephemeral progress stream for the same id.
-    this.#streamingMessages.delete(resourceId);
     if (this.#holdCount.has(key) || this.#subscriptionRegistry.has(key)) {
       const held = this.#held.get(key);
       if (!held || held.meta.validFrom < result.meta.validFrom) this.#held.set(key, result);
@@ -2743,28 +2736,23 @@ class MeshNodeResources {
   }
 
   /**
-   * Receive a transient assistant-progress chunk for `messageId`.
-   * Server→client direct delivery (`lmz.broadcast` from the Galaxy, addressed to this
-   * client's stable `instanceName`) as the codegen loop makes progress. Accumulates
-   * into the ephemeral {@link #streamingMessages} cache + fires the optional live hook.
-   * NOT durable: reconciled away when the durable post lands ({@link applyResourceUpdate}),
-   * or lost on reload (the durable post restores via the query sub). Reached through
-   * `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
+   * Receive a transient chunk of what an agent's turn streams, under the id of the run that streams it.
+   * It comes straight from the mesh node (`lmz.broadcast`, addressed to this client's stable
+   * `instanceName`), is added to what that run has streamed, and goes to each page that hooks in.
+   * Nothing stores it. Called by `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
    */
-  handleStreamChunk(messageId: string, progress: string, replyTo?: string): void {
-    const accumulated = (this.#streamingMessages.get(messageId)?.text ?? '') + progress;
-    this.#streamingMessages.set(messageId, { text: accumulated, ...(replyTo ? { replyTo } : {}) });
-    for (const hook of [...this.#streamHooks]) hook(messageId, accumulated, replyTo);
+  handleStreamChunk(streamId: string, progress: string, replyTo?: string): void {
+    const accumulated = (this.#streamingMessages.get(streamId)?.text ?? '') + progress;
+    this.#streamingMessages.set(streamId, { text: accumulated, ...(replyTo ? { replyTo } : {}) });
+    for (const hook of [...this.#streamHooks]) hook(streamId, accumulated, replyTo);
   }
 
-  /** The accumulated ephemeral progress for an in-flight assistant `messageId`, or
-   *  `undefined` once the durable post superseded it (or nothing streamed). */
-  streamingProgress(messageId: string): string | undefined {
-    return this.#streamingMessages.get(messageId)?.text;
+  /** What the run that streams under `streamId` has streamed so far, or `undefined` once it is dropped. */
+  streamingProgress(streamId: string): string | undefined {
+    return this.#streamingMessages.get(streamId)?.text;
   }
 
-  /** Forget each stream of the turn that answers `replyTo`, for a page that knows the turn is over
-   *  some other way than by the arrival of a resource with a stream's own id. */
+  /** Forget each stream of the turn that answers `replyTo`. A page calls it once it holds the reply. */
   dropStreams(replyTo: string): void {
     for (const [id, stream] of this.#streamingMessages) if (stream.replyTo === replyTo) this.#streamingMessages.delete(id);
   }
@@ -2772,7 +2760,7 @@ class MeshNodeResources {
   /** Call `hook` with each accumulated chunk, until the function this answers is called. A page may
    *  have several, one for each chat it shows. Headless clients (tests) may read
    *  {@link streamingProgress} instead. */
-  onStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): () => void {
+  onStreamChunk(hook: (streamId: string, progress: string, replyTo?: string) => void): () => void {
     this.#streamHooks.add(hook);
     return () => { this.#streamHooks.delete(hook); };
   }
@@ -3085,10 +3073,10 @@ export class ClientResources {
     (nodeKey === '' ? this.#own : this.#others.get(nodeKey))?.onRosterSubscribeRefused(queryHash, result);
   }
 
-  handleStreamChunk(messageId: string, progress: string, replyTo?: string): void { this.#own.handleStreamChunk(messageId, progress, replyTo); }
-  streamingProgress(messageId: string): string | undefined { return this.#own.streamingProgress(messageId); }
+  handleStreamChunk(streamId: string, progress: string, replyTo?: string): void { this.#own.handleStreamChunk(streamId, progress, replyTo); }
+  streamingProgress(streamId: string): string | undefined { return this.#own.streamingProgress(streamId); }
   dropStreams(replyTo: string): void { this.#own.dropStreams(replyTo); }
-  onStreamChunk(hook: (messageId: string, progress: string, replyTo?: string) => void): () => void { return this.#own.onStreamChunk(hook); }
+  onStreamChunk(hook: (streamId: string, progress: string, replyTo?: string) => void): () => void { return this.#own.onStreamChunk(hook); }
 }
 
 /** The surface of a mesh node whose instance is in hand. */

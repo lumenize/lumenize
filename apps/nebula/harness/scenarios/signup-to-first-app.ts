@@ -46,8 +46,8 @@
  *     The message is typed as a person types one: Enter on an empty composer adds nothing,
  *     Shift+Enter adds a line and posts nothing, and Enter posts and empties the composer. *Reds if
  *     the composer's Enter handler stops preventing the key's own newline, or fires on Shift+Enter.*
- *     While the turn runs, the thinking bubble's spinner is an `<svg>` carrying `animate-spin`.
- *     *Reds if an icon stops passing the class its tag was given.*
+ *     While the turn runs, the turn line's dot carries `animate-pulse`. *Reds if the line is not drawn
+ *     for a turn at work, or its dot loses the class.*
  *  8. **The profile editor, reached from the avatar menu, renames an existing byline LIVE — and a
  *     picture uploaded there is served back from R2 and reaches the avatar button.** *Reds if the
  *     editor opens blank (an edit that silently wipes what was on file), if a save stops reaching the

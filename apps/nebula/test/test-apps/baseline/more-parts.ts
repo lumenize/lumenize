@@ -16,6 +16,8 @@ export interface MoreParts {
   /** What each reply is stored with: an `Item` by this id, on this orgTree node. */
   creates?: { id: string; nodeId: string };
   signalMs?: number;
+  /** Whether each thing a turn sends a page fails to go. */
+  sendsFail?: boolean;
   maxRounds?: number;
 }
 
@@ -55,6 +57,7 @@ export function moreParts(parts: TurnParts<AppAgentHost>, kv: DurableObjectStora
         ? { file: { id: 'a-picture', name: path }, picture: { type: 'image', mediaType: 'image/png', bytes: PNG.length, fileId: 'a-picture' } }
         : { path, oid: `oid-of-${path}` }),
       forModel: (_, { path, oid }) => {
+        did('content', { path });
         if (path === 'gone') throw new Error('the file is gone');
         return { path, content: `what ${oid} holds` };
       },
@@ -122,6 +125,15 @@ export function moreParts(parts: TurnParts<AppAgentHost>, kv: DurableObjectStora
       };
     },
     signalMs: set().signalMs,
+    ...(set().sendsFail ? {
+      plane: new Proxy(parts.plane, {
+        get: (plane, key) => {
+          if (key === 'streamProgress') return () => { log().info('a send failed'); throw new Error('injected send failure (test)'); };
+          const member = Reflect.get(plane, key, plane) as unknown;
+          return typeof member === 'function' ? member.bind(plane) : member;
+        },
+      }),
+    } : {}),
     sendsReasoning: true,
   };
 }

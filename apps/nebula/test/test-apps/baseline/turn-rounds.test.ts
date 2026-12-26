@@ -4,8 +4,7 @@
  * `messages`, and the Workspace's git store as the place a read file's content is kept by its blob id.
  *
  * vitest-plugin for what no Client can make or see: a write as the agent, which only the Galaxy's
- * own code makes; a snapshot's earlier rows, since the plane has no history read; the grants an
- * invite writes; and the Workspace's tables. Every person here logs in through the real Registry
+ * own code makes; the grants an invite writes; and the Workspace's tables. Every person here logs in through the real Registry
  * (ADR-009 rung 2). The `/live` scenario `rounds-as-they-land` reads rounds a real turn writes.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -22,7 +21,7 @@ const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uniqueGalaxy = () => `tr-${crypto.randomUUID().slice(0, 8)}.app`;
 const email = (tag: string) => `${tag}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 
-/** A round as the loop first stores it: the model's reply, its one call not yet run. */
+/** A round as a turn first stores it: the model's reply, its one call not yet run. */
 function round(message: string, index = 1, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     message, index, text: 'I will read the app.',
@@ -63,30 +62,6 @@ async function inviteWith(a: App, grants: Grants, address: string, as: App['admi
 }
 
 describe('a turn\'s rounds are stored at the rounds node', { timeout: 60000 }, () => {
-  // MUTATION: drop the restore of the agent's grant from the Galaxy's start, and its create is refused.
-  it('the agent creates a round and writes a second snapshot naming the first one\'s validFrom', async () => {
-    const a = await app();
-    const id = crypto.randomUUID();
-    const message = crypto.randomUUID();
-    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: round(message) } }));
-    expect(created.ok, JSON.stringify(created)).toBe(true);
-    const first = (created as Extract<TransactionResult, { ok: true }>).validFrom;
-    const answered = round(message, 1, {
-      calls: [{ ...(round(message).calls as object[])[0], messageSnapshot: { id: crypto.randomUUID(), validFrom: first }, result: { path: 'src/App.vue', bytes: 12, oid: 'abc' } }],
-    });
-    const second = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'update', ifUnchangedSince: first, value: answered } }));
-    expect(second.ok, JSON.stringify(second)).toBe(true);
-
-    // The plane answers only a resource's current snapshot, so the earlier row is read from storage.
-    const rows: Array<{ validFrom: string; validTo: string; nodeId: string; sub: string }> =
-      await a.probe((g) => g.snapshotRowsForTest(id));
-    expect(rows.map((r) => [r.validFrom === first, r.sub, r.nodeId])).toEqual([
-      [true, 'agent:lumenize', ROUNDS_NODE_ID], [false, 'agent:lumenize', ROUNDS_NODE_ID],
-    ]);
-    expect(rows[0].validTo).toBe(rows[1].validFrom);
-    a.admin[Symbol.dispose]();
-  });
-
   // MUTATION: type `index` as `unknown`, and a string lands.
   it('refuses a round whose index is a string', async () => {
     const a = await app();

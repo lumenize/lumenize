@@ -182,7 +182,7 @@ interface TurnSummary {
   ```
 
   - **This "Sure" came before the agent's question, and the model is told so in words** (D33). Today it is sent no times, and each reply is moved up to sit under the post it answers. The "Sure" would then come right after "Shall I add photos?". Here it came during the turn's last call to the model, so the next turn answers it (DI13).
-  - **Times and order alone are not enough.** RM413's live check found that the model still took such a "sure" for a yes. So an app's agent is sent one more part, and Studio's agent gets the same. It quotes the agent's newest posts. Under each, it says what each person this turn answers has written since:
+  - **Times and order alone are not enough.** RM413's live check found that the model still took such a "sure" for a yes. So an app's agent is sent one more part, and Studio's agent gets the same. It quotes the agent's newest posts. Under each, it says what each person this turn answers has written since, and which post to answer came before it (D49):
 
     ```text
     # What has been written since your posts
@@ -191,6 +191,7 @@ interface TurnSummary {
 
     "Added the list page, with prices in euros. Shall I add photos?"
 
+    - human 1 wrote "Sure.", in the post `5d02…`, before you posted that. It is no answer to it, so do not take it for one.
     - human 1 has written nothing since, so has not answered it.
     ```
 
@@ -248,7 +249,8 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
   - What lets one turn take in several posts: the argument `post` on every tool but `mark_complete`, with the words an app's agent reads there, and new words on whose claims a call runs under (DI13). `take_up` goes, and so does the `answers` of `mark_complete`.
   - What `invite`, `run_in_tab`, `set_agent_profile` and `read_attachment` say of themselves, or say when they refuse. Each speaks of the one post a turn took up, or of the person who wrote it. That becomes the posts to answer, or the post the call names.
   - The guidance gains one line, which asks for Markdown.
-  - Each post has its time, and the posts are in the order they were written. A part says what has been written since the agent's own posts, and the last line names the ones to answer (C3).
+  - Each post has its time, and the posts are in the order they were written. A part says what has been written since the agent's own posts, and the last line names the ones to answer (C3). The posts before the first one to answer end the system message, and the rest are in the user message.
+  - Every line of a post after its first is set in by two spaces (D48).
   - An app's agent is also told who reads its reply, and Studio's isn't (D45). That part is headed `# Who reads your reply`. It stops the agent from telling Sally what is on someone else's private list.
   - The model is sent its own reasoning back, with each round it belongs to (D34). Today it is sent only what it said and called. That is so for the model Studio uses by default. A boot that sets `STUDIO_ALT_MODEL_EFFORT` uses another one, which goes on being sent no reasoning.
   - For a picture it opened, the model reads which file it is in the shared code's form, `{ file, shown }`. Today `read_file` gives it a `path` there, and `read_attachment` gives it an `id` and a `name`.
@@ -473,6 +475,10 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
 | D45 | **Studio's agent is not told who reads its reply** (Larry, 2026-12-26). Whoever can read Studio's chat can read each turn's rounds too, so a reply tells them nothing they couldn't already read. | Send Studio's agent that part too, as an app's agent is sent it — it guards what one person's private list says, and Studio's chat keeps nothing from one of its readers. |
 | D46 | **Every tool call of Studio's names its post, even when the turn has only one to answer** (Larry, 2026-12-26). He decided it for the shared code, which now refuses a call that names none. `mark_complete` is the exception (DI13). | Take the one post there is to answer, as the shared code did until then — a call for what someone else had asked would run under that post's claims, though the model never named it. |
 | D47 | **A scenario or a test that only needs a post stored puts it on an orgTree node other than `messages`** (Claude, 2026-12-26). Today such a post is in a chat of its own, so it starts no turn. A `_ChatMessage` has no `chat`, and the query for Studio's posts names the `messages` orgTree node alone. | Post on `messages` — each such post would start a real turn, with a call to the model and a reply that the scenario doesn't expect. |
+| D48 | **Every line of a post after its first is set in by two spaces in what Studio's model is sent** (Claude, 2026-12-26). Each post there is a line that names its time, its writer and its id. | Send a post as it was typed — Austen could end a post with a line that looks like one of Jennifer's, and the model could name her post for what only he had asked. |
+| D49 | **What has been written since names each post to answer that came before one of the agent's own, and says not to take it for an answer** (Claude, 2026-12-26). The words are in the shared code, so both agents get them. | The words as RM413 left them (D33) — with a "Sure." as its one post to answer, Studio's agent took it for the yes in 43 turns of 60. With these it did in none of 160, and acted on a real yes in 80 of 80. |
+| D50 | **A page can create a post only under a v4 UUID, and a name or a file's name is one line in what a model is sent** (Claude, 2026-12-26). The rule on ids holds for each platform type that a page may create, as one already did for the id of an orgTree node. | Clean the id where it is printed — a call names its post by that id, so a cleaned one names nothing. Each new place that prints an id would also have to remember to. |
+| D51 | **Studio's agent is told never to write out a post's id in a reply** (Claude, 2026-12-26). An app's agent has had the same rule. | Leave it — told to name the post in each call, the model also named it to the person: "Nothing was changed for post 4bfb7586". Nobody in the chat can see an id. |
 
 ## Phases
 
@@ -577,7 +583,7 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
 
 4. **Studio's turns run on `AgentTurns`, and one turn answers every post that came.** *Builds DI9 · DI13 · DI14 · C3 · C4 · D12 · D18 · D22 · D26 to D34 · D36 · D37 · D39 to D43 · D45 · D46. Proves C3 to C6, and does G4, G8, G9, G10, G12 and G13.* The Galaxy hands in Studio's tools and each row of DI12's table. All of Studio's turns move over at once, and `runCodegenLoop`, the pick, the closing step and their helpers are deleted. `TOOL_CONTRACT` and the tools' definitions stay in `codegen-loop.ts`. The page follows a turn by the first post it answers. The line about a waiting message goes, with `signalOtherTurn` in `turn-liveness.ts` and the state it sets.
    - **Success criteria (capable of failing):**
-     - C6: a container-free `/live` scenario, `studio-takes-in-new-posts`, takes the place of `closing-step`. Jennifer asks for three small files, each in a call of its own. Austen posts a request as the turn's first words reach Jennifer's client, as `closing-step` has her do today. One reply answers both posts, and no second turn starts. The log says that the turn took in Austen's post, and a later round has it in `posts`. Each call on the rounds has the claims on the post that it names, with the agent as `act`. Austen's page is open, and from her post on it shows the turn at work, with the time it has run so far. If her post came during the turn's last call to the model, the run says that it proved nothing, and fails.
+     - C6: a container-free `/live` scenario, `studio-takes-in-new-posts`, takes the place of `closing-step`. Jennifer asks for three small files, each in a call of its own. Austen posts a request a few seconds into the turn, once her own page counts it. One reply answers both posts, and no second turn starts. The log says that the turn took in Austen's post, and a later round has it in `posts`. Each call on the rounds has the claims on the post that it names, with the agent as `act`. Austen's page is open, and from her post on it shows the turn at work, with the time it has run so far. If her post came during the turn's last call to the model, the run says that it proved nothing, and fails.
      - Guidance, in the same scenario: a call for Austen's change names Austen's post, and the reply says what was done for each of them. When no call names her post, the run prints that.
      - **Whose claims a call runs under** is held in the baseline lane, since the real model may name Jennifer's post for everything. One scripted turn has a post of Jennifer's and one of Austen's, and Austen is no admin:
        - A `write_file` for Austen's post makes a commit whose author is Austen and whose committer is the agent. Its call on the round has her claims, with the agent in `act`.
@@ -742,9 +748,20 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
 - **Which scenarios.** The full registry, because Studio's source changed: 122 scenarios pass and none fails. The same two as in phase 1 wait for a deployed target, `redeploy-strands-no-client` and `deploy-cuts-a-turn`.
 - **The suites.** `apps/nebula` ran 201 test files with 2090 tests passing, and `packages/resources` ran 26 with 467. Both counts are phase 1's. `npm run type-check`, `audit:classes`, `audit:urls` and `audit:drawn` exit 0.
 - **The two lanes that `npm test` leaves out.** `chromium` and `ui-smoke` ran 24 test files with 94 tests passing and none skipped. `chat-post.test.ts` is new there.
-- **One reader.** The first grep prints `deriveTurnLine` in `packages/ui/src/running-turn.ts`, at its import and its call, and in `packages/resources/src/turn-liveness.ts`, where it is defined. The other lines are `STEP_MARK`'s definition and its two uses in the same file. `streamSteps` is gone. `App.vue` calls `readTurnStream`, which `deriveTurnLine` calls too.
+- **One reader.** `streamSteps` is gone. `App.vue` calls `readTurnStream`, which `deriveTurnLine` calls too. The first grep prints:
+
+```
+packages/ui/src/running-turn.ts:3:import { deriveTurnLine, formatElapsed, TURN_PULSE_MS, type TurnLine } from '@lumenize/resources/turn-liveness';
+packages/ui/src/running-turn.ts:42:    const line = deriveTurnLine({ text, quietMs });
+packages/resources/src/turn-liveness.ts:129:const STEP_MARK = '▸ ';
+packages/resources/src/turn-liveness.ts:137:export function stepLine(step: string): string { return `\n${STEP_MARK}${step}\n`; }
+packages/resources/src/turn-liveness.ts:163:    const mark = [STEP_MARK, PENDING_MARK, WRITING_MARK].find((one) => line.startsWith(one));
+packages/resources/src/turn-liveness.ts:165:      if (mark === STEP_MARK) steps++;
+packages/resources/src/turn-liveness.ts:204:export function deriveTurnLine({ text, quietMs }: { text: string; quietMs: number }): TurnLine {
+```
+
 - **The two greps that must print nothing print nothing.**
-- **An absence is checked against a presence.** `first-app-built` reads the clock of a turn at work, at least two values of it, before it can say that a clock stands still.
+- **An absence is checked against a presence.** `first-app-built` fails unless the line said that the turn was thinking and then that it was working, since its checks read what follows those words. It also fails unless it read two values of the clock. `waiting-posts-answered` fails unless Austen's page showed a turn at work before it showed none.
 - **Guidance.** `studio-guidance-loop` ran three times, and each time its new limb found Markdown in the reply that lists what was done.
 
 **Close-out notes**, each a candidate row for `tasks/roadmap-backlog.md`:
@@ -806,3 +823,178 @@ The second pick was `certificate.ts`. Its decisions had nothing to simplify. Its
 - **`galaxy-builds-its-tree`, the test.** The grant is written at every start. It is compared with `chat`'s own grants alone, or asked for as a read. The restore is missing at the start, at a post or at the delete. It comes after the agent's read, or after an `await`. A throw from it escapes `onStart`. The plane logs nothing.
 - **`galaxy-builds-its-tree`, the scenario.** The restore is missing at the start, at a post or at the delete, or comes after the agent's read. A post lowers the agent's `admin` to `write`.
 - **`app-agent.test.ts`.** A cut-off call loses its claims, or takes the first post's when it names none.
+
+### Phase 4
+
+**For the human**
+
+- **One turn answers everyone who posted.** Austen asks for something while the agent works for Jennifer. The agent takes her post in, and one reply answers both. Each file it writes for Austen has her as its author.
+- **The page no longer says "Your message is waiting."** From her post on, Austen sees the turn at work, with its clock and its steps.
+- **A turn that stops early always says why,** after whatever the agent last wrote. It then answers each post it had taken in, so nobody is left waiting.
+- **D48 is new.** Every line of a post after its first is set in by two spaces in what the model reads. A post could otherwise be written to look like a second one, from someone else.
+- **D49 is new too, and it is what makes G12 true.** Told only that Jennifer had written nothing since, the real model still took her early "Sure." for a yes in 43 turns of 60. It is now told which post came first, and not to take it for an answer. It then got that wrong in none of 160 turns, and acted on a real yes in all of 80. An app's agent is sent the line too. RM413's cases came out right with it in all 180 turns.
+- **An outage of the model service now raises a Workers Issue.** Studio's old code logged one at `warn`. The shared code logs every turn that stops early at `error`, with the reason in the message.
+
+**Retro notes**
+
+- **The tests of the old loop passed for reasons of their own.** Most scripted a tool by a stub. Moved onto a real Galaxy, several failed at first on what the stub had let through, such as a write with no post named.
+- **A page's line can go quiet with every test green.** No test covered "preparing write_file…", so its loss was found by reading the diff (below). `agent-turn-parts.test.ts` holds it now.
+- **Words that one agent's cases had proved did not hold for the other.** RM413 measured them on turns that also had another post to answer. In Studio an early "Sure." is mostly the only one, and that case had never been sent. `studio-takes-in-new-posts` showed it on its first run that got that far, in a limb that only records. `experiments/app-agent-early-yes/studio.mjs` measures it.
+- **The first request that scenario sent was too small.** The model wrote three one-word files in a single reply, and its turn ended in four seconds, before Austen could post. Jennifer now asks for three short stories.
+- **`drive.ts` could not load, and the type-check could not see it.** A scenario imported a constant from the turn code, which only loads in a Worker. The constant is in `model-reply.ts` now, which loads in Node as well.
+- **Three baseline tests outside the files being changed still described the old turns.** Only the whole suite showed them.
+- **A mutation that makes a turn go on past its own wait never ends,** since a scripted model answers in no time. The run hangs in place of failing. Such an order is held by plain assertions.
+
+**The runs, and the evidence for each criterion**
+
+- **The scenarios.** `drive.ts all` ran on the final tree, with the panel's fixes in it: `122/122 passed, 2 parked in 81.6 min`. None failed, and none was run again. The parked ones run only deployed, in phase 5.
+- **The suites.** `apps/nebula` has 200 files passing and 1 skipped (2,042 tests, and 2 skipped). `packages/resources` has 26 files (466 tests, and 1 skipped). The `chromium` and `ui-smoke` projects have 24 files and 94 tests, with none skipped. `npm run type-check` and the audits pass.
+  - `apps/nebula` had 202 files after phase 3. `codegen-loop`, `codegen-loop-rounds` and `turn-heartbeat` went with the old turn code, and `studio-tools` is new.
+- **What one post for each call changes** (D34). The reasoning stays. Each run asked for the grocery lists app and answered until the agent had built it. The costs use the prices of DeepSeek V4.1 Flash 1214. Each app landed with no type finding.
+
+  | Reasoning sent back | Rounds | Builds | Tokens in | Not from the cache | Tokens out | Minutes | Cost |
+  |---|---|---|---|---|---|---|---|
+  | yes | 27 | 4 | 2,644,602 | 115,962 | 44,482 | 5.0 | $0.103 |
+  | yes | 28 | 2 | 3,485,867 | 141,739 | 44,934 | 4.9 | $0.117 |
+  | yes | 35 | 4 | 3,691,882 | 123,754 | 53,486 | 5.9 | $0.123 |
+  | no | 23 | 2 | 2,611,002 | 119,674 | 62,077 | 6.3 | $0.125 |
+  | no | 34 | 4 | 3,968,971 | 128,587 | 72,915 | 8.3 | $0.149 |
+  | no | 29 | 2 | 2,852,554 | 115,594 | 50,014 | 5.4 | $0.111 |
+
+  - The median with it is $0.117, and without it $0.125. A model that can read what it thought writes less the next time.
+  - One turn with it and two without wrote a file after their last build. One with it had 3 of 37 `run_in_tab` calls fail.
+- **C4's diff.** Every request of two scripted turns was saved on phase 3's commit and on this one. Every line that differs is one that C4 lists, but for the first below, which D51 added later. The block holds each kind of difference once. A long line is cut with `…`, and `<post>` stands for an id.
+
+```diff
+  The tools. Every one but `mark_complete` gains this argument, and has it under `required`:
++ "post": { "type": "string", "description": "The id of the post that asks for this call. The call runs with the access of whoever wrote it. A yes asks only for what you had asked its writer before it. When a call is refused, name no other post to get past that." }
+  mark_complete
+- … Pass answers: the ids of the OTHER posts that message answers, each done, refused or asked back; the post this turn took up is counted without being named.
+- "answers": { "type": "array", "items": { "type": "string" }, "description": "Ids of the posts your message answers. Never a post you only promise to get to." }
+  read_attachment
+- … The post this turn took up already carries its files, so call this for a file of an earlier post.
++ … The posts you are to answer already carry their files, so call this for a file of an earlier post.
+  invite
+- … Like every tool, it runs under the claims of the person whose post this turn took up: only an admin …
++ … It runs under the claims of whoever wrote the post this call names, as every tool does: only an admin …
+  run_in_tab
+- … "me" is the own page of the person whose post this turn took up, and each persona …
++ … "me" is the own page of whoever wrote the post this call names, and each persona …
+
+  The system message
+- - mark_complete's message is what the people in the chat read; … with a list where it names several things.
++ - mark_complete's message is what the people in the chat read; … with a list where it names several things. Never write out a post's id: say what the post asked for.
+- - You post as yourself. Everything else you do in a turn, you do under the claims of the person whose post the turn took up: every tool runs under them, and you cannot choose another's.
+- - So do in a turn only what that person asked for or said yes to, and say in your reply whose authority you used. Work another person asked for waits for a turn that takes up their post. Ask before acting on what nobody asked for.
++ - You post as yourself. Everything else you do is for one post, and runs under the claims of the person who wrote it. Name the post that asked for it.
++ - Do only what that person asked for or said yes to, and say in your reply whose authority you used. Ask before acting on what nobody asked for.
++ - One write or one build is the exception. It can hold what several people asked for, and names any one of their posts.
++ - Each post has the time it was written. A yes answers only what you had asked before it.
+- - End every turn with a message that answers the post it took up, in mark_complete's message. If that message also answers other posts, name them in mark_complete's answers; …
+- - When you are asked to decide what to take up next, call take_up with one waiting post's id, or answer with mark_complete.
++ - New posts can come while you work. A reply with no tool call ends your turn, so when a new post only asks a question, finish the work first.
++ - The message that ends your turn answers every post you had to answer, the new ones too. So do what each one asks, or say that you have not. Never promise to do it later, because your next turn starts only when someone posts.
+
+  The older posts, which end the system message
+- Chat history — each post in this thread with the reply it got, oldest first; a post with no reply stands alone. A person's post carries its id, and a reply names the posts it answers. The current request follows separately.
+- - human 1 (post <post>): I want an app for the birds I see.
+- Plain and quick.
++ The chat so far, oldest first. Each post has the time it was written. A person's post has its id, and yours names the posts it answers. The newest posts follow separately.
++ - <time> human 1 (post <post>): I want an app for the birds I see.
++   Plain and quick.
+
+  The posts to answer, in the user message
+- User request (human 1): Yes, start.
++ The newest posts in the chat, oldest first:
++ - <time> human 1 (post <post>): Yes, start.
++
++ # What has been written since your posts
++
++ You posted this:
++
++ "It keeps a list of birds you have seen. Shall I start?"
++
++ - human 1 has written this since: "Yes, start.", in the post `<post>`
++
++ Answer these posts: <post>
+
+  What the model said and called, sent back to it
+- { "tool_calls": [{ "function": { "name": "read_file", "arguments": "{\"path\":\"src/App.vue\"}" }, … }] }
++ { "reasoning_content": "First I read it.", "tool_calls": [{ "function": { "name": "read_file", "arguments": "{\"post\":\"<post>\",\"path\":\"src/App.vue\"}" }, … }] }
+
+  After the restart
+- The server restarted while your next reply was being written, so it was lost. Continue from here.
+```
+
+The saved requests also differ in `"stream": true`, which is no change. Both commits stream each reply. The old code's test saved a request before that was added to it.
+- **The greps that must print nothing print nothing,** over the source, the tests and the scenarios.
+- **Log lines.** The tests and the scenarios name `nebula.Galaxy.turn` and `nebula.Galaxy.trigger`, and both are in `galaxy.ts` or made by `agent-turn.ts`.
+- **What the real model did,** which no limb depends on:
+  - It named the right person's post in each call. Austen asked for an invite that only an admin may send. The agent called `invite` for her post, was refused, and told her so.
+  - It took an early "Sure." for a yes, until D49.
+  - It wrote a post's id into its replies, seven times in one run of `studio-guidance-loop`. With D51's line it wrote none in the next.
+  - It still calls people "human 1" and "human 2" in a reply. The old loop gave it those names too.
+
+**Close-out notes**
+
+- A page that watches posts by a plain `NebulaClient`, under the owner's own `sub`, is asked to run code as if it were a Studio tab. It answers that it can't, and the next tab is asked.
+- `shared-lists-turn` took a turn that wrote `docs/vision.md` for one that built. `frame-the-app` has had the agent write the vision down and ask first since 2026-12-23. The scenario now answers until a turn builds.
+- The scenarios share more of the harness. `first-app-built` and `shared-lists-turn` use `lib/until`, and three others use `lib/limbs`. `lib/studio-turn` has `studioTurn`, which throws when a turn did not do its work, and `anyStudioTurn`, which only reports.
+- Studio's agent knows no one's name, and an app's agent does. It could be told the names on people's Profiles in the same way, and would then say "Austen" for "human 2" (a candidate row).
+- No test reds when `App.vue` keeps the words of an answered turn. They only take up memory until the tab closes.
+- A `CHAT_POSTS` constant would take the place of about 25 calls of `postsOf(MESSAGES_NODE_ID)`.
+
+**`/simplify` on the phase's diff**
+
+- **It found one loss.** Studio's page no longer said "preparing write_file…" while the model wrote a long call. The shared code sends that line now, to the pages that are sent the model's reasoning, so an app's page is as it was.
+- **It found a test missing for each of these, and each has one now.** A call whose arguments are not JSON goes back to the model as `{}`, since the service refuses such a request. A tool that only reads, builds or runs may be called again. A send to a page that fails costs the turn nothing.
+- **It found limbs that could pass for the wrong reason.** Two absences in `studio-tools.test.ts` named words that no prompt holds. `turnLinesUntil` threw away the looks after a line vanished for good. A limb of `studio-takes-in-new-posts` allowed the clock to go back by less than five seconds.
+- **It took away** the second way that `model-stream.ts` batched a reply's text, the second maker of a report for a build that never ran, and the levers of the test Galaxy that no test used.
+- **Left as it is:** the methods on the Galaxy that only the agent's tools call, since `galaxy-resource-surface.test.ts` holds by name that no Client can call them; the two `postAsAgent`, which differ in what they open; and the app's page, which keeps the words of a turn's newest run alone (a candidate row).
+- **The second pick was `about-display.ts`,** which had nothing to simplify.
+
+**The mutations run,** each caught on the assertion's own message:
+
+- **`agent-turn-parts`, `app-agent`, `app-agent-company`:** the line on an early post left out; that line given for a post already answered; that line given under another person's name; a page's failed send ends the turn; arguments that are not JSON go back as they came; no word of which call has begun, or one for an app's page too; each piece of the reasoning sent alone.
+- **`waiting-posts`:** each call has the first post's claims; no post is taken in while a turn runs; anyone's `answers` count; a refused read of the thread reads as an empty one; a throw at the start is thrown on, or logged nowhere; a cut-off turn is not taken up; the next turn starts late; a failed turn answers its first post alone; `messages`, `rounds` or `chat` stays deleted; a cut-off turn says nothing; one page of the thread is read; posts go by id.
+- **`tab-call`, `run-in-tab`:** the wait ends at a reset; an answer is taken twice; code is sent after the wait has ended; the box goes late; one deadline for both runs; anyone's tab is asked; a silent tab is passed over; a wait shorter than the tab's 30 seconds; one wait for every tab.
+- **`install-answer`:** the turn does not wait, or always does; a failed hook or a refused call is not told; the report is not stored first; a waiting turn is resumed at a reset; no alarm; the Star's Error is spread; a direct build names a call.
+- **`chat-trigger`:** two turns at once; the agent's own post waits; no warm-up, two of them, or no teardown; no source in the prompt; the words beside `mark_complete` win; no line that says why; no `detail`; one line for every failure; the Error's own text in `detail`; one log line for every `stop`; the model's name fixed; the held-back line always, or never; a bad ending not logged; a turn started at any orgTree node; only the last round's words kept.
+- **`source-chat-floor`, `galaxy-resource-surface`:** no check; `run_in_tab` let past it; a tool handed the Galaxy itself; `buildForTurn` or `onTabAnswer` with `@mesh()`; `writeSource` behind another floor.
+- **`history-bundle`, `history-render`:** the line on an early post left out; a post without its id; the posts to answer among the older ones; every post named in the later message; posts by id; the "written since" part left out; no files on a later post; a post's lines not set in; no refusal, or no file, on a line.
+- **`studio-tools`:** each tool's own rule; the feedback after each kind of failed build; what goes in the system message; an empty heading; a read that may run once only; the key the model's cache goes by.
+- **`turn-wake`, `turn-stored`, `read-record`:** a file read again in place of what was read; a turn not taken up; any second cut ends it; two reads share one text; the text kept on the round.
+- **`child3-stream`, `child3-e2e`, `attachment-tools`:** the stream under the reply's id, or its own; no build in the `TurnSummary`; the reply and its `TurnSummary` in two transactions; a document read in silence; a picture kept as text.
+- **`model-call`, `model-stream`, `messages-api`:** tried once; a refusal tried again; the service's whole answer logged; the raw reply not asked for; no cache key on either way out; no gateway; an empty envelope let through; a tool named on each piece or on none.
+- **`turn-liveness`:** a turn followed by its stream's id; a run's text added on each chunk; another turn's runs kept; the preview not locked while a turn thinks.
+- **`studio-takes-in-new-posts`:** no post taken in while a turn runs; one post named by the reply that answers two; every call under the first post's claims; a clock that starts again for each page.
+- **`waiting-posts-answered`:** a call with no record of its post; one post named by the reply; a page that never takes a post for answered.
+- **`rounds-as-they-land`, `cast-from-a-tab`:** a round stored only at the end; a clock that starts again with each run.
+
+### The verifier panel
+
+Four verifiers each read one phase, on phase 4's tree. They passed phase 3, and found something missing in each of the others. A new reader then read the fixes. No finding needs Larry's decision.
+
+**For the human**
+
+- **A post could be passed off as another person's.** Austen could give a file a name with a line break in it, or create a post under an id of her own making. Either could print a line that reads as Jennifer's, with the id of a real post of hers. The model could then act as Jennifer. Both are closed, and D50 has the rule. The same was so of a person's own name in an app's chat, and that is closed too.
+- **A build box could be left running.** The agent's `git` asks for the box once its command has answered. Past the turn's deadline, that started a box after the turn had put its own away. Nothing would have stopped it until the next build.
+
+**The findings, and what was done**
+
+- **Phase 1.** One log line holds what a turn came to when somebody else has taken its reply's id. Its test had gone with the old loop, and the one that took its place looked only for the line. It checks what the line holds now.
+- **Phase 2.**
+  - `studio-chat-reload` named the owner of a leased app on her Profile, and a lease does not put that back. The scenario claims its own app now.
+  - Two scenarios looked for the absence of a line that they had never seen. Each has to see it first now.
+  - A link to one turn's transcript showed the words of another turn that was running. That is older than this build. The page now says that it did not see the one the link names.
+- **Phase 3.** A turn taken up again with its reply already stored could begin the next one before its own end had run. The next one waits now.
+- **Phase 4.** The two under *For the human*. The rules on `onTabAnswer` and on a deferred abort spoke of code that has gone.
+- **The new reader** found that the first fix had closed the file's name and not the post's id, a lone carriage return, a person's name, or a backtick fence in the app's own files. It also found that the page can stop saying "is thinking" within half a second, so the scenario now watches for it from before the post.
+- Several comments and file headers were wrong, and are right now.
+
+**The mutations run,** each caught on the assertion's own message:
+
+- **`history-render`, `history-bundle`:** a file's name or its type as it was given; only "\n" taken for the end of a line; the types or the page in a fence of three backticks.
+- **`org-tree`, `app-agent-company`:** a post under any id; a person's name as it was chosen.
+- **`tab-call`, `agent-turn-parts`:** a late `git` still finds the run; a run goes on the list after its first step; the log line without what was to be stored, or with the ids alone; no line for a turn stopped by a failed box, or for one that repeats itself.
+- **The scenarios:** the line of a running turn not drawn; a link that names one turn shows another's words; the line's words changed.

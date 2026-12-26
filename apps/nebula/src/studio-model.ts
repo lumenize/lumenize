@@ -5,7 +5,7 @@
  *
  * DeepSeek V4.1 Flash 1214 since 2026-12-14. On the `shared-lists-turn` request it landed a clean
  * build in five turns of five, where GLM-5.3, the model from 2026-11-20, had stopped finishing
- * one. Its replies and streamed deltas carry the keys the loop reads: `content`,
+ * one. Its replies and streamed deltas carry the keys a turn reads: `content`,
  * `reasoning_content` and `tool_calls`. The id names a dated release, so Workers AI's alias of an
  * older release to a newer one never moves it.
  */
@@ -25,7 +25,7 @@ export const STUDIO_MODEL_OPTIONS = { reasoning_effort: 'low' } as const;
  * A second model a local boot may choose, to compare its cost per finished turn against
  * {@link STUDIO_MODEL}. A boot that sets `STUDIO_ALT_MODEL_EFFORT` to an effort (`low`, `medium`,
  * `high`, `xhigh`, `max`) sends every model call here at that effort instead, through AI Gateway's
- * Messages endpoint (`messages-api.ts` maps the loop's shapes). Unset, nothing reads it. The id is
+ * Messages endpoint (`messages-api.ts` maps a turn's shapes). Unset, nothing reads it. The id is
  * the AI Gateway catalog's spelling, with a dot; the reply names the model as Anthropic spells it,
  * `claude-opus-5-5`.
  */

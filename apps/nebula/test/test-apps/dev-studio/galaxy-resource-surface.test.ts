@@ -5,9 +5,8 @@
  * Two things, neither needing a client:
  *  1. **Frozen surface, in THREE tiers plus what the door hands back.** Every entry reachable
  *     on the Galaxy's whole prototype chain: the bare `@mesh()` door `resources` and the
- *     ontology read; the source entries, which are every `@mesh()`-decorated entry
- *     `LOOP_TOOL_ENTRIES` names, and `readCast`, at the CHAT FLOOR (`requireChatFloor`, the door
- *     creating a post passes); and nothing at dominion, a tier kept empty so an entry that gains
+ *     ontology read; the source entries and `readCast`, at the CHAT FLOOR (`requireChatFloor`, the
+ *     door creating a post passes); and nothing at dominion, a tier kept empty so an entry that gains
  *     `requireDominionHere` reds; the inherited `teardown` is `@rawRpc()`, on no tier. Past the door the plane's
  *     `requests` and `results` member lists are frozen, and so is `OrgTree`'s, which `requests`
  *     hands out as `orgTree` — past a gate nothing is checked, so a member added there is on the
@@ -22,7 +21,7 @@ import { describe, it, expect } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { isMeshCallable } from '@lumenize/mesh';
 import { meshEntries } from '../mesh-surface';
-import { Galaxy, requireChatFloor, LOOP_TOOL_ENTRIES } from '../../../src/galaxy';
+import { Galaxy, requireChatFloor } from '../../../src/galaxy';
 import { NebulaClient } from '@lumenize/resources/client';
 import { requireDominionHere } from '@lumenize/mesh';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
@@ -78,39 +77,35 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     );
   });
 
-  it('every `@mesh()`-decorated entry LOOP_TOOL_ENTRIES names sits at the CHAT FLOOR, and the turn-only entries and their result handlers have no `@mesh()` at all', () => {
-    // Mutations: restore `requireDominionHere` on `writeSource` → it leaves the chat set → red;
-    // decorate `invite` or `buildForTurn` with `@mesh()` → the undecorated list reds.
-    const chat = meshMethods('chat');
-    const callable = new Set(meshEntries(Galaxy).map(({ name }) => name));
-    const named = [...new Set(Object.values(LOOP_TOOL_ENTRIES).flat())] as string[];
-    expect(named.length).toBeGreaterThan(0); // the table is not empty (positive control)
-    for (const entry of named.filter((name) => callable.has(name))) expect(chat).toContain(entry);
-    // The exact chat-floor set: the table's decorated entries, and the ones no loop tool reaches:
-    // `readCast`, which Studio's tab strip reads, and `buildNow`, a person's own build.
-    expect(chat).toEqual(['buildNow', 'keepAttachment', 'readAttachment', 'readCast', 'readSource', 'writeSource']);
-    // `invite` is on no wire: a loop tool calls it in-process, under the claims recorded on its turn's post, and a
-    // client already has `resources.invite`, so a decorated entry would only be a second door.
-    // Every other name in the list likewise: the loop calls each under the claims recorded on
-    // the post its turn took up, and records the call on the turn's round, which a direct call
-    // would not. A person builds through `buildNow`, whose answer reaches no round.
-    expect(named.filter((name) => !callable.has(name))).toEqual([
-      'readReference', 'buildForTurn', 'invite', 'setAgentProfile', 'runInTab', 'runGit', 'listFiles', 'grepFiles', 'removeReference',
-      'readResource', 'queryResources', 'writeResources',
+  // MUTATION: restore `requireDominionHere` on `writeSource` → it leaves the list.
+  it('the CHAT FLOOR list holds what a person in the chat may do to the app by a call of their own', () => {
+    expect(meshMethods('chat')).toEqual(['buildNow', 'keepAttachment', 'readAttachment', 'readCast', 'readSource', 'writeSource']);
+  });
+
+  // A tool is handed an object with these alone, so what its arguments say can call nothing else of the
+  // Galaxy. MUTATION: hand the tools the Galaxy itself → the list is every method there is.
+  it('the tools of a turn may call these methods and no others', async () => {
+    expect(await callGalaxy(uniqueGalaxyScope(), 'toolHostKeysForTest')).toEqual([
+      'buildForTurn', 'grepFiles', 'invite', 'keepAttachment', 'listFiles', 'queryResources', 'readAttachment', 'readBlob', 'readReference',
+      'readResource', 'readSource', 'removeReference', 'requireChatFloor', 'runGit', 'runInTab', 'setAgentProfile', 'warmBuildBox', 'writeBlob',
+      'writeResources', 'writeSource',
     ]);
-    // Each exists, undecorated.
-    for (const entry of named) expect(typeof (Galaxy.prototype as unknown as Record<string, unknown>)[entry], entry).toBe('function');
-    // `onTabAnswer` and `onInstallAnswer`, the result handlers a turn's calls name, run at the
-    // fire-back door and write on a turn's round as the agent, and `installAnswerOverdue` runs from
-    // the Galaxy's own alarm. `onAgentProfileSet` posts to the chat. A request naming any of them
-    // must be refused.
-    // Mutation: decorate one with `@mesh()` → it joins the callable set → red.
-    for (const name of ['onTabAnswer', 'onInstallAnswer', 'installAnswerOverdue', 'onAgentProfileSet']) {
-      const handler = (Galaxy.prototype as unknown as Record<string, unknown>)[name];
-      expect(typeof handler).toBe('function');
-      expect(callable.has(name)).toBe(false);
-      expect(isMeshCallable(handler as (...a: unknown[]) => unknown)).toBe(false);
-    }
+  });
+
+  // The first of these a turn alone calls, under the claims on the post its call is for, and it records the
+  // call on a round, which a direct call would not. A person builds with `buildNow` and invites with
+  // `resources.invite`. The rest are result handlers, the Galaxy's own alarm, and what stores the agent's
+  // posts and starts its turns. MUTATION: decorate `buildForTurn` or `onTabAnswer` with `@mesh()` → it is callable.
+  it.each([
+    'readReference', 'buildForTurn', 'invite', 'setAgentProfile', 'runInTab', 'runGit', 'listFiles', 'grepFiles', 'removeReference',
+    'readResource', 'queryResources', 'writeResources', 'writeBlob', 'readBlob',
+    'onTabAnswer', 'onInstallAnswer', 'installAnswerOverdue', 'onAgentProfileSet',
+    'onChatCommitted', 'turnParts', 'modelLanesFor',
+  ])('no Client can call `%s`, which has no `@mesh()`', (name) => {
+    const method = (Galaxy.prototype as unknown as Record<string, unknown>)[name];
+    expect(typeof method).toBe('function');
+    expect(meshEntries(Galaxy).map((entry) => entry.name)).not.toContain(name);
+    expect(isMeshCallable(method as (...a: unknown[]) => unknown)).toBe(false);
   });
 
   it('the DOMINION list holds only `resetToClaimed`', () => {
@@ -160,18 +155,6 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     expect((NebulaClient.prototype as unknown as Record<string, unknown>).warmPreview).toBeUndefined();
   });
 
-  it('the entry-reaching deps runCodegenTurn builds have EXACTLY the table\'s keys', async () => {
-    // Mutation: add a dep the table does not list (or drop `build`) → red. The probe reads
-    // `loopToolDeps()`, `runCodegenTurn`'s only source of tool deps (one call site), so the
-    // literal list is the assertion — comparing against `Object.keys(LOOP_TOOL_ENTRIES)`
-    // would compare the value with its own source.
-    const keys = await callGalaxy(uniqueGalaxyScope(), 'loopToolDepKeysForTest') as string[];
-    expect(keys).toEqual([
-      'build', 'edit_file', 'git', 'grep', 'invite', 'keep_attachment', 'list_files', 'query_resources', 'read_attachment', 'read_file',
-      'read_resource', 'remove_reference', 'run_in_tab', 'set_agent_profile', 'write_file', 'write_resources',
-    ]);
-  });
-
   it('onInviteResult is gone from the Galaxy, and `resourcesResults`, where it now lives, has no `@mesh()`', () => {
     // The invite's fire-back lands through `resourcesResults.onInviteResult`. A host forward,
     // decorated or not, would be a second route to that body; `@mesh()` on the getter would also
@@ -182,16 +165,10 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
     expect(isMeshCallable(d.get as (...a: unknown[]) => unknown)).toBe(false);
   });
 
-  it('the mesh surface offers NO `chat` method at all — the commit IS the trigger', () => {
-    // Since the Galaxy collapse, the committed human `_ChatMessage` triggers codegen; an invocable
-    // `chat` husk — even bare-@mesh — would let a mere passage-holder run the loop with
-    // no door (the DAG write check on that commit is the ONLY door). The runner
-    // survives as the non-mesh `runTriggeredTurn`, unreachable remotely.
-    const proto = Galaxy.prototype as unknown as Record<string, unknown>;
-    expect(proto.chat).toBeUndefined();
-    const runner = proto.runTriggeredTurn;
-    expect(typeof runner).toBe('function');
-    expect(isMeshCallable(runner as (...a: unknown[]) => unknown)).toBe(false);
+  // A person's committed post starts a turn, and the check on that write is the only door. A `chat`
+  // method, even with a bare `@mesh()`, would let someone with passage alone run one.
+  it('the mesh surface has no `chat` method: the commit is the trigger', () => {
+    expect((Galaxy.prototype as unknown as Record<string, unknown>).chat).toBeUndefined();
   });
 });
 

@@ -37,7 +37,7 @@ There is **no awaited request/response form.** `callRaw` was removed (`mesh-cont
   - **What was read before the wait is checked again after it, in the synchronous step that writes.** Other events run meanwhile, so anything may have changed. `Snapshots.transaction` does this around its validator, which it also waits for: it reads each resource again inside `transactionSync`.
   - **Neither `onStart` nor `blockConcurrencyWhile` awaits it.** Both hold back every other event, the answer included, and Cloudflare resets the object after 30 s. `onStart` MAY start work that waits and return, as it does for a turn that a restart cut off.
 
-  Any other work continues from the handler. `Galaxy.runInTab` sends a turn's call to a Studio tab and returns. The answer reaches `onTabAnswer`, which writes it on the turn's round and continues the turn from storage. A Worker always works this way, since its answer may land in another isolate.
+  Any other work continues from the handler. `Galaxy.runInTab` sends a turn's call to a Studio tab and returns. The answer reaches `onTabAnswer`, which hands it to the turn, and the turn goes on from storage. A Worker always works this way, since its answer may land in another isolate.
 
 ## DO vs Worker routing rule
 `lmz.call(bindingName, instanceName, remoteContinuation, ...)` decides DO vs Worker entirely by **whether `instanceName` is `undefined`**. From `packages/mesh/src/lmz-api.ts`: `calleeType = calleeInstanceName ? 'LumenizeDO' : 'LumenizeWorker'`.

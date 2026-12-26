@@ -1,14 +1,15 @@
 /**
- * An owner posting from Studio in a real browser, with a Client of their own beside the page to
- * read the chat through. Each post waits for the agent's reply, so each one's turn takes up that
- * post.
+ * Studio's chat in a real browser: an owner posting there, with a Client of their own beside the page to
+ * read the chat through, and a member's own Studio. Each of the owner's posts waits for the agent's
+ * reply, so each has a turn of its own.
  */
 import assert from 'node:assert/strict';
-import type { Page } from 'playwright';
+import type { Browser, Locator, Page } from 'playwright';
+import { extractMagicLink, waitForEmail } from '@lumenize/email-test/client';
 import { MESSAGES_NODE_ID, StudioClient, type TurnCall } from '@lumenize/nebula/client';
 import { postsOf } from '@lumenize/resources/client';
 import type { DevStack, Driver } from './harness';
-import { connectDriver, readDevVar } from './harness';
+import { connectDriver, NEW_HOST_TIMEOUT_MS, readDevVar } from './harness';
 import { scenarioApp } from './kept-apps';
 import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from './browser';
 import { firstPost, threadOf, waitForReply, type Reply, type StudioPost } from './replies';
@@ -119,12 +120,81 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
   }
 }
 
-/** What the line under a chat's thread says of a turn at work. A part it does not show is empty, or 0. */
-export interface TurnLineNow { says: string; clock: string; steps: number; latest: string }
+/**
+ * Sign the member at `email` in with a real emailed link, in a page of `browser`, and open the Studio of
+ * the app at `scope`. Given `watch`, it runs on the page before that page loads anything, so a watch it sets
+ * sees all that Studio ever showed.
+ */
+export async function signInToStudio(
+  browser: Browser, vite: { viteBaseUrl: string; scopeUrl(scope: string): string }, scope: string, email: string, watch?: (page: Page) => Promise<void>,
+): Promise<{ page: Page; composer: Locator }> {
+  const { page } = await instrumentedPage(browser);
+  await watch?.(page);
+  await page.goto(`${vite.viteBaseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
+  // `_scopeless`: the login request names no scope, so its mail carries no scope tag.
+  const waiter = waitForEmail({ testToken: readDevVar('TEST_TOKEN'), instance: '_scopeless', to: email, timeout: 120_000 });
+  let link: string;
+  try {
+    await page.getByPlaceholder('you@example.com').fill(email);
+    await page.getByRole('button', { name: /Email me a link/ }).click();
+    link = extractMagicLink(await waiter.emailPromise);
+  } finally {
+    waiter.cleanup();
+  }
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('link-continue').click();
+  // Continue consumes the link and leaves its page, for Home or straight for the member's one app.
+  await page.waitForURL((u) => !u.pathname.includes('magic-link'), { timeout: NEW_HOST_TIMEOUT_MS });
+  if (new URL(page.url()).origin !== vite.scopeUrl(scope)) await page.goto(`${vite.scopeUrl(scope)}/`, { waitUntil: 'domcontentloaded' });
+  const composer = page.getByPlaceholder(COMPOSER);
+  await composer.waitFor({ state: 'visible', timeout: NEW_HOST_TIMEOUT_MS });
+  return { page, composer };
+}
+
+/** What the line under a chat's thread says of a turn at work, and the posts drawn above it. A part it does
+ *  not show is empty, or 0. */
+export interface TurnLineNow { says: string; clock: string; steps: number; latest: string; posts: string[] }
 
 /** Read that line in one go, since a turn changes its parts together and may take the line away between two reads. */
 export async function turnLineNow(page: Page): Promise<TurnLineNow> {
-  const [says, clock, steps, latest] = await page.evaluate(() => ['turn-line', 'turn-clock', 'turn-steps', 'turn-latest']
-    .map((id) => document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? ''));
-  return { says: says!, clock: clock!, steps: parseInt(steps!, 10) || 0, latest: latest! };
+  const { parts: [says, clock, steps, latest], posts } = await page.evaluate(() => ({
+    parts: ['turn-line', 'turn-clock', 'turn-steps', 'turn-latest'].map((id) => document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? ''),
+    posts: Array.from(document.querySelectorAll('[data-testid="chat-post"]'), (post) => post.getAttribute('data-post') ?? ''),
+  }));
+  return { says: says!, clock: clock!, steps: parseInt(steps!, 10) || 0, latest: latest!, posts };
+}
+
+/** One look at that line, and how many seconds after the looking began. */
+export type TurnLineLook = Omit<TurnLineNow, 'posts'> & { after: number };
+
+/**
+ * Look at the line twice a second until `reply` comes, and answer every look the page gave before it drew
+ * that reply. The page may draw it, and take the line away, before whoever waits for it hears of it.
+ */
+export async function turnLinesUntil(page: Page, reply: Promise<{ id: string }>): Promise<TurnLineLook[]> {
+  const looks: Array<TurnLineLook & { posts: string[] }> = [];
+  const began = Date.now();
+  let came: string | undefined;
+  let over = false;
+  const settled = reply.then(({ id }) => { came = id; over = true; }, () => { over = true; });
+  while (!over) {
+    const after = (Date.now() - began) / 1000;
+    looks.push({ ...await turnLineNow(page), after });
+    await Promise.race([settled, new Promise((r) => setTimeout(r, 500))]);
+  }
+  return looks.filter(({ posts }) => came === undefined || !posts.includes(came)).map(({ posts: _, ...look }) => look);
+}
+
+/** What the line's clock reads, in seconds. */
+export const secondsOf = ({ clock }: { clock: string }): number => { const [minutes, seconds] = clock.split(':').map(Number); return minutes! * 60 + seconds!; };
+
+/** Require that a turn's line stood through all of `looks`, and that neither its clock nor its steps went back. */
+export function requireOneTurnOn(looks: TurnLineLook[], whose: string): void {
+  assert.ok(looks.length > 1, `${whose} page showed no turn at work in two looks, so it proves nothing: ${JSON.stringify(looks)}`);
+  looks.forEach((now, i) => {
+    assert.ok(now.says !== '' && now.clock !== '', `${whose} page must show the turn at work ${now.after.toFixed(0)} s in, and showed ${JSON.stringify(now)}`);
+    const before = looks[i - 1];
+    assert.ok(!before || (secondsOf(now) >= secondsOf(before) && now.steps >= before.steps),
+      `neither the clock nor the steps on ${whose} page may go back: ${JSON.stringify([before, now])}`);
+  });
 }

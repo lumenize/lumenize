@@ -216,7 +216,7 @@ describe('remove_reference', { timeout: 60_000 }, () => {
 
 /** A picture as the default lane sends it. */
 const sentAs = (bytes: Uint8Array, type: string) => `data:${type};base64,${btoa(String.fromCharCode(...bytes))}`;
-type PictureResult = { path: string; bytes: number; picture: { type: string; mediaType: string; oid: string } };
+type PictureResult = { file: { name: string; type: string }; picture: { type: string; mediaType: string; oid: string } };
 
 describe('read_file of a picture in a reference', { timeout: 60_000 }, () => {
   // Each request is built from the turn's stored rounds, so the later ones here carry what a
@@ -231,7 +231,7 @@ describe('read_file of a picture in a reference', { timeout: 60_000 }, () => {
     const picture = sentAs(PNG, 'image/png');
     expect(sent).toEqual([[], [picture], [picture], [picture]]);
     const result = resultOf<PictureResult>(calls[0]);
-    expect(result).toEqual({ path: '.references/a/pics/dot.png', bytes: PNG.length, picture: { type: 'image', mediaType: 'image/png', bytes: PNG.length, oid: expect.stringMatching(/^[0-9a-f]{40}$/) } });
+    expect(result).toEqual({ file: { name: '.references/a/pics/dot.png', type: 'image/png' }, picture: { type: 'image', mediaType: 'image/png', bytes: PNG.length, oid: expect.stringMatching(/^[0-9a-f]{40}$/) } });
     a.dispose();
   });
 

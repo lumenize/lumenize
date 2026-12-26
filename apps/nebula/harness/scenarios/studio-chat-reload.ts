@@ -56,17 +56,14 @@ import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, hol
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { provisionAndLogin } from '../../test/lib/email-login';
 
-/** The galaxy Studio opens, `{u}.{g}`: a leased kept app deployed, a fresh `test-` app locally.
+/** The galaxy Studio opens, `{u}.{g}`: a fresh `test-` app.
  *  The API driver (`provisionAndLogin`) claims or finds it before the browser drives the SAME
  *  email through the rendered login form, since a login creates no membership. */
 let SCOPE: string;
 /** Login email — MUST be an `@lumenize-test.dev` address CF Email Routing forwards to the email-test
- *  Worker (the catch-all): a leased app's owner deployed, a fresh address locally unless
- *  `HARNESS_LOGIN_EMAIL` names one. */
+ *  Worker (the catch-all): a fresh address unless `HARNESS_LOGIN_EMAIL` names one. The scenario
+ *  claims its own app deployed too: it names the owner on her Profile, which a lease does not reset. */
 let LOGIN_EMAIL: string;
-
-/** Its subject is one Galaxy's chat in Studio, so on a deployed target it leases a kept app. */
-export const needsGalaxy = true;
 
 /** The turns before the last one's come first, each a real generation. */
 const TURN_TIMEOUT_MS = 300_000;
@@ -126,7 +123,7 @@ export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
   const app = await scenarioApp(stack, 'browser', testToken);
   SCOPE = app.galaxy;
-  LOGIN_EMAIL = app.leased ? app.ownerEmail : (process.env.HARNESS_LOGIN_EMAIL ?? app.ownerEmail);
+  LOGIN_EMAIL = process.env.HARNESS_LOGIN_EMAIL ?? app.ownerEmail;
 
   // 0. PROVISION through the real claim path (API): claims the universe for LOGIN_EMAIL and
   //    creates the workspace galaxy beneath it. Login never mints, so a browser login only
@@ -253,7 +250,7 @@ export async function run(stack: DevStack): Promise<void> {
     {
       using posts = api.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID)); await posts.ready;
       // The posts above are answered first: one that waits with them can be answered by a turn that
-      // took up another, and that turn reads no file.
+      // began for another, and what that turn reads is less sure.
       await waitForReply(api, posts, await waitForPost(api, posts, login.sub, marker), TURN_TIMEOUT_MS);
       for (const id of [earlierId, laterId]) await waitForReply(api, posts, id, TURN_TIMEOUT_MS);
 

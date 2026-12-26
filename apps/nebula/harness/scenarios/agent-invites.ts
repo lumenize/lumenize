@@ -5,13 +5,13 @@
  * Jennifer owns the app. Austen is a collaborator: a plain member of it, enrolled by a real node
  * invite. P was invited earlier straight into the app's `.dev` workspace, without the admin bit.
  * Jennifer asks the agent, in chat, to invite three people. The agent's `invite` tool runs under
- * the claims of the post its turn took up, hers, with the agent as actor, so the Registry's
+ * the claims on the post its call names, hers, with the agent as actor, so the Registry's
  * records name them both.
  *
  * The model is the real one, and whether it calls `invite` when asked is its choice. So no limb
  * waits on its wording. Each waits on what the invite leaves behind: the invitee's real email,
  * the memberships that email's link opens, or the post the Galaxy's handler writes.
- * `waiting-posts.test.ts` gates the refusals and the binding to the turn's own post, scripted.
+ * `waiting-posts.test.ts` gates the refusals and whose claims a call has, with the model scripted.
  *
  *  1. **Each kind of invite lands as its kind.** A collaborator's link opens a plain membership
  *     in the app and an admin one in its `.dev` workspace. An admin's opens an admin membership
@@ -19,10 +19,9 @@
  *     a plain member.
  *  2. **An admin invite's result is posted by the Galaxy, as the agent.** The post records
  *     `agent:lumenize` with no `act`, and answers nothing. Mutation: post it
- *     under the call it answers in, and it records Jennifer. That no turn takes the agent's
- *     own post up is not gated here: a post recorded as the agent is never a waiting post,
- *     which `chat-trigger.test.ts` T3 holds, and here every such post lands while a turn or a
- *     decision holds the latch, so a limb for it could not fail.
+ *     under the call it answers in, and it records Jennifer. That no turn is
+ *     started for the agent's own post is not gated here: a post recorded as the agent is never a
+ *     waiting post, which `chat-trigger.test.ts` T3 holds.
  *  3. **The invite link's host is this stack's own.** Mutation: drop the origin request from the
  *     chain the agent starts, and the link names the deployment's configured host.
  *  4. **P is promoted in the workspace through the one promotion path.** P's existing `.dev`

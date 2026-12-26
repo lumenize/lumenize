@@ -11,9 +11,7 @@ import {
   ATTACHMENT_PICTURE_LIMIT, ATTACHMENT_TEXT_LIMIT, attachmentKind, attachmentText, chatCompletionsMessages, picturePart, promptAttachments, TURN_PICTURE_LIMIT, withPictureBytes,
 } from '../src/attachments';
 import { toMessagesRequest } from '../src/messages-api';
-import { DEFAULT_LOOP_CONFIG, rebuildTurn } from '../src/codegen-loop';
-import type { ChatMessage, SentMessage } from '../src/codegen-loop';
-import type { StoredRound } from '../src/model-reply';
+import type { ChatMessage, SentMessage } from '../src/model-reply';
 
 const file = (over: Partial<_File>): _File => ({ id: 'f1', name: 'x', type: '', size: 1, ...over });
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -142,41 +140,5 @@ describe('a picture in a model request', () => {
     expectTypeOf(stored).not.toMatchTypeOf<SentMessage[]>();
     expectTypeOf(chatCompletionsMessages).parameter(0).toEqualTypeOf<SentMessage[]>();
     expectTypeOf(toMessagesRequest).parameter(0).toEqualTypeOf<SentMessage[]>();
-  });
-});
-
-describe('a picture read in a round of several calls', () => {
-  // The model reads several files in one round, as the tool contract asks. Both lanes refuse a user
-  // message between the results answering one assistant message, so the picture comes after them.
-  const call = (id: string, name: string, args: unknown) => ({ raw: { id, type: 'function', function: { name, arguments: JSON.stringify(args) } } });
-  const round: StoredRound = { index: 1, text: '', calls: [
-    { ...call('c1', 'read_attachment', { id: 'f1' }), result: { id: 'f1', name: 'dot.png', type: 'image/png', picture: { type: 'image', mediaType: 'image/png', fileId: 'f1', bytes: 1 } } },
-    { ...call('c2', 'read_file', { path: 'src/App.vue' }), result: { path: 'src/App.vue', oid: 'o1' } },
-  ] };
-
-  it('puts every tool result first, then the picture, on both lanes', async () => {
-    const { messages } = rebuildTurn({
-      prompt: [{ role: 'user', content: 'Match the picture.' }], rounds: [round], interrupted: [],
-      blobs: new Map([['o1', '<template />']]), config: DEFAULT_LOOP_CONFIG,
-    });
-    // Mutation: push the picture's user message where its tool result is → the order reds.
-    expect(messages.map((m) => m.role), 'the rebuilt order').toEqual(['user', 'assistant', 'tool', 'tool', 'user']);
-    const sent = await withPictureBytes(messages, async () => new Uint8Array([1]));
-    expect(toMessagesRequest(sent, []).messages.at(-1)!.content.map((b) => b.type), 'the Messages lane\'s last turn')
-      .toEqual(['tool_result', 'tool_result', 'text', 'image']);
-    expect(chatCompletionsMessages(sent).map((m) => (m as { role: string }).role)).toEqual(['user', 'assistant', 'tool', 'tool', 'user']);
-  });
-
-  it('puts the picture before the next round, and after a round the turn ended in', () => {
-    const rebuilt = (rounds: StoredRound[]) => rebuildTurn({
-      prompt: [{ role: 'user', content: 'Match the picture.' }], rounds, interrupted: [],
-      blobs: new Map([['o1', '<template />']]), config: DEFAULT_LOOP_CONFIG,
-    }).messages.map((m) => m.role);
-    // Mutation: hold the picture to the end of the turn → it lands after round 2's message.
-    expect(rebuilt([round, { index: 2, text: 'It matches.', calls: [] }]), 'the picture before round 2')
-      .toEqual(['user', 'assistant', 'tool', 'tool', 'user', 'assistant']);
-    const ended: StoredRound = { ...round, calls: [...round.calls, { ...call('c3', 'mark_complete', { message: 'Done.' }), result: { ok: true } }] };
-    // Mutation: drop the flush after the rounds → a picture in the round that ended the turn is lost.
-    expect(rebuilt([ended]), 'the picture after a closing round').toEqual(['user', 'assistant', 'tool', 'tool', 'tool', 'user']);
   });
 });

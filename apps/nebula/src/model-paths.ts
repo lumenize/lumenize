@@ -17,7 +17,7 @@ export const REFERENCES_DIR = '/references';
 
 /**
  * The path rule for a model- or client-chosen Workspace path, enforced IN THE ENTRIES
- * (`readSource` / `writeSource`) so a direct call and a loop tool agree. Normalises a
+ * (`readSource` / `writeSource`) so a direct call and a turn's tool agree. Normalises a
  * leading `./`, then refuses an absolute path and any `..` segment; for a WRITE, also
  * refuses every path whose first segment starts with `.` other than `.agents` —
  * `.platform/`, `.universe/` and `.references/` are mounts, `.nebula/` is machine-owned (the build

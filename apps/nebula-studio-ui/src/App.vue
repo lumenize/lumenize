@@ -37,7 +37,7 @@ import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsO
 import type { ToolCallMark, TurnSummary, StudioClient } from "@lumenize/nebula/client";
 import { byMoment, deriveParticipants, postsOf, writtenByAgent, type ParticipantRef, type QueryDescriptor } from "@lumenize/resources/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
-import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, readTurnStream, formatElapsed, type TurnLiveness } from "@lumenize/resources/turn-liveness";
+import { startTurn, signalTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, readTurnStream, formatElapsed, streamedText, watchTurn, type TurnLiveness, type WatchedTurn } from "@lumenize/resources/turn-liveness";
 import type { PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
 
@@ -94,17 +94,31 @@ const summaries = computed(() => {
     return value ? [[value.message, value] as const] : [];
   }));
 });
-/** The in-flight transient stream (best-effort animation; the durable post is truth). */
-const streaming = ref<{ id: string; text: string } | null>(null);
+/** The latest turn this page has heard from, by the first post it answers: best-effort animation, since
+ *  the durable reply is truth. */
+const heard = shallowRef<WatchedTurn | null>(null);
+/** Whether a reply answers it. Read by the post alone, since each chunk of the turn makes a new `heard`. */
+const heardPost = computed(() => heard.value?.post);
+const heardAnswered = computed(() => heardPost.value !== undefined && isAnswered(heardPost.value));
+/** That turn while no reply answers its post, whoever wrote it. */
+const atWork = computed(() => (heardAnswered.value ? null : heard.value));
+// Its reply is here, so nothing it streamed is read again.
+watch(heardAnswered, (answered) => { if (answered) nebula.value?.client.dropStreams(heardPost.value!); });
+/** Everything it has streamed. Empty while all it has sent is that it is alive. */
+const streamed = computed(() => (atWork.value ? streamedText(atWork.value).trim() : ""));
 // ── The live transcript: one line by default, the full text on request ──
 // Token streaming is an unreadable scroll at speed, so the thread shows only a line with the last
 // words written; clicking opens a modal with everything so far. The transcript survives the
 // stream's end while the modal is open — a reader mid-page is not interrupted by the durable
 // message landing — and is dropped on close.
-/** Open when the URL names a message's transcript; the text shown is the stream held for it. */
+/** Open when the URL names the post whose turn's transcript it is; the text shown is what that turn streamed. */
 const streamModalOpen = computed(() => overlay.value.transcript !== undefined);
-const streamTranscript = ref("");
-watch(() => streaming.value?.text, (text) => { if (text !== undefined) streamTranscript.value = text; });
+/** What a turn streamed, with the first post it answers. While the modal shows one turn's, another's is not kept. */
+const streamTranscript = shallowRef<{ post: string; text: string }>();
+watch([streamed, () => overlay.value.transcript], ([text, named]) => {
+  const post = heardPost.value;
+  if (post !== undefined && text !== "" && (named ?? post) === post) streamTranscript.value = { post, text };
+});
 const transcriptEl = ref<HTMLPreElement | null>(null);
 watch(streamTranscript, async () => {
   if (!streamModalOpen.value) return;
@@ -112,15 +126,19 @@ watch(streamTranscript, async () => {
   transcriptEl.value?.scrollTo({ top: transcriptEl.value.scrollHeight });
 });
 function openStreamModal() {
-  if (streaming.value) navigate({ transcript: streaming.value.id });
+  if (atWork.value) navigate({ transcript: atWork.value.post });
 }
 function closeStreamModal() {
   navigate({ transcript: undefined });
-  if (!streaming.value) streamTranscript.value = "";
+  if (!atWork.value) streamTranscript.value = undefined;
 }
-/** The URL names a message whose stream this page never held (a shared link after the fact). */
-const transcriptMissing = computed(() =>
-  overlay.value.transcript !== undefined && streaming.value?.id !== overlay.value.transcript && !streamTranscript.value);
+/** The text of the turn the URL names, or `undefined` when this page never heard that turn, as from a
+ *  shared link after the fact. */
+const transcriptText = computed(() => {
+  const named = overlay.value.transcript;
+  if (named !== undefined && streamTranscript.value?.post === named) return streamTranscript.value.text;
+  return atWork.value?.post === named ? "" : undefined;
+});
 /** The id of MY last posted message — "thinking" until an agent reply links back to it. */
 const lastPostedId = ref<string | null>(null);
 /** Liveness of MY in-flight turn (`@lumenize/resources/turn-liveness`): chunks are a hint, the durable
@@ -242,11 +260,8 @@ const thread = computed<ThreadMsg[]>(() => {
 // only a hint). It answers mine when it names mine in `answers`, so one can answer several
 // people (`postAnswered`). Settles the liveness reducer,
 // clearing any spurious `failed`, however late it lands (reconciliation).
-const replyLanded = computed(() => {
-  const posted = lastPostedId.value;
-  if (!posted) return false;
-  return postAnswered(posted, messageIds.value, (id) => posts.value?.[id]);
-});
+const isAnswered = (post: string): boolean => postAnswered(post, messageIds.value, (id) => posts.value?.[id]);
+const replyLanded = computed(() => !!lastPostedId.value && isAnswered(lastPostedId.value));
 watch(replyLanded, (landed) => {
   if (landed && turn.value) turn.value = settleTurn(turn.value);
 });
@@ -256,7 +271,7 @@ const thinking = computed(() => !!lastPostedId.value && !replyLanded.value);
 // WHICH status bubble shows — derived, never template-order (see deriveTurnDisplay's
 // JSDoc: a `failed` turn must outrank a frozen partial stream, which nothing clears).
 const turnDisplay = computed(() => deriveTurnDisplay({
-  streaming: !!streaming.value && !messageIds.value.includes(streaming.value.id),
+  streaming: streamed.value !== "",
   phase: turn.value?.phase,
   awaitingReply: thinking.value,
 }));
@@ -278,26 +293,22 @@ const turnStartedAt = ref<number | null>(null);
 const nowTick = ref(Date.now());
 let elapsedTicker: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
-  elapsedTicker = setInterval(() => { if (turn.value || streaming.value) nowTick.value = Date.now(); }, 1_000);
+  elapsedTicker = setInterval(() => { if (turn.value || atWork.value) nowTick.value = Date.now(); }, 1_000);
 });
 onUnmounted(() => clearInterval(elapsedTicker));
 /** A turn is running, mine or another's, so the preview is locked. A failed turn unlocks it. */
 const agentWorking = computed(() => previewLocked(turnDisplay.value));
-const streamSeenAt = ref<{ id: string; at: number } | null>(null);
-watch(() => streaming.value?.id, (id) => {
-  streamSeenAt.value = id ? { id, at: Date.now() } : null;
-  nowTick.value = Date.now();
-});
-/** The line's clock. My own turn counts from my post, and a turn I am only watching from its first
- *  chunk, since nothing here saw its post land. */
+/** The line's clock: from my post, while it waits for a turn or a turn that began with it runs, and
+ *  otherwise from when this page first heard the turn at work. */
 const turnClock = computed(() => {
-  const from = turn.value && turnStartedAt.value !== null ? turnStartedAt.value : streamSeenAt.value?.at;
+  const mine = !atWork.value || atWork.value.post === lastPostedId.value;
+  const from = mine && turnStartedAt.value !== null ? turnStartedAt.value : atWork.value?.since;
   return formatElapsed(from === undefined ? 0 : (nowTick.value - from) / 1000);
 });
 /** How many steps the turn has taken, and the end of what it wrote last. Read apart from the clock,
  *  whose ticks would read the whole text again. */
-const streamed = computed(() => {
-  const { steps, latest } = readTurnStream(streaming.value?.text ?? "");
+const lastDone = computed(() => {
+  const { steps, latest } = readTurnStream(streamed.value);
   const words = latest.slice(-400).replace(/\s+/g, " ");
   return { steps, latest: words.length > 80 ? `…${words.slice(-80)}` : words };
 });
@@ -305,7 +316,7 @@ const streamed = computed(() => {
 const turnLine = computed(() => {
   if (turnDisplay.value === "thinking") return { says: "Lumenize is thinking…", clock: turnClock.value };
   if (turnDisplay.value !== "streaming") return undefined;
-  return { says: "Lumenize is working", clock: turnClock.value, ...streamed.value, opens: "Click to read the full transcript" };
+  return { says: "Lumenize is working", clock: turnClock.value, ...lastDone.value, opens: "Click to read the full transcript" };
 });
 const nebula = shallowRef<FactoryResult<StudioClient> | null>(null);
 // ── A reply's thought process ──
@@ -642,12 +653,8 @@ watch(servedBuild, (build) => { if (build && loadedFrames.value[inView.value]) o
 // admin carries that in a new token. Only a post that arrives after the thread first answered
 // counts.
 let threadBaseline: Set<string> | null = null;
-// The thread's first answer is the baseline, and a stored reply supersedes its transient stream.
-watch(() => chatThread.value?.ids, (ids) => {
-  if (!ids) return;
-  threadBaseline ??= new Set(ids);
-  if (streaming.value && ids.includes(streaming.value.id)) streaming.value = null;
-});
+// The thread's first answer is the baseline.
+watch(() => chatThread.value?.ids, (ids) => { if (ids) threadBaseline ??= new Set(ids); });
 const handledNotices = new Set<string>();
 const agentNotices = computed<string[]>(() => messageIds.value.filter((id) => {
   const snap = posts.value?.[id];
@@ -711,21 +718,15 @@ async function connect(n: FactoryResult<StudioClient>) {
   // app's page leaves as a delete of it does, and an account's page for Home.
   setOnHostDeleted(() => (activeScope?.includes(".") ? onAppDeleted() : leaveTo(platformUrl("/"))));
   await n.ready; // rejects with no session, after the client has sent this page to log in
-  n.client.onStreamChunk((messageId, text, replyTo) => {
-      // Render EVERY chunk — the thread is shared, so watching another participant's
-      // reply appear is the product working. Only MY turn's chunks say my turn is running;
-      // another turn's say the agent is busy and my post is waiting its turn, which is a
-      // state of its own (`signalOtherTurn`), never a reason to show mine as thinking.
-      // ⚠️ A KEEPALIVE carries no text — the server beats through the WHOLE turn, whose model
-      // calls and builds are all silent (`turn-heartbeat.ts`). It re-arms the window below like a real
-      // chunk, but must not paint: with nothing accumulated yet it would turn "thinking…" into a
-      // line that shows no words. Decided on the accumulated text, so a keepalive AFTER real chunks
-      // simply re-paints the same text.
-      if (text.trim() !== "") streaming.value = { id: messageId, text };
-      if (turn.value) {
-        turn.value = replyTo === lastPostedId.value ? signalTurn(turn.value, Date.now()) : signalOtherTurn(turn.value, Date.now());
-      }
-    });
+  // The thread is shared, so every chunk shows, whichever post the turn began with. Each is also a signal
+  // for my own post, which the turn that runs takes in. A chunk with no text says only that the turn is
+  // alive, as it does through a build, so it re-arms the window and paints nothing.
+  n.client.onStreamChunk((stream, text, post) => {
+    if (post === undefined) return;
+    const now = Date.now();
+    heard.value = watchTurn(heard.value, { post, stream, text, now });
+    if (turn.value) turn.value = signalTurn(turn.value, now);
+  });
   n.client.setRunInTab(runInTab);
   nebula.value = n;
   connected.value = true;
@@ -917,8 +918,8 @@ const confirmingAccount = ref(false);
     <Modal v-if="streamModalOpen" @close="closeStreamModal">
       <div class="modal-box max-w-3xl">
         <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
-        <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="turn-transcript-missing">This page did not see that message being written.</p>
-        <pre v-else ref="transcriptEl" class="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-base-200 p-3 font-mono text-xs" data-testid="turn-transcript">{{ streamTranscript || "(nothing yet)" }}</pre>
+        <p v-if="transcriptText === undefined" class="mt-3 text-sm opacity-70" data-testid="turn-transcript-missing">This page did not see that message being written.</p>
+        <pre v-else ref="transcriptEl" class="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-base-200 p-3 font-mono text-xs" data-testid="turn-transcript">{{ transcriptText || "(nothing yet)" }}</pre>
         <div class="modal-action">
           <button type="button" class="btn btn-sm" data-testid="turn-transcript-close" @click="closeStreamModal">Close</button>
         </div>
@@ -983,11 +984,6 @@ const confirmingAccount = ref(false);
         <div v-else-if="turnDisplay === 'failed'" class="chat chat-start">
           <div class="chat-bubble chat-bubble-error text-sm">
             No reply arrived — this turn may have been lost. Re-send your message to try again.
-          </div>
-        </div>
-        <div v-else-if="turnDisplay === 'waiting'" class="chat chat-start">
-          <div class="chat-bubble text-sm" data-testid="turn-waiting">
-            Your message is waiting. Lumenize is finishing another request first.
           </div>
         </div>
         <!-- Local notices (login guidance, nudges, errors) — never the conversation. -->

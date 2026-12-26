@@ -1,13 +1,14 @@
 /**
  * What the model is told of a file a person attached to a post: a picture as an image, a text file
- * as its text, and any other file as a line naming it unreadable. The turn that takes up the post
+ * as its text, and any other file as a line naming it unreadable. The turn that answers the post
  * gets each file this way, and `read_attachment` answers one the same way on a later turn.
  */
 import { Buffer } from 'node:buffer';
 import { InvalidArgumentError } from '@lumenize/mesh/client';
 import type { _File } from '@lumenize/resources';
 import { firstBytes } from './tool-output';
-import type { AttachmentRead, ChatMessage, SentImagePart, SentMessage, StoredImagePart } from './codegen-loop';
+import type { ChatMessage, SentImagePart, SentMessage, StoredImagePart } from './model-reply';
+import { fenced, oneLine } from './prompt-text';
 
 /** The picture types the model reads as an image. An SVG is not among them: it is text, and the model reads it as text. */
 const MODEL_PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -45,8 +46,11 @@ export const TURN_PICTURE_LIMIT = 12 * 1024 * 1024;
 /** The bytes of the stored file `id`, or no more than the `first` of them. */
 export type ReadFile = (id: string, first?: number) => Promise<Uint8Array>;
 
-/** A file as the model's lines name it. */
-export type NamedFile = Pick<_File, 'id' | 'name' | 'type'>;
+/** A file as the model's lines name it. One in a reference has a path for its name, and no id. */
+export type NamedFile = Pick<_File, 'name' | 'type'> & { id?: string };
+
+/** A file as a tool answers it: with its text, or with the picture that the model is shown. */
+export type AttachmentRead = { file: NamedFile } & ({ text: string } | { picture: StoredImagePart });
 
 /** How the model reads `file`: as a picture, as text, or not at all (a `.docx`, a PDF). */
 export function attachmentKind(file: Pick<_File, 'name' | 'type'>): 'picture' | 'text' | 'unreadable' {
@@ -64,17 +68,17 @@ export function shownPicture(file: _File): StoredImagePart & { fileId: string } 
 
 /** `file` by name, type and id, as every line the model reads names it. The id is what the tools take. */
 export function attachmentLabel(file: NamedFile): string {
-  return `${file.name} (${file.type || 'no type'}, id ${file.id})`;
+  return oneLine(`${file.name} (${file.type || 'no type'}${file.id === undefined ? '' : `, id ${file.id}`})`);
 }
 
 /** What the model is told of a picture past {@link ATTACHMENT_PICTURE_LIMIT}, and what to ask for instead. */
-export function tooLargeToShow(file: NamedFile): string {
+function tooLargeToShow(file: NamedFile): string {
   return `${attachmentLabel(file)}: this picture is too large to show you. Ask for a smaller copy, such as a JPEG under ${ATTACHMENT_PICTURE_LIMIT / (1024 * 1024)} MiB.`;
 }
 
 /** Why a picture of `bytes` is not shown to a turn already shown `shown` bytes of pictures, or
  *  `undefined` when it is within {@link TURN_PICTURE_LIMIT}. */
-export function pastTurnLimit(bytes: number, shown: number): string | undefined {
+function pastTurnLimit(bytes: number, shown: number): string | undefined {
   if (shown + bytes <= TURN_PICTURE_LIMIT) return undefined;
   return `this picture is ${bytes} bytes, and the pictures of this turn already come to ${shown} of the ${TURN_PICTURE_LIMIT} bytes one turn may be shown. Work from those you have seen, and say which you have not: a later turn can open them.`;
 }
@@ -99,7 +103,7 @@ export function pictureIn(result: unknown): PictureOpened | undefined {
 type PictureOpened = Extract<AttachmentRead, { picture: unknown }>;
 
 /** What the model is told of a file it cannot read, and what to ask for instead. */
-export function cannotRead(file: NamedFile): string {
+function cannotRead(file: NamedFile): string {
   return `${attachmentLabel(file)}: you cannot read this kind of file. Ask for it as Markdown or text.`;
 }
 
@@ -159,13 +163,6 @@ export const SHOWN_AFTER = 'as the picture in a message after the results';
  *  refuse a user message between the results that answer one message's calls. */
 export function shownPictureMessage(label: string, picture: StoredImagePart): ChatMessage {
   return { role: 'user', content: withPictures(`The picture ${label}:`, [picture]) };
-}
-
-/** `text` in a fence no line of it can close. */
-function fenced(text: string): string {
-  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
-  const fence = '`'.repeat(longest + 1);
-  return `${fence}\n${text}\n${fence}`;
 }
 
 /**

@@ -4,7 +4,7 @@
  * uploads through Studio's composer.
  *
  * The owner signs the app up through the rendered form and posts from Studio. Each post waits for
- * the agent's reply before the next, so each one's turn takes up that post.
+ * the agent's reply before the next, so each has a turn of its own.
  *
  * Limbs, each isolated (`live-scenarios.md` — per limb), in the order they run:
  *
@@ -102,4 +102,4 @@ export async function run(stack: DevStack): Promise<void> {
 }
 
 /** The Galaxy's line for what a post's turn was told of its files. */
-const isAttachments = (l: DebugLine, postId: string) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'attachments' && l.data.postId === postId;
+const isAttachments = (l: DebugLine, postId: string) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'attachments' && l.data.posts?.includes(postId);

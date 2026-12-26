@@ -9,8 +9,9 @@
  *  - the **git Workspace** (source of truth for the user-developer's app source) — a
  *    `@cloudflare/computer` SQLite-backed VFS in this DO's own storage, with host-side git
  *    (no container involved in fs or git work).
- *  - the **codegen engine**: the sole writer of source, driving the bounded self-correcting
- *    tool-calling loop (`runCodegenLoop`) against `env.AI` / the Workers-AI REST lane.
+ *  - **Studio's agent**, which answers the chat's posts and writes most of the source. Its turns are
+ *    run by the code it shares with an app's agent (`agent-turn.ts`), and what is Studio's alone is in
+ *    `studio-agent.ts`: its tools, what its model is sent, and what a turn's reply says.
  *  - the **chat**, as Resources of the composed {@link Resources}.
  *  - the co-located **ephemeral build container** via raw `ctx.container` — a
  *    stateless build-box, never `extends Container` (containers.md).
@@ -34,7 +35,7 @@ import {
   getParserValidatorFacet,
   type ParserValidator,
 } from '@lumenize/ts-runtime-parser-validator/runtime';
-import { NEBULA_SUB, toRecordedClaims, type RecordedClaims } from '@lumenize/mesh/auth';
+import { NEBULA_SUB, toRecordedClaims } from '@lumenize/mesh/auth';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile } from '@lumenize/mesh/auth/profile';
@@ -51,25 +52,23 @@ import {
   deleteReference, listFolder, readReferenceFile, searchFiles,
   type FileListing, type GrepAnswer, type GrepOptions, type PictureRead,
 } from './file-tools';
-import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH, resolveModelPath } from './model-paths';
-import { clipRunResult, readLines } from './tool-output';
+import { assertModelPath, isMissing, ONTOLOGY_TYPES_PATH } from './model-paths';
+import { clipRunResult } from './tool-output';
 import { queryResources, readResource, writeResources, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
-import { gitWroteWorkspace, runGitCommand, type GitResult } from './git-tool';
+import { runGitCommand, type GitResult } from './git-tool';
 import type { AgentSettings } from './app-agent';
 import { isTag } from './post-for-agent';
 import { PICTURE_MAX_BYTES, storePicture } from './profile-pictures';
-import { attachmentKind, promptAttachments, readAttachment, shownPicture, withPictureBytes, type ReadFile } from './attachments';
-import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
-import { withHeartbeat } from './turn-heartbeat';
-import { toolArgsError } from './tool-args';
-import { callModel, modelLanes, runModel, type AiBinding, type ModelCaller, type ModelLanes } from './model-call';
+import { attachmentKind, readAttachment, shownPicture, type AttachmentRead, type ReadFile } from './attachments';
+import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, buildNeverRan, problemsOf, stepOk, wsPath } from './build-report';
+import { modelLanes, type ModelLanes } from './model-call';
 import { TURN_HEARTBEAT_MS } from '@lumenize/resources/turn-liveness';
 import type { BuildReport, JobReport } from './build-report';
-import { AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, PermissionDeniedError, postsOf, Resources, storedFormOf, waitingPosts, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, postsOf, Resources, storedFormOf } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
-import type { NodeGrant, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
+import type { NodeGrant, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
-import { AGENTS_FILES_NODE_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot, type TurnSummary } from './chat-constants';
+import { AGENTS_FILES_NODE_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type TurnSummary } from './chat-constants';
 import { modelInUse } from './studio-model';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -83,49 +82,16 @@ import type { CertificateApi, CertificateState } from './certificate';
 import { PUBLIC_PREFIX, PUBLIC_SCOPE_HEADER } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 import { deploymentOrigin, hostOrigin, personaMailDomain } from '@lumenize/mesh/client';
-import { roundsOf, TURN_SUMMARIES } from './participants';
-import { everyPage, postsIn } from './agent-turn';
+import { actForPost, AgentTurns, Later, postsIn, type CallAt, type EndedTurn, type TurnParts, type TurnReply } from './agent-turn';
 import { SCAFFOLD_FILES } from './scaffold-seed';
-import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
 import type { Snapshot } from '@lumenize/resources/client';
 import { TOOL_ARGS_BUNDLE_ID } from './tool-args-constants';
 import { TOOL_ARGS_VALIDATOR_MODULE } from './validator-seeds';
 import {
-  runCodegenLoop,
-  stoppedTurn,
-  stableStringify,
-  assembleCodegenPrompt,
-  renderHistoryBundle,
-  renderDecisionRequest,
-  renderClosingRequest,
-  TOOL_CONTRACT,
-  CODEGEN_TOOLS,
-  DECISION_TOOLS,
-  MESSAGE_ONLY_TOOLS,
-  TOOL_ARG_TYPE,
-  toolProperties,
-  DEFAULT_LOOP_CONFIG,
-  type HistoryEntry,
-  type CodegenLoopConfig,
-  type CodegenLoopDeps,
-  type LoopToolDeps,
-  type AttachmentRead,
-  type LoopToolName,
-  type ChatMessage,
-  type LoopResult,
-  type ToolCall,
-  WRITE_TOOLS,
-  type RoundStore,
-  type RoundWriteOutcome,
-  type StopReason,
-  type CallPlace,
-  type BuildOutcome,
-  type BuildCallResult,
-  type InstallOutcome,
-  markCompleteMessage,
-  type AgentProfileChange,
-} from './codegen-loop';
-import { parseModelTurn, type ModelParams, type CallClaims, type StoredRound, type StoredCall } from './model-reply';
+  HELD_FOR_FINDINGS, NOT_JSON_ADVICE, STUDIO_TOOLS, studioLaterMessages, studioMessages, studioReply,
+  type AgentProfileChange, type AppSource, type InstallOutcome, type StudioHost,
+} from './studio-agent';
+import { STEP_PARAMS, type ModelParams } from './model-reply';
 
 // Type-only re-exports survive (erased — no value edge to the compile half); a VALUE re-export of
 // `compileOntologyVersion` is the barrel edge that kept tsc in every consumer's bundle — import it
@@ -152,27 +118,45 @@ const CERTIFICATE_ALARM_ID = 'galaxy-certificate';
 /** How long a teardown waits for an order already in flight before listing packs. */
 const CERTIFICATE_ORDER_WAIT_MS = 20_000;
 
+/**
+ * How long one run of a turn may take. A run past it is ended with a line that says so, so a model or a
+ * build that hangs does not hold the chat.
+ *
+ * It bounds a hang and nothing else, and MUST NOT be read as a bound on what a turn may do: each call
+ * runs under the claims on the post it names, whatever has happened to that person's token since. It went
+ * from 300 s to 840 s on 2026-09-06, when a turn's rounds went to 32.
+ */
+const GENERATION_DEADLINE_MS = 840_000;
 
 /**
- * The default generation deadline, at module scope so a test can assert the
- * shipped value rather than a copy of it (see `Galaxy.generationDeadlineMs`,
- * whose JSDoc carries why this is an authorization bound).
+ * The most rounds a turn may take. It stops a runaway and is no budget: {@link GENERATION_DEADLINE_MS}
+ * bounds the time.
+ *
+ * 32, raised from 8 on 2026-09-06: with the read and edit tools a first build spends rounds on reading the
+ * platform docs and the source before it writes, and eight ended real turns with one build behind them.
+ * 48, raised on 2026-11-16: a first turn that defines the ontology, builds a cast of three and checks what
+ * each persona sees used all 32 in 7.3 minutes, with its last build clean.
+ * 64, raised the next day: a later run of the same request took 45, too near 48.
+ * 256, raised on 2026-12-14 (Larry): a turn told to read what each persona's tab shows built an admin
+ * persona, fixed three faults it found by looking, and used all 64 twice, once with edits left unbuilt.
+ * Nothing else bounds such a turn: `run_in_tab` and `build` may repeat, and the deadline starts again at
+ * each tab's answer. The prompt was 112,623 tokens at round 64, so 256 rounds fit the model's
+ * 1,048,576-token window.
  */
-export const GENERATION_DEADLINE_MS = 840_000;
+const MAX_ROUNDS = 256;
 
-/** A hung build job is killed here; the report's `container` tail then NAMES the
- *  timeout, so the model does not rebuild the same code until the turn deadline.
- *  Generous: a heavy-lib vite 8 build measured seconds, not minutes (§ Relationships
- *  in the collapse task; re-tune from evidence, not fear). */
+/** How the model is called right after a round with something to fix: with less variety than a first try. */
+const FIX_PARAMS: ModelParams = { ...STEP_PARAMS, temperature: 0.2 };
+
+/** How long a turn waits for a Studio tab to answer `run_in_tab`. The Gateway answers for a silent tab
+ *  after 30 s, so this ends the wait only where that answer was lost, as it is when the Galaxy restarts. */
+const TAB_ANSWER_BOUND_MS = 40_000;
 
 const BUILD_TIMEOUT_MS = 180_000;
 
 /** Per-cycle job options: the host-computed ontology version, when the `.d.ts` changed. */
 type BuildJobOpts = { ontology?: { version: string } };
 
-/** The seam's placeholder `preview` — {@link Galaxy.#buildAndLand} overwrites it with the
- *  landing's outcome, so a faked `build()` never decides one either. */
-const PREVIEW_UNDECIDED = { refreshed: false, why: 'not decided at the build layer' };
 
 /** The `.dev` Star's served copy: the build a landing copied out of `/workspace/dist/`. It sits
  *  outside `/workspace`, so the model's paths (`assertModelPath`) never reach it and git never
@@ -222,79 +206,12 @@ export function decideLanding(
   };
 }
 
-/** The `why` of a build held back for its type findings alone, which {@link heldBackLine} reads
- *  back, so the reply names findings only when findings are what held the build. */
-const HELD_FOR_FINDINGS = 'type findings — held back, so .dev still serves the last previewed build; build again with { "preview": true } to land it anyway';
-
-/** The files a post holds, as Studio's composer attached them. */
-function attachmentsOf(snap: Snapshot): _File[] {
-  return (snap.value as { attachments?: _File[] }).attachments ?? [];
-}
-
 /** The `why` of a build the source check refused, whatever the model's `preview` said: it names
  *  the first refusal by its first line, as `[vdom-in-bundle] dist/assets/index.js:1  …`. It states
  *  no count, since the report's list can end in `boundRefusals`' note of the refusals left out. */
 function heldForRefusals(refusals: string[]): string {
   const more = refusals.length > 1 ? ', among others' : '';
   return `refused by the source check (${refusals[0]!.split('\n')[0]}${more}) — a refused build never lands, whatever preview says; fix each refusal and build again`;
-}
-
-/**
- * The line a turn's reply ends with when its last build did not land, or `undefined` when it landed
- * or the turn built nothing. It is the Galaxy's own sentence, appended whatever the model wrote, so
- * a turn never ends saying "done" while the preview silently shows the last build. Pure and
- * exported so every arm is unit-testable.
- */
-export function heldBackLine(lastBuild: BuildReport | undefined): string | undefined {
-  if (!lastBuild || lastBuild.preview.refreshed) return undefined;
-  const reason = stepFailed(lastBuild.container)
-    ? 'the build box could not run the last build'
-    : problemsOf(lastBuild).refusals.length > 0
-      ? 'the source check refused the last build'
-    : !stepOk(lastBuild.bundle)
-      ? 'the last build did not bundle'
-      : lastBuild.preview.why === HELD_FOR_FINDINGS
-        ? 'the last build was held back for its type findings'
-        : `the last build did not land (${lastBuild.preview.why})`;
-  return `The preview was not updated: ${reason}.`;
-}
-
-/**
- * What a turn says when it reached the loop's step limit with no words of its own. It says where
- * the work stands, since "see the thought process" leaves the person to work that out, and that
- * asking again continues it.
- */
-export function stepLimitFallback(toolCalls: ReadonlyArray<RanCall>, lastBuild: BuildReport | undefined): string {
-  const state = !toolCalls.some(writesWorkspace) ? 'I changed no files.'
-    : lastBuild === undefined ? 'My changes are saved and not yet built, so the preview is unchanged.'
-    : unbuiltWrites(toolCalls) ? 'My last changes are saved and not yet built, so the preview shows the build before them.'
-    : lastBuild.preview.refreshed ? 'The preview shows my last build.'
-    : 'My changes are saved.';
-  return `I reached my step limit before I could sum up. ${state} Ask me to continue and I will pick up from here.`;
-}
-
-/** A tool call a turn made, with what came of it. */
-type RanCall = Pick<ToolCall, 'name' | 'result' | 'error'> & { args?: unknown };
-
-/** Whether a call changed the workspace: a file tool's write, or a git command there that succeeded
- *  and does more than read. */
-function writesWorkspace(call: RanCall): boolean {
-  if (call.error !== undefined) return false;
-  if (call.name === 'git') {
-    return gitWroteWorkspace((call.args as { args: string[] }).args, call.result as GitResult);
-  }
-  return WRITE_TOOLS.has(call.name);
-}
-
-/** Whether the workspace changed after the turn's last build, so the preview lacks it. */
-export function unbuiltWrites(toolCalls: ReadonlyArray<RanCall>): boolean {
-  let lastWrite = -1;
-  let lastBuild = -1;
-  toolCalls.forEach((tc, i) => {
-    if (writesWorkspace(tc)) lastWrite = i;
-    if (tc.name === 'build' && tc.error === undefined) lastBuild = i;
-  });
-  return lastWrite > lastBuild;
 }
 
 /**
@@ -341,8 +258,6 @@ const BUILD_ENV = {
   PATH: '/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
   NODE_ENV: 'production',
 };
-
-
 
 /**
  * The cloud-only STUCK signature: a `500` whose body carries a runtime proxy phrase that a
@@ -417,76 +332,44 @@ const OWN_NODES: ReadonlyArray<{ nodeId: string; parentId: string; slug: string;
   { nodeId: AGENTS_FILES_NODE_ID, parentId: MESSAGES_NODE_ID, slug: 'agents-files', label: 'Agent files', grants: [{ sub: ANYONE, permission: 'read' }] },
 ];
 
-/** The query for the chat's posts as a Studio tab's subscription stores it, which every stream chunk
- *  and every tab lookup names. */
+/** The query for the chat's posts as a Studio tab's subscription stores it, which the lookup of
+ *  a person's Studio tabs names. */
 const CHAT_POSTS_STORED = storedFormOf('current', postsOf(MESSAGES_NODE_ID));
-
-/** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
- *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
- *  not name. An entry only a turn may run has no `@mesh()`, since a call straight from a client
- *  would leave no record on a turn's round, and the loop checks the chat floor before it. Every
- *  `@mesh()`-decorated entry here sits at the chat floor. The resource-surface test holds both,
- *  and lists the names.
- *  `mark_complete` reaches nothing and is not listed. */
-export const LOOP_TOOL_ENTRIES = {
-  read_file: ['readSource', 'readReference'],
-  write_file: ['writeSource'],
-  edit_file: ['readSource', 'writeSource'],
-  build: ['buildForTurn'],
-  invite: ['invite'],
-  set_agent_profile: ['setAgentProfile'],
-  run_in_tab: ['runInTab'],
-  read_attachment: ['readAttachment'],
-  keep_attachment: ['keepAttachment'],
-  git: ['runGit'],
-  list_files: ['listFiles'],
-  grep: ['grepFiles'],
-  remove_reference: ['removeReference'],
-  read_resource: ['readResource'],
-  query_resources: ['queryResources'],
-  write_resources: ['writeResources'],
-} as const satisfies { [K in LoopToolName]: readonly LoopEntry[] };
-
-/** The reserved mounts a `read_file` path may name, and what answers each: `.platform/`
- *  is the embedded platform layer ({@link PLATFORM_FILES}); `.universe/` is reserved
- *  for a layer that does not exist yet and answers this error until it does. */
-export const UNIVERSE_RESERVED_MESSAGE = '.universe/ is reserved — no Universe layer exists yet';
 
 /** Where an app's cast is written: Studio's tabs and `run_in_tab` read it through {@link Galaxy.readCast}. */
 const CAST_FILE = 'docs/personas.md';
 
-/** A Workspace read that found no file, as the model should see it: the path, not a
- *  VFS error code. Any other read failure passes through unchanged. */
-function noSuchFile(path: string, e: unknown): Error {
-  return isMissing(e) ? new Error(`no such file: ${path}`) : e instanceof Error ? e : new Error(String(e));
-}
-
-/** What `run_in_tab` tells the model when the person its turn works for has no Studio tab to ask. */
-export const NO_STUDIO_TAB = 'The person this turn is working for has no Studio tab open, so there is no tab to run code in. Say so, and ask them to open Studio and ask again.';
+/** What `run_in_tab` tells the model when whoever wrote the post has no Studio tab to ask. */
+export const NO_STUDIO_TAB = 'Whoever wrote the post this call names has no Studio tab open, so there is no tab to run code in. Say so, and ask them to open Studio and ask again.';
 
 /** What `run_in_tab` tells the model when a Studio tab held its connection and did not answer. */
 export const TAB_STAYED_SILENT = 'The Studio tab did not answer in 30 s. The code may still run there, so look at what it left before running it again.';
 
 /** How long a turn waits for `.dev`'s answer to a build's install: the hook's own 10 s bound, with
  *  room for a cold Star and the hop. */
-export const INSTALL_ANSWER_BOUND_S = 60;
+const INSTALL_ANSWER_BOUND_S = 60;
 
 /** What a `build` call's install records when `.dev` did not answer in {@link INSTALL_ANSWER_BOUND_S}. */
 export const INSTALL_STAYED_SILENT = 'No answer about the new ontology version arrived from .dev in 60 s. It may still install there: a page that calls .dev installs it if it has not.';
 
-/** A Studio tab's answer as a {@link RunAnswer}, or a throw: the tab is the person's own browser,
- *  so its answer is read as data and checked for the two forms the page gives. */
+/** A `run_in_tab` call that is out: its id, and what each tab it is sent to is asked. */
+interface TabCall { call: string; tab: string; code: string }
+
+/** Whether the tab ran none of the code: its host reports it gone, or it shows no preview. */
+function ranNothing(answer: unknown): answer is Error {
+  return answer instanceof Error && (answer.name === NO_PREVIEW_ERROR
+    || (answer.name === 'ClientDisconnectedError' && !(answer as { unanswered?: boolean }).unanswered));
+}
+
+/** A Studio tab's answer as a {@link RunAnswer}, or a throw of what the model reads in its place. The tab is
+ *  the person's own browser, so its answer is read as data and checked for the two forms the page gives. */
 function runAnswerOf(answer: unknown): RunAnswer {
+  if (answer instanceof Error) throw answer.name === 'ClientDisconnectedError' ? new Error(TAB_STAYED_SILENT) : answer;
   const a = answer as { ok?: unknown; value?: unknown; error?: unknown } | null | undefined;
   if (a?.ok === true) return { ok: true, value: a.value };
   if (a?.ok === false && typeof a.error === 'string') return { ok: false, error: a.error };
   throw new Error('the Studio tab answered in a form run_in_tab does not read');
 }
-
-/** The Galaxy entries a loop tool may reach — the domain of {@link LOOP_TOOL_ENTRIES}. */
-type LoopEntry = 'readSource' | 'writeSource' | 'buildForTurn' | 'invite' | 'setAgentProfile' | 'runInTab' | 'readAttachment' | 'keepAttachment' | 'runGit'
-  | 'readReference' | 'listFiles' | 'grepFiles' | 'removeReference'
-  | 'readResource' | 'queryResources' | 'writeResources';
 
 /** {@link isStuckFlagResponse} over a thrown error carrying `(status, body)` — defensive
  *  against a plain Error (no `status`/`body` → not stuck). Pure. */
@@ -524,30 +407,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // The same latch one level up, around the whole build-and-land, so each build compares the file
   // with the row only after the build before it has landed.
   #landChain: Promise<unknown> = Promise.resolve();
-  // A run of a turn is live in this DO instance, one at a time. In memory BY DESIGN: an eviction
-  // clears it, and the turn's row, which outlives it, is what says a turn is in flight
-  // (`runTriggeredTurn`, `#wake`).
-  #turnInFlight = false;
-  // The call a live run ended waiting on, one it sent off the Galaxy or a build's install its read
-  // found still out, and the call whose answer a result handler wrote while a run was live, each
-  // named by {@link callKey}. When they match, the answer is one the run never read, and the turn
-  // continues as the latch releases ({@link #runTurns}). Both live only while the latch is set, and
-  // in memory for the same reason: an eviction loses them, and the wake reads the answer from the round.
-  #waitingOn: string | undefined;
-  #answeredCall: string | undefined;
-  /** The generation deadline of each run of a turn — a hung `env.AI` await past this ends the
-   *  turn in a line of ours, releases the latch and ends the heartbeat, so a fresh message can
-   *  start a NEW generation.
-   *  `protected` field so the test probe can shorten it.
-   *
-   *  A hung-call backstop and nothing else. It is NOT an authorization bound: a
-   *  triggered turn runs detached under the POSTER's claims as verified at the post, and
-   *  its source writes and builds finish under them whatever happens to the token or the
-   *  grant meanwhile. Its reply is the agent's own write, on the agent's own grant. It
-   *  went from 300 s to 840 s on 2026-09-06 when the round cap went to 32, and the same
-   *  day Larry retired the older "must stay under the access TTL" coupling, which had
-   *  tied a liveness knob to the token window for no property the design wants. */
-  protected generationDeadlineMs = GENERATION_DEADLINE_MS;
+  /** The turns of Studio's agent. */
+  protected turns!: AgentTurns<StudioHost>;
+  // The run of a turn at work, and whether it has started the build box. In memory, since a box is
+  // destroyed as its run ends, and an eviction ends both.
+  #run?: { id: string; warmed: boolean };
 
   /** Reconstruct the Workspace (fs + host-side git over this DO's own SQLite) and register the
    *  container BACKEND (an inert object until a build's exec connects — no container is started
@@ -569,8 +433,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     this.#constructWorkspace();
     // Compose the resources plane, which holds the chat. The plane installs the chat
     // ontology from the source below on first touch, the way a Star installs its app ontology.
-    // The post-commit hook is THE codegen trigger's seam: a person's post starts a
-    // turn (`onChatCommitted`'s predicate owns what reacts).
+    // The hook after each commit is where a person's post starts a turn.
     this.#resources = new Resources(
       this.ctx,
       () => this.lmz,
@@ -585,8 +448,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     }
     this.#restoreChatNode();
     await this.#buildTree();
-    // Outside the block above, so a turn it continues runs as the agent.
-    this.#wake();
+    this.turns = new AgentTurns(this.turnParts());
+    this.turns.resume();
   }
 
   /**
@@ -769,8 +632,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * Guarded at the chat floor ({@link requireChatFloor}), and the path rule runs FIRST
    * ({@link assertModelPath}): only the user-owned tree is writable. Each commit logs the
    * claims it ran under, the ADR-016 record of the edit: a person's own for a direct call, and
-   * for a turn's write the poster's with the agent as actor, since the loop runs each tool
-   * under the claims recorded on the post its turn took up. A direct call also logs its client's address.
+   * for a turn's write the poster's with the agent as actor, since each of its calls runs
+   * under the claims on the post it names. A direct call also logs its client's address.
    * The commit itself names them too ({@link commitIdentities}), so a repo that leaves this
    * Durable Object still says whose authority each commit used.
    */
@@ -805,7 +668,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * A file a post in this chat holds, as the model reads it: its text, or the picture it is shown,
    * as its display copy when it has one. Refuses a file the model cannot read, and an id no post in
    * this chat holds: the bytes are read under this Galaxy's own name, never one a post gives.
-   * Chat floor, as the loop's other file tools are. `read_attachment` is this method.
+   * Chat floor, as the other file tools are. `read_attachment` is this method.
    */
   @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
   async readAttachment(id: string): Promise<AttachmentRead> {
@@ -832,12 +695,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /** A file's bytes, read only under this Galaxy's own name, never one a post or the model gives. */
   #readFile: ReadFile = (id, first) => readScopeFile(this.env.BLOBS, this.lmz.instanceName!, id, first);
 
-  /** The file `id` among the attachments of this chat's posts, which the history already reads. */
+  /** The file `id` among the attachments of this chat's posts. */
   #attachment(id: string): _File {
-    for (const { snap } of this.#thread()) {
-      const found = attachmentsOf(snap).find((f) => f.id === id);
-      if (found) return found;
-    }
+    const posts = this.lmz.asAgentPrincipal(NEBULA_SUB, () => postsIn(this.#resources, MESSAGES_NODE_ID));
+    const found = posts.flatMap(({ value }) => value.attachments ?? []).find((file) => file.id === id);
+    if (found) return found;
     throw new InvalidArgumentError(`no post in this chat holds the file ${id}`);
   }
 
@@ -1092,11 +954,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return res;
   }
 
-
   // ─── The build box (ephemeral — fresh container per build) ──────────
 
   /**
-   * One serialized build cycle — the loop's `build` TOOL. The promise-chain latch
+   * One serialized build cycle — a turn's `build` tool. The promise-chain latch
    * queues overlapping builds on the one `ctx.container` (each caller gets its own
    * report; a predecessor's failure never poisons the chain).
    *
@@ -1112,7 +973,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * A build plus its landing, queued — **the only way callers should build.** The codegen loop's
+   * A build plus its landing, queued — **the only way callers should build.** A turn's
    * `build` tool (through the `buildForTurn` entry) and a direct `buildNow()` both go through here. A
    * build that lands records `.dev`'s newest `ServedBuild`, and every Studio subscribed to the
    * `ServedBuild` query hears every landing, whoever asked for the build.
@@ -1247,9 +1108,10 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * through its query on the chat. A fresh id each time, so a row a participant forged or deleted
    * never keeps the next landing from being the newest. The agent writes it, as itself and on its
    * own `write` at `chat`, whoever asked for the build: `.dev` has already moved, so no
-   * change to a person's grant may refuse the record, and the agent's grant cannot be revoked
-   * (ADR-025). Who asked is {@link buildNow}'s log line. A failure is logged and the landing
-   * stands: `.dev` serves the build either way.
+   * change to a person's grant may refuse the record. An admin can revoke the agent's own grant, and
+   * the next turn or start of this Galaxy puts it back (`restoreHostNode`), so a write between the two
+   * is refused. Who asked is {@link buildNow}'s log line. A failure is logged and the landing stands:
+   * `.dev` serves the build either way.
    */
   async #recordServedBuild(buildVersion: string): Promise<void> {
     try {
@@ -1333,16 +1195,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * one being discarded).
    */
   async #buildOnce(opts: BuildJobOpts): Promise<BuildReport> {
-    const skipped = (why: string): BuildReport => ({
-      container: { ran: true, ok: false, tail: why },
-      ontology: { ran: false, why: 'the build job did not run' },
-      typeCheck: { ran: false, checked: [], findings: [] },
-      sourceCheck: { ran: false, why: 'the build job did not run' },
-      bundle: { ran: false, why: 'the build job did not run' },
-      preview: PREVIEW_UNDECIDED,
-    });
     if (!this.ctx.container) {
-      return skipped('no build container attached (local test config)');
+      return buildNeverRan('no build container attached (local test config)');
     }
     try {
       // `cwd` is the mount root: the workspace IS the app project. `version` is
@@ -1361,7 +1215,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         const line = result.stdout.split('\n').find((l: string) => l.startsWith(REPORT_MARKER));
         if (!line) {
           this.#destroyBuildContainer();
-          return skipped(`job printed no report: ${tail(`${result.stderr}\n${result.stdout}`, 1000)}`);
+          return buildNeverRan(`job printed no report: ${tail(`${result.stderr}\n${result.stdout}`, 1000)}`);
         }
         // An image older than the source check sends no `sourceCheck`, which every reader takes
         // as a check that did not run (`problemsOf`).
@@ -1399,7 +1253,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
           syncStatus: (result as { sync?: { status?: string; error?: string } }).sync?.status,
           syncError: (result as { sync?: { status?: string; error?: string } }).sync?.error,
         });
-        return { container: { ran: true, ok: true }, ...steps, preview: PREVIEW_UNDECIDED };
+        // `#buildAndLand` puts the landing's outcome in place of this `preview`.
+        return { container: { ran: true, ok: true }, ...steps, preview: { refreshed: false, why: 'not decided at the build layer' } };
       }
       this.#destroyBuildContainer();
       // The job exits 0 by design, so any other exit is the CONTAINER step's failure.
@@ -1409,7 +1264,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       const why = killed
         ? `build job killed (${result.status}, exit ${result.exitCode}) — likely the ${BUILD_TIMEOUT_MS} ms build timeout; retrying the same code will time out again`
         : `build job crashed (exit ${result.exitCode})`;
-      return skipped(`${why}: ${tail(`${result.stderr}\n${result.stdout}`, 1000)}`);
+      return buildNeverRan(`${why}: ${tail(`${result.stderr}\n${result.stdout}`, 1000)}`);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       // The cloud-only stuck signature — EVIDENCE only (expect zero); never a recovery
@@ -1418,7 +1273,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         debug('nebula.Galaxy.build').error('stuck-flag signature observed', { error: e });
       }
       this.#destroyBuildContainer();
-      return skipped(message);
+      return buildNeverRan(message);
     }
   }
 
@@ -1522,7 +1377,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   #certificateOrder?: Promise<void>;
   #tearingDown = false;
   /** How long a teardown waits for an order in flight before listing packs. `protected` so a test
-   *  can shorten it, the way `generationDeadlineMs` is. */
+   *  can shorten it. */
   protected certificateOrderWaitMs = CERTIFICATE_ORDER_WAIT_MS;
 
   /** Whether this deployment orders certificates: only an `https` origin does. A seam for tests. */
@@ -1745,15 +1600,15 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * Run one build cycle on demand: the manual-rebuild affordance (a participant recovering from an
    * infra failure without spending a model turn) and the drive-verification surface
    * (`harness/scenarios/build-box.ts` proves the sequential/overlap/teardown contract through it —
-   * the model's own `build` calls are not deterministically drivable). The loop's `build` tool
-   * reaches {@link buildForTurn} instead, through the same latch and the same ephemeral cycle. The
+   * the model's own `build` calls are not deterministically drivable). A turn's `build` tool
+   * calls {@link buildForTurn} instead, through the same latch and the same ephemeral cycle. The
    * report returns to the caller's `callAsync`. `preview` decides whether a build with type findings
    * lands, or whether a clean one is held back ({@link decideLanding}); a changed `src/ontology/`
    * folder rides the job, and its row becomes the `.dev` Star's when the build lands. `preview` is
    * the only option passed on, so nothing a caller sends decides how its landing is recorded.
    *
-   * A landing that stored a new row sends it to `.dev` at once ({@link #sendInstall}), with no
-   * place: no turn waits on this build, so `.dev`'s answer is only logged. Each call logs the
+   * A landing that stored a new row sends it to `.dev` at once ({@link #sendInstall}). No turn waits
+   * on this build, so `.dev`'s answer is only logged. Each call logs the
    * claims it ran under ({@link #logBuildAsked}).
    */
   @mesh(requireChatFloor) // refused without `write` at the `messages` node, which no descendant holds by default
@@ -1768,26 +1623,21 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * One build cycle for a turn's `build` tool, which reaches it through {@link LOOP_TOOL_ENTRIES}.
-   * It builds and lands as {@link buildNow} does. When the landing stored a new ontology row for
-   * `.dev`, it also hands back the function that sends `.dev` that row for the turn's `build` call,
-   * which the loop calls once the report is on the call. `.dev`'s answer then lands on the call
-   * ({@link onInstallAnswer}).
+   * One build cycle for a turn's `build` tool. It builds and lands as {@link buildNow} does. When the
+   * landing stored a new ontology row for `.dev`, the report is stored on the call at once, and `.dev` is
+   * then sent the row ({@link #sendInstall}). What it says joins the report ({@link onInstallAnswer}).
    *
-   * It has NO `@mesh()`: only the loop calls it, in-process and under the claims of the post its
-   * turn took up, where a decorator's guard would not run, so the loop's `build` tool makes the
-   * `requireChatFloor` check itself each time it runs ({@link #runFromRow}). A Client builds through
-   * `buildNow`, whose answer reaches no turn.
+   * It has no `@mesh()`: a turn calls it in-process, under the claims on the post its call is for, once
+   * the chat floor is checked (`STUDIO_TOOLS`). A Client builds through `buildNow`, whose answer no turn
+   * reads.
    */
-  async buildForTurn(opts: { preview?: boolean } = {}): Promise<BuildOutcome> {
+  async buildForTurn(opts: { preview?: boolean }, { call }: CallAt): Promise<BuildReport | Later> {
     this.#logBuildAsked(opts);
-    const message = this.turnRow()?.message;
     const { report, row } = await this.#queueBuild({ preview: opts.preview });
-    if (!row || message === undefined) return { report };
-    return {
-      report,
-      install: (at) => this.#sendInstall(row, { ...at, message }),
-    };
+    if (!row) return report;
+    // The alarm ends this wait, since it outlasts a restart. The wait's own limit is for an alarm that fails.
+    return new Later(2 * INSTALL_ANSWER_BOUND_S * 1000, { result: { install: { error: INSTALL_STAYED_SILENT } } },
+      { first: report, ask: () => this.#sendInstall(row, call) });
   }
 
   /** The record of who asked for a build (ADR-016), since the `ServedBuild` a landing writes is
@@ -1807,122 +1657,73 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /**
    * Hand `.dev` the row a landing stored, so it installs at once rather than at its next page call.
    * It calls the Star's `installOntologyVersion` as this Galaxy's system principal, the installer
-   * the Star's source names, and nothing waits for it. The answer reaches {@link onInstallAnswer}.
-   * For a turn's `build` call, at `at`, it also schedules the answer job {@link installAnswerOverdue},
-   * which ends the wait if no answer comes, and whose presence tells a woken run that one is still
-   * coming. Throws, after logging why, when the call cannot be sent: no answer is then coming.
+   * the Star's source names. The answer goes to {@link onInstallAnswer}. For a turn's `build` call,
+   * `call` is its id, and an alarm ends the turn's wait if no answer comes ({@link installAnswerOverdue}).
+   * Throws, after logging why, when the row cannot be sent: no answer is then coming.
    */
-  #sendInstall(row: OntologyVersionRow, at?: InstallPlace): void {
+  #sendInstall(row: OntologyVersionRow, call?: string): void {
     const dev = `${this.lmz.instanceName}.dev`;
     try {
       this.lmz.asSystemPrincipal(() => this.lmz.call('STAR', dev,
         this.ctn<Star>().resources.installOntologyVersion(row),
-        this.ctn<Galaxy>().onInstallAnswer({ version: row.version, ...(at ? { at } : {}) })));
+        this.ctn<Galaxy>().onInstallAnswer({ version: row.version, ...(call ? { call } : {}) })));
     } catch (error) {
       debug('nebula.Galaxy.install').error('the install could not be sent', { instanceName: this.lmz.instanceName, version: row.version, error });
       throw error;
     }
-    if (at) {
-      this.svc.alarms.schedule(INSTALL_ANSWER_BOUND_S, this.ctn<Galaxy>().installAnswerOverdue(at),
-        { id: installJobId(at.message, at.index, at.call) });
-    }
-    debug('nebula.Galaxy.install').info('sent', { instanceName: this.lmz.instanceName, version: row.version, ...(at ? { message: at.message, round: at.index } : {}) });
+    if (call) this.svc.alarms.schedule(INSTALL_ANSWER_BOUND_S, this.ctn<Galaxy>().installAnswerOverdue(call), { id: installJobId(call) });
+    debug('nebula.Galaxy.install').info('sent', { instanceName: this.lmz.instanceName, version: row.version, ...(call ? { call } : {}) });
   }
 
   /**
    * `.dev`'s answer to an install {@link #sendInstall} sent, as the result handler it named: the
-   * Star's answer, or the Error it rejected with. It has NO `@mesh()`: it runs at the fire-back
+   * Star's answer, or the Error it rejected with. It has no `@mesh()`: it runs at the fire-back
    * door, on a chain this Galaxy started as its system principal.
    *
-   * An install a direct `buildNow` sent has no place, so its answer is only logged. A turn's answer
-   * is written on the `build` call `at` names, beside the report, building on the version the
-   * install was sent from. The round store writes as the agent ({@link writeAsAgent}), whatever
-   * claims this handler's fire-back carries. Its answer job is then cancelled and the turn continues
-   * ({@link #continueAfterAnswer}). An answer whose round moved on, after the job fired or after a
-   * wake went on without it, is logged instead: at `error`, or at `warn` for a version another
-   * build replaced. The whole body is wrapped, since a throw in a fire-back handler vanishes.
+   * No turn waits on an install that a direct `buildNow` sent, so its answer is only logged. A turn's
+   * goes on its `build` call beside the report, and the turn goes on. One that comes after the turn went
+   * on without it is logged: at `error`, or at `warn` for a version another build replaced. The whole body
+   * is wrapped, since a throw in a fire-back handler vanishes.
    */
-  async onInstallAnswer(sent: { version: string; at?: InstallPlace }, answer?: unknown): Promise<void> {
+  onInstallAnswer({ version, call }: { version: string; call?: string }, answer?: unknown): void {
     const log = debug('nebula.Galaxy.install');
-    const instanceName = this.lmz.instanceName;
+    const about = { instanceName: this.lmz.instanceName, version, ...(call ? { call } : {}) };
     try {
-      const { version, at } = sent;
-      if (!at) {
-        log[installLogLevel(answer)]('.dev answered a landing\'s install', { instanceName, version, ...installLogFields(answer) });
+      const level = installLogLevel(answer);
+      if (!call) {
+        log[level]('.dev answered a landing\'s install', { ...about, ...installLogFields(answer) });
         return;
       }
-      const install = answer instanceof Error ? { error: answer } : answer as InstallOutcome;
-      const written = await this.#writeInstall(at, install);
-      if (written === 'moved-on') {
-        log[installLogLevel(answer) === 'warn' ? 'warn' : 'error']('.dev answered an install whose round moved on', {
-          instanceName, version, message: at.message, round: at.index, ...installLogFields(answer),
-        });
+      if (!this.turns.waitsFor(MESSAGES_NODE_ID, call)) {
+        log[level === 'warn' ? 'warn' : 'error']('.dev answered an install whose turn had gone on', { ...about, ...installLogFields(answer) });
         return;
       }
-      // Cancelled only once the answer is written: an eviction between leaves the job, which finds
-      // the call answered when it fires.
-      this.svc.alarms.cancelSchedule(installJobId(at.message, at.index, at.call));
-      log[installLogLevel(answer)]('.dev answered a turn\'s install', { instanceName, version, message: at.message, round: at.index, ...installLogFields(answer) });
-      this.#continueAfterAnswer(callKey(at.message, at.index, at.call));
+      this.turns.answered(MESSAGES_NODE_ID, call, { result: { install: answer instanceof Error ? { error: answer } : answer as InstallOutcome } });
+      // Cancelled only once the answer is stored: an eviction between leaves the alarm, which then finds
+      // nothing waiting.
+      this.svc.alarms.cancelSchedule(installJobId(call));
+      log[level]('.dev answered a turn\'s install', { ...about, ...installLogFields(answer) });
     } catch (error) {
-      log.error('an install answer could not be written', { instanceName, version: sent.version, error });
+      log.error('an install answer could not be stored', { ...about, error });
     }
   }
 
-  /**
-   * A turn's answer job, when `.dev` has not answered its install in {@link INSTALL_ANSWER_BOUND_S}
-   * seconds: it writes {@link INSTALL_STAYED_SILENT} on the `build` call, as a silent tab's call is
-   * ended, and continues the turn. A call already answered, or a round that moved on, is left as
-   * it is. Reached only from this Galaxy's own alarm, so it carries no `@mesh()`.
-   */
-  async installAnswerOverdue(at: InstallPlace): Promise<void> {
-    const log = debug('nebula.Galaxy.install');
-    try {
-      const written = await this.#writeInstall(at, { error: INSTALL_STAYED_SILENT });
-      if (written === 'moved-on') return;
-      log.warn('no answer from .dev', { instanceName: this.lmz.instanceName, message: at.message, round: at.index });
-      this.#continueAfterAnswer(callKey(at.message, at.index, at.call));
-    } catch (error) {
-      log.error('an overdue install could not be ended', { instanceName: this.lmz.instanceName, message: at.message, error });
-    }
-  }
-
-  /** The `build` calls of `message`'s turn whose installs are out, by {@link callKey}: each one's
-   *  answer job is scheduled. */
-  #installsOut(message: string): Set<string> {
-    const mine = `${INSTALL_JOB}${message}:`;
-    return new Set(this.svc.alarms.getSchedules().map((s) => s.id)
-      .filter((id) => id.startsWith(mine)).map((id) => id.slice(INSTALL_JOB.length)));
-  }
-
-  /**
-   * Write `install` on the `build` call at `at`, beside its report, building on the version the
-   * install was sent from. `moved-on` when the turn's row names another turn, the round changed
-   * since, a later round exists, or the call holds no report: the answer then reaches no model.
-   */
-  async #writeInstall(at: InstallPlace, install: InstallOutcome): Promise<'ok' | 'moved-on'> {
-    if (this.turnRow()?.message !== at.message) return 'moved-on';
-    const store = this.roundStore(at.message);
-    const rounds = await store.read();
-    const entry = rounds.find((r) => r.id === at.roundId);
-    if (!entry || entry.version !== at.version || rounds.some((r) => r.round.index > entry.round.index)) return 'moved-on';
-    const call = entry.round.calls[at.call];
-    const result = call?.result as BuildCallResult | undefined;
-    if (!call || (call.raw as { id?: unknown } | undefined)?.id !== at.callId || !result || result.install !== undefined) return 'moved-on';
-    const written = await store.update(entry.id, {
-      ...entry.round, calls: entry.round.calls.map((c, j) => (j === at.call ? { ...c, result: { ...result, install } } : c)),
-    }, entry.version);
-    return written === 'ok' ? 'ok' : 'moved-on';
+  /** `.dev` has not answered a turn's install in {@link INSTALL_ANSWER_BOUND_S} seconds, so the turn goes on
+   *  with {@link INSTALL_STAYED_SILENT} on its `build` call, unless it already has. Only this Galaxy's own
+   *  alarm calls it, so it has no `@mesh()`. */
+  installAnswerOverdue(call: string): void {
+    if (!this.turns.waitsFor(MESSAGES_NODE_ID, call)) return;
+    debug('nebula.Galaxy.install').warn('no answer from .dev', { instanceName: this.lmz.instanceName, call });
+    this.turns.answered(MESSAGES_NODE_ID, call, { result: { install: { error: INSTALL_STAYED_SILENT } } });
   }
 
   // ─── The agent invites ──────────────────────────────────────────────
 
   /**
-   * Invite a person into the app, for the loop's `invite` tool: as a collaborator, with `write`
+   * Invite a person into the app, for a turn's `invite` tool: as a collaborator, with `write`
    * at the `messages` node, or with `scopeAdmin` as an admin of the app. It has NO `@mesh()`, on
-   * purpose: a loop tool calls it in-process, under the claims recorded on the post its turn
-   * took up, and a client already has `resources.invite`, so a decorated entry here would only be a
-   * second door.
+   * purpose: a turn calls it in-process, under the claims on the post its call is for, and a client
+   * already has `resources.invite`, so a decorated entry here would only be a second door.
    *
    * It first checks that the claims it runs under hold dominion over the app. The facade
    * enforces the same rule and stays the authority, as the impersonation mint stays the
@@ -1932,14 +1733,14 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *
    * Each kind goes where its collaborator does. A collaborator goes through the Resources
    * plane's node invite, naming {@link COLLABORATOR_GRANTS}: it writes the pending rows, calls the
-   * facade, and when it answers grants `write` at the `messages` node and `read` at `chat`. An admin goes straight to the facade, with the bit. Either
-   * way the membership, and whether the mail went out, land after the turn, so what the turn
-   * could not know is posted to the chat by the handler: a failure on either path, and an admin
-   * invite's result ({@link onAdminInviteResult}, {@link #onNodeInviteOutcome}).
+   * facade, and when it answers grants `write` at the `messages` node and `read` at `chat`. An admin
+   * goes straight to the facade, with the bit. Either way the membership, and whether the mail went
+   * out, land after the turn, so what the turn could not know is posted to the chat by the handler: a
+   * failure on either path, and an admin invite's result ({@link onAdminInviteResult}, {@link #onNodeInviteOutcome}).
    */
   async invite(email: string, scopeAdmin?: boolean): Promise<{ invited: string; as: 'collaborator' | 'admin'; note: string }> {
     const scope = this.lmz.instanceName!;
-    this.#requireAdminPoster('Inviting into this app needs one of its admins, and the person this turn is working for is not one. Say so, and ask an admin in the chat to ask for the invite.');
+    this.#requireAdminPoster('Inviting into this app needs one of its admins, and whoever wrote the post this call names is not one. Say so, and ask an admin in the chat to ask for the invite.');
     if (scopeAdmin === true) {
       this.lmz.call(
         'AUTH_FACADE', undefined,
@@ -1990,7 +1791,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *  belongs to no turn. It never throws, since nobody hears a throw in a fire-back handler. */
   async #postAfterTurn(text: string): Promise<void> {
     try {
-      await this.commitAgentMessage(crypto.randomUUID(), text);
+      await this.#postAsAgent(text);
     } catch (error) {
       debug('nebula.Galaxy.afterTurn').error('an outcome was not posted', { instanceName: this.lmz.instanceName, error });
     }
@@ -1999,7 +1800,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // ─── The agent inside the app ───────────────────────────────────────
 
   /**
-   * Give the app's agent a name, a picture or both, for the loop's `set_agent_profile` tool. A new name
+   * Give the app's agent a name, a picture or both, for a turn's `set_agent_profile` tool. A new name
    * joins its tags, so `@basil` works from then on. It has NO `@mesh()`, for {@link invite}'s reason,
    * and it checks dominion over the app first, for the same one: the Profile makes the check that
    * counts, and answers after the turn has ended. Without this one a collaborator's call would leave
@@ -2008,7 +1809,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * The Profile's answer goes to {@link onAgentProfileSet}, which posts a failure to the chat.
    */
   async setAgentProfile({ name, pictureId }: AgentProfileChange): Promise<{ tags?: string[]; note: string }> {
-    this.#requireAdminPoster('Changing the app\'s agent needs one of the app\'s admins, and the person this turn is working for is not one. Nothing was changed. Say so, and ask an admin in the chat to ask for it.');
+    this.#requireAdminPoster('Changing the app\'s agent needs one of the app\'s admins, and whoever wrote the post this call names is not one. Nothing was changed. Say so, and ask an admin in the chat to ask for it.');
     const named = name?.trim();
     if (!named && !pictureId) throw new InvalidArgumentError('set_agent_profile changes a name or a picture, and was given neither');
     const agent = `agent:${this.lmz.instanceName}`;
@@ -2047,11 +1848,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // ─── The agent runs code in a tab ───────────────────────────────────
 
   /**
-   * Run `code` in a preview tab of the person these claims name, for the loop's `run_in_tab`
-   * tool: `tab` is "me", their own page on the dev Star, or a persona's slug. It has NO `@mesh()`,
-   * on purpose: a loop tool calls it in-process, under the claims recorded on the post its turn
-   * took up, where its call is recorded on the turn's round. Decorated, it would be a second way
-   * for a person to run code in their own tabs, and one that leaves no such record.
+   * Run `code` in a preview tab of the person these claims name, for the `run_in_tab` tool: `tab` is
+   * "me", their own page on the dev Star, or a persona's slug. It has no `@mesh()`, on purpose: a turn
+   * calls it in-process, under the claims on the post its call is for, and records the call on its round.
+   * Decorated, it would be a second way for a person to run code in their own tabs, and one that leaves
+   * no such record.
    *
    * The preview's frames live in Studio, so the request goes to a Studio tab: one this Galaxy
    * hosts, whose chat subscription was made under that person's own `sub`. The code then runs
@@ -2065,18 +1866,11 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * `act` (ADR-016): the impersonation mint already requires dominion over the subject's whole
    * scope, so their tab gives the impersonator nothing they lack. The call's record names both.
    *
-   * It sends the call and returns: nothing waits for it. The answer reaches {@link onTabAnswer},
-   * the call's result handler, which writes it on the round at `at` and continues the turn. A tab
-   * it asks is a Client this Galaxy hosts, so the Gateway's own timer answers a silent tab in 30 s.
-   * It throws when the person has no Studio tab open, which is the call's error.
+   * The answer goes to {@link onTabAnswer}. A tab it asks is a Client this Galaxy hosts, so the Gateway's
+   * own timer answers for a silent tab in 30 s.
    */
-  runInTab(tab: string, code: string, at: CallPlace): void {
-    const claims = this.#claimsIfAny();
-    if (!claims) throw new Error('run_in_tab runs in a tab of the person a turn is working for, and this call names nobody');
-    const message = this.turnRow()?.message;
-    if (message === undefined) throw new Error('run_in_tab runs for a turn, and no turn is running');
-    this.#waitingOn = callKey(message, at.index, at.call);
-    this.#askNextTab(claims.sub, { message, roundId: at.roundId, version: at.version, callId: at.callId }, tab, code);
+  runInTab(tab: string, code: string, { call }: CallAt): Later {
+    return new Later(TAB_ANSWER_BOUND_MS, { error: TAB_STAYED_SILENT }, { ask: () => this.#askNextTab({ call, tab, code }) });
   }
 
   /** The Studio tabs this Galaxy hosts whose chat subscription was made under `sub`, in the order
@@ -2086,681 +1880,195 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return this.#resources.subscriberAddresses(CHAT_POSTS_STORED, sub).filter((address) => address.startsWith(hosted));
   }
 
-  /** Send a `run_in_tab` call to `sub`'s first Studio tab after `after`, or to the first of all,
-   *  naming {@link onTabAnswer} as its result handler. Throws {@link NO_STUDIO_TAB} when none is left. */
-  #askNextTab(sub: string, reply: TabReply, tab: string, code: string, after?: string): void {
-    const tabs = this.#studioTabsOf(sub);
+  /** Send a `run_in_tab` call to a Studio tab of the person these claims name: their first after `after`,
+   *  or the first of all. Throws {@link NO_STUDIO_TAB} when none is left. */
+  #askNextTab(asked: TabCall, after?: string): void {
+    const claims = this.#claimsIfAny();
+    if (!claims) throw new Error('run_in_tab runs in a tab of whoever wrote the post a call names, and this one names nobody');
+    const tabs = this.#studioTabsOf(claims.sub);
     const address = tabs[after === undefined ? 0 : tabs.indexOf(after) + 1];
     if (address === undefined) throw new Error(NO_STUDIO_TAB);
     const { bindingName, instanceName } = splitAddress(address);
-    this.lmz.call(bindingName, instanceName,
-      this.ctn<StudioClient>().runInTab(tab, code),
-      this.ctn<Galaxy>().onTabAnswer(reply.message, reply.roundId, reply.version, reply.callId, address));
+    this.lmz.call(bindingName, instanceName, this.ctn<StudioClient>().runInTab(asked.tab, asked.code), this.ctn<Galaxy>().onTabAnswer(asked, address));
   }
 
   /**
-   * A Studio tab's answer to a turn's `run_in_tab` call, as the result handler {@link runInTab}
-   * named: the page's answer, or the Error the tab or its host gave. It has no `@mesh()`: it runs
-   * at the fire-back door, on a chain this Galaxy started. It writes only the outcome of the call
-   * its continuation names, on the round it names, as the agent and building on the version the
-   * call was sent from, then continues the turn ({@link #continueAfterAnswer}).
+   * A Studio tab's answer to a turn's `run_in_tab` call, as the result handler {@link #askNextTab} named:
+   * the page's answer, or the Error the tab or its host gave. It has no `@mesh()`: it runs at the
+   * fire-back door, on a chain this Galaxy started. It stores only the outcome of the call its
+   * continuation names, and the turn then goes on. An answer that no turn waits on is dropped, before any
+   * other tab is asked.
    *
    * A tab that ran nothing, one its host reports gone or one that shows no preview, is passed over
-   * for the person's next tab, chosen under the claims of the post the turn took up. A tab that held its socket and stayed
-   * silent may still run the code, so it is not passed over. An answer for a turn with no row, or
-   * for another turn's, is dropped, and so is a second delivery of an answer already written. Any
-   * other write over the round ends the turn in a line of ours, and so does a throw here.
+   * for the person's next tab, chosen under the claims of the post the call is for. A tab that held its
+   * socket and stayed silent may still run the code, so it is not passed over.
    */
-  async onTabAnswer(message: string, roundId: string, version: string, callId: string, address: string, answer?: unknown): Promise<void> {
+  onTabAnswer(asked: TabCall, address: string, answer?: unknown): void {
     const log = debug('nebula.Galaxy.runInTab');
+    const about = { instanceName: this.lmz.instanceName, call: asked.call, address };
     try {
-      await this.lmz.asAgentPrincipal(NEBULA_SUB, async () => {
-        const row = this.turnRow();
-        if (row?.message !== message) {
-          log.warn('a tab answered for a turn that is not running', { instanceName: this.lmz.instanceName, message, address });
-          return;
-        }
-        log.info('a tab answered', { instanceName: this.lmz.instanceName, message, address });
-        const store = this.roundStore(message);
-        const entry = (await store.read()).find((r) => r.id === roundId);
-        const i = entry?.round.calls.findIndex((c) => (c.raw as { id?: unknown } | undefined)?.id === callId) ?? -1;
-        if (!entry || i < 0) {
-          await this.#endTurn(message, 'conflict', 'the round of a tab call is not as it was sent');
-          return;
-        }
-        const stored = entry.round.calls[i]!;
-        const reply: TabReply = { message, roundId, version, callId };
-        const passedOver = answer instanceof Error && (answer.name === NO_PREVIEW_ERROR
-          || (answer.name === 'ClientDisconnectedError' && !(answer as { unanswered?: boolean }).unanswered));
-        if (entry.version !== version) {
-          // Checked before anything is sent on. A second delivery of an answer already written
-          // changes nothing; any other write over the round is someone else's, and its code must
-          // reach no other tab.
-          const repeat = passedOver ? undefined : this.#tabOutcome(row, stored, reply, address, answer, false);
-          if (repeat !== undefined && repeat !== 'asked another' && sameOutcome(stored, repeat)) return;
-          await this.#endTurn(message, 'conflict', 'a round of this turn changed while its tab call was out');
-          return;
-        }
-        const outcome = this.#tabOutcome(row, stored, reply, address, answer, passedOver);
-        if (outcome === 'asked another') return;
-        const written = await store.update(roundId, {
-          ...entry.round, calls: entry.round.calls.map((c, j) => (j === i ? { raw: c.raw, ...outcome } : c)),
-        }, version);
-        if (written === 'conflict') await this.#endTurn(message, 'conflict', 'a round of this turn changed while its tab call was out');
-        else if (written === 'ok') this.#continueAfterAnswer(callKey(message, entry.round.index, i));
-      });
+      const waits = this.turns.waitsFor(MESSAGES_NODE_ID, asked.call);
+      if (!waits) {
+        log.warn('a tab answered a call that no turn waits on', about);
+        return;
+      }
+      log.info('a tab answered', about);
+      if (ranNothing(answer)) {
+        log.debug('passed over a tab that ran nothing', { ...about, why: answer.name });
+        actForPost(this.#resources, NEBULA_SUB, waits.post, () => this.#askNextTab(asked, address));
+        this.turns.waitAgain(MESSAGES_NODE_ID, asked.call);
+        return;
+      }
+      this.turns.answered(MESSAGES_NODE_ID, asked.call, { result: clipRunResult(runAnswerOf(answer)) });
     } catch (error) {
-      log.error('a tab answer could not be written', { instanceName: this.lmz.instanceName, message, error });
       try {
-        await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#endTurn(message, 'error', 'a tab\'s answer could not be written', TURN_FAILED_LINE));
-      } catch (e) {
-        log.error('a turn whose tab answer failed could not be ended', { instanceName: this.lmz.instanceName, message, error: e });
+        this.turns.answered(MESSAGES_NODE_ID, asked.call, { error: error instanceof Error ? error.message : String(error) });
+      } catch (failed) {
+        log.error('a tab\'s answer could not be stored', { ...about, error: failed });
       }
     }
   }
 
-  /**
-   * What a tab's `answer` comes to for the call `stored`, with the post it acted for and the claims
-   * it ran under, or `asked another` when the tab ran nothing (`passedOver`) and the person's next
-   * tab was asked. With `passedOver` false it sends nothing.
-   */
-  #tabOutcome(row: TurnRow, stored: StoredCall, reply: TabReply, address: string, answer: unknown, passedOver: boolean): Omit<StoredCall, 'raw'> | 'asked another' {
-    return this.actUnder(row.messageSnapshot, () => {
-      const claims = this.#claimsIfAny();
-      const acted = claims ? toRecordedClaims(claims) : null;
-      const by = { messageSnapshot: row.messageSnapshot, ...(acted ? { claims: acted } : {}) };
-      if (passedOver) {
-        debug('nebula.Galaxy.runInTab').debug('passed over a tab that ran nothing', { instanceName: this.lmz.instanceName, address, why: (answer as Error).name });
-        const { tab, code } = JSON.parse((stored.raw as { function: { arguments: string } }).function.arguments) as { tab: string; code: string };
-        try {
-          this.#askNextTab(claims!.sub, reply, tab, code, address);
-          return 'asked another' as const;
-        } catch (e) {
-          return { error: e instanceof Error ? e.message : String(e), ...by };
-        }
-      }
-      if (answer instanceof Error) {
-        return { error: answer.name === 'ClientDisconnectedError' ? TAB_STAYED_SILENT : answer.message, ...by };
-      }
-      try {
-        return { result: clipRunResult(runAnswerOf(answer)), ...by };
-      } catch (e) {
-        return { error: e instanceof Error ? e.message : String(e), ...by };
-      }
-    });
-  }
+  // ─── The agent's turns ──────────────────────────────────────────────
 
   /**
-   * Continue a turn whose call `answered` was answered, a tab's or `.dev`'s install: a run through
-   * the same entry a post and a wake take, with a deadline of its own. An answer can land while a
-   * run is live, since `.dev` answers an install within moments. A run that ended waiting on that
-   * call continues the turn as its latch releases ({@link #runTurns}), a run that read the answer
-   * itself needs nothing more, and an eviction before then leaves the answer on the round for the
-   * wake ({@link #wake}).
-   */
-  #continueAfterAnswer(answered: string): void {
-    if (this.#turnInFlight) {
-      this.#answeredCall = answered;
-      return;
-    }
-    this.#continueTurnNow();
-  }
-
-  /** Start a run that continues the turn whose row is stored, when one is. */
-  #continueTurnNow(): void {
-    const row = this.turnRow();
-    if (!row) return;
-    this.#turnInFlight = true;
-    this.ctx.waitUntil(this.#runTurns(async (started) => {
-      started(row.message);
-      return this.#continueTurn(row, false);
-    }).catch((error) => {
-      debug('nebula.Galaxy.runInTab').error('the run an answer started threw', { instanceName: this.lmz.instanceName, error });
-    }));
-  }
-
-  // ─── The codegen turn ───────────────────────────────────────────────
-
-  /**
-   * Run `run` under the claims recorded on the post a turn took up, with the agent as actor: the
-   * one place the Galaxy acts for a person. It names the post and the snapshot the turn read, and
-   * the Resources plane reads that snapshot's record, so no claims pass through here.
-   */
-  protected actUnder<T>(post: MessageSnapshot, run: () => T): T {
-    return this.#resources.actUnderClaimsOf(post.id, post.validFrom, NEBULA_SUB, run);
-  }
-
-  /**
-   * The chat's posts in write order, read as the agent with one query under `messages`. Its own
-   * `write` at `chat` is what lets it read there (ADR-025), so the read passes the same check as
-   * anyone's, and a post elsewhere in the tree is outside the query. Empty on a Galaxy with no
-   * name yet, where no principal can act. A refusal is a fault, since the Galaxy writes the agent's
-   * grant back at every start, so it is logged at `warn`, and the thread reads
-   * empty rather than ending the turn.
+   * After each commit, start a turn where a person posted, and bring back at once any of the chat's own
+   * nodes that was deleted, so that a turn that is running goes on and the next post finds it.
    *
-   * It reads every page into memory until the chat is compacted: a chat too long for the Galaxy's
-   * memory is already too long for the model.
-   */
-  #thread(): Array<{ id: string; snap: Snapshot }> {
-    if (!this.lmz.instanceName) return [];
-    try {
-      return this.lmz.asAgentPrincipal(NEBULA_SUB, () => postsIn(this.#resources, MESSAGES_NODE_ID))
-        .map(({ id, value, meta }) => ({ id, snap: { value, meta } }));
-    } catch (error) {
-      const log = debug('nebula.Galaxy.thread');
-      if (error instanceof PermissionDeniedError) log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID, error });
-      // Logged at `error`, so it raises a Workers Issue: an empty thread answers no post, a stall
-      // nobody would see at `warn`. It still returns, since the post-commit observer that reads it
-      // would otherwise fail the call of whoever wrote the commit.
-      else log.error('the thread could not be read', { instanceName: this.lmz.instanceName, error });
-      return [];
-    }
-  }
-
-  /** The people's posts still waiting for an answer, oldest first. `protected` so a test probe
-   *  can read what the Galaxy itself would decide over. */
-  protected waitingPostIds(): string[] {
-    return this.#waiting(this.#thread());
-  }
-
-  /** The people's posts in `thread` that no post of the agent's has answered ({@link waitingPosts}). */
-  #waiting(thread: Array<{ id: string; snap: Snapshot }>): string[] {
-    return waitingPosts(thread.map(({ id, snap }) => ({
-      id, sub: snap.meta.recordedClaims.sub, answers: (snap.value as { answers?: string[] }).answers,
-    })));
-  }
-
-  /**
-   * The post-commit observer — THE codegen trigger. A person's post on
-   * the `messages` node starts a turn, since only those are among the waiting posts `#thread()`
-   * reads; nothing else does, and there is deliberately no
-   * mesh-callable `chat` entry at all (an invocable husk would let a mere
-   * passage-holder run the loop with no door). The DAG `write` check on the post's
-   * commit is therefore the ONLY door: **chat participation is a uniform floor;
-   * permissions above it vary** — anyone whose write lands may trigger, and a caller
-   * whose write is refused at the DAG can never reach the model.
+   * This is the only thing that starts a turn, and there is no `@mesh()`-decorated entry that does, on
+   * purpose: whoever's post the orgTree lets them create may start one, and nobody else can make the model
+   * run. {@link AgentTurns.start} takes in each post that waits, and starts none while a turn is running,
+   * which takes them in itself. The agent's own posts never start one.
    *
-   * Only a waiting post starts one ({@link waitingPosts}), which is a person's post that no post of
-   * the agent's has answered, decided from the stamped `recordedClaims` and never from the value.
-   * The agent's reply is itself a committed post and is never a waiting one, so the agent
-   * does not answer itself forever.
-   *
-   * A post that arrives while a turn runs waits in storage, with the claims its write recorded,
-   * and the decision after that turn can take it up under them. A turn is in flight while its row
-   * exists, so a post beside a row waits too: the row's run is live, waits on a tab's answer, or
-   * was woken when the constructor ran ({@link #wake}). `protected`, so a test's Galaxy can read what
-   * is stored as it returns.
+   * The start is in the same synchronous step as the post's commit, so no restart comes between them. A
+   * throw of it is logged and goes no further, since the post is stored and everyone can read it. That post
+   * then waits for the next one. `protected`, so a test's Galaxy can read what is stored as it returns.
    */
   protected onChatCommitted(mutations: Map<string, Snapshot>): void {
-    // One of the chat's own nodes deleted: bring it back at once, so the next post finds it, and a turn
-    // that is running goes on.
     for (const [resourceId, snap] of mutations) {
       if (snap.meta.typeName !== '_OrgNode' || !snap.meta.deleted) continue;
       if (resourceId === CHAT_NODE_ID) this.#restoreChatNode();
       else if (OWN_NODES.some((node) => node.nodeId === resourceId)) this.ctx.waitUntil(this.#restoreOwnNode(resourceId));
     }
-    const posts = [...mutations].filter(([, snap]) => snap.meta.typeName === '_ChatMessage');
-    if (posts.length === 0) return;
-    try { this.#takeUpPosts(posts); } catch (error) {
-      debug('nebula.Galaxy.trigger').error('taking up posts failed', { name: this.ctx.id.name, error });
+    if (![...mutations.values()].some(({ meta }) => meta.typeName === '_ChatMessage')) return;
+    try { this.turns.start(MESSAGES_NODE_ID); } catch (error) {
+      debug('nebula.Galaxy.trigger').error('a post was not taken up', { name: this.ctx.id.name, error });
     }
   }
 
-  /**
-   * Start a turn for each post in `posts` still waiting. The agent's grant comes first, since the
-   * thread is read as the agent, and a post that finds the grant revoked would otherwise wait for the
-   * next start. Nothing here awaits until each turn's latch is set, so the restore, the read of the
-   * waiting posts, the check that no turn is in flight and the latch are one synchronous step with
-   * the post's commit.
-   */
-  #takeUpPosts(posts: Array<[string, Snapshot]>): void {
-    this.#restoreChatNode();
-    // Read once for the whole commit, since a read of the thread reads every post in the chat.
-    const waiting = new Set(this.waitingPostIds());
-    for (const [resourceId, snap] of posts) {
-      if (!waiting.has(resourceId)) continue;
-      if (this.#turnInFlight) {
-        debug('nebula.Galaxy.trigger').info('waiting: a turn is in flight', { resourceId });
-        continue;
-      }
-      if (this.turnRow()) {
-        debug('nebula.Galaxy.trigger').info('waiting: a turn\'s row is open', { resourceId });
-        continue;
-      }
-      const content = (snap.value as { content?: string }).content ?? '';
-      debug('nebula.Galaxy.trigger').debug('a person\'s post committed — turn starts', { resourceId });
-      // `waitUntil` holds the Galaxy for the detached turn — see RESIDENCY in runTriggeredTurn.
-      this.ctx.waitUntil(this.runTriggeredTurn({ id: resourceId, validFrom: snap.meta.validFrom }, content).catch((e) => {
-        debug('nebula.Galaxy.trigger').error('triggered turn threw', {
-          resourceId, error: e,
-        });
-      }));
-    }
+  /** How calls to the model leave this Galaxy. They share the cached prefix `{u}.{g}:main`: the Galaxy's
+   *  name, and the conversation's, which is `main` until there are threads. `protected`, so a test can
+   *  answer in the model's place. */
+  protected modelLanesFor(): ModelLanes {
+    return modelLanes(this.env, `${this.lmz.instanceName ?? this.ctx.id.name}:main`);
   }
 
-  /**
-   * The turn a post at an idle Galaxy starts, and every turn the agent then starts itself while
-   * posts are still waiting: the single-flight latch around them all, and the generation
-   * deadline around each. `protected`, NOT `@mesh` — reachable only from the commit trigger (and
-   * test probes); the absence of `@mesh` is the not-remotely-callable boundary.
-   *
-   * Everything a turn does that is not a tool call is the agent's own: its reads of the thread
-   * and its posts. So the turns run as the agent, whatever call this happened to start in, and
-   * each tool call runs under the claims recorded on the post the turn took up ({@link actUnder}).
-   *
-   * ⚠️ Run with `wrangler dev` — the turn calls `env.AI.run` (or the REST lane).
-   */
-  protected async runTriggeredTurn(post: MessageSnapshot, content: string): Promise<void> {
-    // SINGLE-FLIGHT: one run at a time in this DO instance, and the trigger starts none beside a row.
-    // The latch is set before the first `await`. The latch stays set from a turn's end through
-    // the decision that follows, with no `await` between, so a post that lands in that gap waits
-    // for the decision instead of starting a second turn beside it.
-    if (this.#turnInFlight) return;
-    this.#turnInFlight = true;
-    await this.#runTurns(async (started, live) => {
-      await this.#chatTurn(post, content, started, live);
-      return true;
-    });
-  }
-
-  /**
-   * Run `first`, then every turn the agent starts itself while posts are still waiting, each raced
-   * against the generation deadline, as the agent. The run entry that calls this set
-   * `#turnInFlight` before its first `await`, and this clears it when the runs end.
-   */
-  async #runTurns(first: TurnBody): Promise<void> {
-    try {
-      await this.lmz.asAgentPrincipal(NEBULA_SUB, async () => {
-        let turn: TurnBody | undefined = first;
-        while (turn) {
-          // No decision follows a turn the deadline cut off, one whose run threw, or a decision
-          // that only answered: the next one waits for a new post.
-          if (await this.#underDeadline(turn) !== true) return;
-          turn = this.#decisionFor();
-        }
-      });
-    } finally {
-      // An answer to the call the run ended waiting on, written while the run was live, continues
-      // the turn now. An answer to any other call is one a read of the rounds already took in, and
-      // continuing from it would send a call still out a second time.
-      const answered = this.#answeredCall !== undefined && this.#answeredCall === this.#waitingOn;
-      this.#answeredCall = undefined;
-      this.#waitingOn = undefined;
-      this.#turnInFlight = false;
-      if (answered) this.#continueTurnNow();
-    }
-  }
-
-  /**
-   * Continue a turn an eviction cut off, from `onStart`. A row found there is always one: nothing
-   * has run on this DO instance yet, and its run ended with the instance an eviction, a hibernation
-   * or a code update replaced. Whatever runs the constructor wakes it, a Client or not: a page load,
-   * an alarm, a node's call, a teardown. A teardown's wipe and abort end a run it woke, and each round
-   * write and the commit check the row first, so a run past the wipe writes nothing. The woken run
-   * settles what the eviction left, in the loop ({@link CodegenLoopDeps.woken}) and at the closing
-   * step, and goes on as any run does, a decision after it included. Detached under `waitUntil`,
-   * never awaited, so `onStart`'s `blockConcurrencyWhile` holds no event for the turn's length; the
-   * latch is set before anything awaits, so a post arriving at once starts no second run.
-   */
-  #wake(): void {
-    const row = this.turnRow();
-    if (!row) return;
-    this.#turnInFlight = true;
-    debug('nebula.Galaxy.wake').info('woke', { instanceName: this.lmz.instanceName, message: row.message, interrupted: row.interrupted });
-    this.ctx.waitUntil(this.#runTurns(async (started) => {
-      started(row.message);
-      return this.#continueTurn(row, true);
-    }).catch((error) => {
-      debug('nebula.Galaxy.wake').error('woken turn threw', { instanceName: this.lmz.instanceName, error });
-    }));
-  }
-
-  /**
-   * A run of a turn that has a row, started by a wake or by a tab's answer: the loop from its row
-   * and its rounds under the run's heartbeat and warm latch, then its commit. Answers whether a
-   * decision may follow, which it may not when the turn's message had already committed: the row
-   * is then deleted and nothing else runs.
-   */
-  async #continueTurn(row: TurnRow, woken: boolean): Promise<boolean> {
-    if (this.#resources.doRead(row.message)) {
-      if (this.turnRow()?.message === row.message) this.ctx.storage.kv.delete(TURN_ROW_KEY);
-      debug('nebula.Galaxy.wake').info('woke beside its committed message', { instanceName: this.lmz.instanceName, message: row.message });
-      return false;
-    }
-    await this.#asRun(row.message, row.messageSnapshot.id, async (warm) => {
-      const progress = (step: string): void => this.#chatProgress(row.message, step, row.messageSnapshot.id);
-      const result = await this.#runFromRow(row, DEFAULT_LOOP_CONFIG, progress, () => warm.fire(), woken);
-      await this.#commitTurn(row.message, result);
-    });
-    return true;
-  }
-
-  /**
-   * Race one turn against the generation deadline, and answer what the turn answered, or `'cut'`.
-   *
-   * RESIDENCY: a run runs DETACHED (a floating promise off the event that started it), so no
-   * in-flight request pins the Galaxy. What holds it is `ctx.waitUntil`, which each run entry
-   * hands its run: from compatibility date 2026-10-01 that keeps a DO in memory for up to 15
-   * minutes from the promise's start, and the deadline (14 min) keeps every run under that. Before
-   * that date nothing held a production turn: it calls the model through the `env.AI` BINDING
-   * (neither deployed worker has a `WORKERS_AI_TOKEN`, so `modelLane()` never takes the REST
-   * lane), and a detached binding call was evicted as early as a timer, about 70 s
-   * (durable-objects.md § Wall-clock billing). A timer heartbeat is not the hold either: it held
-   * nothing at the old date, and `waitUntil` states the hold directly. An eviction mid-run — a
-   * restart or a deploy — loses only the run: the turn's row and rounds are in storage, and
-   * whatever next runs the constructor wakes the turn where it stopped ({@link #wake}).
-   *
-   * The GENERATION DEADLINE stays, one per run: past it our own code ends the turn in a line of
-   * ours and deletes its row, and the latch releases, so a hung await cannot wedge the loop for
-   * the rest of the 15-minute hold. The run it cut off may still be going: before each dispatch
-   * and each round write it checks that the row names its turn, and stops when it does not. A run
-   * that throws ends its turn the same way, in a line of its own.
-   */
-  async #underDeadline(turn: TurnBody): Promise<boolean | 'cut'> {
-    // The reply this turn will commit, once it has one: a decision has none until it picks.
-    let message: string | undefined;
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-    // Whether the deadline has cut this run off: a run cut off before its turn began starts none.
-    let cut = false;
-    const running = turn((id) => { message = id; }, () => !cut);
-    // Each turn holds the Galaxy on its own promise, so a decision's turn gets a hold that
-    // starts with it and not with the turn before it. Whether a later hold outlasts the 15
-    // minutes of the trigger's own, which is still pending around it, is not measured. A run the
-    // deadline cut off may reject after the race is over, with nobody left to hear it.
-    this.ctx.waitUntil(running.catch(() => {}));
-    let outcome: boolean | 'cut';
-    try {
-      outcome = await Promise.race([
-        running,
-        new Promise<'cut'>((resolve) => {
-          deadlineTimer = setTimeout(() => {
-            debug('nebula.Galaxy.trigger').error('turn failed: generation exceeded the deadline', {
-              message, deadlineMs: this.generationDeadlineMs,
-            });
-            cut = true;
-            resolve('cut');
-          }, this.generationDeadlineMs);
-        }),
-      ]);
-    } catch (error) {
-      debug('nebula.Galaxy.turn').error('turn threw', { instanceName: this.lmz.instanceName, message, error });
-      await this.#endTurn(message, 'error', 'the run stopped on an error', TURN_FAILED_LINE);
-      return false;
-    } finally {
-      // A completed turn must not leave the deadline armed.
-      if (deadlineTimer) clearTimeout(deadlineTimer);
-    }
-    if (outcome === 'cut') await this.#endTurn(message, 'deadline', `the run passed the generation deadline of ${this.generationDeadlineMs} ms`);
-    return outcome;
-  }
-
-  /**
-   * End a turn its run cannot end: commit its message, built from what its rounds hold, ending in
-   * `line` or the stop's own line, and delete its row. Only while the row names `message`, so a
-   * stale end never touches the next turn's row.
-   */
-  async #endTurn(message: string | undefined, stop: StopReason, detail: string, line?: string): Promise<void> {
-    const row = this.turnRow();
-    if (message === undefined || row?.message !== message) return;
-    let rounds: StoredRound[] = [];
-    try { rounds = (await this.roundStore(message).read()).map((s) => s.round); } catch { /* the summary is what the store gives */ }
-    try {
-      await this.#commitTurn(message, stoppedTurn({ prompt: row.prompt, rounds, interrupted: row.interrupted, stop, detail }), line);
-    } catch (error) {
-      debug('nebula.Galaxy.turn').error('a turn could not be ended', { instanceName: this.lmz.instanceName, message, stop, error });
-    }
-  }
-
-  /**
-   * The decision that follows a turn, or `undefined` when no post is waiting for one: a lone
-   * post's turn ends here and nothing more runs. A decision is the first step of a turn the
-   * agent starts itself. It reads the thread as the agent and is offered `take_up` and no loop
-   * tool, since nothing is taken up yet. A valid pick, one of the waiting posts it was offered,
-   * runs the rest of the turn on that post and answers `true`, so another decision may follow.
-   * Anything else is a post of the agent's: it answers whichever waiting posts it names, and
-   * answers `false`, so no further decision runs until a new post arrives and decisions cannot
-   * run away.
-   */
-  #decisionFor(): TurnBody | undefined {
-    // A turn is in flight while its row exists, so no decision offers a post beside one.
-    if (this.turnRow()) return undefined;
-    const thread = this.#thread();
-    const waiting = this.#waiting(thread);
-    if (waiting.length === 0) return undefined;
-    return async (started, live) => {
-      const { bundle: history, labelFor } = this.#historyBundle(thread);
-      const posts = thread.filter(({ id }) => waiting.includes(id));
-      const request = renderDecisionRequest(posts.map(({ id, snap }) => ({
-        postId: id, speaker: labelFor(snap.meta.recordedClaims.sub),
-        content: (snap.value as { content?: string }).content ?? '',
-      })));
-      const system = [...await this.#guidanceBundles(), ...(history ? [history] : [])].join('\n\n');
-      let raw: unknown;
-      try {
-        raw = await this.callModel(
-          [{ role: 'system', content: system }, { role: 'user', content: request }],
-          DEFAULT_LOOP_CONFIG.generateParams, undefined, { tools: DECISION_TOOLS, step: 'decision' },
-        );
-      } catch (e) {
-        debug('nebula.Galaxy.turn').warn('decision: the model call failed', { instanceName: this.lmz.instanceName, error: e });
-        return false;
-      }
-      // A decision the deadline cut off decides nothing: another turn may hold the row by now.
-      if (!live()) return false;
-      const parsed = parseModelTurn(raw);
-      const named = (name: string): Record<string, unknown> =>
-        (parsed.toolCalls.find((tc) => tc.name === name)?.args ?? {}) as Record<string, unknown>;
-      const picked = named('take_up').postId;
-      // Only a post this decision was offered: `waiting` came from the same read of the thread
-      // that gives the snapshot's `validFrom`, so the id and the moment name one snapshot.
-      if (typeof picked === 'string' && waiting.includes(picked)) {
-        debug('nebula.Galaxy.turn').info('decision', { instanceName: this.lmz.instanceName, step: 'decision', postId: picked });
-        const post = posts.find(({ id }) => id === picked)!;
-        await this.#chatTurn({ id: picked, validFrom: post.snap.meta.validFrom }, (post.snap.value as { content?: string }).content ?? '', started, live);
-        return true;
-      }
-      const answers = (Array.isArray(named('mark_complete').answers) ? named('mark_complete').answers as unknown[] : [])
-        .filter((id): id is string => typeof id === 'string' && waiting.includes(id));
-      debug('nebula.Galaxy.turn').info('decision', {
-        instanceName: this.lmz.instanceName, step: 'decision', postId: null, answers,
-        ...(typeof picked === 'string' ? { refusedPick: picked } : {}),
-      });
-      const text = (markCompleteMessage(named('mark_complete')) ?? parsed.text).trim();
-      if (text.length > 0) await this.commitAgentMessage(crypto.randomUUID(), text, answers);
-      return false;
-    };
-  }
-
-  /** The turn body the trigger races against the generation deadline: ONE assembly with
-   *  every layer and the full tool set, the model deciding whether to act. */
-  async #chatTurn(post: MessageSnapshot, message: string, started: (message: string) => void, live: () => boolean): Promise<void> {
-    const userMessageId = post.id;
-    // Whose claims this turn's tools run under: the poster's as recorded, with the agent as
-    // actor.
-    let claims: CallClaims | null = null;
-    try { claims = this.actUnder(post, () => this.#recordedClaimsIfAny()) ?? null; } catch { /* no person's record */ }
-    debug('nebula.Galaxy.turn').info('took up', {
-      instanceName: this.lmz.instanceName, step: 'turn', postId: userMessageId, claims,
-    });
-    // Mint the reply's id up front, since the turn's rounds and its stream name it before it is
-    // stored. Minted first so the heartbeat below has an id from the first ms.
-    const agentMessageId = crypto.randomUUID();
-    started(agentMessageId);
-    await this.#asRun(agentMessageId, userMessageId, (warm) => this.#codegenTurn(message, agentMessageId, post, warm, live));
-  }
-
-  /**
-   * A run of a turn, under ONE heartbeat for the whole run (`turn-heartbeat.ts`), not one per
-   * await. Every model call in a turn is whole-response and therefore silent — each codegen round
-   * — and a container build emits nothing until it exits. Wrapping the loop awaits alone once left
-   * the turn's opening classifier call (since deleted) uncovered, and the first live drive painted
-   * `failed` over a healthy turn before codegen had even started. The run IS the unit of liveness,
-   * bounded by the same generation deadline the run entry races it against, so a hung call still
-   * fails.
-   *
-   * The turn body is ONE assembly, every layer, the full tool set; the model
-   * decides whether to act. A question ends the loop `no-tool-calls` with the reply as
-   * the answer, and a question that turns out to need a one-line fix gets the fix, under
-   * the poster's authority and named in the reply. (The former answer fork — a
-   * classifier-chosen prompt with no tools — is deleted: the split was never the
-   * classifier's to make, and a fork without tools could not record a stated convention.)
-   *
-   * The container WARM is structural: the first `write_file` or `edit_file` of a run
-   * is a certain predictor of a coming `build`, so it fires the warm and hides all but
-   * round two's short generation. One latch per run, closure-local and shared with the
-   * write deps, so a run warms at most once. (A small classifier once fired the same
-   * latch earlier as a hint; measured on five real turns, 2026-09-05/06, every first-write
-   * to build interval cleared the 3.2 s cold start on its own, and the call was deleted.)
-   *
-   * ⚠️ A warm STARTS a container, so every run owes a teardown on EVERY exit — a run can
-   * end without ever calling `build` (`no-tool-calls`, the round cap, a `mark_complete`
-   * with no build, a tab call it ends to wait for), and `#buildOnce` is the only other place
-   * that destroys. Without the `finally` those runs leak a live container against
-   * `max_instances`, breaking the invariant the ephemeral design rests on: a container never
-   * outlives its build. Destroy is idempotent, so the common path (build ran, already torn
-   * down) pays a no-op. The warm's and the teardown's markers carry the run's id.
-   */
-  async #asRun(message: string, postId: string, body: (warm: { fire(): void }) => Promise<void>): Promise<void> {
-    const run = crypto.randomUUID();
-    const deadlineAt = Date.now() + this.generationDeadlineMs;
-    await withHeartbeat(
-      async () => {
-        const warm = this.#runWarmLatch(run);
-        try {
-          await body(warm);
-        } finally {
-          this.#destroyBuildContainer(run);
-        }
-      },
-      () => this.#chatProgress(message, '', postId),
-      { intervalMs: TURN_HEARTBEAT_MS, deadlineAt },
-    );
-  }
-
-  /** One run's warm latch: `fire` starts the box at most once — the first write of the
-   *  run fires it, later writes are no-ops. Closure-local by design — the run holds it. */
-  #runWarmLatch(run: string): { fire(): void } {
-    let fired = false;
+  /** What Studio's agent hands the turn code it shares with an app's agent. */
+  protected turnParts(): TurnParts<StudioHost> {
+    const plane = this.#resources;
+    const readFile = this.#readFile;
     return {
-      fire: () => {
-        if (fired) return;
-        fired = true;
-        this.warmBuildBox(run);
+      ctx: this.ctx, lmz: () => this.lmz, plane, log: 'nebula.Galaxy', agent: () => NEBULA_SUB,
+      roundsOn: ROUNDS_NODE_ID,
+      tools: STUDIO_TOOLS, host: this.#studioHost(), toolArgs: () => this.#ensureToolArgsFacet(),
+      // Every post in this chat is for the agent.
+      postsForAgent: async ({ posts }) => posts,
+      firstMessages: async (turn) => studioMessages({ ...turn, plane, readFile }, await this.#appSource()),
+      laterMessages: (turn) => studioLaterMessages({ ...turn, plane, readFile }),
+      pictureBytes: (picture) => ('oid' in picture ? this.#blobBytes(picture.oid) : this.#readFile(picture.fileId)),
+      // Everyone who can read the chat can read its rounds, so the model's words tell nobody more.
+      sendsWords: () => true, sendsReasoning: true,
+      // A model that says nothing for a while is not ended, so a hung one runs until the turn's deadline.
+      model: () => ({ env: this.env, lanes: this.modelLanesFor(), params: STEP_PARAMS, fixParams: FIX_PARAMS }),
+      maxRounds: MAX_ROUNDS, deadlineMs: GENERATION_DEADLINE_MS,
+      keepWithPrompt: async () => (await this.headCommit())?.oid,
+      stopsRepeats: true, notJsonAdvice: NOT_JSON_ADVICE,
+      replyFor: (turn) => this.#replyFor(turn),
+      // A run's first write starts the build box, and the end of the run destroys it, however it ends: a run
+      // can end with no build, and a box left up is billed until the next build. After a build that already
+      // destroyed it, the second destroy does nothing. A run past its deadline ends with a tool still at
+      // work, and what that tool does later starts no box that is left up.
+      eachRun: () => {
+        const run = { id: crypto.randomUUID(), warmed: false };
+        this.#run = run;
+        return () => {
+          if (this.#run === run) this.#run = undefined;
+          this.#destroyBuildContainer(run.id);
+        };
+      },
+      signalMs: TURN_HEARTBEAT_MS,
+    };
+  }
+
+  /** What the tools of Studio's agent may call here, and nothing more. */
+  #studioHost(): StudioHost {
+    return {
+      requireChatFloor: () => requireChatFloor(this),
+      readSource: (path) => this.readSource(path),
+      readReference: (path) => this.readReference(path),
+      writeSource: (path, content) => this.writeSource(path, content),
+      readAttachment: (id) => this.readAttachment(id),
+      keepAttachment: (id, path) => this.keepAttachment(id, path),
+      runGit: (args) => this.runGit(args),
+      listFiles: (path) => this.listFiles(path),
+      grepFiles: (pattern, path, options) => this.grepFiles(pattern, path, options),
+      removeReference: (name) => this.removeReference(name),
+      readResource: (id, offset) => this.readResource(id, offset),
+      queryResources: (query) => this.queryResources(query),
+      writeResources: (ops) => this.writeResources(ops),
+      invite: (email, scopeAdmin) => this.invite(email, scopeAdmin),
+      setAgentProfile: (change) => this.setAgentProfile(change),
+      runInTab: (tab, code, at) => this.runInTab(tab, code, at),
+      buildForTurn: (options, at) => this.buildForTurn(options, at),
+      writeBlob: (content) => this.writeBlob(content),
+      readBlob: (oid) => this.readBlob(oid),
+      warmBuildBox: () => {
+        if (!this.#run || this.#run.warmed) return;
+        this.#run.warmed = true;
+        this.#warmBuildBox(this.#run.id);
       },
     };
   }
 
-  /** The turn's body: the loop, then the durable reply. `warm` is the run's latch, fired by
-   *  the run's first write. */
-  async #codegenTurn(
-    message: string, agentMessageId: string, post: MessageSnapshot,
-    warm: { fire(): void }, live: () => boolean,
-  ): Promise<void> {
-    const result = await this.runCodegenTurn(
-      message, DEFAULT_LOOP_CONFIG,
-      (step) => this.#chatProgress(agentMessageId, step, post.id),
-      {
-        // The post the turn took up: excluded from the history bundle, since the request
-        // bundle carries it, once, and the post every tool call acts for.
-        tookUp: post,
-        message: agentMessageId,
-        // The structural warm: the first write of the run.
-        onFirstWrite: () => warm.fire(),
-        live,
-      },
-    );
-    await this.#commitTurn(agentMessageId, result);
+  /** The files a turn's prompt holds, read as each turn starts, so an edit takes effect at the next one. One
+   *  that is not there is left out. */
+  async #appSource(): Promise<AppSource> {
+    const { fs } = await this.#workspace();
+    const read = (path: string): Promise<string | undefined> => fs.readFile(wsPath(path), 'utf8').catch(() => undefined);
+    const [agentsFile, ontologyTypes, rootComponent] = await Promise.all([read('AGENTS.md'), read(ONTOLOGY_TYPES_PATH), read('src/App.vue')]);
+    return { agentsFile, ontologyTypes, rootComponent };
   }
 
-  /**
-   * Commit the reply that ends a turn, with the `TurnSummary` of what the turn came to, both built
-   * from what the turn's rounds hold, then delete the turn's row. Both happen only while the row
-   * names this turn, by its reply's id: a run that finds another turn's row commits nothing and
-   * deletes nothing, since the row is the other turn's. A run that ended waiting on a call commits
-   * nothing either. A turn that could not go on ends in `line`, or in its stop's own line, after
-   * whatever the model last wrote.
-   */
-  async #commitTurn(agentMessageId: string, result: LoopResult, line?: string): Promise<void> {
-    debug('nebula.Galaxy.chat').debug('loop', {
-      instanceName: this.lmz.instanceName, stop: result.stop,
-      rounds: result.rounds, applied: result.appliedPaths.length,
-    });
-    // The reply says only that the model did not answer, so the cause is logged here.
-    if (result.stop === 'error') debug('nebula.Galaxy.chat').warn('the turn ended on an error', { instanceName: this.lmz.instanceName, detail: result.detail ?? null, error: result.error });
-    const row = this.turnRow();
-    if (result.stop === 'waiting') return;
-    if (result.stop === 'not-this-turn' || row?.message !== agentMessageId) {
-      debug('nebula.Galaxy.turn').info('stopped: the row names another turn', { instanceName: this.lmz.instanceName, message: agentMessageId });
-      return;
-    }
-    const stop: StopReason = result.stop;
-    // A turn that ended badly through this commit throws nothing, so this line is what raises
-    // its Workers Issue. One message per way of ending keeps each its own issue.
-    const lastProblems = problemsOf(result.lastBuild);
-    const endedBadly = BAD_STOPS.has(stop) ? stop
-      : lastProblems.refusals.length > 0 ? 'source check refusals'
-      : lastProblems.findings.length > 0 ? 'type findings' : undefined;
-    if (endedBadly) {
-      debug('nebula.Galaxy.turn').error(`a turn ended badly: ${endedBadly}`, {
-        instanceName: this.lmz.instanceName, message: agentMessageId, stop, rounds: result.rounds,
-        findings: lastProblems.findings.length, refusals: lastProblems.refusals.length, detail: result.detail ?? null,
-        ...(result.error !== undefined ? { error: result.error } : {}),
+  /** The reply that ends a turn, and the `TurnSummary` that is stored with it. */
+  #replyFor(turn: EndedTurn): TurnReply {
+    const { content, summary } = studioReply(turn);
+    const { build } = summary;
+    const badly = build?.refusals.length ? 'source check refusals' : build?.findings.length ? 'type findings' : undefined;
+    // A turn that could not finish raises an issue where it gives up. This is for one that says it is done.
+    if (turn.reply !== undefined && badly) {
+      debug('nebula.Galaxy.turn').error(`a turn ended badly: ${badly}`, {
+        instanceName: this.lmz.instanceName, message: turn.message, stop: summary.stop, rounds: summary.rounds,
+        findings: build!.findings.length, refusals: build!.refusals.length,
       });
     }
-    // The reply is the model's own final text on EVERY stop — what the person reads, and
-    // what the history bundle carries as "the agent's reply" — with the fixed strings only
-    // when it is empty (a bound that tripped mid-sentence).
-    const text = result.output.trim();
-    // A turn whose last build did not land says so in our own words, whatever the model wrote,
-    // so it never reads as done while the preview still shows the last build.
-    const heldBack = stop === 'build-unavailable' ? undefined : heldBackLine(result.lastBuild);
-    // A turn that could not go on says so in our own words, whatever the model wrote last.
-    const cutShort = line ?? CUT_SHORT_LINES[stop];
-    // A completed turn has no fallback: `mark_complete` is refused without a message.
-    const fallback = stop === 'complete'
-      ? ''
-      : stop === 'no-tool-calls'
-        ? 'See the thought process.'
-        : stop === 'build-unavailable'
-          ? 'Your changes are saved, but the build box could not run just now, so the preview is unchanged. Ask me to build again in a moment.'
-          : stop === 'max-depth'
-            ? stepLimitFallback(result.toolCalls, result.lastBuild)
-            : "I couldn't finish cleanly — see the thought process.";
-    const reply = [text || (cutShort ? undefined : fallback), cutShort, heldBack].filter(Boolean).join('\n\n');
-
-    // The posts the reply answers: the one the turn took up first, then each other post the model
-    // says it answers, kept only where it is a person's post in this thread.
-    const posts = new Set(this.#thread().filter(({ snap }) => !writtenByAgent(snap.meta)).map(({ id }) => id));
-    const answers = [...new Set([row.messageSnapshot.id, ...(result.answers ?? []).filter((id) => posts.has(id))])];
-    await this.commitAgentMessage(agentMessageId, reply, answers, {
-      model: modelInUse(this.env.STUDIO_ALT_MODEL_EFFORT),
-      ...(row.sourceCommit ? { sourceCommit: row.sourceCommit } : {}),
-      rounds: result.rounds,
-      stop,
-      ...(result.detail !== undefined ? { detail: result.detail } : {}),
-      appliedPaths: [...new Set(result.appliedPaths)],
-      ...(result.lastBuild
-        ? { build: { checked: result.lastBuild.typeCheck.checked, findings: lastProblems.findings, refusals: lastProblems.refusals } }
-        : {}),
-    });
-    if (this.turnRow()?.message === agentMessageId) this.ctx.storage.kv.delete(TURN_ROW_KEY);
-    // (No reload is asked for here: a turn's last build that landed recorded `.dev`'s newest
-    // `ServedBuild`, which every Studio on the app hears, as a manual `buildNow()`'s does.)
+    const value: TurnSummary = {
+      message: turn.message, model: modelInUse(this.env.STUDIO_ALT_MODEL_EFFORT),
+      ...(turn.kept !== undefined ? { sourceCommit: turn.kept as string } : {}), ...summary,
+    };
+    return { content, creates: { [crypto.randomUUID()]: { typeName: 'TurnSummary', nodeId: ROUNDS_NODE_ID, value: { ...value } } } };
   }
 
   /**
-   * Speculatively start the build container — from the run's latch, so at most once a
-   * run, on the first write (the structural warm). The cold start + mount then hides
-   * behind the generation and the build tool's exec finds the box up. Fire-and-forget: a warm
-   * failure costs nothing (the exec's own connect starts it) and must never delay the
-   * model. A no-container environment (vitest-plugin) is a silent no-op. `protected` so
-   * the drive log can be asserted — one warm per run, named by `run`.
+   * Start the build container ahead of the build that a turn's first write leads to, once for each run
+   * of the turn. The cold start and mount then hide behind the generation, and the `build` tool's exec
+   * finds the box up. Fire-and-forget: a warm failure costs nothing (the exec's own connect starts it)
+   * and must never delay the model. An environment with no container (vitest-plugin) is a silent no-op.
    */
-  protected warmBuildBox(run?: string): void {
+  #warmBuildBox(run: string): void {
     // The marker precedes the container guard ON PURPOSE: "exactly one warm per run" is
     // asserted on this marker's count, in-lane included (where ctx.container is absent
     // and the start below is a no-op).
-    debug('nebula.Galaxy.warm').info('container warm fired', { instanceName: this.lmz.instanceName, ...(run ? { run } : {}) });
+    debug('nebula.Galaxy.warm').info('container warm fired', { instanceName: this.lmz.instanceName, run });
     if (!this.ctx.container) return;
     try {
       // The spec MUST equal the backend's own: `WorkspaceContainerAPI.start` reuses a running
@@ -2783,48 +2091,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // check of their own.)
 
   /**
-   * Stream one transient progress chunk of the agent's reply to the chat's subscribers. The chat
-   * query is built here, since the plane never names the chat; the plane sends the
-   * chunk ({@link Resources.streamProgress}) to the subscribers who may read
-   * `MESSAGES_NODE_ID`, the node the reply will be committed under, attributed to the person's post
-   * whose turn it is.
-   */
-  #chatProgress(agentMessageId: string, progress: string, userMessageId: string): void {
-    this.#resources.streamProgress(CHAT_POSTS_STORED, agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
-  }
-
-  /**
-   * Write `ops` as the agent, through the plane's own transaction and its checks, and answer what
-   * the plane answered: a conflict or a refusal comes back as a value. A turn stores its rounds this
-   * way, under the agent's `write` at `chat`, which covers the `rounds` node.
-   */
-  protected writeAsAgent(ops: Record<string, OperationDescriptor>): Promise<TransactionResult> {
-    return this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doTransaction(ops, ''));
-  }
-
-  /**
-   * Store a post of the agent's in the chat. A turn's reply is stored with `summary`, what the turn
-   * came to, in one transaction, so there is never a reply without it. Anything else the agent
-   * posts, such as what came of an invite, has none.
+   * Post as the agent something that came of a turn after it ended, such as what came of an invite. The
+   * post answers none, and no `TurnSummary` goes with it.
    *
-   * The agent posts as itself. The write runs as the Galaxy's agent principal
-   * `agent:lumenize`, so the snapshot records it as the subject with no `act`, and the DAG check
-   * passes on the agent's own `write` at `chat`, whatever has happened to the poster's
-   * grant since (ADR-025). Its `profileId` is its own name, so a post of the agent's never needs a
-   * `sub`→`profileId` Registry lookup.
-   *
-   * A turn's rounds name its reply's id before it is stored, so a collaborator can take the id
-   * first. Neither is stored then, and the log says what the summary would have.
+   * The agent posts as itself. The write runs as the Galaxy's agent principal `agent:lumenize`, so the
+   * snapshot records it as the subject with no `act`, and the DAG check passes on the agent's own `write`
+   * at `chat`, whatever has happened since to the grant of whoever asked (ADR-025). Its `profileId` is its
+   * own name, so a post of the agent's never needs a `sub`→`profileId` Registry lookup.
    */
-  protected async commitAgentMessage(
-    messageId: string, content: string, answers: readonly string[] = [], summary?: Omit<TurnSummary, 'message'>,
-  ): Promise<void> {
-    debug('nebula.Galaxy.stream').debug('commit', { messageId, len: content.length });
-    const stored = await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.ensureResources({
-      [messageId]: { typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content, ...(answers.length > 0 ? { answers: [...answers] } : {}) } },
-      ...(summary ? { [crypto.randomUUID()]: { typeName: 'TurnSummary', nodeId: ROUNDS_NODE_ID, value: { message: messageId, ...summary } } } : {}),
+  async #postAsAgent(content: string): Promise<void> {
+    await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.ensureResources({
+      [crypto.randomUUID()]: { typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content } },
     }));
-    if (!stored) debug('nebula.Galaxy.chat').warn('the reply\'s id was taken, so it was not stored', { instanceName: this.lmz.instanceName, messageId, answers, summary });
   }
 
   /**
@@ -2838,6 +2116,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   get resources(): ResourcesRequests {
     return this.#resources.requests;
   }
+
   /**
    * The plane's response-leg surface — where a failed update's reaper and the node invite's
    * facade answer land. Deliberately NOT `@mesh()`: those answers arrive locally or at the
@@ -2849,8 +2128,6 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   get resourcesResults(): ResourcesResults {
     return this.#resources.results;
   }
-
-  // ─── The codegen loop (model call + tool validation) ─────────────────
 
   /** Mount (or reuse) the tool-args typia validator facet — the COMMITTED precompiled
    *  module (`validator-seeds.ts`, generated from `TOOL_ARGS_TYPES`; ADR-001: TS types
@@ -2868,583 +2145,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return this.#toolArgsFacet;
   }
 
-  /** Trust boundary: the untrusted model's tool-call args, checked for shape alone
-   *  ({@link toolArgsError}). Path *safety* is {@link assertModelPath}, enforced in the entries. */
-  async #validateToolArgs(
-    toolName: string,
-    args: unknown,
-  ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const argsType = TOOL_ARG_TYPE[toolName];
-    if (!argsType) return { ok: false, error: `unknown tool '${toolName}'` };
-    const error = await toolArgsError(this.#ensureToolArgsFacet(), { name: toolName, argsType, properties: toolProperties(toolName) }, args);
-    return error === undefined ? { ok: true } : { ok: false, error };
-  }
-
-  /** What the shared model call (`model-call.ts`) needs from this Galaxy. Studio's calls set no
-   *  limit on a silent model, so a hung one runs until the turn's own deadline. */
-  #modelCaller(about: Record<string, unknown> = {}): ModelCaller {
-    return {
-      env: this.env,
-      log: 'nebula.Galaxy',
-      about: { instanceName: this.lmz.instanceName ?? this.ctx.id.name, ...about },
-      lanes: {
-        lane: this.modelLane(),
-        ai: this.aiBinding(),
-        headers: this.modelCallHeaders(),
-        restFetch: (url, init) => this.restFetch(url, init),
-      },
-    };
-  }
-
-  /**
-   * One model inference for the loop. **Overridable seam** (`protected`, no `@mesh`)
-   * so the test harness replays a synthetic script with no AI binding.
-   */
-  protected async callModel(
-    messages: ChatMessage[], params: ModelParams, onDelta?: (text: string) => void,
-    offered: { tools?: OfferedTools; step?: 'turn' | 'decision' | 'closing'; postId?: string } = {},
-  ): Promise<unknown> {
-    // A turn keeps its pictures by id, so each request reads their bytes in.
-    const sent = await withPictureBytes(messages, (p) => ('oid' in p ? this.#blobBytes(p.oid) : this.#readFile(p.fileId)));
-    const caller = this.#modelCaller({ step: offered.step ?? 'turn', postId: offered.postId ?? null });
-    return callModel(caller, {
-      messages: sent, tools: offered.tools ?? CODEGEN_TOOLS, params, onDelta,
-      run: (model, body, delta) => this.runModel(model, body, delta, caller),
-    });
-  }
-
-  /** One call to a Workers AI model. `protected` so a probe overriding IT scripts every call at once. */
-  protected async runModel(
-    model: string, body: Record<string, unknown>, onDelta?: (text: string) => void, caller = this.#modelCaller(),
-  ): Promise<unknown> {
-    return runModel(caller, model, body, onDelta);
-  }
-
-  /** The lanes this Galaxy's `env` gives it. Its calls share the cached prefix `{u}.{g}:main`, the
-   *  Galaxy's name and the conversation's, which is `main` until threads land and each keys its own. */
-  #lanes(): ModelLanes {
-    return modelLanes(this.env, `${this.lmz.instanceName ?? this.ctx.id.name}:main`);
-  }
-
-  // One seam for each of the lanes' parts, so a probe can pin a lane, script what answers and read
-  // what was sent. `ModelLanes` says what each is.
-  protected modelLane(): 'rest' | 'binding' { return this.#lanes().lane; }
-  protected aiBinding(): AiBinding { return this.#lanes().ai; }
-  protected modelCallHeaders(): Record<string, string> { return this.#lanes().headers; }
-  protected restFetch(url: string, init: RequestInit): Promise<Response> { return this.#lanes().restFetch(url, init); }
-
-  /**
-   * Start one bounded, self-correcting codegen turn. It walks the guidance tree into the system
-   * layer, stable first — the tool contract, the platform layer (the embed), the app's own
-   * `AGENTS.md` when the Workspace holds one, the chat history when there is any — and puts the
-   * ontology and the current source in the user message with the request. It stores that prompt
-   * as the turn's row, with the post the turn took up, the posts it was shown and the commit its
-   * source started from, before the first model call, then runs the turn from storage
-   * ({@link #runFromRow}). Every turn reads the Galaxy file at turn start, which is what makes an
-   * edit take effect on the next message with nothing to restart.
-   *
-   * `protected` (not `@mesh`): an internal capability, not a remote API. The test
-   * harness reaches it through a test-only `@mesh` entry on a subclass.
-   */
-  protected async runCodegenTurn(
-    userRequest: string,
-    config: CodegenLoopConfig,
-    onProgress: ((step: string) => void) | undefined,
-    opts: {
-      /** The post this turn took up, and the snapshot of it the turn read. The history bundle
-       *  leaves it out, and every tool call runs under its recorded claims. */
-      tookUp: MessageSnapshot;
-      /** The id of the reply the turn will commit, which names the turn on its row and on every
-       *  round. */
-      message: string;
-      /** Called before the turn's FIRST write (`write_file` or `edit_file`) — the
-       *  structural container warm (`#asRun`). */
-      onFirstWrite?: () => void;
-      /** Whether the run is still live: a run the deadline cut off writes no row, since the next
-       *  turn may hold it by then. */
-      live?: () => boolean;
-    },
-  ): Promise<LoopResult> {
-    // The tree the turn READ — captured before the loop writes (its summary's
-    // `sourceCommit`; git is local to this DO's VFS, so the ref recovers the bytes).
-    const sourceCommit = (await this.headCommit())?.oid;
-    let currentSource = '';
-    try { currentSource = await (await this.#workspace()).fs.readFile(wsPath('src/App.vue'), 'utf8'); } catch { /* none yet */ }
-    let ontologyDts: string | undefined;
-    try { ontologyDts = await (await this.#workspace()).fs.readFile(wsPath(ONTOLOGY_TYPES_PATH), 'utf8'); } catch { /* none yet */ }
-    const thread = this.#thread();
-    const { bundle: history, labelFor } = this.#historyBundle(thread, opts.tookUp.id);
-    const tookUp = thread.find(({ id }) => id === opts.tookUp.id)?.snap;
-    const tookUpBy = tookUp?.meta.recordedClaims.sub;
-    const files = tookUp ? attachmentsOf(tookUp) : [];
-    let attached: Awaited<ReturnType<typeof promptAttachments>> | undefined;
-    if (files.length > 0) {
-      attached = await promptAttachments(files, this.#readFile);
-      // What the prompt says of each file, and none of what a file holds.
-      debug('nebula.Galaxy.turn').debug('attachments', { instanceName: this.lmz.instanceName, postId: opts.tookUp.id, lines: attached.lines });
-    }
-
-    const initial = assembleCodegenPrompt({
-      systemBundles: [...await this.#guidanceBundles(), ...(history ? [history] : [])],
-      ontologyDts,
-      userRequest,
-      currentSource,
-      ...(tookUpBy ? { posterLabel: labelFor(tookUpBy) } : {}),
-      ...(attached ? { attached } : {}),
-    });
-    // The claims on the post taken up, copied now so that a call an eviction cut off still names
-    // them.
-    let claims: CallClaims | undefined;
-    try { claims = this.actUnder(opts.tookUp, () => this.#recordedClaimsIfAny()) ?? undefined; } catch { /* no person's record */ }
-    const row: TurnRow = {
-      prompt: [initial.system, initial.user],
-      messageSnapshot: opts.tookUp,
-      ...(claims ? { claims } : {}),
-      message: opts.message,
-      shown: thread.map(({ id }) => id),
-      ...(sourceCommit ? { sourceCommit } : {}),
-      interrupted: [],
-    };
-    // Checked with no `await` before the update, so the row is never written by a run already cut off.
-    if (opts.live?.() === false) throw new Error('the run was cut off by the deadline before its turn began');
-    this.ctx.storage.kv.put(TURN_ROW_KEY, row);
-    return this.#runFromRow(row, config, onProgress, opts.onFirstWrite);
-  }
-
-  /**
-   * Run a turn from its row and its stored rounds until it ends: the loop, which reads the
-   * rounds before every step and stores each reply and each call's outcome as it arrives, then
-   * the closing step when posts arrived while the turn ran.
-   *
-   * Every tool call runs under the claims recorded on the post the row names, with the agent as
-   * actor ({@link actUnder}). So the entry it reaches, and every record that entry's calls leave
-   * on any node, carries the person and the agent both, and nothing here needs anyone's live
-   * call.
-   */
-  async #runFromRow(
-    row: TurnRow, config: CodegenLoopConfig, onProgress: ((step: string) => void) | undefined,
-    onFirstWrite?: () => void, woken = false,
-  ): Promise<LoopResult> {
-    // No per-await heartbeat here: liveness is a property of the RUN, and `#asRun` beats around
-    // the whole body — every round here is a silent model call.
-    // Live deltas ride the same `onProgress` seam as the coarse steps — the client appends
-    // either — so a round's thinking streams batch by batch instead of landing whole when the
-    // model returns. `onDelta` on the deps tells the loop not to re-emit that thinking.
-    const onDelta = onProgress ? (text: string) => onProgress(text) : undefined;
-    const entries = this.loopToolDeps();
-    // What the latest call ran under, kept from inside the same block the tool ran in, so the
-    // record of a call and the call itself can never name two snapshots.
-    // It starts as the row's own: a call an eviction cut off may have run, and under those.
-    let acted: { messageSnapshot: MessageSnapshot; claims: CallClaims } | undefined =
-      row.claims && { messageSnapshot: row.messageSnapshot, claims: row.claims };
-    const under = <T>(run: () => T): T => {
-      acted = undefined;
-      const snapshot = row.messageSnapshot;
-      return this.actUnder(snapshot, () => {
-        const claims = this.#recordedClaimsIfAny();
-        if (claims) acted = { messageSnapshot: snapshot, claims };
-        return run();
-      });
-    };
-    // The chat floor, read as each source tool runs: the same check a direct call to the entry
-    // meets on its decorator, which an in-process call skips. A poster whose `write` on the chat
-    // node is gone is refused here, and the model reads why.
-    const atChatFloor = <T>(run: () => T): T => under(() => { requireChatFloor(this); return run(); });
-    // The write deps fire the warm before they write, and git once a command is known to have
-    // written. The latch makes the second and later calls no-ops, so firing from each is what
-    // "the first write" means.
-    const fire = onFirstWrite ?? ((): void => {});
-    const tools: LoopToolDeps = {
-      read_file: (path, offset) => atChatFloor(() => entries.read_file(path, offset)),
-      write_file: (path, content) => atChatFloor(() => { fire(); return entries.write_file(path, content); }),
-      edit_file: (path, anchor, replacement) => atChatFloor(() => { fire(); return entries.edit_file(path, anchor, replacement); }),
-      build: (buildOpts) => atChatFloor(() => entries.build(buildOpts)),
-      // An invite changes who can do what, and its own entry checks the poster's dominion.
-      invite: (email, scopeAdmin) => under(() => entries.invite(email, scopeAdmin)),
-      // So does this one: the agent's Profile is every page's of the app.
-      set_agent_profile: (change) => under(() => entries.set_agent_profile(change)),
-      // The code runs in the poster's own Studio, with their own session, so the entry reads who
-      // they are. It makes no chat-floor check: the code can do only what they can do from that
-      // tab themself, and writes none of the app's source.
-      run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
-      read_attachment: (id) => atChatFloor(() => entries.read_attachment(id)),
-      keep_attachment: (id, path) => atChatFloor(() => { fire(); return entries.keep_attachment(id, path); }),
-      git: (args) => atChatFloor(async () => {
-        const result = await entries.git(args);
-        if (gitWroteWorkspace(args, result)) fire();
-        return result;
-      }),
-      list_files: (path) => atChatFloor(() => entries.list_files(path)),
-      grep: (pattern, path, options) => atChatFloor(() => entries.grep(pattern, path, options)),
-      remove_reference: (name) => atChatFloor(() => entries.remove_reference(name)),
-      read_resource: (id, offset) => atChatFloor(() => entries.read_resource(id, offset)),
-      query_resources: (query) => atChatFloor(() => entries.query_resources(query)),
-      write_resources: (ops) => atChatFloor(() => entries.write_resources(ops)),
-    };
-    const offered = { tools: CODEGEN_TOOLS, step: 'turn' as const, postId: row.messageSnapshot.id };
-    // Whether this run wrote a round: a woken run that wrote none found its turn already ended.
-    let stepped = false;
-    const store = this.roundStore(row.message);
-    const deps: CodegenLoopDeps = {
-      rounds: {
-        ...store,
-        create: (round) => { stepped = true; return store.create(round); },
-        update: (id, round, version) => { stepped = true; return store.update(id, round, version); },
-      },
-      woken,
-      installsOut: () => {
-        const out = this.#installsOut(row.message);
-        return (index, call) => {
-          const key = callKey(row.message, index, call);
-          if (!out.has(key)) return false;
-          this.#waitingOn = key;
-          return true;
-        };
-      },
-      blobs: { write: (content) => this.writeBlob(content), read: (oid) => this.readBlob(oid) },
-      // What the latest tool call's record says it acted for, read after the call.
-      attribution: () => acted,
-      callModel: (m, p) => this.callModel(m, p, onDelta, offered),
-      ...(onDelta ? { onDelta } : {}),
-      tools,
-      validateToolArgs: (n, a) => this.#validateToolArgs(n, a),
-      onProgress,
-    };
-    const [system, user] = row.prompt;
-    const result = await runCodegenLoop({ system: system!, user: user! }, deps, config);
-    return this.#closingStep(result, row, woken && !stepped);
-  }
-
-  /**
-   * Where a turn's rounds are kept: a `_ChatRound` Resource at {@link ROUNDS_NODE_ID} per round, each
-   * written by the agent as itself under its `write` at `chat`, and read by `message` as
-   * the agent. A write first checks that the turn's row names this turn, and answers
-   * `not-this-turn` when it does not, since the row may then be the next turn's. Each later write
-   * of a round names the `validFrom` it read, so one over a round someone else changed answers
-   * `conflict`, and a repeat of a write already made is recognized as one (ADR-005). Any other
-   * refusal throws. Every write logs one line, with how many of the round's calls have run. A wake
-   * records a cut-off model call on the row with a synchronous put, which lands before the call
-   * is made again.
-   * `protected` so a test probe can run the loop over it.
-   */
-  protected roundStore(message: string): RoundStore {
-    const log = debug('nebula.Galaxy.rounds');
-    const mine = (): boolean => this.turnRow()?.message === message;
-    const value = (round: StoredRound): Record<string, unknown> => ({ message, ...round });
-    const written = async (id: string, op: OperationDescriptor, round: StoredRound): Promise<RoundWriteOutcome> => {
-      const result = await this.writeAsAgent({ [id]: op });
-      const outcome: RoundWriteOutcome | undefined = result.ok ? 'ok' : result.errors[id]?.type === 'conflict' ? 'conflict' : undefined;
-      log.info('round written', {
-        instanceName: this.lmz.instanceName, message, index: round.index, calls: round.calls.length,
-        resolved: round.calls.filter((c) => c.result !== undefined || c.error !== undefined).length,
-        op: op.op, outcome: outcome ?? 'refused',
-      });
-      if (!outcome) throw new Error(`a round of this turn was refused: ${JSON.stringify(result.ok ? undefined : result.errors[id])}`);
-      return outcome;
-    };
-    return {
-      read: async () => {
-        // Every page: the turn's rebuild sends every round to the model, so it holds them all
-        // whatever the read does, and a long turn, its `write_file` rounds carrying their files,
-        // can pass one page.
-        const stored = this.lmz.asAgentPrincipal(NEBULA_SUB, () => everyPage(this.#resources, roundsOf(message)));
-        return stored.map(({ resourceId, value: whole, meta }) => {
-          const { message: _message, ...round } = whole as StoredRound & { message: string };
-          return { id: resourceId, version: meta.validFrom, round };
-        });
-      },
-      create: async (round) => {
-        if (!mine()) return 'not-this-turn';
-        return written(crypto.randomUUID(), { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: value(round) }, round);
-      },
-      update: async (id, round, version) => {
-        if (!mine()) return 'not-this-turn';
-        return written(id, { op: 'update', ifUnchangedSince: version, value: value(round) }, round);
-      },
-      interrupted: async () => this.turnRow()?.interrupted ?? [],
-      recordInterrupted: async (index) => {
-        const row = this.turnRow();
-        if (row?.message !== message) return 'not-this-turn';
-        if (row.interrupted.includes(index)) return 'again';
-        this.ctx.storage.kv.put(TURN_ROW_KEY, { ...row, interrupted: [...row.interrupted, index] });
-        log.info('cut model call recorded', { instanceName: this.lmz.instanceName, message, index });
-        return 'recorded';
-      },
-      isCurrent: async () => mine(),
-    };
-  }
-
-  /** The running turn's row, or `undefined` when no turn has one. `protected` so a test probe
-   *  can read it. */
-  protected turnRow(): TurnRow | undefined {
-    return this.ctx.storage.kv.get<TurnRow>(TURN_ROW_KEY);
-  }
-
-  /**
-   * End a finished turn with a closing step when posts arrived while it ran. A turn builds its
-   * history once, at its start, so without this it never sees such a post. The step appends
-   * them last, after everything the turn already sent, and asks for the turn's final message
-   * with no tool that acts offered: that message may answer them too, and one it does not
-   * answer waits for a decision. Offering no loop tool is what keeps a post read here from
-   * steering a tool call made under the claims of the post the turn took up. It costs one more
-   * model call, only when a post arrived mid-turn, and only after the model finished on its
-   * own: a turn a bound stopped mid-round has a transcript no further request can follow.
-   *
-   * Its reply is stored as the turn's last round, naming each post it was shown with the
-   * `validFrom` it read, so a turn whose closing round is stored goes straight to its commit. A
-   * wake that found the turn ended with the step due (`wokeAtClosing`) found its call cut off: it
-   * is recorded on the row and made again, and cut off there before, the turn's own reply stands
-   * and the posts wait, as they do when the call fails.
-   */
-  async #closingStep(result: LoopResult, row: TurnRow, wokeAtClosing = false): Promise<LoopResult> {
-    if (result.stop !== 'complete' && result.stop !== 'no-tool-calls') return result;
-    if (result.closing) return withClosing(result, result.closing);
-    const seen = new Set(row.shown);
-    const now = this.#thread();
-    const waiting = new Set(this.#waiting(now));
-    const arrived = now.filter(({ id }) => !seen.has(id) && id !== row.messageSnapshot.id && waiting.has(id));
-    if (arrived.length === 0) return result;
-    if (wokeAtClosing) {
-      const recorded = await this.roundStore(row.message).recordInterrupted(result.rounds + 1);
-      if (recorded === 'again') return result;
-      if (recorded === 'not-this-turn') return { ...result, stop: recorded };
-    }
-    const posts = arrived.map(({ id }) => id);
-    debug('nebula.Galaxy.turn').info('closing step', {
-      instanceName: this.lmz.instanceName, step: 'closing', postId: row.messageSnapshot.id, posts,
-    });
-    const { labelFor } = this.#historyBundle(now, row.messageSnapshot.id);
-    const request = renderClosingRequest(arrived.map(({ id, snap }) => ({
-      postId: id, speaker: labelFor(snap.meta.recordedClaims.sub), content: (snap.value as { content?: string }).content ?? '',
-    })));
-    let raw: unknown;
-    try {
-      raw = await this.callModel(
-        [...result.messages, { role: 'user', content: request }], DEFAULT_LOOP_CONFIG.fixParams, undefined,
-        { tools: MESSAGE_ONLY_TOOLS, step: 'closing', postId: row.messageSnapshot.id },
-      );
-    } catch (e) {
-      // The turn's own reply stands, and the posts wait for a decision.
-      debug('nebula.Galaxy.turn').warn('closing step: the model call failed', { instanceName: this.lmz.instanceName, error: e });
-      return result;
-    }
-    const parsed = parseModelTurn(raw);
-    const closing: StoredRound = {
-      index: result.rounds + 1,
-      text: parsed.text,
-      ...(parsed.reasoning.trim().length > 0 ? { reasoning: parsed.reasoning } : {}),
-      calls: (parsed.rawToolCalls as unknown[]).map((call) => ({ raw: call })),
-      posts: arrived.map(({ id, snap }) => ({ id, validFrom: snap.meta.validFrom })),
-    };
-    const stored = await this.roundStore(row.message).create(closing);
-    if (stored !== 'ok') return { ...result, stop: stored };
-    return withClosing(result, closing);
-  }
-
-  /**
-   * The entry-reaching tool deps, built from {@link LOOP_TOOL_ENTRIES}: one dep per tool
-   * the table lists, each reaching only an entry the table names for it — `via` is typed
-   * against the table, so `via('build', 'writeSource')` does not compile. The loop's
-   * `this.writeSource()` / `this.buildNow()` are the ordinary calls they look like, made
-   * in-process, where a guard on the decorator does not run: `runCodegenTurn` runs each
-   * under the claims recorded on the post its turn took up, makes the chat floor's check itself
-   * for the source entries. `protected` so a test probe can
-   * assert the keys are exactly the table's.
-   */
-  protected loopToolDeps(): LoopToolDeps {
-    type Entries = typeof LOOP_TOOL_ENTRIES;
-    const via = <T extends LoopToolName, E extends Entries[T][number]>(_tool: T, entry: E): Galaxy[E] =>
-      (this[entry] as (...a: unknown[]) => unknown).bind(this) as Galaxy[E];
-    const factories: { [K in LoopToolName]: () => LoopToolDeps[K] } = {
-      // Resolves in ONE order: a `.platform/` path answers from the embed (or names the
-      // missing file), `.universe/` answers the reserved error, `.references/` reads a clone, and
-      // anything else passes the entry's path rule and reads the Workspace. An absent file is a
-      // tool error naming the path, never a thrown turn. The cut is made here, on what every
-      // branch answers, and never in `readSource`, which `edit_file` reads through whole.
-      read_file: () => async (path, offset) => {
-        const rel = path.replace(/^(\.\/)+/, '');
-        if (rel.startsWith('.platform/')) {
-          const content = PLATFORM_FILES[rel];
-          if (content === undefined) throw new Error(`no such platform file: ${rel}`);
-          return readLines(content, path, offset);
-        }
-        if (rel.startsWith('.universe/')) throw new Error(UNIVERSE_RESERVED_MESSAGE);
-        const entry = resolveModelPath(path).inReferences ? 'readReference' : 'readSource';
-        let read: string | PictureRead;
-        try { read = await via('read_file', entry)(path); } catch (e) { throw noSuchFile(path, e); }
-        return typeof read === 'string' ? readLines(read, path, offset) : read;
-      },
-      write_file: () => (path, content) => via('write_file', 'writeSource')(path, content),
-      // Read, count the anchor, refuse zero or two-plus matches with nothing written,
-      // else write the replaced file — so an edit can only change what it names.
-      edit_file: () => async (path, anchor, replacement) => {
-        assertModelPath(path, { write: true }); // the write's rule, before the read (no read of a reserved path)
-        if (anchor.length === 0) throw new Error(`edit_file: an empty anchor matches everywhere in ${path} — nothing written`);
-        let content: string;
-        try { content = await via('edit_file', 'readSource')(path); } catch (e) { throw noSuchFile(path, e); }
-        const count = content.split(anchor).length - 1;
-        if (count === 0) throw new Error(`edit_file: anchor not found in ${path} — nothing written; read the file and quote it exactly`);
-        if (count > 1) throw new Error(`edit_file: anchor matches ${count} times in ${path} — nothing written; widen it so it matches once`);
-        const next = content.replace(anchor, () => replacement); // a function replacer — no `$&` patterns
-        return via('edit_file', 'writeSource')(path, next);
-      },
-      build: () => (opts) => via('build', 'buildForTurn')(opts),
-      invite: () => (email, scopeAdmin) => via('invite', 'invite')(email, scopeAdmin),
-      set_agent_profile: () => (change) => via('set_agent_profile', 'setAgentProfile')(change),
-      run_in_tab: () => (tab, code, at) => via('run_in_tab', 'runInTab')(tab, code, at),
-      read_attachment: () => (id) => via('read_attachment', 'readAttachment')(id),
-      keep_attachment: () => (id, path) => via('keep_attachment', 'keepAttachment')(id, path),
-      git: () => (args) => via('git', 'runGit')(args),
-      list_files: () => (path) => via('list_files', 'listFiles')(path),
-      grep: () => (pattern, path, options) => via('grep', 'grepFiles')(pattern, path, options),
-      remove_reference: () => (name) => via('remove_reference', 'removeReference')(name),
-      read_resource: () => (id, offset) => via('read_resource', 'readResource')(id, offset),
-      query_resources: () => (query) => via('query_resources', 'queryResources')(query),
-      write_resources: () => (ops) => via('write_resources', 'writeResources')(ops),
-    };
-    return Object.fromEntries(
-      (Object.keys(LOOP_TOOL_ENTRIES) as LoopToolName[]).map((tool) => [tool, factories[tool]()]),
-    ) as unknown as LoopToolDeps;
-  }
-
   /** The verified claims of the current mesh call, or `undefined` outside one (see
    *  {@link #clientOrigin}). */
   #claimsIfAny(): AuthClaims | undefined {
     try { return this.lmz.callContext.originAuth?.claims as AuthClaims | undefined; } catch { return undefined; }
   }
-
-  /** Those claims as a record keeps them, whole (ADR-016), or `null` outside a call. A tool call's
-   *  record on a turn's round holds them as a snapshot's `meta.recordedClaims` does. */
-  #recordedClaimsIfAny(): RecordedClaims | null {
-    const claims = this.#claimsIfAny();
-    return claims ? toRecordedClaims(claims) : null;
-  }
-
-  /**
-   * The guidance tree's stable layers, in order: the tool contract, the platform layer (the
-   * embed), and the app's own `AGENTS.md` when the Workspace holds one. It is read at every
-   * turn's start, which is what makes an edit take effect on the next message.
-   */
-  async #guidanceBundles(): Promise<string[]> {
-    // The Galaxy layer — absent on a Workspace seeded before the layer existed, and then
-    // the turn simply runs without it.
-    let galaxyAgents: string | undefined;
-    try { galaxyAgents = await (await this.#workspace()).fs.readFile(wsPath(GALAXY_AGENTS_PATH), 'utf8'); } catch { /* none */ }
-    return [
-      TOOL_CONTRACT,
-      PLATFORM_AGENTS_MD,
-      ...(galaxyAgents !== undefined ? [`${GALAXY_LAYER_PREFACE}\n\n${galaxyAgents}`] : []),
-    ];
-  }
-
-  /**
-   * The chat history as the prompt carries it — the EXCLUSIVE projection of `thread`, the
-   * chat's own ordered query read as the agent ({@link #thread}): per post its speaker —
-   * `agent`, or a stable per-`sub` label in first-appearance order (`human 1`) — its `content`,
-   * a person's post with its id, the agent's with the posts it answers, and for a turn's reply the
-   * manifest from its `TurnSummary` (`stop`, `rounds`, `appliedPaths`,
-   * `sourceCommit`, the last build's findings and refusals). Never a turn's rounds, whose
-   * `write_file` args carry whole files. `exclude` is the post a turn took up, which the request
-   * bundle carries instead. A post with no reply is carried as itself, in order. `labelFor`
-   * answers the label of any person, numbering one who is not in the history next.
-   */
-  #historyBundle(
-    thread: Array<{ id: string; snap: Snapshot }>, exclude?: string,
-  ): { bundle?: string; labelFor: (sub: string) => string } {
-    const labels = new Map<string, string>();
-    const labelFor = (sub: string): string => {
-      // The agent is itself, never a numbered person.
-      if (sub === NEBULA_SUB) return 'agent';
-      let l = labels.get(sub);
-      if (!l) { l = `human ${labels.size + 1}`; labels.set(sub, l); }
-      return l;
-    };
-    // What each turn came to, by its reply's id.
-    const summaries = new Map(thread.length === 0 ? [] : this.lmz.asAgentPrincipal(NEBULA_SUB, () => everyPage(this.#resources, TURN_SUMMARIES))
-      .map(({ value }) => [(value as TurnSummary).message, value as TurnSummary]));
-    // Pair each reply with the first post it answers: a reply commits AFTER any post made
-    // during its generation, so a purely chronological list would put a waiting post between
-    // a request and its reply and the model could not tell which one was answered. Each person's
-    // post is followed by its reply if one exists; a post with no reply is carried as
-    // itself; a reply whose request is not in the list is carried in place.
-    type Row = { id: string; entry: HistoryEntry; isAgent: boolean; replyTo?: string };
-    const rows: Row[] = [];
-    for (const { id, snap } of thread) {
-      if (id === exclude) continue;
-      const v = snap.value as { content?: string; answers?: string[] };
-      const isAgent = writtenByAgent(snap.meta);
-      const summary = isAgent ? summaries.get(id) : undefined;
-      const problems = problemsOfRecord(summary?.build);
-      rows.push({
-        id, isAgent, replyTo: v.answers?.[0],
-        entry: {
-          speaker: labelFor(snap.meta.recordedClaims.sub),
-          content: v.content ?? '',
-          ...(isAgent ? (v.answers?.length ? { answers: v.answers } : {}) : { postId: id }),
-          ...(!isAgent && attachmentsOf(snap).length ? { attachments: attachmentsOf(snap) } : {}),
-          ...(summary ? {
-            manifest: {
-              stop: summary.stop, rounds: summary.rounds, appliedPaths: summary.appliedPaths,
-              ...(summary.sourceCommit ? { sourceCommit: summary.sourceCommit } : {}),
-              ...(problems.findings.length > 0 ? { findings: problems.findings } : {}),
-              ...(problems.refusals.length > 0 ? { refusals: problems.refusals } : {}),
-            },
-          } : {}),
-        },
-      });
-    }
-    const replyOf = new Map<string, Row>();
-    for (const r of rows) if (r.isAgent && r.replyTo && !replyOf.has(r.replyTo)) replyOf.set(r.replyTo, r);
-    const consumed = new Set<string>();
-    const entries: HistoryEntry[] = [];
-    for (const r of rows) {
-      if (consumed.has(r.id)) continue;
-      entries.push(r.entry);
-      consumed.add(r.id);
-      const reply = r.isAgent ? undefined : replyOf.get(r.id);
-      if (reply && !consumed.has(reply.id)) { entries.push(reply.entry); consumed.add(reply.id); }
-    }
-    return { ...(entries.length > 0 ? { bundle: renderHistoryBundle(entries) } : {}), labelFor };
-  }
-
 }
-
-/** Where the Galaxy layer of the guidance tree lives in the Workspace — the standard's
- *  own location, so the same file reads in any agent opened on a clone. */
-const GALAXY_AGENTS_PATH = 'AGENTS.md';
-/** The line ahead of the Galaxy layer in the system message, so the model knows which
- *  layer it is reading. */
-const GALAXY_LAYER_PREFACE = "The Workspace's AGENTS.md, on how this app is built — the layer below the platform's. It adds to the platform guidance and never subtracts from it; keep it current (see the platform guidance):";
-
-/**
- * One turn, as the deadline races it: it names the reply it will commit as soon as it
- * has one, asks `live()` before it starts anything the deadline may have handed to the next turn,
- * and answers whether a decision may follow it.
- */
-type TurnBody = (started: (message: string) => void, live: () => boolean) => Promise<boolean>;
-
-/** Where a tab's answer goes: the turn, by its reply's id, and the call's place in its round. */
-interface TabReply { message: string; roundId: string; version: string; callId: string }
 
 /** A queued build's report, and the ontology row its landing stored for `.dev`, when it stored one. */
 interface Landed { report: BuildReport; row?: OntologyVersionRow }
 
-/** Where `.dev`'s answer to a turn's install goes: the turn, by its reply's id, and the
- *  `build` call's place in its round. */
-type InstallPlace = CallPlace & { message: string };
-
-/** A turn's call, by its reply's id and its place in its round. */
-function callKey(message: string, index: number, call: number): string {
-  return `${message}:${index}:${call}`;
-}
-
-/** What every install's answer job id starts with, before the {@link callKey} of its `build` call. */
-const INSTALL_JOB = 'install:';
-
-/** The answer job a turn's install schedules, named for its `build` call. */
-function installJobId(message: string, index: number, call: number): string {
-  return `${INSTALL_JOB}${callKey(message, index, call)}`;
-}
+/** The alarm that ends a turn's wait for `.dev`, by the id of the `build` call that waits. */
+const installJobId = (call: string): string => `install:${call}`;
 
 /** The level a `.dev` install answer is logged at: `error` for a hook that failed or a refusal,
  *  `warn` for a version another build replaced, and `info` for an install. */
@@ -3458,93 +2170,6 @@ function installLogFields(answer: unknown): Record<string, unknown> {
   if (answer instanceof Error) return { error: answer };
   const { outcome, differs, refused } = answer as InstallOntologyVersionAnswer;
   return { outcome, differs, refused };
-}
-
-/** Whether `stored` already holds `outcome`: a second delivery of an answer already written.
- *  Compared with keys sorted, since a stored value need not keep its keys' order (ADR-002). */
-function sameOutcome(stored: StoredCall, outcome: Omit<StoredCall, 'raw'>): boolean {
-  const { raw: _raw, ...held } = stored;
-  return stableStringify(held) === stableStringify(outcome);
-}
-
-/** The storage key of the running turn's row. One turn runs at a time, so a Galaxy holds one.
- *  Exported for a test probe that runs a turn with no commit, which deletes the row itself. */
-export const TURN_ROW_KEY = 'turn:row';
-
-/**
- * A running turn's row: what no round of it holds. It is written before the turn's first model
- * call and deleted when the turn's reply commits, so a turn is on record from its first request.
- */
-export interface TurnRow {
-  /** The messages the model was first sent: the system layer, then the request. */
-  prompt: ChatMessage[];
-  /** The person's post the turn took up, by its whole key. */
-  messageSnapshot: MessageSnapshot;
-  /** The claims recorded on that post, copied when the turn took it up, which every call of the turn
-   *  runs under; kept so a call an eviction cut off still names them. */
-  claims?: CallClaims;
-  /** The id of the reply the turn will commit, which every round of it names. */
-  message: string;
-  /** The id of each post the model was shown as the turn started. */
-  shown: string[];
-  /** The commit the turn's source started from. */
-  sourceCommit?: string;
-  /** The index of each round whose model call a wake found cut off. */
-  interrupted: number[];
-}
-
-/**
- * The stops that end a turn through its own commit with the work undone, and that nothing else
- * logs at error. A deadline and a throw log there already.
- */
-const BAD_STOPS: ReadonlySet<StopReason> = new Set<StopReason>(['max-depth', 'loop-detected', 'build-unavailable', 'model-refused']);
-
-/** What a turn's message says when another writer changed one of its rounds while it ran. */
-const ROUND_CONFLICT_LINE = 'Someone else changed my record of this turn while I worked, so I stopped. Ask again and I will start over.';
-/** What a turn's message says when the same model call of it was cut off twice. */
-const INTERRUPTED_LINE = 'I was interrupted twice at the same step, so I stopped. What I saved is kept: ask again and I will carry on from it.';
-/** What a turn's message says when its run passed the generation deadline. */
-const DEADLINE_LINE = 'This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.';
-/** What a turn's message says when its run threw. */
-const TURN_FAILED_LINE = 'Something went wrong on my side, so I stopped. What I saved is kept: ask again and I will carry on from it.';
-/** What a turn's message says when the model service did not answer, which may pass. */
-const MODEL_SILENT_LINE = 'The AI model did not answer, so I stopped. What I saved is kept: ask again in a moment and I will carry on from it.';
-/** What a turn's message says when the model service refused the request itself. */
-const MODEL_REFUSED_LINE = 'The AI model refused what I sent it, so I stopped. What I saved is kept. Asking for the same thing may end the same way, so try asking for a smaller part of it.';
-/** The line each stop that cuts a turn short ends in, after whatever the model last wrote. */
-const CUT_SHORT_LINES: Partial<Record<StopReason, string>> = {
-  conflict: ROUND_CONFLICT_LINE, interrupted: INTERRUPTED_LINE, deadline: DEADLINE_LINE,
-  error: MODEL_SILENT_LINE, 'model-refused': MODEL_REFUSED_LINE,
-};
-
-/**
- * A loop's result with its closing step's round applied: the step's message replaces the turn's
- * reply when it wrote one, and adds to what the message answers each post it names that arrived
- * while the turn ran. A step that wrote nothing leaves the turn's reply, which was written before
- * the model saw those posts, so the posts it names are not answered by it.
- */
-function withClosing(result: LoopResult, closing: StoredRound): LoopResult {
-  const posts = (closing.posts ?? []).map(({ id }) => id);
-  const mark = closing.calls
-    .map((c) => c.raw as { function?: { name?: string; arguments?: string } } | undefined)
-    .find((raw) => raw?.function?.name === 'mark_complete');
-  let args: { answers?: unknown } | undefined;
-  try { args = mark ? JSON.parse(mark.function?.arguments ?? '{}') as { answers?: unknown } : undefined; } catch { args = undefined; }
-  const named = args?.answers;
-  // The step's message is `mark_complete`'s, or its text when the model called nothing.
-  const message = markCompleteMessage(args) ?? closing.text;
-  const wrote = message.trim().length > 0;
-  const answers = [
-    ...(result.answers ?? []),
-    ...(wrote && Array.isArray(named) ? named.filter((id): id is string => typeof id === 'string' && posts.includes(id)) : []),
-  ];
-  return {
-    ...result,
-    rounds: result.rounds + 1,
-    ...(wrote ? { output: message } : {}),
-    ...(answers.length > 0 ? { answers } : {}),
-    closing,
-  };
 }
 
 /**
@@ -3562,9 +2187,6 @@ function commitIdentities(claims: AuthClaims | undefined): { author: GitIdentity
   const byAgent = (claims.act as { sub?: string } | undefined)?.sub === NEBULA_SUB;
   return { author: person, committer: byAgent ? { name: 'Lumenize', email: 'agent@lumenize.invalid' } : person };
 }
-
-/** A set of tool definitions one model request offers. */
-type OfferedTools = ReadonlyArray<{ function: { name: string } }>;
 
 /** The shape `#clientOrigin` reads off a call context. */
 type CallContextLike = { callChain: Array<{ type?: string; bindingName: string; instanceName?: string }>; originAuth?: { claims?: unknown } };

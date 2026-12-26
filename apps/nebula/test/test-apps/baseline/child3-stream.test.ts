@@ -1,26 +1,14 @@
 /**
- * Child 3 — the option-(b) streaming mechanism, driven through a real scripted turn.
+ * What a chat's pages are sent while a turn runs, driven through a real scripted turn.
  *
- * The assistant's live progress rides a TRANSIENT `lmz.broadcast(handleStreamChunk)`
- * push (no Resource write); at completion ONE durable reply is committed and the
- * client reconciles the ephemeral stream against it by the agent message's id. Each test
- * runs `runTriggeredTurn` against the scripted model (`chatScriptedForTest`), so the chunks
- * come from the turn's own progress steps — a `build` round streams `building…` — and the
- * plane's `streamProgress` decides who receives them.
+ * It rides a transient `lmz.broadcast(handleStreamChunk)` push, with no Resource write, and the one
+ * durable reply comes as the turn ends. Each test runs a turn against the scripted model
+ * (`chatScriptedForTest`), so the chunks come from the turn's own steps — a `build` round streams
+ * `building…` — and the plane's `streamProgress` decides who receives them. That a page drops a
+ * turn's streams by the post it answers is held in `app-agent.test.ts`.
  *
- * Assertions target the TRANSIENT surface, not the self-healing end-state (testing.md:24 —
- * the durable query rerun repairs the membership regardless, so an end-state "one copy"
- * check is vacuous):
- *   - M3a: a chunk is observed BEFORE any durable reply exists in membership. The script
- *          holds round 2 with `{ __delayMs }`, as `source-chat-floor.test.ts` F5 does, so the
- *          commit lands well after the chunk.
- *   - M3b: after the durable commit, the ephemeral stream is reconciled AWAY (no dup).
- *   - M1 : a subscriber DENIED on the `messages` node receives ZERO chunks.
- *
- * Mutation-checks (verifier / by hand): commit the agent's reply before the turn's first chunk
- * → M3a's `not.toContain` fails; delete the reconcile where a query holds a resource → M3b's
- * `streamingProgress===undefined` fails; send the chunk to every query subscriber (drop the
- * plane's read filter) → M1's denied count goes >0.
+ * It runs here, since the moment between a chunk and the reply that follows it cannot be held open
+ * against the real model.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
@@ -65,32 +53,29 @@ const COMPLETE_ROUND = { choices: [{ message: { content: '', reasoning_content: 
   { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Done.' }) } },
 ] } }] };
 
-describe('child3 — transient progress stream + durable reply', () => {
-  it('streams a chunk BEFORE the durable reply, then reconciles the ephemeral away by id', async () => {
+describe('what a chat\'s pages are sent while a turn runs', () => {
+  // MUTATION: store the reply before the first step is sent → a reply is in the chat with the chunk.
+  it('comes before the turn\'s reply, under an id that is not the reply\'s', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-
     using sub = client.resources.subscribeCurrent(chatQuery);
     await sub.ready;
     expect(sub.resourceIds).toEqual([]);
 
     // The model is held 500 ms after the build round, so the turn's commit trails its chunk.
-    client.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, { __delayMs: 500 }, COMPLETE_ROUND]);
+    const post = crypto.randomUUID();
+    client.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, { __delayMs: 500 }, COMPLETE_ROUND], post);
     await vi.waitFor(() => expect(client.lastStreamChunk?.progress).toBe(stepLine('building…')));
-    const agentMessageId = client.lastStreamChunk!.messageId;
-    // M3a: a chunk arrived, and NO durable reply exists in membership yet.
-    expect(client.streamingProgress(agentMessageId)).toBe(stepLine('building…'));
-    expect(sub.resourceIds).not.toContain(agentMessageId);
+    const streamId = client.lastStreamChunk!.messageId;
+    expect(client.streamingProgress(streamId)).toContain(stepLine('building…'));
+    expect(sub.resourceIds).toEqual([post]);
 
-    // The turn commits ONE durable reply at that id; membership gains it via the query rerun.
-    await vi.waitFor(() => expect(sub.resourceIds).toContain(agentMessageId));
-
-    // The query's patch carries the durable reply, and holding it drops the ephemeral stream (M3b).
-    await vi.waitFor(() => expect(client.streamingProgress(agentMessageId)).toBeUndefined());
-    const durable = await client.resources.read('_ChatMessage', agentMessageId) as Snapshot;
+    await vi.waitFor(() => expect(sub.resourceIds).toHaveLength(2));
+    // A page told the reply's id first could store a post of its own under it.
+    expect(sub.resourceIds).not.toContain(streamId);
+    const durable = await client.resources.read('_ChatMessage', sub.resourceIds!.find((id) => id !== post)!) as Snapshot;
     // Agent-ness is DERIVED from the record's subject, never a stored role.
     expect(deriveKind(durable.meta.recordedClaims)).toBe('agent');
-
     client[Symbol.dispose]();
   });
 
@@ -126,24 +111,23 @@ describe('child3 — transient progress stream + durable reply', () => {
     await vi.waitFor(() => expect(sd.resourceIds?.length, 'fixture guard: denied holds the post').toBe(1));
     await plantRowThatReadsNothing(scope, denied);
     const deniedMessages = denied.pushes.length;
+    // The turn said that it was at work before its model was called, when `denied` could still read.
+    const [adminHad, deniedHad] = [admin.streamChunkCount, denied.streamChunkCount];
     await galaxy((g) => g.releaseForTest());
-    await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThanOrEqual(1));
+    await vi.waitFor(() => expect(admin.streamChunkCount).toBeGreaterThan(adminHad));
     // A same-connection barrier: the turn's commit sends `denied` a message, and the chunks were
     // sent before it, so any chunk that leaked would have landed by now.
     await vi.waitFor(() => expect(denied.pushes.length).toBeGreaterThan(deniedMessages));
 
     // The admin received a chunk (proves the push fired); the denied subscriber received NONE.
-    expect(denied.streamChunkCount).toBe(0);
+    expect(denied.streamChunkCount).toBe(deniedHad);
 
     admin[Symbol.dispose](); denied[Symbol.dispose]();
   });
 
-  it('every chunk carries the id of the USER message whose turn is streaming — a peer can tell whose it is', async () => {
-    // The stream goes to the whole chat (a shared thread — watching someone else's reply appear
-    // is the product working), so the recipient needs the attribution to know whether it is
-    // liveness for its OWN turn. Without it, a client whose post is waiting behind another
-    // person's turn has its idle window re-armed by that turn's chunks, and could not tell a
-    // post still waiting from one whose own turn hung.
+  // The stream goes to the whole chat, and a page tells by this id which turn it hears.
+  // MUTATION: send the run's own id as the post → a page cannot match it to a post.
+  it('names the post that its turn answers', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
     const triggeringUserMessage = crypto.randomUUID();
@@ -152,10 +136,7 @@ describe('child3 — transient progress stream + durable reply', () => {
     client.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, COMPLETE_ROUND], triggeringUserMessage);
     await vi.waitFor(() => expect(client.streamChunkCount).toBeGreaterThanOrEqual(1));
 
-    // The attribution reaches the client intact — NOT the agent message's own id, which
-    // is what a recipient cannot correlate against anything it knows.
     expect(client.lastStreamReplyTo).toBe(triggeringUserMessage);
-    expect(client.lastStreamReplyTo).not.toBe(client.lastStreamChunk!.messageId);
 
     client[Symbol.dispose]();
   });

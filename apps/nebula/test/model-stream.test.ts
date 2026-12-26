@@ -4,8 +4,7 @@
  * the finish, the usage-only chunk, the Workers-AI trailer, and [DONE].
  */
 import { describe, it, expect } from 'vitest';
-import { assembleStream, reduceChunk, newAccumulator, finishAccumulator, DELTA_BATCH_CHARS, type ModelPiece } from '../src/model-stream';
-import { pendingLine } from '@lumenize/resources/turn-liveness';
+import { assembleStream, reduceChunk, newAccumulator, finishAccumulator, type ModelPiece } from '../src/model-stream';
 
 const chunk = (delta: unknown, finish: string | null = null) =>
   `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish, index: 0 }], id: 'x', object: 'chat.completion.chunk' })}\n`;
@@ -32,7 +31,7 @@ function streamOf(text: string, pieces = 7): ReadableStream<Uint8Array> {
 }
 
 describe('assembleStream', () => {
-  it('rebuilds the whole-response shape the loop parses — reasoning, a complete tool call, the finish', async () => {
+  it('rebuilds the whole-response shape `parseModelTurn` reads — reasoning, a complete tool call, the finish', async () => {
     const out = await assembleStream(streamOf(SAMPLE));
     const msg = out.choices[0]!.message;
     expect(msg.reasoning_content).toBe('The user wants a file named hello.txt. I should use the tool.');
@@ -43,15 +42,6 @@ describe('assembleStream', () => {
     expect(JSON.parse(msg.tool_calls![0]!.function.arguments)).toEqual({ path: 'hello.txt', content: 'hello' });
     expect(out.choices[0]!.finish_reason).toBe('tool_calls');
     expect(out.usage).toEqual({ prompt_tokens: 89, completion_tokens: 51 });
-  });
-
-  it('hands the reasoning out live, batched, in order, and complete', async () => {
-    const deltas: string[] = [];
-    await assembleStream(streamOf(SAMPLE, 11), (t) => deltas.push(t));
-    expect(deltas.join('')).toBe('The user wants a file named hello.txt. I should use the tool.' + pendingLine('write_file'));
-    expect(deltas.length).toBeGreaterThan(1);                           // batched, not one lump…
-    expect(deltas.length).toBeLessThan(15);                             // …and not one per token
-    for (const d of deltas.slice(0, -1)) expect(d.length).toBeGreaterThanOrEqual(DELTA_BATCH_CHARS);
   });
 
   it('is byte-boundary agnostic — the same result however the stream is cut', async () => {
@@ -69,15 +59,6 @@ describe('assembleStream', () => {
     expect(tc).toEqual([{ id: 'c', type: 'function', function: { name: 'f', arguments: '{"a":1}' } }]);
   });
 
-  it('says which tool call has begun as soon as its name arrives, once, before its arguments', async () => {
-    const deltas: string[] = [];
-    await assembleStream(streamOf(SAMPLE), (d) => deltas.push(d));
-    const live = deltas.join('');
-    expect(live.split('preparing write_file…').length - 1).toBe(1);
-    // The arguments themselves never reach the live text.
-    expect(live).not.toContain('"content"');
-  });
-
   it('says which piece is reasoning, which is the reply\'s text, and which is part of a tool call', async () => {
     const pieces: ModelPiece[] = [];
     await assembleStream(streamOf([
@@ -87,21 +68,21 @@ describe('assembleStream', () => {
       chunk({ tool_calls: [{ index: 0, id: 'c', type: 'function', function: { name: 'build', arguments: '' } }] }),
       chunk({ tool_calls: [{ index: 0, function: { arguments: '{"pre' } }] }),
       chunk({}, 'tool_calls'),
-    ].join('\n')), undefined, undefined, { onPiece: (p) => pieces.push(p) });
+    ].join('\n')), undefined, { onPiece: (p) => pieces.push(p) });
     expect(pieces).toEqual([
       { kind: 'reasoning', text: 'Sam is away' },
       { kind: 'text', text: 'Pasta' },
-      { kind: 'tool', text: '' },
+      { kind: 'tool', text: '', begins: 'build' },
       { kind: 'tool', text: '{"pre' },
     ]);
   });
 
-  it('says it once when a stream repeats the call\'s name on every fragment, as some lanes do', () => {
-    const acc = newAccumulator();
+  it('names a call\'s tool once, when a stream repeats the name on every fragment, as some lanes do', () => {
+    const pieces: ModelPiece[] = [];
+    const acc = newAccumulator((piece) => pieces.push(piece));
     const frag = (args: string) => ({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'build', arguments: args } }] } }] });
     reduceChunk(acc, frag('{"pre'));
     reduceChunk(acc, frag('view":true}'));
-    const out = acc.pendingDelta;
-    expect(out.split('preparing build…').length - 1).toBe(1);
+    expect(pieces).toEqual([{ kind: 'tool', text: '{"pre', begins: 'build' }, { kind: 'tool', text: 'view":true}' }]);
   });
 });

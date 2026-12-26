@@ -1,20 +1,18 @@
 /**
- * A running turn is on record: its row before its first model call, each round as the reply
- * arrives and as each call lands, and what it came to in its `TurnSummary`.
+ * What a turn of Studio's leaves in storage: a file it read, by the blob of what it read, and its rounds,
+ * which are found among every other turn's.
  *
- * vitest-plugin with the model scripted, for what the real model cannot be made to do on cue: a
- * reply held at a chosen round, a turn whose rounds pass one page of a query. The turn's row
- * and the Workspace's blobs are rows no client sees. Every person here logs in through the real
- * Registry (ADR-009 rung 2). `rounds-as-they-land` reads a real turn's rounds in `/live`.
+ * It runs here with the model scripted, since the Workspace's blobs are rows no client sees, and no real
+ * turn takes a thousand rounds. Every person here logs in through the real Registry (ADR-009 rung 2).
+ * That each round is stored as it lands, and the summary with the reply, is held for the shared code in
+ * `agent-turn-parts.test.ts`, and `rounds-as-they-land` reads a real turn's rounds in `/live`.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import type { TransactionResult } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, ROUNDS_NODE_ID, TURN_SUMMARIES } from '@lumenize/nebula';
-import type { Galaxy } from '@lumenize/nebula';
-import { universeAdminClient, createInvitedClient, turnCallsOf, turnSummaryOf, replyTo, turnRoundsOf } from '../../test-helpers';
-import { NebulaClientTest, StudioClientTest } from './index';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, ROUNDS_NODE_ID } from '@lumenize/nebula';
+import { universeAdminClient, turnCallsOf, replyTo, turnRoundsOf } from '../../test-helpers';
+import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
@@ -22,12 +20,6 @@ const uniqueGalaxy = () => `ts-${crypto.randomUUID().slice(0, 8)}.app`;
 const email = (tag: string) => `${tag}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 const toolCall = (name: string, args: unknown, id: string) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const reply = (calls: unknown[], content = '') => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: calls } }] });
-
-const entries: Array<{ namespace: string; message: string; data?: Record<string, unknown> }> = [];
-beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
-afterEach(() => clearDebugSink());
-const held = (scope: string, what: 'model call held' | 'build held', call?: number) => vi.waitFor(() => expect(entries.some((e) =>
-  e.namespace === 'nebula.GalaxyTest.hold' && e.message === what && e.data?.instanceName === scope && (call === undefined || e.data?.call === call))).toBe(true), { timeout: 15_000 });
 
 /** An app's admin on its Galaxy's page, with the chat ontology installed and a chat subscription. */
 async function app() {
@@ -44,105 +36,7 @@ async function app() {
   };
 }
 
-describe('a turn is stored as a row and its rounds', { timeout: 90_000 }, () => {
-  // MUTATION: store a round without its provider call (`raw`), and the per-round run rebuilds
-  // nothing it can send.
-  it('runs round by round through the Galaxy\'s own store, sending the model what a straight run sends', async () => {
-    const script = [
-      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], 'reading'),
-      reply([toolCall('build', {}, 'b1')], 'building'),
-      reply([{ id: 'w1', type: 'function', function: { name: 'write_file', arguments: '{ not json' } }], 'oops'),
-      reply([toolCall('read_file', { path: 'src/App.vue' }, 'r2')], 'again'),
-      reply([toolCall('mark_complete', { message: 'done' }, 'c1')]),
-    ];
-    const runs: Array<{ out: { stop: string; invocations: number; params: unknown[] }; seen: unknown[][] }> = [];
-    for (const perRound of [false, true]) {
-      const a = await app();
-      await a.probe((g) => g.setBuildFaultsForTest({ findings: ['src/App.vue(1,1): error TS2339: Property x does not exist.'] }));
-      const out = await a.probe((g) => g.runOverStoreForTest(crypto.randomUUID(), 'look around', script, perRound));
-      runs.push({ out, seen: await a.probe((g) => g.takeSeenMessagesForTest()) });
-      a.dispose();
-    }
-    const [straight, byRound] = runs as [typeof runs[0], typeof runs[0]];
-    expect([straight.out.stop, byRound.out.stop]).toEqual(['complete', 'complete']);
-    expect([straight.out.invocations, byRound.out.invocations]).toEqual([1, 5]);
-    expect(byRound.seen).toHaveLength(5);
-    expect(byRound.seen).toEqual(straight.seen);
-    expect(byRound.out.params).toEqual(straight.out.params);
-  });
-
-  // Rounds of about 800 kB of text each, so by the fourth model call the turn's rounds pass the
-  // 2 MB a page of a query carries.
-  // MUTATION: read only the first page of rounds, and the rebuilt turn sends the model fewer rounds
-  // than it ran.
-  it('reads a turn\'s rounds across every page once they pass one, and runs to the end', async () => {
-    const big = (tag: string) => `${tag}:${'x'.repeat(800_000)}`;
-    const script = [
-      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], big('one')),
-      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r2')], big('two')),
-      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r3')], big('three')),
-      reply([toolCall('mark_complete', { message: 'done' }, 'c1')]),
-    ];
-    const a = await app();
-    const message = crypto.randomUUID();
-    const out = await a.probe((g) => g.runOverStoreForTest(message, 'look around', script, true));
-    expect([out.stop, out.invocations]).toEqual(['complete', 4]);
-    const seen = await a.probe((g) => g.takeSeenMessagesForTest()) as Array<Array<{ role: string; content: unknown }>>;
-    const sentToLast = seen.at(-1)!.filter((m) => m.role === 'assistant').map((m) => String(m.content).split(':')[0]);
-    expect(sentToLast).toEqual(['one', 'two', 'three']);
-    a.dispose();
-  });
-
-  // MUTATIONS: write the row after the first model call → the held call finds none; leave the
-  // row at the commit → its key is still there.
-  it('writes the row before the first model call, stores each round as it lands, and stores the summary with the reply', async () => {
-    const a = await app();
-    // A collaborator, whose invite names `write` at `messages` and `read` at `chat`, over the `rounds` node.
-    const memberEmail = email('collab');
-    expect(await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<Galaxy>().resources.invite(V, [{ email: memberEmail, grants: COLLABORATOR_GRANTS }])))
-      .toEqual({ accepted: 1, errors: [] });
-    const { client: member } = await createInvitedClient(NebulaClientTest, new Browser(), a.scope, a.scope, memberEmail, V);
-
-    await a.probe((g) => g.seedChatScriptForTest([
-      reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], 'one'),
-      reply([toolCall('read_file', { path: 'src/App.vue' }, 'r2'), toolCall('build', {}, 'b1')], 'two'),
-      reply([toolCall('mark_complete', { message: 'Looked around.' }, 'c1')]),
-    ]));
-    await a.probe((g) => g.holdModelCallForTest(1));
-    const posted = await a.admin.postUserMessage('Look around the app.');
-    await held(a.scope, 'model call held', 1);
-
-    const row = await a.probe((g) => g.turnRowForTest()) as { prompt: unknown[]; messageSnapshot: { id: string }; message: string; shown: string[]; sourceCommit?: string; interrupted: number[] };
-    expect(row.messageSnapshot.id).toBe(posted);
-    expect(row.prompt).toHaveLength(2);
-    expect(row.shown).toContain(posted);
-    expect(typeof row.sourceCommit).toBe('string');
-    expect(row.interrupted).toEqual([]);
-    expect(await a.rounds(row.message)).toEqual([]);
-
-    await a.probe((g) => g.holdModelCallForTest(3));
-    await a.probe((g) => g.releaseForTest());
-    await held(a.scope, 'model call held', 3);
-    // Mid-turn, a collaborator reads the first two rounds, each call with whose claims it ran under.
-    const calls = await turnCallsOf(member, a.scope, row.message);
-    expect(calls.map((c) => [c.round, c.name, c.messageSnapshot?.id, c.claims?.sub])).toEqual([
-      [1, 'read_file', posted, a.admin.claims!.sub], [2, 'read_file', posted, a.admin.claims!.sub], [2, 'build', posted, a.admin.claims!.sub],
-    ]);
-
-    await a.probe((g) => g.releaseForTest());
-    const message = await a.replyTo(posted);
-    expect(message.id).toBe(row.message);
-    expect(await a.probe((g) => g.turnRowForTest())).toBeUndefined();
-    expect(message.value).toEqual({ content: 'Looked around.', answers: [posted] });
-    expect((await turnSummaryOf(member, row.message))!.rounds).toBe(3);
-    expect(await a.rounds(row.message)).toHaveLength(3);
-    // MUTATION: write the summary in a transaction of its own → its moment differs from the reply's.
-    const [summary] = (await a.admin.resources.queryCurrent(TURN_SUMMARIES)).snapshots;
-    expect(summary!.meta.validFrom).toBe(message.meta.validFrom);
-    member[Symbol.dispose]();
-    a.dispose();
-  });
-
+describe('what a turn leaves in storage', { timeout: 90_000 }, () => {
   // MUTATION: record a read by a blob of something other than its content, and neither id reads
   // back as what the model was sent.
   it('records two different blob ids for a file read before and after a write of it, each the content the model was sent', async () => {

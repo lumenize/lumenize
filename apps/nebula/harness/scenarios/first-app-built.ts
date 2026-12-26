@@ -1,7 +1,7 @@
 /**
  * **A prompt typed into the rendered composer produces a built app in the preview.**
  *
- * The UI half of the codegen loop. `studio-codegen-rest` already drives one real turn at the API
+ * The UI half of a turn that builds. `studio-codegen-rest` already drives one real turn at the API
  * level and `build-box` drives the container build — neither says a person can type a sentence and
  * watch an app appear. What is only covered here: the composer posts, the thread renders the turn
  * from its durable subscription, the empty-thread hint gets out of the way, no spurious failure
@@ -74,6 +74,7 @@ import { summaryOf, threadOf } from '../lib/replies';
 import { checkedTurnCallsOf, turnCallsOf } from '../lib/turn-calls';
 import { turnLineNow } from '../lib/studio-chat';
 import { LOG_WAIT_MS, loggedAfter } from '../lib/stdio';
+import { until } from '../lib/until';
 import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
 import { provisionAndLogin, requestMagicLink, nameOfSlug } from '../../test/lib/email-login';
 import { NOTHING_BUILT_TEXT } from '../../src/serve';
@@ -85,7 +86,7 @@ export const needsContainer = true;
  *  flooded. `nebula.Galaxy.model` writes how each model call ended, and the whole body of one
  *  Workers AI refuses: two sweeps' build turns ended on a 400 whose cause the reply cuts short
  *  (2026-10-12). */
-export const bootVars = { DEBUG: 'nebula.Galaxy.warm,nebula.Galaxy.teardown,nebula.Galaxy.build,nebula.Galaxy.writeSource,nebula.Galaxy.stream,nebula.Resources.stream,nebula.Galaxy.model' };
+export const bootVars = { DEBUG: 'nebula.Galaxy.warm,nebula.Galaxy.teardown,nebula.Galaxy.build,nebula.Galaxy.writeSource,nebula.Galaxy.turn,nebula.Resources.stream,nebula.Galaxy.model' };
 
 /** The Galaxy's own markers, parsed leniently off the dev stack's stdio — the log objects are
  *  pretty-printed JSON, one per `console.debug`; anything that is not one of ours is skipped. */
@@ -260,6 +261,11 @@ export async function run(stack: DevStack): Promise<void> {
 
     const prompt = 'Build me a wishlist app: add an item with a name, list the items, and let me remove one.';
     await composer.fill(prompt);
+    // Whether the line ever said that the turn is thinking, since limb 3's checks read what follows the
+    // words. They can go in half a second, so the page itself watches for them, from before the post.
+    let saidThinking = false;
+    page.getByText('Lumenize is thinking…').first().waitFor({ timeout: TURN_TIMEOUT_MS })
+      .then(() => { saidThinking = true; }, () => { /* limb 3 says that it never came */ });
     await composer.press('Enter');
     // The poster's own message renders from the DURABLE subscription (there is no optimistic echo),
     // so this wait covers post → commit → fanout → render.
@@ -276,7 +282,7 @@ export async function run(stack: DevStack): Promise<void> {
     // assertion cannot see (testing.md's self-heal trap):
     //  (a) the failure banner painting mid-turn — the idle window elapsing on a turn that is alive.
     //      This is the flash seen on the first hand drive, and the server heartbeat exists to make
-    //      it impossible (`turn-heartbeat.ts` beats through the silent model call and build);
+    //      it impossible (`agent-turn.ts` beats through the silent model call and build);
     //  (b) a line that says the turn is working, with nothing written — a keepalive carries no text,
     //      and the client hook must re-arm without painting it. Either one self-heals seconds later
     //      and leaves a green end state.
@@ -292,6 +298,8 @@ export async function run(stack: DevStack): Promise<void> {
     //      of the steps taken, which a turn that builds must raise above zero.
     const clocksSeen = new Set<string>();
     let stepsSeen = 0;
+    // Whether the line ever said that the turn is working, as `saidThinking` is for the other.
+    let saidWorking = false;
     //  (f) the preview is LOCKED while the turn runs, and says so: the lock was over the frame and
     //      the working notice showed, at a moment the line was up. Limb 4 reads it gone afterwards.
     let lockSeen = false;
@@ -349,8 +357,15 @@ export async function run(stack: DevStack): Promise<void> {
               throw new Error(`the transcript modal must keep its last line in view as it grows: scrolled ${scroll.top} + ${scroll.client} of ${scroll.height}`);
             }
             await page.getByTestId('turn-transcript-close').click();
+            // A link to a turn this page never heard says so, whatever another turn has streamed.
+            await page.evaluate(() => { history.pushState({}, '', '?transcript=never-streamed'); dispatchEvent(new PopStateEvent('popstate')); });
+            const other = page.locator('[data-testid="turn-transcript"], [data-testid="turn-transcript-missing"]');
+            await other.first().waitFor({ state: 'visible', timeout: 5_000 });
+            if (await page.getByTestId('turn-transcript').count() > 0) throw new Error('the transcript modal showed one turn\'s words under a link that names another');
+            await page.getByTestId('turn-transcript-close').click();
           }
         }
+        if (line.says.includes('is working')) saidWorking = true;
         if (line.says.includes('is thinking')) {
           if (!thinkingFirst) thinkingFirst = { clock: line.clock, at: Date.now() };
           else if (!thinkingMoved && Date.now() - thinkingFirst.at >= 2_000) {
@@ -409,6 +424,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.ok(tailsSeen.size >= 2,
       `the reply must STREAM — the line's last words took ${tailsSeen.size} distinct value(s); one or none means ` +
       'the text landed whole when the model returned, which is the pre-streaming shape');
+    assert.ok(saidThinking && saidWorking, `the line must say the turn is thinking and then that it is working, and it said ${JSON.stringify({ saidThinking, saidWorking })}`);
     assert.ok(transcriptChecked, 'the transcript modal was never exercised — the line never had two tails to click between');
     console.error(`  ✓ limb 3 — a durable agent reply rendered, the turn stayed healthy, and it STREAMED ` +
       `(${tailsSeen.size} tails; transcript read mid-stream)` +
@@ -450,13 +466,6 @@ export async function run(stack: DevStack): Promise<void> {
     /** A mark on the frame's window, which a navigation of the frame clears. */
     const markFrame = async () => (await inPreview(() => { (window as unknown as { __mark?: boolean }).__mark = true; return true; })) === true;
     const frameMarked = async () => (await inPreview(() => (window as unknown as { __mark?: boolean }).__mark === true)) === true;
-    const until = async (ms: number, check: () => Promise<boolean>): Promise<boolean> => {
-      for (const deadline = Date.now() + ms; ;) {
-        if (await check()) return true;
-        if (Date.now() > deadline) return false;
-        await new Promise((r) => setTimeout(r, 200));
-      }
-    };
     // The build turn's manifest, printed on every run: on a red it says whether a build ever
     // succeeded (a stop with no refreshed preview is the model's) or the dist never arrived
     // (refreshed, then a 404); on a green it is the record of what the turn did. Read first,
@@ -524,7 +533,7 @@ export async function run(stack: DevStack): Promise<void> {
       undefined, { timeout: 60_000, polling: 250 });
     assert.ok(await markFrame(), 'the preview frame could not be marked before Reload');
     await reloadButton.click();
-    assert.ok(await until(30_000, async () => !(await frameMarked())), 'the Reload control never navigated the preview frame');
+    await until(frameMarked, (marked) => !marked, 'the Reload control to navigate the preview frame');
     console.error(`  ✓ limb 5 — the preview serves the built app (${served.body.length} bytes); Reload navigates the frame`);
 
     // ── LIMB 6: a reloaded Studio renders the built app, and leaves a current frame put ──────────
@@ -571,7 +580,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 8: a plain question after the build gets its reply through the SAME path, and
     //            every warm this run fired was followed by a teardown ────────────────────────
-    // There is one assembly for every turn; a question ends the loop with the reply as the
+    // There is one assembly for every turn; a question ends the turn with the reply as the
     // answer. Only a write warms, so a question's turn starts no box and a bare "no box
     // running afterwards" would pass with the teardown deleted. What is asserted instead is
     // the pairing, per turn, on the Worker's own markers: the BUILD turn certainly warmed

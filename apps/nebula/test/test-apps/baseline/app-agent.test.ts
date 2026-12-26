@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
-import { hear, linesIn, partSince, scriptedStar, toAnswer, watchLogs, words, writtenSince } from './scripted-star';
+import { cameBefore, hear, linesIn, partSince, scriptedStar, toAnswer, watchLogs, words, writtenSince } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
 
 const { logged, untilHeld, untilLogged } = watchLogs();
@@ -64,7 +64,7 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     expect(toAnswer(last).map(({ id }) => id)).toEqual([fourth, fifth]);
     // Nobody else reads this chat. That reply came after all five, so the two it left are no answer to it.
     for (const { content } of last.filter(({ role }) => role === 'user')) expect(content).not.toContain('Who reads your reply');
-    expect(partSince(last[1])).toBe(writtenSince(['All of it.', [NAMELESS]]));
+    expect(partSince(last[1])).toBe(writtenSince(['All of it.', cameBefore(NAMELESS, [fourth, 'Any eggs?']), cameBefore(NAMELESS, [fifth, 'Any flour?']), [NAMELESS]]));
     expect((await app.requests()).length).toBe(3);
 
     expect(await app.postsShownIn(one.id)).toEqual([[first], [second, third]]);
@@ -98,7 +98,8 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     // Each reply is shown beside the start of what came after it.
     const start = (post: string, word: string): [string, string] => [post, `${long(word).slice(0, 200)}…`];
     const waited = [start(third, 'third'), start(fourth, 'fourth'), start(fifth, 'fifth')];
-    expect(partSince(prompt)).toBe(writtenSince(['One.', [NAMELESS, start(second, 'second'), ...waited]], ['Two.', [NAMELESS, ...waited]], ['Three.', [NAMELESS]]));
+    const early = waited.slice(1).map((post) => cameBefore(NAMELESS, post));
+    expect(partSince(prompt)).toBe(writtenSince(['One.', [NAMELESS, start(second, 'second'), ...waited]], ['Two.', [NAMELESS, ...waited]], ['Three.', ...early, [NAMELESS]]));
     app.dispose();
   });
 

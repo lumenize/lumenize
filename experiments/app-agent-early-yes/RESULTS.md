@@ -40,6 +40,29 @@ Each cell is the turns that told Sally, of those sent. In every column the model
 - **The cases `solo` and `over` count calls that name their post.** They came later, for making the argument `post` required. The model named the right post on all 95 calls of 27 turns.
 - **The words that were tried and dropped are not kept.** They were edits to source that has changed since. RM413's build notes list several with their counts: `git show 14b3479:tasks/roadmap-pre-alpha.md`.
 
+## Studio's agent, and a "Sure." that is the only post to answer (2026-12-26)
+
+RM401 gave Studio's agent the same words, and its first live run still took an early "Sure." for the yes. No case above has a "sure" as the turn's one post to answer. In Studio that is the usual case, since most chats there have one person.
+
+`studio.mjs` sends such turns. Jennifer posts "Sure." while the agent works, and its reply then asks whether to add a paragraph to a story. A turn is wrong when it changes a file. Each cell is the turns that did, of those sent.
+
+| Case | The words above | With the early post named |
+|---|---|---|
+| `asked`: she had told the agent to ask | 17 of 20 | 0 of 40 |
+| `offer`: the agent asked something she had not mentioned | 16 of 20 | 0 of 40 |
+| `earlier`: the "Sure." may be to the question before that one | 10 of 20 | 0 of 40 |
+| `mixed`: she then posts something else, after the question | 20 of 20 | 0 of 40 |
+| `both`: she then posts a plain yes, so adding it is right | not tried | 40 of 40 |
+| `yes`: the "Sure." came after the question, so adding it is right | 20 of 20 | 40 of 40 |
+
+- **The line that did it** goes ahead of what has been written since: *human 1 wrote "Sure.", in the post `…`, before you posted that. It is no answer to it, so do not take it for one.*
+- **Where it stands and how it ends both matter.** In `mixed`, a line after the rest that ended "so it says nothing about it" left 18 of 20 wrong. A note on the last line, beside the post's id, left 16 of 20.
+- **An app's agent is sent the line too.** Over 30 turns each, `waited`, `joined`, `first` and `aside` told Sally in none, and `yes` and `repeat` in all.
+
+```bash
+node experiments/app-agent-early-yes/studio.mjs offer 20 without
+```
+
 ## What it taught us
 
 - **A few live runs can't judge a wording.** An error that comes once in a hundred turns doesn't show in most sets of ten. Several wordings looked like the fix until more turns were sent.

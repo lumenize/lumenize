@@ -122,7 +122,7 @@ A few rules bend for it, each because nothing real lives there:
 
 - **It holds personas.** Mary, Sally and Gerry are a cast of test users, and each is a member of the Star like any other. What sets a persona apart is its address: the host `mary--dev.crm.acme.lumenize.dev` spells `mary--dev.crm.acme@lumenize.dev`, a mailbox nobody sits behind. So the Worker's mail handler accepts a persona's invite when it arrives, in plain code, and drops a login link sent there, so nobody signs in as one. A persona's tab holds a session of its own, which its first refresh opens from its opener's through the impersonation mint (§ *Impersonation*).
 - **An invite into the Galaxy makes the invitee its admin** (§ *Grants*).
-- **The agent works there through a person's own tab.** Its turn runs on the Galaxy under the claims of whoever posted, and a collaborator's claims on the Galaxy's page reach nothing in the Star. So it asks that person's Studio to run code in a tab: their own page on the Star's host, to invite the cast and set its grants, or a persona's, to make what that persona would make (§ *When the agent acts*).
+- **The agent works there through a person's own tab.** Each call of its turn runs on the Galaxy under the claims on the post it is for, and a collaborator's claims on the Galaxy's page reach nothing in the Star. So it asks the Studio of the person who wrote that post to run code in a tab: their own page on the Star's host, to invite the cast and set its grants, or a persona's, to make what that persona would make (§ *When the agent acts*).
 
 ### The three roles a scope plays
 
@@ -476,15 +476,13 @@ Studio's agent does two things in a chat: it writes on a user-developer's behalf
 
 **When it talks, it posts as itself.** Every message the agent puts in the chat names `agent:lumenize` as its subject, with no `act`, and passes the same check as anyone's post, against the agent's own grant; so does its reading of the thread it answers. That is what lets it post an outcome with no person's call to post in, or answer people from a turn of its own.
 
-**A post waits until an agent message answers it, and can be worked for as long as it waits.** Nothing is kept in memory for it: the post and its recorded claims are in the Galaxy's storage, so a restart loses neither. A turn starts with every post that waits, and the agent is shown each new one before its next call to the model. The turn ends with a message naming the posts it was there to answer, which is what answers them. Say Austen posts again while the agent is writing "Done, Jennifer and Austen". That message follows her new post and doesn't answer it, so the post gets the next turn. If a post changes under the turn working on it, the turn stops and answers nothing, and the post waits again with its new words.
+**A post waits until an agent message answers it, and can be worked for as long as it waits.** Nothing is kept in memory for it: the post and its recorded claims are in the Galaxy's storage, so a restart loses neither. A turn starts with every post that waits, and the agent is shown each new one before its next call to the model. The turn ends with a message naming the posts it was there to answer, which is what answers them. Say Austen posts again while the agent is writing "Done, Jennifer and Austen". That message follows her new post and doesn't answer it, so the post gets the next turn.
 
 The id `agent:lumenize` is self-describing and syntactically not a human, so a record names it apart from a token-attested subject at a glance ([ADR-016](../adr/016-record-the-acting-principal.md)). The agent does hold a Profile, shown as Lumenize, so it renders like any other participant (§ *Profiles*).
 
 **An app's own agent works the same way, in the app's Star.** It may also speak first in a chat that has gone quiet. It holds nobody's claims then, so of the tenant's data it reads only that chat and who is in the app.
 
 Two inversions are tempting and both are wrong. A membership would give the agent a login, with passage and dominion that then have to be confined, where a grant in the Galaxy's orgTree confines it to the one audience it serves, in plain sight of every member. And the subject and actor are composed server-side: a client able to name either would defeat the record entirely.
-
-> **Today's code differs.** A turn that a restart or a deploy cuts off goes on when anything next reaches the Galaxy, or says it could not, but a post no turn had taken up waits until someone posts again: nothing yet checks, when the Galaxy wakes, for a post left waiting. Studio's agent still picks one post for each turn, and does all of the turn's work under the claims on it. It reads the posts that came meanwhile only before its last message.
 
 ### Attribution
 

@@ -21,7 +21,9 @@
  *     says. Gerry's tab comes to open as Gerry with O in `act`, and Gerry holds `write` on the
  *     node `deals`, which the hook made. Every `run_in_tab` call the turn sent to a tab ran under O's claims, O's Studio
  *     heard its tabs answer, and P's Studio heard nothing. *Reds if the Galaxy asks a Studio of
- *     anyone but the person the turn works for.*
+ *     anyone but the person whose post the call is for.* The turn ends its run to wait for a tab and goes on in
+ *     another, and on O's page neither its clock nor its steps go back. *Reds if the page goes by the
+ *     id of the stream, which each run has its own of.*
  *  2. **A persona's data is made in that persona's tab.** O asks for a deal as Gerry, one the file
  *     does not list, so no earlier turn can have made it. The stored
  *     record of the Deal names Gerry as its subject and O as the actor, and no agent. *Reds if
@@ -53,6 +55,7 @@ import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
 import { waitForPost, waitForReply } from '../lib/replies';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
+import { requireOneTurnOn, turnLinesUntil, type TurnLineLook } from '../lib/studio-chat';
 import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
 import { waitForDebugLines, loggedAfter, LOG_WAIT_MS, type DebugLine } from '../lib/stdio';
@@ -246,12 +249,16 @@ export async function run(stack: DevStack): Promise<void> {
     const thread = watcher.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
+    /** What the asker's page showed of the last turn asked for, while it ran. */
+    let looks: TurnLineLook[] = [];
     /** O, or `as`, posts `text` from Studio's composer, and the agent's reply comes back. */
     const ask = async (text: string, as: { page: Page; sub: string } = { page: o.page, sub: oToken.sub }): Promise<Value> => {
       const composer = as.page.getByPlaceholder(COMPOSER);
       await composer.fill(text);
       await composer.press('Enter');
-      const { id, value } = await waitForReply(watcher, thread, await waitForPost(watcher, thread, as.sub, text), TURN_TIMEOUT_MS);
+      const reply = waitForReply(watcher, thread, await waitForPost(watcher, thread, as.sub, text), TURN_TIMEOUT_MS);
+      looks = await turnLinesUntil(as.page, reply);
+      const { id, value } = await reply;
       return { ...(value as Value), id, calls: await checkedTurnCallsOf(watcher.client, id, () => treeOf(driver.client, 'STAR', dev)) as ToolCall[] };
     };
     const runsOf = (reply: Value) => (reply.calls ?? []).filter((tc) => tc.name === 'run_in_tab');
@@ -274,21 +281,21 @@ export async function run(stack: DevStack): Promise<void> {
     const builtRuns = runsOf(built);
     record('turn 1', built);
     assert.ok(builtRuns.some((tc) => tc.result?.ok === true), `the turn ran no code in a tab that returned: ${describe(built)}`);
-    assert.ok(sentOf(built).every((tc) => tc.claims?.sub === oToken.sub), `every run_in_tab call sent to a tab must run under O's claims, whose post the turn took up: ${describe(built)}`);
+    assert.ok(sentOf(built).every((tc) => tc.claims?.sub === oToken.sub), `every run_in_tab call sent to a tab must run under O's claims, whose post it names: ${describe(built)}`);
     // The call left the Galaxy, and nothing waited for it: the run that sent it ended, tearing its
     // box down, before the tab's answer reached the call's result handler, and the answer started
     // a run of its own. Each run's teardown names the run, so the turn's first answer sits between
     // two runs' teardowns. A Galaxy that waited for the tab in memory would log none between them.
-    const tookUpOf = (all: DebugLine[]) => all.find((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'took up' && l.data.postId === built.answers?.[0]);
-    const answersOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.runInTab' && l.message === 'a tab answered' && l.data.message === built.id)
+    const startOf = (all: DebugLine[]) => all.find((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'turn started' && l.data.posts?.includes(built.answers?.[0]));
+    const answersOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.runInTab' && l.message === 'a tab answered' && l.data.instanceName === galaxy)
       .sort((a, b) => (loggedAfter(a, b) ? 1 : -1));
     const runTeardownsOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.teardown' && l.data.instanceName === galaxy && typeof l.data.run === 'string');
     const boundary = (all: DebugLine[]) => {
-      const tookUp = tookUpOf(all);
-      const [answer] = answersOf(all);
-      if (!tookUp || !answer) return undefined;
+      const start = startOf(all);
+      const answer = start && answersOf(all).find((l) => loggedAfter(l, start));
+      if (!answer) return undefined;
       const teardowns = runTeardownsOf(all);
-      const before = teardowns.filter((l) => loggedAfter(l, tookUp) && loggedAfter(answer, l)).sort((a, b) => (loggedAfter(a, b) ? -1 : 1))[0];
+      const before = teardowns.filter((l) => loggedAfter(l, start) && loggedAfter(answer, l)).sort((a, b) => (loggedAfter(a, b) ? -1 : 1))[0];
       const after = teardowns.filter((l) => loggedAfter(l, answer)).sort((a, b) => (loggedAfter(a, b) ? 1 : -1))[0];
       return { before, after };
     };
@@ -296,6 +303,8 @@ export async function run(stack: DevStack): Promise<void> {
     const around = boundary(lines)!;
     assert.ok(around.before, 'the run that sent the turn\'s first run_in_tab call must have ended, tearing down, before the tab answered');
     assert.notEqual(around.before.data.run, around.after!.data.run, 'the tab\'s answer must continue the turn in a run of its own');
+    // The page follows the turn by the post that began it, so the next run's stream goes on from this one's.
+    requireOneTurnOn(looks, "O's");
     const oHeard = await heard(o.page);
     assert.ok(oHeard.length >= builtRuns.filter((tc) => tc.result !== undefined).length,
       `O's Studio must have heard a tab answer each run that returned: heard ${oHeard.length}`);
@@ -323,6 +332,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(tree.ok, true, `O's page could not read the tree: ${tree.error}`);
     assert.equal(tree.value.deals, DEALS_NODE_ID, 'the node `deals` must be the one the hook made, under the id it exports');
     assert.equal(tree.value.tier, 'write', 'Gerry must hold `write` on `deals`, as the file says');
+    console.error(`  · O's page showed the turn at work in each of ${looks.length} looks, up to ${looks.at(-1)!.clock} and ${looks.at(-1)!.steps} steps`);
     console.error("  ✓ limb 1 — the turn built the cast from O's own tab: Gerry is a member with write on the hook's deals, and P's Studio was asked nothing");
 
     // ── LIMB 2: a persona's data is made in that persona's tab ────────────────────────────────
@@ -357,7 +367,7 @@ export async function run(stack: DevStack): Promise<void> {
     const wiped = await ask('Wipe the test data. Change no code.', { page: p.page, sub: pToken.sub });
     record('turn 3', wiped);
     assert.ok(sentOf(wiped).length > 0 && sentOf(wiped).every((tc) => tc.claims?.sub === pToken.sub),
-      `every run_in_tab call sent to a tab must run under P's claims, whose post the turn took up: ${describe(wiped)}`);
+      `every run_in_tab call sent to a tab must run under P's claims, whose post it names: ${describe(wiped)}`);
     assert.equal((await heard(o.page)).length, oHeardBefore, "O's Studio must have been asked to run nothing for P's turn");
     type After = { deals?: string; tier?: string; granted?: number; lastSub?: string; titles: Array<{ id: string; title: string; sub: string; actSub?: string }> };
     const readAfter = async (): Promise<After | undefined> => {

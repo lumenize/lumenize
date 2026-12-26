@@ -1,56 +1,13 @@
 /**
- * The pure pieces of the agent loop: which posts wait, what an agent message says it answers,
- * and what the model is told about posts. Each is a function of its arguments, which is why
- * these need no running system; `waiting-posts.test.ts` drives them behind real clients, and
- * `waiting-posts-answered` behind real logins and the real model.
+ * What a page of Studio reads off the agent's posts and rounds: which call acted for whom, in what
+ * order, and the name a post stands under. Each is a function of its arguments, which is why these need
+ * no running system; `waiting-posts-answered` reads the same bylines behind real logins and the real model.
  */
 import { describe, it, expect } from 'vitest';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { ParticipantRef } from '@lumenize/resources/client';
 import { messageByline, toolCallMarks, turnCalls, roundsOf } from '../src/participants';
 import { ROUNDS_NODE_ID } from '../src/chat-constants';
-import { CODEGEN_TOOLS, DECISION_TOOLS, MESSAGE_ONLY_TOOLS, TOOL_CONTRACT, toolProperties } from '../src/codegen-loop';
-import { unknownKeys } from '../src/tool-args';
-import type { LoopToolDeps } from '../src/codegen-loop';
-import { renderClosingRequest, renderDecisionRequest } from '../src/codegen-loop';
-
-describe('what the prompt says about waiting posts', () => {
-  it('a decision\'s request lists the waiting posts, each of which can be taken up', () => {
-    const request = renderDecisionRequest([
-      { postId: 'j1', speaker: 'human 1', content: 'build a wishlist' },
-      { postId: 'a1', speaker: 'human 2', content: 'hello?' },
-    ]);
-    expect(request).toContain('- post j1 (human 1): build a wishlist\n- post a1 (human 2): hello?');
-  });
-
-  // Every waiting post can be worked, so nothing the model reads sorts posts into held and not.
-  // Mutation: leave the `held` label in `renderDecisionRequest`, or the sentence on held posts in
-  // `TOOL_CONTRACT`, and this finds the word.
-  it('tells the model of no held set, in the contract, any tool or either request', () => {
-    const told = [
-      TOOL_CONTRACT,
-      ...[...CODEGEN_TOOLS, ...DECISION_TOOLS, ...MESSAGE_ONLY_TOOLS].map((tool) => JSON.stringify(tool)),
-      renderDecisionRequest([{ postId: 'j1', speaker: 'human 1', content: 'build a wishlist' }]),
-      renderClosingRequest([{ postId: 'a1', speaker: 'human 2', content: 'sort by name' }]),
-    ];
-    for (const text of told) expect(text).not.toMatch(/\bheld\b/i);
-  });
-
-  // A turn's tools all run under the post it took up, so none takes a post as an argument.
-  // Mutation: leave `postId` on `write_file`'s schema.
-  it('no tool but take_up names a post', () => {
-    const naming = [...CODEGEN_TOOLS, ...DECISION_TOOLS]
-      .filter((tool) => 'postId' in (tool.function.parameters.properties as object))
-      .map((tool) => tool.function.name);
-    expect(naming).toEqual(['take_up']);
-  });
-
-  it('a closing step\'s request lists the posts that arrived, and says the step offers no tool that acts', () => {
-    const request = renderClosingRequest([{ postId: 'a1', speaker: 'human 2', content: 'sort by name instead' }]);
-    expect(request).toContain('While you worked, these posts arrived, oldest first:\n- post a1 (human 2): sort by name instead\n');
-    expect(request).toContain('No tool that acts is offered in this step.');
-  });
-});
 
 describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
   const AGENT = { sub: NEBULA_SUB, profileId: NEBULA_SUB };
@@ -116,25 +73,5 @@ describe('messageByline', () => {
   it('reads a person\'s post as its own chain, whatever its value names', () => {
     expect(messageByline(austen, [jennifer], nameOf)).toBe('Austen');
     expect(messageByline(impersonated, [], nameOf)).toBe('Coach for Dana');
-  });
-});
-
-describe('the invite tool names no post', () => {
-  // Mutation: give `invite` the `postId` every other loop tool takes → the declared keys gain it,
-  // the stray key is no longer refused, and the type check below stops erroring. An invite
-  // changes who can do what, so whose claims it uses follows from the post its turn took up and
-  // from nothing the model sends.
-  it('declares an email and an optional scopeAdmin, and refuses a postId by name', () => {
-    const invite = CODEGEN_TOOLS.find((tool) => tool.function.name === 'invite')!;
-    expect(Object.keys(invite.function.parameters.properties).sort()).toEqual(['email', 'scopeAdmin']);
-    expect((invite.function.parameters as { required?: readonly string[] }).required).toEqual(['email']);
-    expect(unknownKeys(toolProperties('invite'), { email: 'a@example.com', postId: 'j1' })).toEqual(['postId']);
-  });
-
-  it('the dep the loop calls takes no post either', () => {
-    const invite: LoopToolDeps['invite'] = async (email) => ({ invited: email, as: 'collaborator', note: '' });
-    // @ts-expect-error an invite takes an email and a bit, and no post to run under
-    void invite('a@example.com', false, 'j1');
-    expect(invite.length).toBe(1);
   });
 });

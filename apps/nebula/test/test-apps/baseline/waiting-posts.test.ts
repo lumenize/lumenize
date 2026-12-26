@@ -1,20 +1,16 @@
 /**
- * A waiting post is worked under the claims its write recorded, and the agent decides which
- * waiting post to take up.
+ * One turn answers every post that came, and does each thing under the claims of the post it is for.
  *
  * Two people share one chat: the app's owner, here Jennifer, and a collaborator holding `write`
  * at the `messages` node and no admin bit, here Austen. Every test drives real clients, real posts
  * and the real commit hook, with only the model scripted (`GalaxyTest.seedChatScriptForTest`).
- * That is why these run here rather than against a running stack: the real model cannot be
- * made to pick a post, hang, or leave a post unanswered on demand, so a gate on any of those
- * could not fail there. The eviction case is here for a second reason: a local stack's
- * `ctx.abort()` wipes storage, where this lane's keeps it, as a deployed eviction does.
- * `waiting-posts-answered` runs the two-person scene with the real model and gates on what holds
- * whatever it picks.
- *
- * Each assertion reads a line the Galaxy logs in `nebula.Galaxy.turn`: `took up`, with the claims
- * a turn's tools run under; `decision`, with the post picked or none; and `request`, with the
- * tools one model request offered.
+ * That is why these run here rather than against a running stack: the real model cannot be made to
+ * name one person's post for one call and the other's for the next, or be cut off between two chosen
+ * lines, so a gate on any of those could not fail there. The evictions are here for a second reason:
+ * a local stack's `ctx.abort()` wipes storage, where this lane's keeps it, as a deployed eviction
+ * does. `studio-takes-in-new-posts` and `waiting-posts-answered` run the two-person scenes with the
+ * real model. How a turn goes on is the shared code's, which `app-agent.test.ts` and
+ * `agent-turn-parts.test.ts` hold on a Star. These hold that the Galaxy hands it the right parts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
@@ -22,13 +18,14 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB, REGISTRY_INSTANCE_NAME } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
-import { CHAT_NODE_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
-import { postsOf, QUERY_PAGE_BYTES } from '@lumenize/resources';
+import { CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { postsOf, QUERY_PAGE_BYTES, ROOT_NODE_ID } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot, TransactionResult } from '@lumenize/resources';
-import { universeAdminClient, createSubject, createInvitedClient, turnCallsOf, turnSummaryOf } from '../../test-helpers';
-import { CODEGEN_TOOLS } from '../../../src/codegen-loop';
+import { universeAdminClient, createSubject, createInvitedClient, replyTo, turnCallsOf, turnSummaryOf } from '../../test-helpers';
 import type { TurnCall } from '../../../src/participants';
+import { evict } from './scripted-app';
+import { call, calls, say } from './scripted-reply';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
@@ -40,17 +37,6 @@ type SinkEntry = { namespace: string; level: string; message: string; data?: Rec
 let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
 afterEach(() => clearDebugSink());
-
-/** One model round that only speaks. */
-const say = (content: string) => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: [] } }] });
-/** One model round that calls tools, with `content` beside the calls. */
-const calls = (toolCalls: Array<[name: string, args: object]>, content = '') => ({
-  choices: [{ message: { content, reasoning_content: '', tool_calls: toolCalls.map(([name, args]) => (
-    { id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(args) } }
-  )) } }],
-});
-/** One model round that calls one tool. */
-const call = (name: string, args: object, content = '') => calls([[name, args]], content);
 
 /** Jennifer, who owns the app, and Austen, a collaborator with `write` at the `messages` node. */
 async function cast(scope: string) {
@@ -90,10 +76,10 @@ async function membershipsOf(email: string): Promise<Array<[scope: string, admin
     ).toArray().map((r) => [r.scope as string, Boolean(r.admin)] as [string, boolean]));
 }
 const someone = () => `friend-${crypto.randomUUID().slice(0, 8)}@example.com`;
-/** What a turn's message says when its run passed the generation deadline. */
+/** What a turn's reply says when it ran past its deadline. */
 const DEADLINE = 'This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.';
 /** What the Galaxy's own check tells a turn working for someone who is not an admin of the app. */
-const NOT_AN_ADMIN = 'Inviting into this app needs one of its admins, and the person this turn is working for is not one. Say so, and ask an admin in the chat to ask for the invite.';
+const NOT_AN_ADMIN = 'Inviting into this app needs one of its admins, and whoever wrote the post this call names is not one. Say so, and ask an admin in the chat to ask for the invite.';
 
 /** Post at an id the test chose, so a script written beforehand can name it. */
 async function post(client: StudioClientTest, id: string, content: string, extra: Record<string, unknown> = {}): Promise<void> {
@@ -117,92 +103,74 @@ async function agentMessages(client: StudioClientTest, ids: readonly string[]): 
 const callsOf = (client: StudioClientTest, scope: string, message: { id: string }): Promise<TurnCall[]> =>
   turnCallsOf(client, scope, message.id);
 
-/**
- * Resolve once the turn now starting at `scope` has read the thread and sent its first request.
- * A post sent before that is in the turn's history; one sent after it arrived while the turn
- * ran, which is what a closing step reads, so a test that means the second waits for this.
- */
-const turnUnderWay = (scope: string, turns = 1) =>
-  vi.waitFor(() => expect(turnLines(scope, 'request').filter((l) => l.step === 'turn').length).toBeGreaterThanOrEqual(turns));
+/** Resolve once a turn of `scope`'s has asked the model, so that a post sent next comes while it runs. */
+const turnUnderWay = (scope: string) =>
+  vi.waitFor(() => { expect(new Set(turnLines(scope, 'request').map((l) => JSON.stringify(l.posts))).size).toBeGreaterThanOrEqual(1); }, { timeout: 15_000 });
+
+/** What one turn answers, by its reply: each of the agent's posts that names posts, oldest first. */
+const answeredBy = async (client: StudioClientTest, ids: readonly string[]) =>
+  [...(await agentMessages(client, ids)).values()].sort((x, y) => (x.meta.validFrom < y.meta.validFrom ? -1 : 1)).map(({ value }) => (value as { answers?: string[] }).answers ?? []);
 
 /** The Galaxy's `nebula.Galaxy.turn` lines of one kind at `scope`, in order. */
 const turnLines = (scope: string, message: string): Array<Record<string, unknown>> => entries
   .filter((e) => e.namespace === 'nebula.Galaxy.turn' && e.message === message && e.data?.instanceName === scope)
   .map((e) => e.data!);
 
-describe('a waiting post is worked under its own poster\'s recorded claims, and a decision takes waiting posts up', () => {
-  // Mutations: act under the record of the post the first turn took up → Austen's file logs
-  // Jennifer; send the decision the loop's tools → its request lists `write_file`; log the
-  // turn's ambient claims, or the caller's from the chain's origin → the `took up` and commit
-  // lines name the wrong claims.
-  it('Austen\'s post, sent during Jennifer\'s turn, is taken up after it under her own claims', async () => {
+describe('one turn does what two people ask, each thing under its own poster\'s claims', () => {
+  // Mutation: run every call under the turn's first post → Austen's file has Jennifer as its author, her
+  // friend is invited, and her code runs in Jennifer's Studio.
+  it('takes in Austen\'s post as it runs for Jennifer, and answers both with one reply', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1, j2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
+    using as = c.a.resources.subscribeCurrent(chatQuery); await as.ready;
+    const ran: string[] = [];
+    c.j.setRunInTab(async () => { ran.push('jennifer'); return { ok: true, value: 1 }; });
+    c.a.setRunInTab(async () => { ran.push('austen'); return { ok: true, value: 2 }; });
+    const [forAusten, forJennifer] = [someone(), someone()];
+    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.seed([
-      { __delayMs: 1500 }, say('A draft for Jennifer.'),
-      // Two posts arrived while that turn ran, so it ends with a closing step, which here
-      // answers only the post the turn took up.
-      say('Done, Jennifer.'),
-      call('take_up', { postId: a1 }),
-      call('write_file', { path: 'src/austen.txt', content: 'asked for by Austen' }),
-      call('mark_complete', { message: 'Done, Austen.' }),
-      call('mark_complete', { message: 'Jennifer, your file is written too.', answers: [j2] }),
+      { __delayMs: 1500 }, call('read_file', { path: 'src/App.vue' }),
+      calls([
+        ['write_file', { postSaying: 'a file of my own', path: 'src/austen.txt', content: 'asked for by Austen' }],
+        ['write_file', { postSaying: 'shared lists', path: 'src/jennifer.txt', content: 'asked for by Jennifer' }],
+        ['invite', { postSaying: 'a file of my own', email: forAusten }],
+        ['invite', { postSaying: 'shared lists', email: forJennifer }],
+        ['run_in_tab', { postSaying: 'a file of my own', tab: 'Studio', code: 'return 1' }],
+      ]),
+      call('mark_complete', { message: 'Jennifer, your page is there. Austen, so is your file.' }),
     ]);
-
-    await post(c.j, j1, 'Add a shared lists page.');
+    await post(c.j, j1, 'Add a shared lists page, and invite my friend.');
     await turnUnderWay(scope);
-    await post(c.a, a1, 'Can I get a file of my own?');
-    await post(c.j, j2, 'And one for me.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(3), { timeout: 20_000 });
+    await post(c.a, a1, 'Can I get a file of my own, and invite my friend?');
+    const reply = await replyTo(c.j, a1);
 
-    // Each turn's tools run under the poster of the post it took up, with the agent as actor.
-    expect(turnLines(scope, 'took up').map((l) => [l.postId, l.claims])).toEqual([
-      [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT, access: { authScope: scope.split('.')[0], scopeAdmin: true }, aud: scope }],
-      [a1, { sub: c.aSub, profileId: c.aProfile, act: AGENT, access: { authScope: scope }, aud: scope }],
+    expect(reply.value).toEqual({ content: 'Jennifer, your page is there. Austen, so is your file.', answers: [j1, a1] });
+    expect(turnLines(scope, 'turn took in new posts').map((l) => l.new)).toEqual([[a1]]);
+    const claimsOf = { [a1]: { sub: c.aSub, profileId: c.aProfile, act: AGENT, access: { authScope: scope }, aud: scope },
+      [j1]: { sub: c.jSub, profileId: c.jProfile, act: AGENT, access: { authScope: scope.split('.')[0], scopeAdmin: true }, aud: scope } };
+    const made = await callsOf(c.j, scope, reply);
+    expect(made.map((tc) => [tc.name, tc.messageSnapshot?.id, tc.claims, tc.error])).toEqual([
+      ['read_file', j1, claimsOf[j1], undefined],
+      ['write_file', a1, claimsOf[a1], undefined], ['write_file', j1, claimsOf[j1], undefined],
+      ['invite', a1, claimsOf[a1], NOT_AN_ADMIN], ['invite', j1, claimsOf[j1], undefined],
+      ['run_in_tab', a1, claimsOf[a1], undefined],
+      ['mark_complete', undefined, undefined, undefined],
     ]);
-    // The first decision picked Austen's post; the second only answered, naming Jennifer's.
-    expect(turnLines(scope, 'decision').map((l) => [l.postId, l.answers])).toEqual([[a1, undefined], [null, [j2]]]);
-    // A decision is offered a pick and a message, and no tool that acts.
-    const decisionRequests = turnLines(scope, 'request').filter((l) => l.step === 'decision');
-    expect(decisionRequests.map((l) => l.tools)).toEqual([['take_up', 'mark_complete'], ['take_up', 'mark_complete']]);
-    // The commit records whose claims it ran under: Austen's, in the turn that took up her post,
-    // though Jennifer's second post was waiting too.
+    expect(ran).toEqual(['austen']);
+    expect(await membershipsOf(forAusten)).toEqual([]);
+    await vi.waitFor(async () => { expect((await membershipsOf(forJennifer)).map(([at]) => at)).toEqual([scope, `${scope}.dev`]); }, { timeout: 15_000 });
+    // Each commit names the person its call was for, and the agent as the one who made it.
     const commits = entries.filter((e) => e.namespace === 'nebula.Galaxy.writeSource' && e.data?.instanceName === scope)
       .map((e) => [e.data!.path, (e.data!.recordedClaims as { sub: string }).sub, (e.data!.recordedClaims as { act?: { sub: string } }).act?.sub]);
-    expect(commits).toEqual([['src/austen.txt', c.aSub, NEBULA_SUB]]);
-
-    // What each agent message answers: the post its turn took up, and what the model named.
-    const messages = await agentMessages(c.j, sub.resourceIds!);
-    const value = (content: string) => messages.get(content)!.value as { answers?: string[] };
-    expect(value('Done, Jennifer.').answers).toEqual([j1]);
-    expect(value('Done, Austen.').answers).toEqual([a1]);
-    expect(value('Jennifer, your file is written too.').answers).toEqual([j2]);
+    expect(commits).toEqual([['src/austen.txt', c.aSub, NEBULA_SUB], ['src/jennifer.txt', c.jSub, NEBULA_SUB]]);
     expect(await c.waiting()).toEqual([]);
+    expect(turnLines(scope, 'turn started')).toHaveLength(1);
     c.dispose();
   });
+});
 
-  // Mutation: decide after every turn, waiting posts or not → the decision's request appears,
-  // and the spare round becomes a second agent message.
-  it('a lone post\'s turn ends with no decision', async () => {
-    const scope = uniqueScope();
-    const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    await c.seed([say('Here you go.'), say('a round only a needless decision would use')]);
-    await c.j.postUserMessage('What does this app do?');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 15_000 });
-    // A decision would follow the turn's final message, so the absence is read past an idle window.
-    await new Promise((r) => setTimeout(r, 1200));
-    expect(turnLines(scope, 'decision')).toEqual([]);
-    // Nor a closing step: no post arrived while the turn ran. Mutation: close every turn → a
-    // closing request follows the turn's own.
-    expect(turnLines(scope, 'closing step')).toEqual([]);
-    expect(turnLines(scope, 'request').map((l) => l.step)).toEqual(['turn']);
-    expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1);
-    c.dispose();
-  });
-
+describe('which posts wait for an answer', () => {
   // Mutation: count `answers` on any message, whoever wrote it → Austen's message answers
   // Jennifer's post, and the first waiting list loses it.
   it('only the agent\'s own message answers a post: a person naming one leaves it waiting', async () => {
@@ -221,159 +189,45 @@ describe('a waiting post is worked under its own poster\'s recorded claims, and 
     c.dispose();
   });
 
-  // MUTATIONS: read the thread under the root rather than `messages`, and the post at `chat`
-  // waits and starts a turn. Read a thread the agent is refused as anything but empty, and the
-  // post at `messages` still waits once the agent's grant is gone.
-  it('reads the thread under messages: a post at chat never waits or starts a turn, and a thread the agent cannot read is empty, with a warning naming the node', async () => {
+  // MUTATIONS: read the thread under the root rather than `messages`, and the post at `chat` waits and
+  // starts a turn. Read a chat the agent is refused as an empty one, and no error says so.
+  it('are those under messages, and a chat the agent cannot read is an error and never an empty chat', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
     const [atChat, atMessages] = [crypto.randomUUID(), crypto.randomUUID()];
     const elsewhere = await c.j.resources.transaction({
-      [atChat]: { op: 'create', typeName: '_ChatMessage', nodeId: CHAT_NODE_ID, value: { content: 'Written beside the thread.' } },
+      [atChat]: { op: 'create', typeName: '_ChatMessage', nodeId: CHAT_NODE_ID, value: { content: 'Written beside the chat.' } },
     });
     expect(elsewhere.kind).toBe('committed');
     // No script is seeded, so the post at `messages` waits, the positive control.
     await post(c.j, atMessages, 'Please add a page.');
     expect(await c.waiting()).toEqual([atMessages]);
-    const started = entries.filter((e) => e.namespace === 'nebula.Galaxy.trigger' && e.message.endsWith('turn starts'));
-    expect(started.map((e) => e.data?.resourceId)).toEqual([atMessages]);
 
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.orgTree().revokePermission(CHAT_NODE_ID, NEBULA_SUB));
-    entries = [];
-    expect(await c.waiting()).toEqual([]);
-    expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.thread' && e.level === 'warn').map((e) => e.data?.nodeId)).toEqual([MESSAGES_NODE_ID]);
-    c.dispose();
-  });
-});
-
-describe('a decision may pick only a post it was offered', () => {
-  // Mutation: pass the model's id on without checking it against the waiting posts → a turn
-  // starts on a post already answered, and then on the agent's own message.
-  it('a pick of an answered post, of the agent\'s own message, or of a resource that is no post, is refused and starts no turn', async () => {
-    const scope = uniqueScope();
-    const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1, a2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    await c.seed([
-      { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
-      // Austen's post waits; the decision names Jennifer's, which "Done, Jennifer." answered.
-      call('take_up', { postId: j1 }),
-    ]);
-    await post(c.j, j1, 'First request.');
-    await turnUnderWay(scope);
-    await post(c.a, a1, 'Austen\'s request.');
-    await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(1), { timeout: 20_000 });
-    expect(turnLines(scope, 'decision').map((l) => [l.postId, l.refusedPick])).toEqual([[null, j1]]);
-
-    // A second decision, which names the agent's own message. Jennifer's list holds it once the
-    // batch its commit's message started is answered, which can come after the decision's line.
-    let agentMessage: (Snapshot & { id: string }) | undefined;
-    await vi.waitFor(async () => {
-      agentMessage = [...(await agentMessages(c.j, sub.resourceIds!)).values()][0];
-      expect(agentMessage).toBeDefined();
-    }, { timeout: 10_000 });
-    const agentMessageId = sub.resourceIds!.find((id) => id !== j1 && id !== a1)!;
-    expect(agentMessage!.meta.recordedClaims.sub).toBe(NEBULA_SUB);
-    await c.seed([say('Hello again, Austen.'), call('take_up', { postId: agentMessageId })]);
-    await post(c.a, a2, 'Hello?');
-    await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(2), { timeout: 20_000 });
-    expect(turnLines(scope, 'decision')[1]).toMatchObject({ postId: null, refusedPick: agentMessageId });
-    // A third decision, which names the node its posts sit on: a resource, and no post.
-    const a3 = crypto.randomUUID();
-    await c.seed([say('Hello a third time.'), call('take_up', { postId: MESSAGES_NODE_ID })]);
-    await post(c.a, a3, 'Still there?');
-    await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(3), { timeout: 20_000 });
-    expect(turnLines(scope, 'decision')[2]).toMatchObject({ postId: null, refusedPick: MESSAGES_NODE_ID });
-    // Three turns took a post up, one for each post that started one. No refused pick did.
-    expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([j1, a2, a3]);
-    c.dispose();
-  });
-});
-
-describe('a turn that ends after posts arrived mid-turn closes by reading them', () => {
-  // Mutations: skip the closing step → no line, and the turn's draft is its message; send the
-  // step the loop's tools → its request lists `write_file`; drop the posts the closing message
-  // names → Austen's post still waits, and a decision uses the spare round.
-  it('a closing message that names both posts answers both, and no decision follows', async () => {
-    const scope = uniqueScope();
-    const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
-    await c.seed([
-      { __delayMs: 1500 }, say('A draft for Jennifer.'),
-      call('mark_complete', { message: 'Done, Jennifer. Austen, yours conflicts with it, so I held it.', answers: [a1] }),
-      say('a round only a needless decision would use'),
-    ]);
-    await post(c.j, j1, 'Sort by when items were added.');
-    await turnUnderWay(scope);
-    await post(c.a, a1, 'Sort by name instead.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 20_000 });
-    await new Promise((r) => setTimeout(r, 1200));
-
-    // The step names the post that arrived, and is offered a message and nothing that acts.
-    expect(turnLines(scope, 'closing step').map((l) => [l.postId, l.posts])).toEqual([[j1, [a1]]]);
-    expect(turnLines(scope, 'request').map((l) => [l.step, l.tools])).toEqual([
-      ['turn', CODEGEN_TOOLS.map((tool) => tool.function.name)],
-      ['closing', ['mark_complete']],
-    ]);
-    // Its message replaced the draft, and answers the post the turn took up and the one it named.
-    const messages = await agentMessages(c.j, sub.resourceIds!);
-    expect([...messages.keys()]).toEqual(['Done, Jennifer. Austen, yours conflicts with it, so I held it.']);
-    expect(messages.values().next().value!.value).toMatchObject({ answers: [j1, a1] });
-    expect(await c.waiting()).toEqual([]);
-    expect(turnLines(scope, 'decision')).toEqual([]);
+    await expect(c.waiting()).rejects.toThrow(/permission required/);
+    // The next post brings the grant back, and its turn answers the one before it too.
+    await c.seed([say('Added.')]);
+    const next = crypto.randomUUID();
+    await post(c.j, next, 'And a second one.');
+    expect((await replyTo(c.j, next)).value).toEqual({ content: 'Added.', answers: [atMessages, next] });
     c.dispose();
   });
 
-  // Mutation: count every post the closing step read as answered → nothing waits, no decision
-  // runs, and Austen's post is never taken up.
-  it('a closing message that names only the turn\'s own post leaves the other waiting, and a decision takes it up', async () => {
+  // Mutation: let the throw out of the commit hook → the post is stored and its Client is told that it
+  // failed, so the person posts it again.
+  it('are stored even where no turn could be started for them, and our log says so once', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
-    await c.seed([
-      { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
-      call('take_up', { postId: a1 }), say('Done, Austen.'),
-    ]);
-    await post(c.j, j1, 'Sort by when items were added.');
-    await turnUnderWay(scope);
-    await post(c.a, a1, 'Add a search box.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
-
-    expect(turnLines(scope, 'closing step').map((l) => l.posts)).toEqual([[a1]]);
-    expect(turnLines(scope, 'decision').map((l) => l.postId)).toEqual([a1]);
-    expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([j1, a1]);
-    const messages = await agentMessages(c.j, sub.resourceIds!);
-    expect((messages.get('Done, Jennifer.')!.value as { answers?: string[] }).answers).toEqual([j1]);
-    expect((messages.get('Done, Austen.')!.value as { answers?: string[] }).answers).toEqual([a1]);
-    c.dispose();
-  });
-});
-
-describe('a closing step that names a post and writes no message', () => {
-  // Mutation: take the posts a wordless closing step names as answered → Austen's post is
-  // answered by a draft written before the model saw it, and no decision takes it up.
-  it('answers nothing more: the turn\'s own reply stands, and the named post waits for a decision', async () => {
-    const scope = uniqueScope();
-    const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
-    await c.seed([
-      { __delayMs: 1500 }, say('A draft for Jennifer.'),
-      call('mark_complete', { answers: [a1] }),
-      call('take_up', { postId: a1 }), say('Done, Austen.'),
-    ]);
-    await post(c.j, j1, 'Sort by when items were added.');
-    await turnUnderWay(scope);
-    await post(c.a, a1, 'Add a search box.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(2), { timeout: 20_000 });
-
-    expect(turnLines(scope, 'closing step').map((l) => l.posts)).toEqual([[a1]]);
-    const messages = await agentMessages(c.j, sub.resourceIds!);
-    expect((messages.get('A draft for Jennifer.')!.value as { answers?: string[] }).answers).toEqual([j1]);
-    expect(turnLines(scope, 'decision').map((l) => l.postId)).toEqual([a1]);
-    expect((messages.get('Done, Austen.')!.value as { answers?: string[] }).answers).toEqual([a1]);
+    const faults = (f: object) => c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().setStoreFaultsForTest(f));
+    await c.seed([say('Here you go.')]);
+    await faults({ postRead: true });
+    const [j1, j2] = [crypto.randomUUID(), crypto.randomUUID()];
+    await post(c.j, j1, 'A post whose turn could not start.');
+    const errors = entries.filter((e) => e.level === 'error' && (e.data?.name === scope || e.data?.instanceName === scope));
+    expect(errors.map((e) => [e.namespace, e.message, (e.data!.error as Error).message])).toEqual([['nebula.Galaxy.trigger', 'a post was not taken up', 'injected post read failure (test)']]);
+    await faults({});
+    await post(c.j, j2, 'The next one.');
+    expect((await replyTo(c.j, j1)).value).toEqual({ content: 'Here you go.', answers: [j1, j2] });
     c.dispose();
   });
 });
@@ -418,11 +272,97 @@ describe('each source commit names whose authority it used', () => {
   });
 });
 
+describe('every post ends up in the answers of one agent\'s post, and nobody posts again', { timeout: 60_000 }, () => {
+  const back = (c: Awaited<ReturnType<typeof cast>>) => vi.waitFor(() => { expect([c.j.connectionState, c.a.connectionState]).toEqual(['connected', 'connected']); }, { timeout: 15_000 });
+  const reset = (c: Awaited<ReturnType<typeof cast>>, scope: string, at: 'before the model' | 'as a turn ends') =>
+    c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().resetAtForTest(at));
+  const hold = (c: Awaited<ReturnType<typeof cast>>, scope: string, nth: number) =>
+    c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().holdModelCallForTest(nth));
+  const held = (scope: string) => vi.waitFor(() => { expect(entries.some((e) => e.namespace === 'nebula.GalaxyTest.hold' && e.data?.instanceName === scope)).toBe(true); }, { timeout: 15_000 });
+
+  // Mutation: begin the run before the record of the turn is stored → the restart finds no turn, and the
+  // post waits until someone posts again.
+  it('where a restart comes after a post is stored and before the model is called', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    await c.seed([say('Your wishlist is built.')]);
+    await reset(c, scope, 'before the model');
+    const j1 = crypto.randomUUID();
+    await post(c.j, j1, 'Build me a wishlist.');
+    await vi.waitFor(() => { expect(turnLines(scope, 'turn taken up again')).toHaveLength(1); }, { timeout: 15_000 });
+    await back(c);
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
+    expect((await replyTo(c.j, j1)).value).toEqual({ content: 'Your wishlist is built.', answers: [j1] });
+    expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1]]);
+    c.dispose();
+  });
+
+  // Austen's turn is stored as Jennifer's ends, and the restart comes before it has begun.
+  // Mutation: store a turn only as its run begins → her post waits until someone posts again.
+  it('where a restart comes as the turn before it ends', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
+    await c.seed([say('Done, Jennifer.'), say('Done, Austen.')]);
+    await hold(c, scope, 1);
+    await post(c.j, j1, 'Sort by date.');
+    await held(scope);
+    await post(c.a, a1, 'Add a search box.');
+    await reset(c, scope, 'as a turn ends');
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().releaseForTest());
+    await vi.waitFor(() => { expect(turnLines(scope, 'turn taken up again')).toHaveLength(1); }, { timeout: 15_000 });
+    await back(c);
+    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
+    expect(turnLines(scope, 'turn started')).toHaveLength(1);
+    expect((await replyTo(c.j, a1)).value).toEqual({ content: 'Done, Austen.', answers: [a1] });
+    expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1], [a1]]);
+    c.dispose();
+  });
+
+  // Mutation: answer only the turn's first post with the line that says why → Austen's is left waiting.
+  it('where the turn fails with two of them taken in', async () => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
+    await c.seed([{ __delayMs: 1500 }, call('read_file', { path: 'src/App.vue' }, 'Looking at the page.'), { __throws: { refused: true, message: 'refused by the script' } }]);
+    await post(c.j, j1, 'Sort by date.');
+    await turnUnderWay(scope);
+    await post(c.a, a1, 'Add a search box.');
+    const reply = await replyTo(c.j, a1);
+    expect((reply.value as { answers: string[] }).answers).toEqual([j1, a1]);
+    expect((reply.value as { content: string }).content).toMatch(/^Looking at the page\.\n\nThe AI model refused what I sent it, so I stopped\./);
+    expect((await turnSummaryOf(c.j, reply.id))!.stop).toBe('model-refused');
+    await new Promise((r) => setTimeout(r, 600));
+    expect(turnLines(scope, 'turn started')).toHaveLength(1);
+    c.dispose();
+  });
+
+  // Mutations: bring none of the chat's nodes back → the reply has nowhere to go. End the turn where its
+  // chat is gone for a moment → no post answers Jennifer's.
+  it.each([['messages', MESSAGES_NODE_ID], ['rounds', ROUNDS_NODE_ID], ['chat', CHAT_NODE_ID]])('where someone deletes the `%s` node while the turn runs', async (_, nodeId) => {
+    const scope = uniqueScope();
+    const c = await cast(scope);
+    const j1 = crypto.randomUUID();
+    await c.seed([call('write_file', { path: 'src/lists.txt', content: 'lists' }), say('Your page is there.')]);
+    await hold(c, scope, 2);
+    await post(c.j, j1, 'Add a lists page.');
+    await held(scope);
+    await c.j.orgTree.deleteNode(nodeId);
+    await vi.waitFor(async () => { expect(await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().nodeStandsForTest(nodeId))).toBe(true); });
+    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().releaseForTest());
+    const reply = await replyTo(c.j, j1);
+    expect(reply.value).toEqual({ content: 'Your page is there.', answers: [j1] });
+    expect((await turnSummaryOf(c.j, reply.id))!).toMatchObject({ stop: 'no-tool-calls', rounds: 2, appliedPaths: ['src/lists.txt'] });
+    expect(await c.waiting()).toEqual([]);
+    c.dispose();
+  });
+});
+
 describe('a post whose turn an eviction cut off', () => {
-  // The post, the claims its write recorded and the turn's row are in storage, so nothing is lost
-  // with the isolate. Mutations: keep the claims a turn acts under in a map in memory → the reset
-  // empties it and the write is refused; wake nothing when a Client reconnects → no turn goes on.
-  it('is continued once a Client reconnects, under its own poster\'s recorded claims', async () => {
+  // The post, the claims its write recorded and the turn's record are in storage, so nothing is lost
+  // with the isolate. Mutation: keep the claims a turn acts under in a map in memory → the reset empties
+  // it and the write is refused.
+  it('is answered once the Galaxy is back, under its own poster\'s recorded claims', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
     const j1 = crypto.randomUUID();
@@ -434,21 +374,17 @@ describe('a post whose turn an eviction cut off', () => {
     await post(c.j, j1, 'Build me a wishlist.');
     await vi.waitFor(() => expect(entries.some((e) => e.namespace === 'nebula.GalaxyTest.hold' && e.data?.instanceName === scope)).toBe(true), { timeout: 15_000 });
 
-    // The Galaxy is reset mid-turn: its storage stays, and everything it held in memory goes,
-    // the held model call and the latch among them.
-    await (runInDurableObject as any)(env.GALAXY.getByName(scope), (_instance: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
-      .catch(() => { /* the abort rejects the call that made it */ });
+    // The Galaxy is reset mid-turn: its storage stays, and everything it held in memory goes, the
+    // held model call among it.
+    await evict(scope);
     await vi.waitFor(() => { expect(c.j.connectionState).toBe('connected'); expect(c.a.connectionState).toBe('connected'); }, { timeout: 15_000 });
     using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 20_000 });
+    const reply = await replyTo(c.j, j1);
 
-    // The one turn was taken up before the reset, and the wake went on with it.
-    expect(turnLines(scope, 'took up').map((l) => [l.postId, l.claims])).toEqual([
-      [j1, { sub: c.jSub, profileId: c.jProfile, act: AGENT, access: { authScope: scope.split('.')[0], scopeAdmin: true }, aud: scope }],
-    ]);
-    const built = (await agentMessages(c.j, sub.resourceIds!)).get('Jennifer, your wishlist is built.')!;
-    expect((built.value as { answers?: string[] }).answers).toEqual([j1]);
-    expect((await callsOf(c.j, scope, built)).filter((tc) => tc.name === 'write_file').map((tc) => [tc.messageSnapshot?.id, tc.claims?.sub, tc.error])).toEqual([[j1, c.jSub, undefined]]);
+    // The one turn began before the reset, and went on after it.
+    expect([turnLines(scope, 'turn started').length, turnLines(scope, 'turn taken up again').length]).toEqual([1, 1]);
+    expect(reply.value).toEqual({ content: 'Jennifer, your wishlist is built.', answers: [j1] });
+    expect((await callsOf(c.j, scope, reply)).filter((tc) => tc.name === 'write_file').map((tc) => [tc.messageSnapshot?.id, tc.claims?.sub, tc.error])).toEqual([[j1, c.jSub, undefined]]);
     const commits = entries.filter((e) => e.namespace === 'nebula.Galaxy.writeSource' && e.data?.instanceName === scope)
       .map((e) => [e.data!.path, (e.data!.recordedClaims as { sub: string }).sub, (e.data!.recordedClaims as { act?: { sub: string } }).act?.sub]);
     expect(commits).toEqual([['src/wishlist.txt', c.jSub, NEBULA_SUB]]);
@@ -458,46 +394,31 @@ describe('a post whose turn an eviction cut off', () => {
   });
 });
 
-describe('a turn the generation deadline cuts off', () => {
-  // Mutations: start a decision when the deadline cuts a turn off → a decision's request follows
-  // the deadline; leave the cut-off turn without a message → its post still waits, and the
-  // decision after Austen's second post takes it up again.
-  it('ends in our own line answering its post, starts no decision, and its post is never taken up again', async () => {
+describe('a turn that runs past its deadline', () => {
+  // Mutation: leave the cut-off turn without a reply → its post still waits, and the next turn takes it up again.
+  it('ends in our own line answering its post, which no turn takes up again, and the next post has a turn of its own', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
     using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1, a2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const [j1, a1] = [crypto.randomUUID(), crypto.randomUUID()];
     await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().setGenerationDeadlineForTest(800));
-    await c.seed([{ __delayMs: 60_000 }]);
+    await c.seed([{ __delayMs: 60_000 }, say('Done, Austen.')]);
     await post(c.j, j1, 'A request whose turn hangs.');
+    await turnUnderWay(scope);
     await post(c.a, a1, 'Sent while it hangs.');
-    const cutOff = () => entries.findIndex((e) => e.namespace === 'nebula.Galaxy.trigger' && e.message === 'turn failed: generation exceeded the deadline');
-    await vi.waitFor(() => expect(cutOff()).toBeGreaterThan(-1), { timeout: 10_000 });
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(1), { timeout: 10_000 });
-    const [cut] = [...(await agentMessages(c.j, sub.resourceIds!)).values()];
-    expect(cut!.value).toEqual({ content: DEADLINE, answers: [j1] });
-    expect((await turnSummaryOf(c.j, cut!.id))!.stop).toBe('deadline');
-    // Past the deadline the latch is free and Austen's post still waits, with nothing started.
-    await new Promise((r) => setTimeout(r, 600));
-    expect(turnLines(scope, 'request').filter((l) => l.step === 'decision')).toEqual([]);
-    expect(await c.waiting()).toEqual([a1]);
+    const cut = await replyTo(c.j, j1);
+    expect(cut.value).toEqual({ content: DEADLINE, answers: [j1] });
+    expect(await turnSummaryOf(c.j, cut.id)).toMatchObject({ stop: 'deadline', detail: 'the turn ran past its 800 ms' });
+    expect(turnLines(scope, 'turn failed: deadline')).toHaveLength(1);
 
-    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().setGenerationDeadlineForTest(60_000));
-    await c.seed([
-      say('Reply to the second.'),
-      call('take_up', { postId: a1 }), say('Reply to the first.'),
-      call('take_up', { postId: j1 }), say('a second turn on the cut-off post'),
-    ]);
-    await post(c.a, a2, 'A second post from Austen.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(3), { timeout: 20_000 });
-    await new Promise((r) => setTimeout(r, 600));
-    expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([j1, a2, a1]);
-    expect(turnLines(scope, 'decision').map((l) => l.postId)).toEqual([a1]);
+    expect((await replyTo(c.j, a1)).value).toEqual({ content: 'Done, Austen.', answers: [a1] });
+    expect(turnLines(scope, 'turn started').map((l) => l.posts)).toEqual([[j1], [a1]]);
+    expect(await answeredBy(c.j, sub.resourceIds!)).toEqual([[j1], [a1]]);
     c.dispose();
   });
 });
 
-describe('the agent invites, under the claims of the post its turn took up', () => {
+describe('the agent invites, under the claims of the post its call is for', () => {
   // Mutations: send an admin invite through the node invite, which asks for no bit → the invitee
   // is a plain member; post the handler's message under the call it answers in, the inviter's →
   // it records Jennifer and starts a turn of its own.
@@ -525,12 +446,12 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     expect(await membershipsOf(collaborator)).toEqual([[scope, false], [`${scope}.dev`, true]]);
     // An admin: the app's admin bit.
     expect(await membershipsOf(admin)).toEqual([[scope, true], [`${scope}.dev`, true]]);
-    // The handler's post is the agent's own and answers nothing, and no turn took it up: the only turn is the one on Jennifer's post.
+    // The handler's post is the agent's own and answers nothing, and no turn began on it: the only turn is the one on Jennifer's post.
     const outcome = messages.get(`${admin} is invited as an admin of this app. The email is on its way.`)!;
     expect(outcome.meta.recordedClaims).toMatchObject({ sub: NEBULA_SUB });
     expect(outcome.meta.recordedClaims.act).toBeUndefined();
     expect('answers' in (outcome.value as object)).toBe(false);
-    expect(turnLines(scope, 'took up')).toHaveLength(1);
+    expect(turnLines(scope, 'turn started')).toHaveLength(1);
     c.dispose();
   });
 
@@ -572,37 +493,6 @@ describe('the agent invites, under the claims of the post its turn took up', () 
     // Nothing was posted about a failure: the turn's message is the agent's only one.
     expect([...(await agentMessages(c.j, sub.resourceIds!)).keys()]).toEqual(['Invited.']);
     morgan.client[Symbol.dispose]();
-    c.dispose();
-  });
-
-  // Mutation: let an invite run under any waiting post whose poster is an admin → it runs under
-  // Jennifer's, and Austen's friend is invited on Jennifer's authority.
-  it('an invite in Austen\'s turn runs under Austen\'s claims, though Jennifer\'s post is waiting too, and is refused', async () => {
-    const scope = uniqueScope();
-    const c = await cast(scope);
-    using sub = c.j.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const [j1, a1, j2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    const friend = someone();
-    await c.seed([
-      { __delayMs: 1500 }, say('A draft for Jennifer.'), say('Done, Jennifer.'),
-      call('take_up', { postId: a1 }),
-      call('invite', { email: friend }),
-      say('Austen, I cannot invite your friend: that needs an admin of the app.'),
-      call('mark_complete', { message: 'Jennifer, noted.', answers: [j2] }),
-    ]);
-    await post(c.j, j1, 'First request.');
-    await turnUnderWay(scope);
-    await post(c.a, a1, 'Please invite my friend.');
-    await post(c.j, j2, 'A second request, so my post is waiting while Austen\'s turn runs.');
-    await vi.waitFor(async () => expect((await agentMessages(c.j, sub.resourceIds!)).size).toBe(3), { timeout: 20_000 });
-
-    const reply = (await agentMessages(c.j, sub.resourceIds!)).get('Austen, I cannot invite your friend: that needs an admin of the app.')!;
-    const [refused] = await callsOf(c.j, scope, reply);
-    expect(refused).toMatchObject({ name: 'invite', error: NOT_AN_ADMIN });
-    // The refused call still records whose claims it ran under. Mutation: record a failed
-    // call without them → `messageSnapshot` and `claims` are absent.
-    expect([refused.messageSnapshot?.id, refused.claims?.sub]).toEqual([a1, c.aSub]);
-    expect(await membershipsOf(friend)).toEqual([]);
     c.dispose();
   });
 
@@ -660,16 +550,16 @@ describe('the agent invites, under the claims of the post its turn took up', () 
   });
 });
 
-describe('the thread the agent reads', () => {
+describe('the chat the agent reads', () => {
   /** An id that sorts after every random one, or before it. */
   const sortsLast = () => `ffffffff-${crypto.randomUUID().slice(9)}`;
   const sortsFirst = () => `00000000-${crypto.randomUUID().slice(9)}`;
 
   // The chat's size is the subject, which is why this runs here rather than against a running
   // stack: the real model would take a turn for each post.
-  // Mutation: read only the first page of the query → the newest post is outside the thread, never
+  // Mutation: read only the first page of the query → the newest post is outside the chat, never
   // waits, and starts no turn.
-  it('holds every post of a chat longer than one page of its query, so the newest is taken up', async () => {
+  it('holds every post of a chat longer than one page of its query, so the newest has a turn', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
     // Those before it are the agent's, written through real transactions, so none waits.
@@ -683,35 +573,25 @@ describe('the thread the agent reads', () => {
       expect(result.ok, JSON.stringify(result)).toBe(true);
     }
     await c.seed([say('Got it.')]);
-    // It sorts after every other id, so a cap by resource id would leave it out, as the old cap
-    // by write order did.
+    // It sorts after every other id, so a cap by resource id would leave it out.
     const newest = sortsLast();
     await post(c.j, newest, 'The newest message.');
-    await vi.waitFor(() => expect(turnLines(scope, 'took up').map((l) => l.postId)).toEqual([newest]), { timeout: 20_000 });
+    await vi.waitFor(() => expect(turnLines(scope, 'turn replied').map((l) => l.posts)).toEqual([[newest]]), { timeout: 20_000 });
     c.dispose();
   });
 
-  // Mutation: drop `#thread()`'s sort → the waiting posts, and the history, come back in
-  // resource-id order.
-  it('reads posts whose ids sort against their write order in write order, for the waiting posts and the history', async () => {
+  // Mutation: leave the posts in the order the query answers → they come back by resource id.
+  it('is in the order its posts were written, whatever their ids', async () => {
     const scope = uniqueScope();
     const c = await cast(scope);
-    const [first, second] = [sortsLast(), sortsFirst()];
+    const [first, second, third] = [sortsLast(), sortsFirst(), crypto.randomUUID()];
     // No script is seeded, so no turn runs and the posts simply wait.
     await post(c.j, first, 'Written first.');
     await post(c.a, second, 'Written second.');
     expect(await c.waiting()).toEqual([first, second]);
-
-    // A third post starts a turn, and the two before it ride its history. The decision after it
-    // answers both, so no further turn runs.
-    await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest());
-    await c.seed([say('Done.'), call('mark_complete', { message: 'Both answered.', answers: [first, second] })]);
-    await post(c.j, crypto.randomUUID(), 'Written third.');
-    await vi.waitFor(() => expect(turnLines(scope, 'decision')).toHaveLength(1), { timeout: 20_000 });
-    const seen = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Array<Array<{ content?: string }>>;
-    const prompt = seen[0]!.map((m) => m.content ?? '').join('\n');
-    expect(prompt.indexOf('Written first.')).toBeGreaterThan(-1);
-    expect(prompt.indexOf('Written first.')).toBeLessThan(prompt.indexOf('Written second.'));
+    await c.seed([say('Done.')]);
+    await post(c.j, third, 'Written third.');
+    expect((await replyTo(c.j, third)).value).toEqual({ content: 'Done.', answers: [first, second, third] });
     c.dispose();
   });
 });

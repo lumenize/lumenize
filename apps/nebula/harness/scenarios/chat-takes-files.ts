@@ -42,6 +42,7 @@ import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
+import { limbs } from '../lib/limbs';
 import { acceptInviteInBrowser, drawPngs, invitedLink, launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from '../lib/browser';
 import { waitForReply } from '../lib/replies';
 import { loggedAfter, waitForDebugLines, type DebugLine } from '../lib/stdio';
@@ -71,16 +72,7 @@ export async function run(stack: DevStack): Promise<void> {
   const markerUrl = `${vite.scopeUrl(galaxy)}/lmz-marker`;
   const owner = await instrumentedPage(browser);
   const drivers: Driver[] = [];
-  const failures: string[] = [];
-  const limb = async (name: string, body: () => Promise<void>) => {
-    try {
-      await body();
-      console.log(`  ✓ ${name}`);
-    } catch (err) {
-      failures.push(`${name}: ${(err as Error).message}`);
-      console.log(`  ✗ ${name}: ${(err as Error).message}`);
-    }
-  };
+  const { limb, finish } = limbs();
   /** Every request a page of either browser context sends to the marker's address. */
   const markers: string[] = [];
   const watch = (page: Page) => page.context().on('request', (r) => { if (r.url().startsWith(markerUrl)) markers.push(r.url()); });
@@ -315,10 +307,10 @@ export async function run(stack: DevStack): Promise<void> {
     await vite.close();
     await browser.close();
   }
-  if (failures.length) throw new Error(`${failures.length} limb(s) failed:\n  ${failures.join('\n  ')}`);
+  finish();
 }
 
 /** The Worker's line for a stored file's bytes. */
 const isStored = (l: DebugLine, id: string) => l.namespace === 'nebula.files.store' && l.message === 'stored' && l.data.id === id;
-/** The Galaxy's line for a committed post whose turn starts. */
-const isTurnStart = (l: DebugLine, id: string) => l.namespace === 'nebula.Galaxy.trigger' && l.message === 'a person\'s post committed — turn starts' && l.data.resourceId === id;
+/** The Galaxy's line for the turn that a post starts. */
+const isTurnStart = (l: DebugLine, id: string) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'turn started' && l.data.posts?.includes(id);

@@ -23,7 +23,7 @@ export {
 // Re-export auth classes (defined in Mesh's auth layer, but wrangler needs them here)
 export { AuthRegistry, AuthEmailSender } from '@lumenize/mesh/auth';
 import { Profile, type ProfilePublicFields, type ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { Later, type CallAt, type ChatRecord, type Outcome } from '../../../src/agent-turn';
+import { asMessages, Later, postsIn, type CallAt, type ChatRecord, type Outcome, type TurnRecord } from '../../../src/agent-turn';
 import { KV_ASKED, KV_MORE_PARTS, moreParts, type MoreParts } from './more-parts';
 import type { ModelLanes } from '../../../src/model-call';
 
@@ -126,7 +126,7 @@ export class ProfileTest extends Profile {
 import {
   CHAT_NODE_ID, Star, Galaxy, StudioClient,
 } from '@lumenize/nebula';
-import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, InstallerRequiredError, NebulaClient, ORG_TREE_QUERY, storedHashOf } from '@lumenize/resources';
+import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, InstallerRequiredError, NebulaClient, ORG_TREE_QUERY, storedHashOf, waitingPosts } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
 // The compile fn left the barrel with the Worker's compilers — a test Worker may
 // still carry it (this app never deploys), imported from the leaf directly.
@@ -137,13 +137,11 @@ import type { BuildFaults } from '../fake-build';
 import type { ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QuerySubscriberRow, PushMessage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, type TurnSummary } from '../../../src/chat-constants';
-import type { BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
-import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
-import { ModelRefusedError } from '../../../src/model-stream';
-import { TURN_ROW_KEY } from '../../../src/galaxy';
+import { MESSAGES_NODE_ID, ROUNDS_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, type TurnSummary } from '../../../src/chat-constants';
+import type { BuildReport } from '../../../src/build-report';
+import { modelText } from '../../../src/tool-output';
+import { streamedReply, type ScriptedReply, type ScriptedRequest } from './scripted-reply';
 import { removeScopeFiles } from '../../../src/files';
-import type { TurnRow } from '../../../src/galaxy';
 import type { CertificateApi, CertificatePack, CertificateResult } from '../../../src/certificate';
 
 /**
@@ -847,32 +845,32 @@ export class StarTest extends Star {
 // ============================================
 // Test subclass: GalaxyTest — the GALAXY binding's class. IS-A Galaxy (ontology
 // registry + chat data-plane + codegen seams), plus the protected data-plane seams
-// exposed for tests that can't run the wrangler-dev-only `chat` codegen loop.
+// exposed for tests.
 // ============================================
 
 /** The keys the test Galaxy keeps its levers under, which a reset leaves. */
 const KV_SCRIPT = 'test:chatScript';
 const KV_SEEN_MESSAGES = 'test:seenMessages:';
-const KV_SEEN_TOOLS = 'test:seenTools:';
 const KV_MODEL_CALLS = 'test:modelCalls';
 const KV_HOLD_MODEL_CALL = 'test:holdModelCall';
-const KV_HOLD_BUILD = 'test:holdBuild';
 const KV_BUILD_FAULTS = 'test:buildFaults';
 const KV_STORE_FAULTS = 'test:storeFaults';
 const KV_DEADLINE = 'test:deadline';
+const KV_SLOW_GIT = 'test:slowGit';
 const KV_LAST_TAB_ANSWER = 'test:lastTabAnswer';
 const KV_INSTALL_ANSWER = 'test:installAnswer';
 const KV_LAST_INSTALL_ANSWER = 'test:lastInstallAnswer';
-const KV_ABORT_BEFORE_INSTALL = 'test:abortBeforeInstall';
-const KV_HOLD_ROUND_READ = 'test:holdRoundRead';
-/** What a probe's model call throws to end an invocation between rounds. */
-const PAUSED = 'paused between rounds (test)';
+const KV_RESET_AT = 'test:resetAt';
+/** Where {@link GalaxyTest.resetAtForTest} can reset a Galaxy: each a step that a run awaits. */
+type ResetAt = 'before the model' | 'once a build is reported' | 'as a turn ends';
 
 export class GalaxyTest extends Galaxy {
   /** Test-only: `nebula.GalaxyTest.committed` logs whether the agent may write at `chat`, as the
    *  Galaxy's own hearing of a commit returns and before anything awaits. */
   protected override onChatCommitted(mutations: Map<string, Snapshot>): void {
-    super.onChatCommitted(mutations);
+    // With no script seeded, a post starts no turn: many tests post, and assert on their own posts alone.
+    const scripted = !this.#probePosting && (this.ctx.storage.kv.get<unknown[]>(KV_SCRIPT) ?? []).length > 0;
+    super.onChatCommitted(scripted ? mutations : new Map([...mutations].filter(([, { meta }]) => meta.typeName !== '_ChatMessage')));
     debug('nebula.GalaxyTest.committed').debug('heard', {
       name: this.ctx.id.name, ids: [...mutations.keys()], agentHolds: this.grantsForTest(NEBULA_SUB).find(({ nodeId }) => nodeId === CHAT_NODE_ID)?.permission,
     });
@@ -969,12 +967,12 @@ export class GalaxyTest extends Galaxy {
     return this.ctx.storage.kv.get<string>('client_call_outcome');
   }
 
-  // Scripted chat support: a fake model script (per-round responses, consumed by the
-  // shared `runModel` router — the loop's every round rides it) + an always-ok build, so the
-  // trigger pipeline is drivable in-lane. A `{ __delayMs }`
-  // entry sleeps then falls through — the lever for spanning a generation across
-  // commits (the single-flight tests). A `{ __throws }` entry fails the call, as a transport does. The REAL container drive is the build-box /live
-  // scenario; nothing here reaches ctx.container (absent under vitest-plugin anyway).
+  // Scripted chat support: a script of the model's replies, one for each request, and a build that
+  // always works, so a turn can be driven in this lane. The call to the model, its reader and what
+  // follows are the real ones. A `{ __delayMs }` entry sleeps, and the next entry answers. A
+  // `{ __throws }` entry fails the call: refused by the service, or lost on the way. A tool call of
+  // a reply gets the `post` it leaves out when one post is to be answered, and an argument
+  // `postSaying` becomes the `post` whose words hold that text.
   //
   // The script, the build faults, the deadline, the holds and the write faults live in
   // `ctx.storage.kv`, which `ctx.abort()` leaves, so a test resets the Galaxy mid-turn and the
@@ -983,45 +981,40 @@ export class GalaxyTest extends Galaxy {
   #modelCalls(): number { return this.ctx.storage.kv.get<number>(KV_MODEL_CALLS) ?? 0; }
   /** The waits held calls and builds are parked on, each with the model call it holds, released
    *  by {@link releaseForTest}. */
-  #held: Array<{ call?: number; release: () => void }> = [];
-  protected override async runModel(_model: string, body: Record<string, unknown>): Promise<unknown> {
+  #held: Array<() => void> = [];
+  protected override modelLanesFor(): ModelLanes {
+    return {
+      ...super.modelLanesFor(), lane: 'binding',
+      ai: { run: (_model, body) => this.#scripted(body as ScriptedRequest) },
+      restFetch: () => Promise.resolve(new Response('no model is called here', { status: 400 })),
+    };
+  }
+  async #scripted(body: ScriptedRequest): Promise<Response> {
     const kv = this.ctx.storage.kv;
     const n = this.#modelCalls() + 1;
     kv.put(KV_MODEL_CALLS, n);
-    if (Array.isArray(body.messages)) {
-      const tools = Array.isArray(body.tools) ? body.tools as Array<{ function?: { name?: string } }> : [];
-      const at = String(n).padStart(6, '0');
-      kv.put(`${KV_SEEN_MESSAGES}${at}`, body.messages.map((m) => ({ ...(m as object) })));
-      kv.put(`${KV_SEEN_TOOLS}${at}`, tools.map((t) => t.function?.name ?? '?'));
-    }
+    kv.put(`${KV_SEEN_MESSAGES}${String(n).padStart(6, '0')}`, body.messages);
     if (kv.get<number>(KV_HOLD_MODEL_CALL) === n) {
       debug('nebula.GalaxyTest.hold').info('model call held', { instanceName: this.lmz.instanceName, call: n });
-      await new Promise<void>((resolve) => this.#held.push({ call: n, release: resolve }));
+      await new Promise<void>((resolve) => this.#held.push(resolve));
     }
     for (;;) {
       const script = kv.get<unknown[]>(KV_SCRIPT) ?? [];
-      const next = script.shift();
+      const next = script.shift() as ScriptedReply | { __delayMs: number } | { __throws: { refused: boolean; message: string } } | undefined;
       kv.put(KV_SCRIPT, script);
       if (next === undefined) throw new Error('GalaxyTest chat script exhausted');
-      const delay = (next as { __delayMs?: number }).__delayMs;
-      if (typeof delay === 'number') {
-        await new Promise((r) => setTimeout(r, delay));
+      if ('__delayMs' in next) {
+        await new Promise((r) => setTimeout(r, next.__delayMs));
         continue;
       }
-      const failure = (next as { __throws?: { refused: boolean; message: string } }).__throws;
-      if (failure) throw failure.refused ? new ModelRefusedError(failure.message) : new Error(failure.message);
-      return next;
+      if (!('__throws' in next)) return streamedReply(next, body);
+      if (next.__throws.refused) return new Response(next.__throws.message, { status: 400 });
+      throw new Error(next.__throws.message);
     }
   }
   /** The build job, faked as the real one behaves where the Galaxy reads it (`fake-build.ts`),
-   *  so the landing decision and the landing above it run unchanged. A held build waits here,
-   *  as a long build would, until {@link releaseForTest}. */
+   *  so the landing decision and the landing above it run unchanged. */
   protected override async build(opts: { ontology?: { version: string } } = {}): Promise<BuildReport> {
-    if (this.ctx.storage.kv.get<boolean>(KV_HOLD_BUILD)) {
-      this.ctx.storage.kv.delete(KV_HOLD_BUILD);
-      debug('nebula.GalaxyTest.hold').info('build held', { instanceName: this.lmz.instanceName });
-      await new Promise<void>((resolve) => this.#held.push({ release: resolve }));
-    }
     // Each build takes the first of the queued faults, and the last stays for every build after.
     const queue = this.ctx.storage.kv.get<BuildFaults[]>(KV_BUILD_FAULTS) ?? [{}];
     if (queue.length > 1) this.ctx.storage.kv.put(KV_BUILD_FAULTS, queue.slice(1));
@@ -1041,19 +1034,9 @@ export class GalaxyTest extends Galaxy {
     this.ctx.storage.kv.put(KV_HOLD_MODEL_CALL, n);
   }
 
-  /** Hold the next build until released. */
+  /** Release everything held. */
   @mesh(requireDominionHere)
-  holdNextBuildForTest(): void {
-    this.ctx.storage.kv.put(KV_HOLD_BUILD, true);
-  }
-
-  /** Release the held model call this Galaxy made `call`th, or every held call and build. */
-  @mesh(requireDominionHere)
-  releaseForTest(call?: number): void {
-    const released = this.#held.filter((h) => call === undefined || h.call === call);
-    this.#held = this.#held.filter((h) => !released.includes(h));
-    for (const { release } of released) release();
-  }
+  releaseForTest(): void { for (const release of this.#held.splice(0)) release(); }
 
   /** How many model calls this Galaxy has made, across resets. */
   @mesh(requireDominionHere)
@@ -1061,52 +1044,89 @@ export class GalaxyTest extends Galaxy {
     return this.#modelCalls();
   }
 
-  /** Make a round write or a blob read throw, until set again. */
+  /** Reset this Galaxy, as an eviction would, once: after a turn's post is stored and before its model is
+   *  called, once a build's report is stored and before `.dev` is asked, or as a turn ends, with the next
+   *  one stored and not begun. */
   @mesh(requireDominionHere)
-  setStoreFaultsForTest(faults: { roundWrite?: boolean; blobRead?: boolean }): void {
+  resetAtForTest(at: ResetAt): void {
+    this.ctx.storage.kv.put(KV_RESET_AT, at);
+  }
+  #resetWhereAsked(at: ResetAt): boolean {
+    const { kv } = this.ctx.storage;
+    if (kv.get<string>(KV_RESET_AT) !== at) return false;
+    kv.delete(KV_RESET_AT);
+    // A macrotask first, so that what is written so far persists, as it has before a real eviction.
+    setTimeout(() => this.ctx.abort('an eviction, in a test'), 0);
+    return true;
+  }
+
+  /** Make a round write or a read of the chat's posts throw, until set again. */
+  @mesh(requireDominionHere)
+  setStoreFaultsForTest(faults: { roundWrite?: boolean; postRead?: boolean }): void {
     this.ctx.storage.kv.put(KV_STORE_FAULTS, faults);
   }
 
-  /** A turn's round store is what writes through here, so a round write fault fails each of them. */
-  protected override writeAsAgent(ops: Record<string, OperationDescriptor>): Promise<TransactionResult> {
-    if (this.ctx.storage.kv.get<{ roundWrite?: boolean }>(KV_STORE_FAULTS)?.roundWrite) {
-      return Promise.reject(new Error('injected round write failure (test)'));
-    }
-    return super.writeAsAgent(ops);
+  /** The agent's own parts, but for the deadline a test sets, read again after a reset, the reset
+   *  {@link resetAtForTest} asks for, and a write or a read that fails while a test says so. */
+  protected override turnParts(): ReturnType<Galaxy['turnParts']> {
+    const { kv } = this.ctx.storage;
+    const own = super.turnParts();
+    const untilReset = new Promise<never>(() => { /* the reset ends it */ });
+    return {
+      ...own,
+      get deadlineMs() { return kv.get<number>(KV_DEADLINE) ?? own.deadlineMs; },
+      firstMessages: (turn) => (this.#resetWhereAsked('before the model') ? untilReset : own.firstMessages(turn)),
+      eachRun: (chat) => { const over = own.eachRun!(chat); return () => (this.#resetWhereAsked('as a turn ends') ? untilReset : over()); },
+      plane: new Proxy(own.plane, {
+        get: (plane, key) => {
+          const faults = kv.get<{ roundWrite?: boolean; postRead?: boolean }>(KV_STORE_FAULTS);
+          if (key === 'doTransaction' && faults?.roundWrite) return () => Promise.reject(new Error('injected round write failure (test)'));
+          if (key === 'doQueryCurrent' && faults?.postRead) return () => { throw new Error('injected post read failure (test)'); };
+          const member = Reflect.get(plane, key, plane) as unknown;
+          if (typeof member !== 'function') return member;
+          const bound = member.bind(plane) as (...given: unknown[]) => unknown;
+          if (key !== 'doTransaction') return bound;
+          return async (...given: unknown[]) => {
+            const done = await bound(...given);
+            const reports = modelText(given[0]).includes('"preview":{"refreshed"');
+            return reports && this.#resetWhereAsked('once a build is reported') ? untilReset : done;
+          };
+        },
+      }),
+    };
   }
 
-  protected override readBlob(oid: string): Promise<string> {
-    if (this.ctx.storage.kv.get<{ blobRead?: boolean }>(KV_STORE_FAULTS)?.blobRead) {
-      return Promise.reject(new Error('injected blob read failure (test)'));
-    }
-    return super.readBlob(oid);
-  }
-
-  /** The running turn's row, as stored. */
+  /** The turn in progress in the chat, as stored. */
   @mesh(requireDominionHere)
-  turnRowForTest(): ReturnType<Galaxy['turnRow']> {
-    return this.turnRow();
+  turnForTest(): TurnRecord | undefined {
+    return this.ctx.storage.kv.get<ChatRecord>(`chat:${MESSAGES_NODE_ID}`)?.turn;
   }
 
   /** Every tab answer, kept as its handler was called, so a test can deliver the last one again,
    *  as a repeated fire-back would. */
-  override async onTabAnswer(...args: Parameters<Galaxy['onTabAnswer']>): Promise<void> {
+  override onTabAnswer(...args: Parameters<Galaxy['onTabAnswer']>): void {
     this.ctx.storage.kv.put(KV_LAST_TAB_ANSWER, args);
-    return super.onTabAnswer(...args);
+    super.onTabAnswer(...args);
   }
 
-  /** Deliver the last tab answer to its handler again. */
+  /** Give the turn a tab's answer from a test's own hand, as one that comes late. */
   @mesh(requireDominionHere)
-  async replayTabAnswerForTest(): Promise<void> {
+  tabAnswersForTest(...args: Parameters<Galaxy['onTabAnswer']>): void {
+    super.onTabAnswer(...args);
+  }
+
+  /** The last tab's answer once more, as a delivery repeated in transit. */
+  @mesh(requireDominionHere)
+  replayTabAnswerForTest(): void {
     const args = this.ctx.storage.kv.get<Parameters<Galaxy['onTabAnswer']>>(KV_LAST_TAB_ANSWER);
     if (!args) throw new Error('no tab has answered yet');
-    await super.onTabAnswer(...args);
+    super.onTabAnswer(...args);
   }
 
   /** A `.dev` install answer, which a test can have dropped, as a lost fire-back leaves it, or held
    *  until {@link releaseForTest}. A dropped answer is kept as its handler was called, so a test can
    *  deliver it later. */
-  override async onInstallAnswer(...args: Parameters<Galaxy['onInstallAnswer']>): Promise<void> {
+  override onInstallAnswer(...args: Parameters<Galaxy['onInstallAnswer']>): void {
     const kv = this.ctx.storage.kv;
     const mode = kv.get<'drop' | 'hold'>(KV_INSTALL_ANSWER);
     kv.delete(KV_INSTALL_ANSWER);
@@ -1118,9 +1138,10 @@ export class GalaxyTest extends Galaxy {
     }
     if (mode === 'hold') {
       log.info('install answer held', { instanceName: this.lmz.instanceName });
-      await new Promise<void>((resolve) => this.#held.push({ release: resolve }));
+      this.#held.push(() => super.onInstallAnswer(...args));
+      return;
     }
-    return super.onInstallAnswer(...args);
+    super.onInstallAnswer(...args);
   }
 
   /** What the next `.dev` install answer does: `drop`, or `hold` until {@link releaseForTest}. */
@@ -1131,10 +1152,10 @@ export class GalaxyTest extends Galaxy {
 
   /** Deliver the install answer the last drop kept to its handler. */
   @mesh(requireDominionHere)
-  async replayInstallAnswerForTest(): Promise<void> {
+  replayInstallAnswerForTest(): void {
     const args = this.ctx.storage.kv.get<Parameters<Galaxy['onInstallAnswer']>>(KV_LAST_INSTALL_ANSWER);
     if (!args) throw new Error('no install answer has been dropped yet');
-    await super.onInstallAnswer(...args);
+    super.onInstallAnswer(...args);
   }
 
   /** The answer jobs of installs that have not fired or been cancelled, by id. */
@@ -1151,161 +1172,12 @@ export class GalaxyTest extends Galaxy {
     await this.svc.alarms.triggerAlarms(1);
   }
 
-  /** Reset this Galaxy, as an eviction would, once the next turn's build report is on its call and
-   *  before its install is sent. */
-  @mesh(requireDominionHere)
-  abortBeforeInstallForTest(): void {
-    this.ctx.storage.kv.put(KV_ABORT_BEFORE_INSTALL, true);
-  }
-
-  override async buildForTurn(opts: { preview?: boolean } = {}): Promise<BuildOutcome> {
-    const outcome = await super.buildForTurn(opts);
-    if (!outcome.install || !this.ctx.storage.kv.get<boolean>(KV_ABORT_BEFORE_INSTALL)) return outcome;
-    return {
-      ...outcome,
-      install: () => {
-        const kv = this.ctx.storage.kv;
-        kv.delete(KV_ABORT_BEFORE_INSTALL);
-        debug('nebula.GalaxyTest.hold').info('reset before the install was sent', { instanceName: this.lmz.instanceName });
-        // The run's next read parks until the reset ends it, so it never goes on past the send.
-        kv.put(KV_HOLD_ROUND_READ, 'read');
-        // A macrotask first, so the report's write persists, as one does before a real eviction;
-        // an abort in the same task drops it (`durable-objects.md` § *Persist before `ctx.abort()`*).
-        setTimeout(() => this.ctx.abort('an eviction, in a test'), 0);
-      },
-    };
-  }
-
-  /** Hold the next read of a turn's rounds that reaches `at` until {@link releaseForTest}:
-   *  `read` before the read, `interrupted` after it and before the run rebuilds the turn. */
-  @mesh(requireDominionHere)
-  holdRoundReadForTest(at: 'read' | 'interrupted'): void {
-    this.ctx.storage.kv.put(KV_HOLD_ROUND_READ, at);
-  }
-
-  /** The round store, with the hold {@link holdRoundReadForTest} sets. Only the loop asks
-   *  `interrupted`, so a hold there parks a run and never a result handler's write. */
-  protected override roundStore(message: string): RoundStore {
-    const store = super.roundStore(message);
-    const hold = async (at: 'read' | 'interrupted'): Promise<void> => {
-      const kv = this.ctx.storage.kv;
-      if (kv.get<string>(KV_HOLD_ROUND_READ) !== at) return;
-      kv.delete(KV_HOLD_ROUND_READ);
-      debug('nebula.GalaxyTest.hold').info('round read held', { instanceName: this.lmz.instanceName, at });
-      await new Promise<void>((resolve) => this.#held.push({ release: resolve }));
-    };
-    return {
-      ...store,
-      read: async () => { await hold('read'); return store.read(); },
-      interrupted: async () => { await hold('interrupted'); return store.interrupted(); },
-    };
-  }
-
-  /** Store a row naming `message`, for the post `post`, as a turn writes one. */
-  @mesh(requireDominionHere)
-  seedTurnRowForTest(message: string, post: MessageSnapshot): void {
-    const initial = assembleCodegenPrompt({ systemBundles: ['sys'], userRequest: 'a seeded turn' });
-    const row: TurnRow = { prompt: [initial.system, initial.user], messageSnapshot: post, message, shown: [], interrupted: [] };
-    this.ctx.storage.kv.put(TURN_ROW_KEY, row);
-  }
-
-  /**
-   * Run the loop over this Galaxy's own round store and blob store, with the scripted model and
-   * the real tools under the claims of a post this caller writes: straight through, or as a fresh
-   * invocation per round, each answering one model call and stopping at its next. A row naming
-   * `message` stands in for the one a turn writes, since the store writes only for the turn a row
-   * names, and goes when the run ends. No trigger is involved, so no commit follows, and a build's
-   * install is not sent, since its answer would find no row to continue.
-   */
-  @mesh(requireDominionHere)
-  async runOverStoreForTest(message: string, request: string, script: unknown[], perRound: boolean): Promise<{ stop: string; invocations: number; params: unknown[] }> {
-    const post = await this.postAsCallerForTest(crypto.randomUUID(), request);
-    this.ctx.storage.kv.put(KV_SCRIPT, script);
-    const initial = assembleCodegenPrompt({ systemBundles: ['sys'], userRequest: request });
-    const row: TurnRow = { prompt: [initial.system, initial.user], messageSnapshot: post, message, shown: [], interrupted: [] };
-    this.ctx.storage.kv.put(TURN_ROW_KEY, row);
-    const entries = this.loopToolDeps();
-    const under = <T>(run: () => T): T => this.actUnder(post, run);
-    const tools: LoopToolDeps = {
-      read_file: (path, offset) => under(() => entries.read_file(path, offset)),
-      write_file: (path, content) => under(() => entries.write_file(path, content)),
-      edit_file: (path, anchor, replacement) => under(() => entries.edit_file(path, anchor, replacement)),
-      build: (opts) => under(async () => ({ report: (await entries.build(opts)).report })),
-      invite: (email, scopeAdmin) => under(() => entries.invite(email, scopeAdmin)),
-      set_agent_profile: (change) => under(() => entries.set_agent_profile(change)),
-      run_in_tab: (tab, code, at) => under(() => entries.run_in_tab(tab, code, at)),
-      read_attachment: (id) => under(() => entries.read_attachment(id)),
-      keep_attachment: (id, path) => under(() => entries.keep_attachment(id, path)),
-      git: (args) => under(() => entries.git(args)),
-      list_files: (path) => under(() => entries.list_files(path)),
-      grep: (pattern, path, options) => under(() => entries.grep(pattern, path, options)),
-      remove_reference: (name) => under(() => entries.remove_reference(name)),
-      read_resource: (id) => under(() => entries.read_resource(id)),
-      query_resources: (query) => under(() => entries.query_resources(query)),
-      write_resources: (ops) => under(() => entries.write_resources(ops)),
-    };
-    const params: unknown[] = [];
-    for (let invocations = 1; ; invocations++) {
-      let answered = false;
-      const result = await runCodegenLoop(initial, {
-        rounds: this.roundStore(message),
-        blobs: { write: (content) => this.writeBlob(content), read: (oid) => this.readBlob(oid) },
-        callModel: async (messages, modelParams) => {
-          if (perRound && answered) throw new Error(PAUSED);
-          answered = true;
-          params.push(modelParams);
-          return this.callModel(messages, modelParams);
-        },
-        tools,
-        validateToolArgs: async () => ({ ok: true }),
-      });
-      if (!(result.error instanceof Error && result.error.message === PAUSED)) {
-        this.ctx.storage.kv.delete(TURN_ROW_KEY);
-        return { stop: result.stop, invocations, params };
-      }
-    }
-  }
-
-  /** Hold the next message the agent commits, until the Galaxy is reset. */
-  @mesh(requireDominionHere)
-  holdNextAgentCommitForTest(): void { this.#holdCommit = true; }
-  #holdCommit = false;
-
-  protected override async commitAgentMessage(...args: Parameters<Galaxy['commitAgentMessage']>): Promise<void> {
-    if (this.#holdCommit) {
-      debug('nebula.GalaxyTest.commit').info('agent commit held', { instanceName: this.lmz.instanceName });
-      await new Promise<never>(() => { /* the reset ends it */ });
-    }
-    return super.commitAgentMessage(...args);
-  }
-
-  /** The deadline a test set, read again after a reset, before `super.onStart()` wakes a turn
-   *  whose run would read it. */
-  override async onStart(): Promise<void> {
-    const deadline = this.ctx.storage.kv.get<number>(KV_DEADLINE);
-    if (deadline !== undefined) this.generationDeadlineMs = deadline;
-    await super.onStart();
-  }
-
-  /** No script seeded → NO turn. Tests that post user Messages without a script assert on
-   *  their own messages alone; until 2026-09-06 an unscripted turn threw script-exhausted
-   *  and died silently, which those tests leaned on without saying so. A failed model call
-   *  now commits an error reply (the controlled `error` stop), so the no-turn is explicit. */
-  protected override async runTriggeredTurn(post: MessageSnapshot, message: string): Promise<void> {
-    if (this.#probePosting) return;
-    if ((this.ctx.storage.kv.get<unknown[]>(KV_SCRIPT) ?? []).length === 0) {
-      debug('nebula.GalaxyTest.trigger').debug('no script seeded — the turn is a no-op', { userMessageId: post.id });
-      return;
-    }
-    await super.runTriggeredTurn(post, message);
-  }
-
   /** Set while a probe writes a post of its own, so the commit hook starts no turn on it. */
   #probePosting = false;
 
   /**
    * Put a person's post in the chat, at `id`, as this probe's caller, and answer the snapshot a
-   * turn would take up. The probe is called by a real Client, so the post's record is the one the
+   * call would name. The probe is called by a real Client, so the post's record is the one the
    * server stamps from that Client's verified claims, which is what a turn then acts under. A post
    * already at `id` is taken as it stands.
    */
@@ -1324,16 +1196,15 @@ export class GalaxyTest extends Galaxy {
     }
   }
 
-  /** Run ONE real TRIGGERED turn against the scripted model (the whole pipeline:
-   *  loop → commit → build-completion reload trigger).
-   *  Drives `runTriggeredTurn` — the same runner the commit hook invokes. */
+  /** Run one real turn against the scripted model, begun as the commit hook begins one, and answer once
+   *  its run is over. */
   @mesh(requireDominionHere)
   async chatScriptedForTest(userMessageId: string, message: string, script: unknown[]): Promise<void> {
     // The post is written first, as this caller, so the turn's tools run under the claims the
     // server recorded for it, as they do for any poster.
-    const post = await this.postAsCallerForTest(userMessageId, message);
+    await this.postAsCallerForTest(userMessageId, message);
     this.ctx.storage.kv.put(KV_SCRIPT, script);
-    await this.runTriggeredTurn(post, message);
+    await this.turns.start(MESSAGES_NODE_ID);
   }
 
   /** Seed the fake-model script for turns the REAL commit hook will trigger (a
@@ -1345,13 +1216,10 @@ export class GalaxyTest extends Galaxy {
   }
 
   /** Send every model call to the alternate model at `effort`, or back to Studio's with none.
-   *  `runModel`'s script does not cover that model, and its own calls are refused here. */
+   *  No script answers for that model, whose own calls are refused here. */
   @mesh(requireDominionHere)
   setAltModelEffortForTest(effort?: string): void {
     this.env.STUDIO_ALT_MODEL_EFFORT = effort ?? '';
-  }
-  protected override restFetch(): Promise<Response> {
-    return Promise.resolve(new Response('no model is called here', { status: 400 }));
   }
 
   /** Whom the Workspace's newest commit names. */
@@ -1361,16 +1229,37 @@ export class GalaxyTest extends Galaxy {
     return head && { oid: head.oid, author: head.author.email, committer: head.committer.email };
   }
 
+  /** Whether an orgTree node stands, neither missing nor deleted. */
+  @mesh(requireDominionHere)
+  nodeStandsForTest(nodeId: string): boolean {
+    return this.ctx.storage.sql.exec(`SELECT 1 FROM Snapshots WHERE resourceId = ? AND latest = 1 AND deleted = 0`, nodeId).toArray().length > 0;
+  }
+
   /** The people's posts the Galaxy reads as still waiting for an answer. */
   @mesh(requireDominionHere)
   waitingPostsForTest(): string[] {
-    return this.waitingPostIds();
+    const { plane } = this.turnParts();
+    return this.lmz.asAgentPrincipal(NEBULA_SUB, () => waitingPosts(asMessages(postsIn(plane, MESSAGES_NODE_ID))));
+  }
+
+  /** Keep each answer of the agent's `git` back for so long, once the command is done. */
+  @mesh(requireDominionHere)
+  slowGitForTest(ms: number): void {
+    this.ctx.storage.kv.put(KV_SLOW_GIT, ms);
+  }
+  override async runGit(args: string[]): ReturnType<Galaxy['runGit']> {
+    const result = await super.runGit(args);
+    const ms = this.ctx.storage.kv.get<number>(KV_SLOW_GIT);
+    if (ms !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      debug('nebula.GalaxyTest.git').info('git answered', { instanceName: this.lmz.instanceName });
+    }
+    return result;
   }
 
   /** Shorten the generation deadline, so a scripted hang is cut off within a test. */
   @mesh(requireDominionHere)
   setGenerationDeadlineForTest(ms: number): void {
-    this.generationDeadlineMs = ms;
     this.ctx.storage.kv.put(KV_DEADLINE, ms);
   }
 
@@ -1379,12 +1268,6 @@ export class GalaxyTest extends Galaxy {
   @mesh(requireDominionHere)
   takeSeenMessagesForTest(): unknown[][] {
     return this.#takeSeen<unknown[]>(KV_SEEN_MESSAGES);
-  }
-
-  /** The tool names each model call carried since the last read, then cleared. */
-  @mesh(requireDominionHere)
-  takeSeenToolNamesForTest(): string[][] {
-    return this.#takeSeen<string[]>(KV_SEEN_TOOLS);
   }
 
   /** The row the chat-ontology source answers instead of the platform seed, when a test set one. */
@@ -1451,7 +1334,7 @@ export class GalaxyTest extends Galaxy {
   /** Write `ops` as the agent, through the plane's own transaction, as a turn writes its rounds. */
   @mesh(requireDominionHere)
   writeAsAgentForTest(ops: Record<string, OperationDescriptor>): Promise<TransactionResult> {
-    return this.writeAsAgent(ops);
+    return this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.turnParts().plane.doTransaction(ops, ''));
   }
 
   /** Every stored snapshot of `resourceId`, oldest first, with who wrote it. The plane answers only
@@ -1525,7 +1408,10 @@ export class GalaxyTest extends Galaxy {
    *  `summary` where it is a turn's reply. */
   @mesh(requireDominionHere)
   async commitAgentForTest(messageId: string, content: string, answers: string[], summary?: Omit<TurnSummary, 'message'>): Promise<void> {
-    await this.commitAgentMessage(messageId, content, answers, summary);
+    await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.turnParts().plane.ensureResources({
+      [messageId]: { typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content, ...(answers.length > 0 ? { answers } : {}) } },
+      ...(summary ? { [crypto.randomUUID()]: { typeName: 'TurnSummary', nodeId: ROUNDS_NODE_ID, value: { message: messageId, ...summary } } } : {}),
+    }));
   }
 }
 
@@ -1956,13 +1842,6 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
   callGalaxyTakeSeenMessages(scope: string): void {
     this.resetResults();
     const remote = this.ctn<GalaxyTest>().takeSeenMessagesForTest();
-    this.lmz.call('GALAXY', scope, remote, this.ctn().handleResult(remote));
-  }
-
-  /** Read (and clear) the tool names each model call carried — `lastResult` holds them. */
-  callGalaxyTakeSeenToolNames(scope: string): void {
-    this.resetResults();
-    const remote = this.ctn<GalaxyTest>().takeSeenToolNamesForTest();
     this.lmz.call('GALAXY', scope, remote, this.ctn().handleResult(remote));
   }
 

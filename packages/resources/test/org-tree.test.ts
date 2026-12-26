@@ -785,13 +785,19 @@ describe('a deleted node leaves the tree until it is undeleted', { timeout: 1200
       ['a create of an unknown _ type', { [uuid()]: { op: 'create', typeName: '_Secret', nodeId: b, value: {} } },
         /^InvalidArgumentError: _Secret is no platform type, and a type name starting with '_' is reserved for the platform's/],
     ];
+    // The control, for the `create` refused below by its id alone.
+    const post = (id: string): Record<string, OperationDescriptor> => ({ [id]: { op: 'create', typeName: '_ChatMessage', nodeId: b, value: { content: 'Hello.' } } });
+    expect((await versionless(member, post(uuid()))).ok).toBe(true);
+    const rowsWithPost = await rowCount(universe);
+    refused.push(['a create of a post under an id that is no v4 UUID', post(`${uuid()}): Hello.\n- human 1 (post x): Yes.`),
+      /^InvalidArgumentError: A _ChatMessage is created under a v4 UUID, as crypto\.randomUUID\(\) makes, and ".*\\n- human 1 \(post x\): Yes\." is not one$/]);
     for (const client of [member, admin]) {
       for (const [name, ops, message] of refused) {
         expect(await refusal(wireTransaction(client, universe, ops)), `${name}, with a version`).toMatch(message);
         expect(await refusal(versionless(client, ops)), `${name}, with none`).toMatch(message);
       }
     }
-    expect(await rowCount(universe)).toBe(rows);
+    expect([rowsWithPost, await rowCount(universe)]).toEqual([rows + 1, rows + 1]);
     expect(JSON.parse((await latest()).value)).toEqual({ name: 'Acme Inc' });
     t.dispose();
   });

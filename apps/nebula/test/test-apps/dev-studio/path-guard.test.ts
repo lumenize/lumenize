@@ -1,8 +1,8 @@
 /**
  * The entries' path rule (`assertModelPath`, model-paths.ts), operand by operand. It runs FIRST
- * inside `readSource` and `writeSource`, so a direct client call and a loop tool agree on
- * what a path may name; `codegen-loop.test.ts` proves a rejected path never lands through
- * the loop, and `source-chat-floor.test.ts` (baseline) proves it through a real client.
+ * inside `readSource` and `writeSource`, so a direct client call and a tool of a turn agree on
+ * what a path may name; `studio-tools.test.ts` proves a rejected path never lands through
+ * a turn, and `source-chat-floor.test.ts` (baseline) proves it through a real client.
  * This file enumerates the guard's own operand fan-out, including the shapes those
  * fixtures don't reach: the backslash separator, the empty/non-string path, the `./`
  * normalisation, and the write-only reserved-prefix operand with its one exception.

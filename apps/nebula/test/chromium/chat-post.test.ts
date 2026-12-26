@@ -1,8 +1,9 @@
 /**
  * `ChatPost` and `TurnLine`, the parts a chat of ours is drawn with, on their own.
  *
- * In the `chromium` project, because which picture a pointer is over depends on the page's layout,
- * and jsdom lays nothing out. `/live`'s `studio-chat-reload` sees both drawn on Studio's page.
+ * Each is drawn from its props alone, so no running system is needed to hold every case. The page these
+ * tests run on has no stylesheet, so they read the classes and not the layout. `/live`'s
+ * `studio-chat-reload` sees both drawn on Studio's page, and what a pointer is over there.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPost, createLumenizeUi, TurnLine, type Shown } from '@lumenize/ui';

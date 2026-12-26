@@ -3,6 +3,8 @@ paths:
   - "apps/nebula/platform/**"
   - "apps/nebula/app-agent/**"
   - "apps/nebula/src/app-agent.ts"
+  - "apps/nebula/src/agent-turn.ts"
+  - "apps/nebula/src/studio-agent.ts"
   - "apps/nebula/src/resource-tools.ts"
   - "apps/nebula/src/codegen-loop.ts"
   - "apps/nebula/src/galaxy.ts"
@@ -27,8 +29,9 @@ Every Studio turn assembles a tree of guidance for the model: the tool contract,
 | Identity | "You are Studio, an assistant that builds one user-developer's web app…" | `TOOL_CONTRACT`'s first line, `apps/nebula/src/codegen-loop.ts` |
 | Tool mechanics — what a tool does and when to pick it over its sibling | `edit_file` for a change, `write_file` for a new file or a rewrite; `read_file` names `.platform/` | that tool's `description`, sent as `tools` every round: in `CODEGEN_TOOLS` for Studio's agent, in `APP_AGENT_TOOLS` for an app's, and once in `apps/nebula/src/resource-tools.ts` for a tool both have |
 | State-dependent result reading | "likely the build timeout; retrying the same code will time out again" | the build report itself, on the step that failed (`galaxy.ts`, `#buildOnce`) |
-| Cross-turn harness policy | findings are advisory and the model judges; tools, not prose; every file, then one build; whose claims a tool runs under, and what a turn's message must answer | `TOOL_CONTRACT`, beside `CODEGEN_TOOLS` — the first system bundle |
-| What is waiting right now | the posts waiting for a decision; the posts that arrived while a turn ran | `renderDecisionRequest` and `renderClosingRequest` in `codegen-loop.ts`: each is a step's request. Nothing lists which posts can be acted on, since every waiting post can |
+| Cross-turn harness policy | findings are advisory and the model judges; tools, not prose; every file, then one build; whose claims a tool runs under, and what a turn's message must answer; a reply is Markdown | `TOOL_CONTRACT`, beside `CODEGEN_TOOLS` — the first system bundle |
+| Which post a call is for | name the post that asked for it; the call has the access of whoever wrote that post | the description of the argument `post`, in `agent-turn.ts`, which adds it to each tool that takes one |
+| What is waiting right now | the posts that the turn is to answer; what each person has written since the agent's own posts | `firstMessages` and `laterMessages` of each agent: `studioMessages` and `studioLaterMessages` in `studio-agent.ts`, and `app-agent.ts`'s |
 | Reporting | a doc misled the model, or an API misbehaved | `TOOL_CONTRACT` — the line lands with the capture tool the master plan's RM47 builds |
 | Platform conventions and the tree | resources are the only data home; styling; the layer order; the declared files; the skills catalog | `apps/nebula/platform/AGENTS.md` |
 | Procedures | interview the user-developer about the ontology; wire a view to a resource | `apps/nebula/platform/skills/<name>/SKILL.md` |

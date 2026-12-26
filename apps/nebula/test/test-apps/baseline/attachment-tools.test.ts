@@ -1,6 +1,5 @@
 /**
- * The model reads what a post was given: the turn that takes up a post gets its attachments in its
- * prompt, and `read_attachment` and `keep_attachment` open and copy one on a later round.
+ * The model reads what a post was given: a turn is sent the attachments of each post it answers, and `read_attachment` and `keep_attachment` open and copy one on a later round.
  *
  * Why this lane: which tool the real model calls, and with which id or path, cannot be asked of it,
  * so a refusal here could not fail against a running stack. These drive a real Client, real uploads
@@ -18,15 +17,9 @@ import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 import { images, PNG, uploader, type Part } from './scripted-app';
+import { call } from './scripted-reply';
 
 const uniqueScope = () => `att-${crypto.randomUUID().slice(0, 8)}.app`;
-
-/** One model round that calls one tool. */
-const call = (name: string, args: object) => ({
-  choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
-    { id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(args) } },
-  ] } }],
-});
 
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: Record<string, unknown>; error?: string };
 type Seen = Array<{ role: string; content: string | Part[] }>;
@@ -49,7 +42,7 @@ const callsOf = async (...args: Parameters<typeof turnCallsSaying>): Promise<Too
 const textOf = (content: string | Part[]): string =>
   typeof content === 'string' ? content : content.map((p) => p.text ?? '').join('\n');
 
-describe('the turn that takes up a post gets its attachments', () => {
+describe('the turn that answers a post gets its attachments', () => {
   // Mutation: send the picture's name without its bytes → the request holds no image.
   // Mutation: send a text file's line without its text → the request holds no spec.
   // Mutation: send an unreadable file as nothing → its line is missing.
@@ -61,13 +54,13 @@ describe('the turn that takes up a post gets its attachments', () => {
     const docx = await upload('PK\u0003\u0004 not a real document', 'notes.docx', DOCX_TYPE);
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest());
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().seedChatScriptForTest([call('mark_complete', { message: 'Seen.' })]));
-    await client.postUserMessage('Here are my files.', [spec, dot, docx]);
+    const asked = await client.postUserMessage('Here are my files.', [spec, dot, docx]);
     await callsOf(client, scope, 'Seen.');
 
     const seen = await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Seen[];
     const user = seen[0]!.find((m) => m.role === 'user')!;
     const text = textOf(user.content);
-    expect(text).toContain('User request (human 1): Here are my files.');
+    expect(text).toContain(` human 1 (post ${asked}): Here are my files.`);
     expect(text).toContain(`spec.md (text/markdown, id ${spec.id})`);
     expect(text, 'the prompt holds the spec\'s text').toContain(SPEC);
     expect(text, 'the prompt names the .docx unreadable').toContain(`Attached notes.docx (${DOCX_TYPE}, id ${docx.id}): you cannot read this kind of file. Ask for it as Markdown or text.`);
@@ -124,7 +117,7 @@ describe('read_attachment and keep_attachment', () => {
 
     expect(calls[0]).toMatchObject({ name: 'read_attachment', result: { id: spec.id, name: 'spec.md', type: 'text/markdown' } });
     expect(calls[0]!.error).toBeUndefined();
-    expect(calls[1], 'read_attachment of the picture').toMatchObject({ name: 'read_attachment', result: { id: dot.id, picture: { fileId: dot.id, mediaType: 'image/png' } } });
+    expect(calls[1], 'read_attachment of the picture').toMatchObject({ name: 'read_attachment', result: { file: { id: dot.id, name: 'dot.png' } } });
     expect(calls[2]!.error).toBe(`notes.docx (${DOCX_TYPE}, id ${docx.id}): you cannot read this kind of file. Ask for it as Markdown or text.`);
     expect(calls[3], 'keep_attachment of the spec').toMatchObject({ name: 'keep_attachment', result: { kept: 'docs/spec/requirements.md' } });
     expect(calls[4]!.error, 'keeping the picture').toBe('keep_attachment copies a text, Markdown or SVG file, and dot.png is a picture');

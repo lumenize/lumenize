@@ -4,12 +4,42 @@
  */
 import type { RecordedClaims } from '@lumenize/mesh/auth';
 import type { MessageSnapshot } from './chat-constants';
-import type { ChatMessage } from './codegen-loop';
 import { modelText } from './tool-output';
 
-/** The claims a tool call ran under, whole, as a snapshot's `meta.recordedClaims` holds them
- *  (ADR-016). Every subscriber of the chat reads them. */
-export type CallClaims = RecordedClaims;
+/** A picture as a turn keeps it, with its prompt and on its rounds, never its bytes: `fileId` names a
+ *  file under the Galaxy's own prefix in R2, and `oid` a blob in the Workspace's git store, which
+ *  holds a reference's picture as it was when it was read. `bytes` is its size, which counts
+ *  toward what one turn is shown. */
+export type StoredImagePart = { type: 'image'; mediaType: string; bytes: number } & ({ fileId: string } | { oid: string });
+
+/** A picture as a model call sends it, its bytes in base64, read in just before the call. */
+export interface SentImagePart { type: 'image'; mediaType: string; data: string }
+
+/** The text of a user message that carries a picture. */
+export interface TextPart { type: 'text'; text: string }
+
+/** One part of a user message that carries a picture: text, or the picture. */
+export type ContentPart = TextPart | StoredImagePart | SentImagePart;
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  /** Parts only on a user message, which is where a picture rides; text on every other. */
+  content: string | ContentPart[];
+  /** What the model thought before an assistant message, under the name its provider returned it. */
+  reasoning_content?: string;
+  /** OpenAI tool_calls echoed on an assistant turn (opaque — for protocol continuity). */
+  tool_calls?: unknown;
+  /** Correlates a `role: 'tool'` result to its call. */
+  tool_call_id?: string;
+}
+
+/** A message as a model call sends it: every picture's bytes read in, so neither lane meets an id. */
+export type SentMessage = Omit<ChatMessage, 'content'> & { content: string | (TextPart | SentImagePart)[] };
+
+/** A message's text, its text parts joined where it has parts. */
+export function contentText(content: ChatMessage['content']): string {
+  return typeof content === 'string' ? content : content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+}
 
 export interface ParsedToolCall {
   id: string;
@@ -49,7 +79,7 @@ export const STEP_PARAMS: ModelParams = { temperature: 0.7, max_tokens: 32768 };
  * Extract tool_calls + text from a raw `env.AI.run` response, defensively (m2):
  * handles the OpenAI shape (`choices[0].message.tool_calls`), the `{ response }`
  * shape (no tool_calls → empty), and malformed per-call `arguments` JSON (the
- * call survives with `args: undefined` so the loop reports it rather than crashing).
+ * call survives with `args: undefined` so the turn reports it rather than crashing).
  */
 export function parseModelTurn(raw: unknown): ParsedModelTurn {
   const out = (raw ?? {}) as any;
@@ -96,8 +126,9 @@ export interface StoredCall {
   raw: unknown;
   /** The person's post the call acted for, by its whole key. */
   messageSnapshot?: MessageSnapshot;
-  /** The claims the call ran under, whole. */
-  claims?: CallClaims;
+  /** The claims the call ran under, whole, as a snapshot's `meta.recordedClaims` holds them (ADR-016).
+   *  Every subscriber of the chat reads them. */
+  claims?: RecordedClaims;
   result?: unknown;
   error?: string;
 }
@@ -121,6 +152,9 @@ export function roundOf(index: number, turn: ParsedModelTurn): StoredRound {
     calls: (turn.rawToolCalls as unknown[]).map((raw) => ({ raw })),
   };
 }
+
+/** What the model reads for a call that a restart cut off. */
+export const CUT_OFF = 'The app restarted while this ran, so it may have taken effect or not. Read what it would have changed before you send it again.';
 
 /** Whether a call's outcome is on record. */
 export const ran = (call: StoredCall): boolean => call.result !== undefined || call.error !== undefined;

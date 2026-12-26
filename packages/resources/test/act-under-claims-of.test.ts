@@ -2,7 +2,7 @@
  * `Resources.actUnderClaimsOf`: a host runs a block under the claims recorded on one snapshot.
  *
  * vitest-plugin, because only a host's own code calls it, so no Client and no scenario can reach it
- * until a Galaxy's agent loop does: a probe on the test host is the only caller. Every record the
+ * until a Galaxy's agent does: a probe on the test host is the only caller. Every record the
  * block acts under is real, though. Each resource is written by a `NebulaClient` logged in through
  * Mesh's Registry (ADR-009 rung 2), so the server stamped its record from a verified token, and
  * the probe is called on the stub, with no call running, so nothing the block reads can come from

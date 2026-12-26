@@ -661,9 +661,9 @@ async function agentPost(client: NebulaClient, what: string, is: (value: StudioP
   }, { timeout, interval: 100 });
 }
 
-/** The agent's post whose first answer is `post`, once it has committed. */
+/** The agent's reply that answers `post`, on its own or among others, once it has committed. */
 export const replyTo = (client: NebulaClient, post: string, timeout = 15_000): Promise<StudioPost> =>
-  agentPost(client, `answers ${post} first`, ({ answers }) => answers?.[0] === post, timeout);
+  agentPost(client, `answers ${post}`, ({ answers }) => !!answers?.includes(post), timeout);
 
 /** The agent's post whose content contains `content`, once it has committed. */
 export const agentPostSaying = (client: NebulaClient, content: string, timeout = 20_000): Promise<StudioPost> =>

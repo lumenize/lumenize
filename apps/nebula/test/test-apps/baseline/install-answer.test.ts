@@ -1,7 +1,8 @@
 /**
  * A turn's `build` that lands a new ontology row hands `.dev` the row, and the turn waits for
- * `.dev`'s answer: the run that sent it ends, and the answer, written on the `build` call beside its
- * report, starts the next run. The model then reads what the install did.
+ * `.dev`'s answer: the run that sent it ends, and the answer starts the next run, which stores it on
+ * the `build` call beside its report. The model then reads what the install did. That one answer is
+ * taken once, however runs and answers race, is held for the shared code in `agent-turn-parts.test.ts`.
  *
  * In-lane rather than `/live`: every test scripts the model behind the real commit path, as
  * `tab-call.test.ts` does, and most hand in an app hook that throws, meets a taken slug or renames
@@ -12,7 +13,6 @@
  * and the answer for a row already in flight.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
@@ -23,6 +23,8 @@ import type { StoredRound } from '../../../src/model-reply';
 import { INSTALL_STAYED_SILENT } from '../../../src/galaxy';
 import { scaffoldVersionWith } from '../fake-build';
 import { universeAdminClient, agentPostSaying, turnRoundsOf } from '../../test-helpers';
+import { evict } from './scripted-app';
+import { call } from './scripted-reply';
 import { StudioClientTest } from './index';
 import type { GalaxyTest, StarTest } from './index';
 
@@ -41,15 +43,10 @@ const lineAt = (namespace: string, message: string, match: (d: Record<string, un
   entries.findIndex((e) => e.namespace === namespace && e.message === message && match(e.data ?? {}));
 const lines = (namespace: string, message: string, match: (d: Record<string, unknown>) => boolean = () => true) =>
   entries.filter((e) => e.namespace === namespace && e.message === message && match(e.data ?? {}));
+/** Whether a line about an install is about one that a turn's `build` sent. */
+const forTurn = (d: Record<string, unknown>) => d.call !== undefined;
 const logged = (namespace: string, message: string, match?: (d: Record<string, unknown>) => boolean) =>
   vi.waitFor(() => expect(lineAt(namespace, message, match)).toBeGreaterThan(-1), { timeout: 20_000 });
-
-/** One model round that calls one tool, with `content` beside the call. */
-const call = (name: string, args: object, content = '') => ({
-  choices: [{ message: { content, reasoning_content: '', tool_calls: [
-    { id: uuid(), type: 'function', function: { name, arguments: JSON.stringify(args) } },
-  ] } }],
-});
 
 /** A hook module: `body` runs inside `onNewOntologyVersion`. */
 const hookOf = (body: string) =>
@@ -93,10 +90,9 @@ async function owner() {
 const endsOnFix = (request: Request) => request.at(-1)!.role === 'user';
 
 describe('a turn\'s build hands .dev its row and waits for the answer', { timeout: 120_000 }, () => {
-  // MUTATIONS: read no install as out → the model goes on, the turn commits, and the answer finds
-  // no row, so the call holds no install; write the answer through the plane rather than the round
-  // store → the round records the Galaxy's system claims; compute the Star's installer in its
-  // source's literal → `.dev`'s first event throws, and the answer is an Error.
+  // MUTATIONS: answer the report alone where the build stored a row → the model goes on, and the call
+  // holds no install. Compute the Star's installer in its source's literal → `.dev`'s first event
+  // throws, and the answer is an Error.
   it('ends the run waiting, writes .dev\'s answer beside the report, and the model reads it in the next round', async () => {
     const c = await owner();
     const node = uuid();
@@ -112,18 +108,18 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
       preview: { refreshed: true },
       install: { outcome: 'installed', version, differs: [], refused: [] },
     });
-    // The answer's write is the last on the round, and the round store writes as the agent.
+    // The answer's write is the last on the round, and it is the agent's, whoever's install it was.
     expect(first!.sub).toBe(NEBULA_SUB);
     // The app's creation reset `.dev` with its storage, so the install was its first event since,
     // with no name stamped, and it answered before the model was called again.
-    const sent = lineAt('nebula.Galaxy.install', 'sent', (d) => d.message === reply.id);
+    const sent = lineAt('nebula.Galaxy.install', 'sent', forTurn);
     expect(sent).toBeGreaterThan(-1);
     const reset = lineAt('nebula.scope.teardown', 'reset as ordered', (d) => d.instanceName === c.dev);
     expect(reset).toBeGreaterThan(-1);
     const starts = entries.flatMap((e, i) => e.namespace === 'nebula.Star.onStart' && e.data?.name === c.dev ? [i] : []);
     expect(starts.filter((i) => i > reset && i < sent)).toEqual([]);
     expect(starts.filter((i) => i > sent)).toHaveLength(1);
-    const answered = lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', (d) => d.message === reply.id);
+    const answered = lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', forTurn);
     expect(answered).toBeGreaterThan(sent);
     const seen = await c.seen();
     expect(seen).toHaveLength(2);
@@ -133,7 +129,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     c.dispose();
   });
 
-  // MUTATION: go `'waiting'` after every build → the turn that changed only `src/App.vue` never continues.
+  // MUTATION: wait after every build → the turn that changed only `src/App.vue` never continues.
   it('goes on without waiting after a build that stores no row, and sends nothing', async () => {
     const c = await owner();
     // The first build of a fresh app lands the scaffold's row, so land it before the turn.
@@ -147,7 +143,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.j.postUserMessage('Change the page.');
     const reply = await c.message('Page rebuilt.');
     expect((await c.rounds(reply.id))[1]!.round.calls[0]!.result).not.toHaveProperty('install');
-    expect(lines('nebula.Galaxy.install', 'sent', (d) => d.message === reply.id)).toEqual([]);
+    expect(lines('nebula.Galaxy.install', 'sent', forTurn)).toEqual([]);
     expect(await c.calls()).toBe(3);
     expect(await c.jobs()).toEqual([]);
     c.dispose();
@@ -168,8 +164,8 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     const [, next] = await c.seen();
     expect(endsOnFix(next!)).toBe(true);
     expect(next!.at(-1)!.content).toContain('onNewOntologyVersion');
-    expect(lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', (d) => d.message === reply.id)).toBeGreaterThan(-1);
-    expect(entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', (d) => d.message === reply.id)]!.level).toBe('error');
+    expect(lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', forTurn)).toBeGreaterThan(-1);
+    expect(entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', forTurn)]!.level).toBe('error');
     c.dispose();
   });
 
@@ -246,13 +242,12 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     });
     const [, request] = await c.seen();
     expect(endsOnFix(request!)).toBe(false);
-    const answer = entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', (d) => d.message === reply.id)]!;
+    const answer = entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', forTurn)]!;
     expect(answer.level).toBe('warn');
     c.dispose();
   });
 
-  // MUTATION: send before recording the report → the answer names the round as it stood before the
-  // report's write, finds it changed, and never lands.
+  // MUTATION: store no first part ahead of the wait → the call has no report while the answer is out.
   it('writes an answer held until after the report beside it', async () => {
     const c = await owner();
     await c.probe((g) => g.setInstallAnswerForTest('hold'));
@@ -260,7 +255,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.seed([call('build', {}), call('mark_complete', { message: 'Read the held answer.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.GalaxyTest.hold', 'install answer held');
-    const { message } = (await c.probe((g) => g.turnRowForTest()))!;
+    const { message } = (await c.probe((g) => g.turnForTest()))!;
     const before = (await c.buildCall(message)).result;
     expect(before.preview).toMatchObject({ refreshed: true });
     expect(before).not.toHaveProperty('install');
@@ -271,30 +266,27 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     c.dispose();
   });
 
-  // MUTATION: keep the waiting check from asking whether an answer is still out → the woken run
-  // waits for an answer that was never sent, and the turn never goes on.
-  it('goes on to the next round on the wake after a reset between the report and the send', async () => {
+  // The report is stored in a transaction of its own, ahead of the step that stores what the turn waits
+  // for and sends the row. MUTATION: run the calls of a round again from its last → the box builds twice.
+  it('goes on with the report alone after a reset between the report and the send', async () => {
     const c = await owner();
-    await c.probe((g) => g.abortBeforeInstallForTest());
+    await c.probe((g) => g.resetAtForTest('once a build is reported'));
     await c.types('reset');
     await c.seed([call('build', {}), call('mark_complete', { message: 'Went on after the reset.' })]);
     await c.j.postUserMessage('Build it.');
-    await logged('nebula.GalaxyTest.hold', 'reset before the install was sent');
     const reply = await c.message('Went on after the reset.');
-    expect(lineAt('nebula.Galaxy.wake', 'woke', (d) => d.message === reply.id)).toBeGreaterThan(-1);
+    expect(lineAt('nebula.Galaxy.turn', 'turn taken up again', (d) => d.instanceName === c.scope)).toBeGreaterThan(-1);
     const { result } = await c.buildCall(reply.id);
     expect(result.preview).toMatchObject({ refreshed: true });
     expect(result).not.toHaveProperty('install');
-    expect(lines('nebula.Galaxy.install', 'sent', (d) => d.message === reply.id)).toEqual([]);
+    expect(lines('nebula.Galaxy.install', 'sent', forTurn)).toEqual([]);
     expect(await c.calls()).toBe(2);
     expect(await c.jobs()).toEqual([]);
     c.dispose();
   });
 
-  // MUTATION: have the out-installs read find no answer job → the woken run reads the build call
-  // as answered by its report alone and calls the model on, so the answer lands on a round that
-  // moved on and the model never reads it. The run the reset cut off has ended by the time the
-  // answer lands, so no answer here meets a run still going: 'starts no second run…' holds that.
+  // MUTATION: take up a turn that waits → the resumed run asks the model with the report alone, and the
+  // answer comes to a turn that has gone on.
   it('reads the answer once after a reset between the landing and the answer', async () => {
     const c = await owner();
     // The hook takes a few seconds, so the Galaxy is reset before `.dev` answers.
@@ -303,81 +295,10 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     await c.seed([call('build', {}), call('mark_complete', { message: 'Read it once.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.Galaxy.install', 'sent');
-    await (runInDurableObject as any)(env.GALAXY.getByName(c.scope), (_i: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
-      .catch(() => { /* the abort rejects the call that made it */ });
+    await evict(c.scope);
     const reply = await c.message('Read it once.');
-    expect(lineAt('nebula.Galaxy.wake', 'woke', (d) => d.message === reply.id)).toBeGreaterThan(-1);
     expect((await c.buildCall(reply.id)).result.install).toMatchObject({ outcome: 'installed' });
     expect(await c.calls()).toBe(2);
-    c.dispose();
-  });
-
-  // MUTATION: ask which installs are out after the read, not before, in the loop or in the
-  // Galaxy's predicate → the answer that lands between the run's read and its rebuild leaves the
-  // call read as answered by its report alone, and the model never reads what the install did.
-  // The run is the one that sent the install: a woken run records its next model call as cut off
-  // and reads the rounds again, which reads a late answer whichever way the predicate is asked.
-  it('waits for an answer that lands between a run\'s read of the rounds and its rebuild', async () => {
-    const c = await owner();
-    await c.probe((g) => g.setInstallAnswerForTest('drop'));
-    await c.types('between');
-    await c.seed([call('build', {}), call('mark_complete', { message: 'Read the answer that landed mid-read.' })]);
-    await c.probe((g) => g.holdNextBuildForTest());
-    await c.j.postUserMessage('Build it.');
-    // The build is out, so the next read of the rounds is the one after its report and its send.
-    await logged('nebula.GalaxyTest.hold', 'build held');
-    await c.probe((g) => g.holdRoundReadForTest('interrupted'));
-    await c.probe((g) => g.releaseForTest());
-    await logged('nebula.GalaxyTest.hold', 'round read held');
-    await logged('nebula.GalaxyTest.hold', 'install answer dropped');
-    await c.probe((g) => g.replayInstallAnswerForTest());
-    await c.probe((g) => g.releaseForTest());
-
-    const reply = await c.message('Read the answer that landed mid-read.');
-    expect((await c.buildCall(reply.id)).result.install).toMatchObject({ outcome: 'installed' });
-    const seen = await c.seen();
-    expect(seen).toHaveLength(2);
-    expect(seen[1]!.find((m) => m.role === 'tool')!.content).toContain('"outcome":"installed"');
-    c.dispose();
-  });
-
-  // MUTATION: continue the turn on any answer written while a run was live → the run that read the
-  // answer itself ends waiting on a tab call, a second run sends that call again, and the tab is
-  // asked twice.
-  it('starts no second run from an answer a woken run read itself before it sent a tab call', async () => {
-    const c = await owner();
-    const ran: string[] = [];
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    c.j.setRunInTab(async (_tab, code) => { ran.push(code); await gate; return { ok: true, value: 'ran' }; });
-    await c.probe((g) => g.setInstallAnswerForTest('drop'));
-    await c.types('tab');
-    await c.seed([
-      call('build', {}),
-      call('run_in_tab', { tab: 'me', code: 'return 1' }),
-      call('mark_complete', { message: 'Ran it after the build.' }),
-    ]);
-    await c.j.postUserMessage('Build it, then run something in my tab.');
-    await logged('nebula.GalaxyTest.hold', 'install answer dropped');
-    await logged('nebula.Galaxy.chat', 'loop', (d) => d.instanceName === c.scope && d.stop === 'waiting');
-    await c.probe((g) => g.holdRoundReadForTest('read'));
-    await (runInDurableObject as any)(env.GALAXY.getByName(c.scope), (_i: unknown, ctx: DurableObjectState) => { ctx.abort('an eviction, in a test'); })
-      .catch(() => { /* the abort rejects the call that made it */ });
-    // The woken run parks before its read, the answer lands, and the run then reads it itself.
-    await c.jobs();
-    await logged('nebula.GalaxyTest.hold', 'round read held');
-    await c.probe((g) => g.replayInstallAnswerForTest());
-    await c.probe((g) => g.releaseForTest());
-    await vi.waitFor(() => expect(ran).toHaveLength(1), { timeout: 15_000 });
-    // The woken run ends waiting on the tab call; a second run would send it again at once.
-    await vi.waitFor(() => expect(lines('nebula.Galaxy.chat', 'loop', (d) => d.instanceName === c.scope && d.stop === 'waiting')).toHaveLength(2), { timeout: 15_000 });
-
-    release();
-    await c.message('Ran it after the build.');
-    expect(ran).toHaveLength(1);
-    const seen = await c.seen();
-    expect(seen).toHaveLength(3);
-    expect(seen[1]!.find((m) => m.role === 'tool')!.content).toContain('"outcome":"installed"');
     c.dispose();
   });
 
@@ -396,7 +317,7 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     expect(request!.find((m) => m.role === 'tool')!.content).toContain(INSTALL_STAYED_SILENT);
 
     await c.probe((g) => g.replayInstallAnswerForTest());
-    const late = lines('nebula.Galaxy.install', '.dev answered an install whose round moved on', (d) => d.message === reply.id);
+    const late = lines('nebula.Galaxy.install', '.dev answered an install whose turn had gone on', forTurn);
     expect(late.map((e) => e.level)).toEqual(['error']);
     c.dispose();
   });
@@ -413,30 +334,26 @@ describe('a turn\'s build hands .dev its row and waits for the answer', { timeou
     expect((await c.buildCall(reply.id)).result.install.error).toMatchObject({
       name: 'InstallerRequiredError',
     });
-    const answer = entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', (d) => d.message === reply.id)]!;
+    const answer = entries[lineAt('nebula.Galaxy.install', '.dev answered a turn\'s install', forTurn)]!;
     expect(answer.level).toBe('error');
     c.dispose();
   });
 });
 
 describe('only a turn\'s build writes an install on a round', { timeout: 120_000 }, () => {
-  // MUTATION: thread the place through `buildNow` → its answer lands on the waiting turn's call.
-  it('writes nothing on any round for a direct buildNow carrying a place', async () => {
+  // MUTATION: hand `buildNow`'s own `call` to the install it sends → its answer lands on the waiting turn's call.
+  it('writes nothing on any round for a direct buildNow that names the call a turn waits at', async () => {
     const c = await owner();
     await c.probe((g) => g.setInstallAnswerForTest('hold'));
     await c.types('turn');
     await c.seed([call('build', {}), call('mark_complete', { message: 'Read my own answer.' })]);
     await c.j.postUserMessage('Build it.');
     await logged('nebula.GalaxyTest.hold', 'install answer held');
-    const row = (await c.probe((g) => g.turnRowForTest()))!;
-    const [first] = await c.rounds(row.message);
-    const raw = first!.round.calls[0]!.raw as { id: string };
-    // A person's own build, naming the waiting call's place as a turn's install would.
+    const turn = (await c.probe((g) => g.turnForTest()))!;
     await c.types('direct');
-    const place = { roundId: first!.id, version: first!.validFrom, index: 0, call: 0, callId: raw.id, message: row.message };
-    await c.j.lmz.callAsync('GALAXY', c.scope, c.j.ctn<Galaxy>().buildNow({ preview: true, ...place } as never), { timeoutMs: 60_000 });
+    await c.j.lmz.callAsync('GALAXY', c.scope, c.j.ctn<Galaxy>().buildNow({ preview: true, call: turn.waiting.id } as never), { timeoutMs: 60_000 });
     await logged('nebula.Galaxy.install', '.dev answered a landing\'s install');
-    expect((await c.buildCall(row.message)).result).not.toHaveProperty('install');
+    expect((await c.buildCall(turn.message)).result).not.toHaveProperty('install');
     await c.probe((g) => g.releaseForTest());
     const reply = await c.message('Read my own answer.');
     expect((await c.buildCall(reply.id)).result.install).toMatchObject({ outcome: 'installed', version: await scaffoldVersionWith(TYPES('turn')) });

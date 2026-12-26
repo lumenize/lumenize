@@ -358,7 +358,7 @@ cannot attribute.** Without it, agent security is vibes and hope.
 - **Recklessness is going ahead with the implications in view.** [ADR-015](../adr/015-passage-and-dominion.md) lets an admin delete a scope others are using, with a UI warning as the only thing in the way, one that carries what they need to decide, such as who is attached and when they last logged in. That warning is the sensor. An admin who reads it and deletes anyway has taken the implications in, and that is where the record's deterrent applies.
 - **The sensor is what moves an act across the line.** Once the implications have been shown, "I didn't know" is no longer available. So showing them both prevents the careless act and puts the reckless one within reach of the record.
 
-**A model cannot be deterred, and here it never needs to be.** It has nothing to lose. But Studio's agent never acts on claims of its own. It acts under the claims of the person whose post its turn took up, with itself recorded as the actor ([`auth.md`](auth.md) § *When the agent acts*). So the deterrent reaches every agent action through the person who asked for it. The agent also says in its reply whose authority it used, which moves the certainty to the moment of asking: Austen knows before anything happens that the record will name her.
+**A model cannot be deterred, and here it never needs to be.** It has nothing to lose. But Studio's agent never acts on claims of its own. It acts under the claims of the person whose post it is working on, with itself recorded as the actor ([`auth.md`](auth.md) § *When the agent acts*). So the deterrent reaches every agent action through the person who asked for it. The agent also says in its reply whose authority it used, which moves the certainty to the moment of asking: Austen knows before anything happens that the record will name her.
 
 What deterrence covers, and what it leaves to the substrate:
 
@@ -620,8 +620,9 @@ own over tenant data; it acts as the person who prompted it, and the query carri
 system-prompt edit that makes Austen's token reach a tenant Star, because the check never consults
 the model at all. Standing guidance that merely *discourages* the answer would be a lock a
 sufficiently clever prompt picks; this is a lock with no keyhole on the model's side. What the model does
-choose is which waiting post to take up, and so whose claims run: a steered choice could act on Austen's
-request in Jennifer's turn, but only by answering Jennifer, on the record as hers.
+choose is which post a call names, and so whose claims it runs under: a steered choice could do what
+Austen asked under Jennifer's claims. But it can name only a post the turn is there to answer, and the
+record shows it.
 
 **The escalation is the same primitive, pointed up the tree.** Studio's agent does not invent an approval
 flow: it fires the ordinary request-access climb to the nearest ancestor holding `admin`

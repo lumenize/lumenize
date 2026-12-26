@@ -9,7 +9,7 @@ import { clearDebugSink, setDebugSink, type DebugLogOutput } from '@lumenize/deb
 import { Browser } from '@lumenize/testing';
 import { APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
 import type { _File, SnapshotMeta } from '@lumenize/resources';
-import { contentText, type ChatMessage } from '../../../src/codegen-loop';
+import { contentText, type ChatMessage } from '../../../src/model-reply';
 import type { StoredRound } from '../../../src/model-reply';
 import type { ChatRecord } from '../../../src/agent-turn';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
@@ -79,7 +79,7 @@ export function toAnswer(messages: ReadonlyArray<{ role: string; content: unknow
 
 /** What a message says came after the agent's own posts: each of those, then what it says of each person.
  *  That is a sentence, or their name with the id and the words of each post, and a third entry where no
- *  turn answers it. */
+ *  turn answers it. {@link cameBefore} is the sentence for a post that came before the agent's own. */
 export const writtenSince = (...told: Array<[own: string, ...people: Array<string | [name: string, ...posts: Array<[id: string, text: string, passedOver?: true]>]>]>): string =>
   `# What has been written since your posts\n\n${told.map(([own, ...people]) => `You posted this:\n\n${JSON.stringify(own)}\n\n${people.map((person) => {
     if (typeof person === 'string') return `- ${person}`;
@@ -88,6 +88,8 @@ export const writtenSince = (...told: Array<[own: string, ...people: Array<strin
   }).join('\n')}`).join('\n\n')}`;
 /** One post as {@link writtenSince} quotes it. */
 export const quoted = ([id, text, passedOver]: [id: string, text: string, passedOver?: true]): string => `${JSON.stringify(text)}, in the post \`${id}\`${passedOver ? ', which was for someone else' : ''}`;
+/** What {@link writtenSince} says, ahead of the rest, of a post to answer that came before the agent's own. */
+export const cameBefore = (name: string, post: [id: string, text: string]): string => `${name} wrote ${quoted(post)}, before you posted that. It is no answer to it, so do not take it for one.`;
 /** That part of a message, from its heading to the next one. */
 export const partSince = ({ content }: { content: unknown }): string | undefined => (content as string).split(/\n\n(?=# )/).find((part) => part.startsWith('# What has been written since'));
 
