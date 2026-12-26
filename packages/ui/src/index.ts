@@ -8,6 +8,9 @@ import ToastList from './ToastList.vue';
 import { LUMENIZE_STORE } from './store-key';
 
 export { default as AppChat } from './AppChat.vue';
+export { default as ChatPost } from './ChatPost.vue';
+export { default as TurnLine } from './TurnLine.vue';
+export type { Shown } from './chat-people';
 export { default as Modal } from './Modal.vue';
 export { default as FileImage } from './FileImage.vue';
 export { default as FileLink } from './FileLink.vue';

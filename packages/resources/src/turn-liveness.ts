@@ -110,7 +110,7 @@ export function previewLocked(display: TurnDisplay): boolean {
 // ── What a running turn's stream says it is doing ──
 // The stream is text: the model's thinking as it arrives, and a line for each step the loop
 // takes. Between them come long silences — the model writing a whole file as one tool call, a
-// build — so the strip shows a clock, a count of steps and the latest step, read from the text.
+// build — so a page shows a clock, and the newest thing the text says ({@link readTurnStream}).
 
 /** Starts the line of a step the loop took: a file written, a build started. Counted. */
 export const STEP_MARK = '▸ ';
@@ -128,15 +128,38 @@ export function pendingLine(tool: string): string { return `\n${PENDING_MARK}pre
 /** The line saying the model has begun writing text that the page is not sent. */
 export function writingLine(): string { return `\n${WRITING_MARK}writing…\n`; }
 
-/** The steps a stream's text records so far, and the latest thing it says the turn is doing. */
-export function streamSteps(text: string): { count: number; latest?: string } {
-  let count = 0;
-  let latest: string | undefined;
+/** What the text of a running turn's stream says so far. */
+export interface StreamedTurn {
+  /** What came last: a step, or a call the model has begun to write; text the page is not sent; words it is sent. `thinking` while the text says nothing. */
+  row: 'thinking' | 'step' | 'writing' | 'words';
+  /** How many steps the turn has taken. A call the model has only begun to write is not one yet. */
+  steps: number;
+  /** What came last, as text: the line our own code put there, or all the words since that line. */
+  latest: string;
+  /** All the words the model wrote, less the lines our own code put among them. */
+  words: string;
+}
+
+/** Read a stream's text. Every page reads it here, so a mark that one of them learns, all of them know. */
+export function readTurnStream(text: string): StreamedTurn {
+  let row: StreamedTurn['row'] = 'thinking';
+  let steps = 0;
+  let latest: string[] = [];
+  const words: string[] = [];
   for (const line of text.split('\n')) {
-    if (line.startsWith(STEP_MARK)) { count++; latest = line.slice(STEP_MARK.length); }
-    else if (line.startsWith(PENDING_MARK)) latest = line.slice(PENDING_MARK.length);
+    const mark = [STEP_MARK, PENDING_MARK, WRITING_MARK].find((one) => line.startsWith(one));
+    if (mark) {
+      if (mark === STEP_MARK) steps++;
+      row = mark === WRITING_MARK ? 'writing' : 'step';
+      latest = [line.slice(mark.length)];
+      words.push(''); // what is written after our line starts a paragraph of its own
+      continue;
+    }
+    words.push(line);
+    if (row === 'words') latest.push(line);
+    else if (line.trim() !== '') { row = 'words'; latest = [line]; }
   }
-  return { count, latest };
+  return { row, steps, latest: latest.join('\n').trim(), words: words.join('\n').trim() };
 }
 
 /** The least time between two signals that say only that the model has sent something. */
@@ -166,24 +189,10 @@ export interface TurnLine { row: 'thinking' | 'step' | 'writing' | 'words' | 'sl
  * writes shows as slow, and not as writing.
  */
 export function deriveTurnLine({ text, quietMs }: { text: string; quietMs: number }): TurnLine {
-  let row: TurnLine['row'] = 'thinking';
-  let step: string | undefined;
-  const words: string[] = [];
-  for (const line of text.split('\n')) {
-    if (line.startsWith(STEP_MARK)) {
-      row = 'step';
-      step = line.slice(STEP_MARK.length);
-      words.push(''); // what is written after a call starts a paragraph of its own
-    } else if (line.startsWith(WRITING_MARK)) {
-      row = 'writing';
-    } else {
-      words.push(line);
-      if (line.trim() !== '') row = 'words';
-    }
-  }
-  if (quietMs >= TURN_IDLE_MS) row = 'failed';
-  else if (quietMs >= TURN_SLOW_MS) row = 'slow';
-  return { row, ...(row === 'step' ? { step } : {}), words: words.join('\n').trim() };
+  const { row, latest, words } = readTurnStream(text);
+  if (quietMs >= TURN_IDLE_MS) return { row: 'failed', words };
+  if (quietMs >= TURN_SLOW_MS) return { row: 'slow', words };
+  return { row, ...(row === 'step' ? { step: latest } : {}), words };
 }
 
 /** Elapsed seconds as a clock: `0:07`, `2:14`, `12:05`. */

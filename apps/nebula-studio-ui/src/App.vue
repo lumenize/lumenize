@@ -28,16 +28,16 @@ import ProfileForm from "./ProfileForm.vue";
 import type { ProfilePatch } from "./ProfileForm.vue";
 import type { AboutValue } from "./AboutForm.vue";
 import { aboutFormOpens, askForNameWhenMissing, mayWriteAbout } from "./about-form";
-import { FileImage, FileLink, MessageInput, Modal } from "@lumenize/ui";
+import { ChatPost, MessageInput, Modal, TurnLine, type Shown } from "@lumenize/ui";
 import { needsFreshLogin } from "./auth/home-logic";
-import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
+import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
 import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
 import type { ToolCallMark, TurnSummary, StudioClient } from "@lumenize/nebula/client";
-import { byMoment, deriveParticipants, postsOf, writtenByAgent, type QueryDescriptor } from "@lumenize/resources/client";
+import { byMoment, deriveParticipants, postsOf, writtenByAgent, type ParticipantRef, type QueryDescriptor } from "@lumenize/resources/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
-import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, type TurnLiveness } from "@lumenize/resources/turn-liveness";
+import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, readTurnStream, formatElapsed, type TurnLiveness } from "@lumenize/resources/turn-liveness";
 import type { PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
 // Type-only (erased at build — does NOT pull cloudflare:workers into the browser bundle).
 
@@ -96,20 +96,15 @@ const summaries = computed(() => {
 });
 /** The in-flight transient stream (best-effort animation; the durable post is truth). */
 const streaming = ref<{ id: string; text: string } | null>(null);
-// ── The live transcript: a compact strip by default, the full text on request ──
-// Token streaming is an unreadable scroll at speed, so the thread shows only a pulse and the tail
-// of the latest text; clicking opens a modal with everything so far. The transcript survives the
+// ── The live transcript: one line by default, the full text on request ──
+// Token streaming is an unreadable scroll at speed, so the thread shows only a line with the last
+// words written; clicking opens a modal with everything so far. The transcript survives the
 // stream's end while the modal is open — a reader mid-page is not interrupted by the durable
 // message landing — and is dropped on close.
 /** Open when the URL names a message's transcript; the text shown is the stream held for it. */
 const streamModalOpen = computed(() => overlay.value.transcript !== undefined);
 const streamTranscript = ref("");
 watch(() => streaming.value?.text, (text) => { if (text !== undefined) streamTranscript.value = text; });
-const streamTail = computed(() => {
-  const t = streaming.value?.text ?? "";
-  const tail = t.length > 80 ? `…${t.slice(-80)}` : t;
-  return tail.replace(/\s+/g, " ");
-});
 const transcriptEl = ref<HTMLPreElement | null>(null);
 watch(streamTranscript, async () => {
   if (!streamModalOpen.value) return;
@@ -162,16 +157,16 @@ const threadPlaceholder = computed<"loading" | "refused" | "empty" | "none">(() 
   return thread.value.length === 0 && turnDisplay.value === "none" ? "empty" : "none";
 });
 
-/** One face on the avatar stack: the display name (its hover is the full name), the picture if
- *  there is one, and the kind — a fallback initial stands in for a missing picture. */
-type Party = { name: string; title?: string; picture?: string; kind: "agent" | "human" };
 type ThreadMsg = {
-  id: string; kind: "agent" | "human"; mine: boolean; byline: string; title?: string;
-  /** Front-to-back. An act-bearing message stacks the ACTOR in front of the SUBJECT — the agent on top,
-   *  the person it ran for behind, offset just enough to stay hoverable. A plain message is one face. */
-  stack: Party[];
+  id: string; mine: boolean; byline: string;
+  /** The full names behind the byline, shown on hover. */
+  fullNames?: string;
+  /** Whoever acted, in front. */
+  face: Shown;
+  /** The person an act-bearing post was written for, or the author of the first post the agent's answers. */
+  behind?: Shown;
   content: string;
-  /** The files the post carries: a picture shows through `FileImage`, any other file as its name. */
+  /** The files the post carries. */
   attachments: _File[];
   /** The `meta.validFrom` of the version shown, which names it when a file's ticket is asked for. */
   validFrom: string;
@@ -181,10 +176,8 @@ type ThreadMsg = {
   thought?: Thought;
 };
 type Thought = { text: string; marks: ToolCallMark[] } | { error: string };
-/** What a hover reveals: the full name, when the person set one and it is not what the byline
- *  already shows. A `title` rather than a hover-only widget, so assistive tech and keyboards get
- *  it too — hover alone is invisible to both. */
-function participantTitle(p: { kind: "agent" | "human"; profileId?: string }): string | undefined {
+/** The full name, when the person set one and it is not what the byline already shows. */
+function participantFullName(p: { kind: "agent" | "human"; profileId?: string }): string | undefined {
   const prof = p.profileId ? (nebula.value?.store.lmz.profiles as Record<string, { value?: { name?: string; nickname?: string } }>)?.[p.profileId]?.value : undefined;
   return prof?.name && prof.name !== participantName(p) ? prof.name : undefined;
 }
@@ -195,6 +188,9 @@ function participantPicture(p: { kind: "agent" | "human"; profileId?: string }):
 function participantName(p: { kind: "agent" | "human"; profileId?: string }): string {
   const store = nebula.value?.store;
   return (store && displayNameOf(store, p.profileId)) ?? (p.kind === "agent" ? "Lumenize" : "Someone");
+}
+function shownOf(p: ParticipantRef): Shown {
+  return { name: participantName(p), fullName: participantFullName(p), picture: participantPicture(p), agent: p.kind === "agent" };
 }
 const thread = computed<ThreadMsg[]>(() => {
   const store = nebula.value?.store;
@@ -218,17 +214,14 @@ const thread = computed<ThreadMsg[]>(() => {
     const behind = parties.length > 1 ? parties[parties.length - 1]! : answered[0] && deriveParticipants(answered[0]).at(-1);
     out.push({
       id,
-      kind: parties[0]!.kind,
       mine: at.sub === mySub && parties.length === 1,
       // "{coach} for {user}" on an impersonated post, one name on a person's own post, and
       // "Lumenize, re: {author}" on the agent's, for each post it answers — every party
       // resolved via its own Profile (the read IS the subscription).
       byline: messageByline(at, answered, participantName),
-      // The full names behind the byline, in the same order — shown on hover.
-      title: parties.map(participantTitle).filter(Boolean).join(" for ") || undefined,
-      stack: (behind ? [parties[0]!, behind] : [parties[0]!]).map((p) => ({
-        name: participantName(p), title: participantTitle(p), picture: participantPicture(p), kind: p.kind,
-      })),
+      fullNames: parties.map(participantFullName).filter(Boolean).join(" for ") || undefined,
+      face: shownOf(parties[0]!),
+      behind: behind && shownOf(behind),
       content: String(snap.value.content ?? ""),
       attachments: snap.value.attachments ?? [],
       validFrom: snap.meta.validFrom,
@@ -278,10 +271,9 @@ onMounted(() => {
 onUnmounted(() => clearInterval(turnTicker));
 
 // ── Visible motion while the turn is silent ──
-// The model is called whole-response, so nothing CAN arrive from it for tens of seconds at a time
-// and the spinner is all a person has. An elapsed counter is truthful motion at 1 Hz, driven
-// locally from when the turn was posted — no server involvement, and no pretence of progress.
-// (Real cadence is token streaming, parked with the model-lane decision in roadmap-backlog.md.)
+// The model can send nothing for tens of seconds, and a build sends no words at all. A clock is
+// truthful motion at 1 Hz, driven locally from when the turn was posted, with no server involved and
+// no pretence of progress.
 const turnStartedAt = ref<number | null>(null);
 const nowTick = ref(Date.now());
 let elapsedTicker: ReturnType<typeof setInterval> | undefined;
@@ -289,11 +281,6 @@ onMounted(() => {
   elapsedTicker = setInterval(() => { if (turn.value || streaming.value) nowTick.value = Date.now(); }, 1_000);
 });
 onUnmounted(() => clearInterval(elapsedTicker));
-const elapsedSec = computed(() =>
-  turnStartedAt.value === null ? 0 : Math.max(0, Math.floor((nowTick.value - turnStartedAt.value) / 1000)),
-);
-// The strip's clock and step count. My own turn counts from my post, and a turn I am only
-// watching from its first chunk, since nothing here saw its post land.
 /** A turn is running, mine or another's, so the preview is locked. A failed turn unlocks it. */
 const agentWorking = computed(() => previewLocked(turnDisplay.value));
 const streamSeenAt = ref<{ id: string; at: number } | null>(null);
@@ -301,11 +288,25 @@ watch(() => streaming.value?.id, (id) => {
   streamSeenAt.value = id ? { id, at: Date.now() } : null;
   nowTick.value = Date.now();
 });
-const streamElapsed = computed(() => {
+/** The line's clock. My own turn counts from my post, and a turn I am only watching from its first
+ *  chunk, since nothing here saw its post land. */
+const turnClock = computed(() => {
   const from = turn.value && turnStartedAt.value !== null ? turnStartedAt.value : streamSeenAt.value?.at;
   return formatElapsed(from === undefined ? 0 : (nowTick.value - from) / 1000);
 });
-const streamProgress = computed(() => streamSteps(streaming.value?.text ?? ""));
+/** How many steps the turn has taken, and the end of what it wrote last. Read apart from the clock,
+ *  whose ticks would read the whole text again. */
+const streamed = computed(() => {
+  const { steps, latest } = readTurnStream(streaming.value?.text ?? "");
+  const words = latest.slice(-400).replace(/\s+/g, " ");
+  return { steps, latest: words.length > 80 ? `…${words.slice(-80)}` : words };
+});
+/** The line under the thread while a turn works. */
+const turnLine = computed(() => {
+  if (turnDisplay.value === "thinking") return { says: "Lumenize is thinking…", clock: turnClock.value };
+  if (turnDisplay.value !== "streaming") return undefined;
+  return { says: "Lumenize is working", clock: turnClock.value, ...streamed.value, opens: "Click to read the full transcript" };
+});
 const nebula = shallowRef<FactoryResult<StudioClient> | null>(null);
 // ── A reply's thought process ──
 // Put together from the turn's rounds as someone opens it, so no chat loads them until then. They
@@ -717,10 +718,10 @@ async function connect(n: FactoryResult<StudioClient>) {
       // state of its own (`signalOtherTurn`), never a reason to show mine as thinking.
       // ⚠️ A KEEPALIVE carries no text — the server beats through the WHOLE turn, whose model
       // calls and builds are all silent (`turn-heartbeat.ts`). It re-arms the window below like a real
-      // chunk, but must not paint: with nothing accumulated yet it would turn "thinking…" into an
-      // empty bubble. Decided on the accumulated length, so a keepalive AFTER real chunks simply
-      // re-paints the same text.
-      if (text.length > 0) streaming.value = { id: messageId, text };
+      // chunk, but must not paint: with nothing accumulated yet it would turn "thinking…" into a
+      // line that shows no words. Decided on the accumulated text, so a keepalive AFTER real chunks
+      // simply re-paints the same text.
+      if (text.trim() !== "") streaming.value = { id: messageId, text };
       if (turn.value) {
         turn.value = replyTo === lastPostedId.value ? signalTurn(turn.value, Date.now()) : signalOtherTurn(turn.value, Date.now());
       }
@@ -912,14 +913,14 @@ const confirmingAccount = ref(false);
       @logout-everywhere="logout({ everywhere: true })"
     />
 
-    <!-- The full live transcript — opened from the strip; scrolls with the stream. -->
+    <!-- The full live transcript — opened from the line under the thread; scrolls with the stream. -->
     <Modal v-if="streamModalOpen" @close="closeStreamModal">
       <div class="modal-box max-w-3xl">
         <h3 class="text-lg font-bold">What Lumenize is thinking</h3>
-        <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="stream-transcript-missing">This page did not see that message being written.</p>
-        <pre v-else ref="transcriptEl" class="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-base-200 p-3 font-mono text-xs" data-testid="stream-transcript">{{ streamTranscript || "(nothing yet)" }}</pre>
+        <p v-if="transcriptMissing" class="mt-3 text-sm opacity-70" data-testid="turn-transcript-missing">This page did not see that message being written.</p>
+        <pre v-else ref="transcriptEl" class="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-base-200 p-3 font-mono text-xs" data-testid="turn-transcript">{{ streamTranscript || "(nothing yet)" }}</pre>
         <div class="modal-action">
-          <button type="button" class="btn btn-sm" data-testid="stream-transcript-close" @click="closeStreamModal">Close</button>
+          <button type="button" class="btn btn-sm" data-testid="turn-transcript-close" @click="closeStreamModal">Close</button>
         </div>
       </div>
     </Modal>
@@ -943,39 +944,11 @@ const confirmingAccount = ref(false);
         <!-- The DURABLE thread (the chat's subscription) — every participant, live,
              attributed by the whole-chain byline resolved through each party's Profile. -->
         <template v-for="m in thread" :key="m.id">
-          <div :class="['chat', m.mine ? 'chat-end' : 'chat-start']">
-            <!-- The faces behind the byline. Rendered back-to-front so the actor paints on top; the
-                 subject sits offset by a third of its width, enough to read and to hover. -->
-            <div class="chat-image">
-              <div :class="['relative h-8', m.stack.length > 1 ? 'w-11' : 'w-8']" data-testid="party-stack" :data-parties="m.stack.length">
-                <span
-                  v-for="(p, i) in [...m.stack].reverse()"
-                  :key="i"
-                  :class="['absolute top-0', i === m.stack.length - 1 ? 'left-0 z-10' : 'left-3 z-0']"
-                  :title="p.title ?? p.name"
-                  data-testid="party-avatar"
-                  :data-name="p.name"
-                >
-                  <img v-if="p.picture" :src="p.picture" alt="" class="size-8 rounded-full object-cover ring-2 ring-base-200 bg-base-200" data-testid="party-avatar-img" />
-                  <span v-else :class="['size-8 rounded-full grid place-items-center text-xs font-semibold ring-2 ring-base-200', p.kind === 'agent' ? 'bg-primary text-primary-content' : 'bg-neutral text-neutral-content']">
-                    {{ (p.name.trim().charAt(0) || '?').toUpperCase() }}
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div class="chat-header text-xs opacity-60 mb-0.5" :title="m.title" data-testid="byline">{{ m.byline }}</div>
-            <div :class="['chat-bubble', m.mine ? 'chat-bubble-primary' : '']">
-              {{ m.content }}
-              <div v-if="m.attachments.length" class="mt-2 flex flex-wrap gap-2" data-testid="post-attachments">
-                <template v-for="f in m.attachments" :key="f.id">
-                  <FileImage v-if="isPictureType(f.type)" :resource="m.id" :valid-from="m.validFrom" :file="f" :alt="f.name"
-                    class="h-32 max-w-48 rounded object-cover" data-testid="post-picture" :data-name="f.name" />
-                  <FileLink v-else :resource="m.id" :valid-from="m.validFrom" :file="f" class="link" data-testid="post-file" :data-name="f.name"
-                    @error="(e) => log('error', `download failed: ${e.message}`)" />
-                </template>
-              </div>
-            </div>
-          </div>
+          <ChatPost
+            :face="m.face" :behind="m.behind" :byline="m.byline" :full-names="m.fullNames" :mine="m.mine" :content="m.content"
+            :version="{ id: m.id, validFrom: m.validFrom }" :attachments="m.attachments" data-testid="chat-post" :data-post="m.id"
+            @file-error="(e) => log('error', `download failed: ${e.message}`)"
+          />
           <details v-if="m.summary" class="text-xs opacity-70 -mt-1" data-testid="thought-process" :data-message="m.id"
             @toggle="($event.target as HTMLDetailsElement).open && openThought(m.id, m.summary)">
             <summary class="cursor-pointer select-none">💭 thought process</summary>
@@ -1004,27 +977,9 @@ const confirmingAccount = ref(false);
         <div v-else-if="threadPlaceholder === 'empty'" class="chat chat-start" data-testid="thread-empty">
           <div class="chat-bubble">Connected. Describe the app you want to build.</div>
         </div>
-        <!-- ONE status bubble, chosen by `turnDisplay` — the branches are keyed on the
+        <!-- ONE status, chosen by `turnDisplay` — the branches are keyed on the
              derived value, so precedence is the reducer's and not this list's order. -->
-        <div v-if="turnDisplay === 'streaming'" class="chat chat-start">
-          <div class="chat-header text-xs opacity-60 mb-0.5">Lumenize</div>
-          <!-- The strip: a pulse, the tail of what is being written, and a click to read it all. -->
-          <button
-            type="button"
-            class="chat-bubble flex items-center gap-2 text-left max-w-full"
-            data-testid="stream-strip"
-            title="Click to read the full transcript"
-            @click="openStreamModal"
-          >
-            <span class="inline-block size-2 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true"></span>
-            <span class="shrink-0 text-xs opacity-70">Lumenize is working</span>
-            <span class="shrink-0 text-xs tabular-nums opacity-70" data-testid="stream-elapsed">{{ streamElapsed }}</span>
-            <span v-if="streamProgress.count" class="badge badge-ghost badge-sm shrink-0" data-testid="stream-steps">
-              {{ streamProgress.count }} {{ streamProgress.count === 1 ? 'step' : 'steps' }}
-            </span>
-            <span class="truncate font-mono text-xs opacity-80" data-testid="stream-tail">{{ streamTail }}</span>
-          </button>
-        </div>
+        <TurnLine v-if="turnLine" v-bind="turnLine" pulsing @open="openStreamModal" />
         <div v-else-if="turnDisplay === 'failed'" class="chat chat-start">
           <div class="chat-bubble chat-bubble-error text-sm">
             No reply arrived — this turn may have been lost. Re-send your message to try again.
@@ -1033,11 +988,6 @@ const confirmingAccount = ref(false);
         <div v-else-if="turnDisplay === 'waiting'" class="chat chat-start">
           <div class="chat-bubble text-sm" data-testid="turn-waiting">
             Your message is waiting. Lumenize is finishing another request first.
-          </div>
-        </div>
-        <div v-else-if="turnDisplay === 'thinking'" class="chat chat-start">
-          <div class="chat-bubble flex items-center gap-2" data-testid="turn-thinking">
-            <Loader2 class="size-4 animate-spin" /> Lumenize is thinking… <span class="opacity-60 tabular-nums">{{ formatElapsed(elapsedSec) }}</span>
           </div>
         </div>
         <!-- Local notices (login guidance, nudges, errors) — never the conversation. -->

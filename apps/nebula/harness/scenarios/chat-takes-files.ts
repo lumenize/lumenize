@@ -197,17 +197,17 @@ export async function run(stack: DevStack): Promise<void> {
 
     /** The pictures' natural widths and the files' names in the bubble holding `marker`, once each picture has loaded. */
     const shownIn = (page: Page, marker: string) => within(page.waitForFunction((marker) => {
-      const bubble = Array.from(document.querySelectorAll('div.chat')).find((el) => el.textContent?.includes(marker));
+      const bubble = Array.from(document.querySelectorAll('[data-testid="chat-post"]')).find((el) => el.textContent?.includes(marker));
       if (!bubble) return false;
-      const pictures = Array.from(bubble.querySelectorAll<HTMLImageElement>('[data-testid="post-picture"]'));
+      const pictures = Array.from(bubble.querySelectorAll<HTMLImageElement>('[data-testid="chat-attachments"] img'));
       if (!pictures.length || pictures.some((img) => !img.complete || img.naturalWidth === 0)) return false;
       return {
-        pictures: pictures.map((img) => img.getAttribute('data-name')),
-        files: Array.from(bubble.querySelectorAll('[data-testid="post-file"]')).map((a) => a.textContent?.trim()),
+        pictures: pictures.map((img) => img.alt),
+        files: Array.from(bubble.querySelectorAll('[data-testid="chat-attachments"] a')).map((a) => a.textContent?.trim()),
       };
     }, marker, { timeout: 0 }).then((h) => h.jsonValue() as Promise<{ pictures: string[]; files: string[] }>), `the post's attachments showing on ${page.url()}`, 45_000);
 
-    // Mutation: drop the `post-attachments` block from App.vue → no picture ever shows.
+    // Mutation: hand `ChatPost` no `attachments` in App.vue → no picture ever shows.
     await limb('after a reload the post shows its pictures and the file\'s name, for the owner and the collaborator', async () => {
       assert.ok(first, 'needs the first limb\'s post');
       const marker = String(first.value.content);
@@ -293,7 +293,7 @@ export async function run(stack: DevStack): Promise<void> {
       await clearComposer();
       await pick([page, drawing]);
       const marked = await post(ask('two scripts'), 2);
-      const bubble = p.locator('div.chat', { hasText: String(marked.value.content) });
+      const bubble = p.getByTestId('chat-post').filter({ hasText: String(marked.value.content) });
       const saved: string[] = [];
       p.on('download', (d) => saved.push(d.suggestedFilename()));
       // Checked after each click: a file opened as a page takes the tab, and the next click then finds nothing.
@@ -304,9 +304,9 @@ export async function run(stack: DevStack): Promise<void> {
         assert.equal(stored, null, `no script of an attached file should write Studio's localStorage (after clicking ${clicked})`);
         assert.equal(p.url(), studioUrl, `a click on ${clicked} should leave Studio where it was`);
       };
-      await bubble.getByTestId('post-file').click();
+      await bubble.getByTestId('chat-attachments').locator('a').click();
       await ranNothing(page.name);
-      await bubble.getByTestId('post-picture').click();
+      await bubble.getByTestId('chat-attachments').locator('img').click();
       await ranNothing(drawing.name);
       assert.deepEqual(saved, [page.name], 'the .html file should be saved under its own name');
     });

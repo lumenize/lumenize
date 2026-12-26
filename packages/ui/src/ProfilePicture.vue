@@ -6,8 +6,8 @@ defineProps<{ shown: Shown }>();
 </script>
 
 <template>
-  <img v-if="shown.picture" :src="shown.picture" :alt="shown.name" :title="shown.name" class="size-8 shrink-0 rounded-full bg-base-200 object-cover" data-testid="profile-picture" />
-  <span v-else :title="shown.name" aria-hidden="true"
+  <img v-if="shown.picture" :src="shown.picture" :alt="shown.name" :title="shown.fullName ?? shown.name" class="size-8 shrink-0 rounded-full bg-base-200 object-cover" data-testid="profile-picture" />
+  <span v-else :title="shown.fullName ?? shown.name" aria-hidden="true"
     :class="['grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold', shown.agent ? 'bg-primary text-primary-content' : 'bg-neutral text-neutral-content']"
   >{{ shown.name.trim().charAt(0).toUpperCase() }}</span>
 </template>

@@ -5,8 +5,11 @@
 import { agentOfStar, APP_CHATS_NODE_ID, CHAT_LABEL, chatKeyOf, displayNameOf, isAgentSub, NEW_AGENT_NAME, peopleOf, picturePath } from '@lumenize/resources/frontend';
 import type { GrantedPerson, NebulaStore, OrgTreeView } from '@lumenize/resources/frontend';
 
-/** What a page shows of a person or an agent. `picture` is absent where their Profile has none. */
-export interface Shown { name: string; agent: boolean; picture?: string }
+/**
+ * What a page shows of a person or an agent. `picture` is absent where their Profile has none.
+ * `fullName` shows when the pointer is over the picture, in place of `name`.
+ */
+export interface Shown { name: string; agent: boolean; picture?: string; fullName?: string }
 
 /** One of an app's chats. It has no orgTree node until something is stored in it. */
 export interface Chat {

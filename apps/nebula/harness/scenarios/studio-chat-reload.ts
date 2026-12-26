@@ -8,6 +8,15 @@
  * earlier carries the higher id, so a thread listing the reload's ids as they came, in id order,
  * reds it.
  *
+ * Then **a post of Jennifer's and the reply to it, drawn as an app's chat draws them.** Her post holds
+ * `**bold**`, which must show as a `strong` element. The reply's byline names her, and its two
+ * pictures stand one behind the other, each showing a full name when the pointer is over it. While
+ * the turn runs, the line under the thread shows a clock that moves, how many steps it has taken and
+ * the last words written. A click on it opens the whole text and puts `?transcript=` in the URL, and
+ * a reload with that URL opens the dialog again. Mutations, each redding its own check: draw the text
+ * without `MarkdownView`; hand `ChatPost` no `behind`; hand `TurnLine` no `steps`; do not write the
+ * URL as the dialog opens.
+ *
  * Last, **the page loads no turn's thought process until someone opens it.** The agent is asked to
  * read a file, and the scenario reads the turn's stored first round for a stretch of its reasoning.
  * The app is then opened in a page of its own. No frame that page's socket receives holds that
@@ -33,6 +42,7 @@
  * @see tasks/archive/claude-live-verification.md — Phase 2
  */
 import assert from 'node:assert/strict';
+import type { Page } from 'playwright';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { MESSAGES_NODE_ID, roundsOf, turnCalls } from '@lumenize/nebula/client';
@@ -40,6 +50,7 @@ import { postsOf } from '@lumenize/resources/client';
 import type { StoredRound } from '../../src/model-reply';
 import { waitForPost, waitForReply } from '../lib/replies';
 import { scenarioApp } from '../lib/kept-apps';
+import { turnLineNow } from '../lib/studio-chat';
 import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, holdFrames } from '../lib/browser';
 // Reuse the ui-smoke email loop (Node-safe, filters by scope) rather than duplicating it.
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
@@ -59,6 +70,57 @@ export const needsGalaxy = true;
 
 /** The turns before the last one's come first, each a real generation. */
 const TURN_TIMEOUT_MS = 300_000;
+
+/**
+ * Write a post as Jennifer and watch the line under the thread until the reply lands: its clock, its
+ * count of steps and the last words written. Once it has shown them, click it, read the whole text,
+ * and reload with the URL that the click made. `replyTo` waits for the reply to the post that reads `text`.
+ */
+async function postAndWatch(page: Page, replyTo: (text: string) => Promise<string>): Promise<{ tag: string; reply: string; steps: number; clocks: string[] }> {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const composer = page.getByPlaceholder('Describe a change…');
+    const text = `Make the title **bold** (${tag}). Change no file yet. First read src/App.vue with read_file, then package.json, and tell me in one short sentence which line you would change.`;
+    await composer.fill(text);
+    await composer.press('Enter');
+    let replied = false;
+    const reply = replyTo(text).finally(() => { replied = true; });
+    reply.catch(() => {}); // awaited below, once the watch is over
+    const clocks = new Set<string>();
+    let steps = 0;
+    let opened: string | undefined;
+    while (!replied) {
+      const line = await turnLineNow(page);
+      if (line.clock) clocks.add(line.clock);
+      steps = Math.max(steps, line.steps);
+      if (steps > 0 && clocks.size > 1 && line.latest) {
+        const click = page.getByTestId('turn-latest').click({ timeout: 2_000 }).then(() => true, () => false);
+        if (await click) opened = line.latest;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (opened === undefined) {
+      console.error(`  this turn cannot show it: the reply landed with ${steps} step(s) and ${clocks.size} clock reading(s) seen`);
+      await reply;
+      continue;
+    }
+    const whole = (await page.getByTestId('turn-transcript').textContent({ timeout: 5_000 })) ?? '';
+    const words = opened.replace(/^…/, '');
+    assert.ok(whole.replace(/\s+/g, ' ').includes(words), `the whole text must hold the words on the line, "${words}", and read "${whole.slice(-200)}"`);
+    const id = new URL(page.url()).searchParams.get('transcript');
+    assert.ok(id, `the click must put the transcript in the URL, which reads ${page.url()}`);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    // A page that loads mid-turn hears the rest of it, and one that loads after hears nothing.
+    const again = page.locator('[data-testid="turn-transcript"], [data-testid="turn-transcript-missing"]');
+    await again.first().waitFor({ state: 'visible', timeout: 30_000 });
+    console.error(`[studio-chat-reload] a reload with the transcript's URL ${await page.getByTestId('turn-transcript').count() > 0 ? 'opened it again' : 'said this page did not see it'}`);
+    assert.equal(new URL(page.url()).searchParams.get('transcript'), id, 'the reload must keep the URL');
+    await page.getByTestId('turn-transcript-close').click();
+    return { tag, reply: await reply, steps, clocks: [...clocks] };
+  }
+  throw new Error('PROVED NOTHING: in three turns the line never showed a step, a clock that moved and the last words');
+}
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -194,6 +256,26 @@ export async function run(stack: DevStack): Promise<void> {
       // took up another, and that turn reads no file.
       await waitForReply(api, posts, await waitForPost(api, posts, login.sub, marker), TURN_TIMEOUT_MS);
       for (const id of [earlierId, laterId]) await waitForReply(api, posts, id, TURN_TIMEOUT_MS);
+
+      // 5d. JENNIFER'S POST AND ITS REPLY, and the line while the turn runs.
+      await api.client.patchMyProfile({ nickname: 'Jennifer', name: 'Jennifer Baker' });
+      const seen = await postAndWatch(page, async (text) => (await waitForReply(api, posts, await waitForPost(api, posts, login.sub, text), TURN_TIMEOUT_MS)).id);
+      const mine = page.getByTestId('chat-post').filter({ hasText: seen.tag });
+      assert.deepEqual(await mine.locator('strong').allTextContents(), ['bold'], 'the word between ** must show as a `strong` element');
+      const answer = page.locator(`[data-testid="chat-post"][data-post="${seen.reply}"]`);
+      await answer.waitFor({ state: 'visible', timeout: 30_000 });
+      assert.equal((await answer.getByTestId('chat-byline').textContent())?.trim(), 'Lumenize, re: Jennifer', "the reply's byline must name whose post it answers");
+      await answer.scrollIntoViewIfNeeded();
+      // What a pointer over each end of the stack is over: the left end is the front picture's alone,
+      // the right end the back one's, and between them only the front one's shows.
+      const over = await answer.getByTestId('chat-pictures').evaluate((stack) => {
+        const [front, back] = Array.from(stack.querySelectorAll('[title]')).map((el) => el.getBoundingClientRect());
+        if (!front || !back) return undefined;
+        const y = front.top + front.height / 2;
+        return [front.left + 2, (back.left + front.right) / 2, back.right - 2].map((x) => document.elementFromPoint(x, y)?.getAttribute('title'));
+      });
+      assert.deepEqual(over, ['Lumenize', 'Lumenize', 'Jennifer Baker'], "the reply must show the agent's picture in front of Jennifer's, each with a full name on hover");
+      console.error(`[studio-chat-reload] Jennifer's post showed **bold** as bold, and its reply her picture behind Lumenize's; the line showed ${seen.steps} step(s) and the clock ${seen.clocks.join(' ')}`);
       const request = 'Work out which one file in this app a beekeeper who has never coded should read first. '
         + 'Think it through before you do anything, then read that file with read_file, and tell me in one short sentence. Do not change any code.';
       const ask = async () => {
@@ -240,7 +322,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.deepEqual(marks.map(({ message, sub }) => ({ message, sub })), calls.map(({ messageSnapshot, claims }) => ({ message: messageSnapshot!.id, sub: claims!.sub })), 'the page must mark each call with its post and whose authority it used');
       assert.ok(marks.every(({ sub }) => sub === login.sub), 'the one person here is whose authority each call used');
       // The thread's first post is this person's own, so its byline is their name alone.
-      const name = (await fresh.getByTestId('byline').first().textContent())!.trim();
+      const name = (await fresh.getByTestId('chat-byline').first().textContent())!.trim();
       for (const { text } of marks) assert.ok(name && text.includes(`under ${name}'s authority`), `a mark must name whose authority its call used, "${name}", and read "${text.trim()}"`);
       console.error(`[studio-chat-reload] opening it brought ${received() - loaded} more, with ${marks.length} call mark(s)`);
       await fresh.close();

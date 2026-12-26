@@ -126,21 +126,33 @@ describe('a post waiting behind another post\'s turn', () => {
 });
 
 describe('what a running turn\'s stream says it is doing', () => {
-  it('counts the loop\'s steps and names the latest line, a call being prepared included', async () => {
-    const { streamSteps, stepLine, pendingLine } = await import('../src/turn-liveness');
-    const text = 'I will write the view.' + pendingLine('write_file') + stepLine('wrote src/App.vue')
-      + 'Now the build.' + stepLine('building…');
-    expect(streamSteps(text)).toEqual({ count: 2, latest: 'building…' });
-    // A call the model has begun is the latest thing happening, and is not yet a step.
-    expect(streamSteps(text + pendingLine('edit_file'))).toEqual({ count: 2, latest: 'preparing edit_file…' });
-    // Thinking that merely contains the glyph mid-line is not a step.
-    expect(streamSteps('use ▸ as a bullet')).toEqual({ count: 0, latest: undefined });
+  // MUTATIONS: take one mark out of the list the reader knows, for each of the three. Count a call
+  // the model has begun to write as a step.
+  it('reads every mark that a page of ours knows, and counts only the steps', async () => {
+    const { readTurnStream, stepLine, pendingLine, writingLine } = await import('../src/turn-liveness');
+    const stream = ['I will write the view.', pendingLine('write_file'), stepLine('wrote src/App.vue'), 'Now the build.', stepLine('building…'), writingLine(), 'It is\nbuilt.'];
+    const saysAfter = stream.map((_, i) => {
+      const { row, steps, latest } = readTurnStream(stream.slice(0, i + 1).join(''));
+      return [row, steps, latest];
+    });
+    expect(saysAfter).toEqual([
+      ['words', 0, 'I will write the view.'],
+      ['step', 0, 'preparing write_file…'],
+      ['step', 1, 'wrote src/App.vue'],
+      ['words', 1, 'Now the build.'],
+      ['step', 2, 'building…'],
+      ['writing', 2, 'writing…'],
+      ['words', 2, 'It is\nbuilt.'],
+    ]);
+    expect(readTurnStream(stream.join('')).words, 'no line of ours is among the words').toBe('I will write the view.\n\n\n\nNow the build.\n\n\n\nIt is\nbuilt.');
   });
 
-  it('a step lands on its own line whatever text came before it', async () => {
-    const { streamSteps, stepLine } = await import('../src/turn-liveness');
-    expect(streamSteps('thinking with no newline' + stepLine('read src/App.vue')).count).toBe(1);
-    expect(streamSteps(stepLine('read a') + stepLine('read b')).count).toBe(2);
+  it('takes a mark only at the start of a line, and a step\'s line starts one whatever came before', async () => {
+    const { readTurnStream, stepLine } = await import('../src/turn-liveness');
+    expect(readTurnStream('')).toEqual({ row: 'thinking', steps: 0, latest: '', words: '' });
+    expect(readTurnStream('use ▸ as a bullet')).toMatchObject({ row: 'words', steps: 0, latest: 'use ▸ as a bullet' });
+    expect(readTurnStream('thinking with no newline' + stepLine('read src/App.vue')).steps).toBe(1);
+    expect(readTurnStream(stepLine('read a') + stepLine('read b')).steps).toBe(2);
   });
 
   it('formats elapsed seconds as a clock', async () => {

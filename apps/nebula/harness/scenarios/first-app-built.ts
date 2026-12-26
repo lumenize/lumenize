@@ -27,7 +27,7 @@
  *  3. **A real turn completes and renders durably.** The wait is the assertion: a triggered turn
  *     runs detached server-side, so a broken model call is SILENCE, not an error (`live.md` — a hang
  *     reads as a slow boot). The durable reply is identified by its thought disclosure, which the
- *     TRANSIENT streaming bubble does not render — so this cannot pass on a stream that died
+ *     TRANSIENT line for a turn at work does not render — so this cannot pass on a stream that died
  *     uncommitted, which is the precise failure `turn-liveness` exists to catch.
  *     The transcript opened mid-stream keeps its last line in view as it grows: in a window small
  *     enough that it overflows, the next chunk leaves it scrolled to its end. *Reds if its scroll
@@ -72,6 +72,7 @@ import { readDevVar, connectDriver, NEW_HOST_TIMEOUT_MS, treeOf } from '../lib/h
 import { testSlug } from '../lib/test-scopes';
 import { summaryOf, threadOf } from '../lib/replies';
 import { checkedTurnCallsOf, turnCallsOf } from '../lib/turn-calls';
+import { turnLineNow } from '../lib/studio-chat';
 import { LOG_WAIT_MS, loggedAfter } from '../lib/stdio';
 import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
 import { provisionAndLogin, requestMagicLink, nameOfSlug } from '../../test/lib/email-login';
@@ -268,68 +269,60 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 2 — the hint showed on an empty thread and cleared on the first post');
 
     // ── LIMB 3: a real turn completes and renders durably — and stays HEALTHY while it runs ────
-    // ⚠️ The THOUGHT DISCLOSURE, not a "Lumenize" byline: the transient streaming bubble also carries
-    // that byline, so waiting on it would pass on a stream that never committed.
+    // ⚠️ The THOUGHT DISCLOSURE, not a "Lumenize" byline: the line that shows a turn at work
+    // names Lumenize too, so waiting on the name would pass on a stream that never committed.
     //
     // ⚠️ WATCH THE WHOLE TURN, not the settled end. Two defects are TRANSIENTS that a post-turn
     // assertion cannot see (testing.md's self-heal trap):
     //  (a) the failure banner painting mid-turn — the idle window elapsing on a turn that is alive.
     //      This is the flash seen on the first hand drive, and the server heartbeat exists to make
     //      it impossible (`turn-heartbeat.ts` beats through the silent model call and build);
-    //  (b) an EMPTY streaming bubble — a keepalive carries no text, and the client hook must re-arm
-    //      without painting it. Either one self-heals seconds later and leaves a green end state.
-    //  (c) the spinner must MOVE: while the turn is silent the only feedback is the elapsed
-    //      counter on the thinking bubble, so two samples of it ≥2 s apart must differ.
-    let thinkingFirst: { text: string; at: number } | undefined;
+    //  (b) a line that says the turn is working, with nothing written — a keepalive carries no text,
+    //      and the client hook must re-arm without painting it. Either one self-heals seconds later
+    //      and leaves a green end state.
+    //  (c) the clock must MOVE: while the turn is silent the only feedback is the clock beside
+    //      "Lumenize is thinking…", so two samples of it ≥2 s apart must differ.
+    let thinkingFirst: { clock: string; at: number } | undefined;
     let thinkingMoved = false;
-    //  (d) the turn STREAMS: the strip's tail must take at least two distinct values (live deltas,
-    //      not one lump when the model returns), and clicking it mid-stream must open a transcript
-    //      longer than the tail — the unreadable scroll by default, readable on request.
+    //  (d) the turn STREAMS: the last words on the line must take at least two distinct values (live
+    //      deltas, not one lump when the model returns), and clicking it mid-stream must open a
+    //      transcript longer than those words — the unreadable scroll by default, readable on request.
     const tailsSeen = new Set<string>();
-    //  (e) the strip says the turn is ALIVE through its silences: a clock that moves, and a count
+    //  (e) the line says the turn is ALIVE through its silences: a clock that moves, and a count
     //      of the steps taken, which a turn that builds must raise above zero.
     const clocksSeen = new Set<string>();
     let stepsSeen = 0;
     //  (f) the preview is LOCKED while the turn runs, and says so: the lock was over the frame and
-    //      the working notice showed, at a moment the strip was up. Limb 4 reads it gone afterwards.
+    //      the working notice showed, at a moment the line was up. Limb 4 reads it gone afterwards.
     let lockSeen = false;
     let midTurnShot: string | undefined;
     let transcriptChecked = false;
     let lastTailAt = 0;
     const turnStartedAt = Date.now();
-    // The strip and the thinking bubble replace each other as a turn runs, so one counted a moment
-    // ago can be gone at the read. A read of a vanished element is no sample; waited out at
-    // Playwright's default it failed a streaming turn at 30 s (2026-11-12).
-    const gone = (read: Promise<string | null>): Promise<string | null> => read.catch(() => null);
     const liveWatch = (async () => {
       const deadline = Date.now() + TURN_TIMEOUT_MS;
       while (Date.now() < deadline) {
         if (await page.getByText('💭 thought process').count() > 0) return;
-        const tailEl = page.getByTestId('stream-tail');
-        if (await tailEl.count() > 0) {
-          const tail = (await gone(tailEl.first().textContent({ timeout: 2_000 })))?.trim() ?? '';
-          if (tail && !tailsSeen.has(tail)) { tailsSeen.add(tail); lastTailAt = Date.now(); }
-          const clock = (await gone(page.getByTestId('stream-elapsed').first().textContent({ timeout: 2_000 })))?.trim();
-          if (clock) clocksSeen.add(clock);
-          const stepsEl = page.getByTestId('stream-steps');
-          if (await stepsEl.count() > 0) {
-            const n = parseInt((await gone(stepsEl.first().textContent({ timeout: 2_000 })))?.trim() ?? '', 10);
-            if (n > stepsSeen) stepsSeen = n;
-          }
+        const line = await turnLineNow(page);
+        const tail = line.latest;
+        if (tail) {
+          if (!tailsSeen.has(tail)) { tailsSeen.add(tail); lastTailAt = Date.now(); }
+          if (line.clock) clocksSeen.add(line.clock);
+          if (line.steps > stepsSeen) stepsSeen = line.steps;
           if (!lockSeen && await page.getByTestId('preview-lock').count() > 0 && await page.getByTestId('preview-working').count() > 0) lockSeen = true;
           if (!midTurnShot && stepsSeen >= 1) midTurnShot = (await captureArtifacts(inst, 'first-app-built-mid-turn')).screenshotPath;
-          // Judge the modal only once the strip is a TAIL (the leading ellipsis marks truncation
-          // at 80 chars): sampled earlier, the transcript IS the strip, and 75 vs 75 reads as a
+          // Judge the modal only once the line's words are a TAIL (the leading ellipsis marks truncation
+          // at 80 chars): sampled earlier, the transcript IS those words, and 75 vs 75 reads as a
           // modal that holds nothing more (the 2026-09-05 sweep red).
           if (!transcriptChecked && tailsSeen.size >= 2 && tail.startsWith('…')) {
             transcriptChecked = true;
-            await page.getByTestId('stream-strip').first().click();
-            const transcript = page.getByTestId('stream-transcript');
+            await page.getByTestId('turn-latest').first().click();
+            const transcript = page.getByTestId('turn-transcript');
             await transcript.waitFor({ state: 'visible', timeout: 5_000 });
             const full = (await transcript.textContent())?.trim() ?? '';
             if (full.length <= tail.replace(/^…/, '').length) {
               await captureArtifacts(inst, 'first-app-built-transcript-short');
-              throw new Error(`the transcript modal must hold MORE than the strip's tail (${full.length} vs ${tail.length} chars)`);
+              throw new Error(`the transcript modal must hold MORE than the line's last words (${full.length} vs ${tail.length} chars)`);
             }
             // A small window makes the transcript overflow, and the scroll is read after the next
             // chunk lands while it does, two frames on, by which time its watch has scrolled.
@@ -355,18 +348,15 @@ export async function run(stack: DevStack): Promise<void> {
               await captureArtifacts(inst, 'first-app-built-transcript-not-at-end');
               throw new Error(`the transcript modal must keep its last line in view as it grows: scrolled ${scroll.top} + ${scroll.client} of ${scroll.height}`);
             }
-            await page.getByTestId('stream-transcript-close').click();
+            await page.getByTestId('turn-transcript-close').click();
           }
         }
-        const thinking = page.getByTestId('turn-thinking');
-        if (await thinking.count() > 0) {
-          const text = (await gone(thinking.first().textContent({ timeout: 2_000 })))?.trim() ?? '';
-          if (!text) { /* replaced between the count and the read */ }
-          else if (!thinkingFirst) thinkingFirst = { text, at: Date.now() };
+        if (line.says.includes('is thinking')) {
+          if (!thinkingFirst) thinkingFirst = { clock: line.clock, at: Date.now() };
           else if (!thinkingMoved && Date.now() - thinkingFirst.at >= 2_000) {
-            if (text === thinkingFirst.text) {
-              await captureArtifacts(inst, 'first-app-built-spinner-frozen');
-              throw new Error(`the thinking bubble did not MOVE in 2 s ("${text}") — a silent turn shows a frozen spinner`);
+            if (line.clock === thinkingFirst.clock) {
+              await captureArtifacts(inst, 'first-app-built-clock-frozen');
+              throw new Error(`the clock did not MOVE in 2 s ("${line.clock}") — a silent turn shows a clock that stands still`);
             }
             thinkingMoved = true;
           }
@@ -379,11 +369,9 @@ export async function run(stack: DevStack): Promise<void> {
             `(${((Date.now() - turnStartedAt) / 1000).toFixed(0)} s into the turn; ${tailsSeen.size} distinct tails seen; ` +
             `last new tail ${lastTailAt ? `${((Date.now() - lastTailAt) / 1000).toFixed(0)} s ago` : 'never'})`);
         }
-        const emptyBubbles = await page.locator('.chat-start .chat-bubble')
-          .evaluateAll((els) => els.filter((e) => (e.textContent ?? '').trim() === '').length);
-        if (emptyBubbles > 0) {
-          await captureArtifacts(inst, 'first-app-built-empty-bubble');
-          throw new Error('an EMPTY assistant bubble rendered mid-turn — a keepalive was painted as content');
+        if (line.says.includes('is working') && !tail) {
+          await captureArtifacts(inst, 'first-app-built-empty-line');
+          throw new Error('the line said the turn was WORKING with nothing written yet — a keepalive was painted as content');
         }
         await new Promise((r) => setTimeout(r, 250));
       }
@@ -393,7 +381,7 @@ export async function run(stack: DevStack): Promise<void> {
     // and its cleanup, which is how every banner red before 2026-09-06 lost its evidence.
     liveWatch.catch(() => { /* re-thrown by the await below */ });
     try {
-      // Raced against the watch, so a banner, a frozen spinner or an empty bubble ends the run when it
+      // Raced against the watch, so a banner, a clock that stands still or an empty line ends the run when it
       // appears. Awaited one after the other, a turn that died waited out the whole deadline with its
       // banner already up (2026-10-07, a deployed Galaxy reset mid-turn: 1064 s). The deadline stays
       // for a turn that keeps beating and never answers, since a live turn may run 14 minutes.
@@ -403,7 +391,7 @@ export async function run(stack: DevStack): Promise<void> {
       ]);
       await liveWatch;
     } catch (e) {
-      if (e instanceof Error && /PAINTED|EMPTY assistant bubble|did not MOVE|transcript modal/.test(e.message)) throw e;
+      if (e instanceof Error && /PAINTED|was WORKING|did not MOVE|transcript modal/.test(e.message)) throw e;
       await captureArtifacts(inst, 'first-app-built-turn-never-landed');
       throw new Error(
         `no durable agent reply rendered within ${TURN_TIMEOUT_MS / 1000}s — the turn runs detached, ` +
@@ -412,33 +400,33 @@ export async function run(stack: DevStack): Promise<void> {
       );
     }
     assert.ok(clocksSeen.size >= 2 && [...clocksSeen].every((c) => /^\d+:\d\d$/.test(c)),
-      `the strip's clock must move while the turn runs — it read ${JSON.stringify([...clocksSeen])}`);
+      `the line's clock must move while the turn runs — it read ${JSON.stringify([...clocksSeen])}`);
     assert.ok(lockSeen, 'the preview must be locked, with its working notice, while the turn runs');
     assert.equal(await page.getByTestId('preview-lock').count(), 0, 'the preview must unlock once the reply has landed');
     assert.equal(await page.getByTestId('preview-working').count(), 0, 'the working notice must clear once the reply has landed');
     console.error(`  · mid-turn capture: ${midTurnShot}`);
-    assert.ok(stepsSeen >= 1, `the strip must count the turn's steps — the highest count read was ${stepsSeen}`);
+    assert.ok(stepsSeen >= 1, `the line must count the turn's steps — the highest count read was ${stepsSeen}`);
     assert.ok(tailsSeen.size >= 2,
-      `the reply must STREAM — the strip's tail took ${tailsSeen.size} distinct value(s); one or none means ` +
+      `the reply must STREAM — the line's last words took ${tailsSeen.size} distinct value(s); one or none means ` +
       'the text landed whole when the model returned, which is the pre-streaming shape');
-    assert.ok(transcriptChecked, 'the transcript modal was never exercised — the strip never had two tails to click between');
+    assert.ok(transcriptChecked, 'the transcript modal was never exercised — the line never had two tails to click between');
     console.error(`  ✓ limb 3 — a durable agent reply rendered, the turn stayed healthy, and it STREAMED ` +
       `(${tailsSeen.size} tails; transcript read mid-stream)` +
-      (thinkingMoved ? ' (spinner ticked)' : ' (thinking phase too short to sample motion)'));
+      (thinkingMoved ? ' (clock ticked)' : ' (thinking phase too short to sample motion)'));
 
     // ── LIMB 4: no failure banner survives the completed turn ──────────────────────────────────
     assert.equal(await page.getByText('No reply arrived').count(), 0,
       'a completed turn must leave no failure banner behind — a `failed` that outlives its turn is ' +
       'the frozen-partial-reply hang');
-    // The agent's reply wears TWO faces: the agent's in front, since the message is its own, and
+    // The agent's reply has TWO pictures: the agent's in front, since the message is its own, and
     // behind it the author of the post it answers. Its byline says so: "Lumenize, re: {name}".
-    const agentChat = page.locator('div.chat', { has: page.locator('[data-testid="byline"]', { hasText: /^Lumenize, re: \S/ }) }).first();
+    const agentChat = page.getByTestId('chat-post').filter({ has: page.getByTestId('chat-byline').filter({ hasText: /^Lumenize, re: \S/ }) }).first();
     await agentChat.waitFor({ state: 'visible', timeout: 20_000 });
-    assert.equal(await agentChat.locator('[data-testid="party-avatar"]').count(), 2,
-      'the agent\'s reply must stack two faces: its own, and the author of the post it answers');
-    assert.equal(await agentChat.locator('[data-testid="party-avatar"].z-10').getAttribute('data-name'), 'Lumenize',
-      'the agent\'s face must be the one in front');
-    console.error('  ✓ limb 4 — no failure banner survived the turn; the agent\'s reply is bylined "Lumenize, re:" its poster, the agent\'s face in front');
+    assert.equal(await agentChat.getByTestId('chat-pictures').locator('[title]').count(), 2,
+      'the agent\'s reply must show two pictures: its own, and that of the author of the post it answers');
+    assert.equal(await agentChat.getByTestId('chat-pictures').locator('[title].z-10').getAttribute('title'), 'Lumenize',
+      'the agent\'s picture must be the one in front');
+    console.error('  ✓ limb 4 — no failure banner survived the turn; the agent\'s reply is bylined "Lumenize, re:" its poster, the agent\'s picture in front');
     // Studio marks each call the turn's rounds record with its post and claims, read from the rounds
     // when someone opens the reply's thought process. Mutation: build the marks from the message's
     // value, which holds no calls, and none render.

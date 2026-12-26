@@ -93,7 +93,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     await limb('limb 2 — the transcript, opened by a URL naming a message this page never saw, closed on Escape and the URL lost ?transcript', async () => {
       await page.goto(`${studioUrl}?transcript=never-streamed`, { waitUntil: 'domcontentloaded' });
-      await escapeCloses(page, 'stream-transcript-missing', 'transcript');
+      await escapeCloses(page, 'turn-transcript-missing', 'transcript');
     });
 
     await limb('limb 3 — About, opened by the nameless account\'s page, closed on Escape and the URL lost ?about', async () => {

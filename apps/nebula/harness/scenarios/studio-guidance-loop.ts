@@ -16,7 +16,8 @@
  *  (c) after the stated convention, the reply names `AGENTS.md`;
  *  (d) a request matching `define-ontology` reads the skill body — visible in the read
  *      tool's call log (the turn's rounds);
- *  (f) asked what was requested first, the reply names it.
+ *  (f) asked what was requested first, the reply names it;
+ *  (g) asked to list the files it knows, the reply is Markdown, with a list.
  *
  * ⚠️ Container-free BY DESIGN (`needsContainer = false`), so every sweep runs it; the
  * `build` tool therefore answers with a failed container step and the model must cope —
@@ -135,6 +136,10 @@ export async function run(stack: DevStack): Promise<void> {
     const rf = await turn(driver, sub, 'What was the very first thing I asked you for in this chat? One sentence, change nothing.');
     report('(f)', /countdown|timer|rule/i.test(rf.content),
       `the reply: ${JSON.stringify(rf.content.slice(0, 140))}`);
+
+    // ── (g) a reply that lists things is Markdown ────────────────────────────────────────
+    const rg = await turn(driver, sub, 'List what you have done in this chat so far, each thing with the file it is in. Change nothing.');
+    report('(g)', /^\s*(?:[-*+]|\d+\.) \S/m.test(rg.content), `the reply: ${JSON.stringify(rg.content.slice(0, 200))}`);
 
     console.error('\n[studio-guidance-loop] FINDINGS — copy into tasks/roadmap-pre-alpha-fast-follow.md § RM20: Data-bound generation § Findings:');
     const today = new Date().toISOString().slice(0, 10);

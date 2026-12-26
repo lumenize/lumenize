@@ -118,3 +118,13 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
     throw e;
   }
 }
+
+/** What the line under a chat's thread says of a turn at work. A part it does not show is empty, or 0. */
+export interface TurnLineNow { says: string; clock: string; steps: number; latest: string }
+
+/** Read that line in one go, since a turn changes its parts together and may take the line away between two reads. */
+export async function turnLineNow(page: Page): Promise<TurnLineNow> {
+  const [says, clock, steps, latest] = await page.evaluate(() => ['turn-line', 'turn-clock', 'turn-steps', 'turn-latest']
+    .map((id) => document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? ''));
+  return { says: says!, clock: clock!, steps: parseInt(steps!, 10) || 0, latest: latest! };
+}

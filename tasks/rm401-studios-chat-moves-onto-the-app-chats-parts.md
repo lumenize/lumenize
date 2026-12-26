@@ -690,7 +690,7 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
 **The runs, and the evidence for each criterion**
 
 - **Which scenarios.** The full registry, because `App.vue` changed. On the final tree 122 scenarios pass and none fails. `redeploy-strands-no-client` and `deploy-cuts-a-turn` are parked, since each redeploys the Worker, and phase 5 runs the second.
-- **The suites.** `apps/nebula` ran 201 test files with 2091 tests passing, and `packages/resources` ran 26 with 467. `npm run type-check` exits 0. The file gained is `thought-process.test.ts`, and the tests lost are those of an edited post and of a round that a person writes.
+- **The suites.** `apps/nebula` ran 201 test files with 2090 tests passing, and `packages/resources` ran 26 with 467. `npm run type-check` exits 0. The file gained is `thought-process.test.ts`, and the tests lost are those of an edited post and of a round that a person writes.
 - **What the page loads.** `studio-chat-reload` printed "the page was sent 20451 characters before a thought process was opened", and then "opening it brought 9048 more, with 5 call mark(s)".
 - **One `validFrom`.** `waitForReply` in `harness/lib/replies.ts` compares a reply with its `TurnSummary` in every scenario that waits for a turn.
 - **A turn's rounds saved whole.** `shared-lists-turn` wrote a file of three rounds, each with its reasoning. `prod.ts turns` calls the same two functions. Production and the test target hold the old types until they are deployed again, so phase 5 runs it.
@@ -719,3 +719,45 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
 - **The store.** A computed's first run inside another's rerun is not queued, in both lanes. A read that no component holds is subscribed anyway. A direct read is held by no scope.
 - **Older tests under a new type name.** Each reds: the query's subtree, the send order, the stream before the reply, the second subscriber, the agent's grant, and the relationships that the ontology hands on.
 - **Scenarios.** In `studio-posts-never-change`: an `update` of a post is let through, a `create` of a round is, `chat` grants collaborators `write`, the page's query covers `messages`, and a deleted node is not restored. In `studio-chat-reload`, the page asks for the rounds as the chat opens.
+
+### Phase 2
+
+**For the human**
+
+- **What a person sees in Studio's chat.** A post is drawn as an app's chat draws it. Bold text, lists and code in a post show as such, a person's post included. Above a reply stand two pictures, the agent's in front of the person it answers. The byline reads "Lumenize, re: Jennifer", and a pointer over a picture or the byline shows the full name.
+- **The line of a running turn is an app's line as well.** It shows the clock, the number of steps and the last words written. A click opens the whole text, as before.
+- **A turn's words can still be opened after a reload.** The page's URL names the turn, and a page that never saw its words says so.
+- **An app's own chat looks as it did.** `app-chat-page` and `app-chat.test.ts` pass with no change to either.
+- **Docker holds about 446 GB on this Mac.** Each local boot of the harness that builds an app leaves one image tag of `cloudflare-dev/galaxy-build-box`, and about 3,450 of them go back weeks. Only the images that this build's own runs made were removed. The rest are not this build's, so they wait for a word from Larry.
+
+**Retro notes**
+
+- **Four suites at once filled the disk.** Free space fell to 1.9 GB, because the Mac was swapping about 26 GB of memory. The suites run two at a time now. They take ten minutes, and never leave less than 7 GB.
+- **`studio-chat-reload` failed on its first run through a slip of its own.** `waitForPost` matches the whole text of a post, and the new limb gave it only the tag.
+- **Five of the twelve mutations of the chromium lane were first refused, and not caught.** Each reddened its test through something other than the assertion it was aimed at. `scripts/mutate.mjs` says so rather than counting it, and the five were narrowed.
+- **`prompt → Galaxy chat codegen loop` passed.** RM354 says that it fails for want of time. It has the same time as before, and Studio's model was quicker that day, so the row stays.
+
+**The runs, and the evidence for each criterion**
+
+- **Which scenarios.** The full registry, because Studio's source changed: 122 scenarios pass and none fails. The same two as in phase 1 wait for a deployed target, `redeploy-strands-no-client` and `deploy-cuts-a-turn`.
+- **The suites.** `apps/nebula` ran 201 test files with 2090 tests passing, and `packages/resources` ran 26 with 467. Both counts are phase 1's. `npm run type-check`, `audit:classes`, `audit:urls` and `audit:drawn` exit 0.
+- **The two lanes that `npm test` leaves out.** `chromium` and `ui-smoke` ran 24 test files with 94 tests passing and none skipped. `chat-post.test.ts` is new there.
+- **One reader.** The first grep prints `deriveTurnLine` in `packages/ui/src/running-turn.ts`, at its import and its call, and in `packages/resources/src/turn-liveness.ts`, where it is defined. The other lines are `STEP_MARK`'s definition and its two uses in the same file. `streamSteps` is gone. `App.vue` calls `readTurnStream`, which `deriveTurnLine` calls too.
+- **The two greps that must print nothing print nothing.**
+- **An absence is checked against a presence.** `first-app-built` reads the clock of a turn at work, at least two values of it, before it can say that a clock stands still.
+- **Guidance.** `studio-guidance-loop` ran three times, and each time its new limb found Markdown in the reply that lists what was done.
+
+**Close-out notes**, each a candidate row for `tasks/roadmap-backlog.md`:
+
+- In an app's chat, a file that cannot be saved shows nothing. `ChatPost` reports it, and `AppChat` does not listen.
+- A harness boot should remove the image tag that it leaves.
+- `App.vue` and `AppChat.vue` still each sort the held posts into a thread. Phase 4 changes both sides of it.
+
+**`/simplify`.** The phase's pass removed a second clock from `App.vue` and kept what the stream says apart from the clock's ticks. It left three things alone. The page's names for people differ from the package's on purpose, and sharing them would show full names in an app's chat. `TurnLine` is not given the work of shortening the last words, since each page has its own width. A file that cannot be saved is the row above. The random file was `packages/ui/src/MarkdownTokens.vue`. Nothing in it was worth a change.
+
+**The mutations run,** each caught on the assertion's own message:
+
+- **`chat-post.test.ts`.** The second picture is always drawn, or never. It stands in front. A picture's hover shows the short name, and the byline has none. The text is drawn without `MarkdownView`. A failed file is not reported.
+- **The line, in the same file.** It counts a step at zero, or writes "1 steps". It can always be opened, or never. It is never a button.
+- **`turn-liveness.test.ts`.** The reader does not know the mark of a step, of a pending call, or of a reply's own words. It counts a pending call as a step. It finds a mark in the middle of a line. It takes one line as the last words where there are more, or takes an empty one.
+- **`studio-chat-reload`.** The text is drawn without `MarkdownView`. The reply has one picture. The line shows no steps. A click leaves the URL alone.

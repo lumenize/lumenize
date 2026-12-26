@@ -321,19 +321,19 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await composer.inputValue(), `${marker} line one\nline two`,
       'Shift+Enter must add a line and post nothing — the composer\'s Enter handler must fire on Enter alone');
     await composer.press('Enter');
-    // The thinking bubble shows from the post until the agent's reply lands, which takes the model
-    // seconds, so its spinner is read while the turn runs.
-    const spinner = page.getByTestId('turn-thinking').locator('svg');
-    await spinner.waitFor({ state: 'visible', timeout: 20_000 });
-    const spinnerClass = (await spinner.getAttribute('class')) ?? '';
-    assert.ok(spinnerClass.split(/\s+/).includes('animate-spin'),
-      `the thinking bubble's spinner must carry animate-spin, got class="${spinnerClass}"`);
+    // The line that shows a turn at work is there from the post until the agent's reply lands, which
+    // takes the model seconds, so its dot is read while the turn runs.
+    const pulse = page.getByTestId('turn-pulse');
+    await pulse.waitFor({ state: 'visible', timeout: 20_000 });
+    const pulseClass = (await pulse.getAttribute('class')) ?? '';
+    assert.ok(pulseClass.split(/\s+/).includes('animate-pulse'),
+      `the dot of the line for a turn at work must carry animate-pulse, got class="${pulseClass}"`);
     assert.equal(await composer.inputValue(), '', 'Enter must post the message and empty the composer');
-    const myChat = page.locator('div.chat', { hasText: marker }).first();
+    const myChat = page.getByTestId('chat-post').filter({ hasText: marker }).first();
     await myChat.waitFor({ state: 'visible', timeout: 30_000 });
     await myChat.locator('.chat-header').getByText(NICKNAME).first()
       .waitFor({ state: 'visible', timeout: 20_000 });
-    console.error('  ✓ limb 7 — the composer posts on Enter alone, the thinking spinner spins, and the consent nickname is the byline');
+    console.error('  ✓ limb 7 — the composer posts on Enter alone, the dot of the line for a turn at work pulses, and the consent nickname is the byline');
     const created = await captureArtifacts(inst, 'signup-to-first-app-studio');
 
     // ── LIMB 8: the profile editor renames the byline LIVE ────────────────────────────────────
@@ -387,13 +387,13 @@ export async function run(stack: DevStack): Promise<void> {
     await page.getByTestId('account-picture').waitFor({ state: 'visible', timeout: 20_000 });
     // The FULL name is the hover: the byline keeps showing the nickname, and its title carries the
     // name the editor just saved. A `title` (not a hover-only widget) so assistive tech gets it too.
-    await myChat.locator('[data-testid="byline"]').first().waitFor({ state: 'visible' });
+    await myChat.getByTestId('chat-byline').first().waitFor({ state: 'visible' });
     // The face beside my own message is the picture I just uploaded — the Profile fanout reached
     // the thread's per-author subscription, not only the avatar button.
-    await myChat.locator('[data-testid="party-avatar-img"]').first().waitFor({ state: 'visible', timeout: 20_000 });
-    assert.equal(await myChat.locator('[data-testid="party-avatar-img"]').first().getAttribute('src'), pictureSrc,
+    await myChat.getByTestId('profile-picture').first().waitFor({ state: 'visible', timeout: 20_000 });
+    assert.equal(await myChat.getByTestId('profile-picture').first().getAttribute('src'), pictureSrc,
       'the avatar beside my message must be the uploaded picture, stored as the relative path');
-    assert.equal(await myChat.locator('[data-testid="byline"]').first().getAttribute('title'), 'Robin Q. Newcomer',
+    assert.equal(await myChat.getByTestId('chat-byline').first().getAttribute('title'), 'Robin Q. Newcomer',
       'hovering a byline must reveal the full name; the byline itself stays the nickname');
     // An emptied full name removes it, and the save keeps what it did not change: the write is a
     // merge patch, where `null` removes a field and a field left alone stays. Reds if the editor
@@ -404,13 +404,13 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await page.getByTestId('profile-name').inputValue(), 'Robin Q. Newcomer', 'the editor must reopen with the full name on file');
     await page.getByTestId('profile-name').fill('');
     await page.getByTestId('profile-save').click();
-    const byline = myChat.locator('[data-testid="byline"]').first();
+    const byline = myChat.getByTestId('chat-byline').first();
     const nameGone = await page.waitForFunction(
       (el) => el !== null && el.getAttribute('title') !== 'Robin Q. Newcomer', await byline.elementHandle(), { timeout: 20_000 },
     ).then(() => true, () => false);
     assert.ok(nameGone, `an emptied full name must leave the byline's hover: it still reads ${JSON.stringify(await byline.getAttribute('title'))}`);
     assert.equal(await byline.innerText().then((t) => t.includes(RENAMED)), true, 'the nickname must stay when only the full name was removed');
-    assert.equal(await myChat.locator('[data-testid="party-avatar-img"]').first().getAttribute('src'), pictureSrc,
+    assert.equal(await myChat.getByTestId('profile-picture').first().getAttribute('src'), pictureSrc,
       'the picture must stay when only the full name was removed');
     console.error('  ✓ limb 8 — the profile editor renames an existing byline live, the uploaded picture reaches the avatar, and an emptied full name is removed alone');
 

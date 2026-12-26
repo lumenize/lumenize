@@ -260,7 +260,7 @@ export async function run(stack: DevStack): Promise<void> {
     console.error(`  · recorded — Austen's Studio ${saw.waiting ? 'showed' : 'never showed'} her post as waiting behind Jennifer's turn`);
     if (answered.has(a1)) {
       const settled = async (): Promise<boolean> =>
-        await page.getByTestId('turn-thinking').count() === 0 && await page.getByTestId('turn-waiting').count() === 0;
+        await page.getByTestId('turn-line').count() === 0 && await page.getByTestId('turn-waiting').count() === 0;
       for (const deadline = Date.now() + 30_000; !(await settled());) {
         assert.ok(Date.now() < deadline, "Austen's Studio still shows her post as thinking or waiting, though an agent message answers it");
         await new Promise((r) => setTimeout(r, 500));
