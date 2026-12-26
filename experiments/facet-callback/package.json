@@ -1,0 +1,10 @@
+{
+  "name": "experiment-facet-callback",
+  "private": true,
+  "type": "module",
+  "//": "Deploy-only probe: can a Durable Object hand an RpcTarget to code loaded through the Worker Loader, as a facet or as an entrypoint, and have that code call back on it? Are the calls back delivered while the object is inside blockConcurrencyWhile, in a request and in its constructor? Do other requests run between the calls back? What does a run of N calls cost? See RESULTS.md. No dependencies: deployed with another experiment's wrangler, since a root install was not possible while a sweep ran.",
+  "scripts": {
+    "deploy": "../do-alarm-retry/node_modules/.bin/wrangler deploy",
+    "drive": "node scripts/drive.mjs"
+  }
+}

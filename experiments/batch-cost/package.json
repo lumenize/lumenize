@@ -1,0 +1,14 @@
+{
+  "name": "experiment-batch-cost",
+  "private": true,
+  "type": "module",
+  "//": "One-off driver for DI10 of tasks/archive/a-tab-subscribes-in-batches.md: 50 tabs on one list of the deployed test target, a commit a second, and what a batch after every commit costs them. It is no Worker. It runs from the repo root, as drive.ts does, once on the commit before the build and once on its last commit. See RESULTS.md.",
+  "scripts": {
+    "drive": "cd ../.. && npx tsx experiments/batch-cost/driver.ts"
+  },
+  "dependencies": {
+    "@lumenize/mesh": "*",
+    "@lumenize/nebula": "*",
+    "@lumenize/resources": "*"
+  }
+}

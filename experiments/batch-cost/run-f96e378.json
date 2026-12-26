@@ -1,0 +1,138 @@
+{
+  "commit": "f96e378",
+  "startedAt": "2026-12-18T09:53:36.317Z",
+  "target": "https://platform.lumenize-test.dev",
+  "galaxy": "kept-v5-0.app",
+  "commitToView": {
+    "fromSend": {
+      "n": 2940,
+      "median": 128,
+      "p95": 167,
+      "max": 305
+    },
+    "fromAnswer": {
+      "n": 2940,
+      "median": 78,
+      "p95": 111,
+      "max": 256
+    },
+    "missed": 0
+  },
+  "framesPerSecond": {
+    "transaction": 1,
+    "sync": 49.9
+  },
+  "window": {
+    "start": "2026-12-18T09:56:26.907Z",
+    "end": "2026-12-18T09:57:27.030Z"
+  },
+  "smallBesideLarge": {
+    "sameTick": {
+      "smallMs": 173,
+      "largeMs": 173
+    },
+    "whileLargeArrives": {
+      "smallMs": 250,
+      "largeMs": 271,
+      "smallAskedAfterMs": 21
+    }
+  },
+  "secondSave": {
+    "first": {
+      "n": 20,
+      "median": 51,
+      "p95": 62,
+      "max": 62
+    },
+    "second": {
+      "n": 20,
+      "median": 125,
+      "p95": 206,
+      "max": 206
+    }
+  },
+  "blip": {
+    "saveDuringBlip": {
+      "n": 10,
+      "median": 957,
+      "p95": 1052,
+      "max": 1052
+    },
+    "callsPerBlip": [
+      {
+        "transaction": 1,
+        "sync": 1
+      },
+      {
+        "transaction": 1,
+        "sync": 2
+      },
+      {
+        "transaction": 1,
+        "sync": 2
+      },
+      {
+        "transaction": 1,
+        "sync": 2
+      },
+      {
+        "transaction": 1,
+        "sync": 1
+      },
+      {
+        "transaction": 1,
+        "sync": 2
+      },
+      {
+        "transaction": 1,
+        "sync": 1
+      },
+      {
+        "transaction": 1,
+        "sync": 2
+      },
+      {
+        "transaction": 1,
+        "sync": 2
+      },
+      {
+        "transaction": 1,
+        "sync": 1
+      }
+    ]
+  },
+  "allDrop": {
+    "firstCallAnswered": {
+      "n": 50,
+      "median": 795,
+      "p95": 873,
+      "max": 886
+    },
+    "firstCallMethods": {
+      "sync": 50
+    },
+    "tabs": 50
+  },
+  "hostLines": {
+    "eventsInWindow": 23958,
+    "perSecond": {
+      "lmz.mesh.lmzApi.fireResponse answered in place": 50.05,
+      "lmz.mesh.ClientGateway.route frame": 50.05,
+      "lmz.mesh.ScopedMeshDO.passage entry": 50.05,
+      "nebula.Resources.sync sync answered": 49.07,
+      "nebula.Resources.query read checked": 49.07,
+      "nebula.Resources.sync arrived": 49.07,
+      "lmz.mesh.lmzApi.dispatchEnvelope delivered in place": 49.07,
+      "nebula.Resources.push push sent": 0.98,
+      "nebula.Resources.query query tested": 0.98,
+      "nebula.Resources.query queries selected": 0.98,
+      "lmz.mesh.ClientGateway.expireGracePeriod Grace period expired": 0.03
+    },
+    "syncRowsRead": {
+      "n": 2950,
+      "median": 6,
+      "p95": 6,
+      "max": 6
+    }
+  }
+}

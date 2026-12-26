@@ -96,6 +96,31 @@ describe('Error Serialization - Subclasses', () => {
     expect(result).toBeInstanceOf(EvalError);
     expect(result.message).toBe('Eval failed');
   });
+
+  // These constructors take something other than the message first, so the
+  // decoder cannot hand it over by position.
+  it('handles AggregateError', async () => {
+    const error = new AggregateError([new Error('first'), new TypeError('second')], 'Several failed');
+    const result = parse(stringify(error));
+
+    expect(result).toBeInstanceOf(AggregateError);
+    expect(result.message).toBe('Several failed');
+    expect(result.errors.map((e: Error) => [e.constructor, e.message])).toEqual([
+      [Error, 'first'],
+      [TypeError, 'second'],
+    ]);
+  });
+
+  it.runIf(typeof (globalThis as any).SuppressedError === 'function')('handles SuppressedError', async () => {
+    const SuppressedError = (globalThis as any).SuppressedError;
+    const error = new SuppressedError(new Error('cleanup'), new TypeError('original'), 'Disposal failed');
+    const result = parse(stringify(error));
+
+    expect(result).toBeInstanceOf(SuppressedError);
+    expect(result.message).toBe('Disposal failed');
+    expect(result.error.message).toBe('cleanup');
+    expect(result.suppressed).toBeInstanceOf(TypeError);
+  });
 });
 
 describe('Error Serialization - Error Chaining (cause)', () => {
@@ -291,6 +316,32 @@ describe('Error Serialization - In Data Structures', () => {
 });
 
 describe('Error Serialization - Edge Cases', () => {
+  // A global Error class whose `name` is a getter with no setter, as a browser's DOMException-derived
+  // `QuotaExceededError` has. Assigning it throws in a strict-mode module, which this file is.
+  // MUTATION: assign `name` plainly again in `newError`, and the decode throws here.
+  it('decodes an Error named for a global class whose name is a getter', async () => {
+    class GetterNamedError extends Error {
+      get name(): string { return 'GetterNamedError'; }
+    }
+    const g = globalThis as Record<string, unknown>;
+    g.GetterNamedError = GetterNamedError;
+    try {
+      const sent = Object.assign(new Error('the cap was reached'), { name: 'GetterNamedError', retryable: true });
+      const result: any = parse(stringify(sent));
+      expect([result.name, result.message, result.retryable]).toEqual(['GetterNamedError', 'the cap was reached', true]);
+      expect(result).toBeInstanceOf(GetterNamedError);
+    } finally {
+      delete g.GetterNamedError;
+    }
+  });
+
+  // Runs only where the runtime defines the class: Chromium does, Node and workerd do not.
+  it.runIf(typeof (globalThis as any).QuotaExceededError === 'function')('decodes an Error named QuotaExceededError where the browser defines that class', async () => {
+    const sent = Object.assign(new Error('Deal already has 200 different live queries at this node'), { name: 'QuotaExceededError' });
+    const result: any = parse(stringify(sent));
+    expect([result.name, result.message, 'retryable' in result]).toEqual(['QuotaExceededError', 'Deal already has 200 different live queries at this node', false]);
+  });
+
   it('handles circular reference in error cause', async () => {
     const error1: any = new Error('Error 1');
     const error2 = new Error('Error 2', { cause: error1 });

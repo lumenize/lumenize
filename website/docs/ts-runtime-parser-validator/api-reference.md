@@ -40,7 +40,7 @@ interface Todo {
 ```
 
 ```typescript @check-example('packages/ts-runtime-parser-validator/test/for-docs/api-reference.test.ts')
-import { generateParseModule } from '@lumenize/ts-runtime-parser-validator';
+import { generateParseModule } from '@lumenize/ts-runtime-parser-validator/compile';
 import todoTypes from './todo.d.ts?raw';
 
 const moduleSource = generateParseModule(todoTypes);
@@ -60,7 +60,7 @@ The source returned from `generateParseModule()` has two named exports:
 
 ## `getParserValidatorFacet()`
 
-Mount the generated module as a DO facet and get a typed stub back. Wraps the `ctx.facets.get` + `env.LOADER.get` setup so per-request code stays a single call.
+Mount the generated module as a DO facet and get a validator back. Wraps the `ctx.facets.get` + `env.LOADER.get` setup so per-request code stays a single call.
 
 ```typescript @check-example('packages/ts-runtime-parser-validator/src/facet-helper.ts')
 export function getParserValidatorFacet(
@@ -79,7 +79,7 @@ export function getParserValidatorFacet(
 - `bundleId` — stable identifier for the generated module. Re-use to re-use the cached Worker and facet; change to swap in a new validator.
 - `loadModuleSource` — callback returning the module source string produced by [`generateParseModule()`](#generateparsemodule). Sync or async — `ctx.storage.kv` is sync; KV-namespace bindings, R2, and cross-Worker RPC are async. Only invoked when Cloudflare needs to (re)build the Worker for this `bundleId`; per-request calls with a matching, already-loaded `bundleId` skip it entirely.
 
-**Returns:** a [`ParserValidator`](#parservalidatorparse) stub with one method — `parse(value, typeName): Promise<ParseResult>`.
+**Returns:** a [`ParserValidator`](#parservalidatorparse), which you call as `parse(value, typeName): Promise<ParseResult>`. You can keep it for as long as your Durable Object lives. The runtime can reset a facet, and a facet's own stub throws on every call after that. This validator asks for the facet again on each call, and makes a call once more when a reset cut it off.
 
 The type signatures use the global `DurableObjectState` and `WorkerLoader` types that `wrangler types` generates. No additional type imports are needed on the caller side.
 
@@ -90,7 +90,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   getParserValidatorFacet,
   type ParseResult,
-} from '@lumenize/ts-runtime-parser-validator';
+} from '@lumenize/ts-runtime-parser-validator/runtime';
 
 export class SupervisorDO extends DurableObject<Env> {
   async parse(bundleId: string, value: unknown, typeName: string): Promise<ParseResult> {
@@ -110,7 +110,7 @@ See [Getting Started](./getting-started) for the complete wiring pattern includi
 
 ## `ParserValidator.parse()`
 
-The method you'll actually call at request time. `getParserValidatorFacet()` returns a `ParserValidator` stub whose one method — `parse(value, typeName)` — returns `Promise<ParseResult>` because it crosses the facet's RPC boundary. (On the generated class itself the method is synchronous; the RPC proxy wraps it in a Promise.)
+The method you'll actually call at request time. `getParserValidatorFacet()` returns a `ParserValidator` whose method — `parse(value, typeName)` — returns `Promise<ParseResult>` because it crosses the facet's RPC boundary. (On the generated class itself the method is synchronous; the RPC proxy wraps it in a Promise.)
 
 ```typescript @check-example('packages/ts-runtime-parser-validator/src/facet-helper.ts')
 parse(value: unknown, typeName: string): Promise<ParseResult>;
@@ -272,6 +272,27 @@ export interface TypeMetadata {
   writeShapeTypeDefinitions: string;
   defaults: DefaultsMap;
   inlineSubtypes: Record<string, Record<string, InlineSubtype>>;
+  fields: FieldsMap;
+  indexes: IndexDeclaration[];
+}
+```
+
+```typescript @check-example('packages/ts-runtime-parser-validator/src/extract-type-metadata.ts')
+export type FieldInfo = { optional: boolean } & FieldShape;
+
+export type FieldShape = { nullable?: true; declared?: string } & (
+  | { kind: 'string' | 'number' | 'boolean' | 'date' }
+  | { kind: 'id'; target: string }
+  | { kind: 'enum'; values: string[]; deprecated?: string[] }
+  | { kind: 'object'; fields: Record<string, FieldInfo> }
+  | { kind: 'unsupported'; reason: string }
+);
+
+export type FieldsMap = Record<string, Record<string, FieldInfo>>;
+
+export interface IndexDeclaration {
+  type: string;
+  fields: string[];
 }
 ```
 
@@ -304,8 +325,10 @@ export interface Relationship {
 - `writeShapeTypeDefinitions` — the input source with every relationship field narrowed to `string` / `string[]` / `Set<string>` / `Map<K, string>` (etc., container preserved). Useful for ORM-style callers that want validators to expect IDs instead of nested objects.
 - `defaults` — `typeName → fieldName → JSON-literal value` from `@default` JSDoc tags on optional fields. Keys include synthesized path-based sub-type names for anonymous inline type literals (e.g. `"Config/server/retries"`), which the filler uses to recurse into inline shapes.
 - `inlineSubtypes` — `parentTypeName → fieldName → InlineSubtype`. Populated when a field's type contains an anonymous inline type literal, directly or via `Array<{...}>` / `T[]` / `Set<{...}>` / `Map<K, {...}>` (plus the `Readonly` variants) or a nullable union (`{...} | null`). Lets the filler recurse into inline shapes — including container element types — the same way it recurses into named interfaces, so nested `@default` tags apply through both.
+- `fields` — `typeName → fieldName → FieldInfo`: each field's kind, read from its declared type, for a caller that builds queries. A union of string literals is `enum`, with `values` in declared order and `deprecated` holding the values a `@deprecatedValues` tag on the field names. A to-one relationship is `id`, an inline `{ ... }` is `object` with its own `fields`, and anything a query cannot compare is `unsupported` with the `reason`. `declared` names the innermost top-level `type` alias a field is declared as: `Photo` for `cover: Photo` beside `type Photo = { url: string }`, and `Photo[]` for `photos: Photo[]`. A caller finds every field of one declared kind by it.
+- `indexes` — every `@index` tag: one on a field declares an index on that field, and `@index stage, amount` on an interface declares one over several fields in order.
 
-**Throws:** `SyntaxError` on unparseable types; `Error` if `@default` appears on a required field or the value isn't a valid JSON literal.
+**Throws:** `SyntaxError` on unparseable types; `Error` if `@default` appears on a required field or the value isn't a valid JSON literal; `Error` if an `@index` or `@deprecatedValues` tag names something its type does not hold, or sits in a JSDoc block TypeScript attached to nothing.
 
 ### Composer pattern: validate string-ID references
 
@@ -336,7 +359,7 @@ expect(ok.valid).toBe(true);
 import {
   extractTypeMetadata,
   generateParseModule,
-} from '@lumenize/ts-runtime-parser-validator';
+} from '@lumenize/ts-runtime-parser-validator/compile';
 import types from './schema.d.ts?raw';
 
 const md = extractTypeMetadata(types);

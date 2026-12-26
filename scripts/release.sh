@@ -3,7 +3,7 @@ set -e
 
 # Full release orchestration script
 # This script performs the complete release process:
-# 1. Run all tests (packages + doc-tests)
+# 1. Run all package tests
 # 2. Build packages
 # 3. Update package.json to point to dist/
 # 4. Version bump with Lerna
@@ -89,46 +89,8 @@ cd "$ROOT_DIR"
 echo "✅ Package tests passed"
 echo ""
 
-# Step 2: Run all doc-tests (advisory — doc-test infrastructure is being
-# sunset; failures here do not block release. Track them and warn at the
-# end, but continue to the build/publish steps.)
-echo "2️⃣  Running doc-tests (advisory)..."
-echo ""
-
-DOC_TEST_DIRS=(
-  "doc-test/testing/testing-plain-do"
-  "doc-test/testing/testing-agent-with-agent-client"
-  "doc-test/rpc/quick-start"
-)
-
-DOC_TEST_FAILURES=()
-
-for doc_test in "${DOC_TEST_DIRS[@]}"; do
-  if [ -d "$doc_test" ]; then
-    echo "Running tests in $doc_test..."
-    cd "$ROOT_DIR/$doc_test"
-    if npm run test; then
-      echo ""
-    else
-      DOC_TEST_FAILURES+=("$doc_test")
-      echo "⚠️  doc-test failed in $doc_test — continuing (advisory)."
-      echo ""
-    fi
-  fi
-done
-
-cd "$ROOT_DIR"
-if [ ${#DOC_TEST_FAILURES[@]} -eq 0 ]; then
-  echo "✅ Doc-tests passed"
-else
-  echo "⚠️  Doc-tests failed in: ${DOC_TEST_FAILURES[*]}"
-  echo "   Continuing release — doc-test infrastructure is being sunset."
-fi
-echo ""
-
 # Check external dependency versions against npm registry (advisory only —
-# both checks exist to flag stale doc-test fixtures; doc-test infrastructure
-# is being sunset, so version drift here warns but does not block release.)
+# version drift here warns but does not block release.)
 echo "ℹ️  Checking external dependency versions (advisory)..."
 
 # Check Cap'n Web
@@ -137,29 +99,20 @@ if [ "$CAPNWEB_CURRENT" != "not installed" ]; then
   CAPNWEB_LATEST=$(npm view capnweb version 2>/dev/null || echo "unknown")
   echo "   Cap'n Web: installed v$CAPNWEB_CURRENT, latest v$CAPNWEB_LATEST"
   if [ "$CAPNWEB_CURRENT" != "$CAPNWEB_LATEST" ] && [ "$CAPNWEB_LATEST" != "unknown" ]; then
-    echo "   ⚠ Newer version available — refresh the comparison doc-test once we finish migrating off doc-test."
+    echo "   ⚠ Newer version available — bump capnweb in packages/structured-clone and run its type-support-table test, which re-checks the Cap'n Web column of the docs' type-support table."
   fi
 fi
 
-# Check @cloudflare/actors
-ACTORS_CURRENT=$(node -e "console.log(require('./doc-test/actors/alarms/basic-usage/node_modules/@cloudflare/actors/package.json').version)" 2>/dev/null || echo "not installed")
-if [ "$ACTORS_CURRENT" != "not installed" ]; then
-  ACTORS_LATEST=$(npm view @cloudflare/actors version 2>/dev/null || echo "unknown")
-  echo "   @cloudflare/actors: installed v$ACTORS_CURRENT, latest v$ACTORS_LATEST"
-  if [ "$ACTORS_CURRENT" != "$ACTORS_LATEST" ] && [ "$ACTORS_LATEST" != "unknown" ]; then
-    echo "   ⚠ Newer version available — refresh the actors/alarms doc-test once we finish migrating off doc-test."
-  fi
-fi
 echo ""
 
-# Step 3: Build packages and update package.json
-echo "3️⃣  Preparing packages for publish..."
+# Step 2: Build packages and update package.json
+echo "2️⃣  Preparing packages for publish..."
 echo ""
 ./scripts/prepare-for-publish.sh
 echo ""
 
-# Step 4: Version bump with Lerna
-echo "4️⃣  Bumping version with Lerna..."
+# Step 3: Version bump with Lerna
+echo "3️⃣  Bumping version with Lerna..."
 echo ""
 
 # Detect "pre-bumped" state: a previous release attempt that failed mid-way
@@ -212,7 +165,7 @@ if [ "$SKIP_LERNA_VERSION" = "0" ]; then
       ;;
   esac
 
-  # --no-private skips bumping every workspace in the repo (apps/, doc-test/,
+  # --no-private skips bumping every workspace in the repo (apps/,
   # experiments/, examples/, the typia forks, etc.). Without this flag lerna
   # would bump the typia forks from 12.0.2-lumenize-fork down to 0.25.0,
   # rewrite ~25 private package.jsons, and run npm install --package-lock-only
@@ -225,15 +178,15 @@ if [ "$SKIP_LERNA_VERSION" = "0" ]; then
   echo ""
 fi
 
-# Step 5: Publish to npm
-echo "5️⃣  Publishing to npm..."
+# Step 4: Publish to npm
+echo "4️⃣  Publishing to npm..."
 echo ""
 npx lerna publish from-package --yes
 echo ""
 echo "✅ Published to npm"
 echo ""
 
-# Step 5.5: Verify publications against the authoritative npm registry
+# Step 4.5: Verify publications against the authoritative npm registry
 # (The `npm view` command hits a CDN-cached mirror that can lag; querying
 # registry.npmjs.org directly gives the authoritative state. This catches
 # cases where a package appears to publish but silently doesn't land.)
@@ -259,14 +212,14 @@ if [ "$VERIFY_FAILED" = "1" ]; then
 fi
 echo ""
 
-# Step 6: Restore dev mode
-echo "6️⃣  Restoring development mode..."
+# Step 5: Restore dev mode
+echo "5️⃣  Restoring development mode..."
 echo ""
 ./scripts/restore-dev-mode.sh
 echo ""
 
-# Step 7: Commit the restored package.json files
-echo "7️⃣  Committing restored package.json files..."
+# Step 6: Commit the restored package.json files
+echo "6️⃣  Committing restored package.json files..."
 echo ""
 git add packages/*/package.json
 git commit -m "chore: restore package.json to dev mode after publish"

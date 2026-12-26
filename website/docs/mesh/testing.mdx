@@ -16,7 +16,7 @@ For basic usage of `@lumenize/testing`, see the [usage documentation](/docs/test
 
 ```bash @skip-check-approved('conceptual')
 npm install --save-dev vitest@3.2
-npm install --save-dev @cloudflare/vitest-pool-workers
+npm install --save-dev @cloudflare/vitest-plugin
 npm install --save-dev @lumenize/testing
 ```
 
@@ -26,7 +26,7 @@ npm install --save-dev @lumenize/testing
 
 ```javascript @skip-check-approved('conceptual')
 import { defineConfig } from "vitest/config";
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 
 export default defineConfig({
   plugins: [
@@ -48,7 +48,7 @@ Point to your test harness that instruments DO classes:
 {
   "name": "my-app-test",
   "main": "./test-harness.ts",
-  "compatibility_date": "2025-09-12"
+  "compatibility_date": "2026-10-01"
 }
 ```
 
@@ -280,30 +280,27 @@ This calls `.close()` on the actual WebSocket object inside the Gateway DO — t
 
 ### Testing `onLoginRequired`
 
-Combine the force-close pattern above with `createTestRefreshFunction({ expired: true })` to test the full login-required flow:
+Combine the force-close pattern above with a `refresh` that throws `LoginRequiredError` to test the full login-required flow:
 
 1. Connect with a working refresh function
 2. Force-close the WebSocket with code `4401` (token expired) via `createTestingClient`
-3. Client attempts refresh, which throws (`expired: true`)
-4. `onLoginRequired` callback fires
+3. Client attempts refresh, and the refresh is refused: the platform host answers 401, or a `refresh` function throws a `LoginRequiredError`. Any other failure is transient, and the Client reconnects.
+4. The Client stops, rejecting each call waiting on it with that error, and `onLoginRequired` fires
 
-```typescript @skip-check-approved('conceptual')
-// Create a refresh function that will fail on the second call
+```typescript @skip-check
+// A refresh that works once, then says the session has ended
 let callCount = 0;
 const workingRefresh = createTestRefreshFunction({ sub: userId });
-const failingRefresh = createTestRefreshFunction({ sub: userId, expired: true });
-
 const refresh = async () => {
   callCount++;
-  // First call succeeds (initial connect), subsequent calls fail
   if (callCount <= 1) return workingRefresh();
-  return failingRefresh();
+  throw new LoginRequiredError('Token refresh failed: 401', 401, 'Refresh token expired or invalid');
 };
 
 using client = new MyClient({
   refresh,
   onLoginRequired: (error) => {
-    // This fires after: 4401 close → refresh throws → login required
+    // This fires after: 4401 close → refresh refused → the Client stops
     console.log('Must re-login:', error.code, error.reason);
   },
 });

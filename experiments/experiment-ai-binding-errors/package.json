@@ -1,0 +1,9 @@
+{
+  "name": "experiment-ai-binding-errors",
+  "private": true,
+  "type": "module",
+  "//": "What the deployed AI binding throws for a request the model service refuses, and the request size it refuses. See RESULTS.md. Deploys with the repo root wrangler, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../../node_modules/.bin/wrangler deploy"
+  }
+}

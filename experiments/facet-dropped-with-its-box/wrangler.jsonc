@@ -1,0 +1,10 @@
+{
+  "name": "experiment-facet-dropped-with-its-box",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "HOST", "class_name": "Host" }] },
+  "exports": { "Host": { "type": "durable-object", "storage": "sqlite" } },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "containers": [{ "class_name": "Host", "image": "./Dockerfile", "max_instances": 8 }]
+}

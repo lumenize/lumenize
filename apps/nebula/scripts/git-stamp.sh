@@ -13,7 +13,15 @@
 # escaping inline anywhere else (Phase 1 forbids it).
 
 GIT_SHA="$(git rev-parse HEAD)"
-if [ -z "$(git status --porcelain)" ]; then DIRTY="clean"; else DIRTY="dirty"; fi
+# `dirty` means the bundle may differ from the commit, so it counts only paths a bundle can carry:
+# an uncommitted task file, ADR, experiment or rule leaves the deploy `clean`. The harness keeps a
+# deployed pass's verdicts for a rerun only from a clean deploy (`deployedTree` in harness/drive.ts),
+# and this checkout nearly always holds someone's uncommitted prose. A new path no bundle carries
+# still stamps `dirty`, which costs a rerun its verdicts and is never a false `clean`. The pathspecs
+# are anchored at the repo's top, since this runs from apps/nebula; bench-commit-stamp.ts keeps the
+# same list for a benchmark's results file.
+STAMP_IGNORED=(':(top)' ':(top,exclude)tasks' ':(top,exclude)docs' ':(top,exclude)experiments' ':(top,exclude).claude')
+if [ -z "$(git status --porcelain -- "${STAMP_IGNORED[@]}")" ]; then DIRTY="clean"; else DIRTY="dirty"; fi
 BUILD_TIME="$(date -u +%FT%TZ)"
 
 # Wrangler/esbuild `--define KEY:VALUE` does TEXTUAL identifier replacement, so each VALUE must be

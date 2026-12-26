@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "experiment-abort-neighbor",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } },
+  "durable_objects": {
+    "bindings": [{ "name": "PROBE", "class_name": "Probe" }]
+  },
+  // The Durable Object starts its own container, as Nebula's Galaxy does (containers.md
+  // § *The `durable_object` scheduling policy*).
+  "containers": [
+    {
+      "class_name": "Probe",
+      "scheduling_policy": "durable_object",
+      "images": { "box": { "dockerfile": "./container/Dockerfile" } }
+    }
+  ],
+  "exports": {
+    "Probe": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

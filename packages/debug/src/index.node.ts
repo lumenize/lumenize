@@ -25,3 +25,7 @@ export type { DebugLogger, DebugLevel, DebugOptions, DebugLogOutput } from './ty
 // Test-only sink — not part of the documented public API. See ./sink.ts.
 export { setDebugSink, clearDebugSink } from './sink';
 export type { DebugSink } from './sink';
+
+// A listener added to console output, filtered by DEBUG — see ./listener.ts.
+export { setDebugListener } from './listener';
+export type { DebugListener } from './listener';

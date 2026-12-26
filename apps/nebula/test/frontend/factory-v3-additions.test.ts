@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { effect, effectScope } from '@vue/reactivity';
 import { setDebugSink, clearDebugSink, type DebugSink } from '@lumenize/debug';
-import { createNebulaStore } from '../../src/frontend/create-nebula-client';
+import { createNebulaStore } from '../../../../packages/resources/src/frontend/create-nebula-client';
 import { MockClient } from './mock-client';
 
 type Entry = { level: string; namespace: string; message: string; data?: unknown };
@@ -56,7 +56,7 @@ describe('ui/app pre-seed', () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// Cleanup: synced-state middleware warns (and drops) when no meta.eTag exists;
+// Cleanup: synced-state middleware warns (and drops) when no meta.validFrom exists;
 // writes to meta.* pass through without submitting.
 // ──────────────────────────────────────────────────────────────────────────
 describe('synced-state middleware edge cases', () => {
@@ -68,24 +68,24 @@ describe('synced-state middleware edge cases', () => {
   const warns = () =>
     entries.filter((e) => e.namespace === 'lumenize.nebula-frontend' && e.level === 'warn');
 
-  it('warns and drops a .value write when the resource has no meta.eTag', async () => {
+  it('warns and drops a .value write when the resource has no meta.validFrom', async () => {
     const { store, client } = setup({
-      resources: { todo: { orphan: { value: { title: 'x' } } } }, // no meta.eTag
+      resources: { todo: { orphan: { value: { title: 'x' } } } }, // no meta.validFrom
     });
     store.resources.todo.orphan.value.title = 'edited';
     await flushMicrotasks();
     expect(client.txns).toHaveLength(0);
-    expect(warns().some((e) => /meta\.eTag/.test(e.message))).toBe(true);
+    expect(warns().some((e) => /meta\.validFrom/.test(e.message))).toBe(true);
   });
 
   it('writes to meta.* pass through without submitting a transaction', async () => {
     const { store, client } = setup({
-      resources: { todo: { t1: { value: { title: 'x' }, meta: { eTag: 'e1' } } } },
+      resources: { todo: { t1: { value: { title: 'x' }, meta: { validFrom: 'e1' } } } },
     });
-    store.resources.todo.t1.meta.eTag = 'user-tampered';
+    store.resources.todo.t1.meta.validFrom = 'user-tampered';
     await flushMicrotasks();
     expect(client.txns).toHaveLength(0); // meta path doesn't match the value regex
-    expect(store.resources.todo.t1.meta.eTag).toBe('user-tampered'); // passes through
+    expect(store.resources.todo.t1.meta.validFrom).toBe('user-tampered'); // passes through
   });
 });
 
@@ -98,9 +98,17 @@ describe('auto-subscribe error path', () => {
   beforeEach(() => { entries = []; setDebugSink(sink); });
   afterEach(() => { clearDebugSink(); });
 
-  it('a failed subscribe warns, leaves the path undefined, and raises no unhandled rejection', async () => {
+  const logged = (level: string) => entries.filter(
+    (e) => e.namespace === 'lumenize.nebula-frontend' && e.level === level && /auto-subscribe failed/.test(e.message));
+
+  // A page's own read whose subscribe is refused, as on a page with no version, is logged at
+  // `error`, where a developer looks: it threw in the render before ADR-026. Mutation: log it at
+  // `warn` again → no `error` entry.
+  it('a page\'s first read that is refused logs once at error, leaves the path undefined, and raises no unhandled rejection', async () => {
     const { store, client } = setup({});
-    client.subscribeResponder = async () => { throw new Error('no read permission'); };
+    client.subscribeResponder = async () => {
+      throw Object.assign(new Error('subscribe names a type of this app\'s, which needs an ontology version'), { name: 'InvalidArgumentError' });
+    };
 
     const scope = effectScope();
     scope.run(() => {
@@ -109,15 +117,10 @@ describe('auto-subscribe error path', () => {
 
     // Subscribe was attempted (refcount 0→1).
     expect(client.subscribes).toEqual([{ rt: 'bad', rid: 'rid-x' }]);
-    // Path stays undefined (no snapshot landed).
-    expect(store.resources.bad['rid-x'].value).toBeUndefined();
-    // The rejection is caught + surfaced as a debug warning (not swallowed).
-    await vi.waitFor(() => {
-      const warns = entries.filter(
-        (e) => e.namespace === 'lumenize.nebula-frontend' && e.level === 'warn',
-      );
-      expect(warns.some((e) => /auto-subscribe failed/.test(e.message))).toBe(true);
-    });
+    // The entry stays undefined: the store makes up no entry for an id it was never sent.
+    expect(store.resources.bad['rid-x']).toBeUndefined();
+    await vi.waitFor(() => expect(logged('error')).toHaveLength(1));
+    expect(logged('warn')).toEqual([]);
 
     // Refcount is still tracked → scope dispose unsubscribes after grace
     // (cleanup happens via the normal scope lifecycle, even on a failed subscribe).
@@ -125,6 +128,82 @@ describe('auto-subscribe error path', () => {
     await vi.waitFor(() => {
       expect(client.unsubscribes).toEqual([{ rt: 'bad', rid: 'rid-x' }]);
     });
+  });
+
+  // A row a list let go of is subscribed alone while a component reads it, and that subscribe is
+  // refused when its person can no longer read the row: expected, since the entry holds the Error
+  // the page shows, so it is logged at `debug`. Mutation: log it at `error` → red.
+  it('a row its person can no longer read, after its list lets go, logs nothing at error or warn', async () => {
+    const { store, client } = setup({});
+    const rid = 'unreadable-row';
+    client.simulateQueryHold('Deal', rid, true);
+    client.simulateFanout('Deal', rid, { value: { title: 'gone soon' }, meta: { validFrom: 'e1' } });
+    client.subscribeResponder = async () => { throw Object.assign(new Error('no read'), { name: 'PermissionDeniedError', tier: 'read', nodeId: 'team' }); };
+    const scope = effectScope();
+    scope.run(() => {
+      effect(() => { void store.resources?.Deal?.[rid]?.value; });
+    });
+    expect(client.subscribes).toEqual([]); // held by the list, so nothing subscribed yet
+
+    client.simulateQueryHold('Deal', rid, false);
+    await vi.waitFor(() => expect(logged('debug')).toHaveLength(1));
+    expect([logged('error'), logged('warn')]).toEqual([[], []]);
+    // The entry stays, so the page can show why the row is out of reach.
+    // MUTATION: drop the entry on every refusal → it is gone.
+    await Promise.resolve();
+    expect(store.resources.Deal[rid]).toBeDefined();
+    scope.stop();
+  });
+
+  // Any other refusal of that subscribe leaves nothing to keep the entry current, so it goes.
+  // MUTATION: keep the entry on every refusal → it stays.
+  it('a row whose re-subscribe is refused for another reason leaves the store', async () => {
+    const { store, client } = setup({});
+    const rid = 'refused-row';
+    client.simulateQueryHold('Deal', rid, true);
+    client.simulateFanout('Deal', rid, { value: { title: 'gone soon' }, meta: { validFrom: 'e1' } });
+    client.subscribeResponder = async () => { throw Object.assign(new Error('bad version'), { name: 'InvalidArgumentError' }); };
+    const scope = effectScope();
+    scope.run(() => {
+      effect(() => { void store.resources?.Deal?.[rid]?.value; });
+    });
+    expect(store.resources.Deal[rid]).toBeDefined();
+
+    client.simulateQueryHold('Deal', rid, false);
+    await vi.waitFor(() => expect(store.resources.Deal[rid]).toBeUndefined());
+    scope.stop();
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────
+// A read of an id the store was never sent: `undefined` until the host answers, and `null` once it
+// says nothing holds the id, as `read` resolves `null` for it (ADR-026). The `/live` scenario
+// `absent-read-is-null` drives the same reads against a running host, with a create after.
+// ──────────────────────────────────────────────────────────────────────────
+describe('a read of an id nothing holds', () => {
+  // MUTATION: vivify the id's entry in the get trap again → it reads `{}` before any answer.
+  // MUTATION: make the adapter's `applyAbsent` write nothing → it stays `undefined`.
+  it('reads undefined until the host answers, then null', async () => {
+    const { store, client } = setup({});
+    let answer!: (v: unknown) => void;
+    client.subscribeResponder = () => new Promise((resolve) => { answer = resolve; });
+    const scope = effectScope();
+    scope.run(() => { effect(() => { void store.resources.todo['absent']; }); });
+    expect(client.subscribes).toEqual([{ rt: 'todo', rid: 'absent' }]);
+    expect(store.resources.todo['absent']).toBeUndefined();
+    answer(null);
+    await vi.waitFor(() => expect(store.resources.todo['absent']).toBeNull());
+    scope.stop();
+  });
+
+  // MUTATION: vivify a profile's entry in the get trap again → it reads `{}` before any answer.
+  it('a profile reads undefined until its answer arrives', () => {
+    const { store, client } = setup({});
+    const scope = effectScope();
+    scope.run(() => { effect(() => { void store.lmz.profiles['p1']; }); });
+    expect(client.profileSubscribes).toEqual([{ profileId: 'p1' }]);
+    expect(store.lmz.profiles['p1']).toBeUndefined();
+    scope.stop();
   });
 });
 
@@ -157,8 +236,8 @@ describe('re-entrancy guard', () => {
     const { store, client, factory } = setup({
       resources: {
         todo: {
-          a: { value: { title: 'A' }, meta: { eTag: 'eA' } },
-          b: { value: { title: 'B' }, meta: { eTag: 'eB' } },
+          a: { value: { title: 'A' }, meta: { validFrom: 'eA' } },
+          b: { value: { title: 'B' }, meta: { validFrom: 'eB' } },
         },
       },
     });
@@ -190,31 +269,56 @@ describe('re-entrancy guard', () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// P8b: orgTree surfacing — the factory mirrors the tree to store.lmz.orgTree.value.
+// The org tree: the factory opens the tree's query, and its nodes are `_OrgNode` resources.
 // ──────────────────────────────────────────────────────────────────────────
-describe('orgTree surfacing', () => {
-  it('pre-seeds store.lmz.orgTree and mirrors tree deliveries to store.lmz.orgTree.value', () => {
+describe('the org tree in the store', () => {
+  // An entry is filed as the type its snapshot stamps, so the fixture stamps the type it is pushed as.
+  const node = (label: string, typeName = '_OrgNode') => ({
+    value: { slug: 'root', label, parents: [], grants: {} },
+    meta: { validFrom: '2026-12-02T09:00:00.000Z', nodeId: 'n1', typeName },
+  }) as never;
+
+  // MUTATION: open no tree query in the factory, and the count stays 0.
+  // MUTATION: hand the client the `_OrgNode` view before the tree's query has read, and the first
+  // read is the view, which answers `null` for every node where `permissionAt` must wait.
+  it('the factory opens the tree\'s query once at its start, and hands the client its own `_OrgNode` entries once it has read', async () => {
     const { store, client } = setup({});
-    // Seeded so first-paint reads are defined; no value until first delivery.
-    expect(store.lmz.orgTree).toEqual({});
-    expect(store.lmz.orgTree.value).toBeUndefined();
-
-    const tree = {
-      nodes: new Map([[1, { slug: 'root', label: 'Root' }]]),
-      edges: new Set<string>(),
-      permissions: new Map(),
-    };
-    client.simulateOrgTree(tree);
-
-    expect(store.lmz.orgTree.value.nodes.get(1).slug).toBe('root');
-    expect(store.lmz.orgTree.value.nodes).toBeInstanceOf(Map);
+    expect(client.treeOpens).toBe(1);
+    expect('orgTree' in store.lmz).toBe(false);
+    expect(client.treeSource!(), 'before the tree\'s query has read').toBeUndefined();
+    await flushMicrotasks();
+    client.simulateFanout('_OrgNode', 'n1', node('Root'));
+    expect(store.resources._OrgNode.n1.value.label).toBe('Root');
+    expect(client.treeSource!()).toBe(store.resources._OrgNode);
   });
 
-  it('a write under lmz.orgTree never reaches the synced-state middleware (no transaction)', async () => {
-    const { store, client } = setup({});
-    store.lmz.orgTree.value = { nodes: new Map(), edges: new Set(), permissions: new Map() };
+  // MUTATION: open the tree only at the factory's start → the source answers undefined for good.
+  it('a refused first read of the tree is asked again by the next read of the source', async () => {
+    const client = new MockClient({ quietMs: 0 });
+    client.treeReady = Promise.reject(new Error('TimeoutError'));
+    client.treeReady.catch(() => {});
+    const { store } = createNebulaStore(client, { unsubscribeGraceMs: 50 });
     await flushMicrotasks();
-    expect(client.txns).toHaveLength(0); // lmz.* structurally never matches the resources regex
+    expect(client.treeOpens).toBe(1);
+    client.treeReady = Promise.resolve();
+    expect(client.treeSource!(), 'the read that asks again still waits').toBeUndefined();
+    expect(client.treeOpens).toBe(2);
+    await flushMicrotasks();
+    client.simulateFanout('_OrgNode', 'n1', node('Root'));
+    expect(client.treeSource!()).toBe(store.resources._OrgNode);
+    expect(client.treeOpens, 'a held tree is not opened again').toBe(2);
+  });
+
+  // MUTATION: let a local write under a `_` type through, and the label changes and a transaction goes.
+  it('a write under a type whose name starts with `_` throws, naming client.orgTree, and sends nothing', async () => {
+    const { store, client } = setup({});
+    client.simulateFanout('_OrgNode', 'n1', node('Root'));
+    expect(() => { store.resources._OrgNode.n1.value.label = 'Mine'; }).toThrow(/read-only.*client\.orgTree/);
+    expect(() => { client.simulateFanout('_InviteStatus', 's1', node('Root', '_InviteStatus')); store.resources._InviteStatus.s1.value.label = 'accepted'; })
+      .toThrow(/read-only/);
+    await flushMicrotasks();
+    expect(store.resources._OrgNode.n1.value.label).toBe('Root');
+    expect(client.txns).toHaveLength(0);
   });
 });
 

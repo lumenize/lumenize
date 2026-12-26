@@ -1,0 +1,4183 @@
+{
+ "run": "2026-11-27T16-39-01-455Z",
+ "base": "https://experiment-org-tree-server-view.transformation.workers.dev",
+ "startedAt": "2026-11-27T16:39:01.456Z",
+ "config": {
+  "NS": [
+   1000,
+   10000
+  ],
+  "OBJECTS": 2,
+  "ROUNDS": 5,
+  "COLD": 5,
+  "TARGET_MS": 150
+ },
+ "objects": [
+  {
+   "instance": "2026-11-27T16-39-01-455Z-1000-0",
+   "n": 1000,
+   "object": 0,
+   "colo": "IAD",
+   "tree": {
+    "seq": 1795797541456001,
+    "nodes": 1000,
+    "edges": 1045,
+    "grants": 368,
+    "workerMs": 356,
+    "workerColo": "IAD"
+   },
+   "history": {
+    "seq": 1795797541456006,
+    "s3Rows": 5413,
+    "s1Rows": 4000,
+    "s3TreeVersions": 3413,
+    "s1TreeVersions": 2000,
+    "dbBytes": 8556544,
+    "workerMs": 380,
+    "workerColo": "IAD"
+   },
+   "verify": {
+    "seq": 1795797541456007,
+    "rebuild/tables": true,
+    "rebuild/s3written": true,
+    "rebuild/s3cur": true,
+    "rebuild/s1written": true,
+    "rebuild/s1cur": true,
+    "perm/s3sql": true,
+    "perm/s1sql": true,
+    "perm/granted": 32,
+    "subtree/root": true,
+    "subtree/mid": true,
+    "rootSize": 999,
+    "midSize": 52,
+    "serveNodeRows": true,
+    "changedRows": 64,
+    "bytes": {
+     "first-memory": 213646,
+     "first-memrows": 440165,
+     "first-query-node": 596165,
+     "first-query-cur": 596165,
+     "change-memory": 213646,
+     "change-query": 484
+    },
+    "workerMs": 354,
+    "workerColo": "IAD"
+   },
+   "writes": {
+    "seq": 1795797541456127,
+    "tables": {
+     "createNode": 3,
+     "setPermission (new)": 2,
+     "setPermission (tier)": 1,
+     "relabelNode": 1,
+     "reparentNode": 3,
+     "revokePermission": 1
+    },
+    "S3": {
+     "createNode": 9,
+     "setPermission (new)": 4,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 11,
+     "revokePermission": 5
+    },
+    "S1": {
+     "createNode": 4,
+     "setPermission (new)": 5,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 5,
+     "revokePermission": 5
+    },
+    "workerMs": 49,
+    "workerColo": "IAD"
+   }
+  },
+  {
+   "instance": "2026-11-27T16-39-01-455Z-1000-1",
+   "n": 1000,
+   "object": 1,
+   "colo": "ORD",
+   "tree": {
+    "seq": 1795797541456129,
+    "nodes": 1000,
+    "edges": 1045,
+    "grants": 368,
+    "workerMs": 368,
+    "workerColo": "IAD"
+   },
+   "history": {
+    "seq": 1795797541456134,
+    "s3Rows": 5413,
+    "s1Rows": 4000,
+    "s3TreeVersions": 3413,
+    "s1TreeVersions": 2000,
+    "dbBytes": 8556544,
+    "workerMs": 292,
+    "workerColo": "IAD"
+   },
+   "verify": {
+    "seq": 1795797541456135,
+    "rebuild/tables": true,
+    "rebuild/s3written": true,
+    "rebuild/s3cur": true,
+    "rebuild/s1written": true,
+    "rebuild/s1cur": true,
+    "perm/s3sql": true,
+    "perm/s1sql": true,
+    "perm/granted": 32,
+    "subtree/root": true,
+    "subtree/mid": true,
+    "rootSize": 999,
+    "midSize": 52,
+    "serveNodeRows": true,
+    "changedRows": 64,
+    "bytes": {
+     "first-memory": 213646,
+     "first-memrows": 440165,
+     "first-query-node": 596165,
+     "first-query-cur": 596165,
+     "change-memory": 213646,
+     "change-query": 484
+    },
+    "workerMs": 482,
+    "workerColo": "IAD"
+   },
+   "writes": {
+    "seq": 1795797541456259,
+    "tables": {
+     "createNode": 3,
+     "setPermission (new)": 2,
+     "setPermission (tier)": 1,
+     "relabelNode": 1,
+     "reparentNode": 3,
+     "revokePermission": 1
+    },
+    "S3": {
+     "createNode": 9,
+     "setPermission (new)": 4,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 11,
+     "revokePermission": 5
+    },
+    "S1": {
+     "createNode": 4,
+     "setPermission (new)": 5,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 5,
+     "revokePermission": 5
+    },
+    "workerMs": 72,
+    "workerColo": "IAD"
+   }
+  },
+  {
+   "instance": "2026-11-27T16-39-01-455Z-10000-0",
+   "n": 10000,
+   "object": 0,
+   "colo": "EWR",
+   "tree": {
+    "seq": 1795797541456261,
+    "nodes": 10000,
+    "edges": 10441,
+    "grants": 3708,
+    "workerMs": 3543,
+    "workerColo": "IAD"
+   },
+   "history": {
+    "seq": 1795797541456266,
+    "s3Rows": 54149,
+    "s1Rows": 40000,
+    "s3TreeVersions": 34149,
+    "s1TreeVersions": 20000,
+    "dbBytes": 84303872,
+    "workerMs": 2937,
+    "workerColo": "IAD"
+   },
+   "verify": {
+    "seq": 1795797541456267,
+    "rebuild/tables": true,
+    "rebuild/s3written": true,
+    "rebuild/s3cur": true,
+    "rebuild/s1written": true,
+    "rebuild/s1cur": true,
+    "perm/s3sql": true,
+    "perm/s1sql": true,
+    "perm/granted": 32,
+    "subtree/root": true,
+    "subtree/mid": true,
+    "rootSize": 9999,
+    "midSize": 69,
+    "serveNodeRows": true,
+    "changedRows": 64,
+    "bytes": {
+     "first-memory": 2157594,
+     "first-memrows": 4421889,
+     "first-query-node": 5981889,
+     "first-query-cur": 5981889,
+     "change-memory": 2157594,
+     "change-query": 521
+    },
+    "workerMs": 2969,
+    "workerColo": "IAD"
+   },
+   "writes": {
+    "seq": 1795797541456377,
+    "tables": {
+     "createNode": 3,
+     "setPermission (new)": 2,
+     "setPermission (tier)": 1,
+     "relabelNode": 1,
+     "reparentNode": 3,
+     "revokePermission": 1
+    },
+    "S3": {
+     "createNode": 9,
+     "setPermission (new)": 4,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 11,
+     "revokePermission": 5
+    },
+    "S1": {
+     "createNode": 4,
+     "setPermission (new)": 5,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 5,
+     "revokePermission": 5
+    },
+    "workerMs": 276,
+    "workerColo": "IAD"
+   }
+  },
+  {
+   "instance": "2026-11-27T16-39-01-455Z-10000-1",
+   "n": 10000,
+   "object": 1,
+   "colo": "EWR",
+   "tree": {
+    "seq": 1795797541456379,
+    "nodes": 10000,
+    "edges": 10441,
+    "grants": 3708,
+    "workerMs": 3648,
+    "workerColo": "IAD"
+   },
+   "history": {
+    "seq": 1795797541456384,
+    "s3Rows": 54149,
+    "s1Rows": 40000,
+    "s3TreeVersions": 34149,
+    "s1TreeVersions": 20000,
+    "dbBytes": 84303872,
+    "workerMs": 3207,
+    "workerColo": "IAD"
+   },
+   "verify": {
+    "seq": 1795797541456385,
+    "rebuild/tables": true,
+    "rebuild/s3written": true,
+    "rebuild/s3cur": true,
+    "rebuild/s1written": true,
+    "rebuild/s1cur": true,
+    "perm/s3sql": true,
+    "perm/s1sql": true,
+    "perm/granted": 32,
+    "subtree/root": true,
+    "subtree/mid": true,
+    "rootSize": 9999,
+    "midSize": 69,
+    "serveNodeRows": true,
+    "changedRows": 64,
+    "bytes": {
+     "first-memory": 2157594,
+     "first-memrows": 4421889,
+     "first-query-node": 5981889,
+     "first-query-cur": 5981889,
+     "change-memory": 2157594,
+     "change-query": 521
+    },
+    "workerMs": 3067,
+    "workerColo": "IAD"
+   },
+   "writes": {
+    "seq": 1795797541456495,
+    "tables": {
+     "createNode": 3,
+     "setPermission (new)": 2,
+     "setPermission (tier)": 1,
+     "relabelNode": 1,
+     "reparentNode": 3,
+     "revokePermission": 1
+    },
+    "S3": {
+     "createNode": 9,
+     "setPermission (new)": 4,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 11,
+     "revokePermission": 5
+    },
+    "S1": {
+     "createNode": 4,
+     "setPermission (new)": 5,
+     "setPermission (tier)": 5,
+     "relabelNode": 5,
+     "reparentNode": 5,
+     "revokePermission": 5
+    },
+    "workerMs": 295,
+    "workerColo": "IAD"
+   }
+  }
+ ],
+ "skipped": [],
+ "records": [
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 28,
+   "ping": {
+    "seq": 1795797541456038,
+    "workerMs": 9,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 2,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456039,
+    "workerMs": 104,
+    "workerColo": "IAD",
+    "reps": 28,
+    "check": 5982088,
+    "logs": {
+     "wallMs": 101,
+     "cpuMs": 96,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 10,
+   "ping": {
+    "seq": 1795797541456041,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 4,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456042,
+    "workerMs": 172,
+    "workerColo": "IAD",
+    "reps": 10,
+    "check": 4401650,
+    "logs": {
+     "wallMs": 167,
+     "cpuMs": 158,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 4,
+   "ping": {
+    "seq": 1795797541456044,
+    "workerMs": 7,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456045,
+    "workerMs": 106,
+    "workerColo": "IAD",
+    "reps": 4,
+    "check": 2384660,
+    "logs": {
+     "wallMs": 102,
+     "cpuMs": 81,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 24,
+   "ping": {
+    "seq": 1795797541456047,
+    "workerMs": 8,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 4,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456048,
+    "workerMs": 92,
+    "workerColo": "IAD",
+    "reps": 24,
+    "check": 5127504,
+    "logs": {
+     "wallMs": 90,
+     "cpuMs": 82,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1371,
+   "ping": {
+    "seq": 1795797541456050,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456051,
+    "workerMs": 151,
+    "workerColo": "IAD",
+    "reps": 1371,
+    "check": 680844,
+    "logs": {
+     "wallMs": 151,
+     "cpuMs": 143,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456053,
+    "workerMs": 7,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456054,
+    "workerMs": 65,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 1788495,
+    "logs": {
+     "wallMs": 62,
+     "cpuMs": 54,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 10,
+   "ping": {
+    "seq": 1795797541456056,
+    "workerMs": 10,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 5,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456057,
+    "workerMs": 87,
+    "workerColo": "IAD",
+    "reps": 10,
+    "check": 4401650,
+    "logs": {
+     "wallMs": 83,
+     "cpuMs": 75,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 4,
+   "ping": {
+    "seq": 1795797541456059,
+    "workerMs": 10,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 5,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456060,
+    "workerMs": 178,
+    "workerColo": "IAD",
+    "reps": 4,
+    "check": 2384660,
+    "logs": {
+     "wallMs": 173,
+     "cpuMs": 162,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1371,
+   "ping": {
+    "seq": 1795797541456062,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456063,
+    "workerMs": 138,
+    "workerColo": "IAD",
+    "reps": 1371,
+    "check": 680844,
+    "logs": {
+     "wallMs": 138,
+     "cpuMs": 128,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456065,
+    "workerMs": 32,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456066,
+    "workerMs": 62,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 1788495,
+    "logs": {
+     "wallMs": 58,
+     "cpuMs": 52,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 24,
+   "ping": {
+    "seq": 1795797541456068,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456069,
+    "workerMs": 84,
+    "workerColo": "IAD",
+    "reps": 24,
+    "check": 5127504,
+    "logs": {
+     "wallMs": 81,
+     "cpuMs": 77,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 28,
+   "ping": {
+    "seq": 1795797541456071,
+    "workerMs": 10,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456072,
+    "workerMs": 93,
+    "workerColo": "IAD",
+    "reps": 28,
+    "check": 5982088,
+    "logs": {
+     "wallMs": 90,
+     "cpuMs": 86,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 24,
+   "ping": {
+    "seq": 1795797541456074,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456075,
+    "workerMs": 89,
+    "workerColo": "IAD",
+    "reps": 24,
+    "check": 5127504,
+    "logs": {
+     "wallMs": 85,
+     "cpuMs": 82,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 4,
+   "ping": {
+    "seq": 1795797541456077,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 5,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456078,
+    "workerMs": 94,
+    "workerColo": "IAD",
+    "reps": 4,
+    "check": 2384660,
+    "logs": {
+     "wallMs": 89,
+     "cpuMs": 84,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1371,
+   "ping": {
+    "seq": 1795797541456080,
+    "workerMs": 9,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 5,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456081,
+    "workerMs": 136,
+    "workerColo": "IAD",
+    "reps": 1371,
+    "check": 680844,
+    "logs": {
+     "wallMs": 132,
+     "cpuMs": 124,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 28,
+   "ping": {
+    "seq": 1795797541456083,
+    "workerMs": 9,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 4,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456084,
+    "workerMs": 102,
+    "workerColo": "IAD",
+    "reps": 28,
+    "check": 5982088,
+    "logs": {
+     "wallMs": 100,
+     "cpuMs": 94,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456086,
+    "workerMs": 10,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 4,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456087,
+    "workerMs": 136,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 1788495,
+    "logs": {
+     "wallMs": 133,
+     "cpuMs": 126,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 10,
+   "ping": {
+    "seq": 1795797541456089,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 6,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456090,
+    "workerMs": 85,
+    "workerColo": "IAD",
+    "reps": 10,
+    "check": 4401650,
+    "logs": {
+     "wallMs": 80,
+     "cpuMs": 77,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 10,
+   "ping": {
+    "seq": 1795797541456092,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456093,
+    "workerMs": 83,
+    "workerColo": "IAD",
+    "reps": 10,
+    "check": 4401650,
+    "logs": {
+     "wallMs": 78,
+     "cpuMs": 69,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456095,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456096,
+    "workerMs": 63,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 1788495,
+    "logs": {
+     "wallMs": 59,
+     "cpuMs": 51,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1371,
+   "ping": {
+    "seq": 1795797541456098,
+    "workerMs": 8,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456099,
+    "workerMs": 123,
+    "workerColo": "IAD",
+    "reps": 1371,
+    "check": 680844,
+    "logs": {
+     "wallMs": 122,
+     "cpuMs": 114,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 4,
+   "ping": {
+    "seq": 1795797541456101,
+    "workerMs": 8,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456102,
+    "workerMs": 88,
+    "workerColo": "IAD",
+    "reps": 4,
+    "check": 2384660,
+    "logs": {
+     "wallMs": 83,
+     "cpuMs": 77,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 24,
+   "ping": {
+    "seq": 1795797541456104,
+    "workerMs": 7,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456105,
+    "workerMs": 138,
+    "workerColo": "IAD",
+    "reps": 24,
+    "check": 5127504,
+    "logs": {
+     "wallMs": 134,
+     "cpuMs": 129,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 28,
+   "ping": {
+    "seq": 1795797541456107,
+    "workerMs": 8,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456108,
+    "workerMs": 104,
+    "workerColo": "IAD",
+    "reps": 28,
+    "check": 5982088,
+    "logs": {
+     "wallMs": 101,
+     "cpuMs": 97,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1371,
+   "ping": {
+    "seq": 1795797541456110,
+    "workerMs": 8,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456111,
+    "workerMs": 130,
+    "workerColo": "IAD",
+    "reps": 1371,
+    "check": 680844,
+    "logs": {
+     "wallMs": 126,
+     "cpuMs": 118,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 24,
+   "ping": {
+    "seq": 1795797541456113,
+    "workerMs": 7,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 3,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456114,
+    "workerMs": 91,
+    "workerColo": "IAD",
+    "reps": 24,
+    "check": 5127504,
+    "logs": {
+     "wallMs": 87,
+     "cpuMs": 81,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456116,
+    "workerMs": 8,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 4,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456117,
+    "workerMs": 59,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 1788495,
+    "logs": {
+     "wallMs": 55,
+     "cpuMs": 51,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 28,
+   "ping": {
+    "seq": 1795797541456119,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 6,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456120,
+    "workerMs": 104,
+    "workerColo": "IAD",
+    "reps": 28,
+    "check": 5982088,
+    "logs": {
+     "wallMs": 97,
+     "cpuMs": 90,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 4,
+   "ping": {
+    "seq": 1795797541456122,
+    "workerMs": 5,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 4,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456123,
+    "workerMs": 158,
+    "workerColo": "IAD",
+    "reps": 4,
+    "check": 2384660,
+    "logs": {
+     "wallMs": 153,
+     "cpuMs": 146,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 10,
+   "ping": {
+    "seq": 1795797541456125,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456126,
+    "workerMs": 81,
+    "workerColo": "IAD",
+    "reps": 10,
+    "check": 4401650,
+    "logs": {
+     "wallMs": 76,
+     "cpuMs": 70,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 47,
+   "ping": {
+    "seq": 1795797541456170,
+    "workerMs": 33,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 30,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456171,
+    "workerMs": 169,
+    "workerColo": "IAD",
+    "reps": 47,
+    "check": 10041362,
+    "logs": {
+     "wallMs": 166,
+     "cpuMs": 139,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 38,
+   "ping": {
+    "seq": 1795797541456173,
+    "workerMs": 32,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456174,
+    "workerMs": 224,
+    "workerColo": "IAD",
+    "reps": 38,
+    "check": 8118548,
+    "logs": {
+     "wallMs": 210,
+     "cpuMs": 178,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 26,
+   "ping": {
+    "seq": 1795797541456176,
+    "workerMs": 39,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456177,
+    "workerMs": 223,
+    "workerColo": "IAD",
+    "reps": 26,
+    "check": 11444290,
+    "logs": {
+     "wallMs": 220,
+     "cpuMs": 188,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 7,
+   "ping": {
+    "seq": 1795797541456179,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456180,
+    "workerMs": 163,
+    "workerColo": "IAD",
+    "reps": 7,
+    "check": 4173155,
+    "logs": {
+     "wallMs": 158,
+     "cpuMs": 113,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 844,
+   "ping": {
+    "seq": 1795797541456182,
+    "workerMs": 32,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456183,
+    "workerMs": 105,
+    "workerColo": "IAD",
+    "reps": 844,
+    "check": 419152,
+    "logs": {
+     "wallMs": 102,
+     "cpuMs": 76,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 9,
+   "ping": {
+    "seq": 1795797541456185,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456186,
+    "workerMs": 182,
+    "workerColo": "IAD",
+    "reps": 9,
+    "check": 5365485,
+    "logs": {
+     "wallMs": 184,
+     "cpuMs": 154,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 9,
+   "ping": {
+    "seq": 1795797541456188,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456189,
+    "workerMs": 161,
+    "workerColo": "IAD",
+    "reps": 9,
+    "check": 5365485,
+    "logs": {
+     "wallMs": 157,
+     "cpuMs": 128,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 7,
+   "ping": {
+    "seq": 1795797541456191,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456192,
+    "workerMs": 146,
+    "workerColo": "IAD",
+    "reps": 7,
+    "check": 4173155,
+    "logs": {
+     "wallMs": 143,
+     "cpuMs": 108,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 26,
+   "ping": {
+    "seq": 1795797541456194,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456195,
+    "workerMs": 179,
+    "workerColo": "IAD",
+    "reps": 26,
+    "check": 11444290,
+    "logs": {
+     "wallMs": 177,
+     "cpuMs": 146,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 47,
+   "ping": {
+    "seq": 1795797541456197,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456198,
+    "workerMs": 233,
+    "workerColo": "IAD",
+    "reps": 47,
+    "check": 10041362,
+    "logs": {
+     "wallMs": 231,
+     "cpuMs": 203,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 38,
+   "ping": {
+    "seq": 1795797541456200,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456201,
+    "workerMs": 193,
+    "workerColo": "IAD",
+    "reps": 38,
+    "check": 8118548,
+    "logs": {
+     "wallMs": 189,
+     "cpuMs": 160,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 844,
+   "ping": {
+    "seq": 1795797541456203,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456204,
+    "workerMs": 91,
+    "workerColo": "IAD",
+    "reps": 844,
+    "check": 419152,
+    "logs": {
+     "wallMs": 88,
+     "cpuMs": 61,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 26,
+   "ping": {
+    "seq": 1795797541456206,
+    "workerMs": 26,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456207,
+    "workerMs": 160,
+    "workerColo": "IAD",
+    "reps": 26,
+    "check": 11444290,
+    "logs": {
+     "wallMs": 158,
+     "cpuMs": 126,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 47,
+   "ping": {
+    "seq": 1795797541456209,
+    "workerMs": 35,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456210,
+    "workerMs": 149,
+    "workerColo": "IAD",
+    "reps": 47,
+    "check": 10041362,
+    "logs": {
+     "wallMs": 146,
+     "cpuMs": 122,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 844,
+   "ping": {
+    "seq": 1795797541456212,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456213,
+    "workerMs": 89,
+    "workerColo": "IAD",
+    "reps": 844,
+    "check": 419152,
+    "logs": {
+     "wallMs": 86,
+     "cpuMs": 62,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 9,
+   "ping": {
+    "seq": 1795797541456215,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456216,
+    "workerMs": 168,
+    "workerColo": "IAD",
+    "reps": 9,
+    "check": 5365485,
+    "logs": {
+     "wallMs": 164,
+     "cpuMs": 131,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 38,
+   "ping": {
+    "seq": 1795797541456218,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456219,
+    "workerMs": 142,
+    "workerColo": "IAD",
+    "reps": 38,
+    "check": 8118548,
+    "logs": {
+     "wallMs": 139,
+     "cpuMs": 110,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 7,
+   "ping": {
+    "seq": 1795797541456221,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456222,
+    "workerMs": 140,
+    "workerColo": "IAD",
+    "reps": 7,
+    "check": 4173155,
+    "logs": {
+     "wallMs": 137,
+     "cpuMs": 112,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 844,
+   "ping": {
+    "seq": 1795797541456224,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456225,
+    "workerMs": 88,
+    "workerColo": "IAD",
+    "reps": 844,
+    "check": 419152,
+    "logs": {
+     "wallMs": 86,
+     "cpuMs": 62,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 26,
+   "ping": {
+    "seq": 1795797541456227,
+    "workerMs": 26,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456228,
+    "workerMs": 151,
+    "workerColo": "IAD",
+    "reps": 26,
+    "check": 11444290,
+    "logs": {
+     "wallMs": 147,
+     "cpuMs": 119,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 38,
+   "ping": {
+    "seq": 1795797541456230,
+    "workerMs": 30,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456231,
+    "workerMs": 133,
+    "workerColo": "IAD",
+    "reps": 38,
+    "check": 8118548,
+    "logs": {
+     "wallMs": 130,
+     "cpuMs": 106,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 47,
+   "ping": {
+    "seq": 1795797541456233,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456234,
+    "workerMs": 153,
+    "workerColo": "IAD",
+    "reps": 47,
+    "check": 10041362,
+    "logs": {
+     "wallMs": 151,
+     "cpuMs": 122,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 7,
+   "ping": {
+    "seq": 1795797541456236,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456237,
+    "workerMs": 147,
+    "workerColo": "IAD",
+    "reps": 7,
+    "check": 4173155,
+    "logs": {
+     "wallMs": 144,
+     "cpuMs": 114,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 9,
+   "ping": {
+    "seq": 1795797541456239,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456240,
+    "workerMs": 143,
+    "workerColo": "IAD",
+    "reps": 9,
+    "check": 5365485,
+    "logs": {
+     "wallMs": 141,
+     "cpuMs": 115,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 7,
+   "ping": {
+    "seq": 1795797541456242,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456243,
+    "workerMs": 134,
+    "workerColo": "IAD",
+    "reps": 7,
+    "check": 4173155,
+    "logs": {
+     "wallMs": 131,
+     "cpuMs": 104,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 26,
+   "ping": {
+    "seq": 1795797541456245,
+    "workerMs": 25,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456246,
+    "workerMs": 166,
+    "workerColo": "IAD",
+    "reps": 26,
+    "check": 11444290,
+    "logs": {
+     "wallMs": 162,
+     "cpuMs": 135,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 844,
+   "ping": {
+    "seq": 1795797541456248,
+    "workerMs": 26,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 23,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456249,
+    "workerMs": 91,
+    "workerColo": "IAD",
+    "reps": 844,
+    "check": 419152,
+    "logs": {
+     "wallMs": 85,
+     "cpuMs": 61,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 47,
+   "ping": {
+    "seq": 1795797541456251,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456252,
+    "workerMs": 250,
+    "workerColo": "IAD",
+    "reps": 47,
+    "check": 10041362,
+    "logs": {
+     "wallMs": 247,
+     "cpuMs": 217,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 9,
+   "ping": {
+    "seq": 1795797541456254,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456255,
+    "workerMs": 169,
+    "workerColo": "IAD",
+    "reps": 9,
+    "check": 5365485,
+    "logs": {
+     "wallMs": 164,
+     "cpuMs": 136,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 1000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 38,
+   "ping": {
+    "seq": 1795797541456257,
+    "workerMs": 27,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 24,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456258,
+    "workerMs": 130,
+    "workerColo": "IAD",
+    "reps": 38,
+    "check": 8118548,
+    "logs": {
+     "wallMs": 128,
+     "cpuMs": 103,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456288,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456289,
+    "workerMs": 126,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 122,
+     "cpuMs": 77,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456291,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456292,
+    "workerMs": 162,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 157,
+     "cpuMs": 77,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456294,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456295,
+    "workerMs": 280,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 275,
+     "cpuMs": 199,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456297,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456298,
+    "workerMs": 133,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 127,
+     "cpuMs": 73,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456300,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456301,
+    "workerMs": 242,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 235,
+     "cpuMs": 157,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1219,
+   "ping": {
+    "seq": 1795797541456303,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456304,
+    "workerMs": 113,
+    "workerColo": "IAD",
+    "reps": 1219,
+    "check": 608522,
+    "logs": {
+     "wallMs": 108,
+     "cpuMs": 93,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456306,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456307,
+    "workerMs": 138,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 132,
+     "cpuMs": 66,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456309,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456310,
+    "workerMs": 260,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 254,
+     "cpuMs": 177,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456312,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 26,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456313,
+    "workerMs": 160,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 157,
+     "cpuMs": 112,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456315,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456316,
+    "workerMs": 119,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 112,
+     "cpuMs": 73,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1219,
+   "ping": {
+    "seq": 1795797541456318,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456319,
+    "workerMs": 109,
+    "workerColo": "IAD",
+    "reps": 1219,
+    "check": 608522,
+    "logs": {
+     "wallMs": 107,
+     "cpuMs": 94,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456321,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456322,
+    "workerMs": 275,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 270,
+     "cpuMs": 178,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456324,
+    "workerMs": 16,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456325,
+    "workerMs": 112,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 109,
+     "cpuMs": 78,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1219,
+   "ping": {
+    "seq": 1795797541456327,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456328,
+    "workerMs": 182,
+    "workerColo": "IAD",
+    "reps": 1219,
+    "check": 608522,
+    "logs": {
+     "wallMs": 179,
+     "cpuMs": 163,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456330,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 31,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456331,
+    "workerMs": 257,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 254,
+     "cpuMs": 165,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456333,
+    "workerMs": 31,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456334,
+    "workerMs": 153,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 149,
+     "cpuMs": 88,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456336,
+    "workerMs": 28,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456337,
+    "workerMs": 151,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 148,
+     "cpuMs": 109,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456339,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456340,
+    "workerMs": 303,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 300,
+     "cpuMs": 200,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456342,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456343,
+    "workerMs": 363,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 360,
+     "cpuMs": 280,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456345,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456346,
+    "workerMs": 399,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 396,
+     "cpuMs": 313,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456348,
+    "workerMs": 33,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 27,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456349,
+    "workerMs": 169,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 163,
+     "cpuMs": 86,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456351,
+    "workerMs": 29,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 25,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456352,
+    "workerMs": 130,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 127,
+     "cpuMs": 78,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1219,
+   "ping": {
+    "seq": 1795797541456354,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456355,
+    "workerMs": 139,
+    "workerColo": "IAD",
+    "reps": 1219,
+    "check": 608522,
+    "logs": {
+     "wallMs": 136,
+     "cpuMs": 106,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456357,
+    "workerMs": 32,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 29,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456358,
+    "workerMs": 138,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 133,
+     "cpuMs": 73,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456360,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456361,
+    "workerMs": 154,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 151,
+     "cpuMs": 93,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456363,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456364,
+    "workerMs": 149,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 143,
+     "cpuMs": 52,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456366,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456367,
+    "workerMs": 401,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 398,
+     "cpuMs": 306,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1219,
+   "ping": {
+    "seq": 1795797541456369,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456370,
+    "workerMs": 137,
+    "workerColo": "IAD",
+    "reps": 1219,
+    "check": 608522,
+    "logs": {
+     "wallMs": 133,
+     "cpuMs": 118,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456372,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456373,
+    "workerMs": 258,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 254,
+     "cpuMs": 182,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 0,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456375,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456376,
+    "workerMs": 154,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 150,
+     "cpuMs": 85,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456406,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456407,
+    "workerMs": 244,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 238,
+     "cpuMs": 171,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456409,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456410,
+    "workerMs": 263,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 255,
+     "cpuMs": 180,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456412,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456413,
+    "workerMs": 160,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 156,
+     "cpuMs": 104,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1786,
+   "ping": {
+    "seq": 1795797541456415,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456416,
+    "workerMs": 276,
+    "workerColo": "IAD",
+    "reps": 1786,
+    "check": 891552,
+    "logs": {
+     "wallMs": 272,
+     "cpuMs": 254,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456418,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456419,
+    "workerMs": 154,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 150,
+     "cpuMs": 119,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 0,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456421,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456422,
+    "workerMs": 194,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 6472782,
+    "logs": {
+     "wallMs": 188,
+     "cpuMs": 150,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1786,
+   "ping": {
+    "seq": 1795797541456424,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456425,
+    "workerMs": 166,
+    "workerColo": "IAD",
+    "reps": 1786,
+    "check": 891552,
+    "logs": {
+     "wallMs": 162,
+     "cpuMs": 146,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456427,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456428,
+    "workerMs": 372,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 360,
+     "cpuMs": 294,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456430,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456431,
+    "workerMs": 257,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 249,
+     "cpuMs": 176,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456433,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456434,
+    "workerMs": 109,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 105,
+     "cpuMs": 78,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456436,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456437,
+    "workerMs": 150,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 6472782,
+    "logs": {
+     "wallMs": 146,
+     "cpuMs": 123,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 1,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456439,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456440,
+    "workerMs": 126,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 121,
+     "cpuMs": 69,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456442,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 1,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456443,
+    "workerMs": 257,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 253,
+     "cpuMs": 188,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456445,
+    "workerMs": 17,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456446,
+    "workerMs": 251,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 246,
+     "cpuMs": 168,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456448,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456449,
+    "workerMs": 119,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 115,
+     "cpuMs": 82,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1786,
+   "ping": {
+    "seq": 1795797541456451,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456452,
+    "workerMs": 191,
+    "workerColo": "IAD",
+    "reps": 1786,
+    "check": 891552,
+    "logs": {
+     "wallMs": 187,
+     "cpuMs": 176,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456454,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456455,
+    "workerMs": 172,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 6472782,
+    "logs": {
+     "wallMs": 168,
+     "cpuMs": 114,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 2,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456457,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456458,
+    "workerMs": 154,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 150,
+     "cpuMs": 75,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456460,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456461,
+    "workerMs": 323,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 319,
+     "cpuMs": 252,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456463,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456464,
+    "workerMs": 245,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 6472782,
+    "logs": {
+     "wallMs": 242,
+     "cpuMs": 200,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1786,
+   "ping": {
+    "seq": 1795797541456466,
+    "workerMs": 10,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 7,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456467,
+    "workerMs": 303,
+    "workerColo": "IAD",
+    "reps": 1786,
+    "check": 891552,
+    "logs": {
+     "wallMs": 298,
+     "cpuMs": 282,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456469,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 11,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456470,
+    "workerMs": 140,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 135,
+     "cpuMs": 82,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456472,
+    "workerMs": 13,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456473,
+    "workerMs": 109,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 103,
+     "cpuMs": 76,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 3,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456475,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456476,
+    "workerMs": 385,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 378,
+     "cpuMs": 301,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-node",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456478,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456479,
+    "workerMs": 264,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 259,
+     "cpuMs": 188,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-query",
+   "reps": 1786,
+   "ping": {
+    "seq": 1795797541456481,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456482,
+    "workerMs": 191,
+    "workerColo": "IAD",
+    "reps": 1786,
+    "check": 891552,
+    "logs": {
+     "wallMs": 188,
+     "cpuMs": 170,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-query-cur",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456484,
+    "workerMs": 12,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456485,
+    "workerMs": 272,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 5981889,
+    "logs": {
+     "wallMs": 267,
+     "cpuMs": 198,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "change-memory",
+   "reps": 2,
+   "ping": {
+    "seq": 1795797541456487,
+    "workerMs": 14,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 10,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456488,
+    "workerMs": 122,
+    "workerColo": "IAD",
+    "reps": 2,
+    "check": 4315188,
+    "logs": {
+     "wallMs": 117,
+     "cpuMs": 86,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memory",
+   "reps": 3,
+   "ping": {
+    "seq": 1795797541456490,
+    "workerMs": 11,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 8,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456491,
+    "workerMs": 157,
+    "workerColo": "IAD",
+    "reps": 3,
+    "check": 6472782,
+    "logs": {
+     "wallMs": 154,
+     "cpuMs": 119,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  },
+  {
+   "n": 10000,
+   "object": 1,
+   "round": 4,
+   "what": "serve",
+   "arm": "first-memrows",
+   "reps": 1,
+   "ping": {
+    "seq": 1795797541456493,
+    "workerMs": 15,
+    "workerColo": "IAD",
+    "logs": {
+     "wallMs": 9,
+     "cpuMs": 0,
+     "outcome": "ok",
+     "via": "line"
+    }
+   },
+   "run": {
+    "seq": 1795797541456494,
+    "workerMs": 145,
+    "workerColo": "IAD",
+    "reps": 1,
+    "check": 4421889,
+    "logs": {
+     "wallMs": 138,
+     "cpuMs": 83,
+     "outcome": "ok",
+     "via": "line"
+    }
+   }
+  }
+ ],
+ "cold": [],
+ "finishedAt": "2026-11-27T16:40:32.691Z",
+ "logsJoinedAt": "2026-11-27T16:41:40.947Z"
+}

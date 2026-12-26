@@ -9,8 +9,8 @@
  * - Broadcasting to multiple clients
  * - Keep-alive and heartbeat
  * 
- * These tests are adapted from doc-test/rpc/chat-example but made more robust
- * and focused on comprehensive testing rather than pedagogy.
+ * These tests began as the chat example in the docs' retired doc-test workspaces,
+ * made more robust and aimed at coverage rather than teaching.
  */
 
 import { describe, it, expect, vi } from 'vitest';

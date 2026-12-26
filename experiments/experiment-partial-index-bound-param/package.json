@@ -1,0 +1,10 @@
+{
+  "name": "experiment-partial-index-bound-param",
+  "private": true,
+  "type": "module",
+  "//": "Whether a Durable Object's SQLite uses a partial index when the query states the index's condition with a bound parameter. See RESULTS.md. Deploys with the repo root wrangler, so it is not a workspace and needs no npm install.",
+  "scripts": {
+    "deploy": "../../node_modules/.bin/wrangler deploy",
+    "types": "../../node_modules/.bin/wrangler types"
+  }
+}
