@@ -173,6 +173,7 @@ import * as modelSeesAFile from './scenarios/model-sees-a-file';
 import * as modelPullsAReference from './scenarios/model-pulls-a-reference';
 import * as resetThenBuild from './scenarios/reset-then-build';
 import * as studioBuildsPhotoJournal from './scenarios/studio-builds-photo-journal';
+import * as recipePdfTurn from './scenarios/recipe-pdf-turn';
 import * as appCreatesItsNodes from './scenarios/app-creates-its-nodes';
 // @ts-expect-error — plain JS with JSDoc types (no build in dev, workflow.md); shared with deploy-test.sh.
 import { TEST_ORIGIN, TEST_PERSONA_MAIL_DOMAIN } from '../scripts/test-deploy-config.mjs';
@@ -241,6 +242,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'model-sees-a-file': modelSeesAFile, // the real model reads a drawn word, a Markdown file's word, names a .docx unreadable, and keeps the spec under docs/spec/
   'model-pulls-a-reference': modelPullsAReference, // the real model clones a repo, reads a chapter and a picture in it, pulls a change and removes it
   'reset-then-build': resetThenBuild, // a build after `git reset --hard` serves the earlier edit, and the next turn's record names the moved head
+  'recipe-pdf-turn': recipePdfTurn, // the real model, asked for recipes a person saves as a PDF, picking what goes in (Docker, model); experiment-rm389-pdf only
   'studio-builds-photo-journal': studioBuildsPhotoJournal, // the real model, asked for a photo journal, declares _File[] and shows the photos with FileImage (Docker, model)
   'downward-dominion': downwardDominion,        // real-login covering admin acts in a Star beneath; non-admin denied
   'superuser-end-to-end': superuserEndToEnd,    // real bootstrap login: verify → refresh → enumerate → Profile gate
