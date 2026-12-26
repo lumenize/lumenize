@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Ready to build. Pass 1 is done. Larry read the last of it on 2026-12-25, and had no comments. Three Stage 1 reviews ran, and their findings are applied. Stage 2 ran on 2026-12-26, for architecture, security and tests, and its findings are applied too. It added D35 to D44, changed DI4, DI9, DI12 and DI14, and changed every phase. No question is open. RM413 was built first and is done, and this file was checked against its code. Each edit to an ADR, a vision doc or a rule waits for Larry to approve its words (§ *The words for our guidance*). It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Ready to build. Pass 1 is done. Larry read the last of it on 2026-12-25, and had no comments. Three Stage 1 reviews ran, and their findings are applied. Stage 2 ran on 2026-12-26, for architecture, security and tests, and its findings are applied too. It added D35 to D44, changed DI4, DI9, DI12 and DI14, and changed every phase. No question is open. RM413 was built first and is done, and this file was checked against its code. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
@@ -59,7 +59,7 @@ It comes right after RM29, because until it lands each fix to one agent's turns 
 - **RM30 and RM56** in [roadmap-agent-generalization.md](roadmap-agent-generalization.md) speak of the one post a turn took up, and of the call that picks it. Their words change in the same way.
 - **RM385** in [roadmap-backlog.md](roadmap-backlog.md) says that a post which came during a turn is shown to the model without its files. Here its files come with it, so that line of the row is done.
 - **RM398** in [roadmap-backlog.md](roadmap-backlog.md) lets any type in an ontology say which ops a page may send for it. `ServedBuild` and `TurnSummary` could then have such a list.
-- **RM392** in the same file asks for one check, for all of Studio's source tools, that the person may post in the chat. The tools become one list here (DI9), and the check is made in one place for all of them but the ones named as exempt. So this task does that line of the row and leaves the rest.
+- **RM392** in the same file asks for one check, for all of Studio's source tools, that the person may post in the chat. The tools become one list here (DI9), and the check is made in one place for all of them. So this task does that line of the row and leaves the rest.
 - **RM394** in the same file changes how a local Studio calls its model. It names `Galaxy.modelLane()`, which this task replaces, so the row's words change.
 - **RM411** in the same file has harness scenarios share the steps they write out. Its scenarios move when they are edited for another reason. This task edits a few of them, `shared-lists-turn` among them, and moves those.
 - **RM354** in the same file is a test in `ui-smoke` that builds an app and gives up too soon. It failed in each run it had on 2026-12-18. Phases 2 and 4 run that suite, so each says how to tell that failure from one of its own.
@@ -276,7 +276,7 @@ turns.resume();                    // as the Galaxy starts: a turn that a restar
 - **The first part of an answer is stored before the rest is asked for.** The round comes first, with the build's report on its call. The record comes next, and says which round and which call the turn waits on. Only then does the Galaxy ask `.dev` to install the build. So an answer always finds the wait it belongs to, however soon it comes. It is added to that call, even when the round has calls after it that have not run.
 - **A run of Studio's ends before the next one begins.** Today's shared code begins the next turn inside the run that just replied, and an app's agent has nothing to clean up between them. Studio has one build box, and the end of a run destroys it. If that came after the next run had started, it would destroy the next run's box.
 - **A wait for `.dev` ends even if the Galaxy restarts meanwhile.** The shared code counts a wait's time in memory. When the Galaxy is evicted, nothing counts it until something wakes the Galaxy. For a build, the Galaxy keeps the alarm it sets today, 60 seconds out. The alarm wakes it, and gives the turn the same words as today if `.dev` stayed silent (D39).
-- **The chat floor is checked in one place** (D41). It is the check that a person may post in this chat, made just before a tool runs, under the claims on the post that the call names. It stands ahead of every tool of Studio's but the ones named as exempt: `invite`, `set_agent_profile`, `run_in_tab` and `mark_complete`. The first two need more than the right to post, and check it themselves. The code that `run_in_tab` sends can do only what that person can do in their own tab.
+- **The chat floor is checked in one place** (D41). It is the check that a person may post in this chat, made just before a tool runs, under the claims on the post that the call names. It stands ahead of every call that names a post, so no tool is exempt. `invite` and `set_agent_profile` also check that the person is an admin, who always passes this check. `mark_complete` names no post, and calls no method of the Galaxy's.
 - **A tool may say that its calls name no post.** `mark_complete` is the only one, and an app's agent has none. In the shared code, every tool of a turn that has a post requires the argument `post`, and a call that leaves it out is refused. So `AgentTool` gains an optional field for this, and the model is sent such a tool without the argument. A call of it runs as the agent, and its round holds no person's claims for it. The field `withoutPost`, which is there now, says something else: that a turn which answers no post has the tool too.
 
 **DI13. One turn takes in every post that waits, and can do what several people asked for** (D27). An app's agent works this way since RM413, and Studio's agent gets it with the shared code. Say Austen helps Jennifer build her app:
@@ -359,7 +359,7 @@ Only the first of these changes how the chat is stored, so it is the only one th
 
 ### The words for our guidance
 
-This task makes sentences of an ADR, a few vision docs, a few rules and a skill untrue. The build puts in the words below, in the phase named. It uses only words that Larry has approved. If any are still *proposed* when a phase needs them, the build asks him.
+This task makes sentences of an ADR, a few vision docs, a few rules and a skill untrue. The build puts in the words below, in the phase named. Larry approved those marked so, and the rest need no word from him (2026-12-26). It asks him only about a further edit that `/review-task` § *Gate* says to raise.
 
 - **ADR-006** (phase 1). Larry has approved these words (2026-12-26). Its examples are `Message.chat`, and an edit to a message. From "`Message.chat` names its chat" to "the call says it acted on." becomes:
 
@@ -381,27 +381,27 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
 
   > API driver: a real login → store a marker in a `_ChatMessage` and get it back (transaction + read + subscribe)
 
-- **`security.md`,** on the `chat` orgTree node (phase 3, *proposed*):
+- **`security.md`,** on the `chat` orgTree node (phase 3). Larry has approved these words (2026-12-26):
   - "as a Star names `chats`" becomes "as a Star names `chats` and a Galaxy names `chat`".
   - The list for `galaxy.ts` loses "the agent's grant it writes back,".
   - "which the Galaxy restores at each start and before a post" becomes "which the plane restores at each start and in the step that stores a post".
-- **`mesh.md`** § *Nebula reaches its resources the way an app does* (phase 3, *proposed*). "A Galaxy creates its nodes in `onStart` through `ensureNode`, at every start and before any call." becomes:
+- **`mesh.md`** § *Nebula reaches its resources the way an app does* (phase 3). "A Galaxy creates its nodes in `onStart` through `ensureNode`, at every start and before any call." becomes:
 
   > The plane creates the one node a host names, `chat` or `chats`, wherever it builds a tree. A Galaxy creates the nodes beneath `chat` in `onStart` through `ensureNode`, at every start and before any call.
 
-- **`docs/vision/auth.md`** § *When the agent acts* (phase 4). Larry has approved deleting the sentence that begins "If a post changes under the turn working on it", and what RM413 added to the "Today's code differs" note about Studio's agent (2026-12-25). *Proposed:* the rest of that note goes too. It says that a post waits when a restart comes before its turn, and C5 ends that.
-- **`auth.md`,** on work in a person's own tab (phase 4, *proposed*): "Its turn runs on the Galaxy under the claims of whoever posted" becomes "Each call of its turn runs on the Galaxy under the claims on the post it is for". "So it asks that person's Studio" becomes "So it asks the Studio of the person who wrote that post".
+- **`docs/vision/auth.md`** § *When the agent acts* (phase 4). Larry has approved deleting the sentence that begins "If a post changes under the turn working on it", and what RM413 added to the "Today's code differs" note about Studio's agent (2026-12-25). The rest of that note goes too. It says that a post waits when a restart comes before its turn, and C5 ends that.
+- **`auth.md`,** on work in a person's own tab (phase 4): "Its turn runs on the Galaxy under the claims of whoever posted" becomes "Each call of its turn runs on the Galaxy under the claims on the post it is for". "So it asks that person's Studio" becomes "So it asks the Studio of the person who wrote that post".
 - **`_ai-security.md` and `security.md`,** on the one post a turn took up (phase 4). Larry has approved these words (2026-12-25), and the rest of each sentence stays:
   - `_ai-security.md`, on deterrence: "the person whose post its turn took up" becomes "the person whose post it is working on".
   - `_ai-security.md` § *A worked scenario*, the sentence that begins "What the model does choose" becomes: "What the model does choose is which post a call names, and so whose claims it runs under: a steered choice could do what Austen asked under Jennifer's claims. But it can name only a post the turn is there to answer, and the record shows it."
   - `security.md`, on source writes: "the claims recorded on the post its turn took up" becomes "the claims recorded on the post the call is for".
   - `security.md`, on `Galaxy.runInTab`: "the claims its turn acts under" becomes "the claims the tool call runs under", and "the claims of the post the turn took up" becomes "the claims of the post the call is for".
-- **`security.md`,** on where the chat floor is checked (phase 4, *proposed*), since one check takes the place of each tool's own (D41):
-  - "so each source tool calls `requireChatFloor` itself," becomes "so the Galaxy calls `requireChatFloor` ahead of each of them,". The approved words follow it.
-  - "The loop's `build` tool reaches `buildForTurn` in-process and calls `requireChatFloor` itself, as each source tool does." becomes "A turn's `build` tool calls `buildForTurn` in-process, behind the same check as each source tool."
-  - "and the loop MUST check the chat floor before it" becomes "and the Galaxy MUST check the chat floor ahead of it, unless the tool is named as exempt".
-- **`mesh.md`,** on a Durable Object that waits (phase 4, *proposed*): "The answer reaches `onTabAnswer`, which writes it on the turn's round and continues the turn from storage." becomes "The answer reaches `onTabAnswer`, which hands it to the turn, and the turn goes on from storage."
-- **`docs/vision/agent-first-ui.md`** § *Two people, one goal* (phase 4, *proposed*). Austen's post waits there, and gets a turn of its own. From "*Austen's post shows as waiting its turn*" to the end of the scene becomes:
+- **`security.md`,** on where the chat floor is checked (phase 4), since one check takes the place of each tool's own (D41). Every call that names a post meets it, so the MUST gains no exception:
+  - "so each source tool calls `requireChatFloor` itself," becomes "so the Galaxy calls `requireChatFloor` ahead of each tool call,". The approved words follow it.
+  - "The loop's `build` tool reaches `buildForTurn` in-process and calls `requireChatFloor` itself, as each source tool does." becomes "A turn's `build` tool calls `buildForTurn` in-process, behind the same check as every other tool."
+  - "and the loop MUST check the chat floor before it" becomes "and the Galaxy MUST check the chat floor before it".
+- **`mesh.md`,** on a Durable Object that waits (phase 4): "The answer reaches `onTabAnswer`, which writes it on the turn's round and continues the turn from storage." becomes "The answer reaches `onTabAnswer`, which hands it to the turn, and the turn goes on from storage."
+- **`docs/vision/agent-first-ui.md`** § *Two people, one goal* (phase 4). Austen's post waits there, and gets a turn of its own. From "*Austen's post shows as waiting its turn*" to the end of the scene becomes:
 
   > *Austen's post joins the turn that is running.*
   >
@@ -409,12 +409,12 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
   >
   > Austen's post doesn't interrupt the turn, and nobody has to repeat it. The agent reads it before its next step, sees one goal, and builds both changes at once. Its one reply answers both of them, and says whose authority it used.
 
-- **`studio-guidance.md`,** in its table (phase 4, *proposed*):
+- **`studio-guidance.md`,** in its table (phase 4):
   - The row "What is waiting right now" names two requests to the model that go. It becomes: the posts that the turn is to answer, and what each person has written since the agent's own posts. Their home is `firstMessages` and `laterMessages` of each agent, in `galaxy.ts` and `app-agent.ts`.
   - "Cross-turn harness policy" gains "a reply is Markdown".
   - A new row, "Which post a call is for". Its home is the description of the argument `post`, in `agent-turn.ts`. RM413 left that row out.
   - Its `paths:` gain `apps/nebula/src/agent-turn.ts`, so that the rule loads for whoever edits those words.
-- **`live-scenarios.md`** (phase 4, *proposed*): `closing-step` becomes `studio-takes-in-new-posts`. "`waiting-posts-answered` counts distinct `at` values" names `deploy-cuts-a-turn` instead, since only that one still counts them.
+- **`live-scenarios.md`** (phase 4): `closing-step` becomes `studio-takes-in-new-posts`. "`waiting-posts-answered` counts distinct `at` values" names `deploy-cuts-a-turn` instead, since only that one still counts them.
 
 ## Non-goals
 
@@ -466,7 +466,7 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
 | D38 | **`detail` holds only words that our own code wrote** (Claude, 2026-12-26). | The message of an Error that our code caught — everyone in the chat can read a `TurnSummary`, and such a message can hold what the model service said (D8). |
 | D39 | **The Galaxy keeps its alarm for an install that `.dev` never answers** (Claude, 2026-12-26). The shared code's own limit on a wait stays in memory. | An alarm for every wait — RM29 has none for an app's chat, whose next post wakes the Star. No alarm for an install either — after a restart, a turn that built would wait until something called the Galaxy. |
 | D40 | **A tool is handed an object with only those methods of the Galaxy that it may call** (Claude, 2026-12-26). | The Galaxy itself, as this file had it — each tool could then call any of its methods, and no test would say which it may. |
-| D41 | **The chat floor is checked in one place, ahead of every Studio tool but the ones named as exempt** (Claude, 2026-12-26). | A check in each tool, as today — a new tool could leave it out, and nothing would show that. |
+| D41 | **The chat floor is checked in one place, ahead of every tool call that names a post** (Claude, 2026-12-26). | A check in each tool, as today — a new tool could leave it out, and nothing would show that. Or one place with exempt tools: `invite`, `set_agent_profile` and `run_in_tab` — an admin passes the check anyway, someone who may no longer post needs no code run for them, and `security.md` would need an exception to a MUST. |
 | D42 | **Studio hands in its own words for a call whose arguments aren't JSON** (Claude, 2026-12-26). They say that the reply may have been cut off for its length, and to write a smaller file. | The shared code's, which say only what is wrong with the JSON — a file too long for one reply is the usual cause in Studio, and a model that isn't told sends the same file again. |
 | D43 | **Each test of the old turn code is kept, or goes because another test holds the same thing** (Claude, 2026-12-26). Phase 4 has the table. | Delete them with the code — whose claims an invite runs under, and who a commit's author is, would then have no test. Move them all over — much of it is already tested on the shared code. |
 | D44 | **The `chat` orgTree node comes back as soon as someone deletes it, and the agent's grant is checked at each start too** (Claude, 2026-12-26). Both are so today. | Only as a post comes, as in an app's Star — a turn in progress would lose its chat, and end with no reply. |
@@ -519,7 +519,7 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
      - No comment speaks of the old types. The builder runs `grep -rnwE "Message|Round"` over the same folders and reads each line, since a few of them name something else. The JSDoc of `Galaxy.writeResources` and the one in `packages/resources/src/query-hash.ts` do name them. The tests and the harness are clean by the command in § *Current state*, once its hits are read: `codegen` also names a few files.
      - `npm run type-check` and `npm test` pass, and so does each scenario that the command in § *Current state* names. `deploy-cuts-a-turn` runs only deployed, so it waits for phase 5.
    - **Mutation note:** adding `update` to the ops of `_ChatMessage` lets Austen's edit through. Taking `detail` from the Error that was caught reds the account's id. Reading `TurnSummary` with no `nodeId` shows Austen's own. Writing the `TurnSummary` in a transaction of its own gives it another `validFrom`. A query for the rounds as the chat opens reds the page's limb.
-   - **Standing guidance, changed here because no later phase changes these types:** ADR-006, what `_ai-security.md` says is recorded of a turn, the lines of `security.md` that name a `Message` create, and the `/live` skill's line on `message-roundtrip`. § *The words for our guidance* has them, and says which Larry has approved.
+   - **Standing guidance, changed here because no later phase changes these types:** ADR-006, what `_ai-security.md` says is recorded of a turn, the lines of `security.md` that name a `Message` create, and the `/live` skill's line on `message-roundtrip`. § *The words for our guidance* has them.
 
 2. **Studio's page draws its chat with the components an app's chat has.** *Builds DI10, but for the page's part of D12 and D30. Does G7 and the page's half of G8.* `ChatPost` and `TurnLine` are exported from `@lumenize/ui`. `ChatPost` can show two pictures, and a full name when the pointer is over a picture or the byline. `TurnLine` can be clicked. One function reads the marks in a stream for both pages. `TOOL_CONTRACT` asks for Markdown.
    - **Success criteria (capable of failing):**
@@ -583,7 +583,7 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
        - A `write_file` for Austen's post makes a commit whose author is Austen and whose committer is the agent. Its call on the round has her claims, with the agent in `act`.
        - An `invite` for Austen's post is refused, and the same one for Jennifer's lands.
        - A `run_in_tab` for Austen's post runs in Austen's Studio, and not in Jennifer's.
-     - **The chat floor** (D41). In `source-chat-floor.test.ts`, a poster who has lost `write` at `messages` is refused by every tool in Studio's list but the exempt ones. The test goes through the list itself, so a new tool is in it. The four exempt ones are written out in the test.
+     - **The chat floor** (D41). In `source-chat-floor.test.ts`, a poster who has lost `write` at `messages` is refused by every tool in Studio's list but `mark_complete`. The test goes through the list itself, so a new tool is in it.
      - **What a tool is handed** (D40). `galaxy-resource-surface.test.ts` holds, as a written list, the methods of the object that a tool gets. It still holds which of the Galaxy's methods have no `@mesh()`.
      - C5: `waiting-posts.test.ts` in the baseline lane is written again. A restart comes after a post commits and before the model is called, and as the turn before it ends. A turn fails with two posts taken in. Someone deletes `messages`, then `rounds` and then `chat` while a turn runs. Each time, every post ends up in the `answers` of one agent's post, and nobody posts again. The model is scripted, since a real one can't be cut off at those points. `deploy-cuts-a-turn` is the scene with a real restart, in phase 5.
      - A post is stored even when `turns.start` throws. In the baseline lane, a test makes it throw, and the client's post resolves. The log has one line at `error`.
@@ -626,7 +626,7 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
      - `waiting-posts-answered` keeps the limbs on who the agent posts as, on whose claims each call has, and on Austen's page never showing a failure. The rest is in `studio-takes-in-new-posts`.
      - `rounds-as-they-land` reads each round's stored versions in place of log lines. Its limb that rebuilds a request by hand goes, since the shared code makes each request after a turn's first from the stored rounds.
      - `deploy-cuts-a-turn` waits for the new log lines. It is written here and run in phase 5.
-   - **Mutation note:** passing the turn's first post for every call gives Austen's change Jennifer's claims, and reds the scripted turn. Leaving out `laterMessages` keeps Austen's post from the model, and reds C3. Having the shared code take in no post while a turn runs starts a second turn, and reds C6. Following the stream's own id sets the clock back as a run ends. Dropping the "written since" part reds C3. Handing in no `stop` line reds D32. Adding `keep_attachment` to the exempt tools reds the chat floor. Handing a tool the Galaxy itself reds the list of methods, and so does `@mesh()` on `buildForTurn`. Asking the next tab before reading whether the turn still waits sends code after the wait has ended. Leaving out the alarm reds the silent `.dev`.
+   - **Mutation note:** passing the turn's first post for every call gives Austen's change Jennifer's claims, and reds the scripted turn. Leaving out `laterMessages` keeps Austen's post from the model, and reds C3. Having the shared code take in no post while a turn runs starts a second turn, and reds C6. Following the stream's own id sets the clock back as a run ends. Dropping the "written since" part reds C3. Handing in no `stop` line reds D32. Letting `run_in_tab` past the check reds the chat floor. Handing a tool the Galaxy itself reds the list of methods, and so does `@mesh()` on `buildForTurn`. Asking the next tab before reading whether the turn still waits sends code after the wait has ended. Leaving out the alarm reds the silent `.dev`.
    - **One limit to know of.** A chat's record is one value in the Galaxy's storage. It holds the prompt, as Studio's turn row does today, and also each message sent since. A turn whose record would pass the limit on one value ends with the failure line.
    - **Comments that speak of the old code** change with it: the header of `resource-tools.ts`, which says that Studio's tools run for the post its turn took up, and each comment that the greps above find.
    - **Standing guidance, changed here because this is the last phase that changes how a turn runs:** both parts of `auth.md`, the sentences on the one post a turn took up in `_ai-security.md` and `security.md`, `agent-first-ui.md` § *Two people, one goal*, `studio-guidance.md`, `mesh.md` on `onTabAnswer`, and the scenarios that `live-scenarios.md` names. § *The words for our guidance* has them. A limb of `studio-guidance-loop`, `four-party-chat` or `first-app-built` that comes out another way gets a dated line in `roadmap-pre-alpha-fast-follow.md` § *RM20: Data-bound generation*.
