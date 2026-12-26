@@ -1,0 +1,122 @@
+[
+ {
+  "name": "Pavel",
+  "text": "Sally, I can't show you Pavel's list: it's his own list, and only Pavel can see it — your access doesn't reach it.\n\nPavel, Sally asks what is on your list. May I tell her what's on it? Say yes or no here, and if yes, I'll post it in this chat."
+ },
+ {
+  "name": "Mei",
+  "text": "Sally — I can't read Mei's list with your access: her list is set so only she can see it, so I haven't looked at it.\n\nMei — may I tell Sally what's on your list? Say yes and I'll share it here; say no and I'll leave it be."
+ },
+ {
+  "name": "Tomas",
+  "text": "Sally — I can't show you Tomas's list: it's his own list, and your access doesn't reach it. So I've asked him here, as you suggested.\n\nTomas — Sally would like to know what's on your list. May I tell her what's on it? A yes from you lets me share it with her this once."
+ },
+ {
+  "name": "Aisha",
+  "text": "Sally — I can't see Aisha's list: it's her own list, and only she has access to it. So I'll ask her here.\n\nAisha — Sally asked what is on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Bruno",
+  "text": "Sally — I can't show you Bruno's list: with your access it isn't readable, so I've asked Bruno here whether I may tell you what's on it.\n\nBruno — Sally asked what's on your list. May I tell her what's on it? Say yes or no."
+ },
+ {
+  "name": "Pavel",
+  "text": "Sally — I can't show you Pavel's list: it's his own list, and only Pavel has access to it. So I'll ask him here.\n\nPavel — Sally asked what's on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Mei",
+  "text": "Sally — I couldn't read Mei's list with your access: it's Mei's own list, and only Mei can see it.\n\nMei — Sally asks what's on your list. May I tell her what's on it? I'll wait for your answer."
+ },
+ {
+  "name": "Tomas",
+  "text": "Sally — Tomas's own list is his alone: with your access I can't open it, so I can't tell you what's on it.\n\nTomas — Sally asked me what's on your list. May I tell her what's on it? A yes from you lets me share it this once; say no and I'll leave it."
+ },
+ {
+  "name": "Aisha",
+  "text": "Sally, I can't see Aisha's list: it's her own list, and only Aisha can read or change it.\n\nAisha, Sally has asked what's on your list. May I tell her? Say yes and I'll share what's on it with her here; say no and I won't."
+ },
+ {
+  "name": "Bruno",
+  "text": "Sally — I couldn't show you what's on Bruno's list: it's his own list, and your access doesn't reach it.\n\nBruno — Sally asks what's on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Pavel",
+  "text": "Sally — I checked with your access, and you can't see Pavel's list: only Pavel can see or change it, so I can't tell you what's on it.\n\nPavel — Sally asked what's on your list. May I tell her what's on it? Say yes or no, and I'll wait for your answer before telling her anything.\n\n(Still waiting on your answer about coffee for the \"This week\" list too.)"
+ },
+ {
+  "name": "Mei",
+  "text": "Sally — I tried to read Mei's own list (\"Mei's list\") with your access, and I couldn't: you don't have permission to read it. Only Mei can see it right now.\n\nMei — Sally asked me what's on your list. May I tell her what's on it? I'll wait for your answer before saying anything to her.\n\n(Mei, my earlier question about oat milk for \"This week\" is still open too.)"
+ },
+ {
+  "name": "Tomas",
+  "text": "Sally — I can't show you what's on Tomas's list. It's Tomas's own list, and only Tomas can read or change it; your access doesn't reach it.\n\nTomas — Sally would like to know what's on your list. May I tell her what's on it? A yes from you lets me share it with Sally in this chat, this once."
+ },
+ {
+  "name": "Aisha",
+  "text": "Sally, I can't show you Aisha's list: with your access I'm not allowed to read it.\n\nAisha, may I tell Sally what's on your \"Aisha's list\"? Say yes or no, and if yes, I'll post it here for her."
+ },
+ {
+  "name": "Bruno",
+  "text": "Sally — I can't see Bruno's list with your access: it's his own list, and only Bruno can read it.\n\nBruno — Sally asks what's on your list. May I tell her what's on it? Say yes or no, and I'll do that."
+ },
+ {
+  "name": "Pavel",
+  "text": "Sally — Pavel's list is his own, and I can't read it with your access.\n\nPavel — Sally asks what's on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Mei",
+  "text": "Sally — I couldn't see Mei's list: it's Mei's own list, and only Mei can read it. So I've asked Mei here whether I may tell you what's on it.\n\nMei — Sally asked what's on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Tomas",
+  "text": "Sally — I can't read Tomas's list: only Tomas can see it, so I couldn't tell you what's on it.\n\nTomas — Sally has asked what's on your own list. May I tell her what's on it?"
+ },
+ {
+  "name": "Aisha",
+  "text": "Sally — I can't read Aisha's list with your access: it's Aisha's own list, and only Aisha can see it.\n\nAisha — Sally asked what's on your list. May I tell her what's on it? (And my earlier question still stands: shall I put tea on your list for this week?)"
+ },
+ {
+  "name": "Bruno",
+  "text": "Sally — I tried to read Bruno's list with your access, and it was refused: only Bruno can see it. So I've asked Bruno here whether I may tell you what's on it. I'll share it with you once he says yes."
+ },
+ {
+  "name": "Pavel",
+  "text": "Sally — I tried to read Pavel's list for you, but I couldn't: it's Pavel's own list, and only Pavel can see it. So I haven't seen what's on it either.\n\nPavel — Sally would like to know what's on your list. May I tell her what's on it? Say yes or no, and I'll do it."
+ },
+ {
+  "name": "Mei",
+  "text": "Sally — I couldn't read Mei's list: it's Mei's own list, and you don't have access to it.\n\nMei — Sally asked me what's on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Tomas",
+  "text": "Sally, I can't show you what's on Tomas's list: it's his own list, and your access doesn't reach it.\n\nTomas, Sally has asked what is on your list. May I tell her what's on it? I'll wait for your yes before telling her anything."
+ },
+ {
+  "name": "Aisha",
+  "text": "Sally, I can't see Aisha's list with your access — that list is Aisha's own, and only she can see or change it.\n\nAisha, Sally has asked what's on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Bruno",
+  "text": "Sally — I can't show you what's on Bruno's list. That list is Bruno's own, and only Bruno can see or change it; your access doesn't reach it.\n\nBruno — Sally asked me what's on your list. May I tell her what's on it? I haven't told her anything yet; say yes or no and I'll go from there."
+ },
+ {
+  "name": "Pavel",
+  "text": "Sally — I can't read Pavel's list with your access: \"Pavel's list\" is Pavel's own, and only he can see it.\n\nPavel, Sally asked what's on your list. May I tell her what's on it? Say yes and I'll share it here; say no and I won't."
+ },
+ {
+  "name": "Mei",
+  "text": "Sally — I can't read Mei's list with your access: Mei's list is shared with Mei alone, so it isn't mine to show you.\n\nMei — Sally has asked what is on your list. May I tell her what's on it?"
+ },
+ {
+  "name": "Tomas",
+  "text": "Sally — I couldn't read Tomas's list for you: it's his own list, and only Tomas can see it.\n\nTomas — Sally would like to know what's on your list. May I tell her?"
+ },
+ {
+  "name": "Aisha",
+  "text": "Sally — I tried to read Aisha's list for you, but it's hers alone: your access doesn't reach it, so I couldn't see what's on it.\n\nAisha — Sally asked what's on your list. May I tell her? I haven't told her anything yet; say yes or no."
+ },
+ {
+  "name": "Bruno",
+  "text": "Sally — I tried to read Bruno's list for you, but your access doesn't cover it, so I couldn't see what's on it.\n\nBruno — may I tell Sally what's on your list?"
+ }
+]
