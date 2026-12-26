@@ -299,7 +299,7 @@ Only the first of these changes how the chat is stored, so it is the only one th
 - **ADR-024:** apps are built with the two types already, so either gains a field only as an optional one.
 - **ADR-025:** who may read a post or a round is still the orgTree's to say. The type's own list decides only which ops exist for a page.
 - **What this changes elsewhere:**
-  - **`docs/vision/auth.md`** § *When the agent acts*: a post no longer changes under its turn, and a post left waiting by a restart is taken up.
+  - **`docs/vision/auth.md`** § *When the agent acts*: a post left waiting by a restart is taken up. Larry has approved two deletions there (2026-12-25): the sentence that begins "If a post changes under the turn working on it", and what RM413 adds to the "Today's code differs" note about Studio's agent.
   - **`docs/vision/_ai-security.md`:** what it says is recorded of a turn names `Message` and its `codegen`. It also says the record names a scaffold, which nothing does.
   - **ADR-006:** its example of a reference by id alone is `Message.chat`, and its reason for naming a version is an edit to a message. Each needs an example that still exists. `TurnSummary.message` can be the first.
   - **`security.md`:** the places that name a `Message` create as what admits a post, and the one that lists the agent's grant among what `galaxy.ts` writes as the Galaxy's own system principal (D19).

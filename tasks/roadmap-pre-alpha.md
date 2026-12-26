@@ -103,14 +103,15 @@ Today each post gets a turn of its own, oldest first. "No fish" then waits until
 
 > **When it writes for someone, it writes as the person whose post it is working on.** Every post is stored with the claims its poster's call carried. A turn may work on several posts, and each tool call names the one it is for and runs under the claims on it. The agent says whose in the chat: *"Responding to what Austen said, I'm going to proceed under Austen's authority because she asked."* So the post a call is for, the claims it runs under and its record always name the same person. The agent chooses which post a call names, so a steered choice could do what one person asked under another's claims. But it can name only a post the turn is there to answer, and the record shows it.
 
-The "Today's code differs" note in the same section gains this sentence, which RM401 takes out:
+*Approved (Larry, 2026-12-25).* In the same section, the paragraph that begins "A post waits until an agent message answers it" becomes:
 
-> Studio's agent still does all of a turn's work under the claims on one post.
+> **A post waits until an agent message answers it, and can be worked for as long as it waits.** Nothing is kept in memory for it: the post and its recorded claims are in the Galaxy's storage, so a restart loses neither. A turn starts with every post that waits, and the agent is shown each new one before its next call to the model. The turn ends with a message naming the posts it was there to answer, which is what answers them. Say Austen posts again while the agent is writing "Done, Jennifer and Austen". That message follows her new post and doesn't answer it, so the post gets the next turn. If a post changes under the turn working on it, the turn stops and answers nothing, and the post waits again with its new words.
 
-*Not approved yet:*
+The "Today's code differs" note in the same section gains these sentences, which RM401 takes out:
 
-- The paragraph in the same section that begins "A post waits until an agent message answers it" says that the agent picks the next post to take up.
-- `docs/vision/_ai-security.md`, `.claude/rules/security.md` and the ADR-019 line in `.claude/rules/workflow.md` each speak of the post that a turn took up.
+> Studio's agent still picks one post for each turn, and does all of the turn's work under the claims on it. It reads the posts that came meanwhile only before its last message.
+
+*Not approved yet:* `docs/vision/_ai-security.md`, `.claude/rules/security.md` and the ADR-019 line in `.claude/rules/workflow.md` each speak of the post that a turn took up.
 
 **Done when:**
 
