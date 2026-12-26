@@ -365,7 +365,7 @@ This task makes sentences of an ADR, a few vision docs, a few rules and a skill 
 
   > `TurnSummary.message` names the agent's reply by id, since a summary belongs to its reply whatever happens to either. A turn's tool call names the person's post it acted for as `messageSnapshot: { id, validFrom }`, since the claims it ran under are the ones stored with that version.
 
-- **`docs/vision/_ai-security.md`,** on what is recorded of a turn (phase 1, *proposed*):
+- **`docs/vision/_ai-security.md`,** on what is recorded of a turn (phase 1). Larry has approved these words (2026-12-26):
   - In the table: "a turn's `TurnSummary` and its `_ChatRound`s" takes the place of "the agent `Message`'s `codegen` value object, and its turn's `Round`s".
   - In the header table's *Audience* row: "chat/Message Resources" becomes "its chat's Resources".
   - Under "What the model actually did", from "the agent `Message` carries" to "the claims it ran under." becomes the words below, and the colon before it a full stop:
