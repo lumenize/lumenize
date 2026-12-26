@@ -821,8 +821,8 @@ class MeshNodeResources {
    * Accumulates the transient `handleStreamChunk` pushes for the
    * in-flight reply — a **deliberate ephemeral cache** (client-side, not a DO, so
    * mutable instance state is fine): loss on reload/disconnect just drops the live
-   * animation; the durable `Message` arrives via the query sub regardless. Reconciled
-   * (dropped) when the durable Message lands in `applyResourceUpdate` — so the UI
+   * animation; the durable post arrives via the query sub regardless. Reconciled
+   * (dropped) when the durable post lands in `applyResourceUpdate` — so the UI
    * renders the durable content, never a duplicate. No pending-Promise dependency.
    */
   #streamingMessages = new Map<string, { text: string; replyTo?: string }>();
@@ -1908,7 +1908,7 @@ class MeshNodeResources {
     this.#held.set(this.#key(resourceId), snapshot);
     this.#applyReadable(typeName, resourceId);
     this.#engine.notifyFanout(typeName, resourceId, snapshot as unknown as EngineSnapshot);
-    // The durable Message supersedes any progress streamed for it.
+    // The durable post supersedes any progress streamed for it.
     this.#streamingMessages.delete(resourceId);
   }
 
@@ -2636,7 +2636,7 @@ class MeshNodeResources {
     // Write-through via the engine (hold-pending-fanouts).
     this.#applyReadable(resourceType, resourceId);
     this.#engine.notifyFanout(resourceType, resourceId, result as unknown as EngineSnapshot);
-    // The durable Message supersedes any ephemeral progress stream for the same id.
+    // The durable post supersedes any ephemeral progress stream for the same id.
     this.#streamingMessages.delete(resourceId);
     if (this.#holdCount.has(key) || this.#subscriptionRegistry.has(key)) {
       const held = this.#held.get(key);
@@ -2747,8 +2747,8 @@ class MeshNodeResources {
    * Server→client direct delivery (`lmz.broadcast` from the Galaxy, addressed to this
    * client's stable `instanceName`) as the codegen loop makes progress. Accumulates
    * into the ephemeral {@link #streamingMessages} cache + fires the optional live hook.
-   * NOT durable: reconciled away when the durable `Message` lands ({@link applyResourceUpdate}),
-   * or lost on reload (the durable Message restores via the query sub). Reached through
+   * NOT durable: reconciled away when the durable post lands ({@link applyResourceUpdate}),
+   * or lost on reload (the durable post restores via the query sub). Reached through
    * `NebulaClient`'s `@mesh()`-decorated forwarder, like the other pushes.
    */
   handleStreamChunk(messageId: string, progress: string, replyTo?: string): void {
@@ -2758,7 +2758,7 @@ class MeshNodeResources {
   }
 
   /** The accumulated ephemeral progress for an in-flight assistant `messageId`, or
-   *  `undefined` once the durable Message superseded it (or nothing streamed). */
+   *  `undefined` once the durable post superseded it (or nothing streamed). */
   streamingProgress(messageId: string): string | undefined {
     return this.#streamingMessages.get(messageId)?.text;
   }

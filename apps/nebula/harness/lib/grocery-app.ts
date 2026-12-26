@@ -16,7 +16,7 @@ import { hostOrigin, personaAddress } from '@lumenize/mesh/client';
 import { APP_CHATS_NODE_ID, buildOrgTreeView, chatKeyOf, ORG_TREE_QUERY, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources/client';
 import type { _File, OrgTreePermissionTier, QueryPage } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
-import { StudioClient, turnCalls } from '@lumenize/nebula/client';
+import { roundsOf, StudioClient, turnCalls } from '@lumenize/nebula/client';
 import type { BuildReport } from '../../src/build-report';
 import { buildIsClean } from '../../src/build-report';
 import type { StoredRound } from '../../src/model-reply';
@@ -249,7 +249,7 @@ export async function groceryApp(
       const [reply] = await until(async () => (await posts(chat)).filter(({ meta, value }) => writtenByAgent(meta) && (value as Answered['said']).answers?.includes(asked)),
         (found) => found.length > 0, `the agent's answer to the post ${asked}`, TURN_MS);
       const said = reply!.value as Answered['said'];
-      const { snapshots } = await resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: { 'value.message': reply!.resourceId } });
+      const { snapshots } = await resources.queryCurrent(roundsOf(reply!.resourceId, APP_CHATS_NODE_ID));
       const calls = turnCalls(snapshots);
       console.error(`  the agent: ${JSON.stringify(said.content)}\n  its calls: ${JSON.stringify(calls.map(({ name, error }) => [name, error]))}`);
       return {

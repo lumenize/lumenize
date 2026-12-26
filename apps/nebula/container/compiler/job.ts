@@ -169,7 +169,7 @@ export async function runJob(workspace: string, opts: { ontologyVersion?: string
     }
   }
   // Bound the total like the tails — a runaway diagnostic list must not bloat the
-  // tool result or the persisted codegen record.
+  // tool result or the turn's `TurnSummary`.
   let budget = MAX_TAIL;
   const bounded: string[] = [];
   for (const f of findings) {

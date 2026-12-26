@@ -8,9 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { NEBULA_SUB } from '@lumenize/mesh';
-import {
-  AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, MESSAGES_NODE_ID,
-} from '@lumenize/nebula';
+import { AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import { ABOUT_ID, ABOUT_NODE_ID, AGENT_SETTINGS_ID, ROOT_NODE_ID, type OrgNodeValue, type Snapshot } from '@lumenize/resources';
 import { RESULT_MAX_CHARS } from '../../../src/tool-output';
 import { collaboratorOf, scriptedApp, type Call, type Part, type ToolCall } from './scripted-app';
@@ -87,26 +85,34 @@ describe('what a user-developer tells the agent in their app', { timeout: 60_000
 describe('what write_resources refuses', { timeout: 60_000 }, () => {
   // The owner may do each of these another way, or could by the tree alone, so the refusal is the
   // tool's own. MUTATIONS: have the tool call `doTransaction`, and the update of the node lands.
-  // Hand the plane the Galaxy's own ontology version, and the ops on a `Message` land. Drop the
-  // tool's own check, and the post lands.
-  it('changes no node, removes no settings, posts nothing and touches no Message, and the model reads why', async () => {
+  // Hand the plane the Galaxy's own ontology version, and the ops on a `Chat` land. Drop the
+  // tool's own check, and the post lands. Add `update` to what `_ChatMessage` lists, and the edit
+  // of a post lands.
+  it('changes no node, removes no settings, writes and changes no post, and touches no Chat, and the model reads why', async () => {
     const a = await scriptedApp();
     const node = await stored(a, '_OrgNode', AGENTS_FILES_NODE_ID);
     const settings = await stored(a, '_AgentSettings', AGENT_SETTINGS_ID);
     const post = await a.client.postUserMessage('A post to leave alone.');
-    const message = await stored(a, 'Message', post);
+    const message = await stored(a, '_ChatMessage', post);
+    const chatId = crypto.randomUUID();
+    await a.client.resources.transaction({ [chatId]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'A chat' } } });
+    const chat = await stored(a, 'Chat', chatId);
     const value = node.value as OrgNodeValue;
-    const refusedMessage = /^A call that carries no ontology version reaches only the platform's types, and 'Message' is not one/;
+    const notPlatform = /^A call that carries no ontology version reaches only the platform's types, and 'Chat' is not one/;
+    const createOnly = /^_ChatMessage is a platform type a Client may only create/;
     const rows: Array<[what: string, ops: Record<string, object>, refusal: RegExp]> = [
       ['a grant of admin', { [AGENTS_FILES_NODE_ID]: { op: 'update', ifUnchangedSince: node.meta.validFrom, value: { ...value, grants: { ...value.grants, [a.client.claims.sub]: { permission: 'admin' } } } } },
         /^_OrgNode is a platform type, which only the platform writes.*client\.orgTree/],
       ['a delete of the settings', { [AGENT_SETTINGS_ID]: { op: 'delete', ifUnchangedSince: settings.meta.validFrom } }, /^_AgentSettings is a platform type a Client may only update/],
       ['a post', { 'new:post': { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'Hello.' } } }, /^write_resources writes no post/],
-      ['a create of a Message', { 'new:post': { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'Hello.' } } }, refusedMessage],
-      ['an update of a Message', { [post]: { op: 'update', ifUnchangedSince: message.meta.validFrom, value: { ...message.value as object, content: 'Not what I said.' } } }, refusedMessage],
-      ['a delete of a Message', { [post]: { op: 'delete', ifUnchangedSince: message.meta.validFrom } }, refusedMessage],
-      ['a move of a Message', { [post]: { op: 'move', ifUnchangedSince: message.meta.validFrom, nodeId: AGENTS_FILES_NODE_ID } }, refusedMessage],
-      ['an undelete of a Message', { [post]: { op: 'undelete', ifUnchangedSince: message.meta.validFrom } }, refusedMessage],
+      ['an edit of a post', { [post]: { op: 'update', ifUnchangedSince: message.meta.validFrom, value: { content: 'Not what I said.' } } }, createOnly],
+      ['a delete of a post', { [post]: { op: 'delete', ifUnchangedSince: message.meta.validFrom } }, createOnly],
+      ['a move of a post', { [post]: { op: 'move', ifUnchangedSince: message.meta.validFrom, nodeId: AGENTS_FILES_NODE_ID } }, createOnly],
+      ['a create of a Chat', { 'new:chat': { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'Mine' } } }, notPlatform],
+      ['an update of a Chat', { [chatId]: { op: 'update', ifUnchangedSince: chat.meta.validFrom, value: { title: 'Mine' } } }, notPlatform],
+      ['a delete of a Chat', { [chatId]: { op: 'delete', ifUnchangedSince: chat.meta.validFrom } }, notPlatform],
+      ['a move of a Chat', { [chatId]: { op: 'move', ifUnchangedSince: chat.meta.validFrom, nodeId: AGENTS_FILES_NODE_ID } }, notPlatform],
+      ['an undelete of a Chat', { [chatId]: { op: 'undelete', ifUnchangedSince: chat.meta.validFrom } }, notPlatform],
     ];
     await a.probe((g) => g.takeSeenMessagesForTest());
     const calls = await a.turn(rows.map(([, ops]) => write(ops)));
@@ -116,11 +122,14 @@ describe('what write_resources refuses', { timeout: 60_000 }, () => {
       expect(calls[i]!.error, what).toMatch(refusal);
       expect(told[i], what).toBe(calls[i]!.error);
     });
-    for (const [typeName, id, before] of [['_OrgNode', AGENTS_FILES_NODE_ID, node], ['_AgentSettings', AGENT_SETTINGS_ID, settings], ['Message', post, message]] as const) {
+    for (const [typeName, id, before] of [['_OrgNode', AGENTS_FILES_NODE_ID, node], ['_AgentSettings', AGENT_SETTINGS_ID, settings], ['_ChatMessage', post, message], ['Chat', chatId, chat]] as const) {
       const { value: now, meta } = await stored(a, typeName, id);
       expect([now, meta.validFrom], typeName).toEqual([before.value, before.meta.validFrom]);
     }
-    expect((await a.client.resources.queryCurrent({ typeName: '_ChatMessage', nodeId: ROOT_NODE_ID, filter: {} })).snapshots).toEqual([]);
+    const posts = (await a.client.resources.queryCurrent({ typeName: '_ChatMessage', nodeId: ROOT_NODE_ID, filter: {} })).snapshots;
+    expect(posts.map(({ value }) => (value as { content: string }).content)).not.toContain('Hello.');
+    // The control: the query answers with this chat's posts.
+    expect(posts.map(({ resourceId }) => resourceId)).toContain(post);
     // The control: the same tool writes what the type allows.
     resultOf((await a.turn([write({ [AGENT_SETTINGS_ID]: { op: 'update', ifUnchangedSince: settings.meta.validFrom, value: { tags: ['food'] } } })]))[0]);
     a.dispose();

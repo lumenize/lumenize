@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';
 import { AGENT_SETTINGS_ID } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, SERVED_BUILDS } from '@lumenize/nebula/client';
 import { readAgentsFile } from '../../test/lib/agents-file';
 import { bootStudioVite, drawPngs, launchChromium } from '../lib/browser';
 import { groceryApp, type GroceryApp } from '../lib/grocery-app';
@@ -75,7 +75,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
 
     const guidance = async () => (await readAgentsFile(studio, 'AGENTS.md'))?.text ?? '';
-    const builds = async () => JSON.stringify((await studio.resources.queryCurrent({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } }))
+    const builds = async () => JSON.stringify((await studio.resources.queryCurrent(SERVED_BUILDS))
       .snapshots.map(({ resourceId, meta }) => [resourceId, meta.validFrom]));
     const [before, served] = [await guidance(), await builds()];
     assert.notEqual(served, '[]', 'the build the scenario made is on record, so a second one would show');

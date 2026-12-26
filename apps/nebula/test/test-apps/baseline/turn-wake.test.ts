@@ -1,6 +1,6 @@
 /**
  * A turn an eviction cut off continues when anything next constructs the Galaxy, or says in a line
- * of ours that it cannot, and every turn that has a row ends in an agent `Message`.
+ * of ours that it cannot, and every turn that has a row ends in one post of the agent's.
  *
  * vitest-plugin with the model scripted, for what the real model and a real eviction cannot be made
  * to do on cue: a reply held at a chosen round, a build held while the Galaxy is reset, a deadline a
@@ -13,21 +13,21 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import type { Snapshot, QueryPage } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
+import type { Snapshot } from '@lumenize/resources';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
+import { postsOf, writtenByAgent } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
-import { roundsOf } from '../../../src/participants';
 import { INTERRUPTED_CALL_ERROR, INTERRUPTED_ROUND_NOTE } from '../../../src/codegen-loop';
 import type { StoredRound } from '../../../src/model-reply';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
-import { universeAdminClient, createInvitedClient } from '../../test-helpers';
+import { universeAdminClient, createInvitedClient, turnSummaryOf, replyTo, turnRoundsOf } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uniqueGalaxy = () => `tw-${crypto.randomUUID().slice(0, 8)}.app`;
 const email = (tag: string) => `${tag}-${crypto.randomUUID().slice(0, 8)}@example.com`;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 const toolCall = (name: string, args: unknown, id: string) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const reply = (calls: unknown[], content = '') => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: calls } }] });
 const INTERRUPTED_LINE = 'I was interrupted twice at the same step, so I stopped. What I saved is kept: ask again and I will carry on from it.';
@@ -35,7 +35,6 @@ const DEADLINE_LINE = 'This ran past the time I am allowed, so I stopped. What I
 const TURN_FAILED_LINE = 'Something went wrong on my side, so I stopped. What I saved is kept: ask again and I will carry on from it.';
 
 type Row = { messageSnapshot: { id: string; validFrom: string }; message: string; sourceCommit?: string; interrupted: number[] };
-type Codegen = { stop: string; rounds: number; appliedPaths: string[]; sourceCommit?: string };
 
 const entries: Array<{ namespace: string; message: string; data?: Record<string, unknown> }> = [];
 beforeEach(() => { entries.length = 0; setDebugSink((entry) => { entries.push(entry as never); }); });
@@ -61,27 +60,12 @@ async function app() {
     await vi.waitFor(() => expect(admin.connectionState).toBe('connected'), { timeout: 15_000 });
     return admin.lmz.callAsync('GALAXY', scope, remote(admin.ctn<GalaxyTest>()) as never);
   };
-  const thread = admin.resources.subscribeCurrent(chatQuery);
-  await thread.ready;
-  const agentMessages = async (): Promise<Array<Snapshot & { id: string }>> => {
-    const out: Array<Snapshot & { id: string }> = [];
-    for (const id of thread.resourceIds!) {
-      const snap = await admin.resources.read('Message', id) as Snapshot | null;
-      if (snap && deriveKind(snap.meta.recordedClaims) === 'agent') out.push({ ...snap, id });
-    }
-    return out;
-  };
-  /** The agent message that replies to `post`, once it has committed. */
-  const replyTo = async (post: string, timeout = 20_000): Promise<Snapshot & { id: string }> => {
-    let found: (Snapshot & { id: string }) | undefined;
-    await vi.waitFor(async () => {
-      found = (await agentMessages()).find((m) => (m.value as { replyTo?: string }).replyTo === post);
-      expect(found).toBeDefined();
-    }, { timeout });
-    return found!;
-  };
-  const rounds = async (message: string): Promise<StoredRound[]> => ((await probe((g) => g.resources.queryCurrent(V, roundsOf(message)))) as QueryPage)
-    .snapshots.map((s) => s.value as StoredRound).sort((x, y) => x.index - y.index);
+  /** The ids of the agent's posts now in the chat. */
+  const agentMessages = async (): Promise<string[]> =>
+    (await admin.resources.queryCurrent(chatQuery)).snapshots.filter(({ meta }) => writtenByAgent(meta)).map(({ resourceId }) => resourceId);
+  const rounds = async (message: string): Promise<StoredRound[]> => (await turnRoundsOf(admin, message)).map(({ value }) => value as StoredRound);
+  /** What the turn whose reply is `message` came to. */
+  const summary = async (message: string) => (await turnSummaryOf(admin, message))!;
   const row = (): Promise<Row | undefined> => probe((g) => g.turnRowForTest());
   const calls = (): Promise<number> => probe((g) => g.modelCallsForTest());
   const source = (path: string): Promise<string> => probe(() => admin.ctn<Galaxy>().readSource(path));
@@ -93,8 +77,9 @@ async function app() {
     return (await createInvitedClient(StudioClientTest, new Browser(), scope, scope, address, V)).client;
   };
   return {
-    scope, admin, probe, thread, agentMessages, replyTo, rounds, row, calls, source, collaborator,
-    dispose: () => { thread[Symbol.dispose](); admin[Symbol.dispose](); },
+    scope, admin, probe, agentMessages, rounds, summary, row, calls, source, collaborator,
+    replyTo: (post: string) => replyTo(admin, post, 20_000),
+    dispose: () => admin[Symbol.dispose](),
   };
 }
 
@@ -155,9 +140,9 @@ describe('a turn cut off at a model call', { timeout: 120_000 }, () => {
     await reset(a.scope);
 
     const message = await a.replyTo(posted);
-    const value = message.value as { content: string; codegen: Codegen };
-    expect(value.content.endsWith(INTERRUPTED_LINE)).toBe(true);
-    expect([value.codegen.stop, value.codegen.rounds, value.codegen.appliedPaths, value.codegen.sourceCommit])
+    expect((message.value as { content: string }).content.endsWith(INTERRUPTED_LINE)).toBe(true);
+    const { stop, rounds, appliedPaths, sourceCommit } = await a.summary(message.id);
+    expect([stop, rounds, appliedPaths, sourceCommit])
       .toEqual(['interrupted', 3, ['src/App.vue'], before.sourceCommit]);
     expect(await a.row()).toBeUndefined();
     expect(await a.calls()).toBe(5);
@@ -182,8 +167,8 @@ describe('a turn cut off at a model call', { timeout: 120_000 }, () => {
 
     await a.probe((g) => g.releaseForTest());
     const message = await a.replyTo(posted);
-    expect((message.value as { content: string; codegen: Codegen }).content).toBe('Done, twice over.');
-    expect((message.value as { codegen: Codegen }).codegen.rounds).toBe(6);
+    expect((message.value as { content: string }).content).toBe('Done, twice over.');
+    expect((await a.summary(message.id)).rounds).toBe(6);
     a.dispose();
   });
 });
@@ -268,7 +253,7 @@ describe('a turn cut off at its closing step', { timeout: 120_000 }, () => {
 
     await a.probe((g) => g.releaseForTest());
     const message = await a.replyTo(first);
-    // `answers` names every post the message answers, its `replyTo` among them.
+    // `answers` names every post the message answers, the one the turn took up first.
     expect((message.value as { content: string; answers?: string[] }).answers).toEqual([first, second]);
     expect(await a.agentMessages()).toHaveLength(1);
     a.dispose();
@@ -313,16 +298,16 @@ describe('a turn that had ended when the Galaxy went away', { timeout: 120_000 }
   it('deletes a row beside its committed message, and does nothing else', async () => {
     const a = await app();
     const posted = await a.admin.postUserMessage('Answered already.');
-    const snap = await a.admin.resources.read('Message', posted) as Snapshot;
+    const snap = await a.admin.resources.read('_ChatMessage', posted) as Snapshot;
     const message = crypto.randomUUID();
-    await a.probe((g) => g.commitAgentForTest(DEFAULT_CHAT_ID, message, 'An answer from before the reset.', MESSAGES_NODE_ID, posted));
+    await a.probe((g) => g.commitAgentForTest(message, 'An answer from before the reset.', [posted]));
     await a.probe((g) => g.seedTurnRowForTest(message, { id: posted, validFrom: snap.meta.validFrom }));
     await reset(a.scope);
 
     await vi.waitFor(() => expect(lines(a.scope, 'nebula.Galaxy.wake', 'woke beside its committed message')).toHaveLength(1), { timeout: 15_000 });
     expect(await a.row()).toBeUndefined();
     expect(await a.calls()).toBe(0);
-    await vi.waitFor(async () => expect((await a.agentMessages()).map((m) => m.id)).toEqual([message]));
+    await vi.waitFor(async () => expect(await a.agentMessages()).toEqual([message]));
     a.dispose();
   });
 });
@@ -334,9 +319,9 @@ describe('a run that cannot go on', { timeout: 120_000 }, () => {
     await a.probe((g) => g.setStoreFaultsForTest({ roundWrite: true }));
     await a.probe((g) => g.seedChatScriptForTest([reply([toolCall('read_file', { path: 'AGENTS.md' }, 'r1')], 'Reading.')]));
     const posted = await a.admin.postUserMessage('Read the conventions.');
-    const value = (await a.replyTo(posted)).value as { content: string; codegen: Codegen };
-    expect(value.content.endsWith(TURN_FAILED_LINE)).toBe(true);
-    expect(value.codegen.stop).toBe('error');
+    const message = await a.replyTo(posted);
+    expect((message.value as { content: string }).content.endsWith(TURN_FAILED_LINE)).toBe(true);
+    expect((await a.summary(message.id)).stop).toBe('error');
     expect(await a.row()).toBeUndefined();
     a.dispose();
   });
@@ -355,9 +340,10 @@ describe('a run that cannot go on', { timeout: 120_000 }, () => {
     await a.probe((g) => g.setStoreFaultsForTest({ blobRead: true }));
     await reset(a.scope);
 
-    const value = (await a.replyTo(posted)).value as { content: string; codegen: Codegen };
-    expect(value.content.endsWith(TURN_FAILED_LINE)).toBe(true);
-    expect([value.codegen.stop, value.codegen.rounds]).toEqual(['error', 1]);
+    const message = await a.replyTo(posted);
+    expect((message.value as { content: string }).content.endsWith(TURN_FAILED_LINE)).toBe(true);
+    const { stop, rounds } = await a.summary(message.id);
+    expect([stop, rounds]).toEqual(['error', 1]);
     expect(await a.row()).toBeUndefined();
     expect(await a.calls()).toBe(2);
     a.dispose();
@@ -367,7 +353,7 @@ describe('a run that cannot go on', { timeout: 120_000 }, () => {
   it('starts no second turn for a post beside a row whose run is not live here', async () => {
     const a = await app();
     const earlier = await a.admin.postUserMessage('A request whose turn is gone.');
-    const snap = await a.admin.resources.read('Message', earlier) as Snapshot;
+    const snap = await a.admin.resources.read('_ChatMessage', earlier) as Snapshot;
     const message = crypto.randomUUID();
     await a.probe((g) => g.seedTurnRowForTest(message, { id: earlier, validFrom: snap.meta.validFrom }));
     await a.probe((g) => g.seedChatScriptForTest([reply([], 'a second turn')]));
@@ -427,9 +413,8 @@ describe('a run past its deadline', { timeout: 120_000 }, () => {
     const first = await a.admin.postUserMessage('A request whose reply comes late.');
     await held(a.scope, 'model call held', 1);
     const cut = await a.replyTo(first);
-    const cutValue = cut.value as { content: string; codegen: Codegen };
-    expect(cutValue.content.endsWith(DEADLINE_LINE)).toBe(true);
-    expect(cutValue.codegen.stop).toBe('deadline');
+    expect((cut.value as { content: string }).content.endsWith(DEADLINE_LINE)).toBe(true);
+    expect((await a.summary(cut.id)).stop).toBe('deadline');
 
     // The second turn has time to wait on its held call.
     await a.probe((g) => g.setGenerationDeadlineForTest(60_000));

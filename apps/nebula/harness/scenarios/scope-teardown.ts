@@ -8,7 +8,7 @@
  *   2. A creation wipes the galaxy and its `.dev` Star before it answers, and records the page.
  *   3. The universe page's list answers for its own scope, whatever the call names.
  *   4. A deletion wipes every Durable Object it names, logs one marker each, and records the page.
- *   5. A new owner of a deleted slug starts empty — chat and subscriber list alike.
+ *   5. A new owner of a deleted slug starts empty — posts and subscriber list alike.
  *   6. A refused create tears nothing down.
  *   7. Two deletions from two pages record two pages; a universe's deletion logs its own marker.
  *   8. No protection is reported missing that nothing uses.
@@ -25,8 +25,8 @@
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { DevStack, Driver } from '../lib/harness';
@@ -42,15 +42,14 @@ export const bootVars = {
 };
 
 type Line = DebugLine;
-const lines = debugLines;
 
 /** The refusal MESSAGE, or `null` if the call succeeded — a refusal is matched by what it says. */
 async function refusal(op: Promise<unknown>): Promise<string | null> {
   try { await op; return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
 }
 
-const chatQuery = (chatId: string) =>
-  ({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': chatId } });
+/** The posts at one orgTree node, asked at the root, so that it also answers once the node is gone. */
+const postsAt = (nodeId: string) => ({ ...postsOf(nodeId), nodeId: ROOT_NODE_ID });
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -147,26 +146,27 @@ export async function run(stack: DevStack): Promise<void> {
     const watcher = await driver(galaxy, galaxySession);
     const atTenant = await driver(tenant, tenantSession);
 
-    const chatId = crypto.randomUUID();
+    // At an orgTree node of its own, since a post in the app's chat would start a turn of the agent's.
+    const board = crypto.randomUUID();
+    await atGalaxy.client.orgTree.ensureNode(board, ROOT_NODE_ID, 'board', 'Board');
     const messageId = crypto.randomUUID();
     const posted = await atGalaxy.client.resources.transaction({
-      [chatId]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'before the delete' } },
-      [messageId]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: chatId, content: 'hello' } },
+      [messageId]: { op: 'create', typeName: '_ChatMessage', nodeId: board, value: { content: 'hello' } },
     });
-    assert.equal(posted.kind, 'committed', `the chat post must commit, got ${posted.kind}`);
+    assert.equal(posted.kind, 'committed', `the post must commit, got ${posted.kind}`);
     const nodeId = crypto.randomUUID();
     await atTenant.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'probe', 'Probe');
     const tenantHasNode = () => atTenant.client.lmz.callAsync('STAR', tenant,
       atTenant.client.ctn<Star>().resources.orgTree().getState()).then((s) => Object.hasOwn(s, nodeId));
-    // Positive controls: before the delete, the chat holds the message and the Star holds the node.
+    // Positive controls: before the delete, the app holds the post and the Star holds the node.
     {
-      using before = atGalaxy.client.resources.subscribeCurrent(chatQuery(chatId));
+      using before = atGalaxy.client.resources.subscribeCurrent(postsAt(board));
       await before.ready;
-      assert.deepEqual(before.resourceIds, [messageId], 'before the delete the chat must hold the message');
+      assert.deepEqual(before.resourceIds, [messageId], 'before the delete the app must hold the post');
     }
     assert.equal(await tenantHasNode(), true, 'before the delete the tenant must hold its node');
     // The second client stays subscribed through the delete, for limb 5.
-    const watching = watcher.client.resources.subscribeCurrent(chatQuery(chatId));
+    const watching = watcher.client.resources.subscribeCurrent(postsAt(board));
     await watching.ready;
 
     // The galaxy's own page deletes it, so the page's socket closes with 4410 before the facade's
@@ -180,7 +180,7 @@ export async function run(stack: DevStack): Promise<void> {
     // the read fails with `no such table`.
     const message = await atUniverse.client.lmz.callAsync('GALAXY', galaxy,
       atUniverse.client.ctn<Galaxy>().resources.read(CHAT_MESSAGE_ONTOLOGY_VERSION, messageId));
-    assert.equal(message, null, "a deleted galaxy's chat must read empty");
+    assert.equal(message, null, "a deleted galaxy's posts must read empty");
     const tenantStillHasNode = await atUniverse.client.lmz.callAsync('STAR', tenant,
       atUniverse.client.ctn<Star>().resources.orgTree().getState()).then((st) => Object.hasOwn(st, nodeId));
     assert.equal(tenantStillHasNode, false, "a deleted tenant's Star must read empty");
@@ -222,11 +222,11 @@ export async function run(stack: DevStack): Promise<void> {
       watcher.client.connect();
       await (async () => { const t = Date.now(); while (watcher.client.connectionState !== 'connected') {
         if (Date.now() - t > 20_000) throw new Error('the watcher did not reconnect'); await new Promise((r) => setTimeout(r, 100)); } })();
-      const rewatching = watcher.client.resources.subscribeCurrent(chatQuery(chatId));
+      const rewatching = watcher.client.resources.subscribeCurrent(postsAt(board));
       await rewatching.ready;
     }
     const roster = async (d: Driver): Promise<unknown[]> => {
-      using rs = d.client.subscribeCurrentSubscribers(chatQuery(chatId));
+      using rs = d.client.subscribeCurrentSubscribers(postsAt(board));
       await rs.ready;
       return [...rs.subscribers];
     };
@@ -248,24 +248,24 @@ export async function run(stack: DevStack): Promise<void> {
     // Mutation: skip the teardown at creation → the watcher's re-created row survives → reds.
     assert.deepEqual(await roster(atGalaxy), [], "a re-created app's subscriber list must start empty");
     {
-      using fresh = atGalaxy.client.resources.subscribeCurrent(chatQuery(chatId));
+      using fresh = atGalaxy.client.resources.subscribeCurrent(postsAt(board));
       await fresh.ready;
-      assert.deepEqual(fresh.resourceIds, [], "a re-created app's chat must start empty");
+      assert.deepEqual(fresh.resourceIds, [], "a re-created app must start with no posts");
     }
 
     // ── 6. A refused create tears nothing down ──────────────────────────────────────────────────
-    const keptChat = crypto.randomUUID();
+    const keptBoard = crypto.randomUUID();
+    await atGalaxy.client.orgTree.ensureNode(keptBoard, ROOT_NODE_ID, 'board', 'Board');
     const keptMessage = crypto.randomUUID();
     const kept = await atGalaxy.client.resources.transaction({
-      [keptChat]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'survives' } },
-      [keptMessage]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: keptChat, content: 'kept' } },
+      [keptMessage]: { op: 'create', typeName: '_ChatMessage', nodeId: keptBoard, value: { content: 'kept' } },
     });
     assert.equal(kept.kind, 'committed');
     const taken = await refusal(atUniverse.client.scopes.createGalaxy(universe, 'crm'));
     assert.match(taken ?? '', /already claimed/, 'a create on a taken slug must be refused as slug_taken');
     // Mutation: tear down whatever the Registry answered → the message is gone → reds.
     {
-      using survived = atGalaxy.client.resources.subscribeCurrent(chatQuery(keptChat));
+      using survived = atGalaxy.client.resources.subscribeCurrent(postsAt(keptBoard));
       await survived.ready;
       assert.deepEqual(survived.resourceIds, [keptMessage], 'a refused create must leave the app as it was');
     }

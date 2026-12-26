@@ -509,10 +509,6 @@ describe('requireDominionHere, tested pure', () => {
   });
 });
 
-// (The `Turns` recorder describe that lived here is DELETED with the apparatus — an agent
-// `Message` IS a codegen turn; the corpus folds into its `codegen` value object, per
-// tasks/archive/nebula-galaxy-collapse-and-chat.md.)
-
 describe('Galaxy turn runner — single-flight latch + generation deadline', () => {
   // The criterion the deadline exists for: a NEVER-RESOLVING model call must not wedge the
   // core loop with every suite green — the latch would refuse every later message forever.
@@ -530,7 +526,7 @@ describe('Galaxy turn runner — single-flight latch + generation deadline', () 
       const o = await inDO(env.GALAXY_DEADLINE, scope,
         (inst: any) => inst.ctx.storage.kv.get('probe:scenario'));
       expect(o).toBeTruthy();
-      return o as { busyMs: number; hungMs: number; committed: { messageId: string; content: string; replyTo: string }[] };
+      return o as { busyMs: number; hungMs: number; committed: { messageId: string; content: string; answers: string[] }[] };
     }, { timeout: 15000 });
 
     // (2) The single-flight refusal returned AT ONCE (no model round, no deadline wait).
@@ -542,8 +538,8 @@ describe('Galaxy turn runner — single-flight latch + generation deadline', () 
     // post-deadline turn commits its own reply. The busy turn (refused) committed nothing.
     // Mutation: leave a turn the deadline cuts off without a message → only the fresh one commits.
     expect(outcome.committed).toHaveLength(2);
-    expect(outcome.committed[0]!.replyTo).toBe('m-hung');
+    expect(outcome.committed[0]!.answers).toEqual(['m-hung']);
     expect(outcome.committed[0]!.content.endsWith('This ran past the time I am allowed, so I stopped. What I saved is kept: ask again and I will carry on from it.')).toBe(true);
-    expect(outcome.committed[1]).toMatchObject({ content: 'fresh turn ran', replyTo: 'm-fresh' });
+    expect(outcome.committed[1]).toMatchObject({ content: 'fresh turn ran', answers: ['m-fresh'] });
   });
 });

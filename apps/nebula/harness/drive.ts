@@ -83,7 +83,7 @@ import * as buildBox from './scenarios/build-box';
 import * as refusalReachesTheModel from './scenarios/refusal-reaches-the-model';
 import * as fourPartyChat from './scenarios/four-party-chat';
 import * as waitingPostsAnswered from './scenarios/waiting-posts-answered';
-import * as postEditedMidTurn from './scenarios/post-edited-mid-turn';
+import * as studioPostsNeverChange from './scenarios/studio-posts-never-change';
 import * as roundsAsTheyLand from './scenarios/rounds-as-they-land';
 import * as closingStep from './scenarios/closing-step';
 import * as agentInvites from './scenarios/agent-invites';
@@ -274,7 +274,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'refusal-reaches-the-model': refusalReachesTheModel, // a seeded v-memo is refused whole with its vapor.md pointer, then the real model's turn: each refused build stores its refusals (Docker)
   'four-party-chat': fourPartyChat,        // HEADLINE — owner + coach + invited collaborator + Nebula, one thread, attributed (no Docker)
   'waiting-posts-answered': waitingPostsAnswered, // two people post during one turn; each post is worked under its own poster's recorded claims (no Docker)
-  'post-edited-mid-turn': postEditedMidTurn, // a post edited while its turn runs is not acted on and not marked answered (no Docker)
+  'studio-posts-never-change': studioPostsNeverChange, // nobody changes or deletes a post or a round of Studio's chat, a forged TurnSummary shows nowhere, and a deleted chat node comes back (no Docker)
   'rounds-as-they-land': roundsAsTheyLand, // a turn's rounds are stored by the agent as it runs, before its message, and a rebuild of them is a request the provider takes (no Docker)
   'closing-step': closingStep,              // a post that arrives mid-turn is read by that turn's closing step, offered no tool that acts (no Docker)
   'agent-invites': agentInvites,            // the agent invites under the asker's claims; only an app's admin can; outcomes are posted to the chat (no Docker)
@@ -334,7 +334,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'scope-hosts-its-clients': scopeHostsItsClients, // /gateway/{id} on a scope's host lands on that scope's node; refusals wake none; a deletion closes 4410 (no Docker)
   'delete-from-its-own-page': deleteFromItsOwnPage, // deleting an app or an account from its own page lands somewhere that exists; the scope's pages stop (no Docker)
   'redeploy-strands-no-client': redeployStrandsNoClient, // after a redeploy a change still reaches every tab its host held, whatever the sockets did; deployed only, with HARNESS_REDEPLOY=1 (no Docker)
-  'deploy-cuts-a-turn': deployCutsATurn, // a deploy with an immediate code update cuts a turn, and the Galaxy's next construction wakes it to its Message; deployed only, with HARNESS_REDEPLOY=1
+  'deploy-cuts-a-turn': deployCutsATurn, // a deploy with an immediate code update cuts a turn, and the Galaxy's next construction wakes it to its reply; deployed only, with HARNESS_REDEPLOY=1
   'scope-teardown': scopeTeardown, // the facade's creates and deletes wipe Durable Objects server-side; records name the page (no Docker)
   'galaxy-cap': galaxyCap, // one owner cannot pass MAX_GALAXIES_PER_OWNER at create or acceptance; the root counts none (no Docker)
   'claim-lifecycle': claimLifecycle, // nothing enters a pending claim; a first acceptance wipes its scopes; every acceptance, claim and consume records (no Docker)

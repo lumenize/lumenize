@@ -10,7 +10,7 @@
 
 /** One raw diagnostic line, e.g. `src/App.vue(42,7): error TS2339: Property 'foo'
  *  does not exist on type 'Store'.` — file and line ride the line itself. A plain
- *  string on purpose: it persists inside `CHAT_MESSAGE_TYPES`' codegen record, so
+ *  string on purpose: it persists inside a turn's `TurnSummary`, so
  *  anything structured would buy a schema change (ADR-001/typia) in the same breath. */
 export type Finding = string;
 
@@ -106,14 +106,14 @@ export function problemsOf(report: Pick<JobReport, 'typeCheck' | 'sourceCheck'> 
   return { findings: report?.typeCheck.findings ?? [], refusals: s?.ran === true ? s.refusals : [] };
 }
 
-/** The problems a stored `codegen.build` record carries; the history's manifest carries the same
- *  two fields. `refusals` is absent only from a record stored before the source check existed. */
+/** The problems of a turn's last build, as its `TurnSummary` stores them and as the history's
+ *  manifest carries them, which leaves out each that is empty. */
 export interface BuildRecord {
   findings?: Finding[];
   refusals?: string[];
 }
 
-/** The problems of a stored `codegen.build` record, or of the history manifest made from one. */
+/** The problems of a stored `TurnSummary.build`, or of the history manifest made from one. */
 export function problemsOfRecord(record: BuildRecord | undefined): BuildProblems {
   return { findings: record?.findings ?? [], refusals: record?.refusals ?? [] };
 }

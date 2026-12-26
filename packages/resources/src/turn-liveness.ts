@@ -6,7 +6,7 @@
  * WS reconnect, a slept tab, or a quiet model gap — so the idle window is per-SIGNAL,
  * never total-elapsed: a slow turn that keeps streaming never fails, and a genuinely
  * silent one fails within one idle window instead of hanging as "thinking… forever".
- * The durable `Message` on the subscription is truth: a reply landing (even late,
+ * The durable post on the subscription is truth: a reply landing (even late,
  * after `failed` already showed) settles the turn and clears the banner. Recovery from
  * `failed` is always a MANUAL re-prompt — a fresh user message, a new turn — never an
  * automatic retry, so a spurious `failed` can never double-generate on its own.

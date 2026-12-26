@@ -2,7 +2,7 @@
  * **A previewed build reaches every Studio on its app, and each preview reloads at its own URL.**
  *
  * Every landing records `.dev`'s newest `ServedBuild`; every Studio subscribed to
- * `ServedBuild where chat == DEFAULT_CHAT_ID` asks its frame to reload, naming the build; the frame
+ * `SERVED_BUILDS` asks its frame to reload, naming the build; the frame
  * decides by the `buildVersion` in its own meta, and answers (ADR-024's build version).
  *
  * The cast: **O** owns the app; **P** is a collaborator at the chat floor, invited from Studio's
@@ -32,7 +32,7 @@
  *     so the host closes P with 4408 and drops its subscriptions, which the reap marker shows; O
  *     lands build B; P resumes, subscribes again, and P's frame ends on B. Only the restored
  *     subscription can deliver B, since the landing's write reached no subscription of P's. No
- *     agent `Message` is committed while the limb runs. *Reds when Studio ignores the first value
+ *     message of the agent's is committed while the limb runs. *Reds when Studio ignores the first value
  *     a restored subscription delivers; the no-turn check reds if the limb's write starts a turn.*
  *  4. **An app's banner keeps its choice.** After a landing the banner shows, and the frame keeps
  *     its mark and URL past Studio's 10 s wait. *Reds when Studio falls back on an echo naming the
@@ -50,8 +50,8 @@ import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
-import { NebulaClient } from '@lumenize/resources/client';
-import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, StudioClient } from '@lumenize/nebula/client';
+import { NebulaClient, postsOf } from '@lumenize/resources/client';
+import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, StudioClient, SERVED_BUILDS } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { NodeInviteAck, Snapshot } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
@@ -273,7 +273,7 @@ export async function run(stack: DevStack): Promise<void> {
     // The record both Studios heard is the agent's own write, whoever asked for the build.
     let writer = 'no ServedBuild names the build';
     {
-      using served = driver.client.resources.subscribeCurrent({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+      using served = driver.client.resources.subscribeCurrent(SERVED_BUILDS);
       await served.ready;
       for (const id of (served.resourceIds ?? [])) {
         const row = await driver.client.resources.read('ServedBuild', id) as Snapshot | null;
@@ -302,7 +302,7 @@ export async function run(stack: DevStack): Promise<void> {
     await fresh.close();
 
     // ── LIMB 2: a landing Studio missed arrives when it comes back ───────────────────────────
-    using thread = driver.client.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    using thread = driver.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     await thread.ready;
     const messagesBefore = (thread.resourceIds ?? []).length;
     // P's Studio is the tab whose id its page keeps under `lmz_tab`, so its reap is told from any
@@ -318,7 +318,7 @@ export async function run(stack: DevStack): Promise<void> {
     // A write through the ordinary door, naming the build `.dev` already serves, so no Studio is
     // asked to reload and no turn starts: only its push to the paused page matters.
     const forged = await driver.client.resources.transaction({
-      [crypto.randomUUID()]: { op: 'create', typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, star: 'dev', buildVersion: b2 } },
+      [crypto.randomUUID()]: { op: 'create', typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, value: { star: 'dev', buildVersion: b2 } },
     });
     assert.equal(forged.kind, 'committed', `the door write was ${forged.kind}`);
     const reaped = await waitForDebugLines(stack, (all) => all.some(isPsReap), "the paused Studio's reap",

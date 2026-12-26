@@ -7,7 +7,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import type { GitCliResult } from '@cloudflare/computer/git';
 import { expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, messagesOf } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { _File } from '@lumenize/resources';
 import { createInvitedClient, universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { StudioClientTest } from './index';
@@ -39,13 +39,11 @@ export async function scriptedApp() {
   // Past the tools' own checks: a test's setup, and what it reads afterward.
   const inside = <T>(fn: (galaxy: any) => Promise<T>): Promise<T> =>
     (runInDurableObject as any)(env.GALAXY.getByName(scope), fn);
-  const chat = client.resources.subscribeCurrent(messagesOf(DEFAULT_CHAT_ID));
-  await chat.ready;
   const turnBy = async (poster: Pick<StudioClientTest, 'postUserMessage'>, ...rounds: Call[][]): Promise<ToolCall[]> => {
     const message = `done ${crypto.randomUUID()}`;
     await probe((g) => g.seedChatScriptForTest([...rounds.map(round), round([['mark_complete', { message }]])]));
     await poster.postUserMessage('Go.');
-    return (await turnCallsSaying(client, scope, () => chat.resourceIds!, message, 30_000) as ToolCall[]).slice(0, -1);
+    return (await turnCallsSaying(client, scope, message, 30_000) as ToolCall[]).slice(0, -1);
   };
   return {
     scope, client, probe, inside,
@@ -66,7 +64,7 @@ export async function scriptedApp() {
       return { stdout, stderr, exitCode };
     }),
     head: (): Promise<{ oid: string; author: string; committer: string }> => probe((g) => g.headCommitForTest()),
-    dispose: () => { chat[Symbol.dispose](); client[Symbol.dispose](); },
+    dispose: () => client[Symbol.dispose](),
   };
 }
 

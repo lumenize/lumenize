@@ -42,6 +42,7 @@ import type { ChatMessage, StoredImagePart } from './codegen-loop';
 import { parseModelTurn, parseToolCall, ran, roundOf, sentBack, toolResultMessage, type ModelParams, type StoredCall, type StoredRound } from './model-reply';
 import { callModel, type ModelCaller } from './model-call';
 import { DELTA_BATCH_CHARS, type ModelPiece } from './model-stream';
+import { roundsOf } from './participants';
 import { toolArgsError } from './tool-args';
 
 /** One post of a chat, as a read answers it. `answers` holds ids, since a reference is stored as one. */
@@ -257,7 +258,7 @@ export function actForPost<T>(plane: Resources, agent: string, post: MessageSnap
  * @throws PermissionDeniedError where the caller may not read there. The query itself answers no
  *   result and the node it refused, which would read as a chat with no posts.
  */
-function everyPage(plane: Resources, query: QueryDescriptor): QueryPage['snapshots'] {
+export function everyPage(plane: Resources, query: QueryDescriptor): QueryPage['snapshots'] {
   const snapshots: QueryPage['snapshots'] = [];
   let cursor: string | undefined;
   do {
@@ -705,7 +706,7 @@ export class AgentTurns<Host> {
   /** The turn's rounds, in order. */
   #roundsOf(message: string): RoundAt[] {
     const { plane, roundsOn } = this.#parts;
-    return everyPage(plane, { typeName: '_ChatRound', nodeId: roundsOn, filter: { 'value.message': message } })
+    return everyPage(plane, roundsOf(message, roundsOn))
       .map(({ resourceId, meta, value }) => {
         const { message: _, ...round } = value as StoredRound & { message: string };
         return { id: resourceId, validFrom: meta.validFrom, round };
@@ -734,9 +735,9 @@ export class AgentTurns<Host> {
   }
 
   /** Store the agent's post, unless a person's own post has ended the turn by the time it is written. */
-  #post({ chat, turn }: Run, content: string, wanted: () => boolean): Promise<void> {
+  async #post({ chat, turn }: Run, content: string, wanted: () => boolean): Promise<void> {
     const value = { content, ...(turn.posts.length > 0 ? { answers: turn.posts.map(({ id }) => id) } : {}) };
-    return this.#stored(() => this.#parts.plane.ensureResource(turn.message, '_ChatMessage', chat, value, wanted), wanted);
+    await this.#stored(() => this.#parts.plane.ensureResources({ [turn.message]: { typeName: '_ChatMessage', nodeId: chat, value } }, { stillWanted: wanted }), wanted);
   }
 
   /** Make a write, and make it again where a new version of the app's ontology landed as it was

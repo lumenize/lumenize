@@ -24,10 +24,10 @@ export const gitArgs = (call: TurnCall): string[] => (call.args as { args?: stri
 /** What a `git` call's command exited with, `undefined` when none ran. */
 export const exitCode = (call: TurnCall): number | undefined => (call.result as { exitCode?: number } | undefined)?.exitCode;
 
-export async function turnCallsOf(
-  client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },
-  messageId: string,
-): Promise<TurnCall[]> {
+/** What a read of the chat needs of a Client. */
+export type Reader = { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } };
+
+export async function turnCallsOf(client: Reader, messageId: string): Promise<TurnCall[]> {
   return turnCalls((await client.resources.queryCurrent(roundsOf(messageId))).snapshots);
 }
 
@@ -41,7 +41,7 @@ export async function turnCallsOf(
  * only where the turn can build: a hook runs only when a build lands.
  */
 export async function checkedTurnCallsOf(
-  client: { resources: { queryCurrent(query: QueryDescriptor): Promise<QueryReadResult> } },
+  client: Reader,
   messageId: string,
   tree?: () => Promise<OrgNodes>,
 ): Promise<TurnCall[]> {

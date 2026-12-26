@@ -1,30 +1,30 @@
 /**
  * The chat HISTORY in the prompt (`.claude/rules/studio-guidance.md`): an append-only
  * bundle projected from the chat's own ordered query — per message its speaker (`agent`,
- * or `human N` in first-appearance order), its `content`, and from an agent message only
- * the manifest of what that turn changed — never the turn's calls, which live on its rounds
- * (whole files ride their args), and never `thought`. Driven through the REAL commit path on the baseline test app,
- * whose scripted model captures every prompt it is handed (`takeSeenMessagesForTest`).
+ * or `human N` in first-appearance order), its `content`, and beside a reply the manifest of
+ * what that turn changed, from its `TurnSummary` — never the turn's calls or reasoning, which
+ * live on its rounds (whole files ride the calls' args). Driven through the REAL commit path on
+ * the baseline test app, whose scripted model captures every prompt it is handed
+ * (`takeSeenMessagesForTest`).
  *
  *  - H-f  turn N+1 carries turn N's request text, speaker label, the agent's content and
  *         its appliedPaths; a turn that wrote 400 lines and a turn that wrote nothing yield
- *         bundles identical apart from the `applied=` entry — no calls, no thought.
+ *         bundles identical apart from the `applied=` entry — no calls, no reasoning.
  *  - H-g  the triggering message is never in the history; the request bundle carries it once.
  *  - H-h  turn one emits no history bundle.
  *  - H-i  two messages posted during one generation, then a third turn: the skipped
  *         message rides the history with no reply after it.
+ *  - a `TurnSummary` a collaborator writes among the posts is in no prompt.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import { HISTORY_HEADER } from '../../../src/codegen-loop';
-import { universeAdminClient } from '../../test-helpers';
+import { universeAdminClient, replyTo } from '../../test-helpers';
 import { StudioClientTest } from './index';
+import { scriptedApp, collaboratorOf } from './scripted-app';
 
 const uniqueScope = () => `hb-${crypto.randomUUID().slice(0, 8)}.app`;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-
 /** One text-only model round (→ the loop's `no-tool-calls` stop; the text is the reply). */
 const round = (content: string) => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: [] } }] });
 /** A round that writes `src/App.vue` with `content`, then one that marks complete. */
@@ -54,16 +54,10 @@ async function drain(client: StudioClientTest, scope: string): Promise<void> {
   await vi.waitFor(() => expect(client.callCompleted).toBe(true));
 }
 /** Drain, post, then wait for the agent's durable reply to it. */
-async function postAndWait(client: StudioClientTest, scope: string, sub: { resourceIds: readonly string[] | undefined }, text: string): Promise<string> {
+async function postAndWait(client: StudioClientTest, scope: string, text: string): Promise<string> {
   await drain(client, scope);
   const id = await client.postUserMessage(text);
-  await vi.waitFor(async () => {
-    for (const rid of sub.resourceIds ?? []) {
-      const snap = await client.resources.read('Message', rid) as Snapshot | null;
-      if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === id) return;
-    }
-    throw new Error('no reply yet');
-  }, { timeout: 15000 });
+  await replyTo(client, id);
   return id;
 }
 /** The system layer (`messages[0]`) and the request (`messages[1]`) of the LAST turn's first round. */
@@ -85,17 +79,16 @@ describe('the chat history in the prompt', () => {
   it('H-h + H-g + H-f: turn one carries no history; turn two carries turn one — request, label, reply, applied — and never the trigger', async () => {
     const scope = uniqueScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
 
     await seed(client, scope, writeThenComplete(FOUR_HUNDRED_LINES));
-    const m1 = await postAndWait(client, scope, sub, 'Build me a wishlist app.');
+    const m1 = await postAndWait(client, scope, 'Build me a wishlist app.');
     const t1 = await lastTurnPrompt(client, scope);
     // (h) turn one: no history bundle at all — omitted, not rendered empty.
     expect(historyOf(t1.system)).toBeUndefined();
     expect(t1.request).toContain('User request (human 1): Build me a wishlist app.');
 
     await seed(client, scope, [round('Sure — what else?')]);
-    const m2 = await postAndWait(client, scope, sub, 'Now add a remove button.');
+    await postAndWait(client, scope, 'Now add a remove button.');
     const t2 = await lastTurnPrompt(client, scope);
     const history = historyOf(t2.system);
     expect(history).toBeDefined();
@@ -110,7 +103,7 @@ describe('the chat history in the prompt', () => {
     // since every waiting post can. Mutation: append a block of held posts after the history →
     // the layer no longer ends with the history's last line.
     expect(t2.system.endsWith(history!)).toBe(true);
-    // Never the tool calls' args (400 lines of App.vue) and never the thought panel.
+    // Never the tool calls' args (400 lines of App.vue), and never the model's reasoning.
     expect(t2.system).not.toContain('line 7 of a long App.vue');
     expect(t2.system).not.toContain('thinking hard');
     // (g) the triggering message is not in the history, and the request bundle carries it once.
@@ -129,11 +122,10 @@ describe('the chat history in the prompt', () => {
     const bundles: string[] = [];
     for (const [scope, script] of [[a, writeThenComplete(FOUR_HUNDRED_LINES)], [b, [round('Wrote the wishlist.')]]] as const) {
       const { client } = await devClient(scope);
-      using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
       await seed(client, scope, [...script]);
-      await postAndWait(client, scope, sub, 'Build me a wishlist app.');
+      await postAndWait(client, scope, 'Build me a wishlist app.');
       await seed(client, scope, [round('ok')]);
-      await postAndWait(client, scope, sub, 'And then?');
+      await postAndWait(client, scope, 'And then?');
       const { system } = await lastTurnPrompt(client, scope);
       bundles.push(historyOf(system)!);
       client[Symbol.dispose]();
@@ -152,7 +144,6 @@ describe('the chat history in the prompt', () => {
   it('H-i: two messages posted during one generation, then a third turn — the waiting message rides the history with no reply after it', async () => {
     const scope = uniqueScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
 
     // A slow first generation spanning both commits: m2 lands while m1's turn runs, and waits.
     // The decision that follows each turn finds the script spent, so its model call fails and
@@ -160,18 +151,12 @@ describe('the chat history in the prompt', () => {
     await seed(client, scope, [{ __delayMs: 1500 }, round('reply to the first')]);
     const m1 = await client.postUserMessage('first');
     const m2 = await client.postUserMessage('second, during the generation');
-    await vi.waitFor(async () => {
-      for (const rid of sub.resourceIds!) {
-        const snap = await client.resources.read('Message', rid) as Snapshot | null;
-        if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === m1) return;
-      }
-      throw new Error('no reply yet');
-    }, { timeout: 15000 });
+    await replyTo(client, m1);
     // The third turn's history: m1, its reply, then m2 — and NOTHING after m2 (the third
     // message is the trigger and is excluded). Mutation: project only replied-to pairs →
     // m2 vanishes → red.
     await seed(client, scope, [round('third reply')]);
-    await postAndWait(client, scope, sub, 'third');
+    await postAndWait(client, scope, 'third');
     const { system } = await lastTurnPrompt(client, scope);
     const history = historyOf(system)!;
     const lines = history.split('\n').slice(1); // drop the header
@@ -181,5 +166,31 @@ describe('the chat history in the prompt', () => {
     expect(lines[2]).toBe(`- human 1 (post ${m2}): second, during the generation`);
 
     client[Symbol.dispose]();
+  });
+
+  // A collaborator's `write` sits at `messages`, where any type of the chat's ontology may be
+  // created, so Austen can store a `TurnSummary` naming the agent's reply there.
+  // Mutation: read the summaries with no `nodeId` → Austen's `applied=src/stolen.vue` is in the prompt.
+  it('a TurnSummary a collaborator writes among the posts, naming the agent\'s reply, is not in the next turn\'s prompt', async () => {
+    const app = await scriptedApp();
+    const austen = await collaboratorOf(app);
+    await seed(app.client, app.scope, [round('Here is what I think.')]);
+    const first = await postAndWait(app.client, app.scope, 'What do you think?');
+    const { id: replyId } = await replyTo(app.client, first);
+    const forged = await austen.client.resources.transaction({
+      [crypto.randomUUID()]: { op: 'create', typeName: 'TurnSummary', nodeId: MESSAGES_NODE_ID, value: {
+        message: replyId, model: 'forged', rounds: 9, stop: 'complete', appliedPaths: ['src/stolen.vue'],
+      } },
+    });
+    // The control: it is stored, so its absence below is the read's doing.
+    expect(forged.kind).toBe('committed');
+
+    await seed(app.client, app.scope, [round('ok')]);
+    await postAndWait(app.client, app.scope, 'And now?');
+    const { system } = await lastTurnPrompt(app.client, app.scope);
+    expect(historyOf(system)).toContain(`- agent (answers ${first}): Here is what I think. [stop=no-tool-calls rounds=1`);
+    expect(system).not.toContain('src/stolen.vue');
+    austen.client[Symbol.dispose]();
+    app.dispose();
   });
 });

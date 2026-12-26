@@ -19,11 +19,12 @@
  */
 import assert from 'node:assert/strict';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
+import { waitForReply } from '../lib/replies';
 import { debugLines, settleForAbsence, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
 
@@ -36,8 +37,8 @@ export const needsGalaxy = true;
 let SCOPE: string;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-type Value = { content?: string; replyTo?: string; answers?: string[] };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
+type Value = { content?: string; answers?: string[] };
 
 export async function run(stack: DevStack): Promise<void> {
   const app = await scenarioApp(stack, 'close', readDevVar('TEST_TOKEN'));
@@ -55,7 +56,7 @@ export async function run(stack: DevStack): Promise<void> {
     let j1: string | undefined;
     let chunkFor: string | undefined;
     const firstChunk = new Promise<void>((resolve) => {
-      jennifer.client.onStreamChunk((_messageId, _progress, replyTo) => { chunkFor ??= replyTo; resolve(); });
+      jennifer.client.onStreamChunk((_messageId, _progress, post) => { chunkFor ??= post; resolve(); });
     });
     j1 = await jennifer.client.postUserMessage(
       'Plan only, no code yet: I want the wishlist sorted by when items were added. First read .platform/docs/coding-your-ui.md, then tell me your plan in two sentences.');
@@ -65,17 +66,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(chunkFor, j1, "the first chunk must belong to the turn on Jennifer's post");
     const a1 = await austen.client.postUserMessage('I would rather it were sorted by name. No code yet; tell me in one sentence what you will do.');
 
-    // The turn's message, replying to Jennifer's post.
-    const deadline = Date.now() + TURN_TIMEOUT_MS;
-    let reply: Snapshot | undefined;
-    while (!reply) {
-      for (const id of (thread.resourceIds ?? [])) {
-        const snap = await jennifer.client.resources.read('Message', id) as Snapshot | null;
-        if (snap && (snap.value as Value).replyTo === j1) reply = snap;
-      }
-      assert.ok(reply || Date.now() < deadline, "the turn on Jennifer's post never posted its message");
-      if (!reply) await new Promise((r) => setTimeout(r, 1000));
-    }
+    const reply = await waitForReply(jennifer, thread, j1, TURN_TIMEOUT_MS);
     let lines = await waitForDebugLines(stack, (all) => turnLines(all, 'closing step').length > 0 || turnLines(all, 'decision').length > 0,
       'the closing step, or the decision that would follow a turn without one');
     // A decision's line can arrive ahead of the closing step logged before it: a deployed

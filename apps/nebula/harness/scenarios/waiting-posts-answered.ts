@@ -39,8 +39,8 @@
  *     Studio open in a real browser and posts from its composer. Once an agent message names
  *     her post, the status bubble under the thread goes: no *thinking*, no *waiting*, no
  *     failure banner. This holds whether the agent took her post up or answered it in a
- *     message that replies to Jennifer's. Mutation: let Studio decide by `replyTo`, and on the
- *     second path her post shows *thinking* for good. A post the model left unanswered is
+ *     message that answers Jennifer's first. Mutation: let Studio read only the first post in
+ *     `answers`, and on the second path her post shows *thinking* for good. A post the model left unanswered is
  *     recorded, and this limb then gates only on the absence of the failure banner. The
  *     banner is watched for from the page's first load to the end, so one that showed and
  *     went fails the limb. Whether the *waiting* bubble showed is recorded and not gated: it
@@ -49,14 +49,13 @@
 import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
 import { bootStudioVite, launchChromium, instrumentedPage } from '../lib/browser';
 import { chatCast } from '../lib/chat-cast';
 import { debugLines, waitForDebugLines, type DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
+import { summaryOf, threadOf } from '../lib/replies';
 import { LOOP_TOOLS, turnCallsOf } from '../lib/turn-calls';
 
 /** Chat and auth only: the requests ask for a file to be read and for words, never for code. */
@@ -68,9 +67,7 @@ export const needsGalaxy = true;
 let SCOPE: string;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 
-type Value = { content?: string; replyTo?: string; answers?: string[] };
 
 export async function run(stack: DevStack): Promise<void> {
   const app = await scenarioApp(stack, 'waits', readDevVar('TEST_TOKEN'));
@@ -122,15 +119,7 @@ export async function run(stack: DevStack): Promise<void> {
     const composer = page.getByPlaceholder('Describe a change…');
     await composer.waitFor({ state: 'visible', timeout: NEW_HOST_TIMEOUT_MS });
 
-    using thread = jennifer.client.resources.subscribeCurrent(chatQuery); await thread.ready;
-    const messages = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
-      const out: Array<{ id: string; snap: Snapshot }> = [];
-      for (const id of (thread.resourceIds ?? [])) {
-        const snap = await jennifer.client.resources.read('Message', id) as Snapshot | null;
-        if (snap) out.push({ id, snap });
-      }
-      return out;
-    };
+    const messages = () => threadOf(jennifer.client);
     const here = (line: DebugLine): boolean => line.data.instanceName === SCOPE;
     const turnLines = (all: DebugLine[], message: string): DebugLine[] =>
       // Ordered by when each was logged: a deployed capture holds its lines in the order they
@@ -146,7 +135,7 @@ export async function run(stack: DevStack): Promise<void> {
     await composer.press('Enter');
     let a1: string | undefined;
     for (const deadline = Date.now() + 30_000; !a1;) {
-      a1 = (await messages()).find(({ snap }) => snap.meta.recordedClaims.sub === cast.austenSub)?.id;
+      a1 = (await messages()).find(({ meta }) => meta.recordedClaims.sub === cast.austenSub)?.id;
       assert.ok(a1 || Date.now() < deadline, "Austen's post never reached the thread");
       if (!a1) await new Promise((r) => setTimeout(r, 250));
     }
@@ -156,7 +145,7 @@ export async function run(stack: DevStack): Promise<void> {
     // follows the turn: it takes her post up, whose turn then ends in a message replying to it,
     // or it does not. If the closing step answered it, nothing more runs.
     const namesAustens = async (): Promise<boolean> =>
-      (await messages()).some(({ snap }) => snap.meta.recordedClaims.sub === NEBULA_SUB && ((snap.value as Value).answers ?? []).includes(a1!));
+      (await messages()).some(({ meta, value }) => meta.recordedClaims.sub === NEBULA_SUB && !!value.answers?.includes(a1!));
     let decision: DebugLine | undefined;
     for (const deadline = Date.now() + TURN_TIMEOUT_MS; ;) {
       decision = turnLines(debugLines(stack.logs()), 'decision')[0];
@@ -166,7 +155,7 @@ export async function run(stack: DevStack): Promise<void> {
     }
     if (decision?.data.postId === a1) {
       const deadline = Date.now() + TURN_TIMEOUT_MS;
-      while (!(await messages()).some(({ snap }) => (snap.value as Value).replyTo === a1)) {
+      while (!(await messages()).some(({ value }) => value.answers?.[0] === a1)) {
         assert.ok(Date.now() < deadline, "the turn that took Austen's post up never posted its message");
         await new Promise((r) => setTimeout(r, 1000));
       }
@@ -175,6 +164,10 @@ export async function run(stack: DevStack): Promise<void> {
       await new Promise((r) => setTimeout(r, 3000));
     }
     const all = await messages();
+    const agentMessages = all.filter(({ meta }) => meta.recordedClaims.sub === NEBULA_SUB);
+    /** The post each turn took up, which its message answers first. A decision's own message has no `TurnSummary`. */
+    const tookUpFirst = (await Promise.all(agentMessages.map(async (message) =>
+      await summaryOf(jennifer.client, message) ? [message.value.answers?.[0]] : []))).flat();
     // The capture is read once it holds every line the messages imply. Deployed, a turn's
     // lines arrive when its invocation ends, which can be after its message is in the thread:
     // each turn's message needs its `took up` line, each decision's own message its `decision`
@@ -183,18 +176,16 @@ export async function run(stack: DevStack): Promise<void> {
       const tookUpPosts = new Set(turnLines(capture, 'took up').map((l) => l.data.postId));
       const logged = (some: DebugLine[]): number => new Set(some.map((l) => l.at)).size;
       const decisions = logged(turnLines(capture, 'decision'));
-      const agents = all.filter(({ snap }) => snap.meta.recordedClaims.sub === NEBULA_SUB).map(({ snap }) => snap.value as Value);
-      return agents.every((v) => v.replyTo === undefined || tookUpPosts.has(v.replyTo))
-        && decisions >= agents.filter((v) => v.replyTo === undefined).length
+      return tookUpFirst.every((post) => tookUpPosts.has(post))
+        && decisions >= agentMessages.length - tookUpFirst.length
         // Counted by when each was logged: a deployed capture can hold one line twice, once
         // from the tail and once from Workers Logs.
         && logged(turnLines(capture, 'decision')) >= logged(turnLines(capture, 'request').filter((l) => l.data.step === 'decision'));
     }, 'every turn and decision line the thread implies');
     decision = turnLines(lines, 'decision')[0];
     const tookAustenUp = decision?.data.postId === a1;
-    const writerOf = (id: string): string | undefined => all.find((m) => m.id === id)?.snap.meta.recordedClaims.sub;
-    const agentMessages = all.filter(({ snap }) => snap.meta.recordedClaims.sub === NEBULA_SUB);
-    const answered = new Set(agentMessages.flatMap(({ snap }) => (snap.value as Value).answers ?? []));
+    const writerOf = (id: string): string | undefined => all.find((m) => m.id === id)?.meta.recordedClaims.sub;
+    const answered = new Set(agentMessages.flatMap(({ value }) => value.answers ?? []));
 
     // ── LIMB 1: Austen's post waited ──
     assert.ok(lines.some((l) => l.namespace === 'nebula.Galaxy.trigger' && l.message === 'waiting: a turn is in flight' && l.data.resourceId === a1),
@@ -215,18 +206,16 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 3: the agent posts as itself ──
     assert.ok(agentMessages.length >= 1, 'the agent must have posted');
-    for (const { id, snap } of all) {
+    for (const { id, meta } of all) {
       if (id === j1 || id === a1) continue;
-      assert.equal(snap.meta.recordedClaims.sub, NEBULA_SUB, `message ${id} must be the agent's own`);
-      assert.equal(snap.meta.recordedClaims.act, undefined, 'nobody acts for the agent on its own post');
+      assert.equal(meta.recordedClaims.sub, NEBULA_SUB, `message ${id} must be the agent's own`);
+      assert.equal(meta.recordedClaims.act, undefined, 'nobody acts for the agent on its own post');
     }
     console.error(`  ✓ limb 3 — ${agentMessages.length} agent message(s), each recorded as the agent with no act`);
 
     // ── LIMB 4: a post a turn took up is answered by a message naming it ──
     for (const line of tookUp) {
-      const reply = agentMessages.find(({ snap }) => (snap.value as Value).replyTo === line.data.postId);
-      assert.ok(reply, `the turn on ${line.data.postId} must end in a message replying to it`);
-      assert.ok((reply.snap.value as Value).answers?.includes(line.data.postId), 'that message must name the post in answers');
+      assert.ok(tookUpFirst.includes(line.data.postId), `the turn on ${line.data.postId} must end in a message whose answers name it first`);
     }
     assert.ok(answered.has(j1), "Jennifer's post must be answered");
     console.error('  ✓ limb 4 — each post a turn took up is answered by that turn\'s message');
@@ -251,6 +240,8 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(call.claims!.act?.sub, NEBULA_SUB, 'with the agent as actor');
       assert.deepEqual(Object.keys(call.claims!).filter((k) => k === 'access' || k === 'aud').sort(), ['access', 'aud'], "and whole, as a snapshot's recorded claims are (ADR-016)");
     }
+    // The page reads a turn's rounds when its disclosure is opened, and the marks come with them.
+    for (const disclosure of await page.getByTestId('thought-process').locator('summary').all()) await disclosure.click();
     const marksLocator = page.getByTestId('tool-call-mark');
     if (recorded.length > 0) await marksLocator.first().waitFor({ state: 'attached', timeout: 30_000 });
     const marks = await marksLocator.evaluateAll((els) => els.map((el) => ({ message: el.getAttribute('data-message'), sub: el.getAttribute('data-sub') })));

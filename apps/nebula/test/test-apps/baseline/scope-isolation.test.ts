@@ -22,7 +22,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { preprocess, postprocess, parse } from '@lumenize/structured-clone';
 import { setDebugSink, clearDebugSink, type DebugSink } from '@lumenize/debug';
-import { Galaxy, Universe, requireChatFloor, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { Galaxy, Universe, requireChatFloor, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import { requireDominionHere } from '@lumenize/mesh';
 import { ABOUT_ID, ABOUT_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import { isAtOrAbove } from '@lumenize/mesh/auth';
@@ -362,7 +362,7 @@ describe('onBeforeCall fail-closed branches (below the public API)', () => {
 
 // A tier DO's mesh entries over its WHOLE prototype chain, by guard. `requireDominionHere` and
 // `requireChatFloor` are authorization walls of their own — dominion over the host, and DAG `write`
-// at the `messages` node (the door a Message passes; `security.md`) — so the widening concern is the rest.
+// at the `messages` node (the door a post passes; `security.md`) — so the widening concern is the rest.
 // Walking the chain is what sees an inherited entry such as `ScopedMeshDO.teardownScope`.
 const nonAdminMeshMethods = (ctor: { prototype: object }) => meshEntries(ctor)
   .filter(({ guard }) => guard !== requireDominionHere && guard !== requireChatFloor).map(({ name }) => name);
@@ -563,7 +563,7 @@ describe('the upward arm is bounded by the callee, not by the barrier (the host 
       // grant; the node invite needs `admin` at the node before the facade ever sees it, and the
       // facade bounds a holder who has one; the tree's writes need their grants.
       const tx = await c.lmz.callAsync('GALAXY', galaxy, g().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-        [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'x' } },
+        [crypto.randomUUID()]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'x' } },
       }));
       expect(JSON.stringify(tx)).toContain('"permission"');
       expect(await call('GALAXY', galaxy, g().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: 'x@example.com', grants: [{ nodeId: ROOT_NODE_ID, permission: 'read' }] }])))

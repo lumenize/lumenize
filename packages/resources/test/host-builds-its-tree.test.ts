@@ -157,16 +157,44 @@ describe('a write as the host\'s agent principal', () => {
     expect(await host.recordedSubject(landedId)).toBe(HOST_PRINCIPAL);
   });
 
-  // Mutation: let `ensureResource` drop the transaction's answer, as it once did → a refused write
+  // Mutation: let `ensureResources` drop the transaction's answer, as it once did → a refused write
   // resolves, and the first assertion reads 'created'.
-  it('through ensureResource, throws when the write is refused: nothing waits on that call\'s answer', async () => {
+  it('through ensureResources, throws when the write is refused: nothing waits on that call\'s answer', async () => {
     const host = await builtHost();
     const refusedId = crypto.randomUUID();
     const landedId = crypto.randomUUID();
     expect(await host.ensureAsPrincipal(refusedId, BARE_NODE_ID))
-      .toBe(`ensureResource refused: write permission required on node ${BARE_NODE_ID}`);
+      .toBe(`ensureResources refused: write permission required on node ${BARE_NODE_ID}`);
     expect(await host.recordedSubject(refusedId)).toBeUndefined();
     expect(await host.ensureAsPrincipal(landedId, GRANTED_NODE_ID)).toBe('created');
     expect(await host.recordedSubject(landedId)).toBe(HOST_PRINCIPAL);
+  });
+
+  // Mutations: write each resource in a transaction of its own → the two moments differ, and the
+  // refusal below leaves the first one stored; write only the first → the second is never stored.
+  it('through ensureResources, commits both resources at one moment, or neither', async () => {
+    const host = await builtHost();
+    const [first, beside] = [crypto.randomUUID(), crypto.randomUUID()];
+    expect(await host.ensureAsPrincipal(first, GRANTED_NODE_ID, { id: beside, nodeId: GRANTED_NODE_ID })).toBe('created');
+    const moments = await host.momentsOf(first);
+    expect(moments).toHaveLength(1);
+    expect(await host.momentsOf(beside)).toEqual(moments);
+
+    const [unwritten, refused] = [crypto.randomUUID(), crypto.randomUUID()];
+    expect(await host.ensureAsPrincipal(unwritten, GRANTED_NODE_ID, { id: refused, nodeId: BARE_NODE_ID }))
+      .toBe(`ensureResources refused: write permission required on node ${BARE_NODE_ID}`);
+    expect([await host.momentsOf(unwritten), await host.momentsOf(refused)]).toEqual([[], []]);
+  });
+
+  // Mutation: answer `true` for an id already held → the second ensure reads 'created', and the
+  // caller believes a resource holds what it passed.
+  it('through ensureResources, writes nothing where one id is held, and answers so', async () => {
+    const host = await builtHost();
+    const [held, beside] = [crypto.randomUUID(), crypto.randomUUID()];
+    expect(await host.ensureAsPrincipal(held, GRANTED_NODE_ID)).toBe('created');
+    const moments = await host.momentsOf(held);
+    expect(await host.ensureAsPrincipal(held, GRANTED_NODE_ID, { id: beside, nodeId: GRANTED_NODE_ID })).toBe('taken');
+    expect(await host.momentsOf(held)).toEqual(moments);
+    expect(await host.momentsOf(beside)).toEqual([]);
   });
 });

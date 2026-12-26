@@ -1,16 +1,15 @@
 /**
- * The platform Chat/Message ontology — compile-level unit checks.
+ * The Galaxy's own ontology, Studio's chat types — compile-level unit checks.
  *
  * The embed-guard *mechanism* (loud error for an object in a relationship field)
  * is owned + covered by `@lumenize/ts-runtime-parser-validator`
  * (`relationship-write-shape.test.ts`). Here we pin the things specific to THIS
  * ontology that don't need a composed Galaxy DO:
- *   1. `Message.chat` and `Message.replyTo` are authored as real to-one
- *      relationships (so the write-shape rewrite + ADR-006 embed-guard apply);
- *   2. `codegen` EMBEDS as a value object — never rewritten to a by-id ref (the
- *      inline-literal vehicle the collapse task's build-check demanded confirming);
- *   3. the deleted identity fields stay deleted — the type declares no `role` and
- *      no `author`, so display can only derive from the stamped `recordedClaims`.
+ *   1. `TurnSummary.message` is authored as a real to-one relationship to the
+ *      platform's `_ChatMessage` (so the write-shape rewrite + ADR-006 embed-guard apply);
+ *   2. `TurnSummary.build` EMBEDS as a value object — never rewritten to a by-id ref;
+ *   3. it declares no type of its own for a post or a round, since those are the
+ *      platform's, and none that names who wrote it.
  *
  * (The former hand-bumped `SESSION_MESSAGE_BUNDLE_ID` is DELETED: the loader
  * bundle id now derives from the INSTALLED version label — `{u}.{g}/chat/{label}`,
@@ -53,45 +52,34 @@ describe('the chat ontology\'s version', () => {
   });
 });
 
-describe('platform Chat/Message ontology', () => {
+describe('the Galaxy\'s own chat types', () => {
   const row = compileOntologyVersion({
     version: CHAT_MESSAGE_ONTOLOGY_VERSION,
     types: CHAT_MESSAGE_TYPES,
   }, PLATFORM_TYPES_DTS);
 
-  it('authors Message.chat as a to-one relationship to Chat (write-shape + ADR-006 embed-guard apply)', () => {
-    // The relationships map is what threads into generateParseModule → the loud
-    // embed-guard. If `chat` were authored as a bare `string` (not `Chat`),
-    // there'd be no relationship here and the embed-guard would silently vanish.
-    expect(row.relationships.Message?.chat).toMatchObject({
-      target: 'Chat',
-      cardinality: 'one',
-    });
+  // Mutation: author `message` as a bare `string` → no relationship here, and the embed-guard
+  // that `generateParseModule` builds from this map is silently gone.
+  it('authors TurnSummary.message as a to-one relationship to the reply', () => {
+    expect(row.relationships.TurnSummary?.message).toMatchObject({ target: '_ChatMessage', cardinality: 'one' });
   });
 
-  it('authors Message.replyTo as an optional to-one self-relationship (the corpus prompt→reply link)', () => {
-    expect(row.relationships.Message?.replyTo).toMatchObject({
-      target: 'Message',
-      cardinality: 'one',
-      optional: true,
-    });
+  // Mutation: author `build` as a named interface → the compiler takes it for an ontology type,
+  // a relationship entry appears, and the write shape carries an id with nothing to name.
+  it('embeds a turn\'s build check as a value', () => {
+    expect(row.relationships.TurnSummary?.build).toBeUndefined();
+    expect(CHAT_MESSAGE_TYPES).toContain('build?: {');
   });
 
-  it('codegen EMBEDS as a value object — no relationship entry, and the write shape keeps the literal', () => {
-    // Capable-of-failing: if `codegen` were authored as a named interface, the compiler
-    // would treat it as an ontology type — a relationship entry would appear here and the
-    // write shape would carry `codegen?: string`, flattening the corpus to a ref with
-    // nothing to reference.
-    expect(row.relationships.Message?.codegen).toBeUndefined();
-    const md = CHAT_MESSAGE_TYPES;
-    expect(md).toContain('codegen?: {');
-    expect(md).toContain('appliedPaths: string[]');
+  // Mutation: declare a type for posts here → the platform's post type has a second home.
+  it('declares a chat, a served build and a turn\'s summary, and no type for a post or a round', () => {
+    const declared = [...CHAT_MESSAGE_TYPES.matchAll(/^\s*(?:export )?interface (\w+)/gm)].map(([, name]) => name);
+    expect(declared.sort()).toEqual(['Chat', 'ServedBuild', 'TurnSummary']);
   });
 
-  it('declares NO role and NO author — display derives only from the stamped recordedClaims', () => {
-    // The discriminator: the OLD type carried `role: string` and `author?: string`; the
-    // bare words appear nowhere in the new source (`; role:` / `author?:` shapes).
-    expect(CHAT_MESSAGE_TYPES).not.toMatch(/\brole\??:/);
-    expect(CHAT_MESSAGE_TYPES).not.toMatch(/\bauthor\??:/);
+  // Mutation: give one of them an `author` → a page could show a name nobody checked, where who
+  // wrote a post comes from the claims stored with it.
+  it('names nowhere who wrote a thing', () => {
+    expect(CHAT_MESSAGE_TYPES).not.toMatch(/\b(role|author)\??:/);
   });
 });

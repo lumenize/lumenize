@@ -19,7 +19,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources';
 import type { QueryDescriptor } from '@lumenize/resources';
 import { universeAdminClient, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -61,7 +62,7 @@ describe('child3 — a turn\'s chunks reach the readers of the `messages` node, 
   it('reaches the dominionOverHost-bypass + read-granted subscribers, not the read-denied one', async () => {
     const scope = uniqueChatScope();
     const { client: admin, accessToken } = await devClient(scope);
-    const query: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+    const query: QueryDescriptor = postsOf(MESSAGES_NODE_ID);
 
     // Non-admin "granted": explicit read on the `messages` node.
     const adminBrowser = new Browser();

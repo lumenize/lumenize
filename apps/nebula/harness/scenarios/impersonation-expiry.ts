@@ -132,7 +132,7 @@ export async function run(stack: DevStack): Promise<void> {
 
   // Any operation forces the client through its refresh path, which is the mint helper.
   //
-  // ⚠️ **NOT a resource read, any more.** This used to read a `Message` and accept `null`;
+  // ⚠️ **NOT a resource read, any more.** This used to read a post and accept `null`;
   // since ontologies install only by lazy pull (2026-08-30) a fresh Star has none, so ANY resource
   // read is refused as `OntologyStaleError` before the lookup — a refusal this scenario could not
   // see while the transport bug it exists for (2026-09-03: a post-lapse call sent on the stale

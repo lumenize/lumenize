@@ -446,9 +446,9 @@ export async function run(stack: DevStack): Promise<void> {
     try {
       assert.ok(asAdmin instanceof StudioClient, "a StudioClient's child must be a StudioClient");
       const messageId = await (asAdmin as StudioClient).postUserMessage('posted while impersonating');
-      const posted = await asAdmin.resources.read('Message', messageId);
+      const posted = await asAdmin.resources.read('_ChatMessage', messageId);
       assert.equal((posted?.value as { content?: string } | undefined)?.content, 'posted while impersonating',
-        "the child's post must commit as a Message");
+        "the child's post must commit");
     } catch (e) {
       problems.push(`the child's postUserMessage: ${(e as Error).message}`);
     }

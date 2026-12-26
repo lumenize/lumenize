@@ -35,9 +35,9 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
-import { MAX_FILE_BYTES, type Snapshot, type _File } from '@lumenize/resources/client';
+import { MAX_FILE_BYTES, postsOf, type Snapshot, type _File } from '@lumenize/resources/client';
 import type { NodeInviteAck } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, COLLABORATOR_GRANTS, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
@@ -54,7 +54,7 @@ const COMPOSER = 'Describe a change…';
 const MiB = 1024 * 1024;
 /** A real model's one-word reply, with the turn's queue ahead of it. */
 const REPLY_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 type Post = Snapshot & { id: string; value: { content?: string; attachments?: _File[] } };
 type FileSpec = { name: string; mimeType: string; buffer: Buffer };
 
@@ -107,7 +107,7 @@ export async function run(stack: DevStack): Promise<void> {
       for (;;) {
         for (const id of thread.resourceIds ?? []) {
           if (!read.has(id)) {
-            const snap = await ownerDriver.client.resources.read('Message', id) as Snapshot | null;
+            const snap = await ownerDriver.client.resources.read('_ChatMessage', id) as Snapshot | null;
             if (snap) read.set(id, { ...snap, id } as Post);
           }
           const post = read.get(id);
@@ -321,4 +321,4 @@ export async function run(stack: DevStack): Promise<void> {
 /** The Worker's line for a stored file's bytes. */
 const isStored = (l: DebugLine, id: string) => l.namespace === 'nebula.files.store' && l.message === 'stored' && l.data.id === id;
 /** The Galaxy's line for a committed post whose turn starts. */
-const isTurnStart = (l: DebugLine, id: string) => l.namespace === 'nebula.Galaxy.trigger' && l.message === 'human Message committed — turn starts' && l.data.resourceId === id;
+const isTurnStart = (l: DebugLine, id: string) => l.namespace === 'nebula.Galaxy.trigger' && l.message === 'a person\'s post committed — turn starts' && l.data.resourceId === id;

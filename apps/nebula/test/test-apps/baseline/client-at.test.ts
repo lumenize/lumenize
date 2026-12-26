@@ -18,7 +18,7 @@ import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { PushMessage, TransactionResult } from '@lumenize/resources';
 import type { MeshNodeAddress } from '@lumenize/resources/client';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES } from '@lumenize/nebula';
 import { universeAdminClient, STAR_NODE_IDS } from '../../test-helpers';
 import { NebulaClientTest } from './index';
 import type { GalaxyTest } from './index';
@@ -235,7 +235,7 @@ describe('a second version installed at another mesh node', () => {
 
     await a.onGalaxy.lmz.callAsync('GALAXY', a.galaxy, a.onGalaxy.ctn<GalaxyTest>().setChatSourceForTest(CHAT_V2), { timeoutMs: COMPILE_TIMEOUT_MS });
     const posted = await a.onGalaxy.lmz.callAsync('GALAXY', a.galaxy, door(a.onGalaxy).transaction('chat-v2', {
-      [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'on v2' } },
+      [uuid()]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'on v2' } },
     }), { timeoutMs: COMPILE_TIMEOUT_MS }) as TransactionResult;
     expect(posted.ok).toBe(true);
     expect(await a.onGalaxy.lmz.callAsync('GALAXY', a.galaxy, a.onGalaxy.ctn<GalaxyTest>().installedChatVersionForTest())).toBe('chat-v2');

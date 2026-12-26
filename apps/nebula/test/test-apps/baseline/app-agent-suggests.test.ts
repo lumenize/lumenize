@@ -7,7 +7,7 @@
  * `app-agent-suggests` asks the real model for a suggestion.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
+import { APP_CHATS_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import type { RecordedClaims } from '@lumenize/mesh';
 import { notesOn } from './agent-notes';
 import type { StarTest } from './index';

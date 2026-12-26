@@ -9,7 +9,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { CHAT_LABEL, ORG_TREE_QUERY, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
-import type { StoredRound } from '../../../src/model-reply';
 import { hear, linesIn, partSince, quoted, scriptedStar, toAnswer, watchLogs, writtenSince } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest } from './index';
 

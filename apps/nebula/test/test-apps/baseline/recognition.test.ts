@@ -7,13 +7,13 @@
  * agent-message commit, which only a Galaxy's turn makes, with no client door. The rest of
  * recognition is the scenario `each-transaction-gets-one-moment`.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { TransactionResult, OntologyVersionConfig, Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { universeAdminClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest, heldGalaxyParses } from './index';
 import type { StarTest, GalaxyTest } from './index';
@@ -116,20 +116,20 @@ describe('the agent-message commit, run twice with one id', () => {
   const devClient = (scope: string) => universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
-  const commit = (c: StudioClientTest, scope: string, id: string, content: string, replyTo: string) =>
-    c.lmz.callAsync('GALAXY', scope, c.ctn<GalaxyTest>().commitAgentForTest(DEFAULT_CHAT_ID, id, content, MESSAGES_NODE_ID, replyTo),
+  const commit = (c: StudioClientTest, scope: string, id: string, content: string, post: string) =>
+    c.lmz.callAsync('GALAXY', scope, c.ctn<GalaxyTest>().commitAgentForTest(id, content, [post]),
       { timeoutMs: 30_000 });
 
   it('in sequence with different content: the second does nothing and throws nothing', async () => {
     const scope = `rc-${uuid().slice(0, 8)}.app`;
     const { client } = await devClient(scope);
-    const replyTo = await client.postUserMessage('hello');
+    const post = await client.postUserMessage('hello');
     const id = uuid();
-    await commit(client, scope, id, 'first answer', replyTo);
-    // Mutation: delete `ensureResource`'s existence guard → the create reaches Step 7, the content
+    await commit(client, scope, id, 'first answer', post);
+    // Mutation: delete `ensureResources`'s existence guard → the create reaches Step 7, the content
     // differs so recognition declines, and it throws "already exists".
-    await commit(client, scope, id, 'second answer', replyTo);
-    const message = await client.resources.read('Message', id) as Snapshot;
+    await commit(client, scope, id, 'second answer', post);
+    const message = await client.resources.read('_ChatMessage', id) as Snapshot;
     expect((message.value as { content: string }).content).toBe('first answer');
     client[Symbol.dispose]();
   }, 60_000);
@@ -140,14 +140,14 @@ describe('the agent-message commit, run twice with one id', () => {
     // answers within the first call's turn, and the second then meets the guard, not the commit.
     heldGalaxyParses.set(scope, 300);
     const { client } = await devClient(scope);
-    const replyTo = await client.postUserMessage('hello');
+    const post = await client.postUserMessage('hello');
     const id = uuid();
     // Mutation: delete recognition → the second create fails "already exists" and this rejects.
-    await Promise.all([commit(client, scope, id, 'the answer', replyTo), commit(client, scope, id, 'the answer', replyTo)]);
+    await Promise.all([commit(client, scope, id, 'the answer', post), commit(client, scope, id, 'the answer', post)]);
     // Both calls were past the guard before either committed, so the second create met the first's
     // snapshot at commit, which is what this case is for.
-    expect(sink.filter((e) => e.namespace === 'nebula.Resources.ensureResource' && e.message === 'creating'
-      && e.data?.resourceId === id)).toHaveLength(2);
+    expect(sink.filter((e) => e.namespace === 'nebula.Resources.ensureResources' && e.message === 'creating'
+      && (e.data?.resourceIds as string[]).includes(id))).toHaveLength(2);
     const rows = await (runInDurableObject as any)((env as any).GALAXY.getByName(scope),
       (_i: unknown, c: DurableObjectState) => c.storage.sql.exec('SELECT COUNT(*) AS n FROM Snapshots WHERE resourceId = ?', id).toArray()[0].n as number);
     expect(rows).toBe(1);

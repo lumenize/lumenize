@@ -30,8 +30,8 @@ import { Browser } from '@lumenize/testing';
 import { scaffoldVersionWith } from '../fake-build';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
-import type { Galaxy, Star } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES } from '@lumenize/nebula';
+import type { Galaxy } from '@lumenize/nebula';
 import type { QueryDescriptor, SyncPage, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest } from './index';
@@ -42,7 +42,7 @@ const uuid = () => crypto.randomUUID();
 const TYPES_V1 = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const TYPES_V2 = 'interface TestResource { title: string; note?: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
 const CHAT_V2 = { version: 'chat-v2', types: `${CHAT_MESSAGE_TYPES}\ninterface Extra { note: string }` };
-const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const CHAT_QUERY: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
 /** The Galaxy's install and the faked build's compile run in place (typia); a hang still reds. */
 const COMPILE_TIMEOUT_MS = 60_000;
 
@@ -93,10 +93,10 @@ describe('a Galaxy serves a newer seed its source answers', () => {
     await sub.ready;
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().setChatSourceForTest(CHAT_V2), { timeoutMs: COMPILE_TIMEOUT_MS });
 
-    // The client pinned to the new version posts; its op finds the mismatch, the source answers the
+    // The client pinned to the new version writes; its op finds the mismatch, the source answers the
     // newer row, the plane installs it and serves this op.
     const posted = await owner.lmz.callAsync('GALAXY', scope, door(owner).transaction('chat-v2', {
-      [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'on v2' } },
+      [uuid()]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'on v2' } },
     }), { timeoutMs: COMPILE_TIMEOUT_MS }) as TransactionResult;
     expect(posted.ok).toBe(true);
     expect(await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().installedChatVersionForTest())).toBe('chat-v2');
@@ -123,7 +123,7 @@ describe('a Galaxy serves a newer seed its source answers', () => {
     for (const next of [CHAT_V2, { version: 'chat-v3', types: `${CHAT_V2.types}\ninterface More { n: number }` }]) {
       await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().setChatSourceForTest(next), { timeoutMs: COMPILE_TIMEOUT_MS });
       const posted = await owner.lmz.callAsync('GALAXY', scope, door(owner).transaction(next.version, {
-        [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: `on ${next.version}` } },
+        [uuid()]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: `on ${next.version}` } },
       }), { timeoutMs: COMPILE_TIMEOUT_MS }) as TransactionResult;
       expect(posted.ok).toBe(true);
       expect(await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().installedChatVersionForTest())).toBe(next.version);
@@ -216,14 +216,14 @@ describe('the source is asked only on a mismatch', () => {
 
 /**
  * The client door's gate, as a table of member by version by type, on a Galaxy, which holds a
- * `Message` and a tree. A call that carries no version runs only when everything it names is a
+ * `Chat`, a type of its own ontology, and a tree. A call that carries no version runs only when everything it names is a
  * platform type; one that names an app's type is refused with `InvalidArgumentError`. A version is
  * typed as required, but mesh arguments are not checked on the wire, and a page reaching another
  * mesh node's tree sends none.
  *
  * Mutations, each caught by the row named for it: let a versionless call through whatever it names
  * (every "refused" row); judge a batch's resource by no type, and not by the stored one (the
- * batch naming a `Message`'s id); skip `#refusePlatformTypes` when the gate judged every op a
+ * batch naming a `Chat`'s id); skip `#refusePlatformTypes` when the gate judged every op a
  * platform type (the root's `update`); leave the tree gate ungated (the stale `ensureNode`); gate
  * `unsubscribeCurrentSubscribers` (the row that must go).
  */
@@ -235,22 +235,22 @@ describe('a call with no version reaches the platform\'s types only', () => {
   const rootRow = (scope: string) => (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: any, c: any) =>
     JSON.stringify(c.storage.sql.exec(`SELECT validFrom, validTo FROM Snapshots WHERE resourceId = ? ORDER BY validFrom`, ROOT_NODE_ID).toArray())) as Promise<string>;
   /**
-   * One Galaxy for the whole table, whose owner has posted one `Message`, and that Message's id.
+   * One Galaxy for the whole table, whose owner has written one `Chat`, and that Chat's id.
    * Shared because a file that claims many apps under one owner fails its later claims, so every
    * row count below names the topic it is about.
    */
-  let shared: ReturnType<typeof makeGalaxyWithMessage> | undefined;
-  const galaxyWithMessage = () => (shared ??= makeGalaxyWithMessage());
-  async function makeGalaxyWithMessage() {
+  let shared: ReturnType<typeof makeGalaxyWithChat> | undefined;
+  const galaxyWithChat = () => (shared ??= makeGalaxyWithChat());
+  async function makeGalaxyWithChat() {
     const scope = newGalaxy();
     const owner = await galaxyOwner(scope);
-    const messageId = uuid();
+    const chatId = uuid();
     const txn = await owner.lmz.callAsync('GALAXY', scope, door(owner).transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-      [messageId]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'first' } },
+      [chatId]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'first' } },
     })) as TransactionResult;
     expect(txn.ok).toBe(true);
     const call = (remote: unknown) => owner.lmz.callAsync('GALAXY', scope, remote as never);
-    return { scope, owner, messageId, call };
+    return { scope, owner, chatId, call };
   }
   const refusedNoVersion = (e: Error | null) => {
     expect(e?.name).toBe('InvalidArgumentError');
@@ -269,12 +269,12 @@ describe('a call with no version reaches the platform\'s types only', () => {
     app: (d: any) => d[member](NONE, CHAT_QUERY),
     platform: (d: any) => d[member](NONE, ORG_QUERY),
   }));
-  const messageRows = (scope: string) => rows(scope, `typeName = 'Message' OR kind = 'resource'`);
+  const chatRows = (scope: string) => rows(scope, `typeName = 'Chat' OR kind = 'resource'`);
   it.each(BY_NAMED_TYPE)('$member: an app type is refused and leaves no row; a platform type answers', async ({ app, platform, holdsRoot }) => {
-    const { scope, owner, call } = await galaxyWithMessage();
-    const before = await messageRows(scope);
+    const { scope, owner, call } = await galaxyWithChat();
+    const before = await chatRows(scope);
     refusedNoVersion(await answer(call(app(door(owner)))));
-    expect(await messageRows(scope)).toBe(before);
+    expect(await chatRows(scope)).toBe(before);
     const page = await call(platform(door(owner))) as { snapshots: Array<{ resourceId: string }> };
     expect(page.snapshots.map((s) => s.resourceId)).toEqual(holdsRoot ? expect.arrayContaining([ROOT_NODE_ID]) : []);
   });
@@ -285,24 +285,24 @@ describe('a call with no version reaches the platform\'s types only', () => {
     { kind: 'latest', holdsRoot: true },
     { kind: 'deleted', holdsRoot: false },
   ] as const)('a batch\'s $kind query: an app type is refused in its own entry and leaves no row; a platform type answers', async ({ kind, holdsRoot }) => {
-    const { scope, owner, call } = await galaxyWithMessage();
+    const { scope, owner, call } = await galaxyWithChat();
     const batch = (query: QueryDescriptor) => call(door(owner).sync(NONE, { subscriptions: [{ query: storedFormOf(kind, query) }] })) as Promise<SyncPage>;
-    const before = await messageRows(scope);
+    const before = await chatRows(scope);
     const refused = await batch(CHAT_QUERY);
     refusedNoVersion((refused.queries[storedHashOf(kind, CHAT_QUERY)] as { refused?: Error } | undefined)?.refused ?? null);
-    expect(await messageRows(scope)).toBe(before);
+    expect(await chatRows(scope)).toBe(before);
     const answered = (await batch(ORG_QUERY)).queries[storedHashOf(kind, ORG_QUERY)] as { snapshots?: Array<{ resourceId: string }> };
     expect((answered.snapshots ?? []).map((x) => x.resourceId)).toEqual(holdsRoot ? expect.arrayContaining([ROOT_NODE_ID]) : []);
   });
 
   it('a read and a batch\'s resource are judged by the stored type', async () => {
-    const { scope, owner, messageId, call } = await galaxyWithMessage();
-    const before = await rows(scope, `topic = '${messageId}'`);
-    refusedNoVersion(await answer(call(door(owner).read(NONE, messageId))));
-    // A batch names no type, so a `Message`'s id is refused in its own entry, and holds no row.
-    const refused = await call(door(owner).sync(NONE, { subscriptions: [{ resourceId: messageId }] })) as SyncPage;
-    refusedNoVersion((refused.resources[messageId] as { refused?: Error } | undefined)?.refused ?? null);
-    expect(await rows(scope, `topic = '${messageId}'`)).toBe(before);
+    const { scope, owner, chatId, call } = await galaxyWithChat();
+    const before = await rows(scope, `topic = '${chatId}'`);
+    refusedNoVersion(await answer(call(door(owner).read(NONE, chatId))));
+    // A batch names no type, so a `Chat`'s id is refused in its own entry, and holds no row.
+    const refused = await call(door(owner).sync(NONE, { subscriptions: [{ resourceId: chatId }] })) as SyncPage;
+    refusedNoVersion((refused.resources[chatId] as { refused?: Error } | undefined)?.refused ?? null);
+    expect(await rows(scope, `topic = '${chatId}'`)).toBe(before);
     // A node's id is stored under the platform's type, so both answer.
     expect((await call(door(owner).read(NONE, ROOT_NODE_ID)) as any)?.value?.slug).toBe('root');
     const answered = await call(door(owner).sync(NONE, { subscriptions: [{ resourceId: ROOT_NODE_ID }] })) as SyncPage;
@@ -313,7 +313,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   });
 
   it('the roster of an app type\'s query is refused by push and leaves no row; a platform type\'s is kept', async () => {
-    const { scope, owner, call } = await galaxyWithMessage();
+    const { scope, owner, call } = await galaxyWithChat();
     await call(door(owner).subscribeCurrentSubscribers(NONE, CHAT_QUERY));
     await vi.waitFor(() => {
       expect(owner.lastQuerySubscribersUpdate?.queryHash).toBe(storedHashOf('current', CHAT_QUERY));
@@ -325,10 +325,10 @@ describe('a call with no version reaches the platform\'s types only', () => {
   });
 
   it('a write: an app type is refused for its missing version, a platform type by the platform-type check', async () => {
-    const { scope, owner, messageId, call } = await galaxyWithMessage();
+    const { scope, owner, call } = await galaxyWithChat();
     const root = await rootRow(scope);
-    const create = (typeName: string, nodeId: string) => ({ op: 'create', typeName, nodeId, value: { chat: DEFAULT_CHAT_ID, content: 'x' } });
-    refusedNoVersion(await answer(call(door(owner).transaction(NONE, { [uuid()]: create('Message', MESSAGES_NODE_ID) }))));
+    const create = (typeName: string, nodeId: string) => ({ op: 'create', typeName, nodeId, value: { title: 'x' } });
+    refusedNoVersion(await answer(call(door(owner).transaction(NONE, { [uuid()]: create('Chat', MESSAGES_NODE_ID) }))));
     // The gate lets these through, since each names only a platform type, and the second check
     // refuses them, with a version or without.
     const platformOps: Array<Record<string, unknown>> = [
@@ -346,14 +346,14 @@ describe('a call with no version reaches the platform\'s types only', () => {
     // One op of each kind: the app's op refuses the whole call, so nothing is written.
     const second = uuid();
     refusedNoVersion(await answer(call(door(owner).transaction(NONE, {
-      [uuid()]: create('_OrgNode', ROOT_NODE_ID), [second]: create('Message', MESSAGES_NODE_ID),
+      [uuid()]: create('_OrgNode', ROOT_NODE_ID), [second]: create('Chat', MESSAGES_NODE_ID),
     }))));
     expect(await call(door(owner).read(CHAT_MESSAGE_ONTOLOGY_VERSION, second))).toBeNull();
     expect(await rootRow(scope)).toBe(root);
   });
 
   it('a batch is judged subscription by subscription', async () => {
-    const { scope, owner, call } = await galaxyWithMessage();
+    const { scope, owner, call } = await galaxyWithChat();
     const page = await call(door(owner).sync(NONE, { subscriptions: [{ query: storedFormOf('current', ORG_QUERY) }, { query: storedFormOf('current', CHAT_QUERY) }] })) as
       { queries: Record<string, { refused?: Error }> };
     expect(page.queries[storedHashOf('current', ORG_QUERY)]).toBeDefined();
@@ -363,7 +363,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   });
 
   it('an invite runs with the host\'s version and with none', async () => {
-    const { owner, call } = await galaxyWithMessage();
+    const { owner, call } = await galaxyWithChat();
     for (const version of [CHAT_MESSAGE_ONTOLOGY_VERSION, NONE]) {
       const ack = await call(door(owner).invite(version, [{ email: `vr-${uuid().slice(0, 8)}@example.com`, grants: [{ nodeId: ROOT_NODE_ID, permission: 'read' }] }])) as { accepted: number };
       expect(ack.accepted).toBe(1);
@@ -371,7 +371,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   });
 
   it('the tree gate: a version that differs is stale, the host\'s version and none both write', async () => {
-    const { owner, call } = await galaxyWithMessage();
+    const { owner, call } = await galaxyWithChat();
     const ensure = (version: string | undefined, id: string) =>
       call(door(owner).orgTree(version).ensureNode(id, ROOT_NODE_ID, `n-${id.slice(0, 8)}`, 'A node'));
     const stale = uuid();
@@ -391,8 +391,8 @@ describe('a call with no version reaches the platform\'s types only', () => {
    * reports through, and answers a call with no version that names an app's type with
    * `InvalidArgumentError`. A member added to the door fails the key comparison until it has a row.
    */
-  const WALK_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': 'walk' } };
-  type Walked = { owner: NebulaClientTest; messageId: string; call: (remote: unknown) => Promise<unknown> };
+  const WALK_QUERY: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: { 'value.title': 'walk' } };
+  type Walked = { owner: NebulaClientTest; chatId: string; call: (remote: unknown) => Promise<unknown> };
   /** A roster's refusal arrives by push, keyed by the query's hash. */
   const rosterError = async ({ owner, call }: Walked, version: string | undefined, query: QueryDescriptor) => {
     await call(door(owner).subscribeCurrentSubscribers(version, query));
@@ -401,13 +401,13 @@ describe('a call with no version reaches the platform\'s types only', () => {
   };
   const GATED: Record<string, { withVersion: (w: Walked, v: string | undefined) => Promise<Error | null>; namesAppType: boolean }> = {
     transaction: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).transaction(v, {
-      [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'walk' } } }))) },
-    read: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).read(v, messageId))) },
+      [uuid()]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'walk' } } }))) },
+    read: { namesAppType: true, withVersion: ({ owner, call, chatId }, v) => answer(call(door(owner).read(v, chatId))) },
     queryCurrent: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryCurrent(v, WALK_QUERY))) },
     queryLatest: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryLatest(v, WALK_QUERY))) },
     queryDeleted: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).queryDeleted(v, WALK_QUERY))) },
     querySnapshots: { namesAppType: true, withVersion: ({ owner, call }, v) => answer(call(door(owner).querySnapshots(v, WALK_QUERY))) },
-    subscribeCurrentSubscribers: { namesAppType: true, withVersion: (w, v) => rosterError(w, v, { ...WALK_QUERY, filter: { 'value.chat': `walk-${v ?? 'none'}` } }) },
+    subscribeCurrentSubscribers: { namesAppType: true, withVersion: (w, v) => rosterError(w, v, { ...WALK_QUERY, filter: { 'value.title': `walk-${v ?? 'none'}` } }) },
     // With no version a batch refuses subscription by subscription, inside the page it answers.
     sync: { namesAppType: true, withVersion: async ({ owner, call }, v) => {
       try {
@@ -420,7 +420,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
     invite: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).invite(v, []))) },
     orgTree: { namesAppType: false, withVersion: ({ owner, call }, v) => answer(call(door(owner).orgTree(v).getState())) },
     // A read names the resource whose file it asks for, so the gate judges that resource's type.
-    files: { namesAppType: true, withVersion: ({ owner, call, messageId }, v) => answer(call(door(owner).files.tickets(v, { reads: [{ resourceId: messageId, validFrom: '2026-01-01T00:00:00.000Z', fileId: crypto.randomUUID() }] }))) },
+    files: { namesAppType: true, withVersion: ({ owner, call, chatId }, v) => answer(call(door(owner).files.tickets(v, { reads: [{ resourceId: chatId, validFrom: '2026-01-01T00:00:00.000Z', fileId: crypto.randomUUID() }] }))) },
   };
   const UNGATED: Record<string, string> = {
     unsubscribeCurrentSubscribers: 'a stale page must still be able to drop its row',
@@ -428,7 +428,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
     installOntologyVersion: 'admits only the installer, and is what changes the version',
   };
   it('every member of the door is gated, or says why not', async () => {
-    const w = await galaxyWithMessage();
+    const w = await galaxyWithChat();
     const keys = await (runInDurableObject as any)((env as any).GALAXY.getByName(w.scope), (inst: any) => Object.keys(inst.resources)) as string[];
     expect(keys.sort()).toEqual([...Object.keys(GATED), ...Object.keys(UNGATED)].sort());
     for (const [member, row] of Object.entries(GATED)) {
@@ -443,7 +443,7 @@ describe('a call with no version reaches the platform\'s types only', () => {
   });
 
   it('a roster\'s unsubscribe carries no version and drops the row', async () => {
-    const { scope, owner, call } = await galaxyWithMessage();
+    const { scope, owner, call } = await galaxyWithChat();
     const hash = storedHashOf('current', CHAT_QUERY);
     await call(door(owner).subscribeCurrentSubscribers(CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_QUERY));
     await vi.waitFor(async () => expect(await rows(scope, `kind = 'roster' AND topic = '${hash}'`)).toBe(1));
@@ -568,7 +568,7 @@ describe('every op on an empty host takes the same path', () => {
     const scope = newGalaxy();
     const owner = await galaxyOwner(scope);
     const txn = await owner.lmz.callAsync('GALAXY', scope, door(owner).transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-      [uuid()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'first' } },
+      [uuid()]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'first' } },
     })) as TransactionResult;
     expect(txn.ok).toBe(true);
     // A second fresh Galaxy, so each first answer is taken on an empty host.

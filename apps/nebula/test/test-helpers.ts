@@ -6,15 +6,16 @@
 import { expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { parseJwtUnsafe } from '@lumenize/crypto';
-import { NEBULA_SUB, RESERVED_STAR_SLUGS } from '@lumenize/mesh/auth';
+import { RESERVED_STAR_SLUGS } from '@lumenize/mesh/auth';
 import type { AuthClaims } from '@lumenize/mesh/auth';
 import { hostOrigin } from '@lumenize/mesh/client';
-import { ABOUT_NODE_ID, APP_CHATS_NODE_ID, NebulaClient, ROOT_NODE_ID } from '@lumenize/resources';
+import { ABOUT_NODE_ID, APP_CHATS_NODE_ID, NebulaClient, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
 import type { NebulaClientConfig } from '@lumenize/resources';
-import type { QueryPage, Snapshot } from '@lumenize/resources';
+import type { QueryPage, SnapshotMeta } from '@lumenize/resources';
 import type { Galaxy } from '../src/galaxy';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../src/chat-constants';
-import { roundsOf, turnCalls } from '../src/participants';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID, type TurnSummary } from '../src/chat-constants';
+import type { StoredRound } from '../src/model-reply';
+import { roundsOf, turnCalls, TURN_SUMMARIES } from '../src/participants';
 import type { TurnCall } from '../src/participants';
 import {
   requestUniverseClaim, requestStarClaim, requestMagicLink, createGalaxyViaFacade, consumeLink,
@@ -628,20 +629,42 @@ export async function turnCallsOf(client: NebulaClient, scope: string, messageId
   return turnCalls(read.snapshots);
 }
 
-/**
- * The calls of the turn whose agent message reads `content`, once that message has landed. `ids`
- * answers the ids of the chat's messages, as a subscription to them has it.
- */
-export async function turnCallsSaying(
-  client: NebulaClient, scope: string, ids: () => readonly string[], content: string, timeout = 20_000,
-): Promise<TurnCall[]> {
-  let found: string | undefined;
-  await vi.waitFor(async () => {
-    for (const id of ids()) {
-      const snap = await client.resources.read('Message', id) as Snapshot | null;
-      if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as { content: string }).content === content) found = id;
-    }
-    expect(found, `an agent message reading: ${content}`).toBeDefined();
-  }, { timeout, interval: 250 });
-  return turnCallsOf(client, scope, found!);
+/** What the turn that ended in the reply `messageId` came to, or `undefined` where the agent's post ended no turn. */
+export async function turnSummaryOf(client: NebulaClient, messageId: string): Promise<TurnSummary | undefined> {
+  const { snapshots } = await client.resources.queryCurrent({ ...TURN_SUMMARIES, filter: { 'value.message': messageId } });
+  return snapshots[0]?.value as TurnSummary | undefined;
 }
+
+/** The rounds of the turn that ended in the reply `messageId`, in order. */
+export async function turnRoundsOf(client: NebulaClient, messageId: string): Promise<QueryPage['snapshots']> {
+  const { snapshots } = await client.resources.queryCurrent(roundsOf(messageId));
+  const indexOf = ({ value }: { value: unknown }) => (value as StoredRound).index;
+  return snapshots.sort((a, b) => indexOf(a) - indexOf(b));
+}
+
+/** The calls of the turn whose reply reads `content`, once that reply has committed. */
+export async function turnCallsSaying(client: NebulaClient, scope: string, content: string, timeout = 20_000): Promise<TurnCall[]> {
+  const { id } = await agentPost(client, `reads "${content}"`, (value) => value.content === content, timeout);
+  return turnCallsOf(client, scope, id);
+}
+
+/** A post in Studio's chat, with its id. */
+export type StudioPost = { id: string; value: { content: string; answers?: string[] }; meta: SnapshotMeta };
+
+/** The first of the agent's posts in Studio's chat that `is` accepts, once one is there. */
+async function agentPost(client: NebulaClient, what: string, is: (value: StudioPost['value']) => boolean, timeout: number): Promise<StudioPost> {
+  return vi.waitFor(async () => {
+    const found = (await client.resources.queryCurrent(postsOf(MESSAGES_NODE_ID))).snapshots
+      .find(({ meta, value }) => writtenByAgent(meta) && is(value as StudioPost['value']));
+    if (!found) throw new Error(`no post of the agent's ${what}`);
+    return { id: found.resourceId, value: found.value as StudioPost['value'], meta: found.meta };
+  }, { timeout, interval: 100 });
+}
+
+/** The agent's post whose first answer is `post`, once it has committed. */
+export const replyTo = (client: NebulaClient, post: string, timeout = 15_000): Promise<StudioPost> =>
+  agentPost(client, `answers ${post} first`, ({ answers }) => answers?.[0] === post, timeout);
+
+/** The agent's post whose content contains `content`, once it has committed. */
+export const agentPostSaying = (client: NebulaClient, content: string, timeout = 20_000): Promise<StudioPost> =>
+  agentPost(client, `contains "${content}"`, (value) => value.content.includes(content), timeout);

@@ -45,14 +45,13 @@ export interface GateResult {
 }
 
 /** Cap on the fed-back / persisted error tail (bounded so it neither bloats
- *  the prompt nor harms eval-fixture portability when persisted in the codegen record). */
+ *  the prompt nor harms eval-fixture portability). */
 const MAX_ERROR_TAIL = 4000;
 
 /**
  * Strip host-absolute paths + bundler/workerd-internal frames and bound the length.
  * Raw `@vue/compiler-sfc` / `tsc` output can embed absolute paths or internal
- * stack frames; unbounded it bloats the prompt and harms eval-fixture portability
- * (the corpus persists this on the agent Message's codegen record).
+ * stack frames; unbounded it bloats the prompt and harms eval-fixture portability.
  */
 export function sanitizeErrorTail(raw: string): string {
   let s = raw

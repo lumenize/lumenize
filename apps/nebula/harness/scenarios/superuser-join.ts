@@ -30,19 +30,20 @@
  *  5. **As the user, a change to the app's tree is recorded as the user's, with the superuser as
  *     actor.** The child calls the app's node from the account's page and makes a node there.
  *     *Reds if the record names the superuser as subject, or no actor.*
- *  6. **As the user, the superuser cannot read the app's chat.** A call to another mesh node
- *     carries no ontology version and answers only for platform types (ADR-024), and the child
- *     lives on the account's page. So the user's Studio opens only under the superuser's own
- *     name, which is limb 2. *Reds if a call to another node comes to carry a version, which
- *     would be a change to ADR-024 this scenario should hear about.*
+ *  6. **As the user, the superuser reads the posts of the app, and none of the app's own data.** A
+ *     call to another mesh node carries no ontology version, so it answers only for the platform's
+ *     types (ADR-024). A post is one, and `Chat`, which stands for any type of an app's, is not. The
+ *     child lives on the account's page, so the user's Studio itself opens only under the
+ *     superuser's own name, which is limb 2. *Reds if a post stops being a platform type, or if a
+ *     call to another node comes to carry a version, which would be a change to ADR-024.*
  *
  * `needsContainer = false`: logins, tokens and the tree, and never a build. No model runs.
  */
 import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { parseJwtUnsafe } from '@lumenize/crypto';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
-import { DEFAULT_CHAT_ID, messagesOf, StudioClient } from '@lumenize/nebula/client';
+import { ROOT_NODE_ID, postsOf } from '@lumenize/resources/client';
+import { StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, superuserEmail } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
@@ -120,7 +121,7 @@ export async function run(stack: DevStack): Promise<void> {
     const coachOnApp = await connectDriver(stack, { scope: app, Client: StudioClient, session: onApp });
     drivers.push(coachOnApp);
     assert.notEqual(coachOnApp.sub, user.sub, 'the superuser and the user must be two people');
-    const thread = await within(coachOnApp.client.resources.queryCurrent(messagesOf(DEFAULT_CHAT_ID)), 'the thread', 30_000);
+    const thread = await within(coachOnApp.client.resources.queryCurrent(postsOf(MESSAGES_NODE_ID)), 'the thread', 30_000);
     assert.deepEqual(thread.snapshots, [], 'the chat thread must answer the superuser, and nobody has posted');
     const seen = await within(coachOnApp.client.resources.read('_OrgNode', usersNode), "the user's node", 30_000);
     assert.equal((seen?.value as { slug?: string } | undefined)?.slug, 'plans', "the superuser must read the user's node");
@@ -149,7 +150,6 @@ export async function run(stack: DevStack): Promise<void> {
     // ── LIMB 5: a change made as the user ────────────────────────────────────────────────────
     const galaxy = asUser.at({ bindingName: 'GALAXY', instanceName: app });
     const coachedNode = crypto.randomUUID();
-    // The positive control for limb 6: a call from the child does land on the app's node.
     assert.equal(await refusal(galaxy.orgTree.ensureNode(coachedNode, ROOT_NODE_ID, 'coached', 'Coached')), 'resolved',
       "as the user, a tree write at the app must land: the user's dominion runs down from the account");
     const record = (await within(coachOnApp.client.resources.read('_OrgNode', coachedNode), 'the coached node', 30_000))?.meta.recordedClaims;
@@ -158,11 +158,18 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(record?.aud, account, "the node's record must name the page the change came from");
     console.error("  ✓ limb 5 — a node made as the user at the app is recorded as the user's, with the superuser as actor");
 
-    // ── LIMB 6: the chat, as the user ────────────────────────────────────────────────────────
-    const chat = await refusal(galaxy.resources.queryCurrent(messagesOf(DEFAULT_CHAT_ID)));
-    assert.equal(chat, "InvalidArgumentError: queryCurrent names a type of an app's, and a call to another mesh node reaches only the platform's types, since it carries no ontology version",
-      "the child lives on the account's page, so the app's chat must not answer it");
-    console.error("  ✓ limb 6 — as the user, the app's chat did not answer: the user's Studio opens only under the superuser's own name");
+    // ── LIMB 6: posts and the app's own data, as the user ────────────────────────────────────
+    // On the user's own node, where a post starts no turn.
+    const post = crypto.randomUUID();
+    await within(user.client.resources.transaction({
+      [post]: { op: 'create', typeName: '_ChatMessage', nodeId: usersNode, value: { content: 'Where do my plans go?' } },
+    }), "the user's post", 30_000);
+    const posts = await within(galaxy.resources.queryCurrent(postsOf(usersNode)), 'the posts, as the user', 30_000);
+    assert.deepEqual(posts.snapshots.map(({ resourceId }) => resourceId), [post], "as the user, the posts at the app must answer: a post is one of the platform's types");
+    assert.equal(await refusal(galaxy.resources.queryCurrent({ typeName: 'Chat', nodeId: usersNode, filter: {} })),
+      "InvalidArgumentError: queryCurrent names a type of an app's, and a call to another mesh node reaches only the platform's types, since it carries no ontology version",
+      "the child lives on the account's page, so the app's own data must not answer it");
+    console.error("  ✓ limb 6 — as the user, the app's posts answered from the account's page, and its own data did not");
   } finally {
     for (const d of drivers.reverse()) d.dispose();
   }

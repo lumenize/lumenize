@@ -24,13 +24,12 @@
  * decides every claim here; nothing about the fan-out is constructed on this side.
  */
 import assert from 'node:assert/strict';
-import { MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { QuerySubscription } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { provisionAndLogin } from '../../test/lib/email-login';
 import { sharedApp } from '../lib/shared-app';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { postsOf, ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = false;
 
@@ -68,21 +67,17 @@ export async function run(stack: DevStack): Promise<void> {
     const originator = await connectDriver(stack, { scope: SCOPE, session });
     drivers.push(originator);
 
-    // ── A chat with one message in it, so the query below has a membership to start from ──
-    const chatId = crypto.randomUUID();
+    // ── An orgTree node with one post at it, so the query below has a membership to start from. It
+    //    is not the chat's own node, so neither post starts a turn of the agent's ──
+    const nodeId = crypto.randomUUID();
+    await originator.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, 'broadcast', 'Broadcast width');
     const seedMessageId = crypto.randomUUID();
     const seeded = await originator.client.resources.transaction({
-      [chatId]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'broadcast width' } },
-      [seedMessageId]: {
-        op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
-        value: { chat: chatId, content: 'seed' },
-      },
+      [seedMessageId]: { op: 'create', typeName: '_ChatMessage', nodeId, value: { content: 'seed' } },
     });
     assert.equal(seeded.kind, 'committed', `seed transaction should commit, got kind=${seeded.kind}`);
 
-    const chatQuery = {
-      typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': chatId },
-    };
+    const posts = postsOf(nodeId);
 
     // ── SUBSCRIBERS: one person, many tabs, all held by the Galaxy ──
     for (let i = 0; i < SUBSCRIBER_COUNT; i += CONNECT_BATCH) {
@@ -95,7 +90,7 @@ export async function run(stack: DevStack): Promise<void> {
     const subscribers = drivers.slice(1);
     assert.equal(subscribers.length, SUBSCRIBER_COUNT, 'every subscriber connection must be up');
 
-    for (const d of subscribers) handles.push(d.client.resources.subscribeCurrent(chatQuery));
+    for (const d of subscribers) handles.push(d.client.resources.subscribeCurrent(posts));
     await Promise.all(handles.map((h) => h.ready));
 
     // ── POSITIVE CONTROL: the subscriptions are live and the query is the right one. Without
@@ -111,10 +106,7 @@ export async function run(stack: DevStack): Promise<void> {
     // ── THE FAN-OUT UNDER TEST: one commit, pushed to every subscriber ──
     const wideMessageId = crypto.randomUUID();
     const committed = await originator.client.resources.transaction({
-      [wideMessageId]: {
-        op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
-        value: { chat: chatId, content: 'to every subscriber' },
-      },
+      [wideMessageId]: { op: 'create', typeName: '_ChatMessage', nodeId, value: { content: 'to every subscriber' } },
     });
     assert.equal(committed.kind, 'committed',
       `the wide-fanout transaction should commit, got kind=${committed.kind} — a broadcast that throws fails the commit that triggered it`);

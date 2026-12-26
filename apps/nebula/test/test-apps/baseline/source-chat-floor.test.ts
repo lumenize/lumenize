@@ -1,7 +1,7 @@
 /**
  * The source entries at the CHAT FLOOR (`.claude/rules/security.md`'s design-floor line): `readSource`,
  * `writeSource` and `buildNow` carry `requireChatFloor` — DAG
- * `write` at the `messages` node, the same check a Message create passes at the door — so a
+ * `write` at the `messages` node, the same check that creating a post passes at the door — so a
  * collaborator whose message triggers a turn that writes and builds under their own claims
  * can make the same calls directly. Real invited identities, the shape of the real-host
  * block in `confine-org-plane.test.ts`; every refusal is matched on its MESSAGE (a boundary
@@ -19,21 +19,19 @@
  *  - F4 a direct write is RECORDED: `writeSource`'s debug line carries the caller's
  *    projection (ADR-016 — a direct edit answers "who and when" as a turn's does).
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID, deriveKind } from '@lumenize/nebula';
+import { AGENTS_FILES_NODE_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
-import { AGENT_SETTINGS_ID, type Snapshot } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID } from '@lumenize/resources';
 import { ROW_PATH } from '../../../src/build-report';
-import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, turnCallsOf } from '../../test-helpers';
+import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, turnCallsOf, replyTo } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `scf-${crypto.randomUUID().slice(0, 8)}.app`;
 const OID_RE = /^[0-9a-f]{40}$/;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
 let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
@@ -106,7 +104,7 @@ describe('the source entries sit at the chat floor', () => {
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().setChatSourceForTest(next), { timeoutMs: 60_000 });
     // An op pinned to the new version makes the Galaxy install it.
     const posted = await owner.lmz.callAsync('GALAXY', scope, (owner.ctn() as any).resources.transaction('chat-next', {
-      [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'on next' } },
+      [crypto.randomUUID()]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'on next' } },
     }), { timeoutMs: 60_000 }) as { ok: boolean };
     expect(posted.ok).toBe(true);
     expect(await owner.lmz.callAsync('GALAXY', scope, owner.ctn<GalaxyTest>().installedChatVersionForTest())).toBe('chat-next');
@@ -198,26 +196,20 @@ describe('the source entries sit at the chat floor', () => {
       ] } }] },
       { choices: [{ message: { content: 'Still here after the revoke.', reasoning_content: '', tool_calls: [] } }] },
     ]);
-    using sub = owner.resources.subscribeCurrent(chatQuery); await sub.ready;
     const posted = await member.postUserMessage('are you there?');
     await owner.lmz.callAsync('GALAXY', scope, owner.ctn<Galaxy>().resources.orgTree().revokePermission(MESSAGES_NODE_ID, payload.sub));
     try {
-      await vi.waitFor(async () => {
-        const ids = [...sub.resourceIds!];
-        const snaps = await Promise.all(ids.map((id) => owner.resources.read('Message', id) as Promise<Snapshot | null>));
-        const at = snaps.findIndex((x) => x && deriveKind(x.meta.recordedClaims) === 'agent' && (x.value as { replyTo?: string }).replyTo === posted);
-        expect(at).toBeGreaterThanOrEqual(0);
-        expect((snaps[at]!.value as { content?: string }).content).toBe('Still here after the revoke.');
-        // The write the turn tried after the revoke: under the member's claims, and refused with
-        // the message a direct call gets, naming the `messages` node.
-        const [write, ...others] = await turnCallsOf(owner, scope, ids[at]!);
-        expect([write!.name, write!.error, write!.claims?.sub]).toEqual(['write_file', `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub]);
-        expect(write!.result).toBeUndefined();
-        // Mutation: hand the loop any of these entries without the floor's check → it answers.
-        expect(others.map((c) => [c.name, c.error, c.claims?.sub, c.result])).toEqual(
-          ['git', 'read_file', 'list_files', 'grep', 'remove_reference', 'read_resource', 'query_resources', 'write_resources']
-            .map((name) => [name, `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub, undefined]));
-      }, { timeout: 15000 });
+      const { id, value } = await replyTo(owner, posted);
+      expect(value.content).toBe('Still here after the revoke.');
+      // The write the turn tried after the revoke: under the member's claims, and refused with
+      // the message a direct call gets, naming the `messages` node.
+      const [write, ...others] = await turnCallsOf(owner, scope, id);
+      expect([write!.name, write!.error, write!.claims?.sub]).toEqual(['write_file', `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub]);
+      expect(write!.result).toBeUndefined();
+      // Mutation: hand the loop any of these entries without the floor's check → it answers.
+      expect(others.map((c) => [c.name, c.error, c.claims?.sub, c.result])).toEqual(
+        ['git', 'read_file', 'list_files', 'grep', 'remove_reference', 'read_resource', 'query_resources', 'write_resources']
+          .map((name) => [name, `write permission required on node ${MESSAGES_NODE_ID}`, payload.sub, undefined]));
     } catch (e) {
       // A red says WHY: the Galaxy's own turn entries ride the sink.
       const turn = entries.filter((x) => /nebula\.Galaxy\.(trigger|stream)/.test(x.namespace))

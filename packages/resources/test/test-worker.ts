@@ -512,12 +512,22 @@ export class SelfBuildingHostDO extends ResourcesHostDO {
       this.plane.doTransaction({ [resourceId]: { op: 'create', typeName: 'Board', nodeId, value: { title: 'by the principal' } } }, ''));
   }
 
-  /** Create a `Board` at `nodeId` as the agent principal through `ensureResource`, the write host
-   *  code makes with nobody waiting on its answer. Resolves `'created'`, or the refusal's message. */
-  ensureAsPrincipal(resourceId: string, nodeId: string): Promise<string> {
+  /** Create a `Board` at `nodeId` as the agent principal through `ensureResources`, the write host
+   *  code makes with nobody waiting on its answer, with a second `Board` in the same transaction
+   *  where `beside` names one. Resolves `'created'`, `'taken'`, or the refusal's message. */
+  ensureAsPrincipal(resourceId: string, nodeId: string, beside?: { id: string; nodeId: string }): Promise<string> {
     return this.lmz.asAgentPrincipal(HOST_PRINCIPAL, () =>
-      this.plane.ensureResource(resourceId, 'Board', nodeId, { title: 'ensured' })
-        .then(() => 'created', (error: Error) => error.message));
+      this.plane.ensureResources({
+        [resourceId]: { typeName: 'Board', nodeId, value: { title: 'ensured' } },
+        ...(beside ? { [beside.id]: { typeName: 'Board', nodeId: beside.nodeId, value: { title: 'beside' } } } : {}),
+      })
+        .then((created) => (created ? 'created' : 'taken'), (error: Error) => error.message));
+  }
+
+  /** The `validFrom` of each stored snapshot of `resourceId`. */
+  momentsOf(resourceId: string): string[] {
+    return this.ctx.storage.sql.exec<{ validFrom: string }>('SELECT validFrom FROM Snapshots WHERE resourceId = ? ORDER BY validFrom', resourceId)
+      .toArray().map((row) => row.validFrom);
   }
 
   /** Run `onStart` again over this object's storage, as the construction after an eviction does. */

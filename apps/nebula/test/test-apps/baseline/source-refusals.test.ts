@@ -1,6 +1,6 @@
 /**
  * The source check's refusals reach every reader of a build: the model's reply, the stored
- * record, the next turn's history, the thought panel, the bad-ending log and the landing.
+ * `TurnSummary`, the next turn's history, the thought process, the bad-ending log and the landing.
  *
  * This is the baseline lane, which scripts the model, because the real model cannot be made to
  * write a refused construct, nor to build refused and then clean in one turn. The `/live`
@@ -10,7 +10,7 @@
  *
  *  - A refused build hands the model each refusal whole: file and line, *Write instead*, and
  *    *Why* with its pointer into `.platform/docs/vapor.md`.
- *  - A refusal with no type finding is stored on the record, shown in the thought panel and the
+ *  - A refusal with no type finding is stored on the `TurnSummary`, shown in the thought process and the
  *    next turn's history, logged as a bad ending, and named in the reply.
  *  - A turn that builds refused and then clean lands the clean build and ends well. A later
  *    turn's history still shows the earlier turn's refusal.
@@ -20,18 +20,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { BuildRecord, BuildReport } from '../../../src/build-report';
 import { HISTORY_HEADER } from '../../../src/codegen-loop';
+import { thoughtProcess } from '../../../src/thought-process';
 import { checkVaporSource, refusalLine } from '../../../container/compiler/vapor-check';
-import { universeAdminClient } from '../../test-helpers';
+import { universeAdminClient, turnSummaryOf, replyTo, turnRoundsOf } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `sr-${crypto.randomUUID().slice(0, 8)}.app`;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-
 /** The refusals the job reports for a `v-memo` on line 2 of `src/App.vue`, made by the real check. */
 const V_MEMO = checkVaporSource('src/App.vue', '<script setup lang="ts"></script>\n<template><div v-memo="[a]">x</div></template>\n')
   .map(refusalLine);
@@ -57,30 +55,22 @@ async function setup() {
   const { client } = await universeAdminClient(
     StudioClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
   );
-  const sub = client.resources.subscribeCurrent(chatQuery);
-  await sub.ready;
   const faults = (f: object | object[]) => client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setBuildFaultsForTest(f));
   const seen = async (): Promise<Array<Array<{ role: string; content: string }>>> => {
     client.callGalaxyTakeSeenMessages(scope);
     await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     return client.lastResult as Array<Array<{ role: string; content: string }>>;
   };
-  /** Seed the script, post, and return the agent's durable reply to the post. */
-  const turn = async (script: unknown[], request: string): Promise<{ value: Record<string, unknown> }> => {
+  /** Seed the script, post, and return what the agent's reply to the post says, what its turn came to, and the thought process
+   *  Studio shows of the two. */
+  const turn = async (script: unknown[], request: string): Promise<{ content: string; build?: BuildRecord; thought: string }> => {
     await seen();
     client.callGalaxySeedChatScript(scope, script);
     await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     expect(client.lastError).toBeUndefined();
-    const id = await client.postUserMessage(request);
-    let reply: Snapshot | undefined;
-    await vi.waitFor(async () => {
-      for (const rid of sub.resourceIds ?? []) {
-        const snap = await client.resources.read('Message', rid) as Snapshot | null;
-        if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === id) { reply = snap; return; }
-      }
-      throw new Error('no reply yet');
-    }, { timeout: 15000 });
-    return reply as unknown as { value: Record<string, unknown> };
+    const { id, value } = await replyTo(client, await client.postUserMessage(request));
+    const summary = (await turnSummaryOf(client, id))!;
+    return { content: value.content, build: summary.build, thought: thoughtProcess(await turnRoundsOf(client, id), summary) };
   };
   const badEndings = () => entries.filter((e) => e.level === 'error' && e.message.startsWith('a turn ended badly')
     && e.data?.instanceName === scope).map((e) => e.message);
@@ -90,11 +80,11 @@ async function setup() {
     const at = system.indexOf(HISTORY_HEADER);
     return at < 0 ? '' : system.slice(at);
   };
-  return { scope, client, sub, faults, seen, turn, badEndings, history };
+  return { scope, client, faults, seen, turn, badEndings, history };
 }
 
 describe('the source check refusals reach every reader', () => {
-  it('a refused build hands the model each refusal whole, and the record, panel, history, log and reply all name it', async () => {
+  it('a refused build hands the model each refusal whole, and the summary, thought process, history, log and reply all name it', async () => {
     const t = await setup();
     // The real refusal, as the job reports it. Without these the rest proves nothing.
     expect(V_MEMO).toHaveLength(1);
@@ -116,13 +106,12 @@ describe('the source check refusals reach every reader', () => {
     const tool = afterBuild!.find((m) => m.role === 'tool' && m.content.includes('"sourceCheck"'))!;
     expect(JSON.parse(tool.content).sourceCheck).toEqual({ ran: true, refusals: V_MEMO });
 
-    // The stored record, the thought panel and the reply. Mutation: store only the
-    // findings → the record's refusals are absent.
-    const codegen = reply.value.codegen as { build?: BuildRecord };
-    expect(codegen.build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: V_MEMO });
-    expect(String(reply.value.thought)).toContain(refusal);
-    expect(String(reply.value.thought)).not.toContain('checked clean');
-    expect(reply.value.content).toBe('Added the list.\n\nThe preview was not updated: the source check refused the last build.');
+    // The stored summary, the thought process and the reply. Mutation: store only the
+    // findings → the summary's refusals are absent.
+    expect(reply.build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: V_MEMO });
+    expect(reply.thought).toContain(refusal);
+    expect(reply.thought).not.toContain('checked clean');
+    expect(reply.content).toBe('Added the list.\n\nThe preview was not updated: the source check refused the last build.');
     // The refusal condition removed from the bad-ending test → this line is absent.
     expect(t.badEndings()).toEqual(['a turn ended badly: source check refusals']);
 
@@ -147,8 +136,8 @@ describe('the source check refusals reach every reader', () => {
     const reply = await t.turn([step([write()]), step([build()]), step([write()]), step([build()]), step([complete('Fixed it.')])], 'fix it');
     // Mutation: the bad-ending test reads any build of the turn, not the last → a second line.
     expect(t.badEndings()).toEqual(['a turn ended badly: source check refusals']);
-    expect(reply.value.content).toBe('Fixed it.');
-    expect((reply.value.codegen as { build?: BuildRecord }).build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
+    expect(reply.content).toBe('Fixed it.');
+    expect(reply.build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
 
     await t.turn([text('ok')], 'thanks');
     const history = await t.history();
@@ -170,9 +159,9 @@ describe('the source check refusals reach every reader', () => {
     // The report really lacks the step, so this test is the old image's case.
     expect('sourceCheck' in report).toBe(false);
     expect(report.preview.refreshed).toBe(true);
-    expect(reply.value.content).toBe('Added the list.');
-    expect((reply.value.codegen as { build?: BuildRecord }).build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
-    expect(String(reply.value.thought)).toContain('checked clean');
+    expect(reply.content).toBe('Added the list.');
+    expect(reply.build).toEqual({ checked: ['src/App.vue'], findings: [], refusals: [] });
+    expect(reply.thought).toContain('checked clean');
     expect(t.badEndings()).toEqual([]);
     await t.faults({});
     await t.turn([text('ok')], 'thanks');

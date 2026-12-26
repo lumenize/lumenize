@@ -1,12 +1,20 @@
 /**
- * Drive the rendered Studio through login → post → reload, ASSERTING ON RENDER (the collapse's
- * Phase 4 rewrite — the old optimistic-echo assumption is gone): the posted marker must render from
- * the durable Message SUBSCRIPTION before the reload, and render AGAIN after it (fresh-heap history
+ * Drive the rendered Studio through login → post → reload, ASSERTING ON RENDER, since a post is
+ * never drawn from a local echo: the posted marker must render from
+ * the durable SUBSCRIPTION to the posts before the reload, and render AGAIN after it (fresh-heap history
  * restore). Captures (screenshot + a11y + console/network) ride every leg.
  *
  * After the reload, two posts made through the API must be listed by their latest write. The
  * earlier carries the higher id, so a thread listing the reload's ids as they came, in id order,
  * reds it.
+ *
+ * Last, **the page loads no turn's thought process until someone opens it.** The agent is asked to
+ * read a file, and the scenario reads the turn's stored first round for a stretch of its reasoning.
+ * The app is then opened in a page of its own. No frame that page's socket receives holds that
+ * stretch, or any call the turn made, until the reply's thought process is opened. The page then
+ * shows the reasoning, and names whose authority each call used. A round with no reasoning or no
+ * call would prove nothing, so the run fails there. Mutation: query the rounds as the chat opens,
+ * and the first check reds.
  *
  * Login uses the REAL magic-link loop (reusing the ui-smoke email helpers) — the proven path. See
  * FINDINGS.md for why cookie/token injection (skip-login) resists: the Studio SPA drives its own
@@ -27,7 +35,10 @@
 import assert from 'node:assert/strict';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, NEW_HOST_TIMEOUT_MS } from '../lib/harness';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, roundsOf, turnCalls } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
+import type { StoredRound } from '../../src/model-reply';
+import { waitForPost, waitForReply } from '../lib/replies';
 import { scenarioApp } from '../lib/kept-apps';
 import { bootStudioVite, launchChromium, instrumentedPage, captureArtifacts, holdFrames } from '../lib/browser';
 // Reuse the ui-smoke email loop (Node-safe, filters by scope) rather than duplicating it.
@@ -45,6 +56,9 @@ let LOGIN_EMAIL: string;
 
 /** Its subject is one Galaxy's chat in Studio, so on a deployed target it leases a kept app. */
 export const needsGalaxy = true;
+
+/** The turns before the last one's come first, each a real generation. */
+const TURN_TIMEOUT_MS = 300_000;
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -103,9 +117,8 @@ export async function run(stack: DevStack): Promise<void> {
       throw e;
     }
 
-    // 4. Submit a chat turn with a marker. There is NO optimistic echo any more (the
-    //    collapse's Phase 4): the sender's own message renders from the durable Message
-    //    SUBSCRIPTION like everyone else's — so this wait ASSERTS the whole
+    // 4. Submit a chat turn with a marker. There is NO optimistic echo: the sender's own
+    //    post renders from the SUBSCRIPTION like everyone else's — so this wait ASSERTS the whole
     //    post → commit → fanout → subscription-render pipeline, capable of failing.
     const marker = `harness browser check ${Date.now()}`;
     // Visible text only: the model's reasoning often quotes the request, and the stream transcript
@@ -123,7 +136,7 @@ export async function run(stack: DevStack): Promise<void> {
     const [earlier, later] = [`order earlier ${Date.now()}`, `order later ${Date.now()}`];
     for (const [id, content] of [[earlierId, earlier], [laterId, later]] as const) {
       const outcome = await api.client.resources.transaction({
-        [id]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content } },
+        [id]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content } },
       } as never);
       assert.equal(outcome.kind, 'committed', `an order post did not commit: ${JSON.stringify(outcome)}`);
     }
@@ -132,7 +145,7 @@ export async function run(stack: DevStack): Promise<void> {
     const before = await captureArtifacts(inst, 'studio-chat-before-reload');
 
     // 5b. RELOAD — the fresh-heap path: the SPA reconnects, re-opens the thread
-    //    subscription, and the marker renders AGAIN from the durable Message (history
+    //    subscription, and the marker renders AGAIN from the durable post (history
     //    restore). Asserted, not reported — this is exactly what the old scenario's
     //    optimistic echo could not distinguish.
     //    The reload's socket stalls at the first frame carrying a post, and holds every frame after
@@ -173,6 +186,65 @@ export async function run(stack: DevStack): Promise<void> {
     // regression guard against one coming back by accident.
     assert.equal(await page.locator('dialog.modal[open]').count(), 0,
       'a settled Studio must show no blocking dialog — the nickname is taken at consent, not here');
+
+    // 6. THE THOUGHT PROCESS LOADS WHEN IT IS OPENED, and not with the chat.
+    {
+      using posts = api.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID)); await posts.ready;
+      // The posts above are answered first: one that waits with them can be answered by a turn that
+      // took up another, and that turn reads no file.
+      await waitForReply(api, posts, await waitForPost(api, posts, login.sub, marker), TURN_TIMEOUT_MS);
+      for (const id of [earlierId, laterId]) await waitForReply(api, posts, id, TURN_TIMEOUT_MS);
+      const request = 'Work out which one file in this app a beekeeper who has never coded should read first. '
+        + 'Think it through before you do anything, then read that file with read_file, and tell me in one short sentence. Do not change any code.';
+      const ask = async () => {
+        const asked = crypto.randomUUID();
+        await api.client.resources.transaction({ [asked]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: request } } });
+        const reply = await waitForReply(api, posts, asked, TURN_TIMEOUT_MS);
+        const { snapshots } = await api.client.resources.queryCurrent(roundsOf(reply.id));
+        const reasoning = snapshots.map(({ value }) => value as StoredRound).find(({ index }) => index === 1)?.reasoning ?? '';
+        const calls = turnCalls(snapshots).filter(({ messageSnapshot, claims }) => messageSnapshot && claims);
+        // A stretch with nothing in it that JSON escapes reads the same in a frame, and one that no
+        // post holds can come only from the round.
+        const said = (await api.client.resources.queryCurrent(postsOf(MESSAGES_NODE_ID))).snapshots.map(({ value }) => (value as { content: string }).content);
+        const stretch = reasoning.split(/[^\w ,.']+/).map((s) => s.trim().slice(0, 80))
+          .filter((s) => s.length >= 20 && !said.some((content) => content.includes(s))).sort((a, b) => b.length - a.length)[0];
+        if (stretch && calls.length > 0) return { reply, calls, stretch };
+        console.error(`  this turn cannot show it: its first round holds ${reasoning.length} characters of reasoning, and the turn ${calls.length} call(s)`);
+        return undefined;
+      };
+      // How much the model reasons is its own choice, so it is asked again before the run gives up.
+      const shownBy = await ask() ?? await ask() ?? await ask();
+      assert.ok(shownBy, 'PROVED NOTHING: no turn held both reasoning in its first round and a call');
+      const { reply, calls, stretch } = shownBy;
+
+      const fresh = await page.context().newPage();
+      const frames: string[] = [];
+      fresh.on('websocket', (ws) => { ws.on('framereceived', ({ payload }) => { frames.push(String(payload)); }); });
+      await fresh.goto(`${scopeUrl(SCOPE)}/`, { waitUntil: 'domcontentloaded' });
+      const disclosure = fresh.locator(`[data-testid="thought-process"][data-message="${reply.id}"]`);
+      await disclosure.waitFor({ state: 'visible', timeout: 30_000 });
+      const received = () => frames.reduce((sum, frame) => sum + frame.length, 0);
+      const holding = (text: string) => frames.filter((frame) => frame.includes(text)).length;
+      const loaded = received();
+      assert.ok(holding(reply.id) > 0, 'the frames read must be the page\'s own: one must name the reply');
+      assert.equal(holding(stretch), 0, `no frame may hold the turn's reasoning before its thought process is opened: "${stretch}"`);
+      assert.equal(holding('messageSnapshot'), 0, 'nor a call the turn made');
+      console.error(`[studio-chat-reload] the page was sent ${loaded} characters before a thought process was opened`);
+
+      await disclosure.locator('summary').click();
+      const shownText = disclosure.getByTestId('thought-text');
+      await shownText.waitFor({ state: 'visible', timeout: 30_000 });
+      assert.ok((await shownText.textContent())?.includes(stretch), `the opened thought process must show the round's reasoning: "${stretch}"`);
+      assert.ok(holding(stretch) > 0, 'and a frame must have brought it, or the check before it could not have failed');
+      const marks = await disclosure.getByTestId('tool-call-mark').evaluateAll((els) => els.map((el) => ({ message: el.getAttribute('data-message'), sub: el.getAttribute('data-sub'), text: el.textContent ?? '' })));
+      assert.deepEqual(marks.map(({ message, sub }) => ({ message, sub })), calls.map(({ messageSnapshot, claims }) => ({ message: messageSnapshot!.id, sub: claims!.sub })), 'the page must mark each call with its post and whose authority it used');
+      assert.ok(marks.every(({ sub }) => sub === login.sub), 'the one person here is whose authority each call used');
+      // The thread's first post is this person's own, so its byline is their name alone.
+      const name = (await fresh.getByTestId('byline').first().textContent())!.trim();
+      for (const { text } of marks) assert.ok(name && text.includes(`under ${name}'s authority`), `a mark must name whose authority its call used, "${name}", and read "${text.trim()}"`);
+      console.error(`[studio-chat-reload] opening it brought ${received() - loaded} more, with ${marks.length} call mark(s)`);
+      await fresh.close();
+    }
 
     // Assert the HARNESS produced BOTH captures (capable-of-failing on the harness, not the feature).
     const { existsSync, statSync } = await import('node:fs');

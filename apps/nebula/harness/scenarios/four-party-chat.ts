@@ -13,14 +13,14 @@
  *    posted as itself, `{ sub: agent:lumenize }` with no `act`, and rendered via its
  *    seeded `Profile` ("Lumenize" + avatar).
  *
- * Every party sees every message on the SAME durable `Message` subscription; kinds and
+ * Every party sees every message on the SAME durable subscription to the chat's posts; kinds and
  * subjects are derived from the stamped recordedClaims, never from the values.
  */
 import assert from 'node:assert/strict';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot, NodeInviteAck } from '@lumenize/resources';
-import { ABOUT_ID } from '@lumenize/resources/client';
+import { ABOUT_ID, postsOf } from '@lumenize/resources/client';
 import { deriveKind, deriveParticipants, StudioClient } from '@lumenize/nebula/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { waitForEmail } from '@lumenize/email-test/client';
@@ -49,9 +49,7 @@ const PLATFORM_SCOPE = '_platform';
 /** A real (REST-lane) generation fits well inside this; silence past it is the failure. */
 const REPLY_TIMEOUT_MS = 240_000;
 
-const chatQuery = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-};
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -175,7 +173,7 @@ export async function run(stack: DevStack): Promise<void> {
         [ownerMsg, owner.sub, 'human'], [coachMsg, coachSession.sub, 'human'],
         [austenMsg, austenSession.sub, 'human'],
       ] as const) {
-        const snap = await client.client.resources.read('Message', id) as Snapshot;
+        const snap = await client.client.resources.read('_ChatMessage', id) as Snapshot;
         assert.equal(snap.meta.recordedClaims.sub, expectSub, `${who} sees ${id} attributed to its sender`);
         assert.equal(deriveKind(snap.meta.recordedClaims), expectKind, `${who} derives the right kind`);
       }

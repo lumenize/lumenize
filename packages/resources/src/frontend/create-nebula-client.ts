@@ -45,7 +45,6 @@ import {
   type ShallowRef,
 } from '@vue/reactivity';
 import * as vueReactivity from '@vue/reactivity';
-import { getCurrentInstance } from '@vue/runtime-core';
 import { debug } from '@lumenize/debug';
 import { preprocess } from '@lumenize/structured-clone';
 import { deepEquals } from './deep-equals';
@@ -119,33 +118,13 @@ function refusedWriteToast(error: Error, end: WriteRefusedEnd): Toast {
   }
 }
 
-// Vue 3 component render effects DO NOT activate their owning effectScope at
-// `run()` time — they only set `activeSub` (for dep tracking) and
-// `shouldTrack`. That means `getCurrentScope()` returns null inside a
-// component's render, so the factory's scope-based auto-subscribe never fires
-// when reads happen via Vue templates.
-//
-// To bridge: read Vue's `getCurrentInstance()` from `@vue/runtime-core`; if it
-// returns a component instance, use `instance.scope` as the lifecycle scope.
-// The component's scope is disposed automatically when the component unmounts,
-// so registered `onScopeDispose` callbacks fire at the right time.
-//
-// Vapor components (Vue 3.6 `<script setup vapor>`) are the opposite case:
-// `getCurrentInstance()` is null on their re-renders, but their render effects
-// DO run inside the component's scope (and each `v-for` item's), so the
-// `getCurrentScope()` branch in `trackRead` carries them and this fallback is
-// never reached. Measured, with a mutation witness, in
-// experiments/vue-vapor-autosubscribe/RESULTS.md.
-function getActiveVueScope(): EffectScope | null {
-  const instance = getCurrentInstance() as { scope?: EffectScope } | null;
-  return instance?.scope ?? null;
-}
-
-// A component's `computed()` or `watch` getter is run again outside its component: Vue re-runs a
-// computed during the render's dirty check, and a watcher from the scheduler, with no scope and no
-// instance active. So a `computed(() => store.resources.Todo[selectedId.value])` that switches ids
-// would read the new id under no scope and subscribe nothing. Such a read is held by every scope
-// that owns the subscriber running it (`scopesOwning`).
+// A read names the subscriber running it, and never the scope or the component instance active then,
+// because Vue often has neither. A virtual-DOM render runs with its component's instance active and
+// no scope. A Vapor render runs in its scope with no instance. A component's `computed()` or `watch`
+// getter is run again with neither: Vue re-runs a computed during the render's dirty check, and a
+// watcher from the scheduler. So a read is held by every scope that owns the subscriber running it
+// (`scopesOwning`), as in a `computed(() => store.resources.Todo[selectedId.value])` that switches
+// ids. `experiments/vue-vapor-autosubscribe/RESULTS.md` has the Vapor measurement.
 //
 // Vue's `setActiveSub` returns the subscriber running now as it swaps in another; `runtime-core`
 // imports it, and Vue leaves it out of its types. Its `activeSub` export is no substitute: Node's
@@ -338,6 +317,8 @@ export function createNebulaStore(
   // the readers of the key right now.
   const readMarks = new Map<string, ShallowRef<number>>();
   const scopesToSweep = new Set<EffectScope>();
+  // Reads by a computed that Vue had linked to nothing yet, which `ownReads` finds the owners of.
+  const readsToOwn: Array<{ key: string; mark: ShallowRef<number>; subscribe: () => HeldHandle | null; typeName: string }> = [];
   const pendingUnsubscribes = new Map<string, ReturnType<typeof setTimeout>>();
   // One held subscription handle per component-bound key. The factory's component-scope refcount collapses
   // N reads to this single handle; disposing it (after grace) releases the factory's contribution to the
@@ -376,34 +357,43 @@ export function createNebulaStore(
   // 0→1 subscribes (via `subscribe()`) and scope-dispose decrements → grace → dispose. Shared by resource
   // (`store.resources.<rt>.<rid>`), global-Profile (`store.lmz.profiles[id]`) and a store list's reads.
   function trackRead(key: string, subscribe: () => HeldHandle | null, typeName = ''): void {
-    // Every scope that owns the running subscriber holds the read: a render's
-    // component, a watcher's, and each component showing a computed, wherever Vue
-    // runs it (`scopesOwning`'s comment says why). A read no subscriber owns falls
-    // back to the standard `@vue/reactivity` scope (synthetic test scopes via
-    // `effectScope().run(...)`), then to Vue's component instance — render effects
-    // don't activate their owning scope, but `getCurrentInstance().scope` exposes it.
     const reader = getActiveSubscriber();
-    const owners = reader ? scopesOwning(reader) : [];
-    if (owners.length === 0) {
-      const scope = getCurrentScope() ?? getActiveVueScope();
-      if (!scope) return; // read outside any tracked context — no auto-subscribe
-      owners.push(scope);
+    // A read with no subscriber running is held until the scope it was made in ends. One made in no
+    // scope is held by nobody.
+    if (!reader) {
+      const scope = getCurrentScope();
+      if (scope) trackInScope(scope, key, subscribe, typeName, true);
+      return;
     }
-    // A read with no subscriber running is held until its scope ends. One a subscriber made is held
-    // while the subscriber reads it, so the subscriber reads the key's mark too, and a later sweep
-    // asks whether it still does. A computed on its first run is not yet linked to what reads it, so
-    // its owner comes from the fallback above, and it still counts as a subscriber's read.
-    let mark: ShallowRef<number> | undefined;
-    if (reader) {
-      mark = readMarks.get(key);
-      if (!mark) readMarks.set(key, mark = shallowRef(0));
-      void mark.value;
+    // A subscriber's read is held by every scope that owns the subscriber: a render's component, a
+    // watcher's, and each component showing a computed, wherever Vue runs it (`scopesOwning`'s
+    // comment says why). It is held while the subscriber reads it, so the subscriber reads the key's
+    // mark too, and a later sweep asks whether it still does.
+    let mark = readMarks.get(key);
+    if (!mark) readMarks.set(key, mark = shallowRef(0));
+    void mark.value;
+    const owners = scopesOwning(reader);
+    // A computed on its first run is not yet linked to what reads it. The run has ended by the next
+    // microtask, and the links are there.
+    if (owners.length === 0) {
+      if (readsToOwn.length === 0) queueMicrotask(ownReads);
+      readsToOwn.push({ key, mark, subscribe, typeName });
+      return;
     }
     for (const owner of owners) {
-      trackInScope(owner, key, subscribe, typeName, !reader);
-      if (!reader) continue;
+      trackInScope(owner, key, subscribe, typeName, false);
       if (scopesToSweep.size === 0) queueMicrotask(sweepScopes);
       scopesToSweep.add(owner);
+    }
+  }
+
+  /** Hold each read of {@link readsToOwn} in the scopes that now own it. One that still has none was
+   *  made by no component, and is held by nobody. */
+  function ownReads(): void {
+    for (const { key, mark, subscribe, typeName } of readsToOwn.splice(0)) {
+      const owners = scopesOwning(mark);
+      for (const owner of owners) trackInScope(owner, key, subscribe, typeName, false);
+      if (owners.length === 0 && !refcount.has(key) && !pendingUnsubscribes.has(key)) readMarks.delete(key);
     }
   }
 

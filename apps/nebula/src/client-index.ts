@@ -28,15 +28,16 @@ export type {
 
 // Chat identity + the platform chat-ontology version label (pure strings — the value a
 // chat client sends as its `ontologyVersion`).
-export { DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, AGENTS_FILES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from './chat-constants';
-export type { MessageSnapshot } from './chat-constants';
+export { CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, AGENTS_FILES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from './chat-constants';
+export type { MessageSnapshot, TurnSummary } from './chat-constants';
+export { thoughtProcess } from './thought-process';
 
 // Participant derivation — display identity from the stamped `meta.recordedClaims`
 // (author from `sub`, kind from whether that subject is the agent). Pure.
 export { deriveKind, deriveParticipants, waitingPosts } from '@lumenize/resources/client';
 export type { ParticipantKind, ParticipantRef, ThreadMessage } from '@lumenize/resources/client';
-export { toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
-export type { ToolCallMark, TurnCall, StoredMessage } from './participants';
+export { toolCallMarks, roundsOf, TURN_SUMMARIES, SERVED_BUILDS, turnCalls, postAnswered, messageByline } from './participants';
+export type { ToolCallMark, TurnCall } from './participants';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,
   type PreviewFrameState, type PreviewFrameEvent, type PreviewFrameAction, type PendingRequest,

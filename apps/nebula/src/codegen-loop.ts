@@ -28,7 +28,7 @@ import type { InstallOntologyVersionAnswer, WireOperationDescriptor } from '@lum
 import type { MessageSnapshot } from './chat-constants';
 import {
   parseModelTurn, parseToolCall, ran, roundOf, sentBack, STEP_PARAMS, toolResultMessage,
-  type CallClaims, type ModelParams, type ParsedModelTurn, type ParsedToolCall, type StoredCall, type StoredRound,
+  type CallClaims, type ModelParams, type ParsedToolCall, type StoredCall, type StoredRound,
 } from './model-reply';
 import { buildIsClean, formatProblems, formatProblemsInline, problemsOf, problemsOfRecord, stepFailed } from './build-report';
 import { stepLine } from '@lumenize/resources/turn-liveness';
@@ -39,7 +39,7 @@ import { GREP_LIMIT, modelText } from './tool-output';
 import { resourceToolDefinitions, type QueryResourcesArgs, type WriteAnswer } from './resource-tools';
 import { AGENTS_FILES_NODE_ID } from './chat-constants';
 import { gitSubcommand, type GitResult } from './git-tool';
-import type { BuildRecord, BuildReport, Finding, StepResult } from './build-report';
+import type { BuildRecord, BuildReport } from './build-report';
 
 // Re-exported for the loop's consumers (tests, the Galaxy record) — the shapes live in
 // the `./build-report` leaf so the container job can share them.
@@ -573,23 +573,16 @@ export interface ChatMessage {
 /** A message as a model call sends it: every picture's bytes read in, so neither lane meets an id. */
 export type SentMessage = Omit<ChatMessage, 'content'> & { content: string | (TextPart | SentImagePart)[] };
 
-/** A tool's throw that means the post the turn took up changed under it: told by `name`, as the
- *  Resources plane's errors are. Nothing ran, and nothing more may run under the old snapshot. */
-const postMoved = (e: unknown): boolean => e instanceof Error && e.name === 'ResourceMovedOnError';
 /** A refusal for want of a grant, by `name`. */
 const permissionDenied = (e: unknown): boolean => e instanceof Error && e.name === 'PermissionDeniedError';
-/** The error a call records when the post its turn took up moved on before it ran, which ends the
- *  turn `post-moved` when the turn is rebuilt. Exported for a host that records a call's outcome
- *  itself, as the Galaxy does for a tab's answer. */
-export const POST_MOVED_DETAIL = 'the post this turn took up was edited or deleted while it ran';
 
+/** Why a turn stopped. Its `TurnSummary` stores it. */
 export type StopReason =
   | 'complete'        // mark_complete
   | 'max-depth'       // maxToolDepth cap
   | 'loop-detected'   // identical tool-call repeat OR repeated model text
   | 'no-tool-calls'   // model replied with text only (m2c) — safe termination
   | 'build-unavailable' // the container step failed TWICE in one turn — nothing the model writes changes that
-  | 'post-moved'      // the post the turn took up was edited or deleted while it ran
   | 'conflict'        // another writer changed a round of this turn
   | 'interrupted'     // a wake found the same model call cut off twice
   | 'deadline'        // the run passed the generation deadline, and our own code ended the turn
@@ -603,22 +596,21 @@ export interface LoopResult {
   /** The turn's stored rounds, the closing step's not counted: the whole turn's, however many
    *  invocations it took. A model call that failed left no round and is not counted. */
   rounds: number;
-  /** Every call of the turn with its result or error, worked out from its rounds: what the
-   *  agent `Message`'s thought panel shows of what was written. */
+  /** Every call of the turn with its result or error, worked out from its rounds. */
   toolCalls: ToolCall[];
   /** The full assembled transcript (system + user + assistant/tool/user rounds). */
   messages: ChatMessage[];
   /** Paths the turn wrote (normalized), worked out from its rounds — `write_file` and `edit_file` alike. */
   appliedPaths: string[];
-  /** The last container build's report (the codegen record's `build` source). */
+  /** The last container build's report, which the turn's summary takes its build check from. */
   lastBuild?: BuildReport;
-  /** Final assistant text (the recorder's `output`). */
+  /** The model's last text, which the reply is made from. */
   output: string;
-  /** Accumulated chain-of-thought across rounds (the recorder's `reasoning`). */
-  reasoning: string;
-  /** What stopped the turn, for our logs. It may quote the model service's own error, so a stop
-   *  with a line of ours shows a person that line instead. */
+  /** What stopped the turn, in words our own code wrote. The turn's `TurnSummary` stores it, which
+   *  everyone in the chat can read, so it never quotes a caught Error. */
   detail?: string;
+  /** What a call to the model threw, for the log alone: it may quote the model service. */
+  error?: unknown;
   /** The posts `mark_complete` named as answered by the final message, as the model wrote them. */
   answers?: string[];
   /** The closing step's round, once one is stored. */
@@ -631,8 +623,7 @@ export interface LoopResult {
  * runs every one under the claims recorded on the post the turn took up. The Galaxy builds this
  * from its `LOOP_TOOL_ENTRIES` table, which is what makes "a tool cannot reach an entry the
  * table does not name" a property of the table rather than of the loop. Every dep may
- * throw; the loop captures the throw as that call's tool error and the turn continues, except a
- * `ResourceMovedOnError`, which means the post itself changed and ends the loop `post-moved`.
+ * throw; the loop captures the throw as that call's tool error and the turn continues.
  */
 export interface LoopToolDeps {
   /** Read one file from line `offset`, as `readLines` cuts it — a Workspace path through
@@ -857,20 +848,20 @@ export function assembleCodegenPrompt(opts: {
  *  without are told apart by a string a test can look for. */
 export const HISTORY_HEADER = 'Chat history — each post in this thread with the reply it got, oldest first; a post with no reply stands alone. A person\'s post carries its id, and a reply names the posts it answers. The current request follows separately.';
 
-/** One message of the chat as the history bundle carries it: who said it, what they
- *  said, and — for an agent turn — the manifest of what that turn changed. Never the
- *  tool calls (whole files ride in their args) and never the thought panel. */
+/** One post of the chat as the history bundle carries it: who said it, what they
+ *  said, and — for a turn's reply — the manifest of what that turn changed. Never the
+ *  tool calls (whole files ride in their args) and never the reasoning. */
 export interface HistoryEntry {
   /** `agent`, or a stable per-person label in first-appearance order (`human 1`). */
   speaker: string;
   content: string;
   /** A person's post: its id, which `take_up` and `answers` name it by. */
   postId?: string;
-  /** An agent message: the posts it answers. */
+  /** An agent's post: the posts it answers. */
   answers?: string[];
   /** A person's post: the files it carries, each named on a line of its own. */
   attachments?: NamedFile[];
-  /** Present on an agent message that carries a codegen record. */
+  /** Present on a turn's reply, read from its `TurnSummary`. */
   manifest?: {
     stop: string;
     rounds: number;
@@ -930,27 +921,6 @@ export function renderClosingRequest(arrived: Array<{ postId: string; speaker: s
     'next. No tool that acts is offered in this step.',
   ].join('\n');
 }
-
-/**
- * The value of an agent message, built in one place so `replyTo` and `answers` stay consistent:
- * `answers` is every post the message answers, the post its turn took up (`replyTo`) always
- * among them, each once. `answers` is absent when the message answers nothing, as a result
- * handler's outcome post does.
- */
-export function agentMessageValue(input: {
-  chat: string; content: string; replyTo?: string; answers?: readonly string[];
-  thought?: string; codegen?: Record<string, unknown>;
-}): Record<string, unknown> {
-  const answers = [...new Set([...(input.replyTo ? [input.replyTo] : []), ...(input.answers ?? [])])];
-  return {
-    chat: input.chat, content: input.content, status: 'complete',
-    ...(input.replyTo ? { replyTo: input.replyTo } : {}),
-    ...(answers.length > 0 ? { answers } : {}),
-    ...(input.thought !== undefined ? { thought: input.thought } : {}),
-    ...(input.codegen !== undefined ? { codegen: input.codegen } : {}),
-  };
-}
-
 
 /** The user-layer self-correction message after a build with failures or findings
  *  (the per-write compile feedback's successor): the report's tails + findings plus the files written this
@@ -1093,8 +1063,8 @@ const REPEATED_CALL = 'loop-detected';
 /** The error a `take_up` inside a turn records. */
 const TAKE_UP_IN_TURN = 'take_up picks a post when you are asked to decide; this turn has already taken one up, and every tool in it runs under that post. Another person\'s work waits for a turn that takes up their post.';
 
-/** A store kept in memory, for the loop's own tests: the Galaxy keeps a turn's rounds as `Round`
- *  Resources. A write names the version it read, as the real store's does, and a later write over
+/** A store kept in memory, for the loop's own tests: the Galaxy keeps a turn's rounds as
+ *  `_ChatRound` Resources. A write names the version it read, as the real store's does, and a later write over
  *  a changed round answers `conflict`. */
 export function memoryRoundStore(interrupted: number[] = []): RoundStore {
   const rows = new Map<string, { version: number; round: StoredRound }>();
@@ -1165,9 +1135,8 @@ export interface TurnState {
   rounds: number;
   toolCalls: ToolCall[];
   output: string;
-  reasoning: string;
   answers?: string[];
-  /** The closing step's round, when one is stored. */
+  /** The closing step's round, when one is stored: the one round that names the posts it was shown. */
   closing?: StoredRound;
   next: NextStep;
 }
@@ -1191,8 +1160,7 @@ const detected = (tc: ParsedToolCall): boolean =>
  * files written before it, so the same rounds always give the same `messages`.
  *
  * What is next, in this order: a stop recorded in a round ends the turn (a `mark_complete`, the
- * call the identical-call detector stopped at, a second failed container step, a post that moved
- * on), as do repeated text and a reply with no call; then the first call with no outcome is
+ * call the identical-call detector stopped at, a second failed container step), as do repeated text and a reply with no call; then the first call with no outcome is
  * dispatched; then, with every call run, the round cap stops the turn or the next model call is
  * made. Rounds whose indexes skip or repeat end it as a `conflict`, since another writer changed
  * them. A cut-off model call leaves no round, so the note for it goes after the round before.
@@ -1213,7 +1181,6 @@ export function rebuildTurn(input: {
   const appliedPaths: string[] = [];
   const callHashes = new Set<string>();
   const textHashes = new Set<string>();
-  const reasoningParts: string[] = [];
   let lastBuild: BuildReport | undefined;
   let containerFailures = 0;
   let pictureBytes = pictureBytesOf(input.prompt);
@@ -1223,15 +1190,15 @@ export function rebuildTurn(input: {
   let next: NextStep | undefined;
 
   const sorted = [...input.rounds].sort((a, b) => a.index - b.index);
-  const closing = sorted.at(-1)?.closing ? sorted.at(-1) : undefined;
+  const closing = sorted.at(-1)?.posts ? sorted.at(-1) : undefined;
   const loopRounds = closing ? sorted.slice(0, -1) : sorted;
   const state = (): TurnState => ({
     messages, params: sawError ? config.fixParams : config.generateParams, appliedPaths, lastBuild,
     callHashes, textHashes, containerFailures, pictureBytes, rounds: loopRounds.length, toolCalls, output,
-    reasoning: reasoningParts.join('\n\n— — —\n\n'), ...(answers ? { answers } : {}),
+    ...(answers ? { answers } : {}),
     ...(closing ? { closing } : {}), next: next!,
   });
-  if (sorted.some((r, i) => r.index !== i + 1) || loopRounds.some((r) => r.closing)) {
+  if (sorted.some((r, i) => r.index !== i + 1) || loopRounds.some((r) => r.posts)) {
     next = { kind: 'stop', stop: 'conflict', detail: 'this turn\'s stored rounds skip or repeat an index' };
     return state();
   }
@@ -1252,7 +1219,6 @@ export function rebuildTurn(input: {
   rounds: for (const round of loopRounds) {
     note(round.index);
     output = round.text;
-    if (round.reasoning !== undefined && round.reasoning.trim().length > 0) reasoningParts.push(round.reasoning);
     const text = round.text.trim();
     if (text.length > 0) {
       const th = fnv1a(text);
@@ -1284,7 +1250,6 @@ export function rebuildTurn(input: {
       if (detected(tc) && call.error !== INTERRUPTED_CALL_ERROR) callHashes.add(callHash(tc));
       if (call.error !== undefined) {
         toolCalls.push({ name: tc.name, args: tc.args ?? tc.rawArgs, error: call.error, ...acted });
-        if (call.error === POST_MOVED_DETAIL) { next = { kind: 'stop', stop: 'post-moved', detail: POST_MOVED_DETAIL }; break rounds; }
         messages.push(toolResultMessage(tc.id, { error: call.error }));
         sawError = true;
         continue;
@@ -1389,7 +1354,7 @@ function resultOf(state: TurnState, stop: LoopResult['stop'], detail: string): L
   return {
     stop, detail, rounds: state.rounds, toolCalls: state.toolCalls, messages: state.messages,
     appliedPaths: state.appliedPaths, lastBuild: state.lastBuild, output: state.output,
-    reasoning: state.reasoning, ...(state.answers ? { answers: state.answers } : {}),
+    ...(state.answers ? { answers: state.answers } : {}),
     ...(state.closing ? { closing: state.closing } : {}),
   };
 }
@@ -1416,8 +1381,7 @@ export function stoppedTurn(input: {
  * under. Only a model call cut off before it returned is paid for again.
  *
  * It returns, never throws, on model or tool misbehaviour: a call that cannot run records why as
- * its error, and the turn goes on. It returns `error` when a model call throws, `post-moved` when
- * the post the turn took up changed under a tool, `conflict` when a round write finds another
+ * its error, and the turn goes on. It returns `error` when a model call throws, `conflict` when a round write finds another
  * writer changed the round, `not-this-turn` when the turn's row names another turn, `interrupted`
  * when a woken run finds a model call cut off where one was cut off before, and `waiting` when a
  * call leaves the Galaxy or a build's install is out, whose answer continues the turn. A store or blob read that
@@ -1475,7 +1439,7 @@ export async function runCodegenLoop(
         // turn still commits a reply, so nobody waits on a turn that already died (2026-09-06: a
         // Workers AI 429 threw out of the turn and no reply landed).
         // `rounds` stays the count of the turn's stored rounds: a failed call left none.
-        return resultOf(state, e instanceof ModelRefusedError ? 'model-refused' : 'error', `the model call failed: ${e instanceof Error ? e.message : String(e)}`);
+        return { ...resultOf(state, e instanceof ModelRefusedError ? 'model-refused' : 'error', 'the call to the model failed'), error: e };
       }
       const turn = parseModelTurn(raw);
       // Emit this round's thinking as a progress step (coarse, not tokens) — unless it
@@ -1517,10 +1481,8 @@ async function dispatch(
       ...round, calls: round.calls.map((c, j) => (j === i ? { raw: c.raw, ...outcome } : c)),
     }, entry.version);
   const acted = (): Omit<StoredCall, 'raw'> => deps.attribution?.() ?? {};
-  /** A tool's throw as the call's outcome. A moved post is recorded with no claims: nothing ran. */
-  const failed = (e: unknown): Promise<RoundWriteOutcome> => postMoved(e)
-    ? record({ error: POST_MOVED_DETAIL })
-    : record({ error: e instanceof Error ? e.message : String(e), ...acted() });
+  /** A tool's throw as the call's outcome. */
+  const failed = (e: unknown): Promise<RoundWriteOutcome> => record({ error: e instanceof Error ? e.message : String(e), ...acted() });
   /** Record what `call` answers as it is, and show `step`. */
   const answered = async <T>(call: () => Promise<T>, step: (result: T) => string) => {
     try {
@@ -1564,7 +1526,6 @@ async function dispatch(
       try {
         ({ report, install } = await deps.tools.build({ preview: args.preview }));
       } catch (e) {
-        if (postMoved(e)) return failed(e);
         // A refusal at the chat floor is the poster's, not the box's: the model reads it as this
         // call's error, where a container failure would tell it not to build again.
         if (permissionDenied(e)) return failed(e);

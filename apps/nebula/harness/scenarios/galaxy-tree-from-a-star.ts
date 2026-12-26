@@ -20,7 +20,7 @@
  *     alone, and the two roots stay two entries.
  *  2. **Version.** The Galaxy's tree is not refused as stale, and the page is not told to reload.
  *  3. **Pair.** `at('galaxy')` and the pair naming that Galaxy share one subscription.
- *  4. **Refused type.** A query for `Message` at the Galaxy rejects with `InvalidArgumentError`,
+ *  4. **Refused type.** A query for `Chat` at the Galaxy rejects with `InvalidArgumentError`,
  *     and so does a read naming `_OrgNode` for a `Chat`'s id, which only the Galaxy can judge.
  *  5. **Refused write.** `ensureNode` at the Galaxy rejects with `PermissionDeniedError`, since
  *     dominion does not run upward, and the node is absent from the Galaxy's host.
@@ -45,7 +45,6 @@ import { effect, effectScope } from '@vue/reactivity';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import { NebulaClient, ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources/client';
 import type { MeshNodeSurface, NebulaClientConfig } from '@lumenize/resources/client';
-import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar, scopeUrlOf, waitForHost } from '../lib/harness';
 import { provisionAndLogin, refreshAccessToken, acceptInviteAndLogin } from '../../test/lib/email-login';
@@ -217,15 +216,15 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 4: Refused type ────────────────────────────────────────────────────────────────────
     {
-      const messages = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+      const chats = { typeName: 'Chat', nodeId: ROOT_NODE_ID, filter: {} };
       const chatId = crypto.randomUUID();
       await owner.client.resources.transaction({
         [chatId]: { op: 'create', typeName: 'Chat', nodeId: ROOT_NODE_ID, value: { title: 'galaxy-tree-from-a-star' } },
       });
       const before = reloads;
-      const query = await settled(() => versioned.at('galaxy').resources.queryCurrent(messages));
+      const query = await settled(() => versioned.at('galaxy').resources.queryCurrent(chats));
       const byId = await settled(() => versioned.at('galaxy').resources.read('_OrgNode', chatId));
-      const control = await settled(() => owner.client.resources.queryCurrent(messages));
+      const control = await settled(() => owner.client.resources.queryCurrent(chats));
       const controlById = await settled(() => owner.client.resources.read('Chat', chatId));
       // The query names its type, so the Client refuses it and sends nothing. The read names an id,
       // whose type only the Galaxy knows, so the Galaxy refuses it.
@@ -233,7 +232,7 @@ export async function run(stack: DevStack): Promise<void> {
         && byId.error?.name === 'InvalidArgumentError' && !byId.threw
         && control.error === undefined && controlById.error === undefined && controlById.value !== null && reloads === before;
       limb('limb 4 — refused type', ok,
-        `a Message query at the Galaxy: ${query.error?.name ?? 'ANSWERED'}; _OrgNode naming a Chat's id: ${byId.error?.name ?? 'ANSWERED'}; `
+        `a Chat query at the Galaxy: ${query.error?.name ?? 'ANSWERED'}; _OrgNode naming a Chat's id: ${byId.error?.name ?? 'ANSWERED'}; `
         + `from the Galaxy's host: ${control.error?.name ?? 'answered'} and ${controlById.error?.name ?? 'answered'}; reloads ${reloads - before}`);
     }
 

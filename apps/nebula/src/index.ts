@@ -6,7 +6,7 @@
 export { Universe } from './universe';
 export { Galaxy, requireChatFloor, LOOP_TOOL_ENTRIES } from './galaxy';
 export { assertModelPath } from './model-paths';
-export type { MessageSnapshot } from './chat-constants';
+export type { MessageSnapshot, TurnSummary } from './chat-constants';
 export { Star } from './star';
 // The session entry, with the hooks that wipe this Worker's Durable Objects on a deletion or creation.
 export { NebulaAuthFacade } from './nebula-auth-facade';
@@ -14,7 +14,6 @@ export { NebulaAuthFacade } from './nebula-auth-facade';
 // The platform chat ontology: pure strings from the client-safe leaf; the compiled
 // seed row from the server-only module.
 export {
-  DEFAULT_CHAT_ID,
   CHAT_NODE_ID,
   MESSAGES_NODE_ID,
   COLLABORATOR_GRANTS,
@@ -27,8 +26,8 @@ export { chatOntologySeedRow } from './chat-ontology';
 // Participant derivation — display identity from the stamped recordedClaims (client-safe).
 export { deriveKind, deriveParticipants, waitingPosts } from '@lumenize/resources/client';
 export type { ParticipantKind, ParticipantRef, ThreadMessage } from '@lumenize/resources/client';
-export { toolCallMarks, roundsOf, messagesOf, turnCalls, postAnswered, messageByline } from './participants';
-export type { ToolCallMark, TurnCall, StoredMessage } from './participants';
+export { toolCallMarks, roundsOf, TURN_SUMMARIES, SERVED_BUILDS, turnCalls, postAnswered, messageByline } from './participants';
+export type { ToolCallMark, TurnCall } from './participants';
 export {
   decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS,
   type PreviewFrameState, type PreviewFrameEvent, type PreviewFrameAction, type PendingRequest,

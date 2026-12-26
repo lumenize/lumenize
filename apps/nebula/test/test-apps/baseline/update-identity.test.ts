@@ -25,8 +25,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { ROOT_NODE_ID } from '@lumenize/resources';
-import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { ROOT_NODE_ID, postsOf } from '@lumenize/resources';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, SERVED_BUILDS } from '@lumenize/nebula';
 import type { QueryDescriptor, TransactionResult } from '@lumenize/resources';
 import { adminClientAt, universeAdminClient, createInvitedClient, createSubject, uniqueStar, addressOfClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -144,10 +144,10 @@ describe('no subscription update carries the identity of the caller whose call c
     const { client: gProbe, payload: gProbeP } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'probe@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
     await gAdmin.orgTree.setPermission(MESSAGES_NODE_ID, gProbeP.sub, 'read');
-    using chat = gProbe.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    using chat = gProbe.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     await chat.ready;
     // The landing's `ServedBuild` reaches every subscriber, the probe included, as a query update.
-    using served = gProbe.resources.subscribeCurrent({ typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    using served = gProbe.resources.subscribeCurrent(SERVED_BUILDS);
     await served.ready;
     gAdmin.callGalaxyChatScripted(scope, 'build it', [
       { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [

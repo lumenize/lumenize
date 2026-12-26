@@ -4,7 +4,7 @@
  *
  * Why this lane: which command the real model runs, and with which arguments, cannot be asked of
  * it, so a refusal here could not fail against a running stack. These drive a real Client, a real
- * Message, the real commit hook and the Galaxy's own file system and git, with only the model
+ * post, the real commit hook and the Galaxy's own file system and git, with only the model
  * scripted. The lane has no network, so a clone here always fails: each test of one reads the
  * refusal's own words, and `init` shows what was written.
  */

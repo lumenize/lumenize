@@ -18,12 +18,13 @@ import { setupVueStore } from '../frontend/vue-harness';
 import ReadsByComputed from './vapor/ReadsByComputed.vue';
 import SwitchByWatch from './vapor/SwitchByWatch.vue';
 import PaneOnPage from './vapor/PaneOnPage.vue';
+import DetailThroughList from './vapor/DetailThroughList.vue';
 import ProfileBadge from './vapor/ProfileBadge.vue';
 import ShowsShared from './vapor/ShowsShared.vue';
 import NestedScope from './vapor/NestedScope.vue';
 import { mountAsApp as mount, unmountAll } from './mount-as-app';
 import { holder, selected } from './vapor/release-state';
-import { branch, outside, paneShown, profileId, seen } from './vapor/switch-state';
+import { branch, listShown, outside, paneShown, profileId, seen } from './vapor/switch-state';
 
 const todo = (title: string) => ({ value: { title }, meta: { validFrom: 'e0' } });
 afterEach(() => {
@@ -31,6 +32,7 @@ afterEach(() => {
   holder.store = undefined;
   seen.length = 0;
   paneShown.value = true;
+  listShown.value = false;
   profileId.value = undefined;
   outside.computed = undefined;
   branch.scope = undefined;
@@ -113,6 +115,21 @@ describe('a store read a getter makes outside its component', () => {
     await vi.waitFor(() => expect(client.profileSubscribes.map((s) => s.profileId), 'the profile read later is subscribed').toContain(id));
     badge.unmount();
     await vi.waitFor(() => expect(client.profileUnsubscribes.map((s) => s.profileId), 'the badge\'s profile is let go').toContain(id));
+  });
+
+  // Mutation: in `trackRead`, return where a subscriber's read finds no owner → the inner computed,
+  // not yet linked to the outer one on its first run, subscribes nothing.
+  it('a computed first run inside another computed\'s re-run subscribes what it reads', async () => {
+    const id = crypto.randomUUID();
+    const { client } = storeOver({});
+    selected.value = id;
+    const list = mount(DetailThroughList);
+    await nextTick();
+    expect(rids(client.subscribes)).toEqual([]);
+    listShown.value = true;
+    await vi.waitFor(() => expect(rids(client.subscribes), 'what the inner computed reads is subscribed').toEqual([id]));
+    list.unmount();
+    await vi.waitFor(() => expect(rids(client.unsubscribes), 'the list\'s end lets it go').toEqual([id]));
   });
 
   // Mutation: in `trackRead`, subscribe a read that no scope owns → reading `second` after the

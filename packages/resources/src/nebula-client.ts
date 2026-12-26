@@ -281,7 +281,7 @@ export class NebulaClient extends MeshClient<AuthClaims> {
   }
 
   /** The accumulated progress for an in-flight assistant `messageId`, or `undefined` once the
-   *  durable Message superseded it (or nothing streamed). */
+   *  durable post superseded it (or nothing streamed). */
   streamingProgress(messageId: string): string | undefined {
     return this.#resources.streamingProgress(messageId);
   }

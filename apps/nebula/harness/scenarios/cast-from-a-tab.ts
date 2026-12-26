@@ -41,17 +41,17 @@
 import type { BuildReport } from '../../src/build-report';
 import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient } from '@lumenize/resources/client';
+import { NebulaClient, postsOf } from '@lumenize/resources/client';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
-import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, StudioClient } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, StudioClient } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
-import type { NodeInviteAck, Snapshot } from '@lumenize/resources';
-import { NEBULA_SUB } from '@lumenize/mesh/client';
+import type { NodeInviteAck } from '@lumenize/resources';
 import type { Frame, Page } from 'playwright';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
+import { waitForPost, waitForReply } from '../lib/replies';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
@@ -131,7 +131,7 @@ type RunAnswer = { ok: boolean; value?: any; error?: string };
 type Heard = { origin: string; ok: boolean };
 type ToolCall = { round: number; name: string; args?: Record<string, unknown>; result?: { ok?: boolean }; error?: string; claims?: { sub?: string } };
 /** An agent message's value, with its turn's calls read from the turn's rounds. */
-type Value = { id?: string; content?: string; replyTo?: string; calls?: ToolCall[] };
+type Value = { id?: string; content?: string; answers?: string[]; calls?: ToolCall[] };
 type FrameRead = { origin: string; sub?: string; actSub?: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -243,31 +243,16 @@ export async function run(stack: DevStack): Promise<void> {
     assert.notEqual(pToken.sub, oToken.sub);
     const watcher: Driver<StudioClient> = await connectDriver(stack, { scope: galaxy, session: pToken, Client: StudioClient });
     disposers.push(() => watcher.dispose());
-    const thread = watcher.client.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    const thread = watcher.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
-    const messages = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
-      const out: Array<{ id: string; snap: Snapshot }> = [];
-      for (const id of (thread.resourceIds ?? [])) {
-        const snap = await watcher.client.resources.read('Message', id) as Snapshot | null;
-        if (snap) out.push({ id, snap });
-      }
-      return out;
-    };
-    /** O, or `as`, posts `text` from Studio's composer, and the agent's message replying to it comes back. */
+    /** O, or `as`, posts `text` from Studio's composer, and the agent's reply comes back. */
     const ask = async (text: string, as: { page: Page; sub: string } = { page: o.page, sub: oToken.sub }): Promise<Value> => {
       const composer = as.page.getByPlaceholder(COMPOSER);
       await composer.fill(text);
       await composer.press('Enter');
-      let reply: { id: string; snap: Snapshot } | undefined;
-      const landed = await until(TURN_TIMEOUT_MS, async () => {
-        const all = await messages();
-        const post = all.find(({ snap }) => snap.meta.recordedClaims.sub === as.sub && (snap.value as Value).content === text);
-        reply = post && all.find(({ snap }) => snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as Value).replyTo === post.id);
-        return reply !== undefined;
-      });
-      assert.ok(landed, `the agent never answered "${text.slice(0, 40)}…"`);
-      return { ...(reply!.snap.value as Value), id: reply!.id, calls: await checkedTurnCallsOf(watcher.client, reply!.id, () => treeOf(driver.client, 'STAR', dev)) as ToolCall[] };
+      const { id, value } = await waitForReply(watcher, thread, await waitForPost(watcher, thread, as.sub, text), TURN_TIMEOUT_MS);
+      return { ...(value as Value), id, calls: await checkedTurnCallsOf(watcher.client, id, () => treeOf(driver.client, 'STAR', dev)) as ToolCall[] };
     };
     const runsOf = (reply: Value) => (reply.calls ?? []).filter((tc) => tc.name === 'run_in_tab');
     // The calls that were sent to a tab. A call the model shaped wrongly, with no `tab` say, is
@@ -294,7 +279,7 @@ export async function run(stack: DevStack): Promise<void> {
     // box down, before the tab's answer reached the call's result handler, and the answer started
     // a run of its own. Each run's teardown names the run, so the turn's first answer sits between
     // two runs' teardowns. A Galaxy that waited for the tab in memory would log none between them.
-    const tookUpOf = (all: DebugLine[]) => all.find((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'took up' && l.data.postId === built.replyTo);
+    const tookUpOf = (all: DebugLine[]) => all.find((l) => l.namespace === 'nebula.Galaxy.turn' && l.message === 'took up' && l.data.postId === built.answers?.[0]);
     const answersOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.runInTab' && l.message === 'a tab answered' && l.data.message === built.id)
       .sort((a, b) => (loggedAfter(a, b) ? 1 : -1));
     const runTeardownsOf = (all: DebugLine[]) => all.filter((l) => l.namespace === 'nebula.Galaxy.teardown' && l.data.instanceName === galaxy && typeof l.data.run === 'string');

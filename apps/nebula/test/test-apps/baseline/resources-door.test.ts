@@ -34,7 +34,6 @@ import {
   Universe,
   MESSAGES_NODE_ID,
   CHAT_MESSAGE_ONTOLOGY_VERSION,
-  DEFAULT_CHAT_ID,
 } from '@lumenize/nebula';
 import { ABOUT_ID, ABOUT_NODE_ID, Resources, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
 import type { OrgNodes, QueryDescriptor, SyncPage, TransactionResult } from '@lumenize/resources';
@@ -43,7 +42,7 @@ import { NebulaClientTest, StudioClientTest } from './index';
 
 const uuid = () => crypto.randomUUID();
 const TYPES = 'interface TestResource { title: string }\ninterface Parent { name: string }\ninterface Child {\n/** @index */\nparent: Parent; label: string }';
-const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const CHAT_QUERY: QueryDescriptor = { typeName: 'Chat', nodeId: MESSAGES_NODE_ID, filter: {} };
 
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
 let sink: SinkEntry[] = [];
@@ -92,9 +91,9 @@ async function galaxyHost(): Promise<Host> {
     NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION,
   ).then((r) => r.client);
   return {
-    binding: 'GALAXY', scope, version: CHAT_MESSAGE_ONTOLOGY_VERSION, client, resourceType: 'Message',
-    createOp: () => ({ op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'made' } }),
-    updateOp: (_rid, version) => ({ op: 'update', ifUnchangedSince: version, value: { chat: DEFAULT_CHAT_ID, content: `edit-${uuid().slice(0, 4)}` } }),
+    binding: 'GALAXY', scope, version: CHAT_MESSAGE_ONTOLOGY_VERSION, client, resourceType: 'Chat',
+    createOp: () => ({ op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: 'made' } }),
+    updateOp: (_rid, version) => ({ op: 'update', ifUnchangedSince: version, value: { title: `edit-${uuid().slice(0, 4)}` } }),
     query: CHAT_QUERY,
   };
 }
@@ -449,7 +448,7 @@ describe('the Galaxy tells a Star-tier caller with no grant `permission`, and a 
     expect(payload.access.authScope).toBe(`${scope}.dev`); // the fixture is the Star-tier shape
     let rid = uuid();
     const txn = () => tenant.lmz.callAsync('GALAXY', scope, tenant.ctn<Galaxy>().resources.transaction(
-      CHAT_MESSAGE_ONTOLOGY_VERSION, { [rid]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'up' } } },
+      CHAT_MESSAGE_ONTOLOGY_VERSION, { [rid]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'up' } } },
     )) as Promise<TransactionResult>;
 
     // RESOLVED, not rejected: a passage refusal would reject. The structured error names the tier

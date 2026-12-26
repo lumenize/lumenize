@@ -123,9 +123,7 @@ export class ProfileTest extends Profile {
 
 // Import classes needed for test subclasses
 import {
-  Star,
-  Galaxy,
-  StudioClient,
+  Star, Galaxy, StudioClient,
 } from '@lumenize/nebula';
 import { ABOUT_ID, ABOUT_NODE_ID, END_OF_TIME, InstallerRequiredError, NebulaClient, ORG_TREE_QUERY, storedHashOf } from '@lumenize/resources';
 import { parse } from '@lumenize/structured-clone';
@@ -138,9 +136,8 @@ import type { BuildFaults } from '../fake-build';
 import type { ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { NebulaClientConfig, OrgNodes, OrgNodeValue, PermissionTier, WireOperationDescriptor as OperationDescriptor, TransactionResult, Snapshot, OntologyVersionConfig, OntologyVersionRow, SubscriberRow, QuerySubscriberRow, PushMessage, SubscriberEntry, SubscriberRosterPayload, ResourceDenied } from '@lumenize/resources';
 import type { StudioClientConfig, MessageSnapshot } from '@lumenize/nebula';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
-import type { ChatMessage, BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
-import type { ModelParams } from '../../../src/model-reply';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, type TurnSummary } from '../../../src/chat-constants';
+import type { BuildReport, BuildOutcome, LoopToolDeps, RoundStore } from '../../../src/codegen-loop';
 import { runCodegenLoop, assembleCodegenPrompt } from '../../../src/codegen-loop';
 import { ModelRefusedError } from '../../../src/model-stream';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
@@ -1177,10 +1174,9 @@ export class GalaxyTest extends Galaxy {
   @mesh(requireDominionHere)
   seedTurnRowForTest(message: string, post: MessageSnapshot): void {
     const initial = assembleCodegenPrompt({ systemBundles: ['sys'], userRequest: 'a seeded turn' });
-    const row: TurnRow = { prompt: [initial.system, initial.user], messageSnapshot: post, message, read: {}, interrupted: [] };
+    const row: TurnRow = { prompt: [initial.system, initial.user], messageSnapshot: post, message, shown: [], interrupted: [] };
     this.ctx.storage.kv.put(TURN_ROW_KEY, row);
   }
-
 
   /**
    * Run the loop over this Galaxy's own round store and blob store, with the scripted model and
@@ -1195,7 +1191,7 @@ export class GalaxyTest extends Galaxy {
     const post = await this.postAsCallerForTest(crypto.randomUUID(), request);
     this.ctx.storage.kv.put(KV_SCRIPT, script);
     const initial = assembleCodegenPrompt({ systemBundles: ['sys'], userRequest: request });
-    const row: TurnRow = { prompt: [initial.system, initial.user], messageSnapshot: post, message, read: {}, interrupted: [] };
+    const row: TurnRow = { prompt: [initial.system, initial.user], messageSnapshot: post, message, shown: [], interrupted: [] };
     this.ctx.storage.kv.put(TURN_ROW_KEY, row);
     const entries = this.loopToolDeps();
     const under = <T>(run: () => T): T => this.actUnder(post, run);
@@ -1232,11 +1228,24 @@ export class GalaxyTest extends Galaxy {
         tools,
         validateToolArgs: async () => ({ ok: true }),
       });
-      if (!(result.stop === 'error' && result.detail?.includes(PAUSED))) {
+      if (!(result.error instanceof Error && result.error.message === PAUSED)) {
         this.ctx.storage.kv.delete(TURN_ROW_KEY);
         return { stop: result.stop, invocations, params };
       }
     }
+  }
+
+  /** Hold the next message the agent commits, until the Galaxy is reset. */
+  @mesh(requireDominionHere)
+  holdNextAgentCommitForTest(): void { this.#holdCommit = true; }
+  #holdCommit = false;
+
+  protected override async commitAgentMessage(...args: Parameters<Galaxy['commitAgentMessage']>): Promise<void> {
+    if (this.#holdCommit) {
+      debug('nebula.GalaxyTest.commit').info('agent commit held', { instanceName: this.lmz.instanceName });
+      await new Promise<never>(() => { /* the reset ends it */ });
+    }
+    return super.commitAgentMessage(...args);
   }
 
   /** The deadline a test set, read again after a reset, before `super.onStart()` wakes a turn
@@ -1275,7 +1284,7 @@ export class GalaxyTest extends Galaxy {
     this.#probePosting = true;
     try {
       const written = await this.resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-        [id]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content } },
+        [id]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content } },
       }) as TransactionResult;
       if (!written.ok) throw new Error(`probe post failed: ${JSON.stringify(written.errors)}`);
       return { id, validFrom: written.validFrom };
@@ -1294,34 +1303,6 @@ export class GalaxyTest extends Galaxy {
     const post = await this.postAsCallerForTest(userMessageId, message);
     this.ctx.storage.kv.put(KV_SCRIPT, script);
     await this.runTriggeredTurn(post, message);
-  }
-
-  /** While set, the next agent commit waits here, after the turn's last look at its post. */
-  #commitGate: { promise: Promise<void>; release: () => void } | undefined;
-
-  /** Hold the next agent commit until `releaseAgentCommitForTest`, so a test can land an edit
-   *  between a turn's comparison at the close and the commit that follows it. Nothing else can
-   *  arrange that order: the window is one validation call wide. */
-  @mesh(requireDominionHere)
-  holdNextAgentCommitForTest(): void {
-    let release!: () => void;
-    const promise = new Promise<void>((resolve) => { release = resolve; });
-    this.#commitGate = { promise, release };
-  }
-
-  @mesh(requireDominionHere)
-  releaseAgentCommitForTest(): void {
-    this.#commitGate?.release();
-    this.#commitGate = undefined;
-  }
-
-  protected override async commitAgentMessage(...args: Parameters<Galaxy['commitAgentMessage']>): Promise<void> {
-    const gate = this.#commitGate;
-    if (gate) {
-      debug('nebula.GalaxyTest.commit').info('agent commit held', { instanceName: this.lmz.instanceName });
-      await gate.promise;
-    }
-    return super.commitAgentMessage(...args);
   }
 
   /** Seed the fake-model script for turns the REAL commit hook will trigger (a
@@ -1509,11 +1490,11 @@ export class GalaxyTest extends Galaxy {
       this.ctx.storage.sql.exec<{ n: number }>(`SELECT count(*) AS n FROM "${name}"`).one().n]));
   }
 
-  /** Commit the durable agent Message (the completion step), written by the agent as itself
-   *  whoever calls this, and `replyTo`-linked (required on an agent message). */
+  /** Store a post of the agent's, written by the agent as itself whoever calls this, with
+   *  `summary` where it is a turn's reply. */
   @mesh(requireDominionHere)
-  async commitAgentForTest(chatId: string, messageId: string, content: string, nodeId: string, replyTo: string, codegen?: Record<string, unknown>): Promise<void> {
-    await this.commitAgentMessage(chatId, messageId, content, nodeId, replyTo, { thought: 'synthetic thought', codegen });
+  async commitAgentForTest(messageId: string, content: string, answers: string[], summary?: Omit<TurnSummary, 'message'>): Promise<void> {
+    await this.commitAgentMessage(messageId, content, answers, summary);
   }
 }
 
@@ -1914,10 +1895,10 @@ const withClientTestCaptures = <TBase extends new (...args: any[]) => NebulaClie
     this.lmz.call('STAR', starName, remote, this.ctn().handleResult(remote));
   }
 
-  /** Commit the durable agent Message (result-handler form to await). */
-  callGalaxyCommitAgent(scope: string, chatId: string, messageId: string, content: string, nodeId: string, replyTo: string, codegen?: Record<string, unknown>): void {
+  /** Store a post of the agent's (result-handler form to await). */
+  callGalaxyCommitAgent(scope: string, messageId: string, content: string, answers: string[], summary?: Omit<TurnSummary, 'message'>): void {
     this.resetResults();
-    const remote = this.ctn<GalaxyTest>().commitAgentForTest(chatId, messageId, content, nodeId, replyTo, codegen);
+    const remote = this.ctn<GalaxyTest>().commitAgentForTest(messageId, content, answers, summary);
     this.lmz.call('GALAXY', scope, remote, this.ctn().handleResult(remote));
   }
 

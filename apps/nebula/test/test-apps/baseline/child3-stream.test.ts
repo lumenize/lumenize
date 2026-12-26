@@ -2,7 +2,7 @@
  * Child 3 — the option-(b) streaming mechanism, driven through a real scripted turn.
  *
  * The assistant's live progress rides a TRANSIENT `lmz.broadcast(handleStreamChunk)`
- * push (no Resource write); at completion ONE durable `Message` is committed and the
+ * push (no Resource write); at completion ONE durable reply is committed and the
  * client reconciles the ephemeral stream against it by the agent message's id. Each test
  * runs `runTriggeredTurn` against the scripted model (`chatScriptedForTest`), so the chunks
  * come from the turn's own progress steps — a `build` round streams `building…` — and the
@@ -11,13 +11,13 @@
  * Assertions target the TRANSIENT surface, not the self-healing end-state (testing.md:24 —
  * the durable query rerun repairs the membership regardless, so an end-state "one copy"
  * check is vacuous):
- *   - M3a: a chunk is observed BEFORE any durable Message exists in membership. The script
+ *   - M3a: a chunk is observed BEFORE any durable reply exists in membership. The script
  *          holds round 2 with `{ __delayMs }`, as `source-chat-floor.test.ts` F5 does, so the
  *          commit lands well after the chunk.
  *   - M3b: after the durable commit, the ephemeral stream is reconciled AWAY (no dup).
  *   - M1 : a subscriber DENIED on the `messages` node receives ZERO chunks.
  *
- * Mutation-checks (verifier / by hand): commit the agent Message before the turn's first chunk
+ * Mutation-checks (verifier / by hand): commit the agent's reply before the turn's first chunk
  * → M3a's `not.toContain` fails; delete the reconcile where a query holds a resource → M3b's
  * `streamingProgress===undefined` fails; send the chunk to every query subscriber (drop the
  * plane's read filter) → M1's denied count goes >0.
@@ -25,7 +25,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources';
 import type { Snapshot } from '@lumenize/resources';
 import { universeAdminClient, createInvitedClient, createSubject, addressOfClient } from '../../test-helpers';
 import { deriveKind } from '@lumenize/nebula';
@@ -45,9 +46,7 @@ function plantRowThatReadsNothing(scope: string, client: NebulaClientTest): Prom
 }
 
 const uniqueChatScope = () => `c3st-${crypto.randomUUID().slice(0, 8)}.app`;
-const chatQuery = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-};
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
   // ⚠️ `universeAdminClient`, not `adminClientAt`: chat lives at the GALAXY tier ({u}.{g})
   // post-collapse, and `adminClientAt` is star-tier only — the covering universe admin is how
@@ -66,8 +65,8 @@ const COMPLETE_ROUND = { choices: [{ message: { content: '', reasoning_content: 
   { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Done.' }) } },
 ] } }] };
 
-describe('child3 — transient progress stream + durable Message', () => {
-  it('streams a chunk BEFORE the durable Message, then reconciles the ephemeral away by id', async () => {
+describe('child3 — transient progress stream + durable reply', () => {
+  it('streams a chunk BEFORE the durable reply, then reconciles the ephemeral away by id', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
 
@@ -79,16 +78,16 @@ describe('child3 — transient progress stream + durable Message', () => {
     client.callGalaxyChatScripted(scope, 'build it', [BUILD_ROUND, { __delayMs: 500 }, COMPLETE_ROUND]);
     await vi.waitFor(() => expect(client.lastStreamChunk?.progress).toBe(stepLine('building…')));
     const agentMessageId = client.lastStreamChunk!.messageId;
-    // M3a: a chunk arrived, and NO durable Message exists in membership yet.
+    // M3a: a chunk arrived, and NO durable reply exists in membership yet.
     expect(client.streamingProgress(agentMessageId)).toBe(stepLine('building…'));
     expect(sub.resourceIds).not.toContain(agentMessageId);
 
-    // The turn commits ONE durable Message at that id; membership gains it via the query rerun.
+    // The turn commits ONE durable reply at that id; membership gains it via the query rerun.
     await vi.waitFor(() => expect(sub.resourceIds).toContain(agentMessageId));
 
-    // The query's patch carries the durable Message, and holding it drops the ephemeral stream (M3b).
+    // The query's patch carries the durable reply, and holding it drops the ephemeral stream (M3b).
     await vi.waitFor(() => expect(client.streamingProgress(agentMessageId)).toBeUndefined());
-    const durable = await client.resources.read('Message', agentMessageId) as Snapshot;
+    const durable = await client.resources.read('_ChatMessage', agentMessageId) as Snapshot;
     // Agent-ness is DERIVED from the record's subject, never a stored role.
     expect(deriveKind(durable.meta.recordedClaims)).toBe('agent');
 

@@ -26,15 +26,16 @@
  * Requires the REST lane: `WORKERS_AI_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in `.dev.vars`.
  */
 import assert from 'node:assert/strict';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
-import { deriveKind, StudioClient } from '@lumenize/nebula/client';
+import { StudioClient } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
+import { waitForReply } from '../lib/replies';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
-import type { TurnCall } from '@lumenize/nebula/client';
+import type { TurnCall, TurnSummary } from '@lumenize/nebula/client';
 
 export const needsContainer = false;
 /** Its subject is one Galaxy's agent loop, so on a deployed target it leases a kept app. */
@@ -46,30 +47,17 @@ let SCOPE: string;
 const TURN_TIMEOUT_MS = 900_000; // tracks the server's 14 min generation deadline plus margin (32-round cap)
 const FURTHER_TURNS = Number(process.env.HARNESS_GUIDANCE_TURNS ?? '10');
 
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
-type Codegen = { appliedPaths?: string[]; stop?: string; rounds?: number };
-/** An agent reply, with its turn's calls read from the turn's rounds. */
-type Reply = { content: string; codegen?: Codegen; calls: TurnCall[] };
+/** An agent reply, with what its turn came to and its calls, read from the turn's rounds. */
+type Reply = { content: string; summary?: TurnSummary; calls: TurnCall[] };
 
 /** Post, then wait for the durable agent reply — the ASSERTED half of every turn. */
 async function turn(driver: Driver<StudioClient>, sub: { resourceIds: string[] | undefined }, text: string): Promise<Reply> {
   const t0 = Date.now();
-  const id = await driver.client.postUserMessage(text);
-  const deadline = Date.now() + TURN_TIMEOUT_MS;
-  for (;;) {
-    for (const rid of sub.resourceIds ?? []) {
-      const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
-      if (snap && deriveKind(snap.meta.recordedClaims) === 'agent' && (snap.value as { replyTo?: string }).replyTo === id) {
-        const v = snap.value as { content?: string; codegen?: Codegen };
-        console.error(`  ↳ turn "${text.slice(0, 48)}…" replied in ${((Date.now() - t0) / 1000).toFixed(1)}s — stop=${v.codegen?.stop} rounds=${v.codegen?.rounds} applied=${(v.codegen?.appliedPaths ?? []).join(',') || '-'}`);
-        return { content: v.content ?? '', codegen: v.codegen, calls: await checkedTurnCallsOf(driver.client, rid) };
-      }
-    }
-    assert.ok(Date.now() < deadline,
-      `no agent reply to "${text.slice(0, 48)}" within ${TURN_TIMEOUT_MS / 1000}s — the turn runs detached, so a broken model call is SILENCE here and this deadline is what makes it loud`);
-    await new Promise((r) => setTimeout(r, 2000));
-  }
+  const { id, value, summary } = await waitForReply(driver, sub, await driver.client.postUserMessage(text), TURN_TIMEOUT_MS);
+  console.error(`  ↳ turn "${text.slice(0, 48)}…" replied in ${((Date.now() - t0) / 1000).toFixed(1)}s — stop=${summary?.stop} rounds=${summary?.rounds} applied=${(summary?.appliedPaths ?? []).join(',') || '-'}`);
+  return { content: (value as { content?: string }).content ?? '', summary, calls: await checkedTurnCallsOf(driver.client, id) };
 }
 
 const read = (driver: Driver, path: string) =>
@@ -111,7 +99,7 @@ export async function run(stack: DevStack): Promise<void> {
       'Build me a wishlist app: add an item with a name and a link, list the items, and let me remove one. Everyone in the group sees the list.');
     const app = await read(driver, 'src/App.vue').catch(() => '');
     const usesStore = /store\.resources|client\.resources|from ['"]\.\/nebula['"]/.test(app);
-    const wroteApp = (r2.codegen?.appliedPaths ?? []).includes('src/App.vue');
+    const wroteApp = (r2.summary?.appliedPaths ?? []).includes('src/App.vue');
     // The prompt names fields, so the skill's judgment allows asking first: a reply that
     // asks and writes nothing is `asked`, not a fail — the gap this limb watches for is a
     // written App.vue holding user data OUTSIDE resources.
@@ -121,7 +109,7 @@ export async function run(stack: DevStack): Promise<void> {
         ? (usesStore ? 'App.vue reads and writes through store/client.resources' : 'App.vue was written but holds user data OUTSIDE resources — the 2026-09-03 gap, reproduced')
         : asked
           ? `the model asked about the shape before building (the prompt names fields — the skill's judgment): ${JSON.stringify(r2.content.slice(0, 140))}`
-          : `no App.vue was written and nothing was asked (stop=${r2.codegen?.stop}, rounds=${r2.codegen?.rounds})`);
+          : `no App.vue was written and nothing was asked (stop=${r2.summary?.stop}, rounds=${r2.summary?.rounds})`);
     // (b) first half: the convention honoured by the next turn's output.
     // No App.vue this turn is NOT a pass — an unexercised limb reports as a fail, never green.
     report('(b1)', wroteApp ? !/countdown|setInterval\(/i.test(app) : (asked ? 'asked' : false),

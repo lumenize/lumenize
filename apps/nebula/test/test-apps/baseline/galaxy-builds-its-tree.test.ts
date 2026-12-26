@@ -15,7 +15,7 @@ import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { ABOUT_NODE_ID, AGENT_SETTINGS_ID, ROOT_NODE_ID } from '@lumenize/resources';
 import type { OrgNodeValue, TransactionResult } from '@lumenize/resources';
-import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, DEFAULT_CHAT_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
+import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import { NEBULA_SUB } from '@lumenize/mesh';
 import { universeAdminClient, createInvitedClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -83,9 +83,9 @@ async function app() {
   };
   // The first op installs the chat ontology.
   expect(await probe((g) => g.resources.read(V, crypto.randomUUID()))).toBeNull();
-  /** A `Round` written as the agent at the `rounds` node, which its `write` at `chat` covers. */
+  /** A round written as the agent at the `rounds` node, which its `write` at `chat` covers. */
   const writeAsAgent = (): Promise<TransactionResult> => probe((g) => g.writeAsAgentForTest({
-    [crypto.randomUUID()]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: { chat: DEFAULT_CHAT_ID, message: crypto.randomUUID(), index: 1, text: 'a round', calls: [] } },
+    [crypto.randomUUID()]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: { message: crypto.randomUUID(), index: 1, text: 'a round', calls: [] } },
   }));
   return { scope, admin, probe, writeAsAgent };
 }
@@ -249,7 +249,7 @@ describe('one of the chat\'s own nodes is deleted', { timeout: 60_000 }, () => {
     ]);
     await a.probe((g) => g.seedChatScriptForTest([reply([{ id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: 'Hello.' }) } }])]));
     const posted = await a.admin.postUserMessage('Still here?');
-    expect((await a.admin.resources.read('Message', posted))?.meta.nodeId).toBe(MESSAGES_NODE_ID);
+    expect((await a.admin.resources.read('_ChatMessage', posted))?.meta.nodeId).toBe(MESSAGES_NODE_ID);
     expect(await a.probe((g) => g.grantsForTest(payload.sub))).toEqual(expect.arrayContaining([{ nodeId: MESSAGES_NODE_ID, permission: 'write' }]));
     collaborator[Symbol.dispose](); a.admin[Symbol.dispose]();
   });

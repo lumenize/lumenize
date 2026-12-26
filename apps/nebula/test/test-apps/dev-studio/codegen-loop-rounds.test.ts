@@ -5,7 +5,7 @@
  *
  * Loop-level, with a scripted model and fake tools, in the vitest-plugin lane: what these compare
  * is what the loop hands the model at each round, which no running system shows, and which the
- * model's own choices would decide in `/live`. The Galaxy's own store, `Round` Resources, is
+ * model's own choices would decide in `/live`. The Galaxy's own store, of `_ChatRound`s, is
  * driven by `rounds-as-they-land`.
  */
 import { describe, it, expect } from 'vitest';
@@ -48,20 +48,15 @@ const report = (over: Partial<BuildReport> = {}): BuildReport => ({
 const findings = report({ typeCheck: { ran: true, checked: ['src/App.vue'], findings: ['src/App.vue(1,1): error TS2339'] } });
 const noBox = report({ container: { ran: true, ok: false, tail: 'no build container attached' } });
 
-/** A tool error the Galaxy throws when the post a turn took up has changed under it. */
-const moved = (): Error => Object.assign(new Error('moved on'), { name: 'ResourceMovedOnError' });
-
 interface World {
   files: Map<string, string>;
   writes: string[];
   builds: number;
   /** What each build answers, in order, then a clean report. */
   buildScript: BuildReport[];
-  /** Paths whose write throws that the post moved. */
-  movedOn: Set<string>;
 }
 const world = (seed: Record<string, string> = {}): World =>
-  ({ files: new Map(Object.entries(seed)), writes: [], builds: 0, buildScript: [], movedOn: new Set() });
+  ({ files: new Map(Object.entries(seed)), writes: [], builds: 0, buildScript: [] });
 
 /** The person's message every call in these turns acts for, by its whole key. */
 const POST_1 = { id: 'post-1', validFrom: '2026-11-19T00:00:00.000Z' };
@@ -81,7 +76,6 @@ function depsOf(w: World, store: RoundStore, blobs = memoryBlobs(), callModel: C
         return c;
       },
       write_file: async (path, content) => {
-        if (w.movedOn.has(path)) throw moved();
         w.writes.push(path);
         w.files.set(path, content);
         return { oid: `commit-${w.writes.length}`, path };
@@ -139,7 +133,7 @@ async function perRound(script: unknown[], w: World, config: CodegenLoopConfig =
       return model(script, seen, from)(messages, params);
     };
     const result = await runCodegenLoop(INITIAL, depsOf(w, store, blobs, once), config);
-    if (!(result.stop === 'error' && result.detail?.includes(PAUSE))) return { seen, result };
+    if (!(result.stop === 'error' && (result.error as Error).message.includes(PAUSE))) return { seen, result };
   }
   throw new Error('the turn never ended');
 }
@@ -188,11 +182,6 @@ const SCRIPTS: Array<{ stop: string; script: unknown[]; seed?: Record<string, st
     stop: 'build-unavailable',
     script: [resp([call('build', {}, 'b1')], 'building'), resp([call('build', {}, 'b2')], 'again'), resp([call('mark_complete', { message: 'Done.' }, 'c1')])],
     setup: (w) => { w.buildScript = [noBox, noBox]; },
-  },
-  {
-    stop: 'post-moved',
-    script: [resp([call('write_file', { path: 'a.vue', content: 'a' }, 'w1')], 'one'), resp([call('write_file', { path: 'gone.vue', content: 'x' }, 'w2')], 'two')],
-    setup: (w) => { w.movedOn.add('gone.vue'); },
   },
   {
     stop: 'error',
@@ -256,12 +245,11 @@ describe('a stop that lands mid-round', () => {
       resp([call('build', {}, 'b0')], 'first'),
       resp([call('write_file', { path: 'b.vue', content: 'b' }, 'w1'), call('build', {}, 'b1'), call('write_file', { path: 'c.vue', content: 'c' }, 'w2')], 'second'),
     ], (w) => { w.buildScript = [noBox, noBox]; }],
-    ['a post that moved on', [resp([call('write_file', { path: 'b.vue', content: 'b' }, 'w1'), call('write_file', { path: 'gone.vue', content: 'x' }, 'w2'), call('write_file', { path: 'c.vue', content: 'c' }, 'w3')])], (w) => { w.movedOn.add('gone.vue'); }],
   ];
 
   // MUTATION: write every result only as the round ends, and the dispatched call before the stop
   // holds nothing.
-  it.each(STOPPERS)('at %s: each call before it holds its outcome and claims, and each after holds nothing', async (what, script, setup) => {
+  it.each(STOPPERS)('at %s: each call before it holds its outcome and claims, and each after holds nothing', async (_what, script, setup) => {
     const w = world(); setup(w);
     const store = memoryRoundStore();
     await straight(script, w, DEFAULT_LOOP_CONFIG, store);
@@ -270,11 +258,7 @@ describe('a stop that lands mid-round', () => {
     expect(before).toMatchObject({ messageSnapshot: POST_1, claims: { sub: 'austen' }, result: { written: 'b.vue' } });
     expect(after).toEqual({ raw: expect.anything() });
     expect(w.writes).not.toContain('c.vue');
-    if (what === 'a post that moved on') {
-      expect(stopper).toEqual({ raw: expect.anything(), error: expect.stringContaining('edited or deleted') });
-    } else {
-      expect(stopper!.result ?? stopper!.error).toBeDefined();
-    }
+    expect(stopper!.result ?? stopper!.error).toBeDefined();
   });
 });
 

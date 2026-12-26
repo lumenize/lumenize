@@ -19,8 +19,8 @@ import { deploymentOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { Browser } from '@lumenize/testing';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { ROOT_NODE_ID, storedHashOf, postsOf } from '@lumenize/resources';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
 import type { QueryDescriptor, OntologyVersionConfig } from '@lumenize/resources';
 import { NebulaClientTest } from './index';
 import { ORIGIN, pageOf, addressOfClient } from '../../test-helpers';
@@ -284,9 +284,7 @@ describe('subscriber-list — the STANDALONE roster of a query subscription', ()
   it('GENERICITY — the standalone subscriber-list rides a Galaxy host too (the same plane, composed on the Galaxy)', async () => {
     // A galaxy's name, on its own host: a Client's Gateway sends `GALAXY` only to a galaxy scope.
     const galaxy = `sublist-ds-${uuid().slice(0, 8)}.app`;
-    const query: QueryDescriptor = {
-      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-    };
+    const query: QueryDescriptor = postsOf(MESSAGES_NODE_ID);
     // A watcher on the Galaxy's host.
     const w = await connect({ star: galaxy, galaxy: true });
     await w.subscribeCurrentSubscribers(query).ready;

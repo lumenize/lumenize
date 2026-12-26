@@ -62,6 +62,7 @@ export function openChat(lmz: LmzApi, plane: Resources, others: string[]): strin
 }
 
 /** Post in a chat as the app's agent. */
-export function postAsAgent(lmz: LmzApi, plane: Resources, chat: string, content: string): Promise<void> {
-  return lmz.asAgentPrincipal(agentOfStar(lmz.instanceName!), () => plane.ensureResource(crypto.randomUUID(), '_ChatMessage', chat, { content }));
+export async function postAsAgent(lmz: LmzApi, plane: Resources, chat: string, content: string): Promise<void> {
+  await lmz.asAgentPrincipal(agentOfStar(lmz.instanceName!), () =>
+    plane.ensureResources({ [crypto.randomUUID()]: { typeName: '_ChatMessage', nodeId: chat, value: { content } } }));
 }

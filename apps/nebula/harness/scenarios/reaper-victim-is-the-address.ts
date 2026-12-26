@@ -20,7 +20,7 @@
  * by design and two tabs of one person are indistinguishable in it, while the DELETE matches the
  * address exactly.
  *
- * ⚠️ **A `Chat`, deliberately, and never a `Message`.** A committed human `Message` is a prompt —
+ * ⚠️ **A `Chat`, deliberately, and never a post in the chat.** A person's post is a prompt:
  * `Galaxy`'s post-commit observer starts a real codegen turn on one — so a scenario that fanned out
  * by posting messages would spend minutes of model time per limb and measure the reaper through the
  * noise. Renaming a `Chat` fans out through the same broadcast and starts nothing.

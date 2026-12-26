@@ -24,8 +24,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { OrgTree, Resources, Subscriptions, Snapshots, ROOT_NODE_ID, storedFormOf, storedHashOf } from '@lumenize/resources';
-import { MESSAGES_NODE_ID, DEFAULT_CHAT_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { OrgTree, Resources, Subscriptions, Snapshots, ROOT_NODE_ID, storedFormOf, storedHashOf, postsOf } from '@lumenize/resources';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { CallContext } from '@lumenize/mesh';
 import type { QuerySubscriberRow, SyncPage, TransactionResult } from '@lumenize/resources';
@@ -33,9 +33,7 @@ import { Browser } from '@lumenize/testing';
 import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
 
-const CHAT_QUERY = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-};
+const CHAT_QUERY = postsOf(MESSAGES_NODE_ID);
 
 const uniqueGalaxy = () => `cdp-${crypto.randomUUID().slice(0, 8)}.app`;
 
@@ -213,7 +211,7 @@ describe('the DAG permission plane is confined to its host', () => {
       // the mesh node hosting its page, the `.dev` Star here, so only a raw caller has this shape.
       const postAtGalaxy = (content: string) => devAdmin.lmz.callAsync('GALAXY', scope,
         devAdmin.ctn<Galaxy>().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-          [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content } },
+          [crypto.randomUUID()]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content } },
         })) as Promise<TransactionResult>;
       const refused = await postAtGalaxy('as the dev admin');
       expect(refused.ok).toBe(false);
@@ -250,7 +248,7 @@ describe('the DAG permission plane is confined to its host', () => {
       await admin.lmz.callAsync('GALAXY', scope,
         admin.ctn<Galaxy>().resources.orgTree().setPermission(MESSAGES_NODE_ID, payload.sub, 'read'));
 
-      // Both principals hold the chat's list, which holds the seeded Message: the covering admin
+      // Both principals hold the chat's list, which holds the seeded post: the covering admin
       // through `adminSub` above. The `.dev` admin is admitted by the grant; the covering admin by
       // dominion — so the stored verdicts must differ, which is what makes the 0 an assertion
       // rather than the column's default. The `.dev` leg is a DIRECT batch on the chat host: the
@@ -286,7 +284,7 @@ describe('the DAG permission plane is confined to its host', () => {
   // the non-leaf host is where a descendant admin's bare bit and dominion come apart.
   describe('a one-time query read on the Galaxy chat plane', () => {
     // MUTATION: pass the bare `access.scopeAdmin` bit, and the descendant admin and the admin on
-    // the `.dev` page read every Message.
+    // the `.dev` page read every post.
     it('answers the host\'s admin every result, and a descendant admin, or the same admin from another host, only denied nodes', async () => {
       const scope = `cab-${crypto.randomUUID().slice(0, 8)}.app`;
       const adminBrowser = new Browser();

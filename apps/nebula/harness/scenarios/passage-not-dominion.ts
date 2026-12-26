@@ -45,8 +45,8 @@ import {
   provisionStarAdmin, provisionAndLogin, refreshAccessToken, acceptInviteAndLogin, refreshFromPage, refreshCookie,
   requestStarClaim,
 } from '../../test/lib/email-login';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
-import { ABOUT_ID, ROOT_NODE_ID } from '@lumenize/resources/client';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
+import { ABOUT_ID, ROOT_NODE_ID, postsOf } from '@lumenize/resources/client';
 import type { EnsureNodeResult } from '@lumenize/resources';
 
 export const needsContainer = false;
@@ -182,7 +182,7 @@ export async function run(stack: DevStack): Promise<void> {
     // `permission` as a RESOLVED result — a passage refusal would reject — while the per-op entry
     // the door replaced is refused as absent. Each half matches its own message or shape.
     const rid = crypto.randomUUID();
-    const post = { [rid]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'up' } } };
+    const post = { [rid]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'up' } } };
     const admitted = await member.client.lmz.callAsync('GALAXY', galaxy,
       member.client.ctn<GalaxyMethods>().resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, post));
     assert.deepEqual(admitted, { ok: false, errors: { [rid]: { type: 'permission', requiredTier: 'write', nodeId: MESSAGES_NODE_ID } } },
@@ -214,7 +214,7 @@ export async function run(stack: DevStack): Promise<void> {
     (member.client as any).handleQuerySubscribersUpdate = capture;
     const rosterRefusal = await refusal(member.client.lmz.callAsync('GALAXY', galaxy,
       member.client.ctn<GalaxyMethods>().resources.subscribeCurrentSubscribers(CHAT_MESSAGE_ONTOLOGY_VERSION,
-        { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } })));
+        postsOf(MESSAGES_NODE_ID))));
     assert.equal(rosterRefusal, null, `a Star member was refused the Galaxy's roster watch: ${rosterRefusal}`);
     const rosterDeadline = Date.now() + 15_000;
     while (roster === undefined && Date.now() < rosterDeadline) await new Promise((r) => setTimeout(r, 100));

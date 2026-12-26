@@ -16,21 +16,20 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import type { QueryPage, Snapshot } from '@lumenize/resources';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
-import { roundsOf } from '../../../src/participants';
 import type { StoredRound } from '../../../src/model-reply';
 import { INSTALL_STAYED_SILENT } from '../../../src/galaxy';
 import { scaffoldVersionWith } from '../fake-build';
-import { universeAdminClient } from '../../test-helpers';
+import { universeAdminClient, agentPostSaying, turnRoundsOf } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest, StarTest } from './index';
 
 const V = CHAT_MESSAGE_ONTOLOGY_VERSION;
 const uuid = () => crypto.randomUUID();
 const uniqueScope = () => `ia-${uuid().slice(0, 8)}.app`;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 /** The types each build lands, a field apart so each is a new ontology version. */
 const TYPES = (field: string) => `interface Deal { title: string; ${field}?: string }`;
 
@@ -71,23 +70,10 @@ async function owner() {
   };
   const thread = j.resources.subscribeCurrent(chatQuery);
   await thread.ready;
-  /** The agent message whose content contains `content`, once it has committed. */
-  const message = async (content: string): Promise<Snapshot & { id: string }> => {
-    let found: (Snapshot & { id: string }) | undefined;
-    await vi.waitFor(async () => {
-      for (const id of thread.resourceIds!) {
-        const snap = await j.resources.read('Message', id) as Snapshot | null;
-        if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as { content: string }).content.includes(content)) found = { ...snap, id };
-      }
-      expect(found).toBeDefined();
-    }, { timeout: 30_000, interval: 250 });
-    return found!;
-  };
+  const message = (content: string) => agentPostSaying(j, content, 30_000);
   /** The turn's rounds, each with its id, its version and the claims its latest write recorded. */
   const rounds = async (id: string): Promise<Array<{ id: string; validFrom: string; sub: string; round: StoredRound }>> =>
-    ((await probe(() => j.ctn<Galaxy>().resources.queryCurrent(V, roundsOf(id)))) as QueryPage).snapshots
-      .map((s) => ({ id: s.resourceId, validFrom: s.meta.validFrom, sub: s.meta.recordedClaims.sub, round: s.value as StoredRound }))
-      .sort((x, y) => x.round.index - y.round.index);
+    (await turnRoundsOf(j, id)).map((s) => ({ id: s.resourceId, validFrom: s.meta.validFrom, sub: s.meta.recordedClaims.sub, round: s.value as StoredRound }));
   /** The `build` call of the turn's first round, as stored. */
   const buildCall = async (id: string) => (await rounds(id))[0]!.round.calls[0]! as { result: Record<string, any> };
   return {

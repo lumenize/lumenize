@@ -11,14 +11,14 @@
  *    (no container involved in fs or git work).
  *  - the **codegen engine**: the sole writer of source, driving the bounded self-correcting
  *    tool-calling loop (`runCodegenLoop`) against `env.AI` / the Workers-AI REST lane.
- *  - the **chat Session/Message Resources** via the composed {@link Resources}.
+ *  - the **chat**, as Resources of the composed {@link Resources}.
  *  - the co-located **ephemeral build container** via raw `ctx.container` — a
  *    stateless build-box, never `extends Container` (containers.md).
  *
  * `extends ScopedMeshDO` for the structural tenant isolation its passage step enforces (passage into
  * `{u}.{g}`). Two guard tiers sit on top of it. The source entries — `readSource`,
  * `writeSource`, `buildNow` — carry `@mesh(requireChatFloor)`,
- * the chat floor: DAG `write` at the `messages` node, the same check a Message create passes
+ * the chat floor: DAG `write` at the `messages` node, the same check that creating a post passes
  * at the door, so a collaborator's direct call and the turn their message triggers agree.
  * The resources door is bare `@mesh()` — chat participants are non-admin but
  * DAG-granted, and the per-op check lives inside the plane.
@@ -59,17 +59,17 @@ import type { AgentSettings } from './app-agent';
 import { isTag } from './post-for-agent';
 import { PICTURE_MAX_BYTES, storePicture } from './profile-pictures';
 import { attachmentKind, promptAttachments, readAttachment, shownPicture, withPictureBytes, type ReadFile } from './attachments';
-import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, formatProblems, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
+import { ONTOLOGY_PATH, ONTOLOGY_TYPES_FILE, PLATFORM_TYPES_FILE, REPORT_MARKER, ROW_PATH, WS_ROOT, problemsOf, problemsOfRecord, stepFailed, stepOk, wsPath } from './build-report';
 import { withHeartbeat } from './turn-heartbeat';
 import { toolArgsError } from './tool-args';
 import { callModel, modelLanes, runModel, type AiBinding, type ModelCaller, type ModelLanes } from './model-call';
 import { TURN_HEARTBEAT_MS } from '@lumenize/resources/turn-liveness';
-import type { BuildRecord, BuildReport, JobReport, StepResult } from './build-report';
-import { AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, Resources, ROOT_NODE_ID, storedFormOf, waitingPosts, writtenByAgent } from '@lumenize/resources';
+import type { BuildReport, JobReport } from './build-report';
+import { AGENT_SETTINGS_ID, ANYONE, isNodeNotFoundError, isOntologyStaleError, PermissionDeniedError, postsOf, Resources, ROOT_NODE_ID, storedFormOf, waitingPosts, writtenByAgent } from '@lumenize/resources';
 import type { InstallOntologyVersionAnswer, NewOntologyVersionContext, NodeInviteOutcome, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults } from '@lumenize/resources';
-import type { NodeGrant, QueryDescriptor, QueryPage, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
+import type { NodeGrant, TransactionResult, WireOperationDescriptor as OperationDescriptor, _File } from '@lumenize/resources';
 import { chatOntologySeedRow } from './chat-ontology';
-import { AGENTS_FILES_NODE_ID, DEFAULT_CHAT_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot } from './chat-constants';
+import { AGENTS_FILES_NODE_ID, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, type MessageSnapshot, type TurnSummary } from './chat-constants';
 import { modelInUse } from './studio-model';
 import { parseCast, type CastEntry } from './cast';
 import { NO_PREVIEW_ERROR } from './studio-client';
@@ -83,7 +83,8 @@ import type { CertificateApi, CertificateState } from './certificate';
 import { PUBLIC_PREFIX, PUBLIC_SCOPE_HEADER } from './page-forward';
 import { LUMENIZE_ORIGIN_META } from '@lumenize/mesh/client';
 import { deploymentOrigin, hostOrigin, personaMailDomain } from '@lumenize/mesh/client';
-import { roundsOf, messagesOf } from './participants';
+import { roundsOf, TURN_SUMMARIES } from './participants';
+import { everyPage, postsIn } from './agent-turn';
 import { SCAFFOLD_FILES } from './scaffold-seed';
 import { PLATFORM_FILES, PLATFORM_AGENTS_MD } from './platform-embed';
 import type { Snapshot } from '@lumenize/resources/client';
@@ -93,12 +94,10 @@ import {
   runCodegenLoop,
   stoppedTurn,
   stableStringify,
-  POST_MOVED_DETAIL,
   assembleCodegenPrompt,
   renderHistoryBundle,
   renderDecisionRequest,
   renderClosingRequest,
-  agentMessageValue,
   TOOL_CONTRACT,
   CODEGEN_TOOLS,
   DECISION_TOOLS,
@@ -390,7 +389,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 // ─── The chat floor + the path rule (the source entries' own guards) ────────
 
 /**
- * Guard: the CHAT FLOOR — DAG `write` at the `messages` node, the check a Message create runs
+ * Guard: the CHAT FLOOR — DAG `write` at the `messages` node, the check that creating a post runs
  * at the door. Every source entry (`readSource`, `writeSource`, `buildNow`) carries
  * `@mesh(requireChatFloor)`, so a collaborator who can
  * post — and whose post therefore triggers a turn that writes and builds under their own
@@ -415,9 +414,9 @@ const OWN_NODES: ReadonlyArray<{ nodeId: string; parentId: string; slug: string;
   { nodeId: AGENTS_FILES_NODE_ID, parentId: MESSAGES_NODE_ID, slug: 'agents-files', label: 'Agent files', grants: [{ sub: ANYONE, permission: 'read' }] },
 ];
 
-/** The chat's Messages as a Studio tab's subscription stores them, which every stream chunk and
- *  every tab lookup names. */
-const CHAT_MESSAGES_STORED = storedFormOf('current', messagesOf(DEFAULT_CHAT_ID));
+/** The query for the chat's posts as a Studio tab's subscription stores it, which every stream chunk
+ *  and every tab lookup names. */
+const CHAT_POSTS_STORED = storedFormOf('current', postsOf(MESSAGES_NODE_ID));
 
 /** A loop tool → the Galaxy entries it reaches. `runCodegenTurn` builds the tool deps from
  *  this table ({@link Galaxy.loopToolDeps}), so a tool cannot reach an entry the table does
@@ -508,7 +507,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   // Re-derivable cache (loss acceptable) — the tool-args typia validator facet
   // (durable-objects.md "ephemeral caches").
   #toolArgsFacet?: ParserValidator;
-  // The composed resources plane — hosts the chat Chat/Message Resources.
+  // The composed resources plane, which holds the chat.
   #resources!: Resources;
   // The container transport — the backend object is cheap coordination state (no
   // container starts until a build's exec connects); the API wrapper is constructed
@@ -565,9 +564,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     // stamped. A Gateway that refuses a frame proves itself by this never appearing.
     debug('nebula.Galaxy.onStart').debug('started', { name: this.ctx.id.name });
     this.#constructWorkspace();
-    // Compose the resources plane — the chat Chat/Message host. The plane installs the chat
+    // Compose the resources plane, which holds the chat. The plane installs the chat
     // ontology from the source below on first touch, the way a Star installs its app ontology.
-    // The post-commit hook is THE codegen trigger's seam: a committed human Message starts a
+    // The post-commit hook is THE codegen trigger's seam: a person's post starts a
     // turn (#onChatCommitted's predicate owns what reacts).
     this.#resources = new Resources(
       this.ctx,
@@ -886,8 +885,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /** One transaction on this Galaxy's resources ({@link writeResources}). It passes no ontology
-   *  version, so it writes the platform's types alone: a `Message`, a `Round` and a `ServedBuild`
-   *  are types of the chat ontology, which the chat's own code writes. */
+   *  version, so it writes the platform's types alone: a `TurnSummary` and a `ServedBuild` are the
+   *  chat ontology's, which the chat's own code writes. */
   async writeResources(ops: Record<string, OperationDescriptor>): Promise<WriteAnswer> {
     return writeResources(this.#resources, undefined, ops);
   }
@@ -1256,8 +1255,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   async #recordServedBuild(buildVersion: string): Promise<void> {
     try {
       await this.lmz.asAgentPrincipal(NEBULA_SUB, () =>
-        this.#resources.ensureResource(crypto.randomUUID(), 'ServedBuild', MESSAGES_NODE_ID,
-          { chat: DEFAULT_CHAT_ID, star: 'dev', buildVersion }));
+        this.#resources.ensureResources({ [crypto.randomUUID()]: { typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, value: { star: 'dev', buildVersion } } }));
     } catch (e) {
       debug('nebula.Galaxy.landing').error('served build not recorded', { instanceName: this.lmz.instanceName, buildVersion, error: e });
     }
@@ -1993,7 +1991,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *  belongs to no turn. It never throws, since nobody hears a throw in a fire-back handler. */
   async #postAfterTurn(text: string): Promise<void> {
     try {
-      await this.commitAgentMessage(DEFAULT_CHAT_ID, crypto.randomUUID(), text, MESSAGES_NODE_ID, undefined);
+      await this.commitAgentMessage(crypto.randomUUID(), text);
     } catch (error) {
       debug('nebula.Galaxy.afterTurn').error('an outcome was not posted', { instanceName: this.lmz.instanceName, error });
     }
@@ -2086,7 +2084,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    *  the plane lists them. */
   #studioTabsOf(sub: string): string[] {
     const hosted = `${this.lmz.bindingName}/${this.lmz.instanceName}/`;
-    return this.#resources.subscriberAddresses(CHAT_MESSAGES_STORED, sub).filter((address) => address.startsWith(hosted));
+    return this.#resources.subscriberAddresses(CHAT_POSTS_STORED, sub).filter((address) => address.startsWith(hosted));
   }
 
   /** Send a `run_in_tab` call to `sub`'s first Studio tab after `after`, or to the first of all,
@@ -2109,8 +2107,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * call was sent from, then continues the turn ({@link #continueAfterAnswer}).
    *
    * A tab that ran nothing, one its host reports gone or one that shows no preview, is passed over
-   * for the person's next tab, chosen under the claims of the post the turn took up, so a post that
-   * has moved on asks no other tab and its turn ends on that. A tab that held its socket and stayed
+   * for the person's next tab, chosen under the claims of the post the turn took up. A tab that held its socket and stayed
    * silent may still run the code, so it is not passed over. An answer for a turn with no row, or
    * for another turn's, is dropped, and so is a second delivery of an answer already written. Any
    * other write over the round ends the turn in a line of ours, and so does a throw here.
@@ -2156,8 +2153,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     } catch (error) {
       log.error('a tab answer could not be written', { instanceName: this.lmz.instanceName, message, error });
       try {
-        await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#endTurn(message, 'error',
-          `a tab's answer could not be written: ${error instanceof Error ? error.message : String(error)}`, TURN_FAILED_LINE));
+        await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#endTurn(message, 'error', 'a tab\'s answer could not be written', TURN_FAILED_LINE));
       } catch (e) {
         log.error('a turn whose tab answer failed could not be ended', { instanceName: this.lmz.instanceName, message, error: e });
       }
@@ -2170,43 +2166,29 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * tab was asked. With `passedOver` false it sends nothing.
    */
   #tabOutcome(row: TurnRow, stored: StoredCall, reply: TabReply, address: string, answer: unknown, passedOver: boolean): Omit<StoredCall, 'raw'> | 'asked another' {
-    try {
-      return this.actUnder(row.messageSnapshot, () => {
-        const claims = this.#claimsIfAny();
-        const acted = claims ? toRecordedClaims(claims) : null;
-        const by = { messageSnapshot: row.messageSnapshot, ...(acted ? { claims: acted } : {}) };
-        if (passedOver) {
-          debug('nebula.Galaxy.runInTab').debug('passed over a tab that ran nothing', { instanceName: this.lmz.instanceName, address, why: (answer as Error).name });
-          const { tab, code } = JSON.parse((stored.raw as { function: { arguments: string } }).function.arguments) as { tab: string; code: string };
-          try {
-            this.#askNextTab(claims!.sub, reply, tab, code, address);
-            return 'asked another' as const;
-          } catch (e) {
-            return { error: e instanceof Error ? e.message : String(e), ...by };
-          }
-        }
-        if (answer instanceof Error) {
-          return { error: answer.name === 'ClientDisconnectedError' ? TAB_STAYED_SILENT : answer.message, ...by };
-        }
+    return this.actUnder(row.messageSnapshot, () => {
+      const claims = this.#claimsIfAny();
+      const acted = claims ? toRecordedClaims(claims) : null;
+      const by = { messageSnapshot: row.messageSnapshot, ...(acted ? { claims: acted } : {}) };
+      if (passedOver) {
+        debug('nebula.Galaxy.runInTab').debug('passed over a tab that ran nothing', { instanceName: this.lmz.instanceName, address, why: (answer as Error).name });
+        const { tab, code } = JSON.parse((stored.raw as { function: { arguments: string } }).function.arguments) as { tab: string; code: string };
         try {
-          return { result: clipRunResult(runAnswerOf(answer)), ...by };
+          this.#askNextTab(claims!.sub, reply, tab, code, address);
+          return 'asked another' as const;
         } catch (e) {
           return { error: e instanceof Error ? e.message : String(e), ...by };
         }
-      });
-    } catch (e) {
-      // The post moved on: nothing more runs under its old snapshot, and the turn ends on that.
-      // The code was sent under the snapshot the turn took up, so the call names it and the claims
-      // copied from it then, and keeps what the tab answered beside the error.
-      if (e instanceof Error && e.name === 'ResourceMovedOnError') {
-        let ran: { result?: unknown } = {};
-        if (!passedOver && !(answer instanceof Error)) {
-          try { ran = { result: clipRunResult(runAnswerOf(answer)) }; } catch { /* nothing readable came back */ }
-        }
-        return { error: POST_MOVED_DETAIL, ...ran, messageSnapshot: row.messageSnapshot, ...(row.claims ? { claims: row.claims } : {}) };
       }
-      throw e;
-    }
+      if (answer instanceof Error) {
+        return { error: answer.name === 'ClientDisconnectedError' ? TAB_STAYED_SILENT : answer.message, ...by };
+      }
+      try {
+        return { result: clipRunResult(runAnswerOf(answer)), ...by };
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e), ...by };
+      }
+    });
   }
 
   /**
@@ -2243,48 +2225,35 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   /**
    * Run `run` under the claims recorded on the post a turn took up, with the agent as actor: the
    * one place the Galaxy acts for a person. It names the post and the snapshot the turn read, and
-   * the Resources plane reads that snapshot's record, so no claims pass through here. Throws
-   * `ResourceMovedOnError` before `run` when the post was edited or deleted since.
+   * the Resources plane reads that snapshot's record, so no claims pass through here.
    */
   protected actUnder<T>(post: MessageSnapshot, run: () => T): T {
     return this.#resources.actUnderClaimsOf(post.id, post.validFrom, NEBULA_SUB, run);
   }
 
   /**
-   * The chat's messages in write order, read as the agent with one query under `messages`. Its own
+   * The chat's posts in write order, read as the agent with one query under `messages`. Its own
    * `write` at `chat` is what lets it read there (ADR-025), so the read passes the same check as
-   * anyone's, and a message elsewhere in the tree is outside the query. Empty on a Galaxy with no
+   * anyone's, and a post elsewhere in the tree is outside the query. Empty on a Galaxy with no
    * name yet, where no principal can act. A refusal is a fault, since the Galaxy writes the agent's
-   * grant back at every start, so it is logged at `warn` naming the node, and the thread reads
+   * grant back at every start, so it is logged at `warn`, and the thread reads
    * empty rather than ending the turn.
    *
-   * It reads every page into memory, the one host read that holds a whole result, until the chat
-   * is compacted: a chat too long for the Galaxy's memory is already too long for the model. Pages
-   * arrive in resource-id order, and `#waiting`, `#decisionFor` and `#historyBundle` read the
-   * thread in write order, so it is sorted by `validFrom`, then id.
+   * It reads every page into memory until the chat is compacted: a chat too long for the Galaxy's
+   * memory is already too long for the model.
    */
   #thread(): Array<{ id: string; snap: Snapshot }> {
     if (!this.lmz.instanceName) return [];
-    const log = debug('nebula.Galaxy.thread');
     try {
-      const thread: Array<{ id: string; snap: Snapshot }> = [];
-      let cursor: string | undefined;
-      do {
-        const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQueryCurrent(messagesOf(DEFAULT_CHAT_ID), cursor));
-        if (page.deniedNodes) {
-          log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID });
-          return [];
-        }
-        for (const { resourceId, value, meta } of page.snapshots) thread.push({ id: resourceId, snap: { value, meta } });
-        cursor = page.cursor;
-      } while (cursor);
-      return thread.sort((a, b) => (a.snap.meta.validFrom < b.snap.meta.validFrom ? -1 : a.snap.meta.validFrom > b.snap.meta.validFrom ? 1
-        : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return this.lmz.asAgentPrincipal(NEBULA_SUB, () => postsIn(this.#resources, MESSAGES_NODE_ID))
+        .map(({ id, value, meta }) => ({ id, snap: { value, meta } }));
     } catch (error) {
+      const log = debug('nebula.Galaxy.thread');
+      if (error instanceof PermissionDeniedError) log.warn('the agent cannot read the thread', { instanceName: this.lmz.instanceName, nodeId: MESSAGES_NODE_ID, error });
       // Logged at `error`, so it raises a Workers Issue: an empty thread answers no post, a stall
       // nobody would see at `warn`. It still returns, since the post-commit observer that reads it
       // would otherwise fail the call of whoever wrote the commit.
-      log.error('the thread could not be read', { instanceName: this.lmz.instanceName, error });
+      else log.error('the thread could not be read', { instanceName: this.lmz.instanceName, error });
       return [];
     }
   }
@@ -2295,7 +2264,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     return this.#waiting(this.#thread());
   }
 
-  /** The people's posts in `thread` no agent message has answered ({@link waitingPosts}). */
+  /** The people's posts in `thread` that no post of the agent's has answered ({@link waitingPosts}). */
   #waiting(thread: Array<{ id: string; snap: Snapshot }>): string[] {
     return waitingPosts(thread.map(({ id, snap }) => ({
       id, sub: snap.meta.recordedClaims.sub, answers: (snap.value as { answers?: string[] }).answers,
@@ -2303,26 +2272,24 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * The post-commit observer — THE codegen trigger. A committed **human** `Message` on
+   * The post-commit observer — THE codegen trigger. A person's post on
    * the `messages` node starts a turn, since only those are among the waiting posts `#thread()`
    * reads; nothing else does, and there is deliberately no
    * mesh-callable `chat` entry at all (an invocable husk would let a mere
-   * passage-holder run the loop with no door). The DAG `write` check on the Message
+   * passage-holder run the loop with no door). The DAG `write` check on the post's
    * commit is therefore the ONLY door: **chat participation is a uniform floor;
    * permissions above it vary** — anyone whose write lands may trigger, and a caller
    * whose write is refused at the DAG can never reach the model.
    *
-   * Only a waiting post starts one ({@link waitingPosts}), which is a person's post no agent
-   * message has answered, decided from the stamped `recordedClaims` and never from the value.
-   * An agent reply is itself a committed `Message` and is never a waiting post, so the agent
+   * Only a waiting post starts one ({@link waitingPosts}), which is a person's post that no post of
+   * the agent's has answered, decided from the stamped `recordedClaims` and never from the value.
+   * The agent's reply is itself a committed post and is never a waiting one, so the agent
    * does not answer itself forever.
    *
    * A post that arrives while a turn runs waits in storage, with the claims its write recorded,
    * and the decision after that turn can take it up under them. A turn is in flight while its row
    * exists, so a post beside a row waits too: the row's run is live, waits on a tab's answer, or
-   * was woken when the constructor ran ({@link #wake}). An edit to a post an agent
-   * message has already answered starts nothing, and neither does an edit to a post a running
-   * turn took up: that turn's next tool call finds the post moved on and stops.
+   * was woken when the constructor ran ({@link #wake}).
    */
   #onChatCommitted(mutations: Map<string, Snapshot>): void {
     // One of the chat's own nodes deleted: bring it back at once, so the next post finds it.
@@ -2331,7 +2298,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         this.ctx.waitUntil(this.#restoreOwnNode(resourceId));
       }
     }
-    const posts = [...mutations].filter(([, snap]) => snap.meta.typeName === 'Message');
+    const posts = [...mutations].filter(([, snap]) => snap.meta.typeName === '_ChatMessage');
     if (posts.length === 0) return;
     this.ctx.waitUntil(this.#takeUpPosts(posts).catch((error) => {
       debug('nebula.Galaxy.trigger').error('taking up posts failed', { name: this.ctx.id.name, error });
@@ -2351,7 +2318,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     } catch (error) {
       debug('nebula.Galaxy.agentGrant').error('restore failed', { name: this.ctx.id.name, error });
     }
-    // Read once for the whole commit, since a read of the thread reads every Message in the chat.
+    // Read once for the whole commit, since a read of the thread reads every post in the chat.
     const waiting = new Set(this.waitingPostIds());
     for (const [resourceId, snap] of posts) {
       if (!waiting.has(resourceId)) continue;
@@ -2364,7 +2331,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         continue;
       }
       const content = (snap.value as { content?: string }).content ?? '';
-      debug('nebula.Galaxy.trigger').debug('human Message committed — turn starts', { resourceId });
+      debug('nebula.Galaxy.trigger').debug('a person\'s post committed — turn starts', { resourceId });
       // `waitUntil` holds the Galaxy for the detached turn — see RESIDENCY in runTriggeredTurn.
       this.ctx.waitUntil(this.runTriggeredTurn({ id: resourceId, validFrom: snap.meta.validFrom }, content).catch((e) => {
         debug('nebula.Galaxy.trigger').error('triggered turn threw', {
@@ -2493,7 +2460,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * that throws ends its turn the same way, in a line of its own.
    */
   async #underDeadline(turn: TurnBody): Promise<boolean | 'cut'> {
-    // The agent Message this turn will commit, once it has one: a decision has none until it picks.
+    // The reply this turn will commit, once it has one: a decision has none until it picks.
     let message: string | undefined;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     // Whether the deadline has cut this run off: a run cut off before its turn began starts none.
@@ -2520,7 +2487,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ]);
     } catch (error) {
       debug('nebula.Galaxy.turn').error('turn threw', { instanceName: this.lmz.instanceName, message, error });
-      await this.#endTurn(message, 'error', `the run stopped on an error: ${error instanceof Error ? error.message : String(error)}`, TURN_FAILED_LINE);
+      await this.#endTurn(message, 'error', 'the run stopped on an error', TURN_FAILED_LINE);
       return false;
     } finally {
       // A completed turn must not leave the deadline armed.
@@ -2553,7 +2520,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * agent starts itself. It reads the thread as the agent and is offered `take_up` and no loop
    * tool, since nothing is taken up yet. A valid pick, one of the waiting posts it was offered,
    * runs the rest of the turn on that post and answers `true`, so another decision may follow.
-   * Anything else is the agent's message: it answers whichever waiting posts it names, and
+   * Anything else is a post of the agent's: it answers whichever waiting posts it names, and
    * answers `false`, so no further decision runs until a new post arrives and decisions cannot
    * run away.
    */
@@ -2602,11 +2569,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         ...(typeof picked === 'string' ? { refusedPick: picked } : {}),
       });
       const text = (markCompleteMessage(named('mark_complete')) ?? parsed.text).trim();
-      if (text.length > 0) {
-        // The decision read each waiting post once, before its model call.
-        const read = new Map(posts.map(({ id, snap }) => [id, snap.meta.validFrom]));
-        await this.#commitAnswering(crypto.randomUUID(), text, undefined, answers, read, {});
-      }
+      if (text.length > 0) await this.commitAgentMessage(crypto.randomUUID(), text, answers);
       return false;
     };
   }
@@ -2616,16 +2579,14 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   async #chatTurn(post: MessageSnapshot, message: string, started: (message: string) => void, live: () => boolean): Promise<void> {
     const userMessageId = post.id;
     // Whose claims this turn's tools run under: the poster's as recorded, with the agent as
-    // actor. A post that moved on before this line logs none, and the first tool call stops.
+    // actor.
     let claims: CallClaims | null = null;
-    try { claims = this.actUnder(post, () => this.#recordedClaimsIfAny()) ?? null; } catch { /* moved on, or no person's record */ }
+    try { claims = this.actUnder(post, () => this.#recordedClaimsIfAny()) ?? null; } catch { /* no person's record */ }
     debug('nebula.Galaxy.turn').info('took up', {
       instanceName: this.lmz.instanceName, step: 'turn', postId: userMessageId, claims,
     });
-    // Mint the agent Message id up front (Galaxy-minted — the human message's id is
-    // client-minted); stream progress transiently to chat subscribers; commit ONE
-    // durable Message at the end, `replyTo`-linked to the triggering human Message.
-    // Minted first so the heartbeat below has an id from the first ms.
+    // Mint the reply's id up front, since the turn's rounds and its stream name it before it is
+    // stored. Minted first so the heartbeat below has an id from the first ms.
     const agentMessageId = crypto.randomUUID();
     started(agentMessageId);
     await this.#asRun(agentMessageId, userMessageId, (warm) => this.#codegenTurn(message, agentMessageId, post, warm, live));
@@ -2715,11 +2676,12 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Commit the agent `Message` that ends a turn, built from what the turn's rounds hold, then
-   * delete the turn's row. Both happen only while the row names this turn, by its message's id:
-   * a run that finds another turn's row commits nothing and deletes nothing, since the row is the
-   * other turn's. A run that ended waiting on a call commits nothing either. A turn that could not
-   * go on ends in `line`, or in its stop's own line, after whatever the model last wrote.
+   * Commit the reply that ends a turn, with the `TurnSummary` of what the turn came to, both built
+   * from what the turn's rounds hold, then delete the turn's row. Both happen only while the row
+   * names this turn, by its reply's id: a run that finds another turn's row commits nothing and
+   * deletes nothing, since the row is the other turn's. A run that ended waiting on a call commits
+   * nothing either. A turn that could not go on ends in `line`, or in its stop's own line, after
+   * whatever the model last wrote.
    */
   async #commitTurn(agentMessageId: string, result: LoopResult, line?: string): Promise<void> {
     debug('nebula.Galaxy.chat').debug('loop', {
@@ -2727,7 +2689,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       rounds: result.rounds, applied: result.appliedPaths.length,
     });
     // The reply says only that the model did not answer, so the cause is logged here.
-    if (result.stop === 'error') debug('nebula.Galaxy.chat').warn('the turn ended on an error', { instanceName: this.lmz.instanceName, detail: result.detail ?? null });
+    if (result.stop === 'error') debug('nebula.Galaxy.chat').warn('the turn ended on an error', { instanceName: this.lmz.instanceName, detail: result.detail ?? null, error: result.error });
     const row = this.turnRow();
     if (result.stop === 'waiting') return;
     if (result.stop === 'not-this-turn' || row?.message !== agentMessageId) {
@@ -2745,6 +2707,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       debug('nebula.Galaxy.turn').error(`a turn ended badly: ${endedBadly}`, {
         instanceName: this.lmz.instanceName, message: agentMessageId, stop, rounds: result.rounds,
         findings: lastProblems.findings.length, refusals: lastProblems.refusals.length, detail: result.detail ?? null,
+        ...(result.error !== undefined ? { error: result.error } : {}),
       });
     }
     // The reply is the model's own final text on EVERY stop — what the person reads, and
@@ -2763,66 +2726,26 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
         ? 'See the thought process.'
         : stop === 'build-unavailable'
           ? 'Your changes are saved, but the build box could not run just now, so the preview is unchanged. Ask me to build again in a moment.'
-          : stop === 'post-moved'
-            ? POST_MOVED_LINE
           : stop === 'max-depth'
             ? stepLimitFallback(result.toolCalls, result.lastBuild)
             : "I couldn't finish cleanly — see the thought process.";
     const reply = [text || (cutShort ? undefined : fallback), cutShort, heldBack].filter(Boolean).join('\n\n');
 
-    // The tool-calling loop carries the generated code in `write_file` *args*, not the
-    // model's reply text — so surface the final content of each written file here, else the
-    // thought panel loses the code. Last write wins per path (self-correction rounds
-    // rewrite the same file); an `edit_file` shows the replacement it landed.
-    const written = new Map<string, string>();
-    for (const tc of result.toolCalls) {
-      const a = tc.args as { path?: string; content?: string; replacement?: string } | undefined;
-      if (tc.name === 'write_file' && a?.path && typeof a.content === 'string') {
-        written.set(a.path, a.content);
-      } else if (tc.name === 'edit_file' && a?.path && typeof a.replacement === 'string' && !tc.error) {
-        written.set(`${a.path} (edit)`, a.replacement);
-      }
-    }
-    const files = [...new Set(result.appliedPaths)];
-    // The thought panel's check line, written from the LAST build's problems (the
-    // per-write gate is gone — a write does no work at all).
-    const check = result.lastBuild
-      ? (formatProblems(lastProblems).join('\n')
-          || `checked clean (${result.lastBuild.typeCheck.checked.join(', ') || 'nothing to check'})`)
-      : 'no build this turn';
-    const parts: string[] = [];
-    if (result.reasoning) parts.push(`🧠 Reasoning\n\n${result.reasoning}`);
-    if (result.output) parts.push(`📄 ${result.output}`);
-    for (const [path, content] of written) parts.push(`📝 ${path}\n\`\`\`\n${content}\n\`\`\``);
-    parts.push(`🔧 ${cutShort ?? result.detail ?? stop}\nFiles: ${files.join(', ') || '(none)'} — ${check}`);
-    const thought = parts.join('\n\n— — —\n\n');
-    // The turn's summary. Its calls are its rounds', which `Round where message == id` reads.
-    // `scaffold` stays absent until the scaffold store exists.
-    const codegen: Record<string, unknown> = {
+    // The posts the reply answers: the one the turn took up first, then each other post the model
+    // says it answers, kept only where it is a person's post in this thread.
+    const posts = new Set(this.#thread().filter(({ snap }) => !writtenByAgent(snap.meta)).map(({ id }) => id));
+    const answers = [...new Set([row.messageSnapshot.id, ...(result.answers ?? []).filter((id) => posts.has(id))])];
+    await this.commitAgentMessage(agentMessageId, reply, answers, {
       model: modelInUse(this.env.STUDIO_ALT_MODEL_EFFORT),
       ...(row.sourceCommit ? { sourceCommit: row.sourceCommit } : {}),
       rounds: result.rounds,
       stop,
-      appliedPaths: files,
+      ...(result.detail !== undefined ? { detail: result.detail } : {}),
+      appliedPaths: [...new Set(result.appliedPaths)],
       ...(result.lastBuild
-        ? { build: {
-            checked: result.lastBuild.typeCheck.checked, findings: lastProblems.findings, refusals: lastProblems.refusals,
-          } }
+        ? { build: { checked: result.lastBuild.typeCheck.checked, findings: lastProblems.findings, refusals: lastProblems.refusals } }
         : {}),
-    };
-    // The DURABLE agent Message — the source of truth, fanned to every chat subscriber
-    // via the query rerun (history-restore + multi-participant + disconnect-recovery).
-    // The client reconciles its ephemeral stream against it by id.
-    // The other posts the model says its message answers, kept only where they are people's
-    // posts in this thread: the model's word is the one source for what a message answers.
-    const posts = new Set(this.#thread().filter(({ snap }) => !writtenByAgent(snap.meta)).map(({ id }) => id));
-    const answers = (result.answers ?? []).filter((id) => posts.has(id));
-    // Each post the model was shown, as it was shown: the thread as the turn started, the posts a
-    // closing step added, and the post the turn took up as the snapshot it took up.
-    const read = new Map(Object.entries(row.read));
-    for (const shown of result.closing?.closing ?? []) read.set(shown.id, shown.validFrom);
-    read.set(row.messageSnapshot.id, row.messageSnapshot.validFrom);
-    await this.#commitAnswering(agentMessageId, reply, row.messageSnapshot.id, answers, read, { thought, codegen });
+    });
     if (this.turnRow()?.message === agentMessageId) this.ctx.storage.kv.delete(TURN_ROW_KEY);
     // (No reload is asked for here: a turn's last build that landed recorded `.dev`'s newest
     // `ServedBuild`, which every Studio on the app hears, as a manual `buildNow()`'s does.)
@@ -2855,7 +2778,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     }
   }
 
-  // ─── Resource plane (the chat Chat/Message Resources) ─────────
+  // ─── Resource plane (the chat) ─────────
   //
   // The passage step (ScopedMeshDO base) enforces passage into `{u}.{g}`; the per-op DAG read/write
   // check lives inside the plane, exactly as on Star. (The source entries above put that same
@@ -2864,13 +2787,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * Stream one transient progress chunk of the agent's reply to the chat's subscribers. The chat
-   * query is built here, since the plane never names `Message` or the chat; the plane sends the
+   * query is built here, since the plane never names the chat; the plane sends the
    * chunk ({@link Resources.streamProgress}) to the subscribers who may read
-   * `MESSAGES_NODE_ID`, the node the reply will be committed under, attributed to the human message
+   * `MESSAGES_NODE_ID`, the node the reply will be committed under, attributed to the person's post
    * whose turn it is.
    */
   #chatProgress(agentMessageId: string, progress: string, userMessageId: string): void {
-    this.#resources.streamProgress(CHAT_MESSAGES_STORED, agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
+    this.#resources.streamProgress(CHAT_POSTS_STORED, agentMessageId, progress, MESSAGES_NODE_ID, userMessageId);
   }
 
   /**
@@ -2883,95 +2806,28 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Commit the DURABLE agent `Message` at completion — ONE create at `messageId`, which
-   * the query rerun fans to every chat subscriber (and the client reconciles against its
-   * ephemeral stream by id). Create-if-absent via the capability (a fresh Galaxy-minted
-   * id → a create); server-internal, no client delivery.
+   * Store a post of the agent's in the chat. A turn's reply is stored with `summary`, what the turn
+   * came to, in one transaction, so there is never a reply without it. Anything else the agent
+   * posts, such as what came of an invite, has none.
    *
-   * Attribution: the agent posts as itself. The write runs as the Galaxy's agent principal
+   * The agent posts as itself. The write runs as the Galaxy's agent principal
    * `agent:lumenize`, so the snapshot records it as the subject with no `act`, and the DAG check
    * passes on the agent's own `write` at `chat`, whatever has happened to the poster's
-   * grant since (ADR-025). Its `profileId` is its own name, so an agent message never needs a
-   * `sub`→`profileId` Registry lookup. No `role`/`author` is written: display derives only from
-   * the stamped `meta.recordedClaims`.
+   * grant since (ADR-025). Its `profileId` is its own name, so a post of the agent's never needs a
+   * `sub`→`profileId` Registry lookup.
    *
-   * `replyTo` is the post the message's turn took up (the corpus needs prompt→reply linkage —
-   * the folded-shape pin), absent only on a message no turn took a post up for; `answers` are
-   * the other posts it answers, and `agentMessageValue` keeps the two consistent. `codegen` is
-   * the folded corpus record, present on every codegen-path reply.
+   * A turn's rounds name its reply's id before it is stored, so a collaborator can take the id
+   * first. Neither is stored then, and the log says what the summary would have.
    */
   protected async commitAgentMessage(
-    chatId: string, messageId: string, content: string, nodeId: string,
-    replyTo: string | undefined,
-    opts: { thought?: string; codegen?: Record<string, unknown>; answers?: readonly string[] } = {},
+    messageId: string, content: string, answers: readonly string[] = [], summary?: Omit<TurnSummary, 'message'>,
   ): Promise<void> {
-    const value = agentMessageValue({ chat: chatId, content, replyTo, ...opts });
     debug('nebula.Galaxy.stream').debug('commit', { messageId, len: content.length });
-    await this.lmz.asAgentPrincipal(NEBULA_SUB, () =>
-      this.#resources.ensureResource(messageId, 'Message', nodeId, value));
-  }
-
-  /**
-   * Commit an agent message that answers posts, each only if it still reads as the model read
-   * it. `read` holds, for every post the model was shown, the `validFrom` of the snapshot shown.
-   * A post edited or deleted since is dropped from what the message answers, whatever the model named, so its new words wait for a turn that reads them.
-   * When the dropped post is the one the turn took up, the message replies to nothing and says,
-   * in our own words, that the post changed.
-   *
-   * The comparison and the commit are not one step: the commit validates its value first, which
-   * awaits, and an edit can land in the wait. So the posts are compared once more after the
-   * commit, and an answer to one that moved meanwhile is taken back. That second look would
-   * catch every case alone. The first is what keeps an edit made any earlier to one write, and
-   * keeps a reply from showing in Studio and then losing the post it replied to.
-   */
-  async #commitAnswering(
-    messageId: string, content: string, replyTo: string | undefined, answers: readonly string[],
-    read: ReadonlyMap<string, string>, extra: { thought?: string; codegen?: Record<string, unknown> },
-  ): Promise<void> {
-    const named = [...new Set([...(replyTo !== undefined ? [replyTo] : []), ...answers])];
-    const kept = this.#unmoved(named, read);
-    const reply = replyTo !== undefined && kept.includes(replyTo) ? replyTo : undefined;
-    if (named.length !== kept.length) {
-      debug('nebula.Galaxy.turn').info('posts moved on: this message answers none of them', {
-        instanceName: this.lmz.instanceName, posts: named.filter((id) => !kept.includes(id)),
-      });
-    }
-    const said = replyTo !== undefined && reply === undefined && !content.includes(POST_MOVED_LINE)
-      ? `${content}\n\n${POST_MOVED_LINE}` : content;
-    await this.commitAgentMessage(DEFAULT_CHAT_ID, messageId, said, MESSAGES_NODE_ID, reply, {
-      ...extra, answers: kept.filter((id) => id !== reply),
-    });
-    const still = this.#unmoved(kept, read);
-    const gone = kept.filter((id) => !still.includes(id));
-    if (gone.length === 0) return;
-    debug('nebula.Galaxy.turn').info('posts moved on as this message answered them: the answers are taken back', {
-      instanceName: this.lmz.instanceName, posts: gone,
-    });
-    // The agent's own write, on its own grant. A message that is not there, or that moved on in
-    // turn, is left as it is: it is then somebody's edit of the agent's message.
-    await this.lmz.asAgentPrincipal(NEBULA_SUB, async () => {
-      const current = this.#resources.doRead(messageId);
-      if (!current) return;
-      const was = current.value as { chat: string; content: string; replyTo?: string; answers?: string[]; thought?: string; codegen?: Record<string, unknown> };
-      const lostReply = was.replyTo !== undefined && gone.includes(was.replyTo);
-      const value = agentMessageValue({
-        chat: was.chat,
-        content: lostReply && !was.content.includes(POST_MOVED_LINE) ? `${was.content}\n\n${POST_MOVED_LINE}` : was.content,
-        ...(was.replyTo !== undefined && !lostReply ? { replyTo: was.replyTo } : {}),
-        answers: (was.answers ?? []).filter((id) => !gone.includes(id)),
-        ...(was.thought !== undefined ? { thought: was.thought } : {}),
-        ...(was.codegen !== undefined ? { codegen: was.codegen } : {}),
-      });
-      await this.#resources.doTransaction({
-        [messageId]: { op: 'update', ifUnchangedSince: current.meta.validFrom, value },
-      }, '');
-    });
-  }
-
-  /** Of `ids`, the posts whose current snapshot is the one `read` says the model was shown. */
-  #unmoved(ids: readonly string[], read: ReadonlyMap<string, string>): string[] {
-    const now = new Map(this.#thread().map(({ id, snap }) => [id, snap.meta.validFrom]));
-    return ids.filter((id) => now.get(id) === read.get(id));
+    const stored = await this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.ensureResources({
+      [messageId]: { typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content, ...(answers.length > 0 ? { answers: [...answers] } : {}) } },
+      ...(summary ? { [crypto.randomUUID()]: { typeName: 'TurnSummary', nodeId: ROUNDS_NODE_ID, value: { message: messageId, ...summary } } } : {}),
+    }));
+    if (!stored) debug('nebula.Galaxy.chat').warn('the reply\'s id was taken, so it was not stored', { instanceName: this.lmz.instanceName, messageId, answers, summary });
   }
 
   /**
@@ -3101,8 +2957,8 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       /** The post this turn took up, and the snapshot of it the turn read. The history bundle
        *  leaves it out, and every tool call runs under its recorded claims. */
       tookUp: MessageSnapshot;
-      /** The agent `Message` the turn will commit. Its id names the turn, on its row and on
-       *  every round. */
+      /** The id of the reply the turn will commit, which names the turn on its row and on every
+       *  round. */
       message: string;
       /** Called before the turn's FIRST write (`write_file` or `edit_file`) — the
        *  structural container warm (`#asRun`). */
@@ -3112,7 +2968,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       live?: () => boolean;
     },
   ): Promise<LoopResult> {
-    // The tree the turn READ — captured before the loop writes (the codegen record's
+    // The tree the turn READ — captured before the loop writes (its summary's
     // `sourceCommit`; git is local to this DO's VFS, so the ref recovers the bytes).
     const sourceCommit = (await this.headCommit())?.oid;
     let currentSource = '';
@@ -3139,17 +2995,16 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       ...(tookUpBy ? { posterLabel: labelFor(tookUpBy) } : {}),
       ...(attached ? { attached } : {}),
     });
-    // The claims on the snapshot taken up, copied now so a call answered after the message moves
-    // on still names them. One that has moved on already copies none, and its first call stops.
+    // The claims on the post taken up, copied now so that a call an eviction cut off still names
+    // them.
     let claims: CallClaims | undefined;
-    try { claims = this.actUnder(opts.tookUp, () => this.#recordedClaimsIfAny()) ?? undefined; } catch { /* moved on, or no person's record */ }
+    try { claims = this.actUnder(opts.tookUp, () => this.#recordedClaimsIfAny()) ?? undefined; } catch { /* no person's record */ }
     const row: TurnRow = {
       prompt: [initial.system, initial.user],
       messageSnapshot: opts.tookUp,
       ...(claims ? { claims } : {}),
       message: opts.message,
-      // Each post the model is shown, with the `validFrom` of the snapshot shown.
-      read: Object.fromEntries(thread.map(({ id, snap }) => [id, snap.meta.validFrom])),
+      shown: thread.map(({ id }) => id),
       ...(sourceCommit ? { sourceCommit } : {}),
       interrupted: [],
     };
@@ -3167,7 +3022,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
    * Every tool call runs under the claims recorded on the post the row names, with the agent as
    * actor ({@link actUnder}). So the entry it reaches, and every record that entry's calls leave
    * on any node, carries the person and the agent both, and nothing here needs anyone's live
-   * call. A post that has moved on throws before anything runs, and the loop stops on it.
+   * call.
    */
   async #runFromRow(
     row: TurnRow, config: CodegenLoopConfig, onProgress: ((step: string) => void) | undefined,
@@ -3264,10 +3119,9 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   }
 
   /**
-   * Where a turn's rounds are kept: a `Round` Resource at {@link ROUNDS_NODE_ID} per round, each
+   * Where a turn's rounds are kept: a `_ChatRound` Resource at {@link ROUNDS_NODE_ID} per round, each
    * written by the agent as itself under its `write` at `chat`, and read by `message` as
-   * the agent, keeping only those at that node: a `Round` anyone writes elsewhere is never the
-   * turn's. A write first checks that the turn's row names this turn, and answers
+   * the agent. A write first checks that the turn's row names this turn, and answers
    * `not-this-turn` when it does not, since the row may then be the next turn's. Each later write
    * of a round names the `validFrom` it read, so one over a round someone else changed answers
    * `conflict`, and a repeat of a write already made is recognized as one (ADR-005). Any other
@@ -3279,7 +3133,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   protected roundStore(message: string): RoundStore {
     const log = debug('nebula.Galaxy.rounds');
     const mine = (): boolean => this.turnRow()?.message === message;
-    const value = (round: StoredRound): Record<string, unknown> => ({ chat: DEFAULT_CHAT_ID, message, ...round });
+    const value = (round: StoredRound): Record<string, unknown> => ({ message, ...round });
     const written = async (id: string, op: OperationDescriptor, round: StoredRound): Promise<RoundWriteOutcome> => {
       const result = await this.writeAsAgent({ [id]: op });
       const outcome: RoundWriteOutcome | undefined = result.ok ? 'ok' : result.errors[id]?.type === 'conflict' ? 'conflict' : undefined;
@@ -3293,28 +3147,18 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
     };
     return {
       read: async () => {
-        // The query reads under `rounds` alone. A member with `write` at `messages` can write a
-        // `Round` there naming a running turn, and a turn that read it would run its calls under the
-        // claims of the post the turn took up.
         // Every page: the turn's rebuild sends every round to the model, so it holds them all
         // whatever the read does, and a long turn, its `write_file` rounds carrying their files,
         // can pass one page.
-        const snapshots: QueryPage['snapshots'] = [];
-        let cursor: string | undefined;
-        do {
-          const page = this.lmz.asAgentPrincipal(NEBULA_SUB, () => this.#resources.doQueryCurrent(roundsOf(message), cursor));
-          if (page.deniedNodes) throw new Error(`the agent cannot read this turn's rounds at ${ROUNDS_NODE_ID}`);
-          snapshots.push(...page.snapshots);
-          cursor = page.cursor;
-        } while (cursor);
-        return snapshots.map(({ resourceId, value: stored, meta }) => {
-          const { chat: _chat, message: _message, ...round } = stored as StoredRound & { chat: string; message: string };
+        const stored = this.lmz.asAgentPrincipal(NEBULA_SUB, () => everyPage(this.#resources, roundsOf(message)));
+        return stored.map(({ resourceId, value: whole, meta }) => {
+          const { message: _message, ...round } = whole as StoredRound & { message: string };
           return { id: resourceId, version: meta.validFrom, round };
         });
       },
       create: async (round) => {
         if (!mine()) return 'not-this-turn';
-        return written(crypto.randomUUID(), { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: value(round) }, round);
+        return written(crypto.randomUUID(), { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: value(round) }, round);
       },
       update: async (id, round, version) => {
         if (!mine()) return 'not-this-turn';
@@ -3358,7 +3202,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
   async #closingStep(result: LoopResult, row: TurnRow, wokeAtClosing = false): Promise<LoopResult> {
     if (result.stop !== 'complete' && result.stop !== 'no-tool-calls') return result;
     if (result.closing) return withClosing(result, result.closing);
-    const seen = new Set(Object.keys(row.read));
+    const seen = new Set(row.shown);
     const now = this.#thread();
     const waiting = new Set(this.#waiting(now));
     const arrived = now.filter(({ id }) => !seen.has(id) && id !== row.messageSnapshot.id && waiting.has(id));
@@ -3393,7 +3237,7 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       text: parsed.text,
       ...(parsed.reasoning.trim().length > 0 ? { reasoning: parsed.reasoning } : {}),
       calls: (parsed.rawToolCalls as unknown[]).map((call) => ({ raw: call })),
-      closing: arrived.map(({ id, snap }) => ({ id, validFrom: snap.meta.validFrom })),
+      posts: arrived.map(({ id, snap }) => ({ id, validFrom: snap.meta.validFrom })),
     };
     const stored = await this.roundStore(row.message).create(closing);
     if (stored !== 'ok') return { ...result, stop: stored };
@@ -3498,13 +3342,13 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
 
   /**
    * The chat history as the prompt carries it — the EXCLUSIVE projection of `thread`, the
-   * chat's own ordered query read as the agent ({@link #thread}): per message its speaker —
+   * chat's own ordered query read as the agent ({@link #thread}): per post its speaker —
    * `agent`, or a stable per-`sub` label in first-appearance order (`human 1`) — its `content`,
-   * a person's post with its id, an agent message with the posts it answers, and from an agent
-   * message's `codegen` record only the manifest (`stop`, `rounds`, `appliedPaths`,
-   * `sourceCommit`, the last build's findings and refusals). Never a turn's calls, whose `write_file` args carry
-   * whole files and which live on its rounds, and never `thought`. `exclude` is the post a turn took up, which the request
-   * bundle carries instead. A message with no reply is carried as itself, in order. `labelFor`
+   * a person's post with its id, the agent's with the posts it answers, and for a turn's reply the
+   * manifest from its `TurnSummary` (`stop`, `rounds`, `appliedPaths`,
+   * `sourceCommit`, the last build's findings and refusals). Never a turn's rounds, whose
+   * `write_file` args carry whole files. `exclude` is the post a turn took up, which the request
+   * bundle carries instead. A post with no reply is carried as itself, in order. `labelFor`
    * answers the label of any person, numbering one who is not in the history next.
    */
   #historyBundle(
@@ -3518,35 +3362,33 @@ export class Galaxy extends ScopedMeshDO implements ResourcesHost {
       if (!l) { l = `human ${labels.size + 1}`; labels.set(sub, l); }
       return l;
     };
-    // Pair each reply with the message it answers: a reply commits AFTER any message posted
+    // What each turn came to, by its reply's id.
+    const summaries = new Map(thread.length === 0 ? [] : this.lmz.asAgentPrincipal(NEBULA_SUB, () => everyPage(this.#resources, TURN_SUMMARIES))
+      .map(({ value }) => [(value as TurnSummary).message, value as TurnSummary]));
+    // Pair each reply with the first post it answers: a reply commits AFTER any post made
     // during its generation, so a purely chronological list would put a waiting post between
-    // a request and its reply and the model could not tell which one was answered. Each human
-    // message is followed by its reply if one exists; a message with no reply is carried as
-    // itself; an agent message whose request is not in the list is carried in place.
+    // a request and its reply and the model could not tell which one was answered. Each person's
+    // post is followed by its reply if one exists; a post with no reply is carried as
+    // itself; a reply whose request is not in the list is carried in place.
     type Row = { id: string; entry: HistoryEntry; isAgent: boolean; replyTo?: string };
     const rows: Row[] = [];
     for (const { id, snap } of thread) {
       if (id === exclude) continue;
-      const v = snap.value as {
-        content?: string;
-        replyTo?: string;
-        answers?: string[];
-        codegen?: { stop?: string; rounds?: number; appliedPaths?: string[]; sourceCommit?: string; build?: BuildRecord };
-      };
+      const v = snap.value as { content?: string; answers?: string[] };
       const isAgent = writtenByAgent(snap.meta);
-      const cg = v.codegen;
-      const problems = problemsOfRecord(cg?.build);
+      const summary = isAgent ? summaries.get(id) : undefined;
+      const problems = problemsOfRecord(summary?.build);
       rows.push({
-        id, isAgent, replyTo: v.replyTo,
+        id, isAgent, replyTo: v.answers?.[0],
         entry: {
           speaker: labelFor(snap.meta.recordedClaims.sub),
           content: v.content ?? '',
           ...(isAgent ? (v.answers?.length ? { answers: v.answers } : {}) : { postId: id }),
           ...(!isAgent && attachmentsOf(snap).length ? { attachments: attachmentsOf(snap) } : {}),
-          ...(isAgent && cg ? {
+          ...(summary ? {
             manifest: {
-              stop: cg.stop ?? '', rounds: cg.rounds ?? 0, appliedPaths: cg.appliedPaths ?? [],
-              ...(cg.sourceCommit ? { sourceCommit: cg.sourceCommit } : {}),
+              stop: summary.stop, rounds: summary.rounds, appliedPaths: summary.appliedPaths,
+              ...(summary.sourceCommit ? { sourceCommit: summary.sourceCommit } : {}),
               ...(problems.findings.length > 0 ? { findings: problems.findings } : {}),
               ...(problems.refusals.length > 0 ? { refusals: problems.refusals } : {}),
             },
@@ -3578,23 +3420,23 @@ const GALAXY_AGENTS_PATH = 'AGENTS.md';
 const GALAXY_LAYER_PREFACE = "The Workspace's AGENTS.md, on how this app is built — the layer below the platform's. It adds to the platform guidance and never subtracts from it; keep it current (see the platform guidance):";
 
 /**
- * One turn, as the deadline races it: it names the agent `Message` it will commit as soon as it
+ * One turn, as the deadline races it: it names the reply it will commit as soon as it
  * has one, asks `live()` before it starts anything the deadline may have handed to the next turn,
  * and answers whether a decision may follow it.
  */
 type TurnBody = (started: (message: string) => void, live: () => boolean) => Promise<boolean>;
 
-/** Where a tab's answer goes: the turn, by its agent `Message`'s id, and the call's place in its round. */
+/** Where a tab's answer goes: the turn, by its reply's id, and the call's place in its round. */
 interface TabReply { message: string; roundId: string; version: string; callId: string }
 
 /** A queued build's report, and the ontology row its landing stored for `.dev`, when it stored one. */
 interface Landed { report: BuildReport; row?: OntologyVersionRow }
 
-/** Where `.dev`'s answer to a turn's install goes: the turn, by its agent `Message`'s id, and the
+/** Where `.dev`'s answer to a turn's install goes: the turn, by its reply's id, and the
  *  `build` call's place in its round. */
 type InstallPlace = CallPlace & { message: string };
 
-/** A turn's call, by its agent `Message`'s id and its place in its round. */
+/** A turn's call, by its reply's id and its place in its round. */
 function callKey(message: string, index: number, call: number): string {
   return `${message}:${index}:${call}`;
 }
@@ -3628,29 +3470,26 @@ function sameOutcome(stored: StoredCall, outcome: Omit<StoredCall, 'raw'>): bool
   return stableStringify(held) === stableStringify(outcome);
 }
 
-/** What a turn's message says when the post it took up changed while it worked. */
-const POST_MOVED_LINE = 'The post I was working on was changed while I worked, so I stopped. I will take it up again as it reads now.';
-
 /** The storage key of the running turn's row. One turn runs at a time, so a Galaxy holds one.
  *  Exported for a test probe that runs a turn with no commit, which deletes the row itself. */
 export const TURN_ROW_KEY = 'turn:row';
 
 /**
  * A running turn's row: what no round of it holds. It is written before the turn's first model
- * call and deleted when the turn's `Message` commits, so a turn is on record from its first request.
+ * call and deleted when the turn's reply commits, so a turn is on record from its first request.
  */
 export interface TurnRow {
   /** The messages the model was first sent: the system layer, then the request. */
   prompt: ChatMessage[];
-  /** The person's message the turn took up, by the whole key of the snapshot it read. */
+  /** The person's post the turn took up, by its whole key. */
   messageSnapshot: MessageSnapshot;
-  /** The claims recorded on that snapshot, copied when the turn took it up, which every call of
-   *  the turn ran under; kept so a call answered after the message moved on still names them. */
+  /** The claims recorded on that post, copied when the turn took it up, which every call of the turn
+   *  runs under; kept so a call an eviction cut off still names them. */
   claims?: CallClaims;
-  /** The id of the agent `Message` the turn will commit, which every round of it names. */
+  /** The id of the reply the turn will commit, which every round of it names. */
   message: string;
-  /** Each post the model was shown as the turn started, with the `validFrom` it was shown at. */
-  read: Record<string, string>;
+  /** The id of each post the model was shown as the turn started. */
+  shown: string[];
   /** The commit the turn's source started from. */
   sourceCommit?: string;
   /** The index of each round whose model call a wake found cut off. */
@@ -3688,7 +3527,7 @@ const CUT_SHORT_LINES: Partial<Record<StopReason, string>> = {
  * the model saw those posts, so the posts it names are not answered by it.
  */
 function withClosing(result: LoopResult, closing: StoredRound): LoopResult {
-  const posts = (closing.closing ?? []).map(({ id }) => id);
+  const posts = (closing.posts ?? []).map(({ id }) => id);
   const mark = closing.calls
     .map((c) => c.raw as { function?: { name?: string; arguments?: string } } | undefined)
     .find((raw) => raw?.function?.name === 'mark_complete');

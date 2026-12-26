@@ -12,26 +12,7 @@ import { ROUNDS_NODE_ID } from '../src/chat-constants';
 import { CODEGEN_TOOLS, DECISION_TOOLS, MESSAGE_ONLY_TOOLS, TOOL_CONTRACT, toolProperties } from '../src/codegen-loop';
 import { unknownKeys } from '../src/tool-args';
 import type { LoopToolDeps } from '../src/codegen-loop';
-import {
-  agentMessageValue, renderClosingRequest, renderDecisionRequest,
-} from '../src/codegen-loop';
-
-describe('agentMessageValue', () => {
-  // Mutation: build `answers` from the named posts alone → the post the turn took up is missing,
-  // so a turn's own post would wait for ever.
-  it('always puts the post the turn took up among the posts it answers, each once', () => {
-    expect(agentMessageValue({ chat: 'c', content: 'done', replyTo: 'j1' })).toEqual({
-      chat: 'c', content: 'done', status: 'complete', replyTo: 'j1', answers: ['j1'],
-    });
-    expect(agentMessageValue({ chat: 'c', content: 'done', replyTo: 'j1', answers: ['a1', 'j1'] }).answers).toEqual(['j1', 'a1']);
-  });
-
-  it('carries neither field on a message that answers nothing, as a handler\'s outcome post', () => {
-    const value = agentMessageValue({ chat: 'c', content: 'the invite was sent' });
-    expect('replyTo' in value).toBe(false);
-    expect('answers' in value).toBe(false);
-  });
-});
+import { renderClosingRequest, renderDecisionRequest } from '../src/codegen-loop';
 
 describe('what the prompt says about waiting posts', () => {
   it('a decision\'s request lists the waiting posts, each of which can be taken up', () => {
@@ -101,7 +82,7 @@ describe('toolCallMarks and turnCalls, read from a turn\'s rounds', () => {
       [1, 1, 'mark_complete', '{ not json', 'malformed tool arguments'],
       [2, 0, 'write_file', { path: 'a.vue', content: 'x' }, undefined],
     ]);
-    expect(roundsOf('m1')).toEqual({ typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': 'm1' } });
+    expect(roundsOf('m1')).toEqual({ typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': 'm1' } });
   });
 });
 

@@ -10,8 +10,7 @@ import { NodeNotFoundError, SlugTakenError } from './errors'
 import type { SnapshotMeta } from './snapshots'
 
 /**
- * Reserved sentinel id for the root orgTree node. A v4-shaped UUID (matching
- * `DEFAULT_CHAT_ID`'s convention in `chat-constants.ts`) so it lives in the
+ * Reserved sentinel id for the root orgTree node. A v4-shaped UUID, so it lives in the
  * same id space as every client-supplied nodeId — distinct from the virtual
  * `__deleted__`/`__orphaned__` tree sentinels (those are underscore-prefixed,
  * a UUID can never equal them). Created server-side by `Resources.#ensureRoot`,

@@ -35,16 +35,17 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Browser } from '@lumenize/testing';
-import { NebulaClient } from '@lumenize/resources/client';
+import { NebulaClient, postsOf } from '@lumenize/resources/client';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
-import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, StudioClient } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, StudioClient, type TurnSummary } from '@lumenize/nebula/client';
 import type { Galaxy } from '@lumenize/nebula';
-import type { NodeInviteAck, Snapshot } from '@lumenize/resources';
-import { NEBULA_SUB } from '@lumenize/mesh/client';
+import type { NodeInviteAck } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
 import { checkedTurnCallsOf } from '../lib/turn-calls';
+import { waitForPost, waitForReply } from '../lib/replies';
+import { readTurns, writeTurns } from '../lib/turn-corpus';
 import { launchChromium, bootStudioVite, instrumentedPage, signUpInBrowser } from '../lib/browser';
 import { askFrame } from '../lib/ask-frame';
 import { refreshAccessToken } from '../../test/lib/email-login';
@@ -65,7 +66,7 @@ const ANSWER = "The owner manages the list and who it is shared with. Someone wi
 
 type ToolCall = { name: string; args?: Record<string, unknown>; result?: any; error?: string };
 /** An agent message's value, with its turn's calls read from the turn's rounds. */
-type Value = { content?: string; replyTo?: string; thought?: string; codegen?: { rounds?: number; stop?: string; build?: { findings?: unknown } }; calls?: ToolCall[] };
+type Answer = { content?: string; summary?: TurnSummary; calls: ToolCall[] };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const until = async (ms: number, check: () => Promise<boolean>): Promise<boolean> => {
@@ -133,32 +134,21 @@ export async function run(stack: DevStack): Promise<void> {
     await p.page.close();
     const watcher: Driver<StudioClient> = await connectDriver(stack, { scope: galaxy, session: pToken, Client: StudioClient });
     disposers.push(() => watcher.dispose());
-    const thread = watcher.client.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    const thread = watcher.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     disposers.push(() => thread[Symbol.dispose]());
     await thread.ready;
 
     // ── The turn ──
     const started = Date.now();
-    const ask = async (text: string): Promise<Value> => {
+    const ask = async (text: string): Promise<Answer> => {
       const composer = o.page.getByPlaceholder(COMPOSER);
       await composer.fill(text);
       await composer.press('Enter');
-      let answer: { id: string; snap: Snapshot } | undefined;
-      const landed = await until(TURN_TIMEOUT_MS, async () => {
-        const all: Array<{ id: string; snap: Snapshot }> = [];
-        for (const id of (thread.resourceIds ?? [])) {
-          const snap = await watcher.client.resources.read('Message', id) as Snapshot | null;
-          if (snap) all.push({ id, snap });
-        }
-        const post = all.find(({ snap }) => snap.meta.recordedClaims.sub === oToken.sub && (snap.value as Value).content === text);
-        answer = post && all.find(({ snap }) => snap.meta.recordedClaims.sub === NEBULA_SUB && (snap.value as Value).replyTo === post.id);
-        return answer !== undefined;
-      });
-      assert.ok(landed && answer, `the agent never answered "${text.slice(0, 40)}…" inside ${TURN_TIMEOUT_MS / 60_000} minutes`);
-      return { ...(answer.snap.value as Value), calls: await checkedTurnCallsOf(watcher.client, answer.id,
+      const { id, value, summary } = await waitForReply(watcher, thread, await waitForPost(watcher, thread, oToken.sub, text), TURN_TIMEOUT_MS);
+      return { ...(value as { content?: string }), summary, calls: await checkedTurnCallsOf(watcher.client, id,
         () => treeOf(driver.client, 'STAR', `${galaxy}.dev`)) as ToolCall[] };
     };
-    const wrote = (v: Value) => (v.calls ?? []).some((tc) => tc.name === 'write_file' || tc.name === 'edit_file');
+    const wrote = ({ calls }: Answer) => calls.some((tc) => tc.name === 'write_file' || tc.name === 'edit_file');
     let reply = await ask(REQUEST);
     // Asking first is the `define-ontology` skill's own judgment. The answer is what Larry would
     // say, and the turn that builds is the one the findings read.
@@ -171,7 +161,7 @@ export async function run(stack: DevStack): Promise<void> {
     const minutes = ((Date.now() - started) / 60_000).toFixed(1);
 
     // ── What it built, read from the source and from O's own page ──
-    const calls = reply.calls ?? [];
+    const { calls, summary } = reply;
     const read = (path: string) => galaxyCall<string>(driver.client.ctn<Galaxy>().readSource(path)).catch(() => '');
     const [appVue, ontology, permissions, personas] = await Promise.all(
       ['src/App.vue', 'src/ontology/types.d.ts', 'docs/permissions.md', 'docs/personas.md'].map(read));
@@ -225,8 +215,8 @@ export async function run(stack: DevStack): Promise<void> {
       ['(b)', !/\b(members|sharedWith|owner|nodeId)\b\s*[?:]/.test(ontology) && !/interface\s+(Share|Membership|Permission)\b/.test(ontology), `the ontology keeps no second record of access and no node id`],
       ['(c)', failedRuns.length === 0, `${failedRuns.length} of ${runs.length} run_in_tab call(s) failed`],
       ['(d)', wipes.length === 0, `${wipes.length} wipe(s), none asked for`],
-      ['(e)', reply.codegen?.stop !== 'max-depth' && lastFindings === 0 && lastBuild?.preview?.refreshed === true && lastBuildAt > lastWrite,
-        `stop=${reply.codegen?.stop} rounds=${reply.codegen?.rounds} builds=${builds.length} last build findings=${lastFindings} landed=${lastBuild?.preview?.refreshed} built after last write=${lastBuildAt > lastWrite}`],
+      ['(e)', summary?.stop !== 'max-depth' && lastFindings === 0 && lastBuild?.preview?.refreshed === true && lastBuildAt > lastWrite,
+        `stop=${summary?.stop} rounds=${summary?.rounds} builds=${builds.length} last build findings=${lastFindings} landed=${lastBuild?.preview?.refreshed} built after last write=${lastBuildAt > lastWrite}`],
       ['(g)', /\bclient\.resources\.invite\s*\(|\bsetPermission\s*\(/.test(pageSrc), 'the page shares by granting on a node'],
       ['(h)', calls.some((tc) => tc.name === 'read_file' && /define-the-cast/.test(String(tc.args?.path))), 'the turn read the define-the-cast skill'],
       ['(i)', seen ? seen.inner < 400 && seen.scroll <= seen.inner && seen.wide.length === 0 : 'no answer',
@@ -247,7 +237,9 @@ export async function run(stack: DevStack): Promise<void> {
     }
     const dir = join(import.meta.dirname, '..', '.artifacts', `shared-lists-turn-${new Date().toISOString().replace(/[:.]/g, '-')}`);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'reply.json'), JSON.stringify(reply, null, 1));
+    // Each turn whole, its rounds with the model's reasoning among them.
+    const saved = writeTurns(await readTurns(watcher.client, galaxy), dir);
+    console.error(`[shared-lists-turn] turns saved: ${saved.join(', ')}`);
     writeFileSync(join(dir, 'App.vue'), allSrc);
     writeFileSync(join(dir, 'types.d.ts'), ontology);
     writeFileSync(join(dir, 'style.css'), styleCss);

@@ -89,7 +89,7 @@ export async function run(stack: DevStack): Promise<void> {
       const { reply } = await post(
         `keep ${tag()} — keep the requirements.md I attached earlier as this app's spec, where the guidance says a spec goes. Change nothing else, and do not build.`, [],
       );
-      const applied = ((reply.value as { codegen?: { appliedPaths?: string[] } }).codegen?.appliedPaths ?? []).filter((path) => path.startsWith('docs/spec/'));
+      const applied = (reply.summary?.appliedPaths ?? []).filter((path) => path.startsWith('docs/spec/'));
       assert.ok(applied.length > 0, `the turn should change a file under docs/spec/; its reply: ${JSON.stringify(replyText(reply))}`);
       const held = await Promise.all(applied.map((path) => client.lmz.callAsync('GALAXY', galaxy,
         client.ctn<Galaxy>().readSource(path)) as Promise<string>));

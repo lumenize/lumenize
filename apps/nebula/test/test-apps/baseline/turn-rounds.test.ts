@@ -1,5 +1,5 @@
 /**
- * A turn's rounds: the `Round` type, the `rounds` node only the agent and the app's admins write,
+ * A turn's rounds: the `_ChatRound` type, which only the agent writes, the `rounds` node they are at,
  * the `read` at `chat`, over `rounds`, that an invite to the conversation names beside its `write` at
  * `messages`, and the Workspace's git store as the place a read file's content is kept by its blob id.
  *
@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import type { TransactionResult, WireOperationDescriptor } from '@lumenize/resources';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, DEFAULT_CHAT_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import { universeAdminClient, createInvitedClient } from '../../test-helpers';
 import { NebulaClientTest, StudioClientTest } from './index';
@@ -25,7 +25,7 @@ const email = (tag: string) => `${tag}-${crypto.randomUUID().slice(0, 8)}@exampl
 /** A round as the loop first stores it: the model's reply, its one call not yet run. */
 function round(message: string, index = 1, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    chat: DEFAULT_CHAT_ID, message, index, text: 'I will read the app.',
+    message, index, text: 'I will read the app.',
     calls: [{ raw: { id: 'call_1', type: 'function', function: { name: 'read_file', arguments: '{"path":"src/App.vue"}' } } }],
     ...extra,
   };
@@ -64,15 +64,15 @@ async function inviteWith(a: App, grants: Grants, address: string, as: App['admi
 
 describe('a turn\'s rounds are stored at the rounds node', { timeout: 60000 }, () => {
   // MUTATION: drop the restore of the agent's grant from the Galaxy's start, and its create is refused.
-  it('the agent creates a Round and writes a second snapshot naming the first one\'s validFrom', async () => {
+  it('the agent creates a round and writes a second snapshot naming the first one\'s validFrom', async () => {
     const a = await app();
     const id = crypto.randomUUID();
     const message = crypto.randomUUID();
-    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: round(message) } }));
+    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: round(message) } }));
     expect(created.ok, JSON.stringify(created)).toBe(true);
     const first = (created as Extract<TransactionResult, { ok: true }>).validFrom;
     const answered = round(message, 1, {
-      calls: [{ ...(round(message).calls as object[])[0], post: crypto.randomUUID(), result: { path: 'src/App.vue', bytes: 12, oid: 'abc' } }],
+      calls: [{ ...(round(message).calls as object[])[0], messageSnapshot: { id: crypto.randomUUID(), validFrom: first }, result: { path: 'src/App.vue', bytes: 12, oid: 'abc' } }],
     });
     const second = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'update', ifUnchangedSince: first, value: answered } }));
     expect(second.ok, JSON.stringify(second)).toBe(true);
@@ -88,10 +88,10 @@ describe('a turn\'s rounds are stored at the rounds node', { timeout: 60000 }, (
   });
 
   // MUTATION: type `index` as `unknown`, and a string lands.
-  it('refuses a Round whose index is a string', async () => {
+  it('refuses a round whose index is a string', async () => {
     const a = await app();
     const id = crypto.randomUUID();
-    const refused = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID(), '1' as never) } }));
+    const refused = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID(), '1' as never) } }));
     expect(refused.ok).toBe(false);
     expect((refused as Extract<TransactionResult, { ok: false }>).errors[id].type).toBe('validation');
     a.admin[Symbol.dispose]();
@@ -99,32 +99,33 @@ describe('a turn\'s rounds are stored at the rounds node', { timeout: 60000 }, (
 
   // Nothing reads the store for an id a resource names (ADR-006), so a round can name the agent
   // message its turn will commit before that message exists.
-  it('accepts a Round naming a Message no one has written', async () => {
+  it('accepts a round naming a post no one has written', async () => {
     const a = await app();
     const id = crypto.randomUUID();
     const message = crypto.randomUUID();
     expect(await a.admin.lmz.callAsync('GALAXY', a.scope, a.admin.ctn<Galaxy>().resources.read(V, message))).toBeNull();
-    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: round(message) } }));
+    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: round(message) } }));
     expect(created.ok, JSON.stringify(created)).toBe(true);
     a.admin[Symbol.dispose]();
   });
 
-  // MUTATION: have a collaborator's invite name `write` at `chat`, and the member's create and their
-  // write over the agent's round both land.
-  it('refuses a collaborator a Round of their own and a write over the agent\'s, and lets them read it', async () => {
+  // MUTATION: list `create` and `update` for `_ChatRound`, and both of the owner's writes land.
+  it('refuses everyone a round of their own and a write over the agent\'s, the owner included, and lets a collaborator read it', async () => {
     const a = await app();
     const member = await inviteWith(a, COLLABORATOR_GRANTS, email('collab'));
     const id = crypto.randomUUID();
-    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID()) } }));
+    const created = await a.probe((g) => g.writeAsAgentForTest({ [id]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID()) } }));
     const validFrom = (created as Extract<TransactionResult, { ok: true }>).validFrom;
-    const transact = (ops: Record<string, WireOperationDescriptor>) =>
-      member.client.lmz.callAsync('GALAXY', a.scope, member.client.ctn<Galaxy>().resources.transaction(V, ops)) as Promise<TransactionResult>;
-
-    const own = crypto.randomUUID();
-    expect(await transact({ [own]: { op: 'create', typeName: 'Round', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID()) } }))
-      .toEqual({ ok: false, errors: { [own]: { type: 'permission', requiredTier: 'write', nodeId: ROUNDS_NODE_ID } } });
-    expect(await transact({ [id]: { op: 'update', ifUnchangedSince: validFrom, value: round(crypto.randomUUID(), 1, { text: 'mine now' }) } }))
-      .toEqual({ ok: false, errors: { [id]: { type: 'permission', requiredTier: 'write', nodeId: ROUNDS_NODE_ID } } });
+    const writes: Array<Record<string, WireOperationDescriptor>> = [
+      { [crypto.randomUUID()]: { op: 'create', typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, value: round(crypto.randomUUID()) } },
+      { [id]: { op: 'update', ifUnchangedSince: validFrom, value: round(crypto.randomUUID(), 1, { text: 'mine now' }) } },
+    ];
+    for (const [who, client] of [['the owner', a.admin], ['a collaborator', member.client]] as const) {
+      for (const ops of writes) {
+        await expect(client.lmz.callAsync('GALAXY', a.scope, client.ctn<Galaxy>().resources.transaction(V, ops)), `${who}: ${Object.values(ops)[0]!.op}`)
+          .rejects.toThrow('_ChatRound is a platform type, which only the platform writes');
+      }
+    }
 
     const read = await member.client.lmz.callAsync('GALAXY', a.scope, member.client.ctn<Galaxy>().resources.read(V, id)) as { value: { text: string }; meta: { recordedClaims: { sub: string } } };
     expect([read.value.text, read.meta.recordedClaims.sub]).toEqual(['I will read the app.', 'agent:lumenize']);

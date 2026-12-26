@@ -9,8 +9,8 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import type { Profile } from '@lumenize/mesh/auth/profile';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import { AGENT_SETTINGS_ID, type _File } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, messagesOf } from '@lumenize/nebula';
+import { AGENT_SETTINGS_ID, postsOf, type _File } from '@lumenize/resources';
+import { MESSAGES_NODE_ID } from '@lumenize/nebula';
 import { PICTURE_MAX_BYTES } from '../../../src/profile-pictures';
 import { collaboratorOf, PNG, scriptedApp, uploader, type Call } from './scripted-app';
 import type { ProfileTest } from './index';
@@ -94,7 +94,7 @@ describe('Studio\'s agent gives an app\'s agent its name and its picture', { tim
   // MUTATIONS: name no handler for the Profile's answer. Post what the handler is told of a success.
   it('says so in the chat where the Profile fails once the turn has ended, and says nothing of a success', async () => {
     const app = await appWithAgent();
-    const posts = async (): Promise<string[]> => (await app.client.resources.queryCurrent(messagesOf(DEFAULT_CHAT_ID))).snapshots.map(({ value }) => (value as { content: string }).content);
+    const posts = async (): Promise<string[]> => (await app.client.resources.queryCurrent(postsOf(MESSAGES_NODE_ID))).snapshots.map(({ value }) => (value as { content: string }).content);
     const [saved] = await app.turn([setProfile({ name: 'Basil' })]);
     expect(saved!.error).toBeUndefined();
     await expect.poll(app.shown).toEqual({ name: 'Basil' });

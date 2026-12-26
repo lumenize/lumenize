@@ -14,8 +14,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
-import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf } from '@lumenize/resources';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { ORG_TREE_QUERY, ROOT_NODE_ID, storedHashOf, postsOf } from '@lumenize/resources';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import type { OrgNodeValue, TransactionResult, QuerySubscriberRow, QueryDescriptor, Snapshot } from '@lumenize/resources';
 import { createNebulaClient } from '@lumenize/resources/frontend';
 import {
@@ -27,7 +27,7 @@ const TYPES = [
   'interface Parent { name: string }',
   'interface Child {\n/** @index */\nparent: Parent; label: string }',
 ].join('\n');
-const CHAT_QUERY: QueryDescriptor = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const CHAT_QUERY: QueryDescriptor = postsOf(MESSAGES_NODE_ID);
 const uniqueUniverse = () => `c2p-${crypto.randomUUID().slice(0, 8)}`;
 
 async function waitForResult(c: NebulaClientTest) { await vi.waitFor(() => expect(c.callCompleted).toBe(true)); }

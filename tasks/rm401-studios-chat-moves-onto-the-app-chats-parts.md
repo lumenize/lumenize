@@ -639,3 +639,83 @@ The order is DI11's. Its third step is phases 3 and 4 here, since the shared cod
      - `node scripts/issues.mjs --worker test-nebula --since <the pass's start>` shows no new issue, or each one is explained.
      - Each row that § *Relationships* names says what is true now, or is gone where this task did all of it. `npm run audit:roadmap-ids` passes.
      - `npm test` passes, with each workspace's count of test files compared with the count before phase 1.
+
+## Build notes
+
+**The counts before phase 1,** taken on 2026-12-26 at `1f7d636` with `npm test`, which exited 0:
+
+| Workspace | Test files | Tests |
+|---|---|---|
+| `packages/auth` | 11 | 161 |
+| `packages/crypto` | 1 | 20 |
+| `packages/debug` | 1 | 34 |
+| `packages/email` | 2 | 13 |
+| `packages/mesh` | 86 | 1185, and 4 skipped |
+| `packages/resources` | 26 | 465, and 1 skipped |
+| `packages/routing` | 4 | 129 |
+| `packages/rpc` | 23 | 335 |
+| `packages/sql-migrations` | 2 | 14 |
+| `packages/structured-clone` | 64 | 1534, and 6 skipped |
+| `packages/testing` | 11 | 215 |
+| `packages/ts-runtime-parser-validator` | 21 | 243 |
+| `apps/nebula` | 200, and 1 skipped | 2098, and 2 skipped |
+| `tooling/email-test` | 4 | 34 |
+| `tooling/test-endpoints` | 1 | 3 |
+
+`npm run test:doc` checked 236 code examples.
+
+### Phase 1
+
+**For the human**
+
+- **A list could load nothing, in any app.** Studio's page, loaded afresh, showed no thought process on any reply. The cause was in the store that every generated app uses. When a list read each row's details through a second computed, and that list was already on screen, the details were never subscribed. The store now finds who reads them a moment later. Two tests hold it, one of them in a real browser.
+- **`@lumenize/resources` lost a dependency,** `@vue/runtime-core`. The store used it only for a fallback that this fix made unnecessary. Nothing was added.
+- **One sentence of `security.md` changed that § *The words for our guidance* does not list.** "The Galaxy then tells `.dev` to install that row" became "The Galaxy then has `.dev` install that row". It brings the bullet back under the length limit and means the same.
+- **`mesh.md` names `ensureResources`,** since `ensureResource` became that. It now writes several resources in one transaction, or none of them.
+- **A person can now read their app's chat from their account's page.** A post is one of the platform's types, and a call to another mesh node may read those (ADR-024). So a page at `acme.lumenize.dev` can read the posts of `crm.acme.lumenize.dev`, where its person may read them. It could not before, because `Message` was a type of the Galaxy's own. RM18's row in `roadmap-pre-alpha.md` said that it could not, and has a dated line now.
+
+**Retro notes**
+
+- **The fault in the store hid behind the reload.** Every unit test and the first half of `studio-chat-reload` passed, because a page that watches a turn from the start gets each summary as it lands. Only a page loaded after the turn found it.
+- **A test for a long chat passed with the code it tests removed.** Its fixture held a thousand short posts, which fit on one page of the query. It now holds more than `QUERY_PAGE_BYTES`, and the mutation reds it.
+- **A mutation aimed at the wrong orgTree node survived.** The forged `TurnSummary` sits at `messages`, and the mutation read `chat`.
+- **A log line changed shape and one test still read the old one.** `ensureResources` logs `resourceIds`, and `recognition.test.ts` read `resourceId`. Only the whole suite found it, since no narrow run had that file.
+- **Three scenarios failed in the first sweep, and in each the scenario was wrong.** Two of them, `superuser-join` and `galaxy-tree-from-a-star`, used a post as an example of a type that is the app's own, which another mesh node must refuse. A post is no longer one, so both now use `Chat`. The third, `first-app-built`, counted the marks of a reply's tool calls while its thought process was shut. The page no longer loads those until someone opens it.
+- **A post can still be left waiting, until phase 4.** `studio-chat-reload` once waited out its five minutes. Asked to pick the next post, the model called a tool that named none, and its message then answered nothing. Phase 4 deletes the pick (DI13).
+- **Two tests failed under the load of four suites at once** and passed alone, three times in three: the limit on live queries in `query-subscriptions.test.ts`, and the round trip in `browser/smoke.test.ts`.
+- **Mutations ran in three copies of the tree at once.** `rsync` refreshed each copy in seconds, and no suite in the main tree had to wait for a mutation.
+
+- **One scenario is a flake: `app-agent-takes-no-early-yes`.** It failed in the rerun and passed with nothing changed. Workers AI had answered 429, `inference request per min rate reached`. The scenario starts fifteen chats at once, and each one calls the model.
+
+**The runs, and the evidence for each criterion**
+
+- **Which scenarios.** The full registry, because `App.vue` changed. On the final tree 122 scenarios pass and none fails. `redeploy-strands-no-client` and `deploy-cuts-a-turn` are parked, since each redeploys the Worker, and phase 5 runs the second.
+- **The suites.** `apps/nebula` ran 201 test files with 2091 tests passing, and `packages/resources` ran 26 with 467. `npm run type-check` exits 0. The file gained is `thought-process.test.ts`, and the tests lost are those of an edited post and of a round that a person writes.
+- **What the page loads.** `studio-chat-reload` printed "the page was sent 20451 characters before a thought process was opened", and then "opening it brought 9048 more, with 5 call mark(s)".
+- **One `validFrom`.** `waitForReply` in `harness/lib/replies.ts` compares a reply with its `TurnSummary` in every scenario that waits for a turn.
+- **A turn's rounds saved whole.** `shared-lists-turn` wrote a file of three rounds, each with its reasoning. `prod.ts turns` calls the same two functions. Production and the test target hold the old types until they are deployed again, so phase 5 runs it.
+- **The greps.** The two that must print nothing print nothing. The bare words `Message` and `Round` now name only Mesh's own messages and section headings.
+
+**Close-out notes**, each a candidate row for `tasks/roadmap-backlog.md`:
+
+- A type for a post's value, exported from `@lumenize/resources`, would end about forty hand-written casts to `answers?: string[]`.
+- The store could warn when a computed read something and nothing in the page holds it.
+- Nothing imports `waitingPosts`, `ThreadMessage`, `ParticipantKind` or `ParticipantRef` through `@lumenize/nebula`.
+- `isNoOntologyInstalledError` has no caller but the package's own export.
+- **Left for phase 2:** `App.vue` and `AppChat.vue` each sort the held posts into a thread.
+- **Left for phase 4:** the closing step renders the whole history for the labels alone, and `ToolCall.messageSnapshot` and `claims` are read only by `stepLimitFallback`.
+
+**`/simplify`.** The phase's pass merged `inOrder`, `inWorkspace` and `held` in `App.vue`, `everyPage` between `galaxy.ts` and `agent-turn.ts`, and the harness's helpers for replies into `lib/replies.ts`. The random file was `packages/resources/src/errors.ts`, whose guards now share one helper. A mutation of each guard red a test first.
+
+**The mutations run,** each caught on the assertion's own message:
+
+- **The three scenarios corrected after the sweep.** A Galaxy refuses a call for posts that carries no version. The Client lets a query for an app's own type go to another mesh node, which reds `superuser-join` and `galaxy-tree-from-a-star`. A Galaxy answers a `Chat` read by its id. Studio builds the marks from no rounds.
+- **The types.** `_ChatMessage` allows `update`. `_ChatRound` allows `create`, or `update`. A fourth type is declared. `TurnSummary` renames `build`. The validator takes a round's `index` as any value.
+- **`ensureResources`.** It writes each resource in a transaction of its own. It writes only the first. With one id held, it says that it created, or it writes the rest.
+- **The reply and its `TurnSummary`.** The summary goes in its own transaction. Its `model` is lost. A taken id is not logged, or its summary is stored. The reply names no post that it answers.
+- **`detail`.** It is taken from the caught Error, for a failed model call and for a throw of ours. It is left out for a repeated call.
+- **Reads.** `TURN_SUMMARIES` asks at `messages`, and at `chat`. The thread is read at `chat`, or only its first page. A post on any orgTree node starts a turn. The agent's own post waits for a reply. A person's post answers another.
+- **The thought process.** Its rounds are out of order. It gives a file's first content rather than its last. It names a write that was refused. It leaves out the reasoning. It names the first reason to stop.
+- **The store.** A computed's first run inside another's rerun is not queued, in both lanes. A read that no component holds is subscribed anyway. A direct read is held by no scope.
+- **Older tests under a new type name.** Each reds: the query's subtree, the send order, the stream before the reply, the second subscriber, the agent's grant, and the relationships that the ontology hands on.
+- **Scenarios.** In `studio-posts-never-change`: an `update` of a post is let through, a `create` of a round is, `chat` grants collaborators `write`, the page's query covers `messages`, and a deleted node is not restored. In `studio-chat-reload`, the page asks for the rounds as the chat opens.

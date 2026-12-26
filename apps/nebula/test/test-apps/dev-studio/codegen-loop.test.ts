@@ -90,8 +90,6 @@ const title = ref('');
 </script>
 <template><input v-model="title" /></template>`;
 
-const BROKEN_ONTOLOGY = `interface Todo { title: ; done: boolean; }`;
-
 interface Harness {
   deps: CodegenLoopDeps;
   writes: { path: string; content: string }[];
@@ -195,12 +193,15 @@ describe('loop driver: stop conditions', () => {
     // 2026-09-06: a Workers AI 429 threw out of the turn; no reply landed and the client
     // waited on nothing for its whole budget. Mutation: drop the try/catch around
     // `deps.callModel` → the loop rejects → red.
+    const failure = new Error('Workers AI REST 429: busy');
     const h = harness([resp([toolCall('mark_complete', { message: 'Done.' })])], {
-      callModel: async () => { throw new Error('Workers AI REST 429: busy'); },
+      callModel: async () => { throw failure; },
     });
     const r = await runCodegenLoop(INITIAL, h.deps);
-    expect(r.stop).toBe('error');
-    expect(r.detail).toContain('429');
+    // `detail` is stored where every collaborator reads it, so it holds our own words, and the Error
+    // goes to whoever logs it. Mutation: put the Error's message in `detail` → red.
+    expect([r.stop, r.detail]).toEqual(['error', 'the call to the model failed']);
+    expect(r.error).toBe(failure);
     // `rounds` counts the turn's stored rounds, and the failed call stored none.
     expect(r.rounds).toBe(0);
     expect(r.toolCalls).toEqual([]);
@@ -208,9 +209,11 @@ describe('loop driver: stop conditions', () => {
 
   it('a model call the service REFUSED ends the turn `model-refused`, so the reply can say so', async () => {
     // Mutation: end every failed call on `error` → red.
-    const h = harness([], { callModel: async () => { throw new ModelRefusedError('Workers AI 400: too large'); } });
+    const refusal = new ModelRefusedError('Workers AI 400: too large');
+    const h = harness([], { callModel: async () => { throw refusal; } });
     const r = await runCodegenLoop(INITIAL, h.deps);
-    expect([r.stop, r.detail]).toEqual(['model-refused', 'the model call failed: Workers AI 400: too large']);
+    expect([r.stop, r.detail]).toEqual(['model-refused', 'the call to the model failed']);
+    expect(r.error).toBe(refusal);
   });
 
   // A deployed Worker calls the model through the binding and a local stack over REST, so each
@@ -995,10 +998,6 @@ describe('integration — real Galaxy loop (probe replays a script)', () => {
     expect(built.lastBuild?.ontology).toMatchObject({ ran: true, ok: true });
     expect(await devRow()).toBe(await scaffoldVersionWith(VALID_ONTOLOGY));
   });
-
-  // (The two recorder tests died with the `Turns` apparatus — an agent `Message` IS a
-  // codegen turn; the corpus folds into its `codegen` value object, per
-  // tasks/archive/nebula-galaxy-collapse-and-chat.md.)
 
   // (The `response_format: json_schema` Workers-AI capability probe was a one-off
   // investigation, not a regression — the shipping path is the typia post-validate of

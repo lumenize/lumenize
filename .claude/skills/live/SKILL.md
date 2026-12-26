@@ -39,7 +39,7 @@ HARNESS_DEBUG=1 npx tsx apps/nebula/harness/drive.ts <scenario>   # stream wrang
 ```
 
 Scenarios (`apps/nebula/harness/scenarios/`, registered in `drive.ts`):
-- **`message-roundtrip`** — API driver: mint a correct-shape token → round-trip a `Message` marker
+- **`message-roundtrip`** — API driver: a real login → store a marker in a `_ChatMessage` and get it back
   (transaction + read + subscribe) → negative controls (base / no-`access` tokens get 403).
 - **`downward-dominion`** — a real-login **universe** admin acts in a Star beneath it where it holds no
   DAG grant, via the `access.scopeAdmin` bypass; a non-admin at that Star is denied the same op.

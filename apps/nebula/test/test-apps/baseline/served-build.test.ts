@@ -1,6 +1,6 @@
 /**
  * Each landing records its build as `.dev`'s newest `ServedBuild` (ADR-024's build version), which
- * every Studio on the app hears through `ServedBuild where chat == DEFAULT_CHAT_ID`.
+ * every Studio on the app hears through its query for them, `SERVED_BUILDS`.
  *
  *  - The version bump: a Galaxy installed at the old chat seed installs the new one when a client
  *    pinned to it subscribes, and that client hears the next landing.
@@ -18,7 +18,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, DEFAULT_CHAT_ID } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_MESSAGE_TYPES, SERVED_BUILDS } from '@lumenize/nebula';
 import type { Galaxy } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
@@ -27,7 +27,6 @@ import { NebulaClientTest, StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `sbt-${crypto.randomUUID().slice(0, 8)}.app`;
-const SERVED = { typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 type Report = { bundle: { indexSha256?: string }; preview: { refreshed: boolean } };
 
 async function owner(scope: string, version = CHAT_MESSAGE_ONTOLOGY_VERSION) {
@@ -89,7 +88,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     await old.lmz.callAsync('GALAXY', scope, old.ctn<GalaxyTest>().setChatSourceForTest({ version: 'chat-message-v1', types: OLD_TYPES }));
     // An op at the old label installs the old row.
     const posted = await old.resources.transaction({
-      [crypto.randomUUID()]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'on v1' } },
+      [crypto.randomUUID()]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'on v1' } },
     });
     expect(posted.kind).toBe('committed');
     expect(await old.lmz.callAsync('GALAXY', scope, old.ctn<GalaxyTest>().installedChatVersionForTest())).toBe('chat-message-v1');
@@ -97,7 +96,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     // The platform seed comes back as the source: the new label.
     await old.lmz.callAsync('GALAXY', scope, old.ctn<GalaxyTest>().setChatSourceForTest());
     const { client } = await owner(scope);
-    using sub = client.resources.subscribeCurrent(SERVED);
+    using sub = client.resources.subscribeCurrent(SERVED_BUILDS);
     await sub.ready;
     expect(await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().installedChatVersionForTest())).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
     const report = await g(client, scope).build();
@@ -113,7 +112,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const scope = uniqueScope();
     const { client: o, accessToken } = await owner(scope);
     const p = await collaborator(scope, accessToken, o);
-    using sub = o.resources.subscribeCurrent(SERVED);
+    using sub = o.resources.subscribeCurrent(SERVED_BUILDS);
     await sub.ready;
     await g(o, scope).faults({ holdMs: 1_500 });
     const building = g(p.client, scope).build();
@@ -136,7 +135,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const scope = uniqueScope();
     const { client: o, accessToken, payload: oP } = await owner(scope);
     const p = await collaborator(scope, accessToken, o);
-    using sub = o.resources.subscribeCurrent(SERVED);
+    using sub = o.resources.subscribeCurrent(SERVED_BUILDS);
     await sub.ready;
     const ops = g(o, scope);
 
@@ -191,7 +190,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     const scope = uniqueScope();
     const { client: o, accessToken } = await owner(scope);
     const p = await collaborator(scope, accessToken, o);
-    using sub = o.resources.subscribeCurrent(SERVED);
+    using sub = o.resources.subscribeCurrent(SERVED_BUILDS);
     await sub.ready;
     const first = await g(o, scope).build();
     await newestNaming(o, sub, first.bundle.indexSha256!);
@@ -199,7 +198,7 @@ describe('a landing records its build as .dev\'s newest ServedBuild', () => {
     // A participant forges a newer row, then deletes the newest.
     const forged = crypto.randomUUID();
     expect((await p.client.resources.transaction({
-      [forged]: { op: 'create', typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, star: 'dev', buildVersion: 'forged' } },
+      [forged]: { op: 'create', typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, value: { star: 'dev', buildVersion: 'forged' } },
     })).kind).toBe('committed');
     await newestNaming(o, sub, 'forged');
     const snap = await p.client.resources.read('ServedBuild', forged) as Snapshot;

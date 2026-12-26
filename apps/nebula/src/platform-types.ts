@@ -34,7 +34,7 @@ import { ONTOLOGY_PATH, PLATFORM_TYPES_FILE } from './build-report';
  *   `submission-failed`). Org-visible like everything else at its node (ADR-008); rows get random
  *   opaque ids (ADR-010) with (email, node) as the uniqueness/query dimension, converged by the
  *   writer, never keyed on. `state`/`tier` stay `string` in the schema — the enum lives in the
- *   writing code, not a second schema language (the `Message.status` precedent).
+ *   writing code, not a second schema language (as `TurnSummary.stop` does).
  * - `_About` — an account's or app's name, picture and description, one Resource at a fixed id
  *   (`ABOUT_ID`). A person's own `update` writes it, so the record names whoever typed the name.
  * - `_AgentsFile` — one file of what a user-developer tells the agent in their app, `AGENTS.md`

@@ -10,7 +10,6 @@
 import { describe, it, expect } from 'vitest';
 import type { _File } from '@lumenize/resources';
 import { ATTACHMENT_TEXT_LIMIT, TURN_PICTURE_LIMIT } from '../../../src/attachments';
-import type { StoredRound } from '../../../src/model-reply';
 import { linesIn, scriptedStar, watchLogs, WITH_RECIPES, type Person } from './scripted-star';
 
 const { untilHeld } = watchLogs();

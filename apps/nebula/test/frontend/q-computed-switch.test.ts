@@ -176,6 +176,47 @@ describe('a component getter that switches ids', () => {
     await vi.waitFor(() => expect(client.profileUnsubscribes.map((s) => s.profileId)).toContain(id));
   });
 
+  // Studio's thread: a computed that lists the posts read each turn's summary through another
+  // computed, whose first run waited for the first post. Vue links a computed to what reads it only
+  // once its first run ends, so the read is held a microtask later, by whatever reads it then.
+  // Mutation: return where `trackRead` finds no owner, without queueing the read → nothing subscribes.
+  it.each(['a watch', 'a template'])('a computed first run inside another computed\'s re-run subscribes what it reads, when %s reads the outer one', async (through) => {
+    const id = crypto.randomUUID();
+    const { store, client } = setupVueStore();
+    const Vue = await loadVue();
+    const shown = Vue.ref(false);
+    document.body.innerHTML = `<div id="app"><todo-pane /></div>`;
+    const TodoPane = {
+      name: 'TodoPane',
+      template: through === 'a template' ? `<span class="title">{{ outer }}</span>` : `<span />`,
+      setup() {
+        const inner = Vue.computed(() => store.resources.Todo[id]?.value?.title);
+        const outer = Vue.computed(() => (shown.value ? inner.value : 'nothing yet'));
+        if (through === 'a watch') Vue.watch(outer, () => {});
+        return { outer };
+      },
+    };
+    const app = Vue.createApp({ setup() { return {}; } });
+    app.component('TodoPane', TodoPane);
+    app.mount('#app');
+    await Vue.nextTick();
+    expect(client.subscribes).toEqual([]);
+    shown.value = true;
+    await vi.waitFor(() => expect(client.subscribes.map((s) => s.rid)).toEqual([id]));
+    // Held as any read is: the component's end lets it go.
+    app.unmount();
+    await vi.waitFor(() => expect(client.unsubscribes.map((s) => s.rid)).toEqual([id]));
+  });
+
+  it('a computed first run by no component subscribes nothing', async () => {
+    const { store, client } = setupVueStore();
+    const Vue = await loadVue();
+    const alone = Vue.computed(() => store.resources.Todo[crypto.randomUUID()]);
+    expect(alone.value).toBeUndefined();
+    await Vue.nextTick();
+    expect(client.subscribes).toEqual([]);
+  });
+
   it('a computed that outlives its component subscribes nothing once the component is gone', async () => {
     const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
     const { store, client } = setupVueStore({ initialState: { resources: { Todo: { [first]: todo('first') } } } });

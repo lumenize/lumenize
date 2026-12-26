@@ -18,7 +18,7 @@
  *     in the app. Mutation: send the admin invite through the node invite, and that invitee is
  *     a plain member.
  *  2. **An admin invite's result is posted by the Galaxy, as the agent.** The post records
- *     `agent:lumenize` with no `act`, replies to nothing and answers nothing. Mutation: post it
+ *     `agent:lumenize` with no `act`, and answers nothing. Mutation: post it
  *     under the call it answers in, and it records Jennifer. That no turn takes the agent's
  *     own post up is not gated here: a post recorded as the agent is never a waiting post,
  *     which `chat-trigger.test.ts` T3 holds, and here every such post lands while a turn or a
@@ -41,14 +41,16 @@ import assert from 'node:assert/strict';
 import { waitForEmail } from '@lumenize/email-test/client';
 import { parseJwtUnsafe } from '@lumenize/crypto';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
-import type { Snapshot, NodeInviteAck } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
+import type { NodeInviteAck } from '@lumenize/resources';
+import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
 import { waitForDebugLines } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
+import { firstPost, threadOf, type StudioPost } from '../lib/replies';
 import { turnCallsOf } from '../lib/turn-calls';
 import { refreshAccessToken, refreshTokenForScope, setCookieHeaders, consumeLink } from '../../test/lib/email-login';
 
@@ -62,9 +64,8 @@ let SCOPE: string;
 let DEV: string;
 /** A real generation, and the mail it sends, fit well inside this. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 const address = (who: string) => `test-${who}-${crypto.randomUUID().slice(0, 8)}@lumenize-test.dev`;
-type Value = { content?: string; replyTo?: string; answers?: string[] };
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -101,22 +102,10 @@ export async function run(stack: DevStack): Promise<void> {
       return out;
     };
     using thread = jennifer.client.resources.subscribeCurrent(chatQuery); await thread.ready;
-    const agentPosts = async (): Promise<Array<{ id: string; snap: Snapshot }>> => {
-      const out: Array<{ id: string; snap: Snapshot }> = [];
-      for (const id of (thread.resourceIds ?? [])) {
-        const snap = await jennifer.client.resources.read('Message', id) as Snapshot | null;
-        if (snap && snap.meta.recordedClaims.sub === NEBULA_SUB) out.push({ id, snap });
-      }
-      return out;
-    };
-    const postSaying = async (what: string, has: (content: string) => boolean): Promise<{ id: string; snap: Snapshot }> => {
-      for (const deadline = Date.now() + TURN_TIMEOUT_MS; ;) {
-        const found = (await agentPosts()).find(({ snap }) => has((snap.value as Value).content ?? ''));
-        if (found) return found;
-        assert.ok(Date.now() < deadline, `the chat never showed ${what}`);
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-    };
+    const byTheAgent = ({ meta }: StudioPost): boolean => meta.recordedClaims.sub === NEBULA_SUB;
+    const agentPosts = async (): Promise<StudioPost[]> => (await threadOf(jennifer.client)).filter(byTheAgent);
+    const postSaying = (what: string, has: (value: StudioPost['value']) => boolean): Promise<StudioPost> =>
+      firstPost(jennifer, thread, (post) => byTheAgent(post) && has(post.value), `the chat never showed ${what}`, TURN_TIMEOUT_MS);
 
     // ── P: invited straight into the workspace, with no bit, and signed in there ──
     const pEmail = address('p');
@@ -158,19 +147,12 @@ export async function run(stack: DevStack): Promise<void> {
     console.error('  ✓ limb 1 — the collaborator is a plain member with an admin workspace; the admin is an admin of the app');
 
     // ── LIMB 2: the admin invite's result is the Galaxy's post, as the agent ──
-    const outcome = await postSaying("the admin invite's result", (content) => content.includes(admin) && /admin of this app/.test(content) && !/Use the invite tool/.test(content));
-    const outcomeValue = outcome.snap.value as Value;
-    if (outcomeValue.replyTo === undefined) {
-      assert.equal(outcome.snap.meta.recordedClaims.act, undefined, 'nobody acts for the agent on its own post');
-      assert.equal(outcomeValue.answers, undefined, "the handler's post answers nothing");
-    } else {
-      // The turn's own message can name the address too. The handler's is the one that replies to nothing.
-      const handlers = (await agentPosts()).filter(({ snap }) => (snap.value as Value).replyTo === undefined && ((snap.value as Value).content ?? '').includes(admin));
-      assert.equal(handlers.length, 1, "the Galaxy's handler must post the admin invite's result once, replying to nothing");
-      assert.equal(handlers[0]!.snap.meta.recordedClaims.act, undefined);
-      assert.equal((handlers[0]!.snap.value as Value).answers, undefined);
-    }
-    console.error("  ✓ limb 2 — the admin invite's result was posted as the agent, replying to and answering nothing");
+    // The turn's own message can name the address too. The handler's is the one that answers nothing.
+    const isOutcome = ({ content, answers }: StudioPost['value']): boolean => answers === undefined && content.includes(admin) && /admin of this app/.test(content);
+    const outcome = await postSaying("the admin invite's result, in a post that answers nothing", isOutcome);
+    assert.equal(outcome.meta.recordedClaims.act, undefined, 'nobody acts for the agent on its own post');
+    assert.equal((await agentPosts()).filter(({ value }) => isOutcome(value)).length, 1, "the Galaxy's handler must post the admin invite's result once");
+    console.error("  ✓ limb 2 — the admin invite's result was posted once, as the agent, answering nothing");
 
     // ── LIMB 4: P is promoted in the workspace, on Jennifer's authority with the agent as actor ──
     for (const deadline = Date.now() + TURN_TIMEOUT_MS; ;) {
@@ -202,25 +184,24 @@ export async function run(stack: DevStack): Promise<void> {
     const ack = await austen.client.lmz.callAsync('GALAXY', SCOPE,
       austen.client.ctn<Galaxy>().resources.invite(CHAT_MESSAGE_ONTOLOGY_VERSION, [{ email: viaNode, grants: COLLABORATOR_GRANTS }])) as NodeInviteAck;
     assert.deepEqual(ack, { accepted: 1, errors: [] }, 'the node invite acknowledges: its own gate is admin at each node it names, which Austen holds');
-    const failure = await postSaying("the refused node invite", (content) => content.includes(viaNode));
-    assert.match((failure.snap.value as Value).content ?? '', /^I could not invite .* needs dominion over it/);
-    assert.equal((failure.snap.value as Value).replyTo, undefined);
+    const failure = await postSaying("the refused node invite", ({ content }) => content.includes(viaNode));
+    assert.match(failure.value.content, /^I could not invite .* needs dominion over it/);
+    assert.equal(failure.value.answers, undefined);
     console.error('  ✓ limb 6 — the node invite the facade refused was posted to the chat, as the agent');
 
     // ── Recorded, never gated: Austen, who is no admin, asks the agent for an invite ──
     const asked = address('asked');
     const a1 = await austen.client.postUserMessage(`Please invite ${asked} to this app as a collaborator. Change no code.`);
-    let answered: { id: string; snap: Snapshot } | undefined;
+    let answered: StudioPost | undefined;
     for (const deadline = Date.now() + TURN_TIMEOUT_MS; !answered && Date.now() < deadline;) {
-      answered = (await agentPosts()).find(({ snap }) => ((snap.value as Value).answers ?? []).includes(a1));
+      answered = (await agentPosts()).find(({ value }) => value.answers?.includes(a1));
       if (!answered) await new Promise((r) => setTimeout(r, 1000));
     }
-    const answer = answered?.snap;
     // Only the invite calls that acted for Austen's post. One message can answer several posts:
     // a turn still working for Jennifer when Austen posts answers both in its closing message,
     // and its invites, which acted for Jennifer's post under her claims, are no invites of Austen's.
     const tried = answered ? (await turnCallsOf(jennifer.client, answered.id)).filter((tc) => tc.name === 'invite' && tc.messageSnapshot?.id === a1) : [];
-    console.error(`  · recorded — asked by Austen, the agent ${tried.length === 0 ? 'called no invite for her post' : tried.some((tc) => tc.error) ? 'called invite for her post and was refused within the turn' : 'called invite for her post and it LANDED'}: ${JSON.stringify(((answer?.value as Value | undefined)?.content ?? '(no answer)').slice(0, 200))}`);
+    console.error(`  · recorded — asked by Austen, the agent ${tried.length === 0 ? 'called no invite for her post' : tried.some((tc) => tc.error) ? 'called invite for her post and was refused within the turn' : 'called invite for her post and it LANDED'}: ${JSON.stringify((answered?.value.content ?? '(no answer)').slice(0, 200))}`);
     assert.ok(!tried.some((tc) => !tc.error), "an invite that acted for Austen's post must never land: she is no admin of the app");
 
   } finally {

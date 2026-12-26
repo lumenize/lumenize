@@ -1,8 +1,8 @@
 /**
  * Resources — the composable resources plane.
  *
- * Composed by every Nebula node that hosts Resources — `Star`, and the Galaxy's chat
- * `Chat`/`Message` Resources (ADR-007: composition, never reimplemented). It owns the data-plane
+ * Composed by every Nebula node that hosts Resources, such as `Star`, and the Galaxy with
+ * Studio's chat (ADR-007: composition, never reimplemented). It owns the data-plane
  * trio — `OrgTree` + `Snapshots` + `Subscriptions`, the one registry holding every kind of
  * subscription — the op itself, and every subscription update that follows from it.
  *
@@ -955,7 +955,7 @@ export class Resources {
   /**
    * Write a platform type's resource at a fixed id, as the host's own system principal, where
    * nothing has that id, a tombstone included. It is synchronous and asks no validator, so a host
-   * may call it from `onStart`; {@link ensureResource} waits for one. `value` is the host's own, and
+   * may call it from `onStart`; {@link ensureResources} waits for one. `value` is the host's own, and
    * no tab is told. Host code calls it in-process; it is on neither surface a host hands the wire.
    */
   ensurePlatformResource(resourceId: string, nodeId: string, typeName: string, value: Record<string, unknown>): void {
@@ -2229,10 +2229,12 @@ export class Resources {
   }
 
   /**
-   * Server-internal **create-if-absent**: write a resource only host code composes, with NO
-   * client-facing result delivery. A live snapshot already present → no-op. A create's moment
-   * goes to each tab with a row that covers it, as {@link doTransaction}'s does. Host code calls it
-   * for what an agent writes as itself, such as its reply in a chat, and for the `ServedBuild` a
+   * Server-internal **create-if-absent**: write resources only host code composes, in one
+   * transaction, with NO client-facing result delivery. Answers whether they were created: where
+   * some resource already holds one of the ids, a deleted one included, it writes none of them and
+   * answers `false`. Their moment goes to each tab with a row that covers one, as
+   * {@link doTransaction}'s does. Host code calls it for what an agent writes as itself, such as
+   * its reply in a chat with the record of what its turn came to, and for the `ServedBuild` a
    * landing records.
    *
    * It runs under the `callContext` it is called in, which stamps the subject, and takes the
@@ -2242,33 +2244,43 @@ export class Resources {
    * permission or for a value its type rejects: nothing waits on this call's answer, so a
    * refusal returned as a value would be dropped unseen.
    *
-   * `stillWanted` is asked once the value has been checked, in the same synchronous step as the
+   * `stillWanted` is asked once the values have been checked, in the same synchronous step as the
    * write. Throws `StaleMidTransactionError`, having written nothing, where it answers no, and
    * where a wipe or an install landed during that check.
    */
-  async ensureResource(
-    resourceId: string, typeName: string, nodeId: string, value: Record<string, unknown>, stillWanted: () => boolean = () => true,
-  ): Promise<void> {
+  async ensureResources(
+    creates: Record<string, { typeName: string; nodeId: string; value: Record<string, unknown> }>,
+    { stillWanted = () => true }: { stillWanted?: () => boolean } = {},
+  ): Promise<boolean> {
+    const ids = Object.keys(creates);
     // Existence alone, with no permission check: a second ensure of the same id does nothing.
-    if (this.#snapshots.currentTypeName(resourceId) !== undefined) return;
-    debug('nebula.Resources.ensureResource').debug('creating', { resourceId, typeName });
+    const taken = () => ids.some((id) => this.#snapshots.currentTypeName(id) !== undefined);
+    if (taken()) return false;
+    debug('nebula.Resources.ensureResources').debug('creating', { resourceIds: ids });
     const { version, facet, fields } = this.installedOntology();
     const generation = this.#generation;
-    const result = await this.#snapshots.transaction(
-      { [resourceId]: { op: 'create', typeName, nodeId, value } },
-      version, facet,
-      {
-        fields,
-        onMutations: (mutations) => this.#announce(mutations),
-        stillCurrent: () => this.#generation === generation && stillWanted(),
-      },
-    );
-    if (result.ok) return;
-    const refusal = result.errors[resourceId];
+    let result: TransactionResult;
+    try {
+      result = await this.#snapshots.transaction(
+        Object.fromEntries(ids.map((id) => [id, { op: 'create' as const, ...creates[id]! }])),
+        version, facet,
+        {
+          fields,
+          onMutations: (mutations) => this.#announce(mutations),
+          stillCurrent: () => this.#generation === generation && stillWanted(),
+        },
+      );
+    } catch (error) {
+      // Someone else created one while the values were checked.
+      if (error instanceof InvalidArgumentError && taken()) return false;
+      throw error;
+    }
+    if (result.ok) return true;
+    const [refused, refusal] = Object.entries(result.errors)[0] ?? [];
     // Plain: only the host's own code calls this, so a refusal is a bug in that code.
     throw new Error(refusal?.type === 'permission'
-      ? `ensureResource refused: ${refusal.requiredTier} permission required on node ${refusal.nodeId}`
-      : `ensureResource refused: ${refusal?.type ?? 'unknown'} error creating a ${typeName}`);
+      ? `ensureResources refused: ${refusal.requiredTier} permission required on node ${refusal.nodeId}`
+      : `ensureResources refused: ${refusal?.type ?? 'unknown'} error creating a ${creates[refused ?? '']?.typeName ?? 'resource'}`);
   }
 
   // ─── Handler 2 (the actual op + delivery) ──────────────────────────

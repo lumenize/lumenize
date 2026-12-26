@@ -17,7 +17,8 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { rawRpcStub } from '@lumenize/mesh/raw-rpc';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import type { Galaxy } from '@lumenize/nebula';
 import { universeAdminClient, createSubject, createInvitedClient } from '../../test-helpers';
@@ -28,7 +29,7 @@ const uniqueScope = () => `rst-${crypto.randomUUID().slice(0, 8)}.app`;
 const galaxyStub = (name: string) => (env as any).GALAXY.getByName(name);
 const inGalaxy = <T>(name: string, fn: (inst: any, ctx: DurableObjectState) => T) =>
   (runInDurableObject as any)(galaxyStub(name), fn) as Promise<T>;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
 /** Round 1 calls `build`; round 2 marks the turn complete. */
 const BUILD_ROUND = { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [

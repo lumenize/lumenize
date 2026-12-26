@@ -13,7 +13,7 @@ status_dated: 2026-08-07
 | | |
 |---|---|
 | **Status** | Draft as of 2026-08-07, from a source artifact of 2026-08-06 (§ *Appendix*). ⚠️ **Unlike [`auth.md`](auth.md), most of this describes work NOT YET BUILT.** Per-claim build status is in § *What backs the position, and what does not yet* — read that table before citing anything here as a property of the system. |
-| **Audience** | **Internal — `_`-prefixed per [`_review-lens.md`](_review-lens.md), so the pitch/leave-behind process ignores this file** (decided 2026-08-07). It still feeds the `/review-task` product lens — as every `docs/vision/*.md` with a `status:` field now does ([`_review-lens.md`](_review-lens.md) § *Status convention*) — which is its main job: use it on any task touching Studio's agent loop, chat/Message Resources, attribution records, or the AI surface generated apps ship. ⚠️ At `rough draft` it is **never a blocker**: a conflict between this file and a task means *this file* needs to catch up. ⚠️ The argument here **does** have an external expression — the interview in § *Appendix* and the blog draft cited in § *This argument was settled twice already* — but those are the surfaces that go out, written for it. Nothing in this file is pitch-ready as written; see § *Claim discipline* for which lines break on contact. |
+| **Audience** | **Internal — `_`-prefixed per [`_review-lens.md`](_review-lens.md), so the pitch/leave-behind process ignores this file** (decided 2026-08-07). It still feeds the `/review-task` product lens — as every `docs/vision/*.md` with a `status:` field now does ([`_review-lens.md`](_review-lens.md) § *Status convention*) — which is its main job: use it on any task touching Studio's agent loop, its chat's Resources, attribution records, or the AI surface generated apps ship. ⚠️ At `rough draft` it is **never a blocker**: a conflict between this file and a task means *this file* needs to catch up. ⚠️ The argument here **does** have an external expression — the interview in § *Appendix* and the blog draft cited in § *This argument was settled twice already* — but those are the surfaces that go out, written for it. Nothing in this file is pitch-ready as written; see § *Claim discipline* for which lines break on contact. |
 | **Relationship** | Sibling of [`strategy.md`](strategy.md), which owns the security **wedge** and its claim discipline; where the two conflict, `strategy.md` wins. Depends on [`auth.md`](auth.md) for who-may-do-what, and joins [`self-improving-platform.md`](self-improving-platform.md) at attribution — the same primitive both need (§ *One primitive, two payoffs*). |
 
 ---
@@ -403,7 +403,7 @@ at knowing within seconds when something has gone sideways and exactly who did i
 | A record names the agent that acted for a human | server-composed actor, [ADR-016](../adr/016-record-the-acting-principal.md) | **Designed, not built** |
 | Destructive and authority-changing acts record the caller's full claims | one shared projection, ADR-016 | **Partially built**: an org tree's changes ride their node's snapshot; the Registry's records have no durable sink |
 | A shared answer is the permission-holder's disclosure decision | the consent loop (§ *A worked scenario*); ADR-019 withdrawn 2026-08-26 | **Model settled; brokered ask planned** (`tasks/archive/nebula-agent-posts-as-itself.md`) |
-| The inference layer is recorded, not just the message | the agent `Message`'s `codegen` value object, and its turn's `Round`s | **Built**, but for the scaffold's id |
+| The inference layer is recorded, not just the message | a turn's `TurnSummary` and its `_ChatRound`s | **Built**, but for the scaffold's id |
 | Every outbound call is recorded and cannot be bypassed | the egress broker as `globalOutbound` | **Designed**; the record itself unspecified |
 | The system changes itself from outcome signal | [`self-improving-platform.md`](self-improving-platform.md) | **Direction committed, timing gated** |
 | A user-developer's agent has no workstation to compromise | Studio's agent runs in an ephemeral container, not on a laptop (§ *Level 2*) | **Built** |
@@ -468,7 +468,7 @@ and this is the established shape for governance here: advisory practice with do
 never a hard gate. Refusing to let them ship it would be the control reflex the whole position argues against.
 
 ⚠️ **The advice is recorded, and how that is framed decides whether it reads as a service or as surveillance.**
-The record needs no new mechanism — the advice arrives as a Message in the user-developer's own chat, a
+The record needs no new mechanism — the advice arrives as a post in the user-developer's own chat, a
 Resource in their own Galaxy under their own grants, with history, exactly like everything else Nebula says.
 **So do not describe it as us keeping a record that we told them.** It is *their* history, which they own, and
 given the liability shift `strategy.md` § *Why now* documents — strict product liability reaching software,
@@ -513,18 +513,18 @@ between this document and the system.**
 
 **What the agent read.** ADR-019 committed the read-side mirror — record what an artifact read, re-check
 every later reader — and was **withdrawn 2026-08-26**: the level-3 sharing case it guarded (an answer produced
-under one participant's authority, persisted as a Message, re-rendered to another) is now the
+under one participant's authority, persisted as a post, re-rendered to another) is now the
 permission-holder's **disclosure decision**, made in the consent loop (§ *A worked scenario*). Every read runs under
 the claims of someone who asked or said yes, and a read of a tenant's data under the claims of the post it
 is for ([`auth.md`](auth.md) § *When the agent acts*), so a posted answer is still a disclosure
 decision — nothing is left to capture.
 
 **What the model actually did.** The three above concern the application layer. The inference layer is a
-fourth part, and Studio's chat is where it gets recorded: the agent `Message` carries a `codegen` value object
-holding the model id, the self-correction round count, the stop reason, the last build's result and the source
-commit the turn read, and each round of the turn is a `Round` Resource holding the model's reply, the reasoning
-that never surfaced in the message, and each tool call actually dispatched with what it came to and the claims it
-ran under. That is the "nine agents, four tools, three providers" problem answered inside one turn. It is built,
+fourth part, and Studio's chat is where it gets recorded. Each turn has a `TurnSummary` Resource. It holds the
+model id, how many rounds the turn took, why it stopped, what its last build found and the source commit the turn
+started from. Each round of the turn is a `_ChatRound` Resource. It holds the model's reply, the reasoning that
+never surfaced in the message, and each tool call actually dispatched. Each call keeps what it came to and the
+claims it ran under. That is the "nine agents, four tools, three providers" problem answered inside one turn. It is built,
 all but the scaffold's id.
 
 ### One primitive, two payoffs
@@ -534,8 +534,8 @@ Attribution is not only a security primitive. [`self-improving-platform.md`](sel
 version that produced it. That is the same question this document asks, aimed at a different consumer: *which
 component caused this* for security, *which scaffold caused this* for improvement.
 
-The designed shape makes the connection concrete rather than rhetorical. The agent `Message`'s `codegen`
-object references its scaffold **by id**, not by embedding the prompt text — which is precisely what turns
+The designed shape makes the connection concrete rather than rhetorical. A turn's `TurnSummary`
+would name its scaffold **by id**, not by embedding the prompt text — which is precisely what turns
 credit assignment into a join instead of a diff. Build attribution once and both loops get their input. That
 is a strong argument for treating the durable sink as foundational work rather than as observability polish,
 and it is worth weighing when the outside-world and observability efforts contend for the same slot.
@@ -557,11 +557,11 @@ What the platform owes a domain expert who is not an agentic-development expert:
 - **A working starting point for standing guidance,** derived from ours, rather than a blank `AGENTS.md`.
 - **A system prompt that pushes toward the loop,** so improving the guidance is the default motion at the end
   of a piece of work rather than a practice they would have to invent.
-- **Guidance as files in the app's own git repo,** beside the source it describes, with the agent Message and
-  its turn's `Round`s as the record: a guidance edit is a commit whose git author is the person whose authority
+- **Guidance as files in the app's own git repo,** beside the source it describes, with the agent's post and
+  its turn's `_ChatRound`s as the record: a guidance edit is a commit whose git author is the person whose authority
   it used, and the turn that made it stores, on each tool call of its rounds, the claims it ran under, beside
   the chat that shows who asked and which paths it wrote — so "who loosened this rule and when" is in
-  `git log`, and in full a join through the Message's rounds, and reverting is a git revert. Guidance as
+  `git log`, and in full a join through the turn's rounds, and reverting is a git revert. Guidance as
   Resources was the earlier draft, rejected 2026-09-02: it would split the guidance from the tree it describes
   and buy nothing git and the turn's record do not already record.
 - **Chat history as Resources,** so the record of how an app came to be is durable, attributable, subscribable,

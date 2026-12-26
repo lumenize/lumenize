@@ -66,11 +66,11 @@ import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, deriveKind, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { deriveKind } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar, connectDriver, NEW_HOST_TIMEOUT_MS, treeOf } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
+import { summaryOf, threadOf } from '../lib/replies';
 import { checkedTurnCallsOf, turnCallsOf } from '../lib/turn-calls';
 import { LOG_WAIT_MS, loggedAfter } from '../lib/stdio';
 import { launchChromium, bootStudioVite, instrumentedPage, captureArtifacts } from '../lib/browser';
@@ -106,7 +106,6 @@ function galaxyMarkers(raw: string): GalaxyMarker[] {
   return markers;
 }
 
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
 
 /** The latest durable agent reply and its manifest — what the model's turn actually did — for
  *  attributing a red: a stop with no successful build is the model's; a refreshed preview
@@ -118,15 +117,10 @@ interface AgentTurn { manifest: string; reply: string; heldBack: boolean; refuse
 async function latestAgentTurn(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<AgentTurn> {
   const driver = await connectDriver(stack, { scope: galaxy, session });
   try {
-    using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
-    const replies: Array<{ id: string; at: string; v: Record<string, unknown> }> = [];
-    for (const rid of (sub.resourceIds ?? [])) {
-      const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
-      if (snap && deriveKind(snap.meta.recordedClaims) === 'agent') replies.push({ id: rid, at: String((snap.meta as { validFrom?: string }).validFrom ?? ''), v: snap.value as Record<string, unknown> });
-    }
-    const last = replies.sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+    const last = (await threadOf(driver.client)).filter(({ meta }) => deriveKind(meta.recordedClaims) === 'agent')
+      .sort((a, b) => a.meta.validFrom.localeCompare(b.meta.validFrom)).at(-1);
     if (!last) return { manifest: 'no agent reply found', reply: '', heldBack: false, refused: [] };
-    const cg = last.v.codegen as { stop?: string; rounds?: number; appliedPaths?: string[] } | undefined;
+    const summary = await summaryOf(driver.client, last);
     const builds = (await checkedTurnCallsOf(driver.client, last.id, () => treeOf(driver.client, 'STAR', `${galaxy}.dev`)))
       .filter((t) => t.name === 'build');
     const lastBuild = builds.at(-1);
@@ -134,8 +128,8 @@ async function latestAgentTurn(stack: DevStack, galaxy: string, session: { acces
     // The landed build is the last one whose preview refreshed, which is not always the last built.
     const landed = builds.map((b) => b.result as BuildReport | undefined).filter((b) => b?.preview?.refreshed === true).at(-1);
     const refused = lastBuild && !lastBuild.error && r ? problemsOf(r).refusals : [];
-    const reply = String(last.v.content ?? '');
-    const manifest = `stop=${cg?.stop} rounds=${cg?.rounds} applied=${(cg?.appliedPaths ?? []).join(',') || '-'} builds=${builds.length}` +
+    const reply = last.value.content;
+    const manifest = `stop=${summary?.stop} rounds=${summary?.rounds} applied=${(summary?.appliedPaths ?? []).join(',') || '-'} builds=${builds.length}` +
       ` reply=${JSON.stringify(reply.slice(0, 200))}` +
       (lastBuild ? (lastBuild.error ? ` lastBuild=error: ${lastBuild.error}` : ` lastBuild.preview=${JSON.stringify(r?.preview ?? null)} problems=${JSON.stringify(r ? problemsOf(r) : null).slice(0, 1200)}`) : '');
     return { manifest, reply, heldBack: !!lastBuild && !lastBuild.error && r?.preview?.refreshed === false, refused, landed };
@@ -149,12 +143,10 @@ async function latestAgentTurn(stack: DevStack, galaxy: string, session: { acces
 async function markedCalls(stack: DevStack, galaxy: string, session: { accessToken: string; sub: string }): Promise<number> {
   const driver = await connectDriver(stack, { scope: galaxy, session });
   try {
-    using sub = driver.client.resources.subscribeCurrent(chatQuery); await sub.ready;
     let marked = 0;
-    for (const rid of (sub.resourceIds ?? [])) {
-      const snap = await driver.client.resources.read('Message', rid) as Snapshot | null;
-      if (!snap || deriveKind(snap.meta.recordedClaims) !== 'agent') continue;
-      marked += (await turnCallsOf(driver.client, rid)).filter((c) => c.messageSnapshot && c.claims?.sub).length;
+    for (const { id, meta } of await threadOf(driver.client)) {
+      if (deriveKind(meta.recordedClaims) !== 'agent') continue;
+      marked += (await turnCallsOf(driver.client, id)).filter((c) => c.messageSnapshot && c.claims?.sub).length;
     }
     return marked;
   } finally {
@@ -447,15 +439,18 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(await agentChat.locator('[data-testid="party-avatar"].z-10').getAttribute('data-name'), 'Lumenize',
       'the agent\'s face must be the one in front');
     console.error('  ✓ limb 4 — no failure banner survived the turn; the agent\'s reply is bylined "Lumenize, re:" its poster, the agent\'s face in front');
-    // Studio marks each call the turn's rounds record with its post and claims, read once from
-    // the rounds when the reply appears. Mutation: build the marks from the message's value, which
-    // holds no calls, and none render.
+    // Studio marks each call the turn's rounds record with its post and claims, read from the rounds
+    // when someone opens the reply's thought process. Mutation: build the marks from the message's
+    // value, which holds no calls, and none render.
     const expectedMarks = await markedCalls(stack, galaxy, { accessToken: provisioned.accessToken, sub: provisioned.sub });
     // The turn built the app, so its rounds hold calls, each with the claims it ran under.
     assert.ok(expectedMarks > 0, 'the turn\'s rounds must record at least one call with its claims');
+    const disclosure = page.getByTestId('thought-process').first().locator('summary');
+    await disclosure.click();
     const marksOnPage = async (): Promise<number> => page.locator('[data-testid="tool-call-mark"]').count();
     for (const until = Date.now() + 15_000; (await marksOnPage()) !== expectedMarks && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
     assert.equal(await marksOnPage(), expectedMarks, `Studio must mark each of the ${expectedMarks} call(s) the turn's rounds record`);
+    await disclosure.click();
     console.error(`  ✓ limb 4b — Studio marked the ${expectedMarks} call(s) the turn's rounds record with whose claims each ran under`);
 
     // ── LIMB 5: the preview serves the BUILT app ──────────────────────────────────────────────

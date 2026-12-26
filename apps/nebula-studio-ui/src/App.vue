@@ -33,8 +33,9 @@ import { needsFreshLogin } from "./auth/home-logic";
 import { ABOUT_ID, ABOUT_NODE_ID, displayNameOf, drawSmallerPicture, isPictureType, type _File } from "@lumenize/resources/frontend";
 import { nebula as pageNebula, setOnHostDeleted } from "./nebula";
 import { hasDominionOver } from "@lumenize/mesh/client";
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, deriveParticipants, deriveKind, toolCallMarks, roundsOf, messagesOf, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
-import type { StoredMessage, ToolCallMark, StudioClient } from "@lumenize/nebula/client";
+import { MESSAGES_NODE_ID, SERVED_BUILDS, TURN_SUMMARIES, toolCallMarks, roundsOf, thoughtProcess, postAnswered, messageByline, decidePreviewFrame, LANDING_ECHO_MS, BUTTON_ECHO_MS, LOAD_SILENCE_MS, TabRunner, ME_TAB, aboutDisplay, picturePath } from "@lumenize/nebula/client";
+import type { ToolCallMark, TurnSummary, StudioClient } from "@lumenize/nebula/client";
+import { byMoment, deriveParticipants, postsOf, writtenByAgent, type QueryDescriptor } from "@lumenize/resources/client";
 import type { FactoryResult, StoreEntry } from "@lumenize/resources/frontend";
 import { startTurn, signalTurn, signalOtherTurn, settleTurn, evaluateTurn, deriveTurnDisplay, previewLocked, streamSteps, formatElapsed, type TurnLiveness } from "@lumenize/resources/turn-liveness";
 import type { PreviewFrameState, PreviewFrameEvent, PreviewFrameAction, CastEntry, TabMessage } from "@lumenize/nebula/client";
@@ -50,7 +51,7 @@ const activeScope = pageScope;
 const overlay = computed(() => viewState.value.overlay);
 
 // LOCAL notices only (login guidance, errors, nudges). The CONVERSATION renders from the
-// durable Message subscription below — never from a local echo (D-echo: the sender sees
+// chat's own subscription below — never from a local echo (D-echo: the sender sees
 // its own message via the fanout, like everyone else).
 type Msg = { role: "you" | "studio" | "error" | "thought"; text: string };
 const messages = ref<Msg[]>([]);
@@ -58,26 +59,42 @@ const connected = ref(false);
 const connecting = ref(false); // post-magic-link auto-connect in flight (shows "Signing you in…")
 const busy = ref(false);
 
-// ── The live thread (the durable `Message` subscription) ──
-// The query holds the whole thread: each message's content and meta sit in
-// `store.resources.Message[id]`, which the render reads with no subscription of its own, and every
+// ── The live thread (the subscription to the chat's posts) ──
+// The query holds the whole thread: each post's content and meta sit in
+// `store.resources._ChatMessage[id]`, which the render reads with no subscription of its own, and every
 // participant's display name auto-subscribes by reading `store.lmz.profiles[profileId]`
-// (refcounted; a name set later back-fills every earlier message).
+// (refcounted; a name set later back-fills every earlier post).
 // The thread is a value in the store: `ids` is `undefined` until its query answers, and reading it
 // is what holds the query, for as long as this page shows a workspace.
-const chatThread = computed(() => (connected.value && isWorkspace(activeScope) ? nebula.value?.store.queryCurrent(messagesOf(DEFAULT_CHAT_ID)) : undefined));
-const messageIds = computed<string[]>(() => {
-  const ids = chatThread.value?.ids;
-  return ids ? byLatestWrite("Message", ids) : [];
-});
-/** `ids` by each resource's latest write, oldest first, read from the snapshots the query holds,
- *  since a query's ids carry no order. An edited post moves to where its edit was written. */
-function byLatestWrite(typeName: string, ids: string[]): string[] {
-  const held = (nebula.value?.store.resources as Record<string, Record<string, { meta?: { validFrom?: string } }>> | undefined)?.[typeName] ?? {};
-  const at = (id: string) => held[id]?.meta?.validFrom ?? "";
-  return [...ids].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : a < b ? -1 : a > b ? 1 : 0));
+const chatThread = computed(() => inWorkspace(postsOf(MESSAGES_NODE_ID)));
+/** What `query` holds, while this page shows a workspace. */
+function inWorkspace(query: QueryDescriptor) {
+  return connected.value && isWorkspace(activeScope) ? nebula.value?.store.queryCurrent(query) : undefined;
 }
-/** The in-flight transient stream (best-effort animation; the durable Message is truth). */
+type Held<T> = Record<string, StoreEntry<T | undefined> | undefined> | undefined;
+/** Every resource of `typeName` this page holds, by its id. */
+function held<T>(typeName: string): Held<T> {
+  return (nebula.value?.store.resources as Record<string, Held<T>> | undefined)?.[typeName];
+}
+type Post = { content?: string; attachments?: _File[]; answers?: string[] };
+const posts = computed(() => held<Post>("_ChatMessage"));
+const messageIds = computed<string[]>(() => inOrder("_ChatMessage", chatThread.value?.ids));
+/** `ids` in the order they were written, read from the snapshots the query holds, since a query's
+ *  ids carry no order. */
+function inOrder(typeName: string, ids: string[] | undefined): string[] {
+  const all = held<unknown>(typeName);
+  return (ids ?? []).map((id) => ({ id, validFrom: all?.[id]?.meta?.validFrom ?? "" })).sort(byMoment).map(({ id }) => id);
+}
+/** What each turn came to, by its reply's id. A reply that has one can show its thought process. */
+const summaries = computed(() => {
+  const ids = inWorkspace(TURN_SUMMARIES)?.ids;
+  const all = held<TurnSummary>("TurnSummary");
+  return new Map((ids ?? []).flatMap((id) => {
+    const value = all?.[id]?.value;
+    return value ? [[value.message, value] as const] : [];
+  }));
+});
+/** The in-flight transient stream (best-effort animation; the durable post is truth). */
 const streaming = ref<{ id: string; text: string } | null>(null);
 // ── The live transcript: a compact strip by default, the full text on request ──
 // Token streaming is an unreadable scroll at speed, so the thread shows only a pulse and the tail
@@ -121,21 +138,15 @@ const turn = ref<TurnLiveness | null>(null);
 // every landing. A query answers before the first landing, so a new app's first build arrives too,
 // and a restored subscription delivers the current value, so a landing missed while disconnected
 // still arrives.
-const servedBuilds = computed(() => (connected.value && isWorkspace(activeScope)
-  ? nebula.value?.store.queryCurrent({ typeName: "ServedBuild", nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } })
-  : undefined));
+const servedBuilds = computed(() => inWorkspace(SERVED_BUILDS));
 /** The build `.dev` serves now: the `ServedBuild` with the latest write. */
 const servedBuild = computed<string | undefined>(() => {
   // Refused, there is no build to name. The builds sit at `messages`, as the chat does, so the
   // thread's banner already shows this refusal, and reading it here says so to the store.
   if (servedBuilds.value?.readError) return undefined;
-  // By latest write, so the last is the landed build.
-  const ids = servedBuilds.value?.ids;
-  const id = ids ? byLatestWrite("ServedBuild", ids).at(-1) : undefined;
-  const store = nebula.value?.store;
-  if (!id || !store) return undefined;
-  const value = (store.resources as Record<string, Record<string, { value?: { star?: string; buildVersion?: string } }>>)
-    .ServedBuild?.[id]?.value;
+  // The last written is the landed build.
+  const id = inOrder("ServedBuild", servedBuilds.value?.ids).at(-1);
+  const value = id ? held<{ star: string; buildVersion: string }>("ServedBuild")?.[id]?.value : undefined;
   return value?.star === "dev" ? value.buildVersion : undefined;
 });
 
@@ -159,15 +170,17 @@ type ThreadMsg = {
   /** Front-to-back. An act-bearing message stacks the ACTOR in front of the SUBJECT — the agent on top,
    *  the person it ran for behind, offset just enough to stay hoverable. A plain message is one face. */
   stack: Party[];
-  content: string; thought?: string;
+  content: string;
   /** The files the post carries: a picture shows through `FileImage`, any other file as its name. */
   attachments: _File[];
   /** The `meta.validFrom` of the version shown, which names it when a file's ticket is asked for. */
   validFrom: string;
-  /** One per tool call the agent made under a person's claims: which tool, and whose authority it
-   *  used, read from the record the Galaxy wrote as the call ran, never from the reply's text. */
-  marks: Array<{ index: string; name: string; message: string; sub: string; who: string }>;
+  /** What the turn came to, on a turn's reply alone. */
+  summary?: TurnSummary;
+  /** The turn's thought process, once someone has opened it. */
+  thought?: Thought;
 };
+type Thought = { text: string; marks: ToolCallMark[] } | { error: string };
 /** What a hover reveals: the full name, when the person set one and it is not what the byline
  *  already shows. A `title` rather than a hover-only widget, so assistive tech and keyboards get
  *  it too — hover alone is invisible to both. */
@@ -186,21 +199,22 @@ function participantName(p: { kind: "agent" | "human"; profileId?: string }): st
 const thread = computed<ThreadMsg[]>(() => {
   const store = nebula.value?.store;
   if (!store) return [];
+  // Read ahead of the posts, so its query goes out with theirs.
+  const summaryOf = summaries.value;
   const mySub = (nebula.value?.client as { claims?: { sub?: string } } | undefined)?.claims?.sub;
   const out: ThreadMsg[] = [];
   for (const id of messageIds.value) {
-    const snap = (store.resources as Record<string, Record<string, StoreEntry<Record<string, unknown> | undefined>>>).Message?.[id];
+    const snap = posts.value?.[id];
     const at = snap?.meta?.recordedClaims;
     if (!snap?.value || !at) continue; // content sub still loading
     const parties = deriveParticipants(at);
-    // The recorded claims of each post this message says it answers, for the byline. Only an
-    // agent message's `answers` is read (`messageByline`); a post not loaded yet is left out.
-    const messagesById = store.resources as Record<string, Record<string, StoreEntry<unknown> | undefined>>;
-    const answered = parties[0]!.kind === "agent" && parties.length === 1
-      ? ((snap.value.answers as string[] | undefined) ?? []).map((postId) => messagesById.Message?.[postId]?.meta?.recordedClaims).filter((c) => c !== undefined)
+    // The recorded claims of each post this one says it answers, for the byline. Only a post of
+    // the agent's has its `answers` read (`messageByline`); a post not loaded yet is left out.
+    const answered = writtenByAgent({ recordedClaims: at })
+      ? (snap.value.answers ?? []).map((postId) => posts.value?.[postId]?.meta?.recordedClaims).filter((c) => c !== undefined)
       : [];
-    // The face behind the first: the person a chain ran for, or the author of the first post an
-    // agent message answers.
+    // The face behind the first: the person a chain ran for, or the author of the first post the
+    // agent's answers.
     const behind = parties.length > 1 ? parties[parties.length - 1]! : answered[0] && deriveParticipants(answered[0]).at(-1);
     out.push({
       id,
@@ -216,13 +230,10 @@ const thread = computed<ThreadMsg[]>(() => {
         name: participantName(p), title: participantTitle(p), picture: participantPicture(p), kind: p.kind,
       })),
       content: String(snap.value.content ?? ""),
-      attachments: Array.isArray(snap.value.attachments) ? snap.value.attachments as _File[] : [],
+      attachments: snap.value.attachments ?? [],
       validFrom: snap.meta.validFrom,
-      thought: typeof snap.value.thought === "string" ? snap.value.thought : undefined,
-      marks: (marksByMessage.get(id) ?? []).map((mark) => {
-        const person = mark.parties[mark.parties.length - 1]!;
-        return { index: mark.index, name: mark.name, message: mark.message, sub: person.sub, who: participantName(person) };
-      }),
+      summary: summaryOf.get(id),
+      thought: thoughts.get(id),
     });
   }
   return out;
@@ -234,17 +245,14 @@ const thread = computed<ThreadMsg[]>(() => {
 // before they got here — and, when two dialogs were open at once, it made Save unclickable.
 // A person who somehow arrives without a nickname degrades to `participantName`'s "Someone".
 
-// A durable agent message that answers my last posted message — TRUTH (the transient stream is
-// only a hint). It answers mine when it names mine in `answers`, whichever post it replies to,
-// so one message can answer several people (`postAnswered`). Settles the liveness reducer,
+// A stored post of the agent's that answers my last one — TRUTH (the transient stream is
+// only a hint). It answers mine when it names mine in `answers`, so one can answer several
+// people (`postAnswered`). Settles the liveness reducer,
 // clearing any spurious `failed`, however late it lands (reconciliation).
 const replyLanded = computed(() => {
   const posted = lastPostedId.value;
   if (!posted) return false;
-  const store = nebula.value?.store;
-  if (!store) return false;
-  const messages = (store.resources as Record<string, Record<string, StoredMessage>>).Message;
-  return postAnswered(posted, messageIds.value, (id) => messages?.[id]);
+  return postAnswered(posted, messageIds.value, (id) => posts.value?.[id]);
 });
 watch(replyLanded, (landed) => {
   if (landed && turn.value) turn.value = settleTurn(turn.value);
@@ -299,32 +307,26 @@ const streamElapsed = computed(() => {
 });
 const streamProgress = computed(() => streamSteps(streaming.value?.text ?? ""));
 const nebula = shallowRef<FactoryResult<StudioClient> | null>(null);
-/**
- * Each agent message's marks, by its id, read once from that turn's rounds when the message
- * appears. A turn's rounds are all stored before its message commits and change no more, so a
- * read once shows what a subscription would, and holds no live query open per message.
- */
-const marksByMessage = shallowReactive(new Map<string, ToolCallMark[]>());
-const marksAsked = new Set<string>();
-const agentMessageIds = computed(() => {
-  const messages = (nebula.value?.store.resources as Record<string, Record<string, StoreEntry<unknown> | undefined>> | undefined)?.Message;
-  return messageIds.value.filter((id) => {
-    const at = messages?.[id]?.meta?.recordedClaims;
-    return at !== undefined && deriveKind(at) === "agent";
-  });
-});
-watch(agentMessageIds, (ids) => {
+// ── A reply's thought process ──
+// Put together from the turn's rounds as someone opens it, so no chat loads them until then. They
+// are all stored before the reply is and never change, so they are read once.
+const thoughts = shallowReactive(new Map<string, Thought>());
+const thoughtsAsked = new Set<string>();
+function openThought(id: string, summary: TurnSummary) {
   const client = nebula.value?.client;
-  if (!client) return;
-  for (const id of ids) {
-    if (marksAsked.has(id)) continue;
-    marksAsked.add(id);
-    client.resources.queryCurrent(roundsOf(id)).then(
-      ({ snapshots }) => { marksByMessage.set(id, toolCallMarks(snapshots)); },
-      () => { marksAsked.delete(id); },
-    );
-  }
-});
+  if (!client || thoughtsAsked.has(id)) return;
+  thoughtsAsked.add(id);
+  client.resources.queryCurrent(roundsOf(id)).then(
+    ({ snapshots }) => { thoughts.set(id, { text: thoughtProcess(snapshots, summary), marks: toolCallMarks(snapshots) }); },
+    (e: Error) => {
+      thoughtsAsked.delete(id); // opening it again tries again
+      thoughts.set(id, { error: `The thought process could not be read: ${e.message}` });
+    },
+  );
+}
+/** The person whose authority a tool call used, from the record the Galaxy wrote as it ran, never
+ *  from the reply's text. */
+const markedFor = (mark: ToolCallMark) => mark.parties[mark.parties.length - 1]!;
 // account / hierarchy
 const menuOpen = ref(false);
 
@@ -632,31 +634,25 @@ function showTab(tab: string) {
 watch([inView, connected], ([tab]) => showTab(tab));
 watch(servedBuild, (build) => { if (build && loadedFrames.value[inView.value]) onFrame(inView.value, { type: "value", build, id: newRequestId() }); });
 
-// ── What an agent message may have changed ───────────────────────────────────────────────────
+// ── What a post of the agent's may have changed ───────────────────────────────────────────────────
 // A turn can rewrite `docs/personas.md`, invite a persona or change its grants, and Studio cannot
-// tell which a message was about. So each agent message reads the cast again and reloads every
+// tell which a post was about. So each one of the agent's reads the cast again and reloads every
 // loaded persona frame: a persona just accepted has a page where it had none, and one made an
-// admin carries that in a new token. Only a message that arrives after the thread first answered
+// admin carries that in a new token. Only a post that arrives after the thread first answered
 // counts.
 let threadBaseline: Set<string> | null = null;
-// The thread's first answer is the baseline, and a durable message supersedes its transient stream.
+// The thread's first answer is the baseline, and a stored reply supersedes its transient stream.
 watch(() => chatThread.value?.ids, (ids) => {
   if (!ids) return;
   threadBaseline ??= new Set(ids);
   if (streaming.value && ids.includes(streaming.value.id)) streaming.value = null;
 });
 const handledNotices = new Set<string>();
-const agentNotices = computed<string[]>(() => {
-  const store = nebula.value?.store;
-  if (!store) return [];
-  const messages = (store.resources as Record<string, Record<string, StoreEntry<{ answers?: string[] } | undefined> | undefined>>).Message;
-  return messageIds.value.filter((id) => {
-    const snap = messages?.[id];
-    if (!snap?.value || !snap.meta?.recordedClaims) return false;
-    const parties = deriveParticipants(snap.meta.recordedClaims);
-    return parties.length === 1 && parties[0]!.kind === "agent";
-  });
-});
+const agentNotices = computed<string[]>(() => messageIds.value.filter((id) => {
+  const snap = posts.value?.[id];
+  const recordedClaims = snap?.meta?.recordedClaims;
+  return !!snap?.value && !!recordedClaims && writtenByAgent({ recordedClaims });
+}));
 watch(agentNotices, (ids) => {
   const fresh = threadBaseline ? ids.filter((id) => !threadBaseline!.has(id) && !handledNotices.has(id)) : [];
   if (fresh.length === 0) return;
@@ -770,9 +766,9 @@ async function send({ text, attachments }: { text: string; attachments: _File[] 
   // is always a chat submit — no Universe branch to guard.
   busy.value = true;
   try {
-    // The COMMIT is the trigger (the collapse): postUserMessage writes the durable
-    // Message; the Galaxy's commit hook starts the turn under MY authority; the reply
-    // arrives on the Message subscription like everyone else's (no echo, no reply
+    // The COMMIT is the trigger (the collapse): postUserMessage writes the
+    // post; the Galaxy's commit hook starts the turn under MY authority; the reply
+    // arrives on the chat's subscription like everyone else's (no echo, no reply
     // channel). The preview reloads when the landing's `ServedBuild` arrives, not here.
     lastPostedId.value = await nebula.value.client.postUserMessage(text, attachments);
     turn.value = startTurn(Date.now());
@@ -944,7 +940,7 @@ const confirmingAccount = ref(false);
       </header>
 
       <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
-        <!-- The DURABLE thread (the Message subscription) — every participant, live,
+        <!-- The DURABLE thread (the chat's subscription) — every participant, live,
              attributed by the whole-chain byline resolved through each party's Profile. -->
         <template v-for="m in thread" :key="m.id">
           <div :class="['chat', m.mine ? 'chat-end' : 'chat-start']">
@@ -980,15 +976,20 @@ const confirmingAccount = ref(false);
               </div>
             </div>
           </div>
-          <details v-if="m.thought" class="text-xs opacity-70 -mt-1">
+          <details v-if="m.summary" class="text-xs opacity-70 -mt-1" data-testid="thought-process" :data-message="m.id"
+            @toggle="($event.target as HTMLDetailsElement).open && openThought(m.id, m.summary)">
             <summary class="cursor-pointer select-none">💭 thought process</summary>
-            <!-- Whose authority each tool call used, from the record the Galaxy wrote as it ran. -->
-            <ul v-if="m.marks.length" class="mt-2 flex flex-col gap-1" data-testid="tool-call-marks">
-              <li v-for="mark in m.marks" :key="mark.index" data-testid="tool-call-mark" :data-message="mark.message" :data-sub="mark.sub">
-                <span class="badge badge-ghost badge-sm">{{ mark.name }}</span> under {{ mark.who }}'s authority
-              </li>
-            </ul>
-            <pre class="mt-2 whitespace-pre-wrap break-words bg-base-300 rounded p-2 max-h-80 overflow-auto">{{ m.thought }}</pre>
+            <p v-if="!m.thought" class="mt-2 skeleton h-8 w-full" data-testid="thought-loading"></p>
+            <p v-else-if="'error' in m.thought" class="mt-2">{{ m.thought.error }}</p>
+            <template v-else>
+              <!-- Whose authority each tool call used, from the record the Galaxy wrote as it ran. -->
+              <ul v-if="m.thought.marks.length" class="mt-2 flex flex-col gap-1" data-testid="tool-call-marks">
+                <li v-for="mark in m.thought.marks" :key="mark.index" data-testid="tool-call-mark" :data-message="mark.message" :data-sub="markedFor(mark).sub">
+                  <span class="badge badge-ghost badge-sm">{{ mark.name }}</span> under {{ participantName(markedFor(mark)) }}'s authority
+                </li>
+              </ul>
+              <pre class="mt-2 whitespace-pre-wrap break-words bg-base-300 rounded p-2 max-h-80 overflow-auto" data-testid="thought-text">{{ m.thought.text }}</pre>
+            </template>
           </details>
         </template>
         <!-- In place of messages, chosen by `threadPlaceholder`: a skeleton while the thread loads,

@@ -17,7 +17,8 @@
  * the scenario reds there.
  */
 import assert from 'node:assert/strict';
-import { DEFAULT_CHAT_ID, StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import { problemsOf, stepOk, SKIPPED_FOR_SOURCE_CHECK } from '../../src/build-report';
 import type { BuildReport, JobReport } from '../../src/build-report';
 import type { Galaxy } from '../../src/galaxy';
@@ -73,9 +74,7 @@ export async function run(stack: DevStack): Promise<void> {
     assert.equal(first.preview.refreshed, false, 'a refused build never lands');
 
     // ── The real model's turn ──
-    using sub = client.resources.subscribeCurrent({
-      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-    });
+    using sub = client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     await sub.ready;
     const t0 = Date.now();
     const postId = await client.postUserMessage('Build the app, and fix whatever the build refuses.');

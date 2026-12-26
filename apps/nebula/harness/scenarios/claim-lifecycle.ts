@@ -20,7 +20,7 @@
  *     covers universe claims only, or if the Worker answers before it returns.*
  *  3. **A second Accept tears nothing down, and a message posted in between survives it.** *Reds if
  *     an already-accepted membership is torn down too.*
- *  4. **Neither the root's first Accept nor an invitee's tears anything down**, and the chats they
+ *  4. **Neither the root's first Accept nor an invitee's tears anything down**, and the posts they
  *     could reach survive. *Reds if any self-created admin membership counts as founding, or any
  *     first acceptance tears down.*
  *  5. **Every acceptance leaves its record**: the credential, the address, the `sub`s accepted and
@@ -34,11 +34,11 @@
  *
  * Limbs 2–7 also read the Worker's logs, in both venues.
  *
- * `needsContainer = false` — auth, the Registry, the teardown hook and the chat plane only.
+ * `needsContainer = false` — auth, the Registry, the teardown hook and the resource plane only.
  */
 import assert from 'node:assert/strict';
 import { waitForEmail, extractMagicLink, uniqueTestEmail } from '@lumenize/email-test/client';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula/client';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar, superuserEmail } from '../lib/harness';
 import { testSlug } from '../lib/test-scopes';
@@ -48,7 +48,7 @@ import {
   refreshTokenForScope, setCookieHeaders, acceptMembership, consumeLink, refreshCookie,
 } from '../../test/lib/email-login';
 import { SIGNUP_TICKET_COOKIE } from '@lumenize/mesh/client';
-import { ROOT_NODE_ID } from '@lumenize/resources/client';
+import { postsOf, ROOT_NODE_ID } from '@lumenize/resources/client';
 
 export const needsContainer = false;
 
@@ -73,9 +73,6 @@ async function refusal(op: Promise<unknown>): Promise<string | null> {
 
 /** One delivered letter, as the email-test client hands it over. */
 type Mail = Parameters<typeof extractMagicLink>[0];
-
-const chatQuery = (chatId: string) =>
-  ({ typeName: 'Message', nodeId: ROOT_NODE_ID, filter: { 'value.chat': chatId } });
 
 export async function run(stack: DevStack): Promise<void> {
   const testToken = readDevVar('TEST_TOKEN');
@@ -145,17 +142,18 @@ export async function run(stack: DevStack): Promise<void> {
     const done = all.find(isDone)!;
     return { all, done, markers: markersOf(all, done.data.operationId) };
   };
-  /** A chat holding one message, and a read that lists the chat's messages. */
+  /** One post at an orgTree node of its own, which starts no turn of the agent's, and a read that
+   *  lists the posts there. */
   const postMessage = async (d: Driver, content: string) => {
-    const chatId = crypto.randomUUID();
+    const nodeId = crypto.randomUUID();
+    await d.client.orgTree.ensureNode(nodeId, ROOT_NODE_ID, `posts-${nodeId.slice(0, 8)}`, 'Posts');
     const messageId = crypto.randomUUID();
     const posted = await d.client.resources.transaction({
-      [chatId]: { op: 'create', typeName: 'Chat', nodeId: MESSAGES_NODE_ID, value: { title: content } },
-      [messageId]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: chatId, content } },
+      [messageId]: { op: 'create', typeName: '_ChatMessage', nodeId, value: { content } },
     });
-    assert.equal(posted.kind, 'committed', `the chat post must commit, got ${posted.kind}`);
+    assert.equal(posted.kind, 'committed', `the post must commit, got ${posted.kind}`);
     const read = async () => {
-      using sub = d.client.resources.subscribeCurrent(chatQuery(chatId));
+      using sub = d.client.resources.subscribeCurrent(postsOf(nodeId));
       await sub.ready;
       return sub.resourceIds;
     };
@@ -163,9 +161,9 @@ export async function run(stack: DevStack): Promise<void> {
   };
 
   try {
-    // ── Another account, with a message in its chat, before the root's first Accept (limb 4) ────
+    // ── Another account, with a post in its app, before the root's first Accept (limb 4) ────
     const other = await provisionAndLogin({ baseUrl: origin, scope: `${universe}o.app`, testToken });
-    const otherChat = await postMessage(await driver(`${universe}o.app`, other), 'another account');
+    const otherPosts = await postMessage(await driver(`${universe}o.app`, other), 'another account');
 
     // ── The superuser: the root's first Accept, on Home ─────────────────────────────────────────
     // No page sits at the root, so the superuser drives from the page of the account this limb
@@ -235,13 +233,13 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── 3. A second Accept tears nothing down, and the message posted between survives ─────────
     const atGalaxy = await driver(galaxy, await refreshAccessToken(origin, { refreshToken: founderCookie, authScope: universe }, galaxy));
-    const founderChat = await postMessage(atGalaxy, 'before the second Accept');
+    const founderPosts = await postMessage(atGalaxy, 'before the second Accept');
     assert.equal((await postAccept(universe, founderCookie)).status, 200, 'a second Accept must answer 200');
     {
       const { markers } = await acceptanceAt(universe, 'already-accepted');
       assert.equal(markers.length, 0, 'a second Accept must tear nothing down');
     }
-    assert.deepEqual(await founderChat.read(), [founderChat.messageId], 'the message must survive a second Accept');
+    assert.deepEqual(await founderPosts.read(), [founderPosts.messageId], 'the message must survive a second Accept');
     console.error('  ✓ limb 3 — a second Accept tore nothing down; the message survived');
 
     // ── 4. Neither the root's first Accept nor an invitee's tears anything down ─────────────────
@@ -253,12 +251,12 @@ export async function run(stack: DevStack): Promise<void> {
         deployedRoot ? "the root's Accept must tear nothing down" : "the root's first Accept must tear nothing down");
       if (deployedRoot) console.error("  · limb 4 — the root's FIRST Accept: a fresh local stack only, whose root is new");
     }
-    assert.deepEqual(await otherChat.read(), [otherChat.messageId], "another account's chat must survive the root's Accept");
+    assert.deepEqual(await otherPosts.read(), [otherPosts.messageId], "another account's post must survive the root's Accept");
     await clickFor(inviteLink, galaxy);
     assert.equal((await acceptanceAt(galaxy, 'accepted')).markers.length, 0,
       "an invitee's first Accept must tear nothing down");
-    assert.deepEqual(await founderChat.read(), [founderChat.messageId], "the invited app's chat must survive the invitee's Accept");
-    console.error("  ✓ limb 4 — the root's and an invitee's first Accept tore nothing down; both chats survived");
+    assert.deepEqual(await founderPosts.read(), [founderPosts.messageId], "the invited app's post must survive the invitee's Accept");
+    console.error("  ✓ limb 4 — the root's and an invitee's first Accept tore nothing down; both posts survived");
 
     // ── 5. Every acceptance leaves its record ──────────────────────────────────────────────────
     const founderSub = atUniverse.sub;

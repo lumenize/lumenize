@@ -14,7 +14,7 @@ import { mesh } from '@lumenize/mesh';
 import { Galaxy } from '../../../src/galaxy';
 import { TURN_ROW_KEY } from '../../../src/galaxy';
 import type { MessageSnapshot } from '../../../src/chat-constants';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID } from '../../../src/chat-constants';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
 import type { Snapshot, TransactionResult } from '@lumenize/resources';
 import { Star } from '../../../src/star';
 import { requireDominionHere } from '@lumenize/mesh';
@@ -106,7 +106,7 @@ export class GalaxyLoopProbe extends Galaxy {
     this.#probePosting = true;
     try {
       const written = await this.resources.transaction(CHAT_MESSAGE_ONTOLOGY_VERSION, {
-        [id]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content } },
+        [id]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content } },
       }) as TransactionResult;
       if (!written.ok) throw new Error(`probe post failed: ${JSON.stringify(written.errors)}`);
       return { id, validFrom: written.validFrom };
@@ -147,13 +147,13 @@ export class GalaxyLoopProbe extends Galaxy {
   // provider does — through the protected `chatOntology()` accessor (the same
   // self-seeding install + loader mount), without needing a client.
 
-  /** Parse a value through the INSTALLED Chat/Message facet, with the tool-args facet
+  /** Parse a value through the INSTALLED chat ontology's facet, with the tool-args facet
    *  ALSO mounted in THIS DO first — a passing parse therefore proves no Worker-Loader
    *  bundleId cross-wiring (M2) on top of the ADR-006 embed-guard (SC3). */
   @mesh(requireDominionHere)
   async parseChatMessageForTest(typeName: string, value: unknown): Promise<ParseResult> {
     // If the chat bundleId collided with the tool-args id, the facet below would serve
-    // THIS validator and a valid Message would fail to parse.
+    // THIS validator and a valid `TurnSummary` would fail to parse.
     getParserValidatorFacet(this.ctx, this.env.LOADER, TOOL_ARGS_BUNDLE_ID, () => TOOL_ARGS_VALIDATOR_MODULE);
     return this.chatOntology().facet.parse(value, typeName);
   }
@@ -302,11 +302,9 @@ export class GalaxyDeadlineProbe extends GalaxyLoopProbe {
   /** Capture the durable commits in kv instead of the real data plane (no chat host
    *  claims machinery in this lane's direct-probe drive; the REAL commit path is the
    *  baseline reload-contract's scripted trigger). */
-  protected override async commitAgentMessage(
-    _chatId: string, messageId: string, content: string, _nodeId: string, replyTo: string,
-  ): Promise<void> {
-    const seen = this.ctx.storage.kv.get<{ messageId: string; content: string; replyTo: string }[]>('probe:committed') ?? [];
-    seen.push({ messageId, content, replyTo });
+  protected override async commitAgentMessage(messageId: string, content: string, answers: readonly string[] = []): Promise<void> {
+    const seen = this.ctx.storage.kv.get<{ messageId: string; content: string; answers: readonly string[] }[]>('probe:committed') ?? [];
+    seen.push({ messageId, content, answers });
     this.ctx.storage.kv.put('probe:committed', seen);
   }
 

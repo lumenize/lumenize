@@ -4,13 +4,14 @@
  *
  * Why this lane: which tool the real model calls, and with which id or path, cannot be asked of it,
  * so a refusal here could not fail against a running stack. These drive a real Client, real uploads
- * to the Galaxy's files route, a real Message and the real commit hook, with only the model scripted
+ * to the Galaxy's files route, a real post and the real commit hook, with only the model scripted
  * (`GalaxyTest.seedChatScriptForTest`). `model-sees-a-file` runs the scene with the real model.
  * workerd has no `createImageBitmap`, so the picture here has no display copy.
  */
 import { describe, it, expect } from 'vitest';
 import { Browser } from '@lumenize/testing';
-import { CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, messagesOf } from '@lumenize/nebula';
+import { CHAT_MESSAGE_ONTOLOGY_VERSION, MESSAGES_NODE_ID } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
 import { universeAdminClient, turnCallsSaying } from '../../test-helpers';
 import { ATTACHMENT_PICTURE_LIMIT } from '../../../src/attachments';
@@ -55,14 +56,13 @@ describe('the turn that takes up a post gets its attachments', () => {
   it('a picture as an image, a Markdown file as its text, and a .docx as a line naming it unreadable', async () => {
     const scope = uniqueScope();
     const { client, upload } = await owner(scope);
-    using chat = client.resources.subscribeCurrent(messagesOf(DEFAULT_CHAT_ID)); await chat.ready;
     const spec = await upload(SPEC, 'spec.md', 'text/markdown');
     const dot = await upload(PNG, 'dot.png', 'image/png');
     const docx = await upload('PK\u0003\u0004 not a real document', 'notes.docx', DOCX_TYPE);
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest());
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().seedChatScriptForTest([call('mark_complete', { message: 'Seen.' })]));
     await client.postUserMessage('Here are my files.', [spec, dot, docx]);
-    await callsOf(client, scope, () => chat.resourceIds!, 'Seen.');
+    await callsOf(client, scope, 'Seen.');
 
     const seen = await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest()) as Seen[];
     const user = seen[0]!.find((m) => m.role === 'user')!;
@@ -88,7 +88,7 @@ describe('read_attachment and keep_attachment', () => {
   it('open and copy a post\'s file, and refuse a picture, a .docx, a refused path and another app\'s file', async () => {
     const scope = uniqueScope();
     const { client, upload } = await owner(scope);
-    using chat = client.resources.subscribeCurrent(messagesOf(DEFAULT_CHAT_ID)); await chat.ready;
+    using chat = client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID)); await chat.ready;
     const spec = await upload(SPEC, 'spec.md', 'text/markdown');
     const dot = await upload(PNG, 'dot.png', 'image/png');
     const docx = await upload('PK\u0003\u0004 not a real document', 'notes.docx', DOCX_TYPE);
@@ -97,7 +97,7 @@ describe('read_attachment and keep_attachment', () => {
     // The first post's turn ends at once, so the second post's turn runs the tools on its own.
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().seedChatScriptForTest([call('mark_complete', { message: 'Got them.' })]));
     await client.postUserMessage('Here are my files.', [spec, dot, docx, big]);
-    await callsOf(client, scope, () => chat.resourceIds!, 'Got them.');
+    await callsOf(client, scope, 'Got them.');
     // The other app's owner posts a file of their own, whose id this chat's tools must refuse.
     const otherScope = uniqueScope();
     const other = await owner(otherScope);
@@ -120,7 +120,7 @@ describe('read_attachment and keep_attachment', () => {
     ]));
     await client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().takeSeenMessagesForTest());
     await client.postUserMessage('Keep the spec.');
-    const calls = await callsOf(client, scope, () => chat.resourceIds!, 'Kept the spec.');
+    const calls = await callsOf(client, scope, 'Kept the spec.');
 
     expect(calls[0]).toMatchObject({ name: 'read_attachment', result: { id: spec.id, name: 'spec.md', type: 'text/markdown' } });
     expect(calls[0]!.error).toBeUndefined();

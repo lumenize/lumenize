@@ -72,7 +72,7 @@
  *     build that changes the string and leaves a type finding in `App.vue` is held back, so the
  *     served page keeps the old string and its meta's `buildVersion` stays the clean build's
  *     `indexSha256`. Building again with `{ "preview": true }` serves the new string under the new
- *     digest. Studio's own client, subscribed to `ServedBuild where chat == DEFAULT_CHAT_ID`, reads
+ *     digest. Studio's own client, subscribed to `SERVED_BUILDS`, reads
  *     the newest row through its render window after each build: the clean build's digest, the
  *     same after the held-back build, and the new one after the previewed rebuild. *Reds when
  *     `.dev` serves `/workspace/dist/`, or reads `buildVersion` from it, and when a landing
@@ -87,7 +87,7 @@ import assert from 'node:assert/strict';
 import { Browser } from '@lumenize/testing';
 import { uniqueTestEmail, waitForEmail, extractMagicLink } from '@lumenize/email-test/client';
 import { NebulaClient, ROOT_NODE_ID } from '@lumenize/resources/client';
-import { MESSAGES_NODE_ID, COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, StudioClient } from '@lumenize/nebula/client';
+import { COLLABORATOR_GRANTS, CHAT_MESSAGE_ONTOLOGY_VERSION, StudioClient, SERVED_BUILDS } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { NodeInviteAck } from '@lumenize/resources';
 import type { DevStack, Driver } from '../lib/harness';
@@ -732,9 +732,7 @@ export async function run(stack: DevStack): Promise<void> {
 
     // ── LIMB 10: a held-back build changes nothing anyone sees ──────────────────────────────
     // Last, because a build left with a finding holds back every build after it.
-    const served = studio.client.resources.subscribeCurrent({
-      typeName: 'ServedBuild', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-    });
+    const served = studio.client.resources.subscribeCurrent(SERVED_BUILDS);
     disposers.push(() => served[Symbol.dispose]());
     await within(30_000, served.ready);
     /** The newest `ServedBuild`'s build: the one with the latest write, as Studio reads it, since a

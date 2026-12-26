@@ -55,7 +55,7 @@ import { uniqueTestEmail, waitForEmail } from '@lumenize/email-test/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import { ABOUT_NODE_ID, ANYONE, APP_CHATS_NODE_ID, ROOT_NODE_ID } from '@lumenize/resources/client';
 import type { NodeInviteAck, OrgNodes } from '@lumenize/resources';
-import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS, DEFAULT_CHAT_ID } from '@lumenize/nebula/client';
+import { AGENTS_FILES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, CHAT_NODE_ID, MESSAGES_NODE_ID, ROUNDS_NODE_ID, COLLABORATOR_GRANTS } from '@lumenize/nebula/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
@@ -231,7 +231,7 @@ export async function run(stack: DevStack): Promise<void> {
       const pushedAtPost = pushed.length;
       const post = crypto.randomUUID();
       const posted = await owner.client.resources.transaction({
-        [post]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'Are you there? Change no code.' } },
+        [post]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'Are you there? Change no code.' } },
       });
       assert.equal(posted.kind, 'committed', `the owner's post must commit: ${JSON.stringify(posted)}`);
       // The restore runs as the Galaxy's system principal, so its tree leaves on a chain with no
@@ -263,7 +263,7 @@ export async function run(stack: DevStack): Promise<void> {
       assert.equal(await agentTier(), 'admin', 'the owner must be able to raise the agent to admin at chat');
       const post = crypto.randomUUID();
       const posted = await owner.client.resources.transaction({
-        [post]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'And again? Change no code.' } },
+        [post]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'And again? Change no code.' } },
       });
       assert.equal(posted.kind, 'committed', `the owner's post must commit: ${JSON.stringify(posted)}`);
       // The trigger logs the post only after the restore has run, whether a turn starts or waits.

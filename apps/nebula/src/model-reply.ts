@@ -94,7 +94,7 @@ export interface StoredCall {
   /** The call as the provider returned it, `{ id, type, function: { name, arguments } }`, with
    *  the argument text as the model wrote it. The arguments are stored here once and parsed when read. */
   raw: unknown;
-  /** The person's message the call acted for, by its whole key. */
+  /** The person's post the call acted for, by its whole key. */
   messageSnapshot?: MessageSnapshot;
   /** The claims the call ran under, whole. */
   claims?: CallClaims;
@@ -109,10 +109,8 @@ export interface StoredRound {
   text: string;
   reasoning?: string;
   calls: StoredCall[];
-  /** On a round of an app's agent: each post the model was first shown just before it. */
+  /** Each post the model was first shown just before it. */
   posts?: MessageSnapshot[];
-  /** On the round of a closing step of Studio's agent: each post it was shown, with the `validFrom` it read. */
-  closing?: MessageSnapshot[];
 }
 
 /** The round a reply is stored as, before any of its calls has run. */

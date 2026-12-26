@@ -18,19 +18,20 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, DEFAULT_CHAT_ID, ROUNDS_NODE_ID, messagesOf } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources';
 import type { Galaxy } from '@lumenize/nebula';
-import type { Snapshot } from '@lumenize/resources';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import { NO_STUDIO_TAB, TAB_STAYED_SILENT } from '../../../src/galaxy';
+import type { StoredRound } from '../../../src/model-reply';
 import { RESULT_MAX_CHARS, RUN_ERROR_MAX_CHARS } from '../../../src/tool-output';
-import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN, turnCallsSaying } from '../../test-helpers';
+import { universeAdminClient, createSubject, createInvitedClient, addressOfClient, pageOf, ORIGIN, turnCallsSaying, agentPostSaying, turnRoundsOf } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 
 const uniqueScope = () => `rit-${crypto.randomUUID().slice(0, 8)}.app`;
 // The query Studio subscribes with, from the builder the Galaxy finds a tab's subscription by.
-const chatQuery = messagesOf(DEFAULT_CHAT_ID);
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
 let entries: SinkEntry[] = [];
@@ -91,8 +92,8 @@ async function cast(scope: string) {
 
 /** The tool calls of the turn whose agent message's content is `content`, once it has landed,
  *  read from that turn's rounds on the Galaxy `client`'s page is on. */
-const toolCallsOf = async (client: StudioClientTest, ids: () => readonly string[], content: string, timeout?: number): Promise<ToolCall[]> =>
-  await turnCallsSaying(client, client.claims!.aud, ids, content, timeout) as ToolCall[];
+const toolCallsOf = async (client: StudioClientTest, content: string, timeout?: number): Promise<ToolCall[]> =>
+  await turnCallsSaying(client, client.claims!.aud, content, timeout) as ToolCall[];
 
 const turnUnderWay = (scope: string) => vi.waitFor(() => expect(entries.some((e) =>
   e.namespace === 'nebula.Galaxy.turn' && e.message === 'request' && e.data?.instanceName === scope && e.data?.step === 'turn')).toBe(true));
@@ -111,25 +112,19 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     // both turns would land on whichever does.
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran for Austen.' })]);
     await c.a.postUserMessage('Make my sample data.');
-    const forAusten = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran for Austen.');
+    const forAusten = await toolCallsOf(c.j, 'Ran for Austen.');
     expect(c.ran).toEqual([['austen', 'me', 'return 1']]);
     expect(forAusten[0]).toMatchObject({ name: 'run_in_tab', result: { ok: true, value: { from: 'austen' } }, claims: { sub: c.aSub } });
     expect(forAusten[0]!.error).toBeUndefined();
     // The answer was written on its round by the agent, whose snapshot is the round's newest.
-    let ausMessage = '';
-    for (const id of js.resourceIds!) {
-      const snap = await c.j.resources.read('Message', id) as Snapshot | null;
-      if ((snap?.value as { content?: string } | undefined)?.content === 'Ran for Austen.') ausMessage = id;
-    }
-    const ausTurn = (await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<Galaxy>().resources.queryCurrent(CHAT_MESSAGE_ONTOLOGY_VERSION,
-      { typeName: 'Round', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': ausMessage } }))) as { snapshots: Array<{ resourceId: string; value: { calls: Array<{ raw: { function: { name: string } } }> } }> };
-    const tabRound = ausTurn.snapshots.find((s) => s.value.calls.some((cl) => cl.raw.function.name === 'run_in_tab'))!;
+    const ausTurn = await turnRoundsOf(c.j, (await agentPostSaying(c.j, 'Ran for Austen.')).id);
+    const tabRound = ausTurn.find((s) => (s.value as StoredRound).calls.some(({ raw }) => (raw as { function: { name: string } }).function.name === 'run_in_tab'))!;
     const history = await c.j.lmz.callAsync('GALAXY', scope, c.j.ctn<GalaxyTest>().snapshotRowsForTest(tabRound.resourceId)) as Array<{ validFrom: string; sub: string }>;
     expect(history.sort((x, y) => (x.validFrom < y.validFrom ? -1 : 1)).at(-1)!.sub).toBe(NEBULA_SUB);
 
     await c.seed([call('run_in_tab', { tab: 'gerry', code: 'return 2' }), call('mark_complete', { message: 'Ran for Jennifer.' })]);
     await c.j.postUserMessage('Make Gerry\'s sample data.');
-    const forJennifer = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran for Jennifer.');
+    const forJennifer = await toolCallsOf(c.j, 'Ran for Jennifer.');
     expect(c.ran).toEqual([['austen', 'me', 'return 1'], ['jennifer', 'gerry', 'return 2']]);
     expect(forJennifer[0]).toMatchObject({ name: 'run_in_tab', result: { ok: true, value: { from: 'jennifer' } }, claims: { sub: c.jSub } });
     c.j[Symbol.dispose](); c.a[Symbol.dispose]();
@@ -170,7 +165,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
       call('mark_complete', { message: 'Six runs.' }),
     ]);
     await c.j.postUserMessage('Try six things.');
-    const [threw, silent, clipped, odd, longError, map] = await toolCallsOf(c.j, () => js.resourceIds!, 'Six runs.');
+    const [threw, silent, clipped, odd, longError, map] = await toolCallsOf(c.j, 'Six runs.');
     expect([threw!.result, threw!.error]).toEqual([{ ok: false, error: 'ReferenceError: nope is not defined' }, undefined]);
     expect([silent!.result, silent!.error]).toEqual([undefined, 'the tab "gerry" did not answer in 20 s']);
     expect(clipped!.result).toMatchObject({ ok: true, clipped: true });
@@ -205,7 +200,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     using js = c.j.resources.subscribeCurrent(chatQuery); await js.ready;
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Could not run it.' })]);
     await c.a.postUserMessage('Make my sample data.');
-    const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Could not run it.');
+    const [run] = await toolCallsOf(c.j, 'Could not run it.');
     expect([run!.name, run!.result, run!.error]).toEqual(['run_in_tab', undefined, NO_STUDIO_TAB]);
     expect(c.ran).toEqual([]);
     c.j[Symbol.dispose](); c.a[Symbol.dispose]();
@@ -236,7 +231,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     // The closed window's row is still there for the tool to find.
     expect(await c.chatRows()).toContain(addressOfClient(first!));
 
-    const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in the open window.');
+    const [run] = await toolCallsOf(c.j, 'Ran in the open window.');
     expect(run).toMatchObject({ name: 'run_in_tab', result: { ok: true, value: { from: nameOf(second!) } } });
     expect(c.ran).toEqual([[nameOf(second!), 'me', 'return 1']]);
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.runInTab' && e.message === 'passed over a tab that ran nothing')
@@ -258,7 +253,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     const s2 = second!.resources.subscribeCurrent(chatQuery); await s2.ready;
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Ran in Austen\'s Studio.' })]);
     await second!.postUserMessage('Make my sample data.');
-    const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in Austen\'s Studio.');
+    const [run] = await toolCallsOf(c.j, 'Ran in Austen\'s Studio.');
     expect(run).toMatchObject({ name: 'run_in_tab', result: { ok: true, value: { from: 'austen-studio' } } });
     expect(c.ran).toEqual([['austen-studio', 'me', 'return 1']]);
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.runInTab' && e.message === 'passed over a tab that ran nothing')
@@ -282,7 +277,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     expect(await c.chatRows()).toContain(foreign);
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Nothing hosted here.' })]);
     await c.a.postUserMessage('Make my sample data.');
-    const [run] = await toolCallsOf(c.j, () => js.resourceIds!, 'Nothing hosted here.');
+    const [run] = await toolCallsOf(c.j, 'Nothing hosted here.');
     expect([run!.name, run!.error]).toEqual(['run_in_tab', NO_STUDIO_TAB]);
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.runInTab' && e.data?.address === foreign)).toEqual([]);
     c.j[Symbol.dispose](); c.a[Symbol.dispose]();
@@ -306,7 +301,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     // ran nothing, so there is no tab to ask. Jennifer's own Studio, open, is never asked.
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'Her Studio is closed.' })]);
     await asAusten.postUserMessage('Make my sample data.');
-    const [closed] = await toolCallsOf(c.j, () => js.resourceIds!, 'Her Studio is closed.');
+    const [closed] = await toolCallsOf(c.j, 'Her Studio is closed.');
     expect([closed!.name, closed!.result, closed!.error]).toEqual(['run_in_tab', undefined, NO_STUDIO_TAB]);
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.runInTab' && e.message === 'passed over a tab that ran nothing')
       .map((e) => [e.data?.address, e.data?.why])).toEqual([[addressOfClient(asAusten), 'NoPreviewError']]);
@@ -316,7 +311,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     using as = c.a.resources.subscribeCurrent(chatQuery); await as.ready;
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 2' }), call('mark_complete', { message: 'Ran in her Studio.' })]);
     await asAusten.postUserMessage('Try again.');
-    const [open] = await toolCallsOf(c.j, () => js.resourceIds!, 'Ran in her Studio.');
+    const [open] = await toolCallsOf(c.j, 'Ran in her Studio.');
     expect(open).toMatchObject({
       name: 'run_in_tab', result: { ok: true, value: { from: 'austen' } },
       claims: { sub: c.aSub, act: { sub: NEBULA_SUB, act: { sub: c.jSub } } },
@@ -344,7 +339,7 @@ describe('run_in_tab runs in a Studio tab of the person the turn is working for'
     await c.seed([call('run_in_tab', { tab: 'me', code: 'return 1' }), call('mark_complete', { message: 'The tab stayed silent.' })]);
     const started = Date.now();
     await second!.postUserMessage('Make my sample data.');
-    const found = await toolCallsOf(c.j, () => js.resourceIds!, 'The tab stayed silent.', 60_000);
+    const found = await toolCallsOf(c.j, 'The tab stayed silent.', 60_000);
     expect([found[0]!.name, found[0]!.result, found[0]!.error]).toEqual(['run_in_tab', undefined, TAB_STAYED_SILENT]);
     expect(c.ran).toEqual([['silent', 'me', 'return 1']]);
     // The fixture did wait out the Gateway's bound.

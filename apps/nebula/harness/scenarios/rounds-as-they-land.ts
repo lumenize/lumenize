@@ -12,7 +12,8 @@
  *     step, so the last round and the message can land together. The limb records the rounds the tab
  *     holds when the message first shows, and each stored round must be among them. No one-line edit
  *     makes the Galaxy write its rounds after the message, so this limb has no mutation of its own.
- *  2. **Each round is the agent's, and the indexes run from 1 with no gap.**
+ *  2. **Each round is the agent's, and the indexes run from 1 with no gap.** The turn's
+ *     `TurnSummary` is stored at the message's own moment.
  *  3. **Each call that ran ends with the message snapshot it acted for, its claims, and a result or an error.** A call
  *     refused before it ran, for its shape, has only its error. A turn that called no tool is
  *     reported as not exercised.
@@ -29,10 +30,12 @@
 import assert from 'node:assert/strict';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, roundsOf, turnCalls, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { roundsOf, turnCalls, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
 import { chatCast } from '../lib/chat-cast';
+import { summaryOf } from '../lib/replies';
 import { debugLines, waitForDebugLines, LOG_WAIT_MS } from '../lib/stdio';
 import type { DebugLine } from '../lib/stdio';
 import { scenarioApp } from '../lib/kept-apps';
@@ -52,7 +55,7 @@ export const needsGalaxy = true;
 let SCOPE: string;
 /** A real generation fits well inside this; silence past it is the failure. */
 const TURN_TIMEOUT_MS = 240_000;
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
 export async function run(stack: DevStack): Promise<void> {
   const app = await scenarioApp(stack, 'rounds', readDevVar('TEST_TOKEN'));
@@ -88,8 +91,8 @@ export async function run(stack: DevStack): Promise<void> {
       assert.ok(Date.now() < until, `the turn never committed its message ${messageId}`);
       await new Promise((r) => setTimeout(r, 250));
     }
-    const message = await austen.client.resources.read('Message', messageId) as Snapshot;
-    assert.equal((message.value as { replyTo?: string }).replyTo, posted, 'the message must reply to the post its turn took up');
+    const message = await austen.client.resources.read('_ChatMessage', messageId) as Snapshot;
+    assert.equal((message.value as { answers?: string[] }).answers?.[0], posted, 'the message must reply to the post its turn took up');
 
     // ── LIMB 1: every round arrives no later than the message ──
     const { snapshots } = await austen.client.resources.queryCurrent(roundsOf(messageId));
@@ -103,7 +106,9 @@ export async function run(stack: DevStack): Promise<void> {
     const indexes = snapshots.map((s) => (s.value as StoredRound).index).sort((a, b) => a - b);
     assert.deepEqual(indexes, indexes.map((_, i) => i + 1), `the rounds' indexes must run from 1 with no gap: ${JSON.stringify(indexes)}`);
     for (const s of snapshots) assert.equal(s.meta.recordedClaims.sub, NEBULA_SUB, 'every round must be written by the agent');
-    console.error('  ✓ limb 2 — every round is the agent\'s, indexes 1..' + indexes.length);
+    const summary = await summaryOf(austen.client, { id: messageId, meta: message.meta });
+    assert.ok(summary, 'the turn must store its TurnSummary with its message');
+    console.error(`  ✓ limb 2 — every round is the agent's, indexes 1..${indexes.length}, and the turn's summary (stop ${summary.stop}) is stored with its message`);
 
     // ── LIMB 3: each call that ran ends with its message snapshot, claims, and an outcome ──
     const calls = turnCalls(snapshots);
@@ -143,7 +148,7 @@ export async function run(stack: DevStack): Promise<void> {
     for (const r of stored) {
       const settled = r.calls.length > 0 && r.calls.every((c) => c.result !== undefined || c.error !== undefined)
         && !r.calls.some((c) => (c.raw as { function?: { name?: string } }).function?.name === 'mark_complete');
-      if (!settled || r.closing) break;
+      if (!settled || r.posts) break;
       prefix.push(structuredClone(r));
     }
     if (prefix.length === 0) {

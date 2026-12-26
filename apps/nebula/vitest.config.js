@@ -268,8 +268,8 @@ export default defineConfig({
       {
         extends: true,
         plugins: [vue({ features: { vapor: true } }), swcPlugin],
-        // Single Vue reactivity graph: the factory imports @vue/reactivity +
-        // @vue/runtime-core directly while the Q1–Q5 harness loads the
+        // Single Vue reactivity graph: the factory imports @vue/reactivity
+        // directly while the Q1–Q5 harness loads the
         // compiler-included vue.esm-bundler build. Dedupe defends against Vite's
         // dep-optimizer forking the graph onto two copies (which would silently
         // no-op the Q3/Q4 effectScope auto-subscribe bridge). Not strictly

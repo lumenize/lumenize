@@ -14,7 +14,7 @@ import { setDebugSink, clearDebugSink } from '@lumenize/debug';
 import { Browser } from '@lumenize/testing';
 import { ROOT_NODE_ID } from '@lumenize/resources';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { universeAdminClient, ORIGIN, pageOf } from '../../test-helpers';
 import { StudioClientTest } from './index';
@@ -97,7 +97,7 @@ describe('a call made before the connection is accepted', () => {
       const subscription = client.resources.subscribe('_OrgNode', ROOT_NODE_ID);
       const messageId = uuid();
       const committed = client.resources.transaction({
-        [messageId]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'early' } },
+        [messageId]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'early' } },
       });
       expect(((await subscription.snapshot) as Snapshot).value).toMatchObject({ slug: 'root' });
       expect((await committed).kind).toBe('committed');

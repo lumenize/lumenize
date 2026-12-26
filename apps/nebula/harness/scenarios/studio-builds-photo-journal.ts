@@ -21,7 +21,8 @@
  * Needs Docker (the build box) and a model lane.
  */
 import assert from 'node:assert/strict';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, StudioClient } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { Galaxy } from '@lumenize/nebula';
 import type { DevStack, Driver } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
@@ -36,16 +37,14 @@ export const needsGalaxy = true;
 /** A cold real turn with a build or two lives inside this. */
 const TURN_TIMEOUT_MS = 900_000; // the server's 14 min generation deadline plus margin
 
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
-type Codegen = { appliedPaths?: string[]; stop?: string; rounds?: number };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
 /** Post `text`, then wait for the agent's durable reply to it. */
 async function turn(driver: Driver<StudioClient>, sub: { resourceIds: string[] | undefined }, text: string) {
   const t0 = Date.now();
-  const snap = await waitForReply(driver, sub, await driver.client.postUserMessage(text), TURN_TIMEOUT_MS);
-  const v = snap.value as { content?: string; codegen?: Codegen };
-  console.error(`  ↳ turn replied in ${((Date.now() - t0) / 1000).toFixed(1)}s — stop=${v.codegen?.stop} rounds=${v.codegen?.rounds} applied=${(v.codegen?.appliedPaths ?? []).join(',') || '-'}`);
-  return { content: v.content ?? '', codegen: v.codegen, calls: await checkedTurnCallsOf(driver.client, snap.id) };
+  const { id, value, summary } = await waitForReply(driver, sub, await driver.client.postUserMessage(text), TURN_TIMEOUT_MS);
+  console.error(`  ↳ turn replied in ${((Date.now() - t0) / 1000).toFixed(1)}s — stop=${summary?.stop} rounds=${summary?.rounds} applied=${(summary?.appliedPaths ?? []).join(',') || '-'}`);
+  return { content: (value as { content?: string }).content ?? '', summary, calls: await checkedTurnCallsOf(driver.client, id) };
 }
 
 export async function run(stack: DevStack): Promise<void> {
@@ -61,7 +60,7 @@ export async function run(stack: DevStack): Promise<void> {
     const applied = new Set<string>();
     const reads: string[] = [];
     const record = (r: Awaited<ReturnType<typeof turn>>) => {
-      for (const p of r.codegen?.appliedPaths ?? []) applied.add(p);
+      for (const p of r.summary?.appliedPaths ?? []) applied.add(p);
       reads.push(...r.calls.filter((c) => c.name === 'read_file').map((c) => (c.args as { path?: string })?.path ?? ''));
       return r;
     };
@@ -75,7 +74,7 @@ export async function run(stack: DevStack): Promise<void> {
       driver.client.lmz.callAsync('GALAXY', scope, driver.client.ctn<Galaxy>().readSource(path)) as Promise<string>;
     const ontology = await read('src/ontology/types.d.ts').catch(() => '');
     const components = await Promise.all([...applied].filter((p) => p.endsWith('.vue')).map(async (p) => ({ path: p, text: await read(p).catch(() => '') })));
-    console.error(`  ↳ the turns read: ${reads.join(', ') || 'nothing'}; stop=${reply.codegen?.stop}`);
+    console.error(`  ↳ the turns read: ${reads.join(', ') || 'nothing'}; stop=${reply.summary?.stop}`);
 
     // Mutation: remove from the embed the files page, the AGENTS.md pointer and bullet, and the
     // api-reference section and row → the model writes a picture loader of its own, and both limbs red.

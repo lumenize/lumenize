@@ -1,11 +1,11 @@
 /**
- * THE codegen trigger: the committed human `Message` starts the turn,
+ * THE codegen trigger: a person's committed post starts the turn,
  * and the DAG `write` check on that commit is the ONLY door.
  *
  *  - T1 the trigger e2e: a real `postUserMessage` commit → the Galaxy's commit hook runs
- *    a (scripted) generation → the agent reply lands durably, `replyTo`-linked,
+ *    a (scripted) generation → the agent's reply lands durably, naming the post it answers,
  *    written by the agent as itself, observed on the SUBSCRIPTION (the product's own shape).
- *  - T2 one turn at a time: two human Messages committed during ONE generation → one turn;
+ *  - T2 one turn at a time: two people's posts committed during ONE generation → one turn;
  *    the second waits, and no turn starts beside the first.
  *  - T3 only a waiting post starts a turn, BOUNDED: an agent message yields nothing past an
  *    idle window (never asserted by watching for non-termination). Mutation: count an agent
@@ -23,19 +23,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind } from '@lumenize/nebula';
-import { ROOT_NODE_ID } from '@lumenize/resources';
-import type { Snapshot } from '@lumenize/resources';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION } from '@lumenize/nebula';
+import { ROOT_NODE_ID, postsOf } from '@lumenize/resources';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
-import { universeAdminClient, createSubject, createInvitedClient } from '../../test-helpers';
+import { universeAdminClient, createSubject, createInvitedClient, turnSummaryOf, replyTo } from '../../test-helpers';
 import { StudioClientTest } from './index';
 import type { GalaxyTest } from './index';
 import { STUDIO_ALT_MODEL, STUDIO_MODEL } from '../../../src/studio-model';
 
 const uniqueChatScope = () => `ctr-${crypto.randomUUID().slice(0, 8)}.app`;
-const chatQuery = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-};
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
 function devClient(scope: string, email = 'admin@example.com') {
   return universeAdminClient(
@@ -54,39 +51,21 @@ async function seedScript(client: StudioClientTest, scope: string, script: unkno
   expect(client.lastError).toBeUndefined();
 }
 
-/** The agent replies currently in the thread, replyTo → snapshot. */
-async function agentReplies(client: StudioClientTest, ids: readonly string[]): Promise<Map<string, Snapshot>> {
-  const out = new Map<string, Snapshot>();
-  for (const id of ids) {
-    const snap = await client.resources.read('Message', id) as Snapshot | null;
-    if (!snap) continue;
-    if (deriveKind(snap.meta.recordedClaims) === 'agent') {
-      out.set((snap.value as { replyTo?: string }).replyTo ?? '', snap);
-    }
-  }
-  return out;
-}
-
 type SinkEntry = { namespace: string; level: string; message: string; data?: Record<string, unknown> };
 let entries: SinkEntry[] = [];
 beforeEach(() => { entries = []; setDebugSink((e) => entries.push(e as unknown as SinkEntry)); });
 afterEach(() => clearDebugSink());
 
 describe('the commit IS the codegen trigger', () => {
-  it('T1: a real postUserMessage commit triggers a generation; the reply lands durably, replyTo-linked, written by the agent as itself', async () => {
+  it('T1: a real postUserMessage commit triggers a generation; the reply lands durably, naming the post it answers, written by the agent as itself', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
     await seedScript(client, scope, [round('Here is your change.')]);
 
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const posted = await client.postUserMessage('add a counter');
 
-    await vi.waitFor(async () => {
-      const replies = await agentReplies(client, sub.resourceIds!);
-      expect(replies.get(posted)).toBeTruthy();
-    }, { timeout: 15000 });
-    const reply = (await agentReplies(client, sub.resourceIds!)).get(posted)!;
-    expect((reply.value as { content?: string }).content).toBe('Here is your change.');
+    const reply = await replyTo(client, posted);
+    expect(reply.value.content).toBe('Here is your change.');
     // The agent posts as itself: it is the reply's subject, and nobody acts for it. Mutation:
     // commit the reply under the turn's own context → the subject is the poster.
     expect(reply.meta.recordedClaims).toMatchObject({ sub: NEBULA_SUB, profileId: NEBULA_SUB });
@@ -113,15 +92,11 @@ describe('the commit IS the codegen trigger', () => {
     const m2 = await client.postUserMessage('second (during the generation)');
 
     // The first turn completes…
-    await vi.waitFor(async () => {
-      const replies = await agentReplies(client, sub.resourceIds!);
-      expect(replies.get(m1)).toBeTruthy();
-    }, { timeout: 15000 });
+    await replyTo(client, m1);
     // …then, past an idle window, no turn has taken m2 up: it waited while the first ran
     // (`waiting-posts.test.ts` drives the decision that takes a waiting post up).
     await new Promise((r) => setTimeout(r, 1200));
-    const replies = await agentReplies(client, sub.resourceIds!);
-    expect(replies.get(m2)).toBeUndefined();
+    expect(sub.resourceIds).toHaveLength(3); // the two posts, and the reply to the first
     const here = (e: SinkEntry) => e.data?.instanceName === scope;
     expect(entries.filter((e) => e.namespace === 'nebula.Galaxy.turn' && e.message === 'took up' && here(e)).map((e) => e.data!.postId)).toEqual([m1]);
     expect(entries.some((e) => e.namespace === 'nebula.Galaxy.trigger' && e.message === 'waiting: a turn is in flight' && e.data?.resourceId === m2)).toBe(true);
@@ -129,7 +104,7 @@ describe('the commit IS the codegen trigger', () => {
     client[Symbol.dispose]();
   });
 
-  it('T3: only a waiting post starts a turn, BOUNDED — an agent Message committed with the latch FREE fires nothing', async () => {
+  it('T3: only a waiting post starts a turn, BOUNDED — an agent post committed with the latch FREE fires nothing', async () => {
     // ⚠️ The shape matters: INSIDE a turn the single-flight latch already blocks the
     // self-trigger (measured — counting an agent message as waiting cannot red the in-turn
     // path), so the predicate's LIVE case is an agent commit landing while no turn is
@@ -144,7 +119,7 @@ describe('the commit IS the codegen trigger', () => {
 
     using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const a1 = crypto.randomUUID();
-    client.callGalaxyCommitAgent(scope, DEFAULT_CHAT_ID, a1, 'agent says something', MESSAGES_NODE_ID, crypto.randomUUID());
+    client.callGalaxyCommitAgent(scope, a1, 'agent says something', [crypto.randomUUID()]);
     await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     expect(client.lastError).toBeUndefined();
     await vi.waitFor(() => expect(sub.resourceIds).toContain(a1));
@@ -160,11 +135,8 @@ describe('the commit IS the codegen trigger', () => {
     // Put REAL content at the `messages` node first (the admin's own turn), so the member's
     // denial below withholds something that exists — an empty node reports nothing.
     await seedScript(admin, scope, [round('seeded reply')]);
-    using adminSub = admin.resources.subscribeCurrent(chatQuery); await adminSub.ready;
     const seeded = await admin.postUserMessage('seed the thread');
-    await vi.waitFor(async () => {
-      expect((await agentReplies(admin, adminSub.resourceIds!)).get(seeded)).toBeTruthy();
-    }, { timeout: 15000 });
+    await replyTo(admin, seeded);
 
     // A real non-admin member at the scope: passage yes, session-node grant NO.
     const adminBrowser = new Browser();
@@ -224,13 +196,10 @@ describe('the commit IS the codegen trigger', () => {
   it('T5a: a run\'s FIRST WRITE warms — exactly one warm marker before the build cycle starts', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     await seedScript(client, scope, WRITE_THEN_BUILD);
     entries = [];
     const q = await client.postUserMessage('build it');
-    await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
-    }, { timeout: 15000 });
+    await replyTo(client, q);
     // Mutation: remove the write warm → zero markers. Remove the latch → two (T5d).
     const warms = warmMarkers(scope);
     expect(warms).toHaveLength(1);
@@ -238,9 +207,6 @@ describe('the commit IS the codegen trigger', () => {
     const [warmAt] = markerIndices(scope, 'nebula.Galaxy.warm');
     const [cycleAt] = markerIndices(scope, 'nebula.Galaxy.build', 'cycle start');
     expect(cycleAt).toBeGreaterThan(warmAt!);
-    // The reply carries the record on every turn now — there is no fork to leave it off.
-    const reply = (await agentReplies(client, sub.resourceIds!)).get(q)!;
-    expect('codegen' in (reply.value as Record<string, unknown>)).toBe(true);
 
     client[Symbol.dispose]();
   });
@@ -248,20 +214,16 @@ describe('the commit IS the codegen trigger', () => {
   it('T5b: a no-tool-calls run never warms, and its teardown still runs exactly once — every run owes one', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     await seedScript(client, scope, [round('It already does that.')]);
     entries = [];
     const q = await client.postUserMessage('does it already do that?');
-    await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
-    }, { timeout: 15000 });
+    const reply = await replyTo(client, q);
     // Mutation: remove the `finally` teardown → no marker; the run's `finally` is the only
     // destroy on a run with no build. Only a write warms, so a question's run has none.
     await vi.waitFor(() => expect(markerIndices(scope, 'nebula.Galaxy.teardown')).toHaveLength(1), { timeout: 5000 });
     expect(warmMarkers(scope)).toHaveLength(0);
     // …and the reply is the model's own text (the single path answers a question).
-    const reply = (await agentReplies(client, sub.resourceIds!)).get(q)!;
-    expect((reply.value as { content?: string }).content).toBe('It already does that.');
+    expect(reply.value.content).toBe('It already does that.');
 
     client[Symbol.dispose]();
   });
@@ -269,16 +231,13 @@ describe('the commit IS the codegen trigger', () => {
   it('T5d: TWO writes in one run — the latch admits exactly one warm', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const secondWrite = { choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
       { id: 'w2', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/nebula.ts', content: 'export const x = 1;' }) } },
     ] } }] };
     await seedScript(client, scope, [WRITE_THEN_BUILD[0], secondWrite, WRITE_THEN_BUILD[1], WRITE_THEN_BUILD[2]]);
     entries = [];
     const q = await client.postUserMessage('build it again');
-    await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
-    }, { timeout: 15000 });
+    await replyTo(client, q);
     expect(warmMarkers(scope)).toHaveLength(1); // mutation: remove the latch → two
 
     client[Symbol.dispose]();
@@ -287,15 +246,12 @@ describe('the commit IS the codegen trigger', () => {
   it('T9: ONE assembly for a plain question — the current source rides the user message and the FULL tool set rides the call', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     // Drain the captures, then a question the model answers in prose (no tools used).
     client.callGalaxyTakeSeenMessages(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     client.callGalaxyTakeSeenToolNames(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     await seedScript(client, scope, [round('It shows a warming-up placeholder.')]);
     const q = await client.postUserMessage('what does it do so far?');
-    await vi.waitFor(async () => {
-      expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy();
-    }, { timeout: 15000 });
+    await replyTo(client, q);
     client.callGalaxyTakeSeenMessages(scope); await vi.waitFor(() => expect(client.callCompleted).toBe(true));
     const calls = client.lastResult as Array<Array<{ role: string; content: string }>>;
     expect(calls).toHaveLength(1); // one model round for a prose answer
@@ -315,7 +271,6 @@ describe('the commit IS the codegen trigger', () => {
   it('T8: the reply is mark_complete\'s message, or the model\'s final text on any other stop', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const complete = (content: string, applied: boolean) => [
       ...(applied ? [{ choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
         { id: 'w1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'src/App.vue', content: `<template><p>${content.length}</p></template>` }) } },
@@ -324,12 +279,10 @@ describe('the commit IS the codegen trigger', () => {
         { id: 'c1', type: 'function', function: { name: 'mark_complete', arguments: JSON.stringify({ message: content }) } },
       ] } }] },
     ];
-    const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds!)).get(q)!).value as { content?: string }).content;
     const turn = async (script: unknown[], text: string) => {
       await seedScript(client, scope, script);
       const q = await client.postUserMessage(text);
-      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
-      return contentOf(q);
+      return (await replyTo(client, q)).value.content;
     };
     // Mutation: take the reply from the text beside the call → the first two red.
     expect(await turn(complete('Added the counter you asked for.', true), 'add a counter')).toBe('Added the counter you asked for.');
@@ -371,11 +324,26 @@ describe('the commit IS the codegen trigger', () => {
     client[Symbol.dispose]();
   });
 
-  // The baseline lane, because no scenario can make the model service fail on demand.
-  it('T8c: a failed model call says so in plain words, after whatever the model wrote, and shows no error text', async () => {
+  // The baseline lane, because the real model cannot be made to repeat a call.
+  // Mutation: leave the loop's `detail` out of the summary → the page can say only that the turn
+  // stopped, and not on what.
+  it('a turn that repeats a call says in its summary which call it was', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
+    const edit = (id: string) => ({ choices: [{ message: { content: '', reasoning_content: '', tool_calls: [
+      { id, type: 'function', function: { name: 'edit_file', arguments: JSON.stringify({ path: 'docs/vision.md', anchor: 'no such words', replacement: 'x' }) } },
+    ] } }] });
+    await seedScript(client, scope, [edit('e1'), edit('e2')]);
+    const post = await client.postUserMessage('Change the vision.');
+    expect(await turnSummaryOf(client, (await replyTo(client, post)).id)).toMatchObject({ stop: 'loop-detected', detail: 'repeated tool call edit_file' });
+
+    client[Symbol.dispose]();
+  });
+
+  // The baseline lane, because no scenario can make the model service fail on demand.
+  it('T8c: a turn that an error ended says so in plain words, after whatever the model wrote, and nothing a person can read holds the error\'s text', async () => {
+    const scope = uniqueChatScope();
+    const { client } = await devClient(scope);
     const SECRETIVE = 'Workers AI REST 400: account 0123abcd model @cf/some/model';
     const fails = (refused: boolean) => ({ __throws: { refused, message: SECRETIVE } });
     const wrote = (content: string) => ({ choices: [{ message: { content, reasoning_content: '', tool_calls: [
@@ -384,8 +352,8 @@ describe('the commit IS the codegen trigger', () => {
     const turn = async (script: unknown[], text: string) => {
       await seedScript(client, scope, script);
       const q = await client.postUserMessage(text);
-      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
-      return (await agentReplies(client, sub.resourceIds!)).get(q)!.value as { content: string; thought?: string };
+      const { id, value } = await replyTo(client, q);
+      return { ...value, summary: (await turnSummaryOf(client, id))! };
     };
     const silent = 'The AI model did not answer, so I stopped. What I saved is kept: ask again in a moment and I will carry on from it.';
     const refused = 'The AI model refused what I sent it, so I stopped. What I saved is kept. Asking for the same thing may end the same way, so try asking for a smaller part of it.';
@@ -397,16 +365,28 @@ describe('the commit IS the codegen trigger', () => {
     // Mutation: let the model's own text stand alone → red, and the person never learns it stopped.
     const midway = await turn([wrote('Adding the counter now.'), fails(false)], 'add a counter again');
     expect(midway.content).toBe(`Adding the counter now.\n\n${silent}`);
-    // Nobody reads the service's own error, in the reply or in the thought process beside it.
-    // Mutation: put `result.detail` back in either → red.
-    for (const [reply, line] of [[outage, silent], [refusal, refused], [midway, silent]] as const) {
-      expect(reply.thought).toContain(`🔧 ${line}`);
-      expect(JSON.stringify(reply)).not.toContain('0123abcd');
+    // A throw in our own code: the turn's round cannot be stored.
+    const faults = (f: object) => client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setStoreFaultsForTest(f));
+    await faults({ roundWrite: true });
+    const ours = await turn([wrote('Adding the counter once more.')], 'add a counter, please');
+    await faults({});
+    const FAULT = 'injected round write failure';
+    expect(ours.content).toBe('Something went wrong on my side, so I stopped. What I saved is kept: ask again and I will carry on from it.');
+    // Mutation: take `detail` from the Error that was caught → the service's text, our account's id
+    // in it, is in the stored summary.
+    expect([outage, refusal, midway, ours].map(({ summary }) => [summary.stop, summary.detail])).toEqual([
+      ['error', 'the call to the model failed'], ['model-refused', 'the call to the model failed'],
+      ['error', 'the call to the model failed'], ['error', 'the run stopped on an error'],
+    ]);
+    for (const read of [outage, refusal, midway, ours]) {
+      expect(JSON.stringify(read)).not.toContain('0123abcd');
+      expect(JSON.stringify(read)).not.toContain(FAULT);
     }
     // Our logs keep it: a refusal at error, which raises an issue, and an outage at warn.
     // Mutation: drop `model-refused` from `BAD_STOPS` → red.
-    const logged = entries.filter((e) => e.data?.instanceName === scope && String(e.data?.detail ?? '').includes('0123abcd')).map((e) => [e.level, e.message]);
-    expect(logged).toEqual([['warn', 'the turn ended on an error'], ['error', 'a turn ended badly: model-refused'], ['warn', 'the turn ended on an error']]);
+    const holding = (text: string) => entries.filter((e) => e.data?.instanceName === scope && String((e.data?.error as Error | undefined)?.message ?? '').includes(text)).map((e) => [e.level, e.message]);
+    expect(holding('0123abcd')).toEqual([['warn', 'the turn ended on an error'], ['error', 'a turn ended badly: model-refused'], ['warn', 'the turn ended on an error']]);
+    expect(holding(FAULT)).toEqual([['error', 'turn threw']]);
 
     client[Symbol.dispose]();
   });
@@ -417,14 +397,12 @@ describe('the commit IS the codegen trigger', () => {
   it("T8d: a turn's record names the model the boot chose", async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     const chooses = (effort?: string) => client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setAltModelEffortForTest(effort));
     const modelOf = async (text: string) => {
       // The alternate model's turn reads no script, and needs one seeded to run at all.
       await seedScript(client, scope, [round('Hello.')]);
       const q = await client.postUserMessage(text);
-      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
-      return ((await agentReplies(client, sub.resourceIds!)).get(q)!.value as { codegen?: { model: string } }).codegen?.model;
+      return (await turnSummaryOf(client, (await replyTo(client, q)).id))?.model;
     };
     expect(await modelOf('hi')).toBe(STUDIO_MODEL);
     await chooses('high');
@@ -445,7 +423,6 @@ describe('the commit IS the codegen trigger', () => {
   it("T8b: a turn whose last build did not land says so, after the model's own message", async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
-    using sub = client.resources.subscribeCurrent(chatQuery); await sub.ready;
     let n = 0;
     const built = (content: string, buildArgs: object = {}) => {
       n += 1;
@@ -462,12 +439,10 @@ describe('the commit IS the codegen trigger', () => {
       ];
     };
     const faults = (f: object) => client.lmz.callAsync('GALAXY', scope, client.ctn<GalaxyTest>().setBuildFaultsForTest(f));
-    const contentOf = async (q: string) => (((await agentReplies(client, sub.resourceIds!)).get(q)!).value as { content?: string }).content;
     const turn = async (script: unknown[], text: string) => {
       await seedScript(client, scope, script);
       const q = await client.postUserMessage(text);
-      await vi.waitFor(async () => { expect((await agentReplies(client, sub.resourceIds!)).get(q)).toBeTruthy(); }, { timeout: 15000 });
-      return contentOf(q);
+      return (await replyTo(client, q)).value.content;
     };
     const HELD = 'The preview was not updated: the last build was held back for its type findings.';
     await faults({});
@@ -501,7 +476,7 @@ describe('the commit IS the codegen trigger', () => {
     await seedScript(b, scope, []);
     const m1 = crypto.randomUUID();
     let out = await b.resources.transaction({
-      [m1]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'one' } },
+      [m1]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'one' } },
     });
     expect(out.kind).toBe('committed');
     await vi.waitFor(() => expect(subA.resourceIds).toContain(m1));
@@ -514,7 +489,7 @@ describe('the commit IS the codegen trigger', () => {
 
     const m2 = crypto.randomUUID();
     out = await b.resources.transaction({
-      [m2]: { op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID, value: { chat: DEFAULT_CHAT_ID, content: 'two' } },
+      [m2]: { op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID, value: { content: 'two' } },
     });
     expect(out.kind).toBe('committed');
     await vi.waitFor(() => expect(subA.resourceIds).toContain(m2), { timeout: 10000 });
@@ -522,7 +497,7 @@ describe('the commit IS the codegen trigger', () => {
     a[Symbol.dispose](); b[Symbol.dispose]();
   });
 
-  it('T6: a Message committed at a NON-chat node fires NO trigger (the nodeId operand)', async () => {
+  it('T6: a post committed on another orgTree node fires NO trigger (the nodeId operand)', async () => {
     const scope = uniqueChatScope();
     const { client } = await devClient(scope);
     await seedScript(client, scope, [round('should never generate')]);
@@ -533,8 +508,8 @@ describe('the commit IS the codegen trigger', () => {
     entries = [];
     const out = await client.resources.transaction({
       [crypto.randomUUID()]: {
-        op: 'create', typeName: 'Message', nodeId,
-        value: { chat: DEFAULT_CHAT_ID, content: 'off-node note' },
+        op: 'create', typeName: '_ChatMessage', nodeId,
+        value: { content: 'off-node note' },
       },
     });
     expect(out.kind).toBe('committed');

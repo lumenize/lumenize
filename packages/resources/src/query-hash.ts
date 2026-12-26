@@ -22,8 +22,8 @@ import type { Snapshot, SnapshotMeta } from './snapshots';
  * A query: the snapshots of one type, at one node of the org tree or beneath it, that match a
  * filter. An absent filter is `{}`, which matches every snapshot the call reads.
  *
- * `{ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': chatId } }` read by
- * `queryCurrent` is a chat's current Messages: the call writes its clause into the filter
+ * `{ typeName: '_ChatRound', nodeId: ROUNDS_NODE_ID, filter: { 'value.message': replyId } }` read by
+ * `queryCurrent` is the rounds of one turn: the call writes its clause into the filter
  * ({@link storedFormOf}). "Beneath" follows every path of the tree, so a resource under a node
  * with two parents is under both. A caller is checked once, for `read` at `nodeId`, and reads
  * every result or none. `src/query/where.ts` says what a filter may hold and what each operator

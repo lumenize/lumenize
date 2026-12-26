@@ -2,7 +2,7 @@ import { NebulaClient, type NebulaClientConfig, type _File } from '@lumenize/res
 import { mesh, InvalidArgumentError, LoginRequiredError } from '@lumenize/mesh/client';
 import type { RunAnswer } from '@lumenize/resources/frontend';
 import type { CastEntry } from './cast';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from './chat-constants';
+import { MESSAGES_NODE_ID } from './chat-constants';
 import type { Galaxy } from './galaxy';
 
 /** What a {@link StudioClient} is built with: a `NebulaClient`'s config, with nothing added. */
@@ -18,7 +18,7 @@ export const NO_PREVIEW_ERROR = 'NoPreviewError';
  * hears no push of its own.
  *
  * It lives in `apps/nebula` rather than beside `NebulaClient` because posting is Nebula's chat:
- * it writes a `Message` at `DEFAULT_CHAT_ID` under `MESSAGES_NODE_ID`, which `@lumenize/resources`
+ * it writes a `_ChatMessage` at `MESSAGES_NODE_ID`, which `@lumenize/resources`
  * may not import (`mesh.md` § *Package dependency direction*). Studio gets one from the same
  * factory a generated app calls, by passing the class: `createNebulaClient({ Client: StudioClient, … })`.
  */
@@ -93,17 +93,16 @@ export class StudioClient extends NebulaClient {
   }
 
   /**
-   * Post a human `Message` to the build thread — a single atomic create on the data plane
-   * of the mesh node hosting this page, the app's Galaxy. The committed `Message` IS the codegen trigger:
-   * the Galaxy's commit hook starts the turn under the poster's own authority, and completion
-   * arrives on the `Message` subscription.
+   * Post to the build thread — a single atomic create on the data plane
+   * of the mesh node hosting this page, the app's Galaxy. The committed post IS the codegen trigger:
+   * the Galaxy's commit hook starts the turn under the poster's own authority, and the reply
+   * arrives on the subscription to the chat's posts.
    *
    * ⚠️ Writes NO identity fields: attribution comes entirely from the server-stamped
    * `meta.recordedClaims` (`sub` + `profileId` from the writer's verified JWT), which is what makes
    * author spoofing impossible — a client-written `author`/`role` would be a second, forgeable
-   * source of truth. Returns the client-minted message id (idempotency, ADR-010); the agent reply
-   * links back to it via `replyTo`. Rides the `Message where chat==DEFAULT_CHAT_ID` query, so the
-   * sender and every other subscriber see it via the fanout. A post the host
+   * source of truth. Returns the client-minted id of the post (idempotency, ADR-010), which the
+   * agent's reply names in its `answers`. A post the host
    * refuses, such as one by a person with no `write` at the messages node, rejects with
    * `TransactionRefusedError` carrying the op's fate. `attachments` are the `_File` values
    * `files.upload` resolved with, each upload already finished, since the post names bytes the
@@ -115,8 +114,8 @@ export class StudioClient extends NebulaClient {
     // refusal rejects with `TransactionRefusedError` (ADR-026).
     await this.resources.transaction({
       [messageId]: {
-        op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
-        value: { chat: DEFAULT_CHAT_ID, content, ...(attachments?.length ? { attachments } : {}) },
+        op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID,
+        value: { content, ...(attachments?.length ? { attachments } : {}) },
       },
     });
     return messageId;

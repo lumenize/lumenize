@@ -19,8 +19,9 @@
  */
 import assert from 'node:assert/strict';
 import type { Galaxy } from '@lumenize/nebula';
+import { postsOf } from '@lumenize/resources/client';
 import type { BuildReport } from '../../src/build-report';
-import { messagesOf, DEFAULT_CHAT_ID, StudioClient } from '@lumenize/nebula/client';
+import { StudioClient, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
 import type { DevStack } from '../lib/harness';
 import { connectDriver, readDevVar } from '../lib/harness';
 import { scenarioApp } from '../lib/kept-apps';
@@ -55,14 +56,14 @@ export async function run(stack: DevStack): Promise<void> {
     const { limb, finish } = limbs();
     const dev = `${app.galaxy}.dev`;
     const { client } = owner;
-    using thread = client.resources.subscribeCurrent(messagesOf(DEFAULT_CHAT_ID));
+    using thread = client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     await within(thread.ready, 'the chat subscription');
     /** Post `text`, and answer the agent's reply and its turn's calls. */
     const ask = async (text: string) => {
       const reply = await waitForReply(owner, thread, await client.postUserMessage(text), REPLY_TIMEOUT_MS);
-      const { content = '', codegen } = reply.value as { content?: string; codegen?: { sourceCommit?: string } };
+      const { content = '' } = reply.value as { content?: string };
       const calls = await turnCallsOf(client, reply.id);
-      return { content, sourceCommit: codegen?.sourceCommit, calls, said: JSON.stringify(calls.map((c) => [c.name, c.args, c.error])).slice(0, 900) };
+      return { content, sourceCommit: reply.summary?.sourceCommit, calls, said: JSON.stringify(calls.map((c) => [c.name, c.args, c.error])).slice(0, 900) };
     };
     const galaxyCall = <T>(chain: unknown, timeoutMs = 30_000): Promise<T> =>
       client.lmz.callAsync('GALAXY', app.galaxy, chain as never, { timeoutMs }) as Promise<T>;

@@ -14,7 +14,8 @@
  */
 import assert from 'node:assert/strict';
 import { uniqueTestEmail } from '@lumenize/email-test/client';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { Galaxy, Star } from '@lumenize/nebula';
 import type { DevStack } from './harness';
 import { connectDriver, scopeUrlOf, waitForHost } from './harness';
@@ -150,9 +151,7 @@ async function finishReset(
   });
   const owner = await connectDriver(stack, { scope: app.galaxy, session: await refreshAccessToken(origin, app.session, app.galaxy) });
   try {
-    using thread = owner.client.resources.subscribeCurrent({
-      typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-    });
+    using thread = owner.client.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     await thread.ready;
     assert.deepEqual(thread.resourceIds, [], `${app.galaxy}'s thread still holds posts after its reset`);
     const seed = await owner.client.lmz.callAsync('GALAXY', app.galaxy, owner.client.ctn<Galaxy>().readSource('index.html'));

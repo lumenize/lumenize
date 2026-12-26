@@ -5,24 +5,22 @@
  */
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
-import type { Snapshot, _File } from '@lumenize/resources/client';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, StudioClient, type TurnCall } from '@lumenize/nebula/client';
+import { MESSAGES_NODE_ID, StudioClient, type TurnCall } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import type { DevStack, Driver } from './harness';
 import { connectDriver, readDevVar } from './harness';
 import { scenarioApp } from './kept-apps';
 import { launchChromium, bootStudioVite, instrumentedPage, openAppInBrowser } from './browser';
-import { waitForReply } from './replies';
+import { firstPost, threadOf, waitForReply, type Reply, type StudioPost } from './replies';
 import { turnCallsOf } from './turn-calls';
 import { within } from './within';
 import { refreshAccessToken } from '../../test/lib/email-login';
 
 const COMPOSER = 'Describe a change…';
-const chatQuery = { typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } };
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 /** Words a model is unlikely to give unprompted. */
 const WORDS = ['PELICAN', 'QUOKKA', 'WALRUS', 'BADGER', 'MARMOT', 'HERON', 'TAPIR', 'OCELOT'];
 
-export type Post = Snapshot & { id: string; value: { content?: string; attachments?: _File[] } };
-export type Reply = Snapshot & { id: string };
 export type FileSpec = { name: string; mimeType: string; buffer: Buffer };
 
 export interface StudioChat {
@@ -32,12 +30,12 @@ export interface StudioChat {
   owner: Driver;
   /** Pick `files` with `+`, send `text` once every upload has finished, and answer the post and the
    *  agent's reply to it. It finds its post by the text, so a text an earlier post holds throws. */
-  post(text: string, files?: FileSpec[]): Promise<{ post: Post; reply: Reply }>;
+  post(text: string, files?: FileSpec[]): Promise<{ post: StudioPost; reply: Reply }>;
   callsOf(reply: Reply): Promise<TurnCall[]>;
   close(): Promise<void>;
 }
 
-export const replyText = (r: Snapshot): string => String((r.value as { content?: string }).content ?? '');
+export const replyText = (r: Reply): string => r.value.content;
 
 /** One of {@link WORDS} at random, never one of `not`, so a reply cannot hold it by chance. */
 export function drawWord(...not: string[]): string {
@@ -94,28 +92,10 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
     await page.goto(`${vite.scopeUrl(galaxy)}/`, { waitUntil: 'domcontentloaded' });
     await composer.waitFor({ state: 'visible', timeout: 60_000 });
 
-    /** The post in the chat now whose text holds `marker`. */
-    const postHolding = async (marker: string): Promise<Post | undefined> => {
-      for (const id of thread.resourceIds ?? []) {
-        const snap = await driver.client.resources.read('Message', id) as Snapshot | null;
-        if (snap && String((snap.value as { content?: string }).content ?? '').includes(marker)) return { ...snap, id } as Post;
-      }
-      return undefined;
-    };
-    /** {@link postHolding}'s, once it has committed. */
-    const postWith = async (marker: string): Promise<Post> => {
-      const deadline = Date.now() + 120_000;
-      for (;;) {
-        const held = await postHolding(marker);
-        if (held) return held;
-        assert.ok(Date.now() < deadline, `no post holding "${marker}" committed`);
-        await new Promise((r) => setTimeout(r, 300));
-      }
-    };
     return {
       galaxy, page, owner: driver,
       post: async (text, files = []) => {
-        assert.equal(await postHolding(text), undefined, `an earlier message holds "${text}", so its reply would be taken for this post's`);
+        assert.ok(!(await threadOf(driver.client)).some(({ value }) => value.content.includes(text)), `an earlier message holds "${text}", so its reply would be taken for this post's`);
         if (files.length > 0) {
           const chooser = page.waitForEvent('filechooser');
           await page.getByTestId('attach-button').click();
@@ -126,7 +106,7 @@ export async function openStudioChat(stack: DevStack, label: string, tag: string
         }
         await composer.fill(text);
         await composer.press('Enter');
-        const found = await postWith(text);
+        const found = await firstPost(driver, thread, ({ value }) => value.content.includes(text), `no post holding "${text}" committed`, 120_000);
         assert.equal(found.value.attachments?.length ?? 0, files.length, `the post's attachments: ${JSON.stringify(found.value.attachments)}`);
         return { post: found, reply: await waitForReply(driver, thread, found.id, replyTimeoutMs) };
       },

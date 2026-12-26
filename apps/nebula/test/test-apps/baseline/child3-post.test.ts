@@ -1,7 +1,7 @@
 /**
- * The client posts a human Message + attribution derives ONLY from the stamp.
+ * The client posts as a person + attribution derives ONLY from the stamp.
  *
- * `StudioClient.postUserMessage` (the create half of `chat`) writes ONE atomic Message
+ * `StudioClient.postUserMessage` (the create half of `chat`) writes ONE atomic `_ChatMessage`
  * carrying NO identity fields — attribution comes entirely from the server-stamped
  * `meta.recordedClaims` (verified claims), which is what makes author spoofing impossible.
  * It rides the chat query, so the sender AND a second subscriber both see it via the
@@ -15,21 +15,19 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Browser } from '@lumenize/testing';
 import { setDebugSink, clearDebugSink } from '@lumenize/debug';
-import { ROOT_NODE_ID } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, deriveParticipants } from '@lumenize/nebula';
+import { ROOT_NODE_ID, postsOf } from '@lumenize/resources';
+import { MESSAGES_NODE_ID, CHAT_MESSAGE_ONTOLOGY_VERSION, deriveKind, deriveParticipants } from '@lumenize/nebula';
 import type { Snapshot } from '@lumenize/resources';
 import { env } from 'cloudflare:test';
 import { deploymentOrigin, platformOrigin } from '@lumenize/mesh/client';
 import { NEBULA_SUB } from '@lumenize/mesh/auth';
 import { createTestToken } from '@lumenize/mesh/auth/testing';
 import { adminClientAt, universeAdminClient, ORIGIN, pageOf } from '../../test-helpers';
-import { NebulaClientTest, StudioClientTest, GalaxyTest } from './index';
+import { NebulaClientTest, StudioClientTest } from './index';
 import type { StarTest } from './index';
 
 const uniqueChatScope = () => `c3p-${crypto.randomUUID().slice(0, 8)}.app`;
-const chatQuery = {
-  typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID },
-};
+const chatQuery = postsOf(MESSAGES_NODE_ID);
 
   // ⚠️ `universeAdminClient`, not `adminClientAt`: chat lives at the GALAXY tier ({u}.{g})
   // post-collapse, and `adminClientAt` is star-tier only — the covering universe admin is how
@@ -40,8 +38,8 @@ function devClient(scope: string, email = 'admin@example.com') {
   );
 }
 
-describe('child3 Phase 4 — client posts the user Message', () => {
-  it('sender and a 2nd subscriber both see posted user Messages in send order; no streaming for a user message', async () => {
+describe('child3 — client posts for its user', () => {
+  it('sender and a 2nd subscriber both see people\'s posts in send order; no streaming for a person\'s post', async () => {
     const scope = uniqueChatScope();
     const { client: sender, payload: senderPayload } = await devClient(scope);
     const { client: observer } = await devClient(scope); // distinct participant (same admin email, different client)
@@ -62,7 +60,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     await vi.waitFor(() => expect(so.resourceIds).toEqual([m1, m2]));
 
     // The observer reads m1: content from the value; ATTRIBUTION only from the stamp.
-    const snap = await observer.resources.read('Message', m1) as Snapshot;
+    const snap = await observer.resources.read('_ChatMessage', m1) as Snapshot;
     const v = snap.value as { content?: string; author?: string; role?: string };
     expect(v.content).toBe('hello from sender');
     // The writer writes NO identity fields (a value-side author/role would be a second,
@@ -82,7 +80,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     ]);
     expect(snap.meta.nodeId).toBe(MESSAGES_NODE_ID);
 
-    // D-human-no-stream: posting a user Message streams NOTHING (a single atomic create,
+    // D-human-no-stream: a person's post streams NOTHING (a single atomic create,
     // not the assistant progress path). Capable-of-failing: wiring a stream into the post
     // would make these non-zero.
     expect(sender.streamChunkCount).toBe(0);
@@ -98,7 +96,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
   it('a post answered `checking` is sent again, and resolves once the host is current', async () => {
     const star = `c3p-${crypto.randomUUID().slice(0, 8)}.app.tenant-a`;
     const email = 'checking@example.com';
-    const types = 'interface Message { chat: string; content: string }';
+    const types = 'interface Note { text: string }';
     const asks: Array<Record<string, unknown> | undefined> = [];
     setDebugSink((e) => {
       const entry = e as unknown as { namespace: string; message: string; data?: Record<string, unknown> };
@@ -124,7 +122,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
       await vi.waitFor(() => expect(asks.some((a) => a?.pinned === 'v1')).toBe(true));
       await install('v1');
       const messageId = await posted;
-      const snap = await admin.resources.read('Message', messageId) as Snapshot;
+      const snap = await admin.resources.read('_ChatMessage', messageId) as Snapshot;
       expect((snap.value as { content?: string }).content).toBe('sent again');
       expect(reloads).toEqual([]);
     } finally {
@@ -142,13 +140,13 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     const forgedId = crypto.randomUUID();
     const out = await mallory.resources.transaction({
       [forgedId]: {
-        op: 'create', typeName: 'Message', nodeId: MESSAGES_NODE_ID,
-        value: { chat: DEFAULT_CHAT_ID, content: 'hi', author: 'the-ceo', role: 'assistant' },
+        op: 'create', typeName: '_ChatMessage', nodeId: MESSAGES_NODE_ID,
+        value: { content: 'hi', author: 'the-ceo', role: 'assistant' },
       },
     });
     expect(out.kind).toBe('committed');
 
-    const snap = await mallory.resources.read('Message', forgedId) as Snapshot;
+    const snap = await mallory.resources.read('_ChatMessage', forgedId) as Snapshot;
     // The forged keys persisted (non-strict — assert the RENDER, never absence-from-storage)…
     expect((snap.value as { author?: string }).author).toBe('the-ceo');
     // …and change NOTHING: attribution derives from the verified stamp alone. A write records
@@ -195,7 +193,7 @@ describe('child3 Phase 4 — client posts the user Message', () => {
 
     // The impersonated session posts: subject = user, actor = coach (depth 1).
     const u1 = await impersonated.postUserMessage('do it for me');
-    const human = await impersonated.resources.read('Message', u1) as Snapshot;
+    const human = await impersonated.resources.read('_ChatMessage', u1) as Snapshot;
     expect(human.meta.recordedClaims).toMatchObject({
       sub: userSub, profileId: userProfile,
       act: { sub: coachSub, profileId: coachProfile },
@@ -205,10 +203,10 @@ describe('child3 Phase 4 — client posts the user Message', () => {
     // the agent posts as itself, so neither the user nor the coach appears on its record.
     // Mutation: commit it under the call's own context → its subject is the user.
     const a1 = crypto.randomUUID();
-    impersonated.callGalaxyCommitAgent(scope, DEFAULT_CHAT_ID, a1, 'Done.', MESSAGES_NODE_ID, u1);
+    impersonated.callGalaxyCommitAgent(scope, a1, 'Done.', [u1]);
     await vi.waitFor(() => expect(impersonated.callCompleted).toBe(true));
     expect(impersonated.lastError).toBeUndefined();
-    const agent = await impersonated.resources.read('Message', a1) as Snapshot;
+    const agent = await impersonated.resources.read('_ChatMessage', a1) as Snapshot;
     expect(agent.meta.recordedClaims).toMatchObject({ sub: NEBULA_SUB, profileId: NEBULA_SUB });
     expect(agent.meta.recordedClaims.act).toBeUndefined();
     expect(deriveParticipants(agent.meta.recordedClaims).map((p) => [p.sub, p.kind])).toEqual([[NEBULA_SUB, 'agent']]);

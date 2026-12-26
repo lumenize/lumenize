@@ -7,13 +7,13 @@
  *     on the Galaxy's whole prototype chain: the bare `@mesh()` door `resources` and the
  *     ontology read; the source entries, which are every `@mesh()`-decorated entry
  *     `LOOP_TOOL_ENTRIES` names, and `readCast`, at the CHAT FLOOR (`requireChatFloor`, the door
- *     a Message create passes); and nothing at dominion, a tier kept empty so an entry that gains
+ *     creating a post passes); and nothing at dominion, a tier kept empty so an entry that gains
  *     `requireDominionHere` reds; the inherited `teardown` is `@rawRpc()`, on no tier. Past the door the plane's
  *     `requests` and `results` member lists are frozen, and so is `OrgTree`'s, which `requests`
  *     hands out as `orgTree` — past a gate nothing is checked, so a member added there is on the
  *     wire the moment it is written. The deleted initial-load cue (`warmPreview`) stays deleted
  *     on both ends.
- *  2. **Facet behavior on Galaxy:** the composed Session/Message provider mounts +
+ *  2. **Facet behavior on Galaxy:** the composed chat ontology's provider mounts +
  *     enforces the ADR-006 embed-guard (SC3), coexists with the tool-args facet in
  *     one DO without bundleId cross-wiring (M2), and survives an `onStart` re-init
  *     with an unchanged version (M3).
@@ -183,9 +183,9 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
   });
 
   it('the mesh surface offers NO `chat` method at all — the commit IS the trigger', () => {
-    // Since the Galaxy collapse, the committed human Message triggers codegen; an invocable
+    // Since the Galaxy collapse, the committed human `_ChatMessage` triggers codegen; an invocable
     // `chat` husk — even bare-@mesh — would let a mere passage-holder run the loop with
-    // no door (the DAG write check on the Message commit is the ONLY door). The runner
+    // no door (the DAG write check on that commit is the ONLY door). The runner
     // survives as the non-mesh `runTriggeredTurn`, unreachable remotely.
     const proto = Galaxy.prototype as unknown as Record<string, unknown>;
     expect(proto.chat).toBeUndefined();
@@ -195,34 +195,36 @@ describe('Galaxy @mesh surface freeze — three guard tiers, and what the door h
   });
 });
 
-describe('Galaxy Session/Message facet (composed provider)', () => {
-  const validTurn = { chat: 'chat-1', content: 'hello' };
+describe('the Galaxy\'s chat ontology (composed provider)', () => {
+  const valid = {
+    message: 'reply-1', model: 'test-model', rounds: 1, stop: 'complete', appliedPaths: [],
+  };
 
-  it('SC3 + M2: accepts a Message whose chat is an id string (both facets mounted → no cross-wiring)', async () => {
+  it('accepts a TurnSummary whose message is an id string (both facets mounted → no cross-wiring)', async () => {
     const g = uniqueGalaxyScope();
-    const r = await callGalaxy(g, 'parseChatMessageForTest', ['Message', validTurn]);
+    const r = await callGalaxy(g, 'parseChatMessageForTest', ['TurnSummary', valid]);
     expect(r.valid).toBe(true);
   });
 
-  it('SC3: rejects an embedded chat object with the ADR-006 by-id (embed) guard', async () => {
+  it('rejects an embedded message with the ADR-006 by-id (embed) guard', async () => {
     const g = uniqueGalaxyScope();
-    const embedded = { chat: { title: 'embedded not an id' }, content: 'x' };
-    const r = await callGalaxy(g, 'parseChatMessageForTest', ['Message', embedded]);
+    const embedded = { ...valid, message: { content: 'embedded not an id' } };
+    const r = await callGalaxy(g, 'parseChatMessageForTest', ['TurnSummary', embedded]);
     expect(r.valid).toBe(false);
-    const err = r.errors.find((e: { path: string }) => e.path === '$input.chat');
+    const err = r.errors.find((e: { path: string }) => e.path === '$input.message');
     expect(err).toBeDefined();
     // The loud warning explains the by-id relationship contract (names field + target).
     expect(err.description).toMatch(/reference by id/i);
   });
 
-  it('the getOntology() seam carries relationships (Message.chat is to-one)', async () => {
+  it('the getOntology() seam carries relationships (TurnSummary.message is to-one)', async () => {
     const g = uniqueGalaxyScope();
     const rels = await callGalaxy(g, 'resourceRelationshipsForTest') as
       Record<string, Record<string, { target: string; cardinality: string }>>;
     // Capable-of-failing: drop `relationships` from the provider closure → this is
-    // `undefined` and the `.Message.session` access throws (red). subscribeCurrent field
+    // `undefined` and the `.TurnSummary.message` access throws (red). subscribeCurrent field
     // validation has nothing to check without this.
-    expect(rels.Message.chat).toMatchObject({ target: 'Chat', cardinality: 'one' });
+    expect(rels.TurnSummary.message).toMatchObject({ target: '_ChatMessage', cardinality: 'one' });
   });
 
   it('M3: ontology version is the fixed constant and survives an onStart re-init', async () => {
@@ -230,7 +232,7 @@ describe('Galaxy Session/Message facet (composed provider)', () => {
     expect(await callGalaxy(g, 'resourceOntologyVersionForTest')).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
     await callGalaxy(g, 'reInitForTest');
     // Re-derivable from the platform constant — a write still validates, version unchanged.
-    const r = await callGalaxy(g, 'parseChatMessageForTest', ['Message', validTurn]);
+    const r = await callGalaxy(g, 'parseChatMessageForTest', ['TurnSummary', valid]);
     expect(r.valid).toBe(true);
     expect(await callGalaxy(g, 'resourceOntologyVersionForTest')).toBe(CHAT_MESSAGE_ONTOLOGY_VERSION);
   });

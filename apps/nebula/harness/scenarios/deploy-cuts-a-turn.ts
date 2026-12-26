@@ -3,19 +3,19 @@
  *
  * The real-eviction scene for a turn stored round by round. Jennifer founds an app with Studio
  * open, a socket on the Galaxy, and asks for a change long enough to span a deploy. Once the turn's
- * first `Round` is stored, the test Worker is deployed again with an immediate code update, which
+ * first round is stored, the test Worker is deployed again with an immediate code update, which
  * restarts the Galaxy at once and drops its sockets. A Studio's reconnect, Jennifer's or Austen's,
  * runs the Galaxy's constructor again, and its `onStart` wakes the turn. The scenario then only watches:
  * its subscriptions were opened before the deploy, and it makes no call to the Galaxy until the
- * turn's `Message` arrives or a bound passes.
+ * turn's reply arrives or a bound passes.
  *
  * It gates on what holds whatever the model writes:
  *
- *  1. **The turn ends in its `Message`**, replying to the post, with no call from the scenario.
- *     If the bound passes, one call is made, and if the `Message` follows it, that is reported
+ *  1. **The turn ends in its reply**, which answers the post, with no call from the scenario.
+ *     If the bound passes, one call is made, and if the reply follows it, that is reported
  *     and the scenario fails: a deploy then cuts a turn that nothing wakes.
- *  2. **The Galaxy started again between the first round and the `Message`.** The Worker's logs hold a
- *     Galaxy start for this app logged after the first round's write and before the `Message`'s
+ *  2. **The Galaxy started again between the first round and the reply.** The Worker's logs hold a
+ *     Galaxy start for this app logged after the first round's write and before the reply's
  *     commit. Without one the deploy came too late to cut the turn, and the run is inconclusive,
  *     which fails as such.
  *
@@ -34,7 +34,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { Snapshot } from '@lumenize/resources';
-import { DEFAULT_CHAT_ID, roundsOf, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { roundsOf, MESSAGES_NODE_ID } from '@lumenize/nebula/client';
+import { postsOf } from '@lumenize/resources/client';
 import { NEBULA_SUB } from '@lumenize/mesh/client';
 import type { DevStack } from '../lib/harness';
 import { readDevVar } from '../lib/harness';
@@ -43,6 +44,7 @@ import { scenarioApp } from '../lib/kept-apps';
 import { debugLines, loggedAfter, waitForDebugLines, LOG_WAIT_MS, type DebugLine } from '../lib/stdio';
 import { INTERRUPTED_CALL_ERROR } from '../../src/codegen-loop';
 import type { StoredRound } from '../../src/model-reply';
+import { summaryOf } from '../lib/replies';
 
 export const needsContainer = true;
 /** Its subject is one Galaxy's turn, so on a deployed target it leases a kept app. */
@@ -91,7 +93,7 @@ export async function run(stack: DevStack): Promise<void> {
   try {
     // Every subscription is opened before the deploy, so nothing after it calls the Galaxy. Each
     // goes with its client, which the limbs below dispose.
-    const thread = studio.resources.subscribeCurrent({ typeName: 'Message', nodeId: MESSAGES_NODE_ID, filter: { 'value.chat': DEFAULT_CHAT_ID } });
+    const thread = studio.resources.subscribeCurrent(postsOf(MESSAGES_NODE_ID));
     await thread.ready;
     let chunked = false;
     const firstChunk = new Promise<string>((resolve) => { studio.onStreamChunk((id) => { chunked = true; resolve(id); }); });
@@ -102,9 +104,9 @@ export async function run(stack: DevStack): Promise<void> {
       const deadline = Date.now() + FIRST_ROUND_MS;
       while (Date.now() < deadline && !chunked) {
         for (const id of (thread.resourceIds ?? [])) {
-          const snap = await studio.resources.read('Message', id) as Snapshot | null;
-          const value = snap?.value as { replyTo?: string; content?: string; codegen?: { stop?: string } } | undefined;
-          if (value?.replyTo === posted) throw new Error(`the turn ended before it streamed anything (stop ${value.codegen?.stop}): ${value.content}`);
+          const snap = await studio.resources.read('_ChatMessage', id) as Snapshot | null;
+          const value = snap?.value as { answers?: string[]; content?: string } | undefined;
+          if (snap && value?.answers?.[0] === posted) throw new Error(`the turn ended before it streamed anything (stop ${(await summaryOf(studio, { id, meta: snap.meta }))?.stop}): ${value.content}`);
         }
         await new Promise((r) => setTimeout(r, 1000));
       }
@@ -126,27 +128,27 @@ export async function run(stack: DevStack): Promise<void> {
     });
     assert.equal(deployed, 0, `npm run deploy:test exited ${deployed}`);
 
-    // ── LIMB 1: the Message arrives with no call from here ──
+    // ── LIMB 1: the reply arrives with no call from here ──
     let continuedByUs = false;
     if (!await eventually(() => (thread.resourceIds ?? []).includes(message), MESSAGE_BOUND_MS)) {
-      console.log('  · no Message within the bound; posting once, to see whether a call continues the turn');
+      console.log('  · no reply within the bound; posting once, to see whether a call continues the turn');
       await studio.postUserMessage('Are you still working on that?');
       continuedByUs = await eventually(() => (thread.resourceIds ?? []).includes(message), MESSAGE_BOUND_MS);
     }
     console.log(`  · the Studios' sockets went ${JSON.stringify(states)}`);
     assert.ok(!continuedByUs, 'the turn continued only after a call from the scenario: a deploy cut it and nothing woke it');
-    assert.ok((thread.resourceIds ?? []).includes(message), `the turn's Message ${message} never arrived`);
-    const committed = await studio.resources.read('Message', message) as Snapshot;
+    assert.ok((thread.resourceIds ?? []).includes(message), `the turn's reply ${message} never arrived`);
+    const committed = await studio.resources.read('_ChatMessage', message) as Snapshot;
     assert.equal(committed.meta.recordedClaims.sub, NEBULA_SUB);
-    assert.equal((committed.value as { replyTo?: string }).replyTo, posted, 'the Message must reply to the post its turn took up');
-    console.log(`  ✓ limb 1 — the turn ended in its Message (stop ${(committed.value as { codegen?: { stop?: string } }).codegen?.stop}) with no call from the scenario`);
+    assert.equal((committed.value as { answers?: string[] }).answers?.[0], posted, 'the reply must answer the post its turn took up');
+    console.log(`  ✓ limb 1 — the turn ended in its reply (stop ${(await summaryOf(studio, { id: message, meta: committed.meta }))?.stop}) with no call from the scenario`);
 
     // What the eviction cost, read while the clients are still connected.
     const { snapshots } = await studio.resources.queryCurrent(roundsOf(message));
     const interrupted = snapshots.flatMap((s) => (s.value as StoredRound).calls.filter((c) => c.error === INTERRUPTED_CALL_ERROR)
       .map(() => (s.value as StoredRound).index));
 
-    // ── LIMB 2: the Galaxy started again between the first round and the Message ──
+    // ── LIMB 2: the Galaxy started again between the first round and the reply ──
     // The restarted Galaxy's start, its wake and the woken turn's commit are all logged in the
     // reconnecting Studio's upgrade, whose lines arrive deployed only when its socket closes
     // (`live-scenarios.md` § *Reading the Worker's logs*), so every socket closes first. A line
@@ -163,18 +165,18 @@ export async function run(stack: DevStack): Promise<void> {
         ? all.filter((l) => l.namespace === 'nebula.Galaxy.onStart' && l.data.name === scope && loggedAfter(l, first) && loggedAfter(commit, l))
         : [];
     };
-    const lines = await waitForDebugLines(stack, (all) => restartsOf(all).length > 0, 'a Galaxy start between the first round and the Message', LOG_WAIT_MS)
+    const lines = await waitForDebugLines(stack, (all) => restartsOf(all).length > 0, 'a Galaxy start between the first round and the reply', LOG_WAIT_MS)
       .catch(() => debugLines(stack.logs()));
     const firstRound = firstRoundOf(lines);
     const commit = commitOf(lines);
-    assert.ok(firstRound && commit, 'the Worker\'s logs must hold the first round\'s write and the Message\'s commit');
+    assert.ok(firstRound && commit, 'the Worker\'s logs must hold the first round\'s write and the reply\'s commit');
     const between = (l: DebugLine) => loggedAfter(l, firstRound) && loggedAfter(commit, l);
     const restarts = restartsOf(lines);
     const wakes = lines.filter((l) => l.namespace === 'nebula.Galaxy.wake' && l.message === 'woke' && l.data.instanceName === scope && between(l));
-    assert.ok(restarts.length > 0, 'INCONCLUSIVE: no Galaxy start was logged between the first round and the Message, so the deploy did not cut the turn');
+    assert.ok(restarts.length > 0, 'INCONCLUSIVE: no Galaxy start was logged between the first round and the reply, so the deploy did not cut the turn');
     // Counted by when each was logged: deployed, the tail and Workers Logs can both deliver one line.
     const distinct = (ls: DebugLine[]): number => new Set(ls.map((l) => l.at)).size;
-    console.log(`  ✓ limb 2 — ${distinct(restarts)} Galaxy start(s) and ${distinct(wakes)} wake(s) between the first round and the Message`);
+    console.log(`  ✓ limb 2 — ${distinct(restarts)} Galaxy start(s) and ${distinct(wakes)} wake(s) between the first round and the reply`);
 
     // What the eviction cost, reported and never gated.
     const cut = lines.filter((l) => l.namespace === 'nebula.Galaxy.rounds' && l.message === 'cut model call recorded' && l.data.message === message);

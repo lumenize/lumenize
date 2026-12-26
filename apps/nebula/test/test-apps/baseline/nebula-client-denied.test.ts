@@ -205,12 +205,11 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     const scope = `den-${uuid().slice(0, 8)}.app`;
     const { client: admin, accessToken } = await universeAdminClient(
       NebulaClientTest, new Browser(), scope, scope, 'admin@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
-    const chat = uuid();
     const nodeB = uuid();
     await admin.orgTree.ensureNode(nodeB, ROOT_NODE_ID, 'b', 'B');
     const m = uuid();
     expect((await admin.resources.transaction({
-      [m]: { op: 'create', typeName: 'Message', nodeId: nodeB, value: { chat, content: 'm' } },
+      [m]: { op: 'create', typeName: '_ChatMessage', nodeId: nodeB, value: { content: 'm' } },
     })).kind).toBe('committed');
     const rows = async (clientAddress: string) => (runInDurableObject as any)((env as any).GALAXY.getByName(scope), (_i: any, c: any) =>
       c.storage.sql.exec(`SELECT COUNT(*) AS n FROM Subscriptions WHERE kind = 'resource' AND topic = ? AND clientAddress = ?`,
@@ -220,7 +219,7 @@ describe('a subscriber who cannot read a resource is refused, and one that loses
     await createSubject(adminBrowser, scope, accessToken, 'doomed@example.com');
     const { client: doomed } = await createInvitedClient(
       NebulaClientTest, new Browser(), scope, scope, 'doomed@example.com', CHAT_MESSAGE_ONTOLOGY_VERSION);
-    expect((await deniedAt(doomed.resources.subscribe('Message', m).snapshot))[0]).toBe('PermissionDeniedError');
+    expect((await deniedAt(doomed.resources.subscribe('_ChatMessage', m).snapshot))[0]).toBe('PermissionDeniedError');
     expect(await rows(addressOfClient(doomed))).toBe(0);
   });
 });
