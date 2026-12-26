@@ -1,6 +1,6 @@
 # Studio's chat moves onto the parts an app's chat is built from
 
-**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. No question is open. RM413 is built first (Larry, 2026-12-25), and this file is then checked against its code, as it was against RM29's. RM413 is expected to replace Studio's pick of the next post. What describes that pick is rewritten then. That is DI13 and the first rows of DI12's table, with the decisions behind them (D13, D21, D24 and D25). Phases come after Larry has read this. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
+**Status:** Pass 1. Its Stage 1 review ran on 2026-12-23, and again on 2026-12-25, once RM29 was built. No question is open. RM413 is built first (Larry, 2026-12-25), and this file is then checked against its code, as it was against RM29's. RM413 is expected to replace Studio's pick of the next post. What describes that pick is rewritten then. That is DI13 and the first rows of DI12's table, with the decisions behind them (D13, D21, D24 and D25). Larry has read the rest and has no comments (2026-12-25). He reads what is rewritten before the phases are written. It builds row RM401 of [roadmap-pre-alpha.md](roadmap-pre-alpha.md), which comes before the wipe (RM50).
 
 ## Conventions
 
