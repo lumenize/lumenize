@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { env, SELF, runInDurableObject } from 'cloudflare:test';
 import { createMimeMessage } from '../src/simple-mime-message';
 import { waitForEmail, type EmailTestTransport } from '../src/client';
-import type { EmailTestDO } from '../src/email-test-do';
+import type { EmailTestDO, ReplayRequest } from '../src/email-test-do';
 
 const inbox = () => env.EMAIL_TEST_DO.getByName('email-inbox') as DurableObjectStub<EmailTestDO>;
 const address = () => `rc-${crypto.randomUUID()}@lumenize-test.dev`;
@@ -34,26 +34,36 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * A transport onto the Worker under test. `before` runs ahead of each open with its number, from
- * 1, and may hold it back or fail it.
+ * 1, and may hold it back or fail it. `lagMs` stands in for the deployed Worker's clock running behind
+ * as it answers a replay, which stretches the window it replays by that much.
  */
-function transportTo(before: (attempt: number, socket?: undefined) => Promise<void> | void = () => {}, deaf = false) {
+function transportTo(before: (attempt: number, socket?: undefined) => Promise<void> | void = () => {}, deaf = false, lagMs = 0) {
   const opens: string[] = [];
   const sockets: WebSocket[] = [];
+  const heard: string[] = [];
   const transport: EmailTestTransport = {
     open: async (query) => {
       opens.push(query);
       await before(opens.length);
       const res = await SELF.fetch(`https://email-test/ws${query}`, { headers: { Upgrade: 'websocket' } });
       const ws = res.webSocket!;
+      ws.addEventListener('message', (e) => { heard.push(e.data as string); });
       ws.accept();
       // A Worker deployed before the replay ignores what a socket sends, which `deaf` stands in for.
       if (deaf) ws.send = () => {};
+      if (lagMs > 0) {
+        const send = ws.send.bind(ws);
+        ws.send = (message) => {
+          const request = JSON.parse(message as string) as ReplayRequest;
+          send(JSON.stringify({ ...request, ms: request.ms + lagMs }));
+        };
+      }
       sockets.push(ws);
       return ws;
     },
     clear: async () => {},
   };
-  return { transport, opens, sockets };
+  return { transport, opens, sockets, heard };
 }
 
 describe('a mail waiter whose socket drops', () => {
@@ -148,6 +158,40 @@ describe('a mail waiter whose socket drops', () => {
       expect((await waiter.emailPromise).subject).toBe('this login');
     } finally {
       waiter.cleanup();
+    }
+  });
+
+  it('passes over mail that answered an earlier wait, when the replay reaches back to it', async () => {
+    const to = address();
+    const first = waitForEmail({ testToken: env.TEST_TOKEN, to, timeout: 4000 }, transportTo().transport);
+    try {
+      await vi.waitFor(() => expect(first.marks.wsOpenAt).toBeDefined());
+      await deliver(to, 'the claim');
+      expect((await first.emailPromise).subject).toBe('the claim');
+    } finally {
+      first.cleanup();
+    }
+    const { transport, heard } = transportTo(undefined, false, 600);
+    const second = waitForEmail({ testToken: env.TEST_TOKEN, to, timeout: 4000 }, transport);
+    try {
+      // The control: the replay did carry the first wait's mail, so passing it over is what is tested.
+      await vi.waitFor(() => expect(heard.some((m) => m.includes('the claim'))).toBe(true));
+      await deliver(to, 'the invite');
+      expect((await second.emailPromise).subject).toBe('the invite');
+    } finally {
+      second.cleanup();
+    }
+  });
+
+  it('gives one mail to two waits that were both open for it', async () => {
+    const to = address();
+    const waiters = [0, 1].map(() => waitForEmail({ testToken: env.TEST_TOKEN, to, timeout: 4000 }, transportTo().transport));
+    try {
+      await vi.waitFor(() => { for (const w of waiters) expect(w.marks.wsOpenAt).toBeDefined(); });
+      await deliver(to, 'one mail');
+      expect((await Promise.all(waiters.map((w) => w.emailPromise))).map((m) => m.subject)).toEqual(['one mail', 'one mail']);
+    } finally {
+      for (const w of waiters) w.cleanup();
     }
   });
 
