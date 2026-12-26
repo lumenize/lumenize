@@ -11,7 +11,9 @@ import { describe, it, expect } from 'vitest';
 import type { _File } from '@lumenize/resources';
 import { ATTACHMENT_TEXT_LIMIT, TURN_PICTURE_LIMIT } from '../../../src/attachments';
 import type { StoredRound } from '../../../src/model-reply';
-import { scriptedStar, WITH_RECIPES, type Person } from './scripted-star';
+import { linesIn, scriptedStar, watchLogs, WITH_RECIPES, type Person } from './scripted-star';
+
+const { untilHeld } = watchLogs();
 
 /** A part of a message as the model's service is sent it. */
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
@@ -94,12 +96,28 @@ describe('a post\'s own files', { timeout: 60_000 }, () => {
     expect(text.text).toContain('```\nBake for an hour.\n---');
     expect(text.text).toContain(`[cut at ${ATTACHMENT_TEXT_LIMIT} of ${notes.size} bytes]`);
     const [post] = await app.postsOn(app.chat);
-    const line = text.text.split('\n').find((one) => one.startsWith('{') && one.includes('for the cobbler recipe'))!;
-    expect(JSON.parse(line)).toMatchObject({ id: post!.id, at: post!.meta.validFrom, files: [picture, notes] });
+    expect(linesIn({ content: prompt.parts }).at(-1)).toMatchObject({ id: post!.id, at: post!.meta.validFrom, files: [picture, notes] });
 
     const { ids } = write!.result as { ids: Record<string, string> };
     const stored = await app.sally.client.resources.read('Recipe', ids['new:cobbler']!);
     expect((stored!.value as { photo: _File }).photo).toEqual(picture);
+    app.dispose();
+  });
+
+  // MUTATIONS: open no file of a post that came while the turn ran. Count the pictures of that post
+  // alone, and all four are shown.
+  it('come with a post that came while the turn ran, up to what the whole turn may be shown', async () => {
+    const app = await withRecipes();
+    const large = async (name: string): Promise<_File> => ({ ...await app.upload(app.sally, app.chat, name, name), size: Math.floor(TURN_PICTURE_LIMIT / 3.5) });
+    await app.script([{ hold: true }, { tool: 'query_resources', args: { typeName: 'Recipe', nodeId: app.lists } }], [{ text: 'Three of them.' }]);
+    await app.post(app.sally, app.chat, 'what is this?', { attachments: [await large('one.png')] });
+    await untilHeld();
+    const second = await app.post(app.sally, app.chat, 'and these?', { attachments: [await large('two.png'), await large('three.png'), await large('four.png')] });
+    await app.star().releaseForTest();
+    await app.reply(app.chat, second);
+    const { parts: [text, ...pictures] } = (await app.sent(1)).at(-1)!;
+    expect(pictures).toEqual(['two.png', 'three.png'].map((name) => ({ type: 'image_url', image_url: { url: pictureUrl(name) } })));
+    expect((text as { text: string }).text).toMatch(/Attached four\.png .*pictures of this turn already come to/);
     app.dispose();
   });
 

@@ -7,14 +7,14 @@ import type { Continuation, LmzApi } from '@lumenize/mesh';
 import type { AuthClaims, InviteSummary } from '@lumenize/mesh/auth';
 import type { AuthFacade } from '@lumenize/mesh/auth/facade';
 import type { Profile, ProfileSnapshot } from '@lumenize/mesh/auth/profile';
-import { AGENT_SETTINGS_ID, ANYONE, byMoment, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
+import { AGENT_SETTINGS_ID, ANYONE, everyoneIn, NEW_AGENT_NAME, openingLineOf, writtenByAgent } from '@lumenize/resources';
 import type { GrantedPerson, OrgTree, QueryPage, Resources, ResourcesRequests, Snapshot } from '@lumenize/resources';
 import { actForPost, Later, postsIn, type AgentTool, type AgentTurns, type Post, type TurnAt } from './agent-turn';
 import { openChat, peopleIn, postAsAgent } from './app-chats';
 import { promptAttachments, readAttachment, withPictures, type ReadFile } from './attachments';
 import { ONTOLOGY_INDEX_FILE, ONTOLOGY_TYPES_FILE } from './build-report';
 import { AGENTS_FILES_NODE_ID, type MessageSnapshot } from './chat-constants';
-import type { ChatMessage } from './codegen-loop';
+import type { ChatMessage, StoredImagePart } from './codegen-loop';
 import { FilesCopy, type CopiedFile } from './files-copy';
 import { FirstCalls } from './first-calls';
 import type { ModelCaller } from './model-call';
@@ -423,6 +423,8 @@ const SUGGEST_NONE = '# No suggestion\n\nThis reply gets none of the suggestions
 
 /** A turn of an app's agent, for what is worked out before its model is called. */
 interface AppTurn extends TurnAt { plane: Resources; sources: AppAgentSources; agent: string }
+/** One whose prompt, or a later message of it, is made from the posts in `thread`. */
+interface AppPromptTurn extends AppTurn { fileBytes: ReadFile; thread: Post[] }
 
 /** A post's text and the name of each of its files, since a post may hold a file and no text. */
 const withFileNames = ({ content, attachments = [] }: Post['value']): string => [content, ...attachments.map(({ name }) => `[${name}]`)].join(' ').trim();
@@ -437,80 +439,101 @@ function namesIn(people: GrantedPerson[], sources: AppAgentSources, agent: strin
 }
 
 /**
- * A chat's posts as a turn is told of them: the ones before the post it answers, that post, and what
- * the agent itself wrote after it, such as its reply to an earlier one. Those are kept apart, since
- * a "sure" written before the agent asked for something is no answer to it. A person's later post is
- * left out, and waits for a turn of its own. A turn that answers no post has them all before it.
+ * The ones of these posts that the app's agent should answer: each one in a chat with one person, one
+ * that tags the agent, and one that Clef 2 takes to be for the agent.
+ *
+ * Every post in a chat that people share comes through here, so it asks other mesh nodes only for
+ * what this choice needs: the app's own tags where a post holds an `@`, the agent's name, which its
+ * user-developer may have changed since the last turn, and the people's names it lacks.
  */
-function postsAround(plane: Resources, chat: string, post?: MessageSnapshot): { before: Post[]; asked?: Post; after: Post[] } {
-  const posts = postsIn(plane, chat);
-  if (!post) return { before: posts, after: [] };
+export async function postsForAgent({ plane, sources, agent, chat, posts }: AppTurn, caller: ModelCaller): Promise<MessageSnapshot[]> {
+  const people = peopleIn(plane, chat);
+  if (people.length <= 1) return posts;
+  const thread = postsIn(plane, chat);
+  const asked = posts.map(({ id }) => thread.findIndex((post) => post.id === id));
+  const mayTag = asked.some((at) => thread[at]!.value.content.includes('@'));
+  await actForPost(plane, agent, posts[0], () => sources.ask({ settings: mayTag, names: [agent, ...sources.oldNames(profilesOf(people))] }));
+  const { own, nameOf } = namesIn(people, sources, agent);
+  const types = Object.keys(plane.installedOntology().fields ?? {}).filter((name) => !name.startsWith('_'));
+  const forAgent = await Promise.all(asked.map((at) => {
+    const { id, value: { content } } = thread[at]!;
+    if (tagsAgent(content, sources.settings().tags)) return true;
+    return isForAgent({ ...caller, about: { ...caller.about, post: id } }, {
+      app: sources.app.split('.')[1]!, types, agentName: own, people: people.map(({ sub }) => nameOf(sub)),
+      posts: thread.slice(0, at + 1).slice(-CLEF_POSTS)
+        .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: withFileNames(value) })),
+    });
+  }));
+  return posts.filter((_, i) => forAgent[i]);
+}
+
+/** One post as the model is sent it: a JSON object on a line of its own, so no post can be written to
+ *  look like two. */
+const lineOf = ({ id, validFrom, meta, value }: Post, { own, nameOf }: ReturnType<typeof namesIn>): string => JSON.stringify({
+  id, at: validFrom,
+  ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
+  text: value.content,
+  ...(value.attachments?.length ? { files: value.attachments } : {}),
+});
+
+/** The notes about each person whose first post for the turn to answer is in `thread`, beside their
+ *  `sub`. Each person's are read under the claims on that post. */
+async function notesAbout({ plane, sources, agent, posts, thread }: AppPromptTurn): Promise<Array<{ sub: string; text: string }>> {
+  const firsts = new Map<string, MessageSnapshot>();
+  for (const post of posts) {
+    const { sub } = plane.doRead(post.id)!.meta.recordedClaims;
+    if (!firsts.has(sub)) firsts.set(sub, post);
+  }
+  const theirs = [...firsts].filter(([, { id }]) => thread.some((post) => post.id === id));
+  const notes = await Promise.all(theirs.map(async ([sub, post]) => ({ sub, text: await actForPost(plane, agent, post, () => sources.notes()) })));
+  return notes.flatMap(({ sub, text }) => (text ? [{ sub, text }] : []));
+}
+
+/** What a message says of the posts in `thread` that the agent is to answer: the notes about who wrote
+ *  them, which ones they are, and the files they hold. `lead` begins the list, and `shownBytes` is the
+ *  size of the pictures the turn has been shown already. */
+async function whatToAnswer({ posts, thread, fileBytes }: AppPromptTurn, { notes, nameOf, lead, shownBytes }: {
+  notes: Awaited<ReturnType<typeof notesAbout>>; nameOf: (sub: string) => string; lead: string; shownBytes: number;
+}): Promise<{ parts: string[]; pictures: StoredImagePart[] }> {
+  const asked = thread.filter(({ id }) => posts.some((post) => post.id === id));
+  const { text: files, pictures } = await promptAttachments(asked.flatMap(({ value }) => value.attachments ?? []), fileBytes, shownBytes);
+  const list = asked.map(({ id, meta }) => `- the post \`${id}\`, from ${nameOf(meta.recordedClaims.sub)}`).join('\n');
   return {
-    before: posts.filter((other) => byMoment(other, post) < 0),
-    asked: posts.find(({ id }) => id === post.id),
-    after: posts.filter((other) => byMoment(other, post) > 0 && writtenByAgent(other.meta)),
+    parts: [
+      ...notes.map(({ sub, text }) => `# Your notes about ${nameOf(sub)}\n\n${text}`),
+      `# What to answer\n\n${asked.length > 0 ? `${lead}\n\n${list}\n\nThe other posts are answered already, or are for someone else.` : 'None of those posts is for you.'}`,
+      ...(files ? [files] : []),
+    ],
+    pictures,
   };
 }
 
 /**
- * Whether the app's agent should answer a post: each one in a chat with one person, one that tags
- * the agent, and one that Clef 2 takes to be for the agent.
- *
- * Every post in a chat that people share comes through here, so it asks other mesh nodes only for
- * what this choice needs: the app's own tags where the post holds an `@`, the agent's name, which its
- * user-developer may have changed since the last turn, and the people's names it lacks.
- */
-export async function shouldAnswer({ plane, sources, agent, chat, post }: Required<AppTurn>, caller: ModelCaller): Promise<boolean> {
-  const people = peopleIn(plane, chat);
-  if (people.length <= 1) return true;
-  const { content } = plane.doRead(post.id)!.value as Post['value'];
-  const mayTag = content.includes('@');
-  await plane.actUnderClaimsOf(post.id, post.validFrom, agent,
-    () => sources.ask({ settings: mayTag, names: [agent, ...sources.oldNames(profilesOf(people))] }));
-  if (mayTag && tagsAgent(content, sources.settings().tags)) return true;
-  const { own, nameOf } = namesIn(people, sources, agent);
-  const { before, asked } = postsAround(plane, chat, post);
-  return isForAgent(caller, {
-    app: sources.app.split('.')[1]!,
-    types: Object.keys(plane.installedOntology().fields ?? {}).filter((name) => !name.startsWith('_')),
-    agentName: own,
-    people: people.map(({ sub }) => nameOf(sub)),
-    posts: [...before, asked!].slice(-CLEF_POSTS)
-      .map(({ meta, value }) => ({ from: writtenByAgent(meta) ? own : nameOf(meta.recordedClaims.sub), text: withFileNames(value) })),
-  });
-}
-
-/**
- * What the model is sent ahead of a turn's rounds. What stays the same from one turn to the next
- * comes first, since the model's provider keeps the start of a request it has seen. The posts are
- * one JSON object to a line, so no post can be written to look like two.
+ * What the model is sent as a turn starts. What stays the same from one turn to the next comes first,
+ * since the model's provider keeps the start of a request it has seen.
  *
  * `draw` is a number from 0 up to 1, drawn for this turn. It decides whether a reply gets the
  * suggestion that the app wants in only some of them, since a model does not keep to a rate it is told.
  */
-export async function appAgentMessages({ plane, sources, agent, chat, post, fileBytes, draw }: AppTurn & Pick<AppAgentHost, 'fileBytes'> & { draw: number }): Promise<ChatMessage[]> {
+export async function appAgentMessages(turn: AppPromptTurn & { draw: number }): Promise<ChatMessage[]> {
+  const { plane, sources, agent, chat, posts, thread, draw } = turn;
   const people = peopleIn(plane, chat);
-  // Each mesh node is asked by the person the turn is for. The notes about them are for no other turn.
-  const [notes] = await actForPost(plane, agent, post, () => Promise.all([
-    post && sources.notes(),
-    sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] }),
-  ]));
-  const { own, nameOf } = namesIn(people, sources, agent);
-
-  const line = ({ id, validFrom, meta, value }: Post): string => JSON.stringify({
-    at: validFrom,
-    ...(writtenByAgent(meta) ? { from: `${own} (you)` } : { from: nameOf(meta.recordedClaims.sub), sub: meta.recordedClaims.sub }),
-    text: value.content,
-    ...(value.attachments?.length ? { id, files: value.attachments } : {}),
-  });
-  const { before, asked, after } = postsAround(plane, chat, post);
-  const attached = await promptAttachments(asked?.value.attachments ?? [], fileBytes);
-  const earlier = before.map(line);
-  // The page shows a chat with one person under this line, and "the second one" can answer it.
+  const [notes] = await Promise.all([
+    notesAbout(turn),
+    actForPost(plane, agent, posts[0], () => sources.ask({ settings: true, files: true, names: [agent, ...profilesOf(people)] })),
+  ]);
+  const names = namesIn(people, sources, agent);
+  const { own, nameOf } = names;
   const { openingLine, suggestionChance = 0, tags } = sources.settings();
-  if (people.length === 1) earlier.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, openingLine) }));
-  let from = earlier.length;
-  for (let chars = 0; from > 0 && (chars += earlier[from - 1]!.length) <= EARLIER_POSTS_CHARS;) from--;
+  const { parts, pictures } = posts.length > 0
+    ? await whatToAnswer(turn, { notes, nameOf, lead: 'Your reply answers:', shownBytes: 0 }) : { parts: [SPEAK_FIRST], pictures: [] };
+
+  const lines = thread.map((post) => lineOf(post, names));
+  // The first post to answer and what came after it are always sent, and so many of the ones before it.
+  let from = posts.length > 0 ? thread.findIndex(({ id }) => id === posts[0]!.id) : lines.length;
+  // The page shows a chat with one person under this line, and "the second one" can answer it.
+  if (people.length === 1) { lines.unshift(JSON.stringify({ from: `${own} (you)`, text: openingLineOf(own, openingLine) })); from++; }
+  for (let chars = 0; from > 0 && (chars += lines[from - 1]!.length) <= EARLIER_POSTS_CHARS;) from--;
 
   const guidance = sources.files.open('AGENTS.md');
   const skills = sources.files.all().filter(({ path }) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map(skillLine);
@@ -532,15 +555,24 @@ export async function appAgentMessages({ plane, sources, agent, chat, post, file
       role: 'user',
       content: withPictures([
         `# This chat\n\n${people.length === 1 ? 'One person is' : 'These people are'} here with you:\n\n${people.map(({ sub }) => `- ${nameOf(sub)}, whose \`sub\` is \`${sub}\``).join('\n')}`,
-        ...(from < earlier.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${earlier.slice(from).join('\n')}`] : []),
-        ...(!asked ? [SPEAK_FIRST] : [
-          ...(notes ? [`# Your notes about ${nameOf(asked.meta.recordedClaims.sub)}\n\n${notes}`] : []),
-          `# The post to answer\n\n${line(asked)}`,
-          ...(after.length > 0 ? [`# What you wrote after that post\n\nWhoever wrote the post had not read any of this, so the post answers none of it.\n\n${after.map(line).join('\n')}`] : []),
-          ...(attached.text ? [attached.text] : []),
-          draw < suggestionChance ? SUGGEST_NOW : SUGGEST_NONE,
-        ]),
-      ].join('\n\n'), attached.pictures),
+        ...(from < lines.length ? [`# The posts so far\n\n${from > 0 ? 'Older ones are left out. ' : ''}The oldest comes first.\n\n${lines.slice(from).join('\n')}`] : []),
+        ...parts,
+        ...(posts.length > 0 ? [draw < suggestionChance ? SUGGEST_NOW : SUGGEST_NONE] : []),
+      ].join('\n\n'), pictures),
     },
   ];
+}
+
+/** What the model is sent of the posts that came while a turn ran, ahead of its next call. */
+export async function appAgentLaterMessages(turn: AppPromptTurn & { shownBytes: number }): Promise<ChatMessage[]> {
+  const { plane, sources, agent, chat, thread, shownBytes } = turn;
+  const notes = await notesAbout(turn);
+  const names = namesIn(peopleIn(plane, chat), sources, agent);
+  const { parts, pictures } = await whatToAnswer(turn, { notes, nameOf: names.nameOf, lead: 'Your reply answers these too:', shownBytes });
+  return [{
+    role: 'user',
+    content: withPictures([
+      `# New posts\n\nThese came while you worked.\n\n${thread.map((post) => lineOf(post, names)).join('\n')}`, ...parts,
+    ].join('\n\n'), pictures),
+  }];
 }

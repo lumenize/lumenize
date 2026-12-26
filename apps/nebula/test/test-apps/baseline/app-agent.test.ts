@@ -9,42 +9,81 @@ import { describe, it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { APP_CHATS_NODE_ID, ROOT_NODE_ID, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import { AGENTS_FILES_NODE_ID } from '../../../src/chat-constants';
-import { hear, scriptedStar, watchLogs, type Piece } from './scripted-star';
+import { hear, linesIn, scriptedStar, toAnswer, watchLogs, type Piece } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest, type StarTest } from './index';
 
-const { logged, untilLogged } = watchLogs();
+const { logged, untilHeld, untilLogged } = watchLogs();
 const words = (pieces: Piece[]): string => pieces.map(({ text }) => text).join('');
-/** The last message the model was sent before its rounds, which ends with the post to answer. */
-const toAnswer = (messages: Array<{ role: string; content: string }>): string =>
-  messages[1]!.content.split('# The post to answer\n\n')[1]!;
+/** The posts of each entry in the turns' log that has this message. */
+const postsLogged = (message: string): string[][] => logged('nebula.Star.turn', message).map(({ data }) => (data as { posts: string[] }).posts);
 
 describe('which posts get a turn', { timeout: 60_000 }, () => {
-  // MUTATIONS: start a turn without reading the chat's record, and two turns run at once. Send the
-  // model every post, and the second turn is sent the third's.
-  it('gives each post that arrives during a turn one of its own, and sends the model none that came after it', async () => {
+  // MUTATIONS: start a turn without reading the chat's record, and two turns run at once. Never look
+  // for new posts, or look only as a turn starts. Look for them after its last call too. Count the
+  // posts to answer as the call runs, and a call that names none is refused. Send the page's progress
+  // for the newest post.
+  it('are every post that waits: one turn answers them, and is shown each new one before its next call', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
-    await app.script([{ hold: true }, { text: 'The first answer.' }], [{ text: 'The second answer.' }], [{ text: 'The third answer.' }]);
+    const pieces = await hear(app.sally, chat);
+    const query = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
+    await app.script([{ hold: true }, query], [{ hold: true }, { text: 'All of it.' }], [{ text: 'And the rest.' }]);
     const first = await app.post(app.sally, chat, 'What is on my list?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     const second = await app.post(app.sally, chat, 'And what did I buy?');
     const third = await app.post(app.sally, chat, 'And what is left?');
     // The commit starts whatever turn it starts before its answer leaves, so a second one is under way by now.
-    expect(logged('nebula.Star.turn', 'turn started').map(({ data }) => (data as { post: string }).post)).toEqual([first]);
-    expect((await app.record(chat))?.turn?.post?.id).toBe(first);
-
+    expect(postsLogged('turn started')).toEqual([[first]]);
+    expect((await app.record(chat))!.turn!.posts.map(({ id }) => id)).toEqual([first]);
     await app.star().releaseForTest();
-    expect((await app.reply(chat, first)).value).toEqual({ content: 'The first answer.', answers: [first] });
-    expect((await app.reply(chat, second)).value).toEqual({ content: 'The second answer.', answers: [second] });
-    expect((await app.reply(chat, third)).value).toEqual({ content: 'The third answer.', answers: [third] });
-    const [one, two, three] = await app.requests();
-    expect(toAnswer(one!)).toContain('What is on my list?');
-    expect(one![1]!.content).not.toContain('And what did I buy?');
-    expect(toAnswer(two!)).toContain('And what did I buy?');
-    expect(two![1]!.content).toContain('The first answer.');
-    expect(two![1]!.content).not.toContain('And what is left?');
-    expect(toAnswer(three!)).toContain('And what is left?');
+
+    await untilHeld(2);
+    const fourth = await app.post(app.sally, chat, 'Any eggs?');
+    const fifth = await app.post(app.sally, chat, 'Any flour?');
+    await app.star().releaseForTest();
+    const one = await app.reply(chat, first);
+    expect(one.value).toEqual({ content: 'All of it.', answers: [first, second, third] });
+    const two = await app.reply(chat, fourth);
+    expect(two.value).toEqual({ content: 'And the rest.', answers: [fourth, fifth] });
+
+    const [asked, again, last] = (await app.requests()) as [any[], any[], any[]];
+    expect(toAnswer(asked).map(({ id }) => id)).toEqual([first]);
+    expect(again.slice(0, asked.length)).toEqual(asked);
+    expect(again.slice(asked.length).map(({ role }) => role)).toEqual(['assistant', 'tool', 'user']);
+    expect(linesIn(again.at(-1)).map(({ id, text }) => [id, text])).toEqual([[second, 'And what did I buy?'], [third, 'And what is left?']]);
+    expect(toAnswer(again).map(({ id }) => id)).toEqual([first, second, third]);
+    // Each has its id and its time, in the order they were written, the agent's own reply among them.
+    expect(linesIn(last[1]).slice(1).map(({ id }) => id)).toEqual([first, second, third, fourth, fifth, one.id]);
+    const times = linesIn(last[1]).slice(1).map(({ at }) => at!);
+    expect(times).toEqual([...times].sort());
+    expect(toAnswer(last).map(({ id }) => id)).toEqual([fourth, fifth]);
     expect((await app.requests()).length).toBe(3);
+
+    expect(await app.postsShownIn(one.id)).toEqual([[first], [second, third]]);
+    expect(await app.postsShownIn(two.id)).toEqual([[fourth, fifth]]);
+    // The model had been shown one post as it made this call, so it needed to name none.
+    expect(await app.callsOf(one.id)).toMatchObject([{ messageSnapshot: { id: first }, claims: { sub: app.sally.sub } }]);
+    expect(new Set(pieces.map(({ replyTo }) => replyTo))).toEqual(new Set([first, fourth]));
+    app.dispose();
+  });
+
+  // MUTATIONS: cut the posts that wait too. Send every post there is. Drop the oldest that fits.
+  it('are sent whole, after as many of the ones before them as fit', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    const long = (word: string, chars = 25_000) => `${word} ${'-'.repeat(chars)}`;
+    await app.script([{ text: 'One.' }], [{ text: 'Two.' }], [{ hold: true }, { text: 'Three.' }], [{ text: 'Four.' }]);
+    for (const word of ['first', 'second']) await app.reply(chat, await app.post(app.sally, chat, long(word)));
+    const third = await app.post(app.sally, chat, long('third'));
+    await untilHeld();
+    await app.post(app.sally, chat, long('fourth', 40_000));
+    const fifth = await app.post(app.sally, chat, long('fifth', 40_000));
+    await app.star().releaseForTest();
+    await app.reply(chat, third);
+    await app.reply(chat, fifth);
+    const prompt = (await app.requests())[3]![1]!;
+    expect(prompt.content).toContain('Older ones are left out.');
+    expect(linesIn(prompt).map(({ text }) => text.split(' ')[0])).toEqual(['One.', 'second', 'Two.', 'third', 'fourth', 'fifth', 'Three.']);
     app.dispose();
   });
 
@@ -60,7 +99,7 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
     await app.script([{ text: 'Hello.' }]);
     const asked = await app.post(app.sally, chat, 'Hello?');
     await app.reply(chat, asked);
-    expect(logged('nebula.Star.turn', 'turn started').map(({ data }) => (data as { post: string }).post)).toEqual([asked]);
+    expect(postsLogged('turn started')).toEqual([[asked]]);
     expect((await app.requests())[0]![1]!.content).not.toContain('A note beneath my chat.');
     app.dispose();
   });
@@ -69,15 +108,14 @@ describe('which posts get a turn', { timeout: 60_000 }, () => {
   it('answers a person\'s post although another person\'s says that it answers it', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([app.sam.sub]);
-    await app.script([{ hold: true }, { text: 'One.' }], [{ text: 'Two.' }], [{ text: 'Three.' }]);
+    await app.script([{ hold: true }, { text: 'One.' }], [{ text: 'Two.' }]);
     const first = await app.post(app.sally, chat, 'First.');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     const hers = await app.post(app.sally, chat, 'Is there milk?');
     const his = await app.post(app.sam, chat, 'I think so.', { answers: [hers] });
     await app.star().releaseForTest();
     await app.reply(chat, first);
-    expect((await app.reply(chat, hers)).value.content).toBe('Two.');
-    expect((await app.reply(chat, his)).value.content).toBe('Three.');
+    expect((await app.reply(chat, hers)).value).toEqual({ content: 'Two.', answers: [hers, his] });
     app.dispose();
   });
 
@@ -111,13 +149,45 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     const chat = await app.sally.client.chats.open([]);
     await app.script([{ hold: true }, { text: 'Too late.' }]);
     await app.post(app.sally, chat, 'What is on my list?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.jennifer.client.resources.resetDevData();
     await app.star().releaseForTest();
     await untilLogged('nebula.Star.turn', 'turn dropped, since its chat is gone');
     expect(await app.record(chat)).toBeUndefined();
     expect(await app.inside((ctx) => ctx.storage.sql.exec(`SELECT COUNT(*) AS n FROM Snapshots WHERE typeName IN ('_ChatMessage', '_ChatRound')`).one().n)).toBe(0);
     expect(logged('nebula.Star.turn', 'turn failed')).toEqual([]);
+    app.dispose();
+  });
+
+  // MUTATIONS: keep what the model is shown of a new post in memory alone. Put it after the rounds.
+  // Read the posts of a turn taken up again from the chat, and the third stands with the first.
+  it('sends each new post in the same place after a restart, and answers it', async () => {
+    const app = await scriptedStar();
+    const chat = await app.sally.client.chats.open([]);
+    const query = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
+    await app.script([{ hold: true }, query], [{ hold: true }, query], [{ hold: true }]);
+    const first = await app.post(app.sally, chat, 'What is on my list?');
+    await untilHeld();
+    const second = await app.post(app.sally, chat, 'And what did I buy?');
+    await app.star().releaseForTest();
+    await untilHeld(2);
+    const third = await app.post(app.sally, chat, 'And what is left?');
+    await app.star().releaseForTest();
+    await untilHeld(3);
+    const before = (await app.requests())[2] as any[];
+    await app.sally.client.patchMyProfile({ nickname: 'Salamander' });
+    const fourth = await app.post(app.sally, chat, 'Any eggs?');
+    await app.script([{ text: 'All of it.' }]);
+    await app.restart();
+
+    const { id, value } = await app.reply(chat, first);
+    expect(value).toEqual({ content: 'All of it.', answers: [first, second, third, fourth] });
+    const after = (await app.requests())[3] as any[];
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.map(({ role, content }) => (role === 'user' ? toAnswer([{ role, content: `${content}` }]).length : role)))
+      .toEqual(['system', 1, 'assistant', 'tool', 1, 'assistant', 'tool', 1, 1]);
+    expect(toAnswer(after).map((line) => line.id)).toEqual([first, second, third, fourth]);
+    expect(await app.postsShownIn(id)).toEqual([[first], [second], [third, fourth]]);
     app.dispose();
   });
 
@@ -131,9 +201,9 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
       [{ hold: true }],
     );
     const post = await app.post(app.sally, chat, 'Add bananas.');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     const { turn } = (await app.record(chat))!;
-    expect(turn!.post!.id).toBe(post);
+    expect(turn!.posts.map(({ id }) => id)).toEqual([post]);
     const [, before] = await app.requests();
     await app.sally.client.patchMyProfile({ nickname: 'Salamander' });
     await app.script([{ text: 'Added.' }]);
@@ -154,7 +224,7 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     const chat = await app.sally.client.chats.open([]);
     await app.script([{ tool: 'wait_for_test', args: { id: 'x' } }], [{ text: 'It was cut off.' }]);
     const post = await app.post(app.sally, chat, 'Wait.');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.restart();
     expect((await app.reply(chat, post)).value.content).toBe('It was cut off.');
     expect(await app.star().toolRunsForTest()).toBe(1);
@@ -169,9 +239,9 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     const chat = await app.sally.client.chats.open([]);
     await app.script([{ hold: true }], [{ hold: true }], [{ text: 'A third try.' }]);
     const post = await app.post(app.sally, chat, 'Hello?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.restart();
-    await untilLogged('nebula.StarTest.hold', 'held', 2);
+    await untilHeld(2);
     await app.restart();
     expect((await app.reply(chat, post)).value.content).toMatch(/^Something went wrong/);
     expect((await app.requests()).length).toBe(2);
@@ -186,11 +256,11 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     await app.script([{ text: 'Hello.' }]);
     await app.star().holdSettingsForTest();
     const post = await app.post(app.sally, chat, 'Hello?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     for (const held of [2, 3]) {
       await app.star().holdSettingsForTest();
       await app.restart();
-      await untilLogged('nebula.StarTest.hold', 'held', held);
+      await untilHeld(held);
     }
     await app.star().releaseForTest();
     expect((await app.reply(chat, post)).value.content).toBe('Hello.');
@@ -198,11 +268,11 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
 
     await app.star().holdSettingsForTest();
     const next = await app.post(app.sally, chat, 'And now?');
-    await untilLogged('nebula.StarTest.hold', 'held', 4);
+    await untilHeld(4);
     for (const held of [5, 6, 7, 8]) {
       await app.star().holdSettingsForTest();
       await app.restart();
-      await untilLogged('nebula.StarTest.hold', 'held', held);
+      await untilHeld(held);
     }
     await app.star().holdSettingsForTest();
     await app.restart();
@@ -211,16 +281,20 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     app.dispose();
   });
 
-  it('ends with a post that says so when the model fails, and answers the next post', async () => {
+  // MUTATION: answer the first post alone, and the other is never answered.
+  it('ends with a post that says so when the model fails, which answers every post it had, and answers the next post', async () => {
     const app = await scriptedStar();
     const chat = await app.sally.client.chats.open([]);
-    await app.script([{ status: 400 }], [{ text: 'Hello.' }]);
+    await app.script([{ hold: true }, { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } }], [{ status: 400 }], [{ text: 'Hello.' }]);
     const failed = await app.post(app.sally, chat, 'Hello?');
-    expect((await app.reply(chat, failed)).value.content).toMatch(/^Something went wrong, and I couldn't finish/);
+    await untilHeld();
+    const joined = await app.post(app.sally, chat, 'Anyone?');
+    await app.star().releaseForTest();
+    expect((await app.reply(chat, failed)).value).toEqual({ content: expect.stringMatching(/^Something went wrong, and I couldn't finish/), answers: [failed, joined] });
     const next = await app.post(app.sally, chat, 'Hello again?');
     expect((await app.reply(chat, next)).value.content).toBe('Hello.');
     const [entry] = logged('nebula.Star.turn', 'turn failed');
-    expect(entry).toMatchObject({ level: 'error', data: { post: failed, sub: app.sally.sub, error: { message: expect.stringContaining('refused by the script') } } });
+    expect(entry).toMatchObject({ level: 'error', data: { posts: [failed, joined], subs: [app.sally.sub], error: { message: expect.stringContaining('refused by the script') } } });
     app.dispose();
   });
 
@@ -251,7 +325,7 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     await app.star().holdArgsForTest();
     await app.script([{ tool: 'wait_for_test', args: { id: 'x' } }]);
     const post = await app.post(app.sally, chat, 'Hello?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     // The post that says it stopped takes two seconds to store, and the tool's check ends in them.
     await app.land('slow', 2_000);
     await untilLogged('nebula.Star.turn', 'turn failed');
@@ -272,7 +346,7 @@ describe('what stops a turn, and what takes it up again', { timeout: 60_000 }, (
     const chat = await app.sally.client.chats.open([]);
     await app.script([{ hold: true }, { text: 'Hello.' }]);
     await app.post(app.sally, chat, 'Hello?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.land('slow-1', 2_000);
     await app.star().releaseForTest();
     const stored = (typeName: string): Promise<number> => app.inside((ctx) =>
@@ -316,7 +390,7 @@ describe('the agent\'s own grant', { timeout: 60_000 }, () => {
     await app.star().holdSettingsForTest();
     await app.script([{ text: 'Hello.' }]);
     const post = await app.post(app.sally, chat, 'Hello?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.jennifer.client.orgTree.revokePermission(APP_CHATS_NODE_ID, app.agent);
     await app.star().releaseForTest();
     expect((await app.reply(chat, post)).value.content).toMatch(/^Something went wrong/);
@@ -405,7 +479,7 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     const add = (post: unknown) => ({ tool: 'write_resources', args: { post, ops: { 'new:item': { op: 'create', typeName: 'Item', nodeId: app.lists, value: { name: 'Eggs', bought: false } } } } });
     await app.script([{ hold: true }, add(mine), add(earlier), add(elsewhere), add(7)], [{ text: 'None of those.' }]);
     const asked = await app.post(app.sally, chat, 'Add eggs.');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     for (const args of Object.values(await app.star().toolsOfferedForTest())) expect(args[0]).toBe('post');
     await app.star().releaseForTest();
     const refused = await app.callsOf((await app.reply(chat, asked)).id);
@@ -418,7 +492,7 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     const read = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
     await app.script([{ hold: true }, read], [{ text: 'Nothing.' }]);
     const last = await app.post(app.sally, chat, 'What is on the list?');
-    await untilLogged('nebula.StarTest.hold', 'held', 2);
+    await untilHeld(2);
     await app.script([{ ...read, args: { ...read.args, post: last } }], [{ text: 'Nothing.' }]);
     await app.star().releaseForTest();
     const allowed = await app.callsOf((await app.reply(chat, last)).id);
@@ -432,7 +506,7 @@ describe('what a turn may do', { timeout: 60_000 }, () => {
     await app.script([{ text: 'To Sally.' }], [{ text: 'To Sam.' }]);
     await app.reply(chat, await app.post(app.sally, chat, 'From Sally.'));
     await app.reply(chat, await app.post(app.sam, chat, 'From Sam.'));
-    expect(logged('nebula.Star.model').map(({ data }) => (data as { sub?: string }).sub))
+    expect(logged('nebula.Star.model').map(({ data }) => (data as { subs?: string[] }).subs?.join()))
       .toEqual([app.sally.sub, app.sam.sub]);
     app.dispose();
   });
@@ -458,7 +532,7 @@ describe('the names a turn knows people by', { timeout: 60_000 }, () => {
     await (env.PROFILE.getByName(profileId) as unknown as DurableObjectStub<ProfileTest>).setSilentForTest(true);
     await app.reply(chat, await app.post(app.sally, chat, 'Hello again?'));
     const [first, second] = await app.requests();
-    for (const request of [first, second]) expect(toAnswer(request!)).toContain('"from":"Sal"');
+    for (const request of [first, second]) expect(toAnswer(request!).map(({ from }) => from)).toEqual(['Sal']);
     expect(logged('nebula.Star.firstCalls', 'a call was not answered in time').map(({ data }) => (data as { calls: string[] }).calls)).toEqual([[`profile:${profileId}`]]);
     app.dispose();
   });
@@ -475,7 +549,7 @@ describe('the line a chat with one person begins with', { timeout: 60_000 }, () 
     await app.settings({ openingLine: 'Want to plan meals, or find a recipe?' });
     await app.reply(alone, await app.post(app.sally, alone, 'And another?'));
     await app.reply(both, await app.post(app.sally, both, 'Hello.'));
-    const said = (await app.requests()).map((messages) => messages[1]!.content.split('\n').filter((line) => line.startsWith('{')).map((line) => (JSON.parse(line) as { text: string }).text));
+    const said = (await app.requests()).map((messages) => linesIn(messages[1]!).map(({ text }) => text));
     expect(said).toEqual([
       ["I'm Agent. What can I do for you?", 'The second one.'],
       ["I'm Agent. Want to plan meals, or find a recipe?", 'The second one.', 'A crumble.', 'And another?'],
@@ -730,7 +804,7 @@ describe('what a page is sent while a turn runs', { timeout: 60_000 }, () => {
     const thinking = Array.from({ length: 25 }, () => [{ reasoning: 'Hm. ' }, { waitMs: 200 }]).flat();
     await app.script([...thinking, { hold: true }, { waitMs: 5_000 }, { text: 'Yes.' }]);
     const post = await app.post(app.sally, chat, 'Is there milk?');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     const quietFrom = Date.now();
     await app.star().releaseForTest();
     await app.reply(chat, post);

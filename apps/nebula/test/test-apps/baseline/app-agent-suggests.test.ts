@@ -13,7 +13,7 @@ import { notesOn } from './agent-notes';
 import type { StarTest } from './index';
 import { hear, scriptedStar, watchLogs } from './scripted-star';
 
-const { logged, untilLogged } = watchLogs();
+const { logged, untilHeld } = watchLogs();
 afterEach(() => { vi.useRealTimers(); });
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -115,7 +115,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     expect(sent).toContain('What can I bake?');
     expect(sent).not.toContain('Your notes about');
     expect(sent).not.toContain('Her knee is bad.');
-    expect(sent).not.toContain('# The post to answer');
+    expect(sent).not.toContain('# What to answer');
     expect(heard).toEqual([]);
     app.dispose();
   });
@@ -128,7 +128,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     await app.script([{ text: 'Rye.' }], [{ text: 'Not wanted.' }]);
     await app.star().holdSettingsForTest();
     const run = app.run();
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.ask(app.sally, app.alone, 'And which bread?');
     await app.star().releaseForTest();
     expect(await run).toEqual([]);
@@ -136,7 +136,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     app.at(2);
     await app.script([{ hold: true }, { text: 'Not wanted.' }], [{ text: 'Spelt.' }]);
     const next = app.run();
-    await untilLogged('nebula.StarTest.hold', 'held', 2);
+    await untilHeld(2);
     expect((await app.ask(app.sally, app.alone, 'And which flour?')).said).toBe('Spelt.');
     await app.star().releaseForTest();
     expect(await next).toEqual([]);
@@ -148,7 +148,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     app.at(4);
     await app.script([{ hold: true }, { text: 'Plan the week?' }], [{ text: 'Three months.' }], [{ text: 'Not wanted.' }]);
     const last = app.run();
-    await untilLogged('nebula.StarTest.hold', 'held', 3);
+    await untilHeld(3);
     await app.ask(app.sam, sams, 'For how long?');
     await app.star().releaseForTest();
     expect(await last).toEqual(['Plan the week?']);
@@ -228,7 +228,7 @@ describe('the daily run', { timeout: 60_000 }, () => {
     await app.settings({ speaksFirstAfterDays: 1 });
     await app.script([{ hold: true }, { text: 'Plan the week?' }], [{ text: 'Not wanted.' }]);
     const run = app.run();
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     app.at(2, 11 * 60_000);
     await app.star().releaseForTest();
     expect(await run).toEqual(['Plan the week?']);

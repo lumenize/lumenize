@@ -13,7 +13,9 @@ import type { InviteSummary } from '@lumenize/mesh/auth';
 import { scriptedStar, watchLogs } from './scripted-star';
 import type { ModelStep } from './index';
 
-const { logged, untilLogged } = watchLogs();
+const { logged, untilHeld, untilLogged } = watchLogs();
+// The answer is another object's round trip, which can take longer than `poll`'s 1 s on a busy machine.
+const REGISTRY_ANSWERS = { timeout: 15_000 };
 const untilWaiting = (count = 1): Promise<void> => untilLogged('nebula.Star.turn', 'turn waits for an answer', count);
 
 /** {@link scriptedStar}, with Sally in a chat of her own and an address nobody has. */
@@ -43,7 +45,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     await untilWaiting();
     await app.restart();
     // The Registry's answer comes on its own, before the restart or after it.
-    await expect.poll(async () => (await app.star().keptInvitesForTest()).length).toBe(1);
+    await expect.poll(async () => (await app.star().keptInvitesForTest()).length, REGISTRY_ANSWERS).toBe(1);
     const kept = await app.star().keptInvitesForTest();
     const { sub, profileId, outcome } = kept[0]!.answer.results[0]!;
     expect(outcome).toBe('invited');
@@ -52,7 +54,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
 
     await app.script([{ hold: true }, { text: 'Never said.' }]);
     await app.star().deliverInviteForTest();
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     await app.script([{ tool: 'open_chat', args: { people: [sub], text: 'Sally invited her sister.' } }], [{ text: 'Done.' }]);
     await app.restart();
     expect((await app.reply(app.chat, post)).value.content).toBe('Done.');
@@ -100,7 +102,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
       await app.script(app.invite(app.sue), [{ text: 'I couldn\'t invite her.' }]);
       const asked = app.ask(app.sally, app.chat, 'add my sister');
       await untilWaiting(i + 1);
-      await expect.poll(async () => (await app.star().keptInvitesForTest()).length).toBe(1);
+      await expect.poll(async () => (await app.star().keptInvitesForTest()).length, REGISTRY_ANSWERS).toBe(1);
       await app.star().deliverInviteForTest(instead);
       const { said, calls: [call, ...more] } = await asked;
       expect(said).toBe('I couldn\'t invite her.');
@@ -110,7 +112,7 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
-  // MUTATIONS: set no limit, and her next post is never answered. Set none as the Star starts. Take
+  // MUTATIONS: set no limit, and neither post is ever answered. Set none as the Star starts. Take
   // an answer that comes after the limit for the call that waits now.
   it.each([['', false], [', and the Star restarted meanwhile', true]])('goes on once its time is up, where no answer came%s', async (_, restarts) => {
     const app = await alone();
@@ -120,23 +122,25 @@ describe('an invite by the agent', { timeout: 60_000 }, () => {
     const first = await app.post(app.sally, app.chat, 'add my sister');
     await untilWaiting();
     const next = await app.post(app.sally, app.chat, 'and what is on the list?');
-    await app.script([{ text: 'I heard nothing back.' }], app.invite(app.sue), [{ text: 'Milk.' }]);
+    await app.script([{ text: 'I heard nothing back. The list has milk.' }], app.invite(app.sue), [{ text: 'She is in.' }]);
     if (restarts) {
       await app.star().setWaitForTest(1_500);
       await app.restart();
     }
-    expect((await app.reply(app.chat, first)).value.content).toBe('I heard nothing back.');
+    // The post that came while it waited is before the model as the turn goes on.
+    expect((await app.reply(app.chat, first)).value).toEqual({ content: 'I heard nothing back. The list has milk.', answers: [first, next] });
     expect((await app.rounds()).flatMap(({ calls }) => calls)[0]!.error).toMatch(/nobody knows whether the invite was sent/);
 
-    // Her next post's turn waits for an invite of its own when the first one's answer comes.
+    // A later turn waits for an invite of its own when the first one's answer comes.
     await app.star().setWaitForTest(60_000);
+    const later = await app.post(app.sally, app.chat, 'try my sister again');
     await untilWaiting(2);
-    await expect.poll(async () => (await app.star().keptInvitesForTest()).length).toBe(2);
+    await expect.poll(async () => (await app.star().keptInvitesForTest()).length, REGISTRY_ANSWERS).toBe(2);
     await app.star().deliverInviteForTest();
     await untilLogged('nebula.Star.turn', 'an answer came after its turn had gone on');
     expect((await app.record(app.chat))?.turn?.waiting).toBeDefined();
     await app.star().deliverInviteForTest();
-    expect((await app.reply(app.chat, next)).value.content).toBe('Milk.');
+    expect((await app.reply(app.chat, later)).value.content).toBe('She is in.');
     expect(logged('nebula.Star.turn', 'turn went on').length).toBe(2);
     app.dispose();
   });

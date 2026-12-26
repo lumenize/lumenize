@@ -9,6 +9,7 @@ import { clearDebugSink, setDebugSink, type DebugLogOutput } from '@lumenize/deb
 import { Browser } from '@lumenize/testing';
 import { APP_CHATS_NODE_ID, postsOf, ROOT_NODE_ID, writtenByAgent } from '@lumenize/resources';
 import type { _File, SnapshotMeta } from '@lumenize/resources';
+import { contentText, type ChatMessage } from '../../../src/codegen-loop';
 import type { StoredRound } from '../../../src/model-reply';
 import type { ChatRecord } from '../../../src/agent-turn';
 import { CHAT_MESSAGE_ONTOLOGY_VERSION } from '../../../src/chat-constants';
@@ -33,11 +34,13 @@ export function watchLogs() {
   afterEach(() => { clearDebugSink(); });
   const logged = (namespace: string, message?: string): DebugLogOutput[] =>
     entries.filter((e) => e.namespace === namespace && (message === undefined || e.message === message));
+  const untilLogged = (namespace: string, message: string, count = 1): Promise<void> => vi.waitFor(() => {
+    expect(logged(namespace, message).length).toBeGreaterThanOrEqual(count);
+  }, { timeout: 15_000, interval: 20 });
   return {
-    logged,
-    untilLogged: (namespace: string, message: string, count = 1): Promise<void> => vi.waitFor(() => {
-      expect(logged(namespace, message).length).toBeGreaterThanOrEqual(count);
-    }, { timeout: 15_000, interval: 20 }),
+    logged, untilLogged,
+    /** Wait until the scripted model has held its call for the `count`th time in the test. */
+    untilHeld: (count = 1): Promise<void> => untilLogged('nebula.StarTest.hold', 'held', count),
   };
 }
 
@@ -54,6 +57,22 @@ export async function hear(person: Person, chat: string): Promise<Piece[]> {
   });
   await person.client.resources.subscribeCurrent(postsOf(chat)).ready;
   return pieces;
+}
+
+/** A chat's post, as its line in a message to the model has it. */
+export interface PostLine { id?: string; at?: string; from: string; sub?: string; text: string; files?: unknown[] }
+
+/** The posts that a message to the model holds, in the order they stand in it. */
+export function linesIn({ content }: { content: unknown }): PostLine[] {
+  return contentText(content as ChatMessage['content']).split('\n').filter((line) => line.startsWith('{"')).map((line) => JSON.parse(line) as PostLine);
+}
+
+/** The posts that a request tells the model to answer, each as its line has it. */
+export function toAnswer(messages: ReadonlyArray<{ role: string; content: unknown }>): PostLine[] {
+  const asked = messages.filter(({ role }) => role === 'user');
+  const lines = asked.flatMap(linesIn);
+  return asked.flatMap((message) => [...JSON.stringify(message.content).matchAll(/- the post `([^`]+)`/g)])
+    .map(([, id]) => lines.find((line) => line.id === id)!);
 }
 
 /**
@@ -118,8 +137,8 @@ export async function scriptedStar(types = TYPES) {
     (await client.resources.queryCurrent({ typeName: '_ChatRound', nodeId: APP_CHATS_NODE_ID, filter: {} })).snapshots
       .map(({ value }) => value as unknown as StoredRound & { message: string })
       .sort((a, b) => a.index - b.index);
-  const callsOf = async (written: string): Promise<StoredRound['calls']> =>
-    (await rounds()).filter(({ message }) => message === written).flatMap(({ calls }) => calls);
+  const roundsOf = async (written: string) => (await rounds()).filter(({ message }) => message === written);
+  const callsOf = async (written: string): Promise<StoredRound['calls']> => (await roundsOf(written)).flatMap(({ calls }) => calls);
 
   return {
     galaxy, dev, studio, agent: `agent:${galaxy}`, jennifer, sally, sam, star, inside, postsOn,
@@ -136,9 +155,11 @@ export async function scriptedStar(types = TYPES) {
     /** Each chat Clef 2 was sent. The last line is the post it was asked about. */
     clefAsked: (): Promise<string[]> => star().clefAskedForTest() as unknown as Promise<string[]>,
     record,
-    /** Wait until the chat's record says that `post` was the last one taken up, with no turn after it. */
+    /** Wait until `post` has been taken in, and the turn that took it in is over with none after it. */
     settled: (chat: string, post: string): Promise<void> => vi.waitFor(async () => {
-      expect(await record(chat)).toEqual({ settledThrough: { id: post, validFrom: expect.any(String) } });
+      const written = (await postsOn(chat)).find(({ id }) => id === post)!.meta.validFrom;
+      const { takenThrough, turn } = (await record(chat))!;
+      expect([turn, takenThrough!.validFrom >= written]).toEqual([undefined, true]);
     }, { timeout: 15_000 }),
     post,
     /** The agent's post that answers a post, once it is there. */
@@ -152,6 +173,8 @@ export async function scriptedStar(types = TYPES) {
     rounds,
     /** The calls of the turn that wrote a reply, in order. */
     callsOf,
+    /** The ids of the posts that each round of that turn was first shown. */
+    postsShownIn: async (written: string): Promise<Array<string[] | undefined>> => (await roundsOf(written)).map(({ posts }) => posts?.map(({ id }) => id)),
     /** What the agent has posted in a chat where it answered nobody, oldest first. */
     spokeFirst: async (chat: string): Promise<string[]> => (await postsOn(chat))
       .filter(({ meta, value }) => writtenByAgent(meta) && !value.answers).map(({ value }) => value.content),

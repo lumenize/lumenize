@@ -169,11 +169,12 @@ function fenced(text: string): string {
 }
 
 /**
- * A post's attachments as its turn's prompt carries them: a block of text, the pictures after it,
+ * Posts' attachments as a turn's prompt carries them: a block of text, the pictures after it,
  * and the lines its log records, which name each file and hold none of its content.
- * `read` answers the bytes of a text file.
+ * `read` answers the bytes of a text file, and `shown` is the size of the pictures that the turn has
+ * been shown already.
  */
-export async function promptAttachments(files: readonly _File[], read: ReadFile): Promise<{
+export async function promptAttachments(files: readonly _File[], read: ReadFile, shown = 0): Promise<{
   text: string; pictures: StoredImagePart[]; lines: string[];
 }> {
   const items: string[] = [];
@@ -184,7 +185,6 @@ export async function promptAttachments(files: readonly _File[], read: ReadFile)
     const named: NamedFile = { id: file.id, name: file.name, type: file.type };
     return { file: named, unreadable: `${attachmentLabel(named)}: its bytes could not be read.` };
   };
-  let shown = 0;
   for (const answer of await Promise.all(files.map((file) => openAttachment(file, read).catch(() => unread(file))))) {
     const label = attachmentLabel(answer.file);
     const refused = 'picture' in answer ? pastTurnLimit(answer.picture.bytes, shown) : undefined;

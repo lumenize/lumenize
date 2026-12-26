@@ -10,12 +10,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { CHAT_LABEL, ORG_TREE_QUERY, writtenByAgent, type OrgNodeValue } from '@lumenize/resources';
 import type { StoredRound } from '../../../src/model-reply';
-import { hear, scriptedStar, watchLogs } from './scripted-star';
+import { hear, linesIn, scriptedStar, toAnswer, watchLogs } from './scripted-star';
 import { failingGalaxyReads, type ProfileTest } from './index';
 
-const { logged, untilLogged } = watchLogs();
+const { logged, untilHeld } = watchLogs();
 afterEach(() => { vi.useRealTimers(); });
-const untilHeld = (): Promise<void> => untilLogged('nebula.StarTest.hold', 'held');
 
 /** {@link scriptedStar}, with the chat of Sally and Sam open and a name on each one's Profile. */
 async function inCompany() {
@@ -155,6 +154,102 @@ describe('which posts the agent answers where two people are', { timeout: 60_000
   });
 });
 
+describe('a turn for more than one person', { timeout: 60_000 }, () => {
+  const add = (nodeId: string, name: string, post?: string) => ({
+    tool: 'write_resources', args: { ...(post ? { post } : {}), ops: { [`new:${name}`]: { op: 'create', typeName: 'Item', nodeId, value: { name, bought: false } } } },
+  });
+
+  /** {@link inCompany} with a turn for Sally's "hello" in its last call, so that what is posted next waits. */
+  async function busy() {
+    const app = await inCompany();
+    await app.script([{ hold: true }, { text: 'Hello.' }]);
+    const hello = await app.post(app.sally, app.both, '@agent hello');
+    await untilHeld();
+    /** Let that turn end, and hold the first call of the next, whose posts the script can then name. */
+    const next = async (...replies: Parameters<typeof app.script>): Promise<void> => {
+      await app.script([{ hold: true }, ...replies[0]!], ...replies.slice(1));
+      await app.star().releaseForTest();
+      await untilHeld(2);
+      await app.star().releaseForTest();
+    };
+    return { ...app, hello, next };
+  }
+
+  // Sam alone may write at his node. MUTATIONS: run every call under the claims on the first post.
+  // Run each under those on the newest. Answer the first post alone.
+  it('does what each of them asked under that one\'s claims, and answers both in one post', async () => {
+    const app = await busy();
+    const hers = await app.post(app.sally, app.both, '@agent add bananas to the list');
+    const his = await app.post(app.sam, app.both, '@agent plan dinner on my own list');
+    await app.next([add(app.sams, 'Rice', his), add(app.lists, 'Bananas', hers), add(app.sams, 'Beans', hers)], [{ text: 'Both done.' }]);
+    const { id, value } = await app.reply(app.both, his);
+    expect(value).toEqual({ content: 'Both done.', answers: [hers, his] });
+    expect((await app.callsOf(id)).map(({ messageSnapshot, claims, error }) => [messageSnapshot!.id, claims!.sub, claims!.act?.sub, error])).toEqual([
+      [his, app.sam.sub, app.agent, undefined],
+      [hers, app.sally.sub, app.agent, undefined],
+      [hers, app.sally.sub, app.agent, expect.stringMatching(/permission/i)],
+    ]);
+    const written = (await app.jennifer.client.resources.queryCurrent({ typeName: 'Item', nodeId: app.sams, filter: {} })).snapshots;
+    expect(written.map(({ value: { name }, meta }: any) => [name, meta.recordedClaims.sub, meta.recordedClaims.act.sub])).toEqual([['Rice', app.sam.sub, app.agent]]);
+    expect((await app.items(app.lists)).map(({ name }) => name)).toEqual(['Bananas']);
+    app.dispose();
+  });
+
+  // MUTATIONS: take the first post where a call names none. Let a call name any post the model was shown.
+  it('runs no call that names nobody\'s post, or one that Clef 2 passed over', async () => {
+    const app = await busy();
+    await app.clef(0.9, 0.1, 0.9);
+    const hers = await app.post(app.sally, app.both, 'add bananas');
+    const between = await app.post(app.sam, app.both, 'I am so tired');
+    const his = await app.post(app.sam, app.both, 'and add rice');
+    await app.next([add(app.lists, 'Bananas'), add(app.lists, 'Rice', between), add(app.lists, 'Milk', app.hello)], [{ text: 'I added nothing.' }]);
+    const { id, value } = await app.reply(app.both, his);
+    expect(value.answers).toEqual([hers, his]);
+    const calls = await app.callsOf(id);
+    expect(calls.map(({ error }) => error)).toEqual([
+      `you have several posts to answer, so say in post which one this call is for: ${hers}, ${his}`,
+      `post is "${between}", which is no post you are to answer. Name one of these: ${hers}, ${his}`,
+      `post is "${app.hello}", which is no post you are to answer. Name one of these: ${hers}, ${his}`,
+    ]);
+    expect(calls.some((call) => 'claims' in call)).toBe(false);
+    expect(await app.items(app.lists)).toEqual([]);
+
+    // The model is shown the one that is for somebody else, in its place, and its round keeps it too.
+    const request = (await app.requests())[1]!;
+    expect(linesIn(request[1]!).filter(({ sub }) => sub).map((line) => line.id)).toEqual([app.hello, hers, between, his]);
+    expect(toAnswer(request).map((line) => line.id)).toEqual([hers, his]);
+    expect((await app.postsShownIn(id))[0]).toEqual([hers, between, his]);
+    app.dispose();
+  });
+
+  // MUTATIONS: take every new post as one to answer. Show the model only those. Leave out what the
+  // agent itself wrote there meanwhile. Keep on the round only the posts that are for the agent.
+  it('is shown what comes while it runs, for the agent or not, and what the agent wrote from another chat', async () => {
+    const app = await inCompany();
+    const query = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
+    await app.script([{ hold: true }, query], [query], [{ text: 'Milk.' }]);
+    const hers = await app.post(app.sally, app.both, '@agent what is on the list?');
+    await untilHeld();
+    const alone = await app.sam.client.chats.open([]);
+    await app.clef(0.1);
+    const tired = await app.post(app.sam, app.both, 'I am so tired');
+    await app.star().scriptModelForTest([{ tool: 'open_chat', args: { people: [app.sally.sub], text: 'Sam asks for quiet.' } }], [{ text: 'Told her.' }], [query], [{ text: 'Milk.' }]);
+    await app.reply(alone, await app.post(app.sam, alone, 'ask Sally for quiet'));
+    await app.star().releaseForTest();
+
+    const { id, value } = await app.reply(app.both, hers);
+    expect(value).toEqual({ content: 'Milk.', answers: [hers] });
+    expect(await app.askedAbout()).toEqual(['Sam: I am so tired']);
+    const last = (await app.requests()).at(-1)!;
+    const news = last.filter(({ role }) => role === 'user').slice(1);
+    expect(news.map((message) => linesIn(message).map(({ from, text }) => [from, text]))).toEqual([[['Sam', 'I am so tired'], ['Agent (you)', 'Sam asks for quiet.']]]);
+    expect(news[0]!.content).toContain('None of those posts is for you.');
+    expect(await app.postsShownIn(id)).toEqual([[hers], [tired], undefined]);
+    expect(logged('nebula.Star.turn', 'post passed over').map(({ data }) => (data as { post: string }).post)).toEqual([tired]);
+    app.dispose();
+  });
+});
+
 describe('asking the person who can say yes', { timeout: 60_000 }, () => {
   const QUESTION = 'Sam, Sally would like to know what is on your list. May I tell her?';
 
@@ -198,8 +293,8 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
-  // MUTATIONS: send Clef 2 or the model what the agent wrote later, as if it came first. Leave it out
-  // of the model's request, and the agent asks him the same thing again.
+  // MUTATIONS: send Clef 2 what the agent wrote later. Send the model the posts that wait after the
+  // rest, or with no time, and "sure" seems to answer the question.
   it('is not answered by a post that he wrote before the agent asked', async () => {
     const app = await inCompany();
     await app.script([{ hold: true }, { text: QUESTION }], [{ text: 'Sure what?' }]);
@@ -212,11 +307,10 @@ describe('asking the person who can say yes', { timeout: 60_000 }, () => {
     const [toClef] = await app.clefAsked();
     expect(toClef).toMatch(/list\?\nSam: sure$/);
     expect(toClef).not.toContain(QUESTION);
-    const [, { content }] = (await app.requests())[1] as [unknown, { content: string }];
-    const [soFar, after] = content.split('# The post to answer');
-    expect(soFar).not.toContain(QUESTION);
-    expect(after!.indexOf('"sure"')).toBeLessThan(after!.indexOf('# What you wrote after that post'));
-    expect(after!.indexOf(QUESTION)).toBeGreaterThan(after!.indexOf('# What you wrote after that post'));
+    const [, prompt] = (await app.requests())[1]!;
+    const [, sure, question, ...none] = linesIn(prompt!);
+    expect([sure!.text, question!.text, none]).toEqual(['sure', QUESTION, []]);
+    expect(sure!.at! < question!.at!).toBe(true);
     app.dispose();
   });
 

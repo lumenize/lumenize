@@ -144,13 +144,15 @@ Then come the reviewers, the full suites and the sweep.
 
 **Decided in the build** (Claude, 2026-12-25). The section left these open:
 
-- **`takenThrough` replaces `settledThrough` on the chat's record.** It names the newest post of a person's that a turn has taken in, whether the agent answers it or passed it over. The write that puts posts into a turn moves it. A mesh node's moments only go forward, so every post after it is new. A passed-over post is not after it, so nobody asks about it again. A post that comes during the last call to the model is after it, so it starts the next turn.
+- **`takenThrough` replaces `settledThrough` on the chat's record.** It names the newest post that a turn has taken in, whoever wrote it, and whether the agent answers it or passed it over. The write that puts posts into a turn moves it. A mesh node's moments only go forward, so every post after it is new. A passed-over post is not after it, so nobody asks about it again. A post that comes during the last call to the model is after it, so it starts the next turn.
 - **The progress stream names the turn's first post to answer, and keeps to it for the whole turn.** The page in `packages/ui/src/running-turn.ts` starts its clock again when that id changes, and takes the turn as over once a reply answers it. The reply answers every post of the turn, so the first one does both. Nothing is sent until the turn knows that a post is for the agent. RM401's page needs an id that never changes too.
 - **A new post is on the turn's record before the model is shown it.** The record holds what the model is sent of it, its notes and files included, and which call it goes ahead of. So a restart during that call sends the same posts in the same place, and Clef 2 is not asked again. A post that came meanwhile is added after them. After a restart before that write, the post is still new, and it is taken in again from the start.
 - **A person who posts while the agent speaks first ends that turn, as today.** Its prompt has no post to answer, and its tools have nobody's claims. The next turn starts at once with the post.
 - **`KEPT_GENERATION` stays at 6.** No scenario that leases a kept app posts in an app's chat. A lease also empties the app's `.dev` Star, and no table changed.
-- **The notes about a person come with the first post of theirs that the turn is to answer.** Reading them takes that person's own claims. A post that Clef 2 passed over asked the agent for nothing, so nothing runs under its claims.
+- **The notes about a person come with the first post of theirs that the turn is to answer.** They are read under the claims on that post. A post that Clef 2 passed over asked the agent for nothing, so no notes come with it and no call runs under its claims.
 - **What the agent posts in the chat from another turn is shown too, in its place.** While Sam and Sally's chat has a turn, the agent may ask something there for Sam from his own chat. A "sure" that follows then has its question in front of it.
+- **Whether posts are for the agent is asked about all at once.** Each is a question of its own to Clef 2, sent the chat up to that post. A limit of 5 s holds for each, so several posts wait no longer than one does.
+- **The first round's `posts` are those the turn started with, passed-over ones among them.** A reader of the rounds then sees what the model had been shown, from the first call on.
 
 **Build notes.**
 
@@ -160,6 +162,30 @@ Then come the reviewers, the full suites and the sweep.
 - **Mutations, each caught.** Take whatever post a call names. Hand the tool the name with its own arguments. Leave the argument out of the tools sent. Offer it in a turn with no post. Drop it quietly in a turn with no post.
 - **A flake.** `packages/resources/test/client-resources.test.ts`, "sends the batch again at once…", failed once while two suites ran side by side. It passed three times alone, with nothing changed. It counts the batches that time out, and this phase changed no code it runs.
 - **Left for phase 2.** `/simplify`, since phase 2 rewrites the same lines. No `/live` run: phase 4 runs every `app-agent-…` scenario.
+
+*Phase 2, a turn takes in every post:*
+
+- **What it does.** The turn's record holds `posts`, and `shown`, which is what the model is sent besides the rounds. The first of `shown` is the prompt. Each other one holds the posts that came while the turn ran, and the round it goes ahead of. `postsAround` is gone, with the part of the prompt named "What you wrote after that post".
+- **What `TurnParts` asks of an agent changed.** `postsForAgent` replaces `shouldAnswer`: it is handed several posts, and answers the ones that are for the agent. `laterMessages` is new, and makes what the model is sent of the posts that came meanwhile.
+- **The log.** A line about a turn has `posts` and `subs` where it had `post` and `sub`. "Post passed over" still names one `post`, and so does a line about a question to Clef 2.
+- **Mutations, each caught, on the assertion it was aimed at:**
+  - *Which posts:* start a second turn beside the first. Never look for new posts. Look for them after the last call too. Take a new post as one to answer whoever it is for.
+  - *Whose claims:* run each call under those on the first post, or on the newest. Take the first post where a call names none. Let a call name any post the model was shown. Count the posts to answer as the call runs.
+  - *What the model is sent:* cut the posts that wait. Send every post there is. Leave out a post's time. Send Clef 2 what came later. Show only the posts that are for the agent, or none of the agent's own.
+  - *A restart:* keep in memory alone what a joined post added, its text or its id. Put the joined posts after the round. Make the prompt again.
+  - *Notes and files:* read each person's notes under the first post's claims. Send them again. Send those of somebody whose post was passed over. Open no file of a joined post. Count its pictures alone.
+  - *The end:* answer the first post alone, in a failure and in a reply. Send the page its progress for the newest post.
+- **What a turn can now be told late.** A post that joins just before a turn runs out of time is answered by the post that says it took too long. The person can post again, as that post says.
+- **What a chat's record holds.** It is one value in the Star's storage, which may hold 8 MB with its key, and the text of every file a turn was shown is in it. A post has no limit on its files, and each text file may add 64 KiB. Past about 120 of those in one turn the write fails, and the turn ends with the post that says something went wrong. One post could do that before this row too. Several posts now share the room.
+- **What `/simplify` changed.** `postsIn` leaves out what a turn has taken in, where each caller did so itself. `AgentTurns` picks the posts for the agent by id, so an agent may answer them in any order. `laterMessages` is handed every post the turn is to answer, as `firstMessages` is. The tests read rounds, prompts and a held call through shared helpers in `scripted-star.ts`.
+- **What `/simplify` proposed, and why it was left:**
+  - *Skip the look for new posts when none was committed since the last one.* It would save about 0.1 s of a turn of 50 rounds, for a flag in memory that a restart loses.
+  - *Hand an agent whole posts, not their ids and moments.* TypeScript lets a whole post stand where an id and a moment are wanted, so one slip would keep a post's text in the chat's record.
+  - *Read the app's settings and names as the Star itself.* They are read under the claims on the turn's first post, as they were under the one post before. In a shared chat that can be a post that Clef 2 then passes over. It is a candidate for a row, since `.claude/rules/security.md` lets a Star read them as itself only in a turn that answers nobody.
+- **One file at random:** `entrypoint.ts`. Every scenario runs through it, so nothing there was edited. It has two imports from `@lumenize/mesh/client` that could be one.
+- **A chat's record from before this phase is not read.** No code turns its `settledThrough` into `takenThrough`, since pre-alpha's one wipe comes before anybody's data has to last.
+- **A flake.** `app-agent-invites.test.ts`, "goes on with its answer after a restart…", failed once while other suites ran beside it. It passed 4 of 4 alone, with nothing changed. It gave the Registry's answer 1 s, which is `expect.poll`'s own limit, and now gives it the 15 s that the other waits have.
+- **Runs.** Every `app-agent…` file of the baseline lane, `for-docs-app-agent.test.ts` and `attachments.test.ts` pass. The whole `apps/nebula` suite waits for the close. So do the live scenarios, which phase 4 runs.
 
 ## RM407: Our components pass the keyboard and screen-reader checks
 

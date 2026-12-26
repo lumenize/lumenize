@@ -16,7 +16,7 @@ import { scriptedStar, watchLogs, type Person } from './scripted-star';
 import { notesOn } from './agent-notes';
 import type { ProfileTest } from './index';
 
-const { logged, untilLogged } = watchLogs();
+const { logged, untilHeld, untilLogged } = watchLogs();
 const HEADING = '# Your notes about';
 
 async function withNotes() {
@@ -59,12 +59,38 @@ describe('the notes about a person', { timeout: 60_000 }, () => {
     app.dispose();
   });
 
+  // MUTATIONS: read them all under the claims on the first post, and Sam's are Sally's. Send them
+  // again with a person's next post. Send those of a person whose post is for somebody else.
+  it('come with the first post of each person that a turn answers, and once', async () => {
+    const app = await withNotes();
+    await app.notes(app.sally, '- Allergic to peanuts.');
+    await app.notes(app.sam, '- Cooks for two.');
+    const query = { tool: 'query_resources', args: { typeName: 'Item', nodeId: app.lists } };
+    await app.script([{ hold: true }, query], [{ hold: true }, query], [{ hold: true }, query], [{ text: 'Hello.' }]);
+    await app.post(app.sally, app.both, '@agent hello');
+    await untilHeld();
+    await app.clef(0);
+    await app.post(app.sam, app.both, 'I am so tired');
+    await app.post(app.sally, app.both, '@agent and milk?');
+    await app.star().releaseForTest();
+    await untilHeld(2);
+    await app.post(app.sam, app.both, '@agent and rice?');
+    await app.star().releaseForTest();
+    await untilHeld(3);
+    const last = await app.post(app.sam, app.both, '@agent and beans?');
+    await app.star().releaseForTest();
+    await app.reply(app.both, last);
+    const sent = (await app.requests()).at(-1)!.filter(({ role }) => role === 'user').map(({ content }) => ['peanuts', 'Cooks for two'].filter((word) => content.includes(word)));
+    expect(sent).toEqual([['peanuts'], [], ['Cooks for two'], []]);
+    app.dispose();
+  });
+
   // MUTATIONS: write the text whatever has been written since. Stop at the first refusal.
   it('hold the edits of two turns that read them at once', async () => {
     const app = await withNotes();
     await app.script([{ hold: true }, app.edit('- Allergic to peanuts.')], [{ hold: true }, app.edit('- Cooks for two.')], [{ text: 'Noted.' }], [{ text: 'Noted.' }]);
     const asked = [app.ask(app.sally, app.alone, 'I am allergic to peanuts'), app.ask(app.sally, app.both, '@agent I cook for two')];
-    await untilLogged('nebula.StarTest.hold', 'held', 2);
+    await untilHeld(2);
     await app.profile(app.sally).setNotesFaultForTest('two read before either writes');
     await app.star().releaseForTest();
     for (const { calls } of await Promise.all(asked)) expect(calls.map(({ result, error }) => error ?? result)).toEqual([{ saved: true }]);
@@ -117,7 +143,7 @@ describe('the notes about a person', { timeout: 60_000 }, () => {
     await app.notes(app.sally, '- Her knee is bad.');
     await app.script([{ hold: true }, app.edit('- Eats at eight.')]);
     await app.post(app.sally, app.alone, 'we eat at eight now');
-    await untilLogged('nebula.StarTest.hold', 'held');
+    await untilHeld();
     // The turn's record holds its prompt until it ends, so a look now shows that the look can see.
     expect(await app.storage()).toContain('Her knee');
     await app.jennifer.client.resources.resetDevData();

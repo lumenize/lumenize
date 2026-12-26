@@ -25,7 +25,7 @@ import { agentOfStar, APP_CHATS_NODE_ID, appOfStar, Resources } from '@lumenize/
 import type { Snapshot, OntologySource, ResourcesHost, ResourcesRequests, ResourcesResults, SyncPageFigures } from '@lumenize/resources';
 import type { Galaxy } from './galaxy';
 import { AgentTurns, type TurnParts } from './agent-turn';
-import { APP_AGENT_TOOLS, AppAgentSources, appAgentMessages, shouldAnswer, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
+import { APP_AGENT_TOOLS, AppAgentSources, appAgentLaterMessages, appAgentMessages, postsForAgent, type AppAgentHost, type AppAgentNode, type AppAgentResults } from './app-agent';
 import { speakInQuietChats } from './quiet-chats';
 import { chatsNodeOf, openChat, peopleIn } from './app-chats';
 import type { ReadFile } from './attachments';
@@ -92,10 +92,11 @@ export class Star extends ScopedMeshDO implements ResourcesHost, AppAgentNode {
       // No person holds a grant on `chats` itself, so nobody in a chat reads what the agent looked up.
       roundsOn: APP_CHATS_NODE_ID,
       tools: APP_AGENT_TOOLS, host: { plane, sources, lmz: () => this.lmz, fileBytes }, toolArgs: () => this.#toolArgsFacet(),
-      shouldAnswer: ({ chat, post }) => shouldAnswer({ chat, post, plane, sources, agent: agent() }, {
-        env: this.env, lanes: this.modelLanesFor(chat), log: 'nebula.Star', about: { instanceName: this.lmz.instanceName, chat, post: post.id },
+      postsForAgent: (asked) => postsForAgent({ ...asked, plane, sources, agent: agent() }, {
+        env: this.env, lanes: this.modelLanesFor(asked.chat), log: 'nebula.Star', about: { instanceName: this.lmz.instanceName, chat: asked.chat },
       }),
       firstMessages: (turn) => appAgentMessages({ ...turn, plane, sources, agent: agent(), fileBytes, draw: this.drawForSuggestion() }),
+      laterMessages: (turn) => appAgentLaterMessages({ ...turn, plane, sources, agent: agent(), fileBytes }),
       // Every picture on a Star is a stored file. Only a Galaxy's Workspace keeps one by its `oid`.
       pictureBytes: (picture) => fileBytes((picture as { fileId: string }).fileId),
       // With two people in a chat, the words may say what the agent read for one of them, and until

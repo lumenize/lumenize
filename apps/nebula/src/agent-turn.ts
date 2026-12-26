@@ -1,6 +1,6 @@
 /**
- * An agent's turns in the chats of one mesh node: which post it takes up next, the calls to the
- * model and to its tools, the rounds that record them, and the reply.
+ * An agent's turns in the chats of one mesh node: which posts each answers, the calls to the model
+ * and to its tools, the rounds that record them, and the reply.
  *
  * It is written for the agent of any mesh node. What one agent has of its own comes in
  * {@link TurnParts}: who it is, its tools, what its model is sent first.
@@ -9,6 +9,10 @@
  * own storage says how far its posts have been taken up and which turn is in progress. Whatever
  * may begin a turn calls {@link AgentTurns.start}, which reads the record and writes the new turn
  * into it in one synchronous step, so whatever comes second finds the turn there.
+ *
+ * **A turn answers every post that waits, whoever wrote it.** It starts with those there are, and its
+ * model is shown each new one before its next call. Each call of a tool names the post it is for, and
+ * runs under the claims on that one.
  *
  * **A turn may answer no post,** where the agent speaks first. It has nobody's claims, so it has only
  * the tools that need none, and it gives way to the next post.
@@ -54,10 +58,15 @@ export interface TurnRecord {
    * chat may create a post, and one created under this id first would take the reply's place.
    */
   message: string;
-  /** The post it answers. A turn with none is one where the agent speaks first. */
-  post?: MessageSnapshot;
-  /** What the model is sent ahead of the rounds, kept so that a turn taken up again sends the same. */
-  prompt?: ChatMessage[];
+  /**
+   * The posts it is to answer, in the order they were written. A call may be for no other, and the
+   * reply answers them all. A turn with none is one where the agent speaks first. Until `shown` is
+   * there, they are all that waited as it started, and some of those may not be for the agent.
+   */
+  posts: MessageSnapshot[];
+  /** What the model is sent besides the rounds, kept so that a turn taken up again sends the same.
+   *  The first is the turn's prompt, and each other holds posts that came while it ran. */
+  shown?: Shown[];
   /** The round whose model call a restart cut off, which is made once more and no more than that. */
   cutAt?: number;
   /** How many restarts cut it off before it had a prompt. */
@@ -65,6 +74,16 @@ export interface TurnRecord {
   /** What the turn waits for ({@link Later}), with the id that the answer brings back and whose
    *  claims the call ran under. The call is the first in the last round with no outcome. */
   waiting?: { id: string; waitMs: number; unanswered: Outcome; acted: Attribution };
+}
+
+/** What the model is sent just ahead of one of a turn's rounds. */
+interface Shown {
+  /** That round's index. */
+  before: number;
+  /** The posts of people it is first shown there, the ones that are not for the agent among them. The
+   *  round keeps them as its own `posts`. */
+  posts: MessageSnapshot[];
+  messages: ChatMessage[];
 }
 
 /** Whose claims a call ran under, as its round records them. */
@@ -75,13 +94,13 @@ type Outcome = Pick<StoredCall, 'result' | 'error'>;
 
 /** What a mesh node keeps for each chat, at `chat:` and the id of the chat's orgTree node. */
 export interface ChatRecord {
-  /** The last post taken up. The next is the first after it, in the order they were written. */
-  settledThrough?: MessageSnapshot;
+  /** The newest post that a turn has taken in, whoever wrote it. What was posted after it is new. */
+  takenThrough?: MessageSnapshot;
   turn?: TurnRecord;
 }
 
-/** Where a turn is: the chat, and the post in it that the turn answers, if it answers one. */
-export interface TurnAt { chat: string; post?: MessageSnapshot }
+/** The chat a turn is in, and every post there that it is to answer. */
+export interface TurnAt { chat: string; posts: MessageSnapshot[] }
 
 /** Where a tool runs: the chat, and an id for the call, which a later answer brings back. */
 export interface CallAt { chat: string; call: string }
@@ -126,11 +145,14 @@ export interface TurnParts<Host> {
   host: Host;
   /** The validator that has each tool's {@link AgentTool.argsType}. */
   toolArgs: () => ParserValidator;
-  /** Whether the agent should answer the post. A turn asks before it sends a page anything, so a
-   *  post passed over leaves no trace in the chat. */
-  shouldAnswer: (turn: Required<TurnAt>) => Promise<boolean>;
-  /** What the model is sent ahead of the rounds. */
-  firstMessages: (turn: TurnAt) => Promise<ChatMessage[]>;
+  /** The ones of these posts that are for the agent to answer, in any order. A turn asks before it
+   *  sends a page anything, so a post passed over leaves no trace in the chat. */
+  postsForAgent: (asked: { chat: string; posts: MessageSnapshot[] }) => Promise<MessageSnapshot[]>;
+  /** What the model is sent as a turn starts. `thread` is the chat so far, in order. */
+  firstMessages: (turn: TurnAt & { thread: Post[] }) => Promise<ChatMessage[]>;
+  /** What it is sent of `thread`, which was posted while the turn ran. `shownBytes` is the size of the
+   *  pictures it has been shown. */
+  laterMessages: (turn: TurnAt & { thread: Post[]; shownBytes: number }) => Promise<ChatMessage[]>;
   /** The bytes of a picture that a post or a tool's result holds, read again for each request. */
   pictureBytes: (picture: StoredImagePart) => Promise<Uint8Array>;
   /** Whether a chat's pages are sent the model's own words as it writes them. */
@@ -195,21 +217,24 @@ function postOf(posts: readonly MessageSnapshot[], args: unknown): { post?: Mess
     : `${POST_ARGUMENT} is ${JSON.stringify(named)}, which is no post you are to answer. Name one of these: ${ids}` };
 }
 
+const snapshotOf = ({ id, validFrom }: MessageSnapshot): MessageSnapshot => ({ id, validFrom });
+
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Every post of a chat, in the order they were written, for a caller that may read them. `since`
- *  leaves out what was written before that moment. */
-export function postsIn(plane: Resources, chat: string, since?: string): Post[] {
+/** Every post of a chat, or every one written after `last`, in the order they were written, for a
+ *  caller that may read them. */
+export function postsIn(plane: Resources, chat: string, last?: MessageSnapshot): Post[] {
   const query = postsOf(chat);
-  const newer = since === undefined ? query : { ...query, filter: { ...query.filter, 'meta.validFrom': { $gte: since } } };
+  const newer = last ? { ...query, filter: { ...query.filter, 'meta.validFrom': { $gte: last.validFrom } } } : query;
   return everyPage(plane, newer)
     .map(({ resourceId, meta, value }) => ({ id: resourceId, validFrom: meta.validFrom, meta, value: value as Post['value'] }))
+    .filter((post) => !last || byMoment(post, last) > 0)
     .sort(byMoment);
 }
 
 /**
- * Run `fn` for whoever a turn answers: under the claims on its post, with the agent as their `act`. A
- * turn that answers no post has nobody's, so `fn` runs as the agent, as the rest of the turn does.
+ * Run `fn` for whoever wrote `post`: under the claims on it, with the agent as their `act`. A turn
+ * that answers no post has nobody's, so `fn` runs as the agent, as the rest of the turn does.
  *
  * @throws where the post has gone, as it does with its chat in a wipe.
  */
@@ -288,8 +313,8 @@ interface Run {
   /** The turn's rounds so far, in order. */
   rounds: RoundAt[];
   stream: TurnStream;
-  /** Who posted what it answers, for the log. */
-  sub?: string;
+  /** Who wrote the posts it is to answer, for the log. */
+  subs: string[];
   /** Whether it has given up, so no other step starts. A tool that was running then may still make its
    *  change, and {@link LATE_POST} says that a change stays made. */
   over?: true;
@@ -305,8 +330,8 @@ export class AgentTurns<Host> {
   constructor(parts: TurnParts<Host>) { this.#parts = parts; }
 
   /**
-   * Take up the next post of a chat, unless the turn for another is in progress there or none waits.
-   * Called after each commit of a post, and as each turn ends.
+   * Begin a turn for the posts that wait in a chat, unless one that answers posts is in progress
+   * there, which takes them in itself. Called after each commit of a post, and as each turn ends.
    *
    * With no post waiting and no turn in progress, the agent speaks first where `speaksFirst` says so.
    *
@@ -316,21 +341,21 @@ export class AgentTurns<Host> {
     this.#parts.plane.restoreHostNode();
     return this.#asAgent(() => {
       if (!this.#nodeStands(chat)) { this.#kv.delete(chatKey(chat)); return undefined; }
-      const { turn: inProgress, settledThrough } = this.#record(chat) ?? {};
-      if (inProgress?.post) return undefined;
-      const post = this.#nextPost(chat, settledThrough);
-      if (!post && (inProgress || !speaksFirst?.())) return undefined;
-      const turn: TurnRecord = { message: crypto.randomUUID(), post };
-      this.#keep(chat, turn);
+      const { turn: inProgress, takenThrough } = this.#record(chat) ?? {};
+      if (inProgress && inProgress.posts.length > 0) return undefined;
+      const { thread, waiting } = this.#postedAfter(chat, takenThrough);
+      if (waiting.length === 0 && (inProgress || !speaksFirst?.())) return undefined;
+      const turn: TurnRecord = { message: crypto.randomUUID(), posts: waiting };
+      this.#keep(chat, turn, waiting.length > 0 ? snapshotOf(thread.at(-1)!) : takenThrough);
       return this.#begin(chat, turn);
     });
   }
 
-  /** Each chat with no turn in progress, and the last post taken up there. The caller goes on to read
-   *  their posts, so the host's node is put right first. */
+  /** Each chat with no turn in progress, and the last post a turn took in there. The caller goes on to
+   *  read their posts, so the host's node is put right first. */
   idle(): Array<{ chat: string; last: MessageSnapshot }> {
     this.#parts.plane.restoreHostNode();
-    return this.#records().flatMap(([chat, { turn, settledThrough: last }]) => (!turn && last ? [{ chat, last }] : []));
+    return this.#records().flatMap(([chat, { turn, takenThrough: last }]) => (!turn && last ? [{ chat, last }] : []));
   }
 
   /**
@@ -389,8 +414,8 @@ export class AgentTurns<Host> {
   #asAgent<T>(fn: () => T): T { return this.#parts.lmz().asAgentPrincipal(this.#parts.agent(), fn); }
   get #log() { return debug(`${this.#parts.log}.turn`); }
 
-  #keep(chat: string, turn: TurnRecord): void {
-    this.#kv.put(chatKey(chat), { ...this.#record(chat), turn } satisfies ChatRecord);
+  #keep(chat: string, turn: TurnRecord, takenThrough = this.#record(chat)?.takenThrough): void {
+    this.#kv.put(chatKey(chat), { takenThrough, turn } satisfies ChatRecord);
   }
 
   #nodeStands(chat: string): boolean {
@@ -398,13 +423,12 @@ export class AgentTurns<Host> {
     return node !== null && !node.meta.deleted;
   }
 
-  /** The oldest post of a person's after `settled` that no reply of the agent's answers. */
-  #nextPost(chat: string, settled?: MessageSnapshot): MessageSnapshot | undefined {
-    const posts = postsIn(this.#parts.plane, chat, settled?.validFrom);
-    const waiting = new Set(waitingPosts(posts.map(({ id, meta, value }) => ({ id, sub: meta.recordedClaims.sub, answers: value.answers }))));
-    const next = posts.find((post) =>
-      waiting.has(post.id) && isPersonSub(post.meta.recordedClaims.sub) && (!settled || byMoment(post, settled) > 0));
-    return next && { id: next.id, validFrom: next.validFrom };
+  /** What was posted in a chat after `last`, and the posts of people there that no reply of the
+   *  agent's answers. */
+  #postedAfter(chat: string, last?: MessageSnapshot): { thread: Post[]; waiting: MessageSnapshot[] } {
+    const thread = postsIn(this.#parts.plane, chat, last);
+    const waiting = new Set(waitingPosts(thread.map(({ id, meta, value }) => ({ id, sub: meta.recordedClaims.sub, answers: value.answers }))));
+    return { thread, waiting: thread.filter(({ id, meta }) => waiting.has(id) && isPersonSub(meta.recordedClaims.sub)).map(snapshotOf) };
   }
 
   /** Whether a run's next step may go on. A record with no node behind it goes. */
@@ -424,15 +448,15 @@ export class AgentTurns<Host> {
 
   #goesOn(run: Run): boolean { return !run.over && this.#stands(run); }
 
-  /** The turn is over: its post is taken up, and the next one gets its turn. */
+  /** The turn is over, and the posts that came too late for it get the next one. */
   #settle({ chat, turn }: Run): void {
     const record = this.#record(chat);
     if (record?.turn?.message !== turn.message) return;
-    this.#kv.put(chatKey(chat), { settledThrough: turn.post ?? record.settledThrough } satisfies ChatRecord);
+    this.#kv.put(chatKey(chat), { takenThrough: record.takenThrough } satisfies ChatRecord);
     try {
       this.start(chat);
     } catch (error) {
-      this.#log.error('the next post was not taken up', { instanceName: this.#parts.lmz().instanceName, chat, error });
+      this.#log.error('the next turn was not begun', { instanceName: this.#parts.lmz().instanceName, chat, error });
     }
   }
 
@@ -448,19 +472,20 @@ export class AgentTurns<Host> {
 
   async #run(chat: string, turn: TurnRecord, stopped?: Outcome & Attribution): Promise<void> {
     const { plane, deadlineMs } = this.#parts;
-    const { post } = turn;
     // A stream's id is made for the run. The reply's own would tell a page the id before the reply is stored.
     const streamId = crypto.randomUUID();
     const run: Run = {
-      chat, turn, rounds: [],
-      // Nobody waits for a turn that answers no post, so a page hears nothing of it until it posts.
-      stream: new TurnStream(!post ? () => {} : (text) => {
-        plane.streamProgress(storedFormOf('current', postsOf(chat)), streamId, text, chat, post.id);
+      chat, turn, rounds: [], subs: [],
+      // A page follows the whole turn by the first post it is to answer, which stays the first as others
+      // join it. Nobody waits for a turn that answers none, so a page hears nothing of that until it posts.
+      stream: new TurnStream((text) => {
+        const [first] = turn.posts;
+        if (first) plane.streamProgress(storedFormOf('current', postsOf(chat)), streamId, text, chat, first.id);
       }),
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      run.sub = post && plane.doRead(post.id)?.meta.recordedClaims.sub;
+      this.#noteWhose(run);
       this.#log.info(!stopped ? 'turn started' : stopped === CUT_OFF ? 'turn taken up again' : 'turn went on', this.#about(run));
       await Promise.race([
         this.#steps(run, stopped),
@@ -475,12 +500,17 @@ export class AgentTurns<Host> {
     }
   }
 
-  #about({ chat, turn, sub }: Run): Record<string, unknown> {
-    return { instanceName: this.#parts.lmz().instanceName, chat, ...(turn.post ? { post: turn.post.id, sub } : { speaksFirst: true }) };
+  #about({ chat, turn: { posts }, subs }: Run): Record<string, unknown> {
+    return { instanceName: this.#parts.lmz().instanceName, chat, ...(posts.length > 0 ? { posts: posts.map(({ id }) => id), subs } : { speaksFirst: true }) };
+  }
+
+  /** Read who wrote the posts the turn is to answer, for {@link #about}, which is called where a read may fail. */
+  #noteWhose(run: Run): void {
+    run.subs = [...new Set(run.turn.posts.flatMap(({ id }) => this.#parts.plane.doRead(id)?.meta.recordedClaims.sub ?? []))];
   }
 
   async #steps(run: Run, stopped?: Outcome & Attribution): Promise<void> {
-    const { chat, turn, rounds } = run;
+    const { turn, rounds } = run;
     const { plane, maxRounds } = this.#parts;
     if (stopped) {
       // The restart may have come between the reply and the record of it.
@@ -488,19 +518,10 @@ export class AgentTurns<Host> {
       rounds.push(...this.#roundsOf(turn.message));
       await this.#noteWhatStopped(run, stopped);
     }
-    if (!turn.prompt && turn.post && !(await this.#parts.shouldAnswer({ chat, post: turn.post }))) {
-      this.#log.info('post passed over', this.#about(run));
-      this.#settle(run);
-      return;
-    }
-    this.#requireStands(run);
-    run.stream.signal();
-    if (!turn.prompt) {
-      const prompt = await this.#parts.firstMessages({ chat, post: turn.post });
+    if (turn.shown) {
       this.#requireStands(run);
-      turn.prompt = prompt;
-      this.#keep(chat, turn);
-    }
+      run.stream.signal();
+    } else if (!(await this.#showFirst(run))) { this.#settle(run); return; }
     for (;;) {
       const last = rounds.at(-1);
       if (last) {
@@ -514,13 +535,68 @@ export class AgentTurns<Host> {
         if (last.round.calls.length === 0) { await this.#reply(run, last.round.text); return; }
       }
       if (rounds.length >= maxRounds) throw new TurnTooLongError(`the turn took ${maxRounds} rounds and had not replied`);
-      this.#requireStands(run);
+      await this.#takeIn(run);
       const round = await this.#ask(run);
       this.#requireStands(run);
       const at: RoundAt = { id: crypto.randomUUID(), validFrom: '', round };
       await this.#write(run, at, round);
       rounds.push(at);
     }
+  }
+
+  /** Make the turn's prompt, and answer whether there is one: a turn whose posts are all for others in
+   *  the chat ends without one. */
+  async #showFirst(run: Run): Promise<boolean> {
+    const { chat, turn } = run;
+    const { plane, firstMessages } = this.#parts;
+    const speaksFirst = turn.posts.length === 0;
+    const started = turn.posts;
+    const posts = await this.#forAgent(run, started);
+    if (posts.length === 0 && !speaksFirst) return false;
+    this.#requireStands(run);
+    turn.posts = posts;
+    this.#noteWhose(run);
+    run.stream.signal();
+    const through = this.#record(chat)!.takenThrough;
+    const thread = postsIn(plane, chat).filter((post) => speaksFirst || byMoment(post, through!) <= 0);
+    const messages = await firstMessages({ chat, posts, thread });
+    this.#requireStands(run);
+    turn.shown = [{ before: 1, posts: started, messages }];
+    this.#keep(chat, turn);
+    return true;
+  }
+
+  /**
+   * Show the model whatever was posted since it was last shown any, ahead of its next call. What is
+   * posted while that is made ready is shown too, so the call leaves nothing out.
+   */
+  async #takeIn(run: Run): Promise<void> {
+    const { chat, turn, rounds } = run;
+    for (;;) {
+      this.#requireStands(run);
+      // A person's post ends a turn that answers none, and gets one of its own.
+      if (turn.posts.length === 0) return;
+      const { thread, waiting } = this.#postedAfter(chat, this.#record(chat)!.takenThrough);
+      if (thread.length === 0) return;
+      const posts = [...turn.posts, ...await this.#forAgent(run, waiting)];
+      const messages = await this.#parts.laterMessages({ chat, posts, thread, shownBytes: pictureBytesOf(sentIn(run)) });
+      this.#requireStands(run);
+      turn.posts = posts;
+      turn.shown!.push({ before: rounds.length + 1, posts: waiting, messages });
+      this.#keep(chat, turn, snapshotOf(thread.at(-1)!));
+      this.#noteWhose(run);
+      this.#log.info('turn took in new posts', { ...this.#about(run), new: waiting.map(({ id }) => id) });
+    }
+  }
+
+  /** The ones of these posts that the agent should answer. */
+  async #forAgent(run: Run, posts: MessageSnapshot[]): Promise<MessageSnapshot[]> {
+    if (posts.length === 0) return [];
+    const forAgent = new Set((await this.#parts.postsForAgent({ chat: run.chat, posts })).map(({ id }) => id));
+    for (const { id } of posts) {
+      if (!forAgent.has(id)) this.#log.info('post passed over', { instanceName: this.#parts.lmz().instanceName, chat: run.chat, post: id });
+    }
+    return posts.filter(({ id }) => forAgent.has(id));
   }
 
   /**
@@ -540,7 +616,7 @@ export class AgentTurns<Host> {
       return;
     }
     if (last && last.round.calls.length === 0) return;
-    if (!turn.prompt) {
+    if (!turn.shown) {
       turn.cutsBeforePrompt = (turn.cutsBeforePrompt ?? 0) + 1;
       if (turn.cutsBeforePrompt > MOST_CUTS_BEFORE_PROMPT) throw new Error(`the turn was cut off ${turn.cutsBeforePrompt} times before it had a prompt`);
       this.#keep(chat, turn);
@@ -553,14 +629,15 @@ export class AgentTurns<Host> {
   }
 
   /** The tools a turn has. */
-  #toolsOf({ post }: TurnRecord): ReadonlyArray<AgentTool<Host>> {
+  #toolsOf({ posts }: TurnRecord): ReadonlyArray<AgentTool<Host>> {
     const { tools } = this.#parts;
-    return post ? tools : tools.filter(({ withoutPost }) => withoutPost);
+    return posts.length > 0 ? tools : tools.filter(({ withoutPost }) => withoutPost);
   }
 
   /** One call to the model, as the round it makes. */
   async #ask(run: Run): Promise<StoredRound> {
     const { log, model, sendsWords, pictureBytes } = this.#parts;
+    const { posts } = run.turn;
     const index = run.rounds.length + 1;
     const { params, ...caller } = model(run.chat);
     run.stream.ask(sendsWords(run.chat));
@@ -568,9 +645,10 @@ export class AgentTurns<Host> {
       ...caller, log, about: { ...this.#about(run), round: index },
       onPiece: (piece) => run.stream.piece(piece),
       onTry: () => run.stream.signal(),
-    }, { messages: await withPictureBytes(sentIn(run), pictureBytes), tools: this.#toolsOf(run.turn).map(({ definition }) => (run.turn.post ? takingPost(definition) : definition)), params });
+    }, { messages: await withPictureBytes(sentIn(run), pictureBytes), tools: this.#toolsOf(run.turn).map(({ definition }) => (posts.length > 0 ? takingPost(definition) : definition)), params });
     run.stream.flush();
-    return roundOf(index, parseModelTurn(raw));
+    const first = shownAhead(run.turn, index).flatMap((each) => each.posts);
+    return { ...roundOf(index, parseModelTurn(raw)), ...(first.length > 0 ? { posts: first } : {}) };
   }
 
   /** Run one tool call, and answer it with what it came to, or with nothing where that comes later. */
@@ -581,7 +659,7 @@ export class AgentTurns<Host> {
     const tool = this.#toolsOf(turn).find(({ definition }) => definition.function.name === name);
     if (!tool) return { raw, error: `there is no tool '${name}'` };
     if (sent === undefined) return { raw, error: `the arguments of ${name} are not JSON: ${argsParseError}` };
-    const named = postOf(turn.post ? [turn.post] : [], sent);
+    const named = postOf(turn.posts, sent);
     if ('error' in named) return { raw, error: named.error };
     const { post, args } = named;
     const misfit = await toolArgsError(toolArgs(), { name, argsType: tool.argsType, properties: tool.definition.function.parameters.properties }, args);
@@ -645,7 +723,7 @@ export class AgentTurns<Host> {
 
   /** Store the agent's post, unless a person's own post has ended the turn by the time it is written. */
   #post({ chat, turn }: Run, content: string, wanted: () => boolean): Promise<void> {
-    const value = { content, ...(turn.post ? { answers: [turn.post.id] } : {}) };
+    const value = { content, ...(turn.posts.length > 0 ? { answers: turn.posts.map(({ id }) => id) } : {}) };
     return this.#stored(() => this.#parts.plane.ensureResource(turn.message, '_ChatMessage', chat, value, wanted), wanted);
   }
 
@@ -671,7 +749,7 @@ export class AgentTurns<Host> {
     this.#log.error('turn failed', { ...this.#about(run), error });
     try {
       this.#parts.plane.restoreHostNode();
-      if (run.turn.post) await this.#post(run, error instanceof TurnTooLongError ? LATE_POST : FAILED_POST, () => this.#stands(run));
+      if (run.turn.posts.length > 0) await this.#post(run, error instanceof TurnTooLongError ? LATE_POST : FAILED_POST, () => this.#stands(run));
     } catch (postError) {
       this.#log.error('the post that says so was not written', { ...this.#about(run), error: postError });
     }
@@ -679,8 +757,15 @@ export class AgentTurns<Host> {
   }
 }
 
-/** What the model is sent in a turn: the prompt, and each round so far with what its calls came to. */
-const sentIn = ({ turn, rounds }: Run): ChatMessage[] => [...turn.prompt!, ...rounds.flatMap(({ round }) => messagesOf(round))];
+/** What the model is first shown ahead of a round. */
+const shownAhead = ({ shown }: TurnRecord, index: number): Shown[] => shown!.filter(({ before }) => before === index);
+
+/** What the model is sent in a turn: its prompt, each round so far with what its calls came to, and the
+ *  posts that came meanwhile, each ahead of the round that it was first shown them for. */
+function sentIn({ turn, rounds }: Run): ChatMessage[] {
+  const aheadOf = (index: number) => shownAhead(turn, index).flatMap(({ messages }) => messages);
+  return [...rounds.flatMap(({ round }) => [...aheadOf(round.index), ...messagesOf(round)]), ...aheadOf(rounds.length + 1)];
+}
 
 /** A stored round as the model is sent it: what it said, what each of its calls came to, and the
  *  pictures they opened. */

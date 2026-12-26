@@ -3,7 +3,7 @@
  * where the people who build the app asked for that.
  */
 import { debug } from '@lumenize/debug';
-import { byMoment, type Resources } from '@lumenize/resources';
+import type { Resources } from '@lumenize/resources';
 import { postsIn, type AgentTurns } from './agent-turn';
 import type { AppAgentHost, AppAgentSources } from './app-agent';
 import { peopleIn } from './app-chats';
@@ -20,9 +20,10 @@ const RUN_MS = 10 * 60_000;
 
 /**
  * How many days nobody has posted in a chat where the agent may speak first, and 0 in any other. One
- * person is in it, and since `last`, their newest post, the agent has not spoken first too often. A
- * post of the agent's that answers no other is one where it spoke first. An hour more counts, since
- * the run of the same time on a later day finds such a post a few seconds short of a day old.
+ * person is in it, and since `last`, the newest post that a turn took in, the agent has not spoken
+ * first too often. A post of the agent's that answers no other is one where it spoke first. An hour
+ * more counts, since the run of the same time on a later day finds such a post a few seconds short of
+ * a day old.
  *
  * A chat that the agent may not read counts 0 as well, such as one an admin moved out from under
  * `chats`, so it never keeps the others from their turns.
@@ -39,7 +40,7 @@ function daysQuietIn(plane: Resources, chat: string, last: MessageSnapshot): num
   const daysSince = ({ validFrom }: { validFrom: string }) => (Date.now() - Date.parse(validFrom) + HOUR_MS) / DAY_MS;
   // The chat's newest post is no older than `last`, so where that is from today, nothing is read.
   if (daysSince(last) < 1 || peopleIn(plane, chat).length !== 1) return 0;
-  const since = postsIn(plane, chat, last.validFrom).filter((post) => byMoment(post, last) > 0);
+  const since = postsIn(plane, chat, last);
   if (since.filter(({ value }) => !value.answers?.length).length >= MOST_IN_A_ROW) return 0;
   return daysSince(since.at(-1) ?? last);
 }
