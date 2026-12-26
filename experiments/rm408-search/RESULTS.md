@@ -141,7 +141,7 @@ The number in "a few thousand" follows from what Larry decides is quick enough.
 - **A real phone.** The 4x slowdown slows the processor alone, not the memory or the graphics, and iPhones run Safari, not Chromium. Nothing here shows whether a phone short of memory keeps the page.
 - **A real network.** The proxy has no delay, no loss and a steady rate.
 - **A deployed Star.** Its read time, its distance and its sharing of a machine are all unmeasured. So is whether its socket compresses, which moves the phone's first result between 4.5 s and 8.2 s.
-- **An index.** None was built, so how much faster it would be is unknown.
+- **A search in the Star.** This part measures the page alone. [SERVER-SEARCH.md](SERVER-SEARCH.md) measures the Star, with an index and without.
 - **The size of a real almanac.** The 5,000 entries and the 2 KB are the roadmap's guesses.
 - **Typing while the entries arrive,** sorting the results, highlighting the word, pictures, an entry being added or deleted, and several people saving at once.
 - **The Studio preview.** The page was opened by itself, not in Studio's frame.
